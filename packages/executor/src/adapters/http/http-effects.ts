@@ -15,6 +15,26 @@ const awaitAbort = (signal: AbortSignal) =>
     return Effect.sync(() => signal.removeEventListener('abort', abort));
   });
 
+/** Observes one body read until it settles, the idle deadline expires, or the caller aborts. */
+const observeBodyRead = <A>(
+  read: Effect.Effect<A, AgentInvocationError>,
+  options: {
+    signal: AbortSignal;
+    idleMs: number;
+    idleMessage: string;
+    onAbort: () => AgentInvocationError;
+  },
+) =>
+  Effect.raceFirst(
+    read.pipe(
+      Effect.timeoutOrElse({
+        duration: options.idleMs,
+        orElse: () => Effect.fail(new AgentInvocationError('timeout', options.idleMessage)),
+      }),
+    ),
+    awaitAbort(options.signal).pipe(Effect.andThen(() => Effect.fail(options.onAbort()))),
+  );
+
 /** A delay is only an observation; cancellation is classified by the evidence owner. */
 const httpDelay = Effect.fn('http.delay')(function* (
   ms: number,
@@ -123,4 +143,4 @@ const withHttpCleanup = <A, E, R, R2>(
     }),
   );
 
-export { awaitAbort, httpDelay, withHttpSignal, withHttpCleanup, HttpCleanup };
+export { awaitAbort, observeBodyRead, httpDelay, withHttpSignal, withHttpCleanup, HttpCleanup };

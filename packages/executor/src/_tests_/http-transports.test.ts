@@ -445,6 +445,32 @@ it.each([307, 308])('follows a bodyless guarded %i only to the same origin', asy
   expect(guarded.mock.calls[1]?.[0]).toBe('https://agent.example/result');
 });
 
+it('bounds chained redirects and preserves the request on every hop', async () => {
+  const guarded = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+    Promise.resolve(
+      new Response('redirect evidence', { status: 308, headers: { location: '/next' } }),
+    ),
+  );
+
+  const result = await Effect.runPromise(
+    invokeMappedHttpAgent(mapped, request, createFetchHttpTransports(guarded)),
+  );
+
+  expect(result).toMatchObject({
+    status: 'invocation_error',
+    error: { code: 'http_status', httpStatus: 308, rawExcerpt: { text: 'redirect evidence' } },
+  });
+  expect(guarded.mock.calls.map(([url]) => url)).toEqual([
+    'https://agent.example/run',
+    ...Array.from({ length: 3 }, () => 'https://agent.example/next'),
+  ]);
+
+  for (const [, init] of guarded.mock.calls) {
+    expect(init.method).toBe('POST');
+    expect(init.body).toBe(JSON.stringify(request));
+  }
+});
+
 it('keeps a bodyless guarded success invalid and prohibits replay', async () => {
   const guarded = vi.fn(() => Promise.resolve(new Response(null)));
 

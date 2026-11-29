@@ -202,4 +202,22 @@ const openPinnedRequest = (
   });
 };
 
-export { openPinnedRequest, type PinnedResponse };
+/** Destroys a transferred response and bounds the wait for confirmed Node close. */
+const closePinnedResponse = (response: IncomingMessage) =>
+  Effect.callback<void>((resume) => {
+    if (response.closed) {
+      resume(Effect.void);
+
+      return;
+    }
+
+    const closed = (): void => resume(Effect.void);
+    response.once('close', closed);
+    response.destroy();
+
+    if (response.closed) closed();
+
+    return Effect.sync(() => response.removeListener('close', closed));
+  }).pipe(Effect.interruptible, Effect.timeout(100));
+
+export { closePinnedResponse, openPinnedRequest, type PinnedResponse };

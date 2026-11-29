@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { tryOwned } from '@attest/contracts';
-import { awaitAbort, withHttpCleanup } from '../http/http-effects.js';
+import { observeBodyRead, withHttpCleanup } from '../http/http-effects.js';
 import type { JsonValue } from '@attest/contracts';
 import type { AgentResponseCandidate } from '../../internal/agent-response-candidate.js';
 import { parseJson } from '../../internal/json-value.js';
@@ -150,27 +150,14 @@ const consumeResponse = Effect.fn('stream.consume')(function* (
       const applicationFirst = applicationRemaining <= transportRemaining;
       const remaining = Math.max(0, Math.min(transportRemaining, applicationRemaining));
 
-      const item = yield* Effect.raceFirst(
-        response.read.pipe(
-          Effect.timeoutOrElse({
-            duration: remaining,
-            orElse: () =>
-              Effect.fail(
-                new AgentInvocationError(
-                  'timeout',
-                  applicationFirst
-                    ? 'Streaming application became idle.'
-                    : 'Streaming transport became idle.',
-                ),
-              ),
-          }),
-        ),
-        awaitAbort(signal).pipe(
-          Effect.andThen(() =>
-            Effect.fail(abortedError(options.callerSignal, 'Streaming invocation')),
-          ),
-        ),
-      );
+      const item = yield* observeBodyRead(response.read, {
+        signal,
+        idleMs: remaining,
+        idleMessage: applicationFirst
+          ? 'Streaming application became idle.'
+          : 'Streaming transport became idle.',
+        onAbort: () => abortedError(options.callerSignal, 'Streaming invocation'),
+      });
 
       if (signal.aborted)
         return yield* Effect.fail(abortedError(options.callerSignal, 'Streaming invocation'));

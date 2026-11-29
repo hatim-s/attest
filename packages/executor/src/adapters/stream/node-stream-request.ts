@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import { DEFAULT_CONNECT_MS, DEFAULT_FIRST_BYTE_MS } from '../../internal/agent-defaults.js';
-import { openPinnedRequest } from '../http/pinned-request.js';
+import { closePinnedResponse, openPinnedRequest } from '../http/pinned-request.js';
 import { resolveSafeHttpUrl } from '../http/url-security.js';
 import { withHttpCleanup } from '../http/http-effects.js';
 import { makeStreamReader } from './stream-reader.js';
@@ -59,18 +59,7 @@ const openNodeStream: StreamHttpTransport = Effect.fn('stream.nodeHeaders')(
         'retry-after': response.headersDistinct['retry-after']?.[0] ?? '',
       },
       read: owner.read,
-      close: withHttpCleanup(Effect.void, [
-        Effect.callback<void>((resume) => {
-          const closed = (): void => resume(Effect.void);
-          response.once('close', closed);
-          response.destroy();
-
-          if (response.closed) closed();
-
-          return Effect.sync(() => response.removeListener('close', closed));
-        }).pipe(Effect.interruptible, Effect.timeout(100)),
-        owner.awaitRead,
-      ]),
+      close: withHttpCleanup(Effect.void, [closePinnedResponse(response), owner.awaitRead]),
     };
   },
 );

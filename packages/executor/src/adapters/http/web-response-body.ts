@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import { parseJson } from '../../internal/json-value.js';
 import { appendEvidencePrefix, createRawExcerpt } from '../../internal/raw-excerpt.js';
-import { awaitAbort, withHttpCleanup } from './http-effects.js';
+import { observeBodyRead, withHttpCleanup } from './http-effects.js';
 import { redactTransportText } from './redaction.js';
 import type { HttpClientPolicy } from './http-client.js';
 
@@ -31,18 +31,12 @@ const readWebJson = Effect.fn('http.webJson')(function* (
           new AgentInvocationError('network', 'HTTP response body failed.', { cause }),
       });
 
-      const item = yield* Effect.raceFirst(
-        next.pipe(
-          Effect.timeoutOrElse({
-            duration: policy.responseBodyTimeoutMs,
-            orElse: () =>
-              Effect.fail(new AgentInvocationError('timeout', 'HTTP response body timed out.')),
-          }),
-        ),
-        awaitAbort(policy.attemptSignal).pipe(
-          Effect.andThen(() => Effect.fail(abortedError(policy.callerSignal, 'HTTP request'))),
-        ),
-      );
+      const item = yield* observeBodyRead(next, {
+        signal: policy.attemptSignal,
+        idleMs: policy.responseBodyTimeoutMs,
+        idleMessage: 'HTTP response body timed out.',
+        onAbort: () => abortedError(policy.callerSignal, 'HTTP request'),
+      });
 
       if (item.done) break;
       bytes += item.value.byteLength;

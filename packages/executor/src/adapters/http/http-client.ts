@@ -1,6 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { tryOwned } from '@attest/contracts';
-import { awaitAbort, withHttpCleanup } from './http-effects.js';
+import { observeBodyRead, withHttpCleanup } from './http-effects.js';
 import { parseJson } from '../../internal/json-value.js';
 import type { JsonValue } from '@attest/contracts';
 import { createHash } from 'node:crypto';
@@ -11,10 +10,10 @@ import type { RawExcerpt } from '@attest/contracts';
 
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import { appendEvidencePrefix, createRawExcerpt } from '../../internal/raw-excerpt.js';
-import { openPinnedRequest } from './pinned-request.js';
+import { closePinnedResponse, openPinnedRequest } from './pinned-request.js';
 import type { MaterializedHttpRequest } from './request-template.js';
 import { redactTransportText } from './redaction.js';
-import { requireSameOrigin } from './same-origin.js';
+import { followHttpRedirects } from './same-origin.js';
 import { resolveSafeHttpUrl } from './url-security.js';
 
 type HttpClientPolicy = {
@@ -43,8 +42,6 @@ type HttpJsonTransport = (
   request: MaterializedHttpRequest,
   policy: HttpClientPolicy,
 ) => Effect.Effect<HttpJsonResponse, AgentInvocationError>;
-
-const MAX_REDIRECTS = 3;
 
 const abortError = (policy: HttpClientPolicy): AgentInvocationError =>
   abortedError(policy.callerSignal, 'Mapped HTTP request');
@@ -83,20 +80,12 @@ const readResponseBody = Effect.fn('http.readBody')(function* (
           new AgentInvocationError('network', 'Mapped HTTP response body failed.', { cause }),
       });
 
-      const item = yield* Effect.raceFirst(
-        next.pipe(
-          Effect.timeoutOrElse({
-            duration: policy.responseBodyTimeoutMs,
-            orElse: () =>
-              Effect.fail(
-                new AgentInvocationError('timeout', 'Mapped HTTP response body timed out.'),
-              ),
-          }),
-        ),
-        awaitAbort(policy.attemptSignal).pipe(
-          Effect.andThen(() => Effect.fail(abortError(policy))),
-        ),
-      );
+      const item = yield* observeBodyRead(next, {
+        signal: policy.attemptSignal,
+        idleMs: policy.responseBodyTimeoutMs,
+        idleMessage: 'Mapped HTTP response body timed out.',
+        onAbort: () => abortError(policy),
+      });
 
       if (item.done) break;
       // Node's binary IncomingMessage iterator returns Buffer when no encoding is set.
@@ -149,21 +138,7 @@ const readResponseBody = Effect.fn('http.readBody')(function* (
           }),
       ),
     ),
-    [
-      Effect.callback<void>((resume) => {
-        if (response.closed) {
-          resume(Effect.void);
-
-          return;
-        }
-
-        const closed = (): void => resume(Effect.void);
-        response.once('close', closed);
-        response.destroy();
-
-        return Effect.sync(() => response.removeListener('close', closed));
-      }).pipe(Effect.interruptible, Effect.timeout(100)),
-    ],
+    [closePinnedResponse(response)],
   );
 });
 
@@ -224,32 +199,7 @@ const requestHttp = Effect.fn('http.request')(function* (
   request: MaterializedHttpRequest,
   policy: HttpClientPolicy,
 ): Effect.fn.Return<HttpResponse, AgentInvocationError> {
-  const origin = new URL(request.url);
-  let current = request;
-
-  for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
-    const response = yield* requestOnce(current, policy);
-
-    if (![307, 308].includes(response.status)) return response;
-    const location = response.headers.location;
-
-    if (location === undefined || redirects === MAX_REDIRECTS) {
-      return yield* Effect.fail(
-        new AgentInvocationError('http_status', `Mapped HTTP returned status ${response.status}.`, {
-          httpStatus: response.status,
-          rawExcerpt: response.rawExcerpt,
-        }),
-      );
-    }
-
-    const redirected = new URL(location, response.url);
-    yield* tryOwned(AgentInvocationError, () => requireSameOrigin(redirected, origin));
-    current = { ...current, url: redirected.toString() };
-  }
-
-  return yield* Effect.fail(
-    new AgentInvocationError('http_status', 'Mapped HTTP redirect limit was exceeded.'),
-  );
+  return yield* followHttpRedirects(request, (current) => requestOnce(current, policy));
 });
 
 /** Sends one request like requestHttp. Only a success body is parsed as JSON; others stay evidence. */
