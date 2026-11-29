@@ -1,5 +1,3 @@
-import * as Effect from 'effect/Effect';
-import type { CommandRequest } from '@attest/contracts';
 import { Option, type Command } from 'commander';
 
 import { setMutationHelp } from '../../help/command-help.js';
@@ -7,10 +5,9 @@ import {
   addMutationOptions,
   mutationRequestFields,
   type MutationCliOptions,
-  promptContext,
 } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
-import { readOrBuildRequest } from '../shared/command-request.js';
+import { registerMutationAction } from '../shared/command-request.js';
 import { requiredInput } from '../shared/required-input.js';
 import { runMetricMutation } from './run-metric-mutation.js';
 
@@ -24,46 +21,32 @@ const registerMetricImportCommand = (metric: Command, context: CommandContext): 
     .argument('[path|-]', 'canonical metric resource or metric.add request')
     .option('--as <metric-id>', 'imported metric id')
     .addOption(new Option('--type <type>', 'import type').choices(['json']))
-    .option('--name <name>', 'override the imported display name')
-    .action((source: string | undefined, options: ImportOptions, leaf: Command) =>
-      context.submit(
-        Effect.gen(function* () {
-          const prompt = promptContext(options, context.interaction, context.signal);
+    .option('--name <name>', 'override the imported display name');
 
-          const request = yield* readOrBuildRequest({
-            command: 'metric.import',
-            context,
-            leaf,
-            options,
-            build: () =>
-              Effect.gen(function* () {
-                let request: Extract<CommandRequest, { command: 'metric.import' }> = {
-                  ...mutationRequestFields('metric.import', options),
-                  source: yield* requiredInput(
-                    source,
-                    { path: '<path|->', question: 'Metric JSON path or -: ' },
-                    prompt,
-                  ),
-                  source_type: 'json',
-                  as: yield* requiredInput(
-                    options.as,
-                    { path: '--as', question: 'Imported metric id: ' },
-                    prompt,
-                  ),
-                };
+  registerMutationAction(importCommand, context, {
+    command: 'metric.import',
+    build: function* ([source], options: ImportOptions, prompt) {
+      const request = {
+        ...mutationRequestFields('metric.import', options),
+        source: yield* requiredInput(
+          source,
+          { path: '<path|->', question: 'Metric JSON path or -: ' },
+          prompt,
+        ),
+        source_type: 'json' as const,
+        as: yield* requiredInput(
+          options.as,
+          { path: '--as', question: 'Imported metric id: ' },
+          prompt,
+        ),
+      };
 
-                if (options.name !== undefined) {
-                  request = { ...request, name: options.name };
-                }
-
-                return request;
-              }),
-          });
-
-          yield* runMetricMutation({ request, options, prompt, context });
-        }),
-      ),
-    );
+      return options.name === undefined ? request : { ...request, name: options.name };
+    },
+    execute: function* ({ request, options, prompt }) {
+      yield* runMetricMutation({ request, options, prompt, context });
+    },
+  });
 
   setMutationHelp(importCommand, {
     examples: [

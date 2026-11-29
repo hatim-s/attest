@@ -1,5 +1,3 @@
-import * as Effect from 'effect/Effect';
-import type { CommandRequest } from '@attest/contracts';
 import type { Command } from 'commander';
 
 import { setMutationHelp } from '../../help/command-help.js';
@@ -7,10 +5,9 @@ import {
   addMutationOptions,
   mutationRequestFields,
   type MutationCliOptions,
-  promptContext,
 } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
-import { readOrBuildRequest } from '../shared/command-request.js';
+import { registerMutationAction } from '../shared/command-request.js';
 import { requiredInput } from '../shared/required-input.js';
 import { runMetricMutation } from './run-metric-mutation.js';
 
@@ -22,45 +19,29 @@ const registerMetricLifecycleCommands = (metric: Command, context: CommandContex
     metric.command('rename').description('Rename metric references atomically.'),
   )
     .argument('[metric-id]', 'current metric id')
-    .argument('[new-id]', 'new metric id')
-    .action(
-      (
-        metricId: string | undefined,
-        newId: string | undefined,
-        options: MutationCliOptions,
-        leaf: Command,
-      ) =>
-        context.submit(
-          Effect.gen(function* () {
-            const prompt = promptContext(options, context.interaction, context.signal);
+    .argument('[new-id]', 'new metric id');
 
-            const request = yield* readOrBuildRequest({
-              command: 'metric.rename',
-              context,
-              leaf,
-              options,
-              build: () =>
-                Effect.gen(function* () {
-                  return {
-                    ...mutationRequestFields('metric.rename', options),
-                    metric_id: yield* requiredInput(
-                      metricId,
-                      { path: '<metric-id>', question: 'Metric id: ' },
-                      prompt,
-                    ),
-                    new_id: yield* requiredInput(
-                      newId,
-                      { path: '<new-id>', question: 'New metric id: ' },
-                      prompt,
-                    ),
-                  };
-                }),
-            });
-
-            yield* runMetricMutation({ request, options, prompt, context });
-          }),
+  registerMutationAction(rename, context, {
+    command: 'metric.rename',
+    build: function* ([metricId, newId], options, prompt) {
+      return {
+        ...mutationRequestFields('metric.rename', options),
+        metric_id: yield* requiredInput(
+          metricId,
+          { path: '<metric-id>', question: 'Metric id: ' },
+          prompt,
         ),
-    );
+        new_id: yield* requiredInput(
+          newId,
+          { path: '<new-id>', question: 'New metric id: ' },
+          prompt,
+        ),
+      };
+    },
+    execute: function* ({ request, options, prompt }) {
+      yield* runMetricMutation({ request, options, prompt, context });
+    },
+  });
 
   setMutationHelp(rename, { examples: ['attest metric rename correct correctness'] });
 
@@ -68,40 +49,26 @@ const registerMetricLifecycleCommands = (metric: Command, context: CommandContex
     metric.command('remove').description('Remove one metric resource.'),
   )
     .argument('[metric-id]', 'metric id')
-    .option('--detach', 'remove every test and case reference atomically')
-    .action((metricId: string | undefined, options: RemoveOptions, leaf: Command) =>
-      context.submit(
-        Effect.gen(function* () {
-          const prompt = promptContext(options, context.interaction, context.signal);
+    .option('--detach', 'remove every test and case reference atomically');
 
-          const request = yield* readOrBuildRequest({
-            command: 'metric.remove',
-            context,
-            leaf,
-            options,
-            build: () =>
-              Effect.gen(function* () {
-                let request: Extract<CommandRequest, { command: 'metric.remove' }> = {
-                  ...mutationRequestFields('metric.remove', options),
-                  metric_id: yield* requiredInput(
-                    metricId,
-                    { path: '<metric-id>', question: 'Metric id: ' },
-                    prompt,
-                  ),
-                };
+  registerMutationAction(remove, context, {
+    command: 'metric.remove',
+    build: function* ([metricId], options: RemoveOptions, prompt) {
+      const request = {
+        ...mutationRequestFields('metric.remove', options),
+        metric_id: yield* requiredInput(
+          metricId,
+          { path: '<metric-id>', question: 'Metric id: ' },
+          prompt,
+        ),
+      };
 
-                if (options.detach !== undefined) {
-                  request = { ...request, detach: options.detach };
-                }
-
-                return request;
-              }),
-          });
-
-          yield* runMetricMutation({ request, options, prompt, context });
-        }),
-      ),
-    );
+      return options.detach === undefined ? request : { ...request, detach: options.detach };
+    },
+    execute: function* ({ request, options, prompt }) {
+      yield* runMetricMutation({ request, options, prompt, context });
+    },
+  });
 
   setMutationHelp(remove, { examples: ['attest metric remove correct --dry-run'] });
 };

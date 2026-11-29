@@ -1,5 +1,3 @@
-import * as Effect from 'effect/Effect';
-import type { CommandRequest } from '@attest/contracts';
 import { runAgentRemoveCommand, runAgentRenameCommand } from '@attest/local/agent';
 import type { Command } from 'commander';
 
@@ -9,10 +7,9 @@ import {
   mutationRequestFields,
   outputFormat,
   type MutationCliOptions,
-  promptContext,
 } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
-import { readOrBuildRequest } from '../shared/command-request.js';
+import { registerMutationAction } from '../shared/command-request.js';
 import { renderCommandResult } from '../shared/command-result.js';
 import { localPrompt, requiredInput } from '../shared/required-input.js';
 
@@ -26,53 +23,37 @@ const registerAgentLifecycleCommands = (agent: Command, context: CommandContext)
       .description('Rename an agent and every test reference atomically.')
       .argument('[agent-id]', 'current agent id')
       .argument('[new-id]', 'new agent id'),
-  ).action(
-    (
-      agentId: string | undefined,
-      newId: string | undefined,
-      options: MutationCliOptions,
-      leaf: Command,
-    ) =>
-      context.submit(
-        Effect.gen(function* () {
-          const prompt = promptContext(options, context.interaction, context.signal);
-          const { interactive } = prompt;
-
-          const request = yield* readOrBuildRequest({
-            command: 'agent.rename',
-            context,
-            leaf,
-            options,
-            build: () =>
-              Effect.gen(function* () {
-                return {
-                  ...mutationRequestFields('agent.rename', options),
-                  agent_id: yield* requiredInput(
-                    agentId,
-                    { path: '<agent-id>', question: 'Agent id: ' },
-                    prompt,
-                  ),
-                  new_id: yield* requiredInput(
-                    newId,
-                    { path: '<new-id>', question: 'New agent id: ' },
-                    prompt,
-                  ),
-                };
-              }),
-          });
-
-          const result = yield* runAgentRenameCommand({
-            interactive,
-            project: options.project,
-            prompt: localPrompt(prompt),
-            request,
-            workingDirectory: context.workingDirectory,
-          });
-
-          context.io.output(renderCommandResult('agent.rename', outputFormat(options), result));
-        }),
-      ),
   );
+
+  registerMutationAction(rename, context, {
+    command: 'agent.rename',
+    build: function* ([agentId, newId], options, prompt) {
+      return {
+        ...mutationRequestFields('agent.rename', options),
+        agent_id: yield* requiredInput(
+          agentId,
+          { path: '<agent-id>', question: 'Agent id: ' },
+          prompt,
+        ),
+        new_id: yield* requiredInput(
+          newId,
+          { path: '<new-id>', question: 'New agent id: ' },
+          prompt,
+        ),
+      };
+    },
+    execute: function* ({ request, options, prompt }) {
+      const result = yield* runAgentRenameCommand({
+        interactive: prompt.interactive,
+        project: options.project,
+        prompt: localPrompt(prompt),
+        request,
+        workingDirectory: context.workingDirectory,
+      });
+
+      context.io.output(renderCommandResult('agent.rename', outputFormat(options), result));
+    },
+  });
 
   setMutationHelp(rename, { examples: ['attest agent rename support support-renamed'] });
 
@@ -81,50 +62,34 @@ const registerAgentLifecycleCommands = (agent: Command, context: CommandContext)
       .command('remove')
       .description('Remove an agent resource.')
       .argument('[agent-id]', 'agent id'),
-  )
-    .option('--detach', 'also remove tests that require this agent')
-    .action((agentId: string | undefined, options: RemoveOptions, leaf: Command) =>
-      context.submit(
-        Effect.gen(function* () {
-          const prompt = promptContext(options, context.interaction, context.signal);
-          const { interactive } = prompt;
+  ).option('--detach', 'also remove tests that require this agent');
 
-          const request = yield* readOrBuildRequest({
-            command: 'agent.remove',
-            context,
-            leaf,
-            options,
-            build: () =>
-              Effect.gen(function* () {
-                let request: Extract<CommandRequest, { command: 'agent.remove' }> = {
-                  ...mutationRequestFields('agent.remove', options),
-                  agent_id: yield* requiredInput(
-                    agentId,
-                    { path: '<agent-id>', question: 'Agent id: ' },
-                    prompt,
-                  ),
-                };
+  registerMutationAction(remove, context, {
+    command: 'agent.remove',
+    build: function* ([agentId], options: RemoveOptions, prompt) {
+      const request = {
+        ...mutationRequestFields('agent.remove', options),
+        agent_id: yield* requiredInput(
+          agentId,
+          { path: '<agent-id>', question: 'Agent id: ' },
+          prompt,
+        ),
+      };
 
-                if (options.detach !== undefined) {
-                  request = { ...request, detach: options.detach };
-                }
+      return options.detach === undefined ? request : { ...request, detach: options.detach };
+    },
+    execute: function* ({ request, options, prompt }) {
+      const result = yield* runAgentRemoveCommand({
+        interactive: prompt.interactive,
+        project: options.project,
+        prompt: localPrompt(prompt),
+        request,
+        workingDirectory: context.workingDirectory,
+      });
 
-                return request;
-              }),
-          });
-
-          const result = yield* runAgentRemoveCommand({
-            interactive,
-            project: options.project,
-            prompt: localPrompt(prompt),
-            request,
-            workingDirectory: context.workingDirectory,
-          });
-
-          context.io.output(renderCommandResult('agent.remove', outputFormat(options), result));
-        }),
-      ),
-    );
+      context.io.output(renderCommandResult('agent.remove', outputFormat(options), result));
+    },
+  });
 
   setMutationHelp(remove, { examples: ['attest agent remove support --dry-run'] });
 };

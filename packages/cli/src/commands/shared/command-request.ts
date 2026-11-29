@@ -3,14 +3,31 @@ import type { CommandRequest } from '@attest/contracts';
 import { readCommandRequest, validateCommandRequest } from '@attest/local/agent';
 import type { Command } from 'commander';
 
-import { AttestCliError } from '../../errors/cli-error.js';
-import { authoredFieldPresence } from './cli-options.js';
+import { AttestCliError, type CliCommandFailure } from '../../errors/cli-error.js';
+import { authoredFieldPresence, promptContext, type MutationCliOptions } from './cli-options.js';
 import type { CommandContext } from './command-context.js';
+import type { PromptContext } from './required-input.js';
 
 type CommandRequestFor<TCommand extends CommandRequest['command']> = Extract<
   CommandRequest,
   { command: TCommand }
 >;
+
+type MutationProgram<A> = Generator<Effect.Effect<unknown, CliCommandFailure>, A, never>;
+
+type MutationAction<TCommand extends CommandRequest['command'], Options> = {
+  command: TCommand;
+  build: (
+    args: readonly string[],
+    options: Options,
+    prompt: PromptContext,
+  ) => MutationProgram<CommandRequestFor<TCommand>>;
+  execute: (input: {
+    request: CommandRequestFor<TCommand>;
+    options: Options;
+    prompt: PromptContext;
+  }) => MutationProgram<void>;
+};
 
 type RequestInvocation<TCommand extends CommandRequest['command']> = {
   command: TCommand;
@@ -94,4 +111,41 @@ const readOrBuildRequest = <TCommand extends CommandRequest['command'], E>({
     return yield* readJsonRequest({ ...read, fromJson });
   });
 
-export { assertNoRequestOverlap, readJsonRequest, readOrBuildRequest };
+/** Attaches the request and execution path after the leaf's grammar has been registered. */
+const registerMutationAction = <
+  TCommand extends CommandRequest['command'],
+  Options extends MutationCliOptions = MutationCliOptions,
+>(
+  leaf: Command,
+  context: CommandContext,
+  { command, build, execute }: MutationAction<TCommand, Options>,
+): void => {
+  leaf.action(() => {
+    const options = leaf.opts<Options>();
+
+    context.submit(
+      Effect.gen(function* () {
+        const prompt = promptContext(options, context.interaction, context.signal);
+
+        const request = yield* readOrBuildRequest({
+          command,
+          context,
+          leaf,
+          options,
+          // These authoring arguments are optional strings without defaults or parsers.
+          build: () => Effect.gen(() => build(leaf.args, options, prompt)),
+        });
+
+        yield* Effect.gen(() => execute({ request, options, prompt }));
+      }),
+    );
+  });
+};
+
+export {
+  assertNoRequestOverlap,
+  readJsonRequest,
+  readOrBuildRequest,
+  registerMutationAction,
+  type MutationAction,
+};

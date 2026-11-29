@@ -1,4 +1,3 @@
-import * as Effect from 'effect/Effect';
 import {
   jsonlBridgeTransportSchema,
   streamIncrementalOutputModeSchema,
@@ -21,10 +20,9 @@ import {
   mutationRequestFields,
   outputFormat,
   type MutationCliOptions,
-  promptContext,
 } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
-import { readOrBuildRequest } from '../shared/command-request.js';
+import { registerMutationAction } from '../shared/command-request.js';
 import { renderCommandResult } from '../shared/command-result.js';
 import { localPrompt, requiredInput } from '../shared/required-input.js';
 import { promptTransportFields } from './guided-agent-add.js';
@@ -90,7 +88,7 @@ const addOptionHelp = () => {
 };
 
 /** Maps parsed flags to local's field names; the spread keeps every flag that already matches. */
-const agentAddFields = (agentId: string | undefined, options: AddOptions) => ({
+const agentAddFields = (agentId: string, options: AddOptions) => ({
   ...options,
   acknowledgementValues: options.acknowledgementValue,
   agentId,
@@ -191,48 +189,36 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
     .option('--attempt-timeout <duration>', 'whole WebSocket attempt timeout')
     .option('--ping-interval <duration>', 'WebSocket ping interval')
     .option('--close-timeout <duration>', 'WebSocket graceful close timeout')
-    .option('--trace', 'declare trace support')
-    .action((agentId: string | undefined, options: AddOptions, leaf: Command) =>
-      context.submit(
-        Effect.gen(function* () {
-          const fields = agentAddFields(agentId, options);
-          const prompt = promptContext(options, context.interaction, context.signal);
-          const { interactive } = prompt;
+    .option('--trace', 'declare trace support');
 
-          const request = yield* readOrBuildRequest({
-            command: 'agent.add',
-            context,
-            leaf,
-            options,
-            build: () =>
-              Effect.gen(function* () {
-                const id = yield* requiredInput(
-                  agentId,
-                  { path: '<agent-id>', question: 'Agent id: ' },
-                  prompt,
-                );
+  registerMutationAction(add, context, {
+    command: 'agent.add',
+    build: function* ([agentId], options: AddOptions, prompt) {
+      const id = yield* requiredInput(
+        agentId,
+        { path: '<agent-id>', question: 'Agent id: ' },
+        prompt,
+      );
 
-                const guided = yield* promptTransportFields({ ...fields, agentId: id }, prompt);
+      const guided = yield* promptTransportFields(agentAddFields(id, options), prompt);
 
-                return {
-                  ...mutationRequestFields('agent.add', options),
-                  agent: yield* createAgentResource(guided),
-                };
-              }),
-          });
+      return {
+        ...mutationRequestFields('agent.add', options),
+        agent: yield* createAgentResource(guided),
+      };
+    },
+    execute: function* ({ request, options, prompt }) {
+      const result = yield* runAgentAddCommand({
+        interactive: prompt.interactive,
+        project: options.project,
+        prompt: localPrompt(prompt),
+        request,
+        workingDirectory: context.workingDirectory,
+      });
 
-          const result = yield* runAgentAddCommand({
-            interactive,
-            project: options.project,
-            prompt: localPrompt(prompt),
-            request,
-            workingDirectory: context.workingDirectory,
-          });
-
-          context.io.output(renderCommandResult('agent.add', outputFormat(options), result));
-        }),
-      ),
-    );
+      context.io.output(renderCommandResult('agent.add', outputFormat(options), result));
+    },
+  });
 
   setMutationHelp(add, {
     examples: [

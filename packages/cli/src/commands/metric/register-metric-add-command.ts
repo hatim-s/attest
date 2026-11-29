@@ -1,4 +1,3 @@
-import * as Effect from 'effect/Effect';
 import {
   METRIC_PRESETS,
   httpRequestTemplateSchema,
@@ -14,11 +13,10 @@ import {
   addMutationOptions,
   collect,
   mutationRequestFields,
-  promptContext,
   type MutationCliOptions,
 } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
-import { readOrBuildRequest } from '../shared/command-request.js';
+import { registerMutationAction } from '../shared/command-request.js';
 import { requiredInput } from '../shared/required-input.js';
 import { selectGuidedMetricFields } from './guided-metric-add.js';
 import { promptPresetFields } from './guided-metric-prompts.js';
@@ -89,43 +87,33 @@ const registerMetricAddCommand = (metric: Command, context: CommandContext): voi
     .option('--score-pointer <pointer>', 'HTTP result score pointer; defaults to /score')
     .option('--pass-pointer <pointer>', 'HTTP result pass pointer; defaults to /pass')
     .option('--rationale-pointer <pointer>', 'HTTP result rationale pointer')
-    .option('--details-pointer <pointer>', 'HTTP result details pointer')
-    .action((metricId: string | undefined, options: MetricAddOptions, leaf: Command) =>
-      context.submit(
-        Effect.gen(function* () {
-          const prompt = promptContext(options, context.interaction, context.signal);
+    .option('--details-pointer <pointer>', 'HTTP result details pointer');
 
-          const request = yield* readOrBuildRequest({
-            command: 'metric.add',
-            context,
-            leaf,
-            options,
-            build: () =>
-              Effect.gen(function* () {
-                const id = yield* requiredInput(
-                  metricId,
-                  { path: '<metric-id>', question: 'Metric id: ' },
-                  prompt,
-                );
+  registerMutationAction(add, context, {
+    command: 'metric.add',
+    build: function* ([metricId], options: MetricAddOptions, prompt) {
+      const id = yield* requiredInput(
+        metricId,
+        { path: '<metric-id>', question: 'Metric id: ' },
+        prompt,
+      );
 
-                const selected = yield* selectGuidedMetricFields(options, prompt, context);
-                const guided = yield* promptPresetFields(selected, prompt);
+      const selected = yield* selectGuidedMetricFields(options, prompt, context);
+      const guided = yield* promptPresetFields(selected, prompt);
 
-                const resource = yield* createMetricResource({
-                  ...guided,
-                  metricId: id,
-                  readStdin: context.interaction.readStdin,
-                  workingDirectory: context.workingDirectory,
-                });
+      const resource = yield* createMetricResource({
+        ...guided,
+        metricId: id,
+        readStdin: context.interaction.readStdin,
+        workingDirectory: context.workingDirectory,
+      });
 
-                return { ...mutationRequestFields('metric.add', options), metric: resource };
-              }),
-          });
-
-          yield* runMetricMutation({ request, options, prompt, context });
-        }),
-      ),
-    );
+      return { ...mutationRequestFields('metric.add', options), metric: resource };
+    },
+    execute: function* ({ request, options, prompt }) {
+      yield* runMetricMutation({ request, options, prompt, context });
+    },
+  });
 
   setMutationHelp(add, {
     examples: [
