@@ -11,6 +11,7 @@ import { loadProject } from '../../project-loader/index.js';
 import { prepareProjectCandidate } from '../candidate-project.js';
 import { acquireProjectLock, releaseProjectLock } from '../project-lock.js';
 import { candidateFromLoadedProject } from '../../../commands/project/load-command-project.js';
+import { executeProjectMutation } from '../../../commands/shared/project-mutation.js';
 import {
   interruptAfterFirstPublish,
   writeFixtureProject,
@@ -171,6 +172,47 @@ describe('transactional project writer', () => {
       details: { current_hash: loaded.projectHash, expected_hash: '0'.repeat(64) },
     });
     expectSnapshotsEqual(await snapshotProjectFiles(root), before);
+  });
+
+  it('rejects a candidate built from a stale snapshot even when the caller expects the current hash', async () => {
+    const root = await createProject();
+
+    const loaded = await Effect.runPromiseExit(loadProject({ project: root })).then((exit) =>
+      valueFromExit(exit),
+    );
+
+    const resources = candidateFromLoadedProject(loaded);
+
+    const concurrentWrite = await Effect.runPromiseExit(
+      applyProjectMutation({
+        projectRoot: root,
+        expectedProjectHash: loaded.projectHash,
+        candidate: { ...resources, project: { ...resources.project, name: 'Concurrent edit' } },
+      }),
+    ).then((exit) => valueFromExit(exit));
+
+    const afterConcurrentWrite = await snapshotProjectFiles(root);
+
+    const failure = await Effect.runPromiseExit(
+      Effect.flip(
+        executeProjectMutation({
+          loaded,
+          request: { if_project_hash: concurrentWrite.projectHashAfter },
+          mutation: {
+            candidate: { ...resources, project: { ...resources.project, name: 'Stale edit' } },
+          },
+        }),
+      ),
+    ).then((exit) => valueFromExit(exit));
+
+    expect(failure).toMatchObject({
+      code: 'project_changed',
+      details: {
+        current_hash: loaded.projectHash,
+        expected_hash: concurrentWrite.projectHashAfter,
+      },
+    });
+    expectSnapshotsEqual(await snapshotProjectFiles(root), afterConcurrentWrite);
   });
 
   it('publishes multiple resources with canonical bytes and a verified manifest commit point', async () => {

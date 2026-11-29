@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import { loadProject, type LoadedProject } from '../../project/project-loader/index.js';
 import {
   applyProjectMutation,
+  ProjectTransactionError,
   type ProjectMutationRequest,
   type ProjectMutationResult,
 } from '../../project/transaction/index.js';
@@ -41,10 +42,21 @@ const executeProjectMutation = Effect.fn('executeProjectMutation')(function* (
 ) {
   const { loaded, request } = options;
 
+  // The caller's hash must agree with the snapshot used to build the candidate.
+  if (request.if_project_hash !== undefined && request.if_project_hash !== loaded.projectHash) {
+    return yield* new ProjectTransactionError(
+      'project_changed',
+      'The project changed after it was read.',
+      {
+        hint: 'Read the current project hash, rebuild the candidate, and retry.',
+        details: { current_hash: loaded.projectHash, expected_hash: request.if_project_hash },
+      },
+    );
+  }
+
   const mutation = {
     ...options.mutation,
-    // A candidate built from a loaded snapshot must reject a write that changed its base.
-    expectedProjectHash: request.if_project_hash ?? loaded.projectHash,
+    expectedProjectHash: loaded.projectHash,
     projectRoot: loaded.root,
   };
 
