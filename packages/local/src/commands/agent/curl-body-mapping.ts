@@ -1,7 +1,5 @@
-import { isJsonArray } from '../../internal/json-array.js';
-import { isJsonObject, type JsonValue } from '@attest/contracts';
+import { isJsonArray, parseJsonPointer, isJsonObject, type JsonValue } from '@attest/contracts';
 
-import { parseJsonPointer } from '../../internal/json-pointer.js';
 import { isSensitiveFieldName } from '../../internal/redaction.js';
 import { CurlImportError } from './curl-tokenizer.js';
 

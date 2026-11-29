@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import {
+  readJsonPointer,
   isString,
   type AgentResource,
   type JsonValue,
@@ -10,7 +11,6 @@ import {
 import { AgentInvocationError } from '../../errors.js';
 import { parseJson } from '../../internal/json-value.js';
 import { extractRemoteError } from '../../internal/remote-error.js';
-import { readJsonPointer } from '../http/json-pointer.js';
 
 type WebSocketAgentResource = AgentResource & {
   transport: Extract<AgentResource['transport'], { kind: 'websocket' }>;

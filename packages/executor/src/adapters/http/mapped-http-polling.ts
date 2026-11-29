@@ -2,13 +2,18 @@ import * as Effect from 'effect/Effect';
 import { httpDelay } from './http-effects.js';
 import { isDeepStrictEqual } from 'node:util';
 
-import { isNumber, isString, tryOwned, type AgentRequest } from '@attest/contracts';
+import {
+  readJsonPointer,
+  isNumber,
+  isString,
+  tryOwned,
+  type AgentRequest,
+} from '@attest/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
 import { extractRemoteError } from '../../internal/remote-error.js';
 import { retryBackoffDelay } from '../../internal/retry-backoff.js';
 import type { HttpJsonResponse } from './http-client.js';
-import { readJsonPointer } from './json-pointer.js';
 import type { HttpAgentResource } from './mapped-http-adapter.js';
 import {
   REMOTE_ERROR_FALLBACK,

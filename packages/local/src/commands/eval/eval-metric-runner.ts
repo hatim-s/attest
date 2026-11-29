@@ -15,7 +15,7 @@ import * as Effect from 'effect/Effect';
  * evaluation + metric secrets ─▶ caller redacts with agent and field-hidden secrets ─▶ stored
  * ```
  */
-import { stripStruct } from '@attest/contracts';
+import { readUntrustedJsonPointer, stripStruct } from '@attest/contracts';
 import { lstat, realpath } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 
@@ -49,7 +49,6 @@ import {
 import * as Schema from 'effect/Schema';
 
 import { LocalError } from '../../errors/index.js';
-import { readJsonPointer } from '../../internal/json-pointer.js';
 import { anchoredCall, openAnchored, type AnchoredEntry } from '../../internal/open-anchored.js';
 import { resolveContainedPath } from '../../project/project-path.js';
 import { redactMetricEvaluation, redactProbeValue } from '../agent/adapter/evidence-redaction.js';
@@ -297,7 +296,7 @@ const extractHttpMetricResult = (
   durationMs: number,
 ): StoredMetricEvaluation => {
   const read = (pointer: string | undefined) =>
-    pointer === undefined ? undefined : readJsonPointer(output, pointer);
+    pointer === undefined ? undefined : readUntrustedJsonPointer(output, pointer);
 
   const result = parseWithSchema(httpMetricResultSchema, {
     score: read(definition.extraction.score_pointer),

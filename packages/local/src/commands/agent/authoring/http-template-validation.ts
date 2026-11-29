@@ -1,4 +1,4 @@
-import { isJsonArray } from '../../../internal/json-array.js';
+import { isJsonArray } from '@attest/contracts';
 import type { AgentResource, JsonValue, SecretReference } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 

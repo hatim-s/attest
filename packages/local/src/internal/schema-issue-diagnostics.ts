@@ -1,4 +1,4 @@
-import { toJsonPointer } from './json-pointer.js';
+import { toJsonPointer } from '@attest/contracts';
 
 type SchemaIssue = { message: string; path: readonly PropertyKey[] };
 

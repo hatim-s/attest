@@ -10,5 +10,3 @@ const parseJson = (source: string): JsonValue => {
 };
 
 export { parseJson };
-
-export { isJsonArray } from '@attest/contracts';

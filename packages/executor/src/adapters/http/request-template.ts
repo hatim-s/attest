@@ -1,4 +1,6 @@
 import {
+  isJsonArray,
+  readJsonPointer,
   isBoolean,
   isJsonObject,
   isNumber,
@@ -9,8 +11,7 @@ import {
 } from '@attest/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
-import { parseJson, isJsonArray } from '../../internal/json-value.js';
-import { readJsonPointer } from './json-pointer.js';
+import { parseJson } from '../../internal/json-value.js';
 
 type ResolvedHttpRequestTemplate = Omit<HttpRequestTemplate, 'headers' | 'query'> & {
   headers?: Record<string, string>;

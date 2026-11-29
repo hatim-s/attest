@@ -1,11 +1,10 @@
 import type { AgentResponseCandidate } from '../../internal/agent-response-candidate.js';
 import { isDeepStrictEqual } from 'node:util';
 
-import { AGENT_PROTOCOL, isString, type JsonValue } from '@attest/contracts';
+import { readJsonPointer, AGENT_PROTOCOL, isString, type JsonValue } from '@attest/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
 import { extractRemoteError } from '../../internal/remote-error.js';
-import { readJsonPointer } from '../http/json-pointer.js';
 import type { StreamAgentResource } from './stream-adapter.js';
 
 /** Maps application events to a terminal envelope, or undefined while the stream continues. */

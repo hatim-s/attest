@@ -1,5 +1,5 @@
-import { isJsonArray } from '../../../internal/json-array.js';
 import {
+  isJsonArray,
   isJsonObject,
   parseWithSchema,
   type JsonValue,

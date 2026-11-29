@@ -1,8 +1,13 @@
+import {
+  isJsonArray,
+  isJsonObject,
+  parseWithSchemaSync,
+  resolveJsonPointer,
+  type ImportFormat,
+  type JsonValue,
+} from '@attest/contracts';
 import * as Schema from 'effect/Schema';
-import { parseWithSchemaSync, isJsonObject } from '@attest/contracts';
 import { createHash } from 'node:crypto';
-
-import type { ImportFormat, JsonValue } from '@attest/contracts';
 
 import { decodeSource } from './decode-source.js';
 import { importDiagnostic } from './import-diagnostics.js';
@@ -13,7 +18,6 @@ import type {
   ParsedRecords,
   SourceRecord,
 } from './import-types.js';
-import { resolveJsonPointer, isJsonArray } from './json-pointer.js';
 import { parseCsvSource } from './parse-csv.js';
 
 interface ParsedImportSource extends ParsedRecords {

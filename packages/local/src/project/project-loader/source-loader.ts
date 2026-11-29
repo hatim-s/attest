@@ -7,7 +7,7 @@ import {
   AnchoredCleanup,
   AnchoredFileFailure,
 } from '../../internal/open-anchored.js';
-import { parseWithSchemaSync, parseWithSchema } from '@attest/contracts';
+import { toJsonPointer, parseWithSchemaSync, parseWithSchema } from '@attest/contracts';
 import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -17,7 +17,6 @@ import type { JsonValue } from '@attest/contracts';
 
 import { contentHash } from '@attest/core';
 
-import { toJsonPointer } from '../../internal/json-pointer.js';
 import type { ProjectDiagnostic } from '../project-errors.js';
 import { isProjectPath } from '../project-path.js';
 import type { LoadedJsonResource } from './types.js';

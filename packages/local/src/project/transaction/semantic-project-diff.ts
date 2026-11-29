@@ -1,11 +1,9 @@
-import { isJsonArray } from '../../internal/json-array.js';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { escapeJsonPointerSegment, isJsonArray, parseWithSchemaSync } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import type { ProjectResources, JsonValue } from '@attest/contracts';
 
 import { contentHash, canonicalStringify, datasetMetadataForHash } from '@attest/core';
 
-import { escapeJsonPointerSegment } from '../../internal/json-pointer.js';
 import type { LoadedProject } from '../project-loader/index.js';
 import { ProjectTransactionError } from './project-transaction-error.js';
 import type {

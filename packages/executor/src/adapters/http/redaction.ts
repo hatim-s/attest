@@ -1,7 +1,10 @@
-import { isJsonArray } from '../../internal/json-value.js';
-import { isJsonObject, type JsonValue } from '@attest/contracts';
-
-import { readJsonPointer, splitJsonPointer } from './json-pointer.js';
+import {
+  isJsonArray,
+  readJsonPointer,
+  splitJsonPointer,
+  isJsonObject,
+  type JsonValue,
+} from '@attest/contracts';
 
 const REDACTED = '[REDACTED]';
 

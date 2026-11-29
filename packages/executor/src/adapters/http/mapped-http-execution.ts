@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 
 import type { AgentResponseCandidate } from '../../internal/agent-response-candidate.js';
 import {
+  readJsonPointer,
   AGENT_PROTOCOL,
   isNumber,
   isString,
@@ -20,7 +21,6 @@ import { extractRemoteError } from '../../internal/remote-error.js';
 import { retryBackoffDelay } from '../../internal/retry-backoff.js';
 import type { InvocationAttempt } from '../../types.js';
 import type { HttpClientPolicy, HttpJsonResponse, HttpJsonTransport } from './http-client.js';
-import { readJsonPointer } from './json-pointer.js';
 import type { MaterializedHttpRequest } from './request-template.js';
 import { redactTransportText } from './redaction.js';
 import { parseRetryAfter } from './retry-after.js';

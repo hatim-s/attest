@@ -1,20 +1,19 @@
-import { SchemaDecodeError } from '@attest/contracts';
-
-type CaseIdentityResult = { id: string; source: NormalizedImportRow['identitySource'] };
-
-type NormalizeRecordResult = { diagnostics: ImportDiagnostic[]; row?: NormalizedImportRow };
-
-import * as Schema from 'effect/Schema';
-import { parseWithSchemaSync, parseWithSchema, isJsonObject } from '@attest/contracts';
-import { isString } from '@attest/contracts';
 import {
   CASE_SCHEMA_ID,
+  SchemaDecodeError,
+  isJsonObject,
+  isString,
+  parseWithSchema,
+  parseWithSchemaSync,
+  resolveJsonPointer,
   testCaseSchema,
+  toJsonPointer,
   type DatasetImportMapping,
   type ImportFormat,
   type JsonValue,
   type TestCase,
 } from '@attest/contracts';
+import * as Schema from 'effect/Schema';
 
 import { contentHash } from '../internal/canonical-json.js';
 import {
@@ -29,8 +28,11 @@ import type {
   SourceRecord,
   TabularImportRequest,
 } from './import-types.js';
-import { resolveJsonPointer, toPointer } from './json-pointer.js';
 import { destinationPointer, splitDestination } from './validate-import-mappings.js';
+
+type CaseIdentityResult = { id: string; source: NormalizedImportRow['identitySource'] };
+
+type NormalizeRecordResult = { diagnostics: ImportDiagnostic[]; row?: NormalizedImportRow };
 
 type JsonObject = SourceRecord['value'];
 
@@ -128,7 +130,7 @@ const schemaDiagnostics = (
     const paths = [issue.path];
 
     return paths
-      .map(toPointer)
+      .map(toJsonPointer)
       .toSorted()
       .map((destinationPath) => {
         const authored = mapped.find(

@@ -1,8 +1,7 @@
-import type { DatasetImportMapping, ImportFormat } from '@attest/contracts';
+import { toJsonPointer, type DatasetImportMapping, type ImportFormat } from '@attest/contracts';
 
 import { importDiagnostic } from './import-diagnostics.js';
 import type { ImportDiagnostic } from './import-types.js';
-import { toPointer } from './json-pointer.js';
 
 /** Path segments that could reach an object prototype when assigned. */
 const UNSAFE_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -34,7 +33,7 @@ const splitDestination = (destination: string): string[] => {
 };
 
 const destinationPointer = (destination: string): string =>
-  toPointer(splitDestination(destination));
+  toJsonPointer(splitDestination(destination));
 
 /** Two destinations overlap when one is a prefix of the other, such as `input` and `input.a`. */
 const overlaps = (left: readonly string[], right: readonly string[]): boolean => {
@@ -68,7 +67,7 @@ const validateMappingDestinations = (
 
   for (const [index, { source }] of mappings.entries()) {
     const path = destinations[index]!;
-    const destinationPath = toPointer(path);
+    const destinationPath = toJsonPointer(path);
 
     if (path.some((segment) => UNSAFE_SEGMENTS.has(segment))) {
       diagnostics.push(
