@@ -111,17 +111,21 @@ const openAnchored = Effect.fn('openAnchored')(function* (
   return validated.value;
 }, Effect.uninterruptible);
 
-/** Brackets native descriptor use and joins pending Node reads before closing. */
-const withAnchored = Effect.fn('withAnchored')(function* <A, E>(
+/** Brackets a filesystem descriptor and joins pending Node work before closing it. */
+const withAnchoredDescriptor = Effect.fnUntraced(function* <
+  Entry extends { handle: FileHandle; path: string },
+  A,
+  E,
+>(
   path: string,
-  options: OpenAnchoredOptions,
-  use: (entry: AnchoredEntry) => Effect.Effect<A, E>,
+  acquire: Effect.Effect<Entry, AnchoredFileFailure>,
+  use: (entry: Entry) => Effect.Effect<A, E>,
 ) {
   let cleanup: Exit.Exit<unknown, AnchoredFileFailure> = Exit.void;
 
   const primary = yield* Effect.exit(
     Effect.acquireUseRelease(
-      openAnchored(path, options),
+      acquire,
       (entry) => Effect.suspend(() => use(entry)),
       (entry) =>
         Effect.gen(function* () {
@@ -144,8 +148,18 @@ const withAnchored = Effect.fn('withAnchored')(function* <A, E>(
   return yield* primary;
 }, Effect.uninterruptible);
 
+/** Validates an anchored entry before lending its descriptor to the caller. */
+const withAnchored = Effect.fn('withAnchored')(
+  <A, E>(
+    path: string,
+    options: OpenAnchoredOptions,
+    use: (entry: AnchoredEntry) => Effect.Effect<A, E>,
+  ) => withAnchoredDescriptor(path, openAnchored(path, options), use),
+);
+
 export {
   openAnchored,
+  withAnchoredDescriptor,
   withAnchored,
   anchoredCall,
   AnchoredFileFailure,
