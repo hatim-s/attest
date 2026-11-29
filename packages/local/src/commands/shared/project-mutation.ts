@@ -42,25 +42,28 @@ const executeProjectMutation = Effect.fn('executeProjectMutation')(function* (
 ) {
   const { loaded, request } = options;
 
-  // The caller's hash must agree with the snapshot used to build the candidate.
-  if (request.if_project_hash !== undefined && request.if_project_hash !== loaded.projectHash) {
+  const mutation = {
+    ...options.mutation,
+    projectRoot: loaded.root,
+  };
+
+  const preview = yield* applyProjectMutation({
+    ...mutation,
+    dryRun: true,
+    expectedProjectHash: request.if_project_hash ?? loaded.projectHash,
+  });
+
+  // An explicit hash may match the live project even if the candidate was built from an older snapshot.
+  if (preview.projectHashBefore !== loaded.projectHash) {
     return yield* new ProjectTransactionError(
       'project_changed',
       'The project changed after it was read.',
       {
         hint: 'Read the current project hash, rebuild the candidate, and retry.',
-        details: { current_hash: loaded.projectHash, expected_hash: request.if_project_hash },
+        details: { current_hash: preview.projectHashBefore, expected_hash: loaded.projectHash },
       },
     );
   }
-
-  const mutation = {
-    ...options.mutation,
-    expectedProjectHash: loaded.projectHash,
-    projectRoot: loaded.root,
-  };
-
-  const preview = yield* applyProjectMutation({ ...mutation, dryRun: true });
 
   if (request.dry_run === true) return preview;
 

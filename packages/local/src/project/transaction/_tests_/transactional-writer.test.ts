@@ -193,8 +193,8 @@ describe('transactional project writer', () => {
 
     const afterConcurrentWrite = await snapshotProjectFiles(root);
 
-    const failure = await Effect.runPromiseExit(
-      Effect.flip(
+    await expect(
+      Effect.runPromiseExit(
         executeProjectMutation({
           loaded,
           request: { if_project_hash: concurrentWrite.projectHashAfter },
@@ -202,14 +202,12 @@ describe('transactional project writer', () => {
             candidate: { ...resources, project: { ...resources.project, name: 'Stale edit' } },
           },
         }),
-      ),
-    ).then((exit) => valueFromExit(exit));
-
-    expect(failure).toMatchObject({
+      ).then((exit) => valueFromExit(exit)),
+    ).rejects.toMatchObject({
       code: 'project_changed',
       details: {
-        current_hash: loaded.projectHash,
-        expected_hash: concurrentWrite.projectHashAfter,
+        current_hash: concurrentWrite.projectHashAfter,
+        expected_hash: loaded.projectHash,
       },
     });
     expectSnapshotsEqual(await snapshotProjectFiles(root), afterConcurrentWrite);
