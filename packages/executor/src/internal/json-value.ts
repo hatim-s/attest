@@ -9,8 +9,6 @@ const parseJson = (source: string): JsonValue => {
   return value;
 };
 
-/** Preserves readonly JSON element types when narrowing an array. */
-const isJsonArray = (value: JsonValue | undefined): value is readonly JsonValue[] =>
-  Array.isArray(value);
+export { parseJson };
 
-export { parseJson, isJsonArray };
+export { isJsonArray } from '@attest/contracts';

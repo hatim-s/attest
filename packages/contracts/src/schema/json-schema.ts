@@ -59,6 +59,11 @@ const assertionRules =
 const agentRequestRules =
   'messages, turn_index, and conversation_id must appear together in the agent request';
 
+const agentOutcomeBranches = [
+  { required: ['output'], not: { required: ['error'] } },
+  { required: ['error'], not: { required: ['output'] } },
+];
+
 const agentResponseRules = 'the agent response carries exactly one of output or error';
 
 const selectionRules = 'selection counts satisfy selected_cases <= matched_cases <= total_cases';
@@ -107,10 +112,7 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
       schema: agentResponseSchema,
       invariants: {
         additionalProperties: true,
-        oneOf: [
-          { required: ['output'], not: { required: ['error'] } },
-          { required: ['error'], not: { required: ['output'] } },
-        ],
+        oneOf: agentOutcomeBranches,
       },
     },
   ],
@@ -119,10 +121,7 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
     {
       schema: agentCompletionSchema,
       invariants: {
-        oneOf: [
-          { required: ['output'], not: { required: ['error'] } },
-          { required: ['error'], not: { required: ['output'] } },
-        ],
+        oneOf: agentOutcomeBranches,
         not: { required: ['trace', 'trace_ref'] },
       },
     },

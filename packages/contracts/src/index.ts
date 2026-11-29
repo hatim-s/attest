@@ -112,6 +112,7 @@ export type { MetricTestFixture } from './metric/test-fixture.js';
 export {
   caseFolderSchema,
   durationMillisecondsSchema,
+  isJsonArray,
   isJsonValue,
   isString,
   isNumber,
@@ -121,6 +122,16 @@ export {
 } from './project/shared.js';
 
 export type { JsonValue, RawExcerpt, SecretReference } from './project/shared.js';
+
+export {
+  escapeJsonPointerSegment,
+  parseJsonPointer,
+  readJsonPointer,
+  readUntrustedJsonPointer,
+  resolveJsonPointer,
+  splitJsonPointer,
+  toJsonPointer,
+} from './schema/json-pointer.js';
 
 export { projectManifestSchema } from './project/manifest.js';
 
