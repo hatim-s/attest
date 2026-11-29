@@ -24,6 +24,13 @@ type ImportCliOptions = MutationCliOptions & {
   sync?: ImportPolicy['sync'];
 };
 
+/** Import rules shown in both case and dataset command help. */
+const IMPORT_CONSTRAINTS = [
+  'CSV mapping sources are exact header names; JSON and JSONL mapping sources are RFC 6901 pointers.',
+  'sync defaults to append and on-conflict defaults to error.',
+  'upsert requires an explicit mapped id or --key source.',
+];
+
 /** Help defaults local applies when the import policy leaves them out. */
 const IMPORT_OPTION_HELP = {
   'on-conflict': { default: 'error' },
@@ -96,4 +103,10 @@ const importRequestFields = (options: ImportCliOptions): ImportPolicy => {
   return policy;
 };
 
-export { IMPORT_OPTION_HELP, addImportOptions, importRequestFields, type ImportCliOptions };
+export {
+  IMPORT_CONSTRAINTS,
+  IMPORT_OPTION_HELP,
+  addImportOptions,
+  importRequestFields,
+  type ImportCliOptions,
+};

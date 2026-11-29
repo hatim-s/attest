@@ -12,27 +12,19 @@ type CommandRequestFor<TCommand extends CommandRequest['command']> = Extract<
   { command: TCommand }
 >;
 
-type RequestSourceFlags = {
-  dryRun?: boolean;
-  fromJson?: string;
-  ifProjectHash?: string;
-  yes?: boolean;
-};
-
-type ReadRequestOptions<TCommand extends CommandRequest['command']> = {
+type RequestInvocation<TCommand extends CommandRequest['command']> = {
   command: TCommand;
   context: Pick<CommandContext, 'interaction' | 'workingDirectory'>;
   /** The parsed Commander leaf, whose authored flags and arguments must not overlap the request. */
   leaf: Command;
-  options: RequestSourceFlags & { fromJson: string };
 };
 
-type ReadOrBuildRequestOptions<TCommand extends CommandRequest['command'], E> = Omit<
-  ReadRequestOptions<TCommand>,
-  'options'
-> & {
+type ReadOrBuildRequestOptions<
+  TCommand extends CommandRequest['command'],
+  E,
+> = RequestInvocation<TCommand> & {
   build: () => Effect.Effect<CommandRequestFor<TCommand>, E>;
-  options: RequestSourceFlags;
+  options: { fromJson?: string };
 };
 
 /**
@@ -40,11 +32,8 @@ type ReadOrBuildRequestOptions<TCommand extends CommandRequest['command'], E> = 
  * flag beside it would be silently ignored.
  */
 const assertNoRequestOverlap = Effect.fn('assertNoRequestOverlap')(function* (
-  options: RequestSourceFlags,
-  fields: ReadonlySet<string>,
+  fields: Iterable<string>,
 ) {
-  if (options.fromJson === undefined) return;
-
   const conflicts = [...fields].sort();
 
   if (conflicts.length === 0) return;
@@ -66,17 +55,17 @@ const readJsonRequest = <TCommand extends CommandRequest['command']>({
   command,
   context,
   leaf,
-  options,
-}: ReadRequestOptions<TCommand>) =>
+  fromJson,
+}: RequestInvocation<TCommand> & { fromJson: string }) =>
   Effect.gen(function* () {
-    yield* assertNoRequestOverlap(options, authoredFieldPresence(leaf));
+    yield* assertNoRequestOverlap(authoredFieldPresence(leaf));
 
-    const request = yield* readCommandRequest(command, options.fromJson, {
+    const request = yield* readCommandRequest(command, fromJson, {
       readStdin: context.interaction.readStdin,
       workingDirectory: context.workingDirectory,
     });
 
-    if (options.fromJson === '-' && requestReadsStdin(request)) {
+    if (fromJson === '-' && requestReadsStdin(request)) {
       return yield* Effect.fail(
         new AttestCliError('cli_usage', 'The command request and its source cannot share stdin.', {
           path: '--from-json',
@@ -102,7 +91,7 @@ const readOrBuildRequest = <TCommand extends CommandRequest['command'], E>({
 
     if (fromJson === undefined) return yield* validateCommandRequest(read.command, yield* build());
 
-    return yield* readJsonRequest({ ...read, options: { ...options, fromJson } });
+    return yield* readJsonRequest({ ...read, fromJson });
   });
 
 export { assertNoRequestOverlap, readJsonRequest, readOrBuildRequest };

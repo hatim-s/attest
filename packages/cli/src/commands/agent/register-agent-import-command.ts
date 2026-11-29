@@ -117,7 +117,7 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
                 command: 'agent.import',
                 context,
                 leaf: command,
-                options: { ...options, fromJson: options.fromJson },
+                fromJson: options.fromJson,
               }),
             );
 

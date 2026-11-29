@@ -106,10 +106,7 @@ const parseEvalCancelRequest = Effect.fn('parseEvalCancelRequest')(function* (va
 });
 
 /** Eval request documents own output too, including a root-position output option. */
-const assertNoEvalFlags = Effect.fn('assertNoEvalFlags')(function* (
-  fromJson: string | undefined,
-  command: Command,
-) {
+const assertNoEvalFlags = Effect.fn('assertNoEvalFlags')(function* (command: Command) {
   const fields = authoredFieldPresence(
     command,
     new Set(['from-json', 'non-interactive', 'project']),
@@ -118,8 +115,7 @@ const assertNoEvalFlags = Effect.fn('assertNoEvalFlags')(function* (
   const optionNames = new Set(command.options.map((option) => option.name()));
 
   yield* assertNoRequestOverlap(
-    { fromJson },
-    new Set([...fields].map((name) => (optionNames.has(name) ? `--${name}` : `<${name}>`))),
+    [...fields].map((name) => (optionNames.has(name) ? `--${name}` : `<${name}>`)),
   );
 });
 

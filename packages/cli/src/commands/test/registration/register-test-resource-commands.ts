@@ -15,11 +15,10 @@ import {
   type MutationCliOptions,
 } from '../../shared/cli-options.js';
 import type { CommandContext } from '../../shared/command-context.js';
-import { readOrBuildRequest } from '../../shared/command-request.js';
 import { renderCommandResult } from '../../shared/command-result.js';
 import { requiredInput } from '../../shared/required-input.js';
 import { confirmRemoval } from './confirm-removal.js';
-import { runTestMutation } from './run-test-mutation.js';
+import { registerTestMutationAction, runAndRenderTestMutation } from './run-test-mutation.js';
 
 type TestAddOptions = MutationCliOptions & {
   agent?: string;
@@ -33,52 +32,33 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
     .argument('[test-id]', 'test id')
     .option('--agent <agent-id>', 'existing agent id')
     .option('--name <name>', 'test display name')
-    .option('--metric <metric-id>', 'attached metric id', collect)
-    .action((testId: string | undefined, options: TestAddOptions, leaf: Command) =>
-      context.submit(
-        Effect.gen(function* () {
-          const prompt = promptContext(options, context.interaction, context.signal);
+    .option('--metric <metric-id>', 'attached metric id', collect);
 
-          const request = yield* readOrBuildRequest({
-            command: 'test.add',
-            context,
-            leaf,
-            options,
-            build: () =>
-              Effect.gen(function* () {
-                const id = yield* requiredInput(
-                  testId,
-                  { path: '<test-id>', question: 'Test id: ' },
-                  prompt,
-                );
+  registerTestMutationAction(add, context, {
+    command: 'test.add',
+    build: function* ([testId], options: TestAddOptions, prompt) {
+      const id = yield* requiredInput(testId, { path: '<test-id>', question: 'Test id: ' }, prompt);
 
-                const agentId = yield* requiredInput(
-                  options.agent,
-                  { path: '--agent', question: 'Existing agent id: ' },
-                  prompt,
-                );
+      const agentId = yield* requiredInput(
+        options.agent,
+        { path: '--agent', question: 'Existing agent id: ' },
+        prompt,
+      );
 
-                return {
-                  ...mutationRequestFields('test.add', options),
-                  test: {
-                    schema: TEST_RESOURCE_SCHEMA_ID,
-                    id,
-                    name: options.name?.trim() || id,
-                    agent_id: agentId,
-                    cases: [],
-                    datasets: [],
-                    metrics: (options.metric ?? []).map((metric_id) => ({ metric_id })),
-                  },
-                };
-              }),
-          });
-
-          const result = yield* runTestMutation(request, options, context);
-
-          context.io.output(renderCommandResult(request.command, outputFormat(options), result));
-        }),
-      ),
-    );
+      return {
+        ...mutationRequestFields('test.add', options),
+        test: {
+          schema: TEST_RESOURCE_SCHEMA_ID,
+          id,
+          name: options.name?.trim() || id,
+          agent_id: agentId,
+          cases: [],
+          datasets: [],
+          metrics: (options.metric ?? []).map((metric_id) => ({ metric_id })),
+        },
+      };
+    },
+  });
 
   setMutationHelp(add, {
     examples: [
@@ -125,88 +105,54 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
 
   const rename = addMutationOptions(test.command('rename').description('Rename one test.'))
     .argument('[test-id]', 'current test id')
-    .argument('[new-id]', 'new test id')
-    .action(
-      (
-        testId: string | undefined,
-        newId: string | undefined,
-        options: MutationCliOptions,
-        leaf: Command,
-      ) =>
-        context.submit(
-          Effect.gen(function* () {
-            const prompt = promptContext(options, context.interaction, context.signal);
+    .argument('[new-id]', 'new test id');
 
-            const request = yield* readOrBuildRequest({
-              command: 'test.rename',
-              context,
-              leaf,
-              options,
-              build: () =>
-                Effect.gen(function* () {
-                  return {
-                    ...mutationRequestFields('test.rename', options),
-                    test_id: yield* requiredInput(
-                      testId,
-                      { path: '<test-id>', question: 'Current test id: ' },
-                      prompt,
-                    ),
-                    new_id: yield* requiredInput(
-                      newId,
-                      { path: '<new-id>', question: 'New test id: ' },
-                      prompt,
-                    ),
-                  };
-                }),
-            });
-
-            const result = yield* runTestMutation(request, options, context);
-
-            context.io.output(renderCommandResult(request.command, outputFormat(options), result));
-          }),
+  registerTestMutationAction(rename, context, {
+    command: 'test.rename',
+    build: function* ([testId, newId], options, prompt) {
+      return {
+        ...mutationRequestFields('test.rename', options),
+        test_id: yield* requiredInput(
+          testId,
+          { path: '<test-id>', question: 'Current test id: ' },
+          prompt,
         ),
-    );
+        new_id: yield* requiredInput(
+          newId,
+          { path: '<new-id>', question: 'New test id: ' },
+          prompt,
+        ),
+      };
+    },
+  });
 
   setMutationHelp(rename, { examples: ['attest test rename smoke smoke-renamed --dry-run'] });
 
-  const remove = addMutationOptions(test.command('remove').description('Remove one test.'))
-    .argument('[test-id]', 'test id')
-    .action((testId: string | undefined, options: MutationCliOptions, leaf: Command) =>
-      context.submit(
-        Effect.gen(function* () {
-          const request = yield* readOrBuildRequest({
-            command: 'test.remove',
-            context,
-            leaf,
-            options,
-            build: () =>
-              Effect.gen(function* () {
-                return {
-                  ...mutationRequestFields('test.remove', options),
-                  test_id: yield* requiredInput(
-                    testId,
-                    { path: '<test-id>', question: 'Test id: ' },
-                    promptContext(options, context.interaction, context.signal),
-                  ),
-                };
-              }),
-          });
+  const remove = addMutationOptions(
+    test.command('remove').description('Remove one test.'),
+  ).argument('[test-id]', 'test id');
 
-          if (
-            !(yield* confirmRemoval({
-              request,
-              label: `test ${request.test_id}`,
-              options,
-              context,
-            }))
-          )
-            return;
-          const result = yield* runTestMutation(request, options, context);
-
-          context.io.output(renderCommandResult(request.command, outputFormat(options), result));
-        }),
-      ),
-    );
+  registerTestMutationAction(remove, context, {
+    command: 'test.remove',
+    build: function* ([testId], options, prompt) {
+      return {
+        ...mutationRequestFields('test.remove', options),
+        test_id: yield* requiredInput(testId, { path: '<test-id>', question: 'Test id: ' }, prompt),
+      };
+    },
+    execute: function* ({ request, options }) {
+      if (
+        !(yield* confirmRemoval({
+          request,
+          label: `test ${request.test_id}`,
+          options,
+          context,
+        }))
+      )
+        return;
+      yield* runAndRenderTestMutation(request, options, context);
+    },
+  });
 
   setMutationHelp(remove, { examples: ['attest test remove smoke --yes'] });
 };

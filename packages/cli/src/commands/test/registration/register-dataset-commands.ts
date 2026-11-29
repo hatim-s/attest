@@ -1,4 +1,3 @@
-import * as Effect from 'effect/Effect';
 import type { CommandRequest } from '@attest/contracts';
 import { CASE_SCHEMA_ID, DATASET_SCHEMA_ID } from '@attest/contracts';
 import { runTestDatasetRemovePreflight } from '@attest/local/test';
@@ -9,23 +8,20 @@ import {
   addMutationOptions,
   collect,
   mutationRequestFields,
-  outputFormat,
-  promptContext,
   type MutationCliOptions,
 } from '../../shared/cli-options.js';
 import type { CommandContext } from '../../shared/command-context.js';
-import { readOrBuildRequest } from '../../shared/command-request.js';
-import { renderCommandResult } from '../../shared/command-result.js';
 import { requiredInput } from '../../shared/required-input.js';
 import { confirmRemoval } from './confirm-removal.js';
 import { runConfirmedDatasetImport, runGuidedImport } from './dataset-import-flow.js';
 import {
+  IMPORT_CONSTRAINTS,
   IMPORT_OPTION_HELP,
   addImportOptions,
   importRequestFields,
   type ImportCliOptions,
 } from './import-options.js';
-import { runTestMutation } from './run-test-mutation.js';
+import { registerTestMutationAction, runAndRenderTestMutation } from './run-test-mutation.js';
 
 type DatasetAddOptions = MutationCliOptions & { name?: string };
 
@@ -42,55 +38,30 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
   )
     .argument('[test-id]', 'test id')
     .argument('[dataset-id]', 'new dataset id')
-    .option('--name <name>', 'dataset display name')
-    .action(
-      (
-        testId: string | undefined,
-        datasetId: string | undefined,
-        options: DatasetAddOptions,
-        leaf: Command,
-      ) =>
-        context.submit(
-          Effect.gen(function* () {
-            const prompt = promptContext(options, context.interaction, context.signal);
+    .option('--name <name>', 'dataset display name');
 
-            const request = yield* readOrBuildRequest({
-              command: 'test.dataset.add',
-              context,
-              leaf,
-              options,
-              build: () =>
-                Effect.gen(function* () {
-                  const id = yield* requiredInput(
-                    datasetId,
-                    { path: '<dataset-id>', question: 'Dataset id: ' },
-                    prompt,
-                  );
+  registerTestMutationAction(datasetAdd, context, {
+    command: 'test.dataset.add',
+    build: function* ([testId, datasetId], options: DatasetAddOptions, prompt) {
+      const id = yield* requiredInput(
+        datasetId,
+        { path: '<dataset-id>', question: 'Dataset id: ' },
+        prompt,
+      );
 
-                  return {
-                    ...mutationRequestFields('test.dataset.add', options),
-                    test_id: yield* requiredInput(
-                      testId,
-                      { path: '<test-id>', question: 'Test id: ' },
-                      prompt,
-                    ),
-                    dataset: {
-                      schema: DATASET_SCHEMA_ID,
-                      case_schema: CASE_SCHEMA_ID,
-                      id,
-                      name: options.name?.trim() || id,
-                      case_count: 0,
-                    },
-                  };
-                }),
-            });
-
-            const result = yield* runTestMutation(request, options, context);
-
-            context.io.output(renderCommandResult(request.command, outputFormat(options), result));
-          }),
-        ),
-    );
+      return {
+        ...mutationRequestFields('test.dataset.add', options),
+        test_id: yield* requiredInput(testId, { path: '<test-id>', question: 'Test id: ' }, prompt),
+        dataset: {
+          schema: DATASET_SCHEMA_ID,
+          case_schema: CASE_SCHEMA_ID,
+          id,
+          name: options.name?.trim() || id,
+          case_count: 0,
+        },
+      };
+    },
+  });
 
   setMutationHelp(datasetAdd, { examples: ['attest test dataset add smoke regression'] });
 
@@ -102,81 +73,43 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
     .argument('[test-id]', 'test id')
     .argument('[source]', 'CSV/JSON/JSONL path or -')
     .option('--as <dataset-id>', 'new dataset id')
-    .option('--name <name>', 'dataset display name')
-    .action(
-      (
-        testId: string | undefined,
-        source: string | undefined,
-        options: DatasetImportOptions,
-        leaf: Command,
-      ) =>
-        context.submit(
-          Effect.gen(function* () {
-            const prompt = promptContext(options, context.interaction, context.signal);
+    .option('--name <name>', 'dataset display name');
 
-            const request = yield* readOrBuildRequest({
-              command: 'test.dataset.import',
-              context,
-              leaf,
-              options,
-              build: () =>
-                Effect.gen(function* () {
-                  let request: Extract<CommandRequest, { command: 'test.dataset.import' }> = {
-                    ...mutationRequestFields('test.dataset.import', options),
-                    test_id: yield* requiredInput(
-                      testId,
-                      { path: '<test-id>', question: 'Test id: ' },
-                      prompt,
-                    ),
-                    source: yield* requiredInput(
-                      source,
-                      { path: '<source>', question: 'CSV/JSON/JSONL source: ' },
-                      prompt,
-                    ),
-                    as: yield* requiredInput(
-                      options.as,
-                      { path: '--as', question: 'Dataset id: ' },
-                      prompt,
-                    ),
-                    import: importRequestFields(options),
-                  };
-
-                  if (options.name !== undefined) {
-                    request = { ...request, name: options.name };
-                  }
-
-                  return request;
-                }),
-            });
-
-            if (request.dry_run === true) {
-              const result = yield* runTestMutation(request, options, context);
-
-              context.io.output(
-                renderCommandResult(request.command, outputFormat(options), result),
-              );
-
-              return;
-            }
-
-            if (request.yes === true) {
-              yield* runConfirmedDatasetImport(request, options, context);
-
-              return;
-            }
-
-            if (prompt.interactive) {
-              yield* runGuidedImport(request, options, context);
-
-              return;
-            }
-
-            const result = yield* runTestMutation(request, options, context);
-
-            context.io.output(renderCommandResult(request.command, outputFormat(options), result));
-          }),
+  registerTestMutationAction(datasetImport, context, {
+    command: 'test.dataset.import',
+    build: function* ([testId, source], options: DatasetImportOptions, prompt) {
+      let request: Extract<CommandRequest, { command: 'test.dataset.import' }> = {
+        ...mutationRequestFields('test.dataset.import', options),
+        test_id: yield* requiredInput(testId, { path: '<test-id>', question: 'Test id: ' }, prompt),
+        source: yield* requiredInput(
+          source,
+          { path: '<source>', question: 'CSV/JSON/JSONL source: ' },
+          prompt,
         ),
-    );
+        as: yield* requiredInput(options.as, { path: '--as', question: 'Dataset id: ' }, prompt),
+        import: importRequestFields(options),
+      };
+
+      if (options.name !== undefined) {
+        request = { ...request, name: options.name };
+      }
+
+      return request;
+    },
+    execute: function* ({ request, options, prompt }) {
+      if (request.dry_run !== true) {
+        if (request.yes === true) {
+          return yield* runConfirmedDatasetImport(request, options, context);
+        }
+
+        if (prompt.interactive) {
+          return yield* runGuidedImport(request, options, context);
+        }
+      }
+
+      yield* runAndRenderTestMutation(request, options, context);
+    },
+  });
 
   setMutationHelp(datasetImport, {
     examples: [
@@ -185,9 +118,7 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
       'printf \'%s\\n\' \'{"schema":"attest.command-request","command":"test.dataset.import","test_id":"smoke","source":"./cases.jsonl","as":"regression","import":{"format":"jsonl","mapping":[{"destination":"input","source":"/prompt"}],"sync":"append","on_conflict":"error"}}\' | attest test dataset import --from-json - --output json',
     ],
     constraints: [
-      'CSV mapping sources are exact header names; JSON and JSONL mapping sources are RFC 6901 pointers.',
-      'sync defaults to append and on-conflict defaults to error.',
-      'upsert requires an explicit mapped id or --key source.',
+      ...IMPORT_CONSTRAINTS,
       'An existing dataset id requires sync=upsert; shared updates always show a semantic dry-run preview, and yes=true bypasses only its confirmation prompt.',
     ],
     options: IMPORT_OPTION_HELP,
@@ -198,53 +129,28 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
   )
     .argument('[test-id]', 'test id')
     .argument('[dataset-id]', 'dataset id')
-    .option('--tag <tag>', 'all-tags attachment filter', collect)
-    .action(
-      (
-        testId: string | undefined,
-        datasetId: string | undefined,
-        options: DatasetAttachOptions,
-        leaf: Command,
-      ) =>
-        context.submit(
-          Effect.gen(function* () {
-            const prompt = promptContext(options, context.interaction, context.signal);
+    .option('--tag <tag>', 'all-tags attachment filter', collect);
 
-            const request = yield* readOrBuildRequest({
-              command: 'test.dataset.attach',
-              context,
-              leaf,
-              options,
-              build: () =>
-                Effect.gen(function* () {
-                  let request: Extract<CommandRequest, { command: 'test.dataset.attach' }> = {
-                    ...mutationRequestFields('test.dataset.attach', options),
-                    test_id: yield* requiredInput(
-                      testId,
-                      { path: '<test-id>', question: 'Test id: ' },
-                      prompt,
-                    ),
-                    dataset_id: yield* requiredInput(
-                      datasetId,
-                      { path: '<dataset-id>', question: 'Dataset id: ' },
-                      prompt,
-                    ),
-                  };
-
-                  if (options.tag !== undefined) {
-                    request = { ...request, tags: options.tag };
-                  }
-
-                  return request;
-                }),
-            });
-
-            const result = yield* runTestMutation(request, options, context);
-
-            context.io.output(renderCommandResult(request.command, outputFormat(options), result));
-          }),
+  registerTestMutationAction(datasetAttach, context, {
+    command: 'test.dataset.attach',
+    build: function* ([testId, datasetId], options: DatasetAttachOptions, prompt) {
+      let request: Extract<CommandRequest, { command: 'test.dataset.attach' }> = {
+        ...mutationRequestFields('test.dataset.attach', options),
+        test_id: yield* requiredInput(testId, { path: '<test-id>', question: 'Test id: ' }, prompt),
+        dataset_id: yield* requiredInput(
+          datasetId,
+          { path: '<dataset-id>', question: 'Dataset id: ' },
+          prompt,
         ),
-    );
+      };
+
+      if (options.tag !== undefined) {
+        request = { ...request, tags: options.tag };
+      }
+
+      return request;
+    },
+  });
 
   setMutationHelp(datasetAttach, { examples: ['attest test dataset attach smoke regression'] });
 
@@ -252,47 +158,22 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
     dataset.command('detach').description('Detach a dataset.'),
   )
     .argument('[test-id]', 'test id')
-    .argument('[dataset-id]', 'dataset id')
-    .action(
-      (
-        testId: string | undefined,
-        datasetId: string | undefined,
-        options: MutationCliOptions,
-        leaf: Command,
-      ) =>
-        context.submit(
-          Effect.gen(function* () {
-            const prompt = promptContext(options, context.interaction, context.signal);
+    .argument('[dataset-id]', 'dataset id');
 
-            const request = yield* readOrBuildRequest({
-              command: 'test.dataset.detach',
-              context,
-              leaf,
-              options,
-              build: () =>
-                Effect.gen(function* () {
-                  return {
-                    ...mutationRequestFields('test.dataset.detach', options),
-                    test_id: yield* requiredInput(
-                      testId,
-                      { path: '<test-id>', question: 'Test id: ' },
-                      prompt,
-                    ),
-                    dataset_id: yield* requiredInput(
-                      datasetId,
-                      { path: '<dataset-id>', question: 'Dataset id: ' },
-                      prompt,
-                    ),
-                  };
-                }),
-            });
-
-            const result = yield* runTestMutation(request, options, context);
-
-            context.io.output(renderCommandResult(request.command, outputFormat(options), result));
-          }),
+  registerTestMutationAction(datasetDetach, context, {
+    command: 'test.dataset.detach',
+    build: function* ([testId, datasetId], options, prompt) {
+      return {
+        ...mutationRequestFields('test.dataset.detach', options),
+        test_id: yield* requiredInput(testId, { path: '<test-id>', question: 'Test id: ' }, prompt),
+        dataset_id: yield* requiredInput(
+          datasetId,
+          { path: '<dataset-id>', question: 'Dataset id: ' },
+          prompt,
         ),
-    );
+      };
+    },
+  });
 
   setMutationHelp(datasetDetach, { examples: ['attest test dataset detach smoke regression'] });
 
@@ -300,47 +181,26 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
     dataset.command('rename').description('Rename a dataset and every attachment atomically.'),
   )
     .argument('[dataset-id]', 'current dataset id')
-    .argument('[new-id]', 'new dataset id')
-    .action(
-      (
-        datasetId: string | undefined,
-        newId: string | undefined,
-        options: MutationCliOptions,
-        leaf: Command,
-      ) =>
-        context.submit(
-          Effect.gen(function* () {
-            const prompt = promptContext(options, context.interaction, context.signal);
+    .argument('[new-id]', 'new dataset id');
 
-            const request = yield* readOrBuildRequest({
-              command: 'test.dataset.rename',
-              context,
-              leaf,
-              options,
-              build: () =>
-                Effect.gen(function* () {
-                  return {
-                    ...mutationRequestFields('test.dataset.rename', options),
-                    dataset_id: yield* requiredInput(
-                      datasetId,
-                      { path: '<dataset-id>', question: 'Current dataset id: ' },
-                      prompt,
-                    ),
-                    new_id: yield* requiredInput(
-                      newId,
-                      { path: '<new-id>', question: 'New dataset id: ' },
-                      prompt,
-                    ),
-                  };
-                }),
-            });
-
-            const result = yield* runTestMutation(request, options, context);
-
-            context.io.output(renderCommandResult(request.command, outputFormat(options), result));
-          }),
+  registerTestMutationAction(datasetRename, context, {
+    command: 'test.dataset.rename',
+    build: function* ([datasetId, newId], options, prompt) {
+      return {
+        ...mutationRequestFields('test.dataset.rename', options),
+        dataset_id: yield* requiredInput(
+          datasetId,
+          { path: '<dataset-id>', question: 'Current dataset id: ' },
+          prompt,
         ),
-    );
+        new_id: yield* requiredInput(
+          newId,
+          { path: '<new-id>', question: 'New dataset id: ' },
+          prompt,
+        ),
+      };
+    },
+  });
 
   setMutationHelp(datasetRename, {
     examples: ['attest test dataset rename regression regression-renamed'],
@@ -348,54 +208,43 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
 
   const datasetRemove = addMutationOptions(
     dataset.command('remove').description('Remove an unattached dataset.'),
-  )
-    .argument('[dataset-id]', 'dataset id')
-    .action((datasetId: string | undefined, options: MutationCliOptions, leaf: Command) =>
-      context.submit(
-        Effect.gen(function* () {
-          const request = yield* readOrBuildRequest({
-            command: 'test.dataset.remove',
-            context,
-            leaf,
-            options,
-            build: () =>
-              Effect.gen(function* () {
-                return {
-                  ...mutationRequestFields('test.dataset.remove', options),
-                  dataset_id: yield* requiredInput(
-                    datasetId,
-                    { path: '<dataset-id>', question: 'Dataset id: ' },
-                    promptContext(options, context.interaction, context.signal),
-                  ),
-                };
-              }),
-          });
+  ).argument('[dataset-id]', 'dataset id');
 
-          if (request.dry_run !== true) {
-            yield* runTestDatasetRemovePreflight({
-              datasetId: request.dataset_id,
-              project: options.project,
-              workingDirectory: context.workingDirectory,
-            });
-          }
+  registerTestMutationAction(datasetRemove, context, {
+    command: 'test.dataset.remove',
+    build: function* ([datasetId], options, prompt) {
+      return {
+        ...mutationRequestFields('test.dataset.remove', options),
+        dataset_id: yield* requiredInput(
+          datasetId,
+          { path: '<dataset-id>', question: 'Dataset id: ' },
+          prompt,
+        ),
+      };
+    },
+    execute: function* ({ request, options }) {
+      if (request.dry_run !== true) {
+        yield* runTestDatasetRemovePreflight({
+          datasetId: request.dataset_id,
+          project: options.project,
+          workingDirectory: context.workingDirectory,
+        });
+      }
 
-          if (
-            !(yield* confirmRemoval({
-              request,
-              label: `dataset ${request.dataset_id}`,
-              options,
-              context,
-            }))
-          ) {
-            return;
-          }
+      if (
+        !(yield* confirmRemoval({
+          request,
+          label: `dataset ${request.dataset_id}`,
+          options,
+          context,
+        }))
+      ) {
+        return;
+      }
 
-          const result = yield* runTestMutation(request, options, context);
-
-          context.io.output(renderCommandResult(request.command, outputFormat(options), result));
-        }),
-      ),
-    );
+      yield* runAndRenderTestMutation(request, options, context);
+    },
+  });
 
   setMutationHelp(datasetRemove, { examples: ['attest test dataset remove regression --yes'] });
 };

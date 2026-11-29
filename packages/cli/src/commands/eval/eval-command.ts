@@ -78,7 +78,7 @@ const readRunRequest = (
       );
     }
 
-    yield* assertNoEvalFlags(fields.fromJson, command);
+    yield* assertNoEvalFlags(command);
 
     const document = yield* readRequestDocument(fields.fromJson, {
       hint: REQUEST_DOCUMENT_HINT,
@@ -220,7 +220,7 @@ const readCancelRequest = (
       return yield* createEvalCancelRequest({ output: options.output, runId });
     }
 
-    yield* assertNoEvalFlags(options.fromJson, command);
+    yield* assertNoEvalFlags(command);
 
     const document = yield* readRequestDocument(options.fromJson, {
       hint: REQUEST_DOCUMENT_HINT,
