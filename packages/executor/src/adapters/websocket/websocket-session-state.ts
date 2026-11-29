@@ -1,3 +1,4 @@
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import type { AgentResponseCandidate } from '../../internal/agent-response-candidate.js';
 import {
@@ -38,17 +39,6 @@ type WebSocketSessionOptions = {
   signal?: AbortSignal;
 };
 
-type SessionHooks = {
-  /** A request's attempt or idle deadline passed; the session decides whether to retry. */
-  onRequestTimeout: (
-    pending: PendingInvocation,
-    error: AgentInvocationError,
-    classification: WebSocketErrorClassification,
-  ) => void;
-  /** The run ended early; the session releases its connections and timers. */
-  onRunEnd: () => void;
-};
-
 const MAX_TOMBSTONES = 1_024;
 
 /** Remembers a settled request id, evicting the oldest once the bound is reached. */
@@ -82,7 +72,7 @@ class WebSocketSessionState {
   constructor(
     readonly agent: WebSocketAgentResource,
     readonly options: WebSocketSessionOptions,
-    private readonly hooks: SessionHooks,
+    private readonly onRunEnd?: () => void,
   ) {
     this.headers = materializeHeaders(agent, options.headers ?? {});
     this.secrets = options.secrets ?? [];
@@ -100,17 +90,28 @@ class WebSocketSessionState {
   }
 
   /** Creates the state for a new request with a fresh bounded correlation id. */
-  createPending(
-    request: AgentRequest,
-    signal: AbortSignal | undefined,
-    resolve: (result: InvocationResult) => void = () => undefined,
-  ): PendingInvocation {
-    return createPendingInvocation(
-      request,
-      correlationId('ws', request, ++this.sequence),
-      resolve,
-      signal,
-    );
+  createPending(request: AgentRequest, signal: AbortSignal | undefined): PendingInvocation {
+    return createPendingInvocation(request, correlationId('ws', request, ++this.sequence), signal);
+  }
+
+  /** Stops request-owned socket work before waking the fiber that records the terminal result. */
+  observeTerminal(pending: PendingInvocation) {
+    const terminal = Deferred.makeUnsafe<InvocationResult>();
+    const controller = new AbortController();
+    const abort = (): void => controller.abort();
+
+    const signal = AbortSignal.any([
+      controller.signal,
+      this.lifecycle.signal,
+      ...(pending.signal === undefined ? [] : [pending.signal]),
+    ]);
+
+    pending.resolve = (result) => {
+      abort();
+      Deferred.doneUnsafe(terminal, Effect.succeed(result));
+    };
+
+    return { signal, abort, result: Deferred.await(terminal) };
   }
 
   /** The result for a request that arrives after the session closed. */
@@ -173,7 +174,7 @@ class WebSocketSessionState {
     this.pending.set(pending.requestId, pending);
     pending.attemptTimer = setTimeout(
       () =>
-        this.hooks.onRequestTimeout(
+        this.settleFailure(
           pending,
           new AgentInvocationError('timeout', 'WebSocket attempt timed out.', {
             classification: 'attempt_timeout',
@@ -297,7 +298,7 @@ class WebSocketSessionState {
   failRun(error: AgentInvocationError, classification = errorClassification(error)): void {
     if (this.lifecycle.signal.aborted) return;
     this.settleAll(error, classification);
-    this.hooks.onRunEnd();
+    this.onRunEnd?.();
     this.lifecycle.abort();
   }
 
@@ -342,7 +343,7 @@ class WebSocketSessionState {
     clearTimeout(pending.idleTimer);
     pending.idleTimer = setTimeout(
       () =>
-        this.hooks.onRequestTimeout(
+        this.settleFailure(
           pending,
           new AgentInvocationError('timeout', 'WebSocket message became idle.', {
             classification: 'message_idle_timeout',

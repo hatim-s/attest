@@ -1,7 +1,6 @@
 import type { AgentRequest } from '@attest/contracts';
 import type * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
-import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Semaphore from 'effect/Semaphore';
 
@@ -28,11 +27,7 @@ class RunScopedWebSocketSession {
   private generation = 0;
 
   constructor(agent: WebSocketAgentResource, options: WebSocketSessionOptions) {
-    this.state = new WebSocketSessionState(agent, options, {
-      onRequestTimeout: (pending, error, classification) =>
-        this.state.settleFailure(pending, error, classification),
-      onRunEnd: () => this.connection?.destroy(),
-    });
+    this.state = new WebSocketSessionState(agent, options, () => this.connection?.destroy());
   }
 
   /** Serial mode queues admission; multiplexed mode keeps sibling cancellation independent. */
@@ -81,19 +76,7 @@ class RunScopedWebSocketSession {
 
       if (this.state.lifecycle.signal.aborted || this.state.options.signal?.aborted === true)
         return this.state.closedResult(pending);
-      const terminal = Deferred.makeUnsafe<InvocationResult>();
-      const writeController = new AbortController();
-
-      const writeSignal = AbortSignal.any([
-        writeController.signal,
-        this.state.lifecycle.signal,
-        ...(signal === undefined ? [] : [signal]),
-      ]);
-
-      pending.resolve = (result) => {
-        writeController.abort();
-        Deferred.doneUnsafe(terminal, Effect.succeed(result));
-      };
+      const terminal = this.state.observeTerminal(pending);
 
       let openingCause: Cause.Cause<AgentInvocationError> | undefined;
 
@@ -108,7 +91,7 @@ class RunScopedWebSocketSession {
 
             if (this.state.pending.has(pending.requestId)) {
               yield* this.state
-                .send(pending, opened.value, writeSignal)
+                .send(pending, opened.value, terminal.signal)
                 .pipe(
                   Effect.catch((error) =>
                     Effect.sync(() =>
@@ -157,7 +140,7 @@ class RunScopedWebSocketSession {
               retryBackoffDelay(this.state.agent.retry?.backoff, retry),
               retrySignal,
             ),
-            Deferred.await(terminal),
+            terminal.result,
           );
 
           if (!this.state.pending.has(pending.requestId)) break;
@@ -174,7 +157,7 @@ class RunScopedWebSocketSession {
           this.state.arm(pending);
         }
 
-        const result = yield* Deferred.await(terminal);
+        const result = yield* terminal.result;
 
         return retainWebSocketOpeningResult(result, openingCause);
       });

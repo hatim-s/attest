@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 // EFFECT-ROOT: owned HTTP fixture execution.
@@ -147,17 +148,42 @@ describe('host HTTP transports', () => {
   );
 
   it('cancels a capped mapped body and an idle stream without replay', async () => {
-    const capped = liveResponse('0123456789', 'application/json');
+    const secret = 'token-with-ü';
+    const payload = Buffer.from(secret);
+    const cancel = vi.fn();
 
-    const result = await Effect.runPromise(
-      invokeMappedHttpAgent({ ...mapped, limits: { response_bytes: 4 } }, request, {
-        ...createFetchHttpTransports(() => Promise.resolve(capped.response)),
-        retries: 0,
+    const capped = new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          // Split the multibyte character across the chunks on the cap boundary.
+          controller.enqueue(payload.subarray(0, payload.length - 1));
+          controller.enqueue(payload.subarray(payload.length - 1));
+        },
+        cancel,
       }),
     );
 
+    const cappedFetch = vi.fn(() => Promise.resolve(capped));
+
+    const result = await Effect.runPromise(
+      invokeMappedHttpAgent(
+        { ...mapped, limits: { response_bytes: payload.length - 1 } },
+        request,
+        {
+          ...createFetchHttpTransports(cappedFetch),
+          secrets: [secret],
+        },
+      ),
+    );
+
     expect(result.status === 'invocation_error' && result.error.code).toBe('output_cap_exceeded');
-    expect(capped.cancelled).toHaveBeenCalledOnce();
+    expect(result.rawExcerpt).toEqual({
+      text: '[REDACTED]',
+      truncated: true,
+      sha256: createHash('sha256').update(payload).digest('hex'),
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(cappedFetch).toHaveBeenCalledOnce();
     const idle = liveResponse('{"type":"delta"}\n', 'application/x-ndjson');
     const idleFetch = vi.fn(() => Promise.resolve(idle.response));
 

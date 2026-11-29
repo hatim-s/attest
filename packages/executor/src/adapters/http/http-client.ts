@@ -2,17 +2,15 @@ import * as Effect from 'effect/Effect';
 import { observeBodyRead, withHttpCleanup } from './http-effects.js';
 import { parseJson } from '../../internal/json-value.js';
 import type { JsonValue } from '@attest/contracts';
-import { createHash } from 'node:crypto';
 
 import type { IncomingMessage } from 'node:http';
 
 import type { RawExcerpt } from '@attest/contracts';
 
 import { AgentInvocationError, abortedError } from '../../errors.js';
-import { appendEvidencePrefix, createRawExcerpt } from '../../internal/raw-excerpt.js';
 import { closePinnedResponse, openPinnedRequest } from './pinned-request.js';
 import type { MaterializedHttpRequest } from './request-template.js';
-import { redactTransportText } from './redaction.js';
+import { createResponseBodyCollector } from './response-body-evidence.js';
 import { followHttpRedirects } from './same-origin.js';
 import { resolveSafeHttpUrl } from './url-security.js';
 
@@ -63,10 +61,7 @@ const readResponseBody = Effect.fn('http.readBody')(function* (
   response: IncomingMessage,
   policy: HttpClientPolicy,
 ): Effect.fn.Return<{ body: Buffer; rawExcerpt: RawExcerpt }, AgentInvocationError> {
-  const chunks: Buffer[] = [];
-  const evidence: Uint8Array[] = [];
-  let byteCount = 0;
-  let evidenceBytes = 0;
+  const collected = createResponseBodyCollector(policy.responseCapBytes, policy.secrets);
   // IncomingMessage yields Buffer chunks when no encoding is installed.
   const iterator = response[Symbol.asyncIterator]();
 
@@ -93,38 +88,21 @@ const readResponseBody = Effect.fn('http.readBody')(function* (
 
       if (!Buffer.isBuffer(chunk))
         return yield* Effect.die(new Error('Binary HTTP response yielded a non-Buffer chunk.'));
-      byteCount += chunk.byteLength;
-      evidenceBytes = appendEvidencePrefix(evidence, evidenceBytes, chunk);
+      const rawExcerpt = collected.append(chunk);
 
-      if (byteCount > policy.responseCapBytes) {
-        const prefix = Buffer.concat(evidence, evidenceBytes).toString('utf8');
-
+      if (rawExcerpt !== undefined)
         return yield* Effect.fail(
           new AgentInvocationError(
             'output_cap_exceeded',
             `Mapped HTTP response exceeds the ${policy.responseCapBytes}-byte response cap.`,
-            {
-              rawExcerpt: {
-                ...createRawExcerpt(redactTransportText(prefix, policy.secrets)),
-                truncated: true,
-                sha256: createHash('sha256')
-                  .update(Buffer.concat([...chunks, chunk]))
-                  .digest('hex'),
-              },
-            },
+            { rawExcerpt },
           ),
         );
-      }
-
-      chunks.push(chunk);
     }
 
-    const body = Buffer.concat(chunks, byteCount);
+    const body = collected.finish();
 
-    return {
-      body,
-      rawExcerpt: createRawExcerpt(redactTransportText(body.toString('utf8'), policy.secrets)),
-    };
+    return { body, rawExcerpt: collected.excerpt(body.toString('utf8')) };
   });
 
   return yield* withHttpCleanup(

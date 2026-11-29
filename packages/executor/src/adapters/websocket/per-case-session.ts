@@ -1,7 +1,6 @@
 import type { AgentRequest } from '@attest/contracts';
 import type * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
-import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 
 import { AgentInvocationError } from '../../errors.js';
@@ -24,11 +23,7 @@ class PerCaseWebSocketSession {
   private readonly state: WebSocketSessionState;
 
   constructor(agent: WebSocketAgentResource, options: WebSocketSessionOptions) {
-    this.state = new WebSocketSessionState(agent, options, {
-      onRequestTimeout: (pending, error, classification) =>
-        this.state.settleFailure(pending, error, classification),
-      onRunEnd: () => undefined,
-    });
+    this.state = new WebSocketSessionState(agent, options);
   }
 
   /** Runs one isolated request. Uncertain dispatch is never replayed. */
@@ -105,18 +100,8 @@ class PerCaseWebSocketSession {
 
       if (this.state.lifecycle.signal.aborted || this.state.options.signal?.aborted === true)
         return Effect.succeed(this.state.closedResult(pending));
-      const terminal = Deferred.makeUnsafe<InvocationResult>();
-      const controller = new AbortController();
-      pending.resolve = (result) => {
-        controller.abort();
-        Deferred.doneUnsafe(terminal, Effect.succeed(result));
-      };
-
-      const signal = AbortSignal.any([
-        controller.signal,
-        this.state.lifecycle.signal,
-        ...(pending.signal === undefined ? [] : [pending.signal]),
-      ]);
+      const terminal = this.state.observeTerminal(pending);
+      const { signal } = terminal;
 
       let connection: WebSocketConnection | undefined;
       let openingCause: Cause.Cause<AgentInvocationError> | undefined;
@@ -169,13 +154,13 @@ class PerCaseWebSocketSession {
           } else connection.destroy();
         }
 
-        const result = yield* Deferred.await(terminal);
+        const result = yield* terminal.result;
 
         return retainWebSocketOpeningResult(result, openingCause);
       });
 
       const release = Effect.gen({ self: this }, function* () {
-        controller.abort();
+        terminal.abort();
         this.state.pending.delete(pending.requestId);
         clearPendingTimers(pending);
 

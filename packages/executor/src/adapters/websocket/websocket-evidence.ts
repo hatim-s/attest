@@ -67,7 +67,6 @@ const acknowledged = {
 const createPendingInvocation = (
   request: AgentRequest,
   requestId: string,
-  resolve: (result: InvocationResult) => void,
   signal?: AbortSignal,
 ): PendingInvocation => ({
   acknowledged: false,
@@ -78,7 +77,7 @@ const createPendingInvocation = (
   messageCount: 0,
   request,
   requestId,
-  resolve,
+  resolve: () => undefined,
   retriesUsed: 0,
   signal,
   totalEvidenceBytes: 0,

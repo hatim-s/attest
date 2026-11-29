@@ -1,10 +1,8 @@
 import * as Effect from 'effect/Effect';
-import { createHash } from 'node:crypto';
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import { parseJson } from '../../internal/json-value.js';
-import { appendEvidencePrefix, createRawExcerpt } from '../../internal/raw-excerpt.js';
 import { observeBodyRead, withHttpCleanup } from './http-effects.js';
-import { redactTransportText } from './redaction.js';
+import { createResponseBodyCollector } from './response-body-evidence.js';
 import type { HttpClientPolicy } from './http-client.js';
 
 /** Reads foreign body chunks one at a time, preserving capped evidence before closing the reader. */
@@ -14,11 +12,7 @@ const readWebJson = Effect.fn('http.webJson')(function* (
 ) {
   const reader = response.body?.getReader();
 
-  const chunks: Uint8Array[] = [];
-  const evidence: Uint8Array[] = [];
-  const hash = createHash('sha256');
-  let bytes = 0;
-  let evidenceBytes = 0;
+  const collected = createResponseBodyCollector(policy.responseCapBytes, policy.secrets);
 
   const primary = Effect.gen(function* () {
     while (reader !== undefined) {
@@ -39,34 +33,20 @@ const readWebJson = Effect.fn('http.webJson')(function* (
       });
 
       if (item.done) break;
-      bytes += item.value.byteLength;
-      hash.update(item.value);
-      evidenceBytes = appendEvidencePrefix(evidence, evidenceBytes, item.value);
+      const rawExcerpt = collected.append(item.value);
 
-      if (bytes > policy.responseCapBytes)
+      if (rawExcerpt !== undefined)
         return yield* Effect.fail(
           new AgentInvocationError(
             'output_cap_exceeded',
             `HTTP agent response exceeds the ${policy.responseCapBytes}-byte output cap.`,
-            {
-              rawExcerpt: {
-                ...createRawExcerpt(
-                  redactTransportText(
-                    Buffer.concat(evidence, evidenceBytes).toString('utf8'),
-                    policy.secrets,
-                  ),
-                ),
-                truncated: true,
-                sha256: hash.digest('hex'),
-              },
-            },
+            { rawExcerpt },
           ),
         );
-      chunks.push(item.value);
     }
 
-    const payload = Buffer.concat(chunks, bytes).toString('utf8');
-    const rawExcerpt = createRawExcerpt(redactTransportText(payload, policy.secrets));
+    const payload = collected.finish().toString('utf8');
+    const rawExcerpt = collected.excerpt(payload);
 
     if (response.status < 200 || response.status >= 300) return { raw: null, rawExcerpt };
 
