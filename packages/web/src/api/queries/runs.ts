@@ -8,6 +8,7 @@ import {
 import type { RunStartRequest } from '@attest/core/records';
 import type { DashboardSource } from '../dashboard-source.js';
 import { queryKeys, type CaseIdentity } from '../query-keys.js';
+import { cursorPagination, type CursorContext } from './cursor.js';
 import { refreshPolicy, runRefetchInterval } from './refresh.js';
 
 /** The Runs tab opens on the newest ten runs; each "Show older runs" reads up to a hundred more. */
@@ -20,9 +21,6 @@ const CASE_PAGE_LIMIT = 500;
 
 /** Rows per page of the project's run list. */
 const PROJECT_RUN_PAGE = 25;
-
-/** Pages read through an opaque cursor; the first page has none. */
-type CursorContext = { pageParam: string | undefined; signal: AbortSignal };
 
 const scopeOf = (source: DashboardSource, projectKey: string) => ({
   sourceId: source.id,
@@ -71,8 +69,7 @@ const caseSummariesQueryOptions = (
           { signal },
         ),
       ),
-    initialPageParam: undefined,
-    getNextPageParam: (page): string | undefined => page.nextCursor,
+    ...cursorPagination,
     ...refreshPolicy(source, false),
     refetchInterval: runRefetchInterval(source, running),
   });
@@ -121,8 +118,7 @@ const evalRunPagesQueryOptions = (source: DashboardSource, projectKey: string, s
           { signal },
         ),
       ),
-    initialPageParam: undefined,
-    getNextPageParam: (page): string | undefined => page.nextCursor,
+    ...cursorPagination,
     ...refreshPolicy(source, false),
   });
 
@@ -138,8 +134,7 @@ const projectRunsQueryOptions = (source: DashboardSource, projectKey: string) =>
           { signal },
         ),
       ),
-    initialPageParam: undefined,
-    getNextPageParam: (page): string | undefined => page.nextCursor,
+    ...cursorPagination,
     ...refreshPolicy(source, false),
   });
 

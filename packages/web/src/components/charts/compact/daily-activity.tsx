@@ -1,9 +1,8 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, type MouseEvent } from 'react';
 import { moveChartFocus } from './chart-keyboard.js';
 import { prepareActivity, type ActivityDay, type ActivityWindow } from './daily-model.js';
 import {
   useChartWidth,
-  focusChartAction,
   useDenseFocus,
   resolveActive,
   useInspection,
@@ -47,9 +46,6 @@ function DailyActivity({
     moved: boolean;
   } | null>(null);
 
-  const [hovered, setHovered] = useState<string | null>(null);
-  const [focused, setFocused] = useState<string | null>(null);
-
   const inspection = useInspection(
     selectedDay,
     `${label}:${window.from}:${window.to}`,
@@ -58,12 +54,7 @@ function DailyActivity({
 
   const { ref, width: chartWidth } = useChartWidth();
 
-  const active = resolveActive(ordered, (day) => day.day, [
-    hovered,
-    focused,
-    inspection.id,
-    selectedDay,
-  ]);
+  const active = resolveActive(ordered, (day) => day.day, inspection.readoutCandidates);
 
   const right = Math.max(68, chartWidth - 22);
   const counts = active ?? totals;
@@ -80,7 +71,7 @@ function DailyActivity({
     if (day.slices > 0 && day.day !== selectedDay) onSelectDay(day.day);
   };
 
-  const actionDay = resolveActive(ordered, (day) => day.day, [inspection.id, selectedDay]);
+  const actionDay = resolveActive(ordered, (day) => day.day, inspection.actionCandidates);
   const departingActions = useRef(false);
 
   const actionsRef = useCallback((node: HTMLDivElement | null) => {
@@ -131,19 +122,7 @@ function DailyActivity({
         <div ref={actionsRef} className="attest-chart-actions" onBlur={inspection.onBlur}>
           <label className="attest-chart-chooser">
             Inspect day{' '}
-            <select
-              value={actionDay?.day ?? ''}
-              onFocus={() => {
-                const next =
-                  ordered.find((day) => day.day === focused && day.slices > 0) ?? actionDay;
-
-                if (next) inspection.inspect(next.day);
-              }}
-              onChange={(event) => {
-                setHovered(null);
-                inspection.inspect(event.target.value);
-              }}
-            >
+            <select {...inspection.chooserProps(actionDay?.day)}>
               <option value="" disabled>
                 Choose a day
               </option>
@@ -158,12 +137,8 @@ function DailyActivity({
           <button
             className="attest-chart-action"
             type="button"
-            onPointerDown={focusChartAction}
-            onMouseDown={focusChartAction}
+            {...inspection.actionProps(actionDay?.day)}
             aria-disabled={!actionDay || actionDay.slices === 0 || actionDay.day === selectedDay}
-            onFocus={() => {
-              if (actionDay) inspection.inspect(actionDay.day);
-            }}
             onClick={() => {
               if (actionDay) selectDay(actionDay);
             }}
@@ -176,8 +151,10 @@ function DailyActivity({
       )}
       <svg
         viewBox={`0 0 ${chartWidth} 220`}
-        onMouseMove={dense ? (event) => setHovered(nearest(event)?.day ?? null) : undefined}
-        onMouseLeave={() => setHovered(null)}
+        onMouseMove={
+          dense ? (event) => inspection.setHovered(nearest(event)?.day ?? null) : undefined
+        }
+        onMouseLeave={inspection.clearHover}
         onPointerDown={
           dense
             ? (event) => {
@@ -234,7 +211,7 @@ function DailyActivity({
         }
         style={{
           cursor:
-            dense && ordered.some((day) => day.day === hovered && day.slices > 0)
+            dense && ordered.some((day) => day.day === inspection.hovered && day.slices > 0)
               ? 'pointer'
               : undefined,
         }}
@@ -266,7 +243,7 @@ function DailyActivity({
                 aria-hidden={dense || undefined}
                 role={inert ? undefined : 'button'}
                 // Keep the focused mark reachable until the chooser takes focus.
-                tabIndex={!inert || (dense && focused === day.day) ? 0 : undefined}
+                tabIndex={!inert || (dense && inspection.focused === day.day) ? 0 : undefined}
                 data-chart-mark={inert ? undefined : ''}
                 data-day={day.day}
                 aria-pressed={inert ? undefined : selectedDay === day.day}
@@ -281,10 +258,7 @@ function DailyActivity({
                     selectDay(day);
                   }
                 }}
-                onMouseEnter={dense ? undefined : () => setHovered(day.day)}
-                onMouseLeave={() => setHovered(null)}
-                onFocus={() => setFocused(day.day)}
-                onBlur={() => setFocused(null)}
+                {...inspection.markProps(day.day, !dense)}
               >
                 <rect
                   className="attest-chart-hit"

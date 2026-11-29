@@ -4,10 +4,9 @@ import { useDashboardSource } from '../../api/api-client-context.js';
 import { useLiveProjectOverview } from '../../api/live-updates.js';
 import { runQueryOptions, runSuitesQueryOptions } from '../../api/queries/runs.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
-import { RunLifecycle } from '../../components/marks/run-lifecycle.js';
 import { ProportionMeter } from '../../components/meters/proportion-meter.js';
-import { formatCount, formatStarted, shortRunId } from '../../lib/format.js';
-import { CancelRun } from '../eval-run/cancel-run.js';
+import { formatCount, formatStarted } from '../../lib/format.js';
+import { RunPageHeading, RunPagePending } from './run-page-heading.js';
 import { runHeadline } from '../eval-run/run-verdict.js';
 import '../../styles/compact/pages.css';
 import '../../styles/compact/runs.css';
@@ -28,41 +27,18 @@ const ProjectRunPage = () => {
   const running = run.data?.status === 'running';
   const suites = useQuery(runSuitesQueryOptions(source, projectKey, runId, running));
 
-  if (run.data === undefined)
-    return run.error === null ? (
-      <p className="attest-loading" role="status">
-        Loading run {shortRunId(runId)}...
-      </p>
-    ) : (
-      <EmptyState title="Could not load this run" description={run.error.message} />
-    );
+  if (run.data === undefined) return <RunPagePending runId={runId} error={run.error} />;
 
   const evals = suites.data?.suites ?? [];
 
   return (
     <>
-      <div className="attest-page-head">
-        <div className="attest-page-title">
-          <h1 className="attest-run-title">
-            <span className="attest-mono" title={run.data.id}>
-              Run {shortRunId(run.data.id)}
-            </span>
-            <RunLifecycle status={run.data.status} />
-          </h1>
-          <p className="attest-sub">
-            {formatStarted(run.data.createdAt)}
-            {evals.length > 0 && `, ${formatCount(evals.length, 'eval')}`}
-          </p>
-        </div>
-        <div className="attest-page-end">
-          <CancelRun
-            key={`${projectKey}/${run.data.id}`}
-            projectKey={projectKey}
-            run={run.data}
-            evalCount={evals.length}
-          />
-        </div>
-      </div>
+      <RunPageHeading projectKey={projectKey} run={run.data} evalCount={evals.length}>
+        <p className="attest-sub">
+          {formatStarted(run.data.createdAt)}
+          {evals.length > 0 && `, ${formatCount(evals.length, 'eval')}`}
+        </p>
+      </RunPageHeading>
       {suites.data === undefined ? (
         suites.error === null ? (
           <p className="attest-loading" role="status">

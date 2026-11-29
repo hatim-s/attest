@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import { infiniteQueryOptions } from '@tanstack/react-query';
 import type { DashboardSource } from '../dashboard-source.js';
 import { queryKeys } from '../query-keys.js';
+import { cursorPagination, type CursorContext } from './cursor.js';
 import { refreshPolicy } from './refresh.js';
 
 /** Cases per page of the Test cases tab. Each row carries at most ten cells. */
@@ -11,9 +12,6 @@ const CASE_WINDOW_PAGE = 100;
 const FIRST_HISTORY_PAGE = 10;
 
 const OLDER_HISTORY_PAGE = 100;
-
-/** Pages read through an opaque cursor; the first page has none. */
-type CursorContext = { pageParam: string | undefined; signal: AbortSignal };
 
 /**
  * One eval's cases in case id order, each with its cells in the eval's newest ten runs. Every page
@@ -30,8 +28,7 @@ const caseWindowQueryOptions = (source: DashboardSource, projectKey: string, sui
           { signal },
         ),
       ),
-    initialPageParam: undefined,
-    getNextPageParam: (page): string | undefined => page.nextCursor,
+    ...cursorPagination,
     ...refreshPolicy(source, false),
   });
 
@@ -55,8 +52,7 @@ const caseHistoryQueryOptions = (
           { signal },
         ),
       ),
-    initialPageParam: undefined,
-    getNextPageParam: (page): string | undefined => page.nextCursor,
+    ...cursorPagination,
     ...refreshPolicy(source, false),
   });
 

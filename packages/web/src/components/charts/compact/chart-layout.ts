@@ -2,6 +2,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ChangeEvent,
   type FocusEvent,
   type MouseEvent,
   type PointerEvent,
@@ -53,6 +54,9 @@ function useInspection(
   windowKey: string,
   identities: readonly string[],
 ) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+
   const [inspection, setInspection] = useState<{
     id: string;
     selection: string | undefined;
@@ -84,7 +88,44 @@ function useInspection(
       setInspection(undefined);
   };
 
-  return { id, inspect, onBlur };
+  const clearHover = () => setHovered(null);
+
+  return {
+    hovered,
+    focused,
+    setHovered,
+    clearHover,
+    onBlur,
+    // Transient input updates the readout without changing the action target.
+    readoutCandidates: [hovered, focused, id, selection],
+    actionCandidates: [id, selection],
+    chooserProps: (action: string | undefined) => ({
+      value: action ?? '',
+      onFocus: () => {
+        // During a density transition, keep the mark that owned focus if it is selectable.
+        const next = focused !== null && identities.includes(focused) ? focused : action;
+
+        if (next !== undefined) inspect(next);
+      },
+      onChange: (event: ChangeEvent<HTMLSelectElement>) => {
+        clearHover();
+        inspect(event.target.value);
+      },
+    }),
+    actionProps: (action: string | undefined) => ({
+      onPointerDown: focusChartAction,
+      onMouseDown: focusChartAction,
+      onFocus: () => {
+        if (action !== undefined) inspect(action);
+      },
+    }),
+    markProps: (mark: string, trackHover = true) => ({
+      onMouseEnter: trackHover ? () => setHovered(mark) : undefined,
+      onMouseLeave: clearHover,
+      onFocus: () => setFocused(mark),
+      onBlur: () => setFocused(null),
+    }),
+  };
 }
 
 /** Focus before browser click defaults can blur a chooser without identifying the action.
@@ -176,7 +217,6 @@ function calendarTime(timestamp: number) {
 
 export {
   useChartWidth,
-  focusChartAction,
   useDenseFocus,
   nativeHitRegions,
   resolveActive,

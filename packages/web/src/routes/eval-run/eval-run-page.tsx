@@ -10,7 +10,6 @@ import {
   runSuitesQueryOptions,
 } from '../../api/queries/runs.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
-import { RunLifecycle } from '../../components/marks/run-lifecycle.js';
 import {
   formatCount,
   formatDuration,
@@ -18,7 +17,7 @@ import {
   shortRunId,
   shortSha,
 } from '../../lib/format.js';
-import { CancelRun } from './cancel-run.js';
+import { RunPageHeading, RunPagePending } from '../project-run/run-page-heading.js';
 import { CompareRuns } from './compare-runs.js';
 import { FailedCases } from './failed-cases.js';
 import { RunCaseList } from './run-case-list.js';
@@ -80,14 +79,7 @@ const EvalRunPage = () => {
     enabled: run.data !== undefined,
   });
 
-  if (run.data === undefined)
-    return run.error === null ? (
-      <p className="attest-loading" role="status">
-        Loading run {shortRunId(runId)}...
-      </p>
-    ) : (
-      <EmptyState title="Could not load this run" description={run.error.message} />
-    );
+  if (run.data === undefined) return <RunPagePending runId={runId} error={run.error} />;
 
   const slice = suites.data?.suites.find((item) => item.suiteName === suiteName);
   const rows = cases.data?.pages.flatMap((page) => page.items) ?? [];
@@ -96,25 +88,13 @@ const EvalRunPage = () => {
 
   return (
     <>
-      <div className="attest-page-head">
-        <div className="attest-page-title">
-          <h1 className="attest-run-title">
-            <span className="attest-mono" title={run.data.id}>
-              Run {shortRunId(run.data.id)}
-            </span>
-            <RunLifecycle status={run.data.status} />
-          </h1>
-          <RunMeta run={run.data} />
-        </div>
-        <div className="attest-page-end">
-          <CancelRun
-            key={`${projectKey}/${run.data.id}`}
-            projectKey={projectKey}
-            run={run.data}
-            evalCount={suites.data?.suites.length ?? 1}
-          />
-        </div>
-      </div>
+      <RunPageHeading
+        projectKey={projectKey}
+        run={run.data}
+        evalCount={suites.data?.suites.length ?? 1}
+      >
+        <RunMeta run={run.data} />
+      </RunPageHeading>
       {suites.error !== null && suites.data === undefined && (
         <EmptyState title="Could not load this run's results" description={suites.error.message} />
       )}

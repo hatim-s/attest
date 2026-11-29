@@ -1,11 +1,10 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo } from 'react';
 import { countsLabel } from '../../meters/proportions.js';
 import { moveChartFocus } from './chart-keyboard.js';
 import type { EvalSlice } from '@attest/core/records';
 import { prepareTrend, type TrendAxis } from './trend-model.js';
 import {
   useChartWidth,
-  focusChartAction,
   useDenseFocus,
   nativeHitRegions,
   resolveActive,
@@ -46,8 +45,6 @@ function PassRateTrend({
   label,
 }: PassRateTrendProps) {
   const points = useMemo(() => prepareTrend(runs, axis), [runs, axis]);
-  const [hovered, setHovered] = useState<string | null>(null);
-  const [focused, setFocused] = useState<string | null>(null);
 
   const inspection = useInspection(
     selectedRunId,
@@ -61,21 +58,13 @@ function PassRateTrend({
     (point): point is typeof point & { rate: number } => point.rate !== null,
   );
 
-  const active =
-    resolveActive(points, ({ run }) => run.runId, [
-      hovered,
-      focused,
-      inspection.id,
-      selectedRunId,
-    ]) ??
-    completed.at(-1) ??
-    points.at(-1);
+  const latest = completed.at(-1) ?? points.at(-1);
 
-  // Readout follows transient input; activation follows explicit inspection or host selection.
+  const active =
+    resolveActive(points, ({ run }) => run.runId, inspection.readoutCandidates) ?? latest;
+
   const action =
-    resolveActive(points, ({ run }) => run.runId, [inspection.id, selectedRunId]) ??
-    completed.at(-1) ??
-    points.at(-1);
+    resolveActive(points, ({ run }) => run.runId, inspection.actionCandidates) ?? latest;
 
   const selected = points.find(({ run }) => run.runId === selectedRunId);
   const right = Math.max(68, width - 22);
@@ -165,19 +154,7 @@ function PassRateTrend({
         <div className="attest-chart-chooser" onBlur={inspection.onBlur}>
           <label>
             Inspect run{' '}
-            <select
-              value={action?.run.runId ?? ''}
-              onFocus={() => {
-                // A density transition carries the mark being inspected into this chooser.
-                const next = resolveActive(points, ({ run }) => run.runId, [focused]) ?? action;
-
-                if (next) inspection.inspect(next.run.runId);
-              }}
-              onChange={(event) => {
-                setHovered(null);
-                inspection.inspect(event.target.value);
-              }}
-            >
+            <select {...inspection.chooserProps(action?.run.runId)}>
               {points.map(({ run, startedAt }) => (
                 <option key={run.runId} value={run.runId}>
                   {calendarTime(startedAt)} · {runName(run)} · {run.state}, run {run.runStatus} ·{' '}
@@ -192,9 +169,7 @@ function PassRateTrend({
               className="attest-chart-action"
               href={runHref(action.run)}
               title={`Open run ${action.run.runId}`}
-              onPointerDown={focusChartAction}
-              onMouseDown={focusChartAction}
-              onFocus={() => inspection.inspect(action.run.runId)}
+              {...inspection.actionProps(action.run.runId)}
             >
               Open run {action.run.runId}
             </a>
@@ -203,7 +178,7 @@ function PassRateTrend({
       )}
       <svg
         viewBox={`0 0 ${width} 230`}
-        onMouseLeave={() => setHovered(null)}
+        onMouseLeave={inspection.clearHover}
         role="group"
         aria-label={`${label}. Complete slices on the line; other slices on the lower rail.`}
       >
@@ -250,10 +225,7 @@ function PassRateTrend({
                     ? undefined
                     : `Run ${runName(point.run)}, ${calendarTime(point.startedAt)}, slice ${point.run.state}, run ${point.run.runStatus}, ${point.rate === null ? 'no pass rate' : percent(point.rate)}, ${countsLabel(point.run.counts)}. Open run.`
                 }
-                onMouseEnter={() => setHovered(point.run.runId)}
-                onMouseLeave={() => setHovered(null)}
-                onFocus={() => setFocused(point.run.runId)}
-                onBlur={() => setFocused(null)}
+                {...inspection.markProps(point.run.runId)}
                 className={`${dense ? 'attest-chart-native-mark' : 'attest-chart-mark'} ${active === point ? 'is-active' : ''}`}
               >
                 <title>{point.run.runId}</title>
