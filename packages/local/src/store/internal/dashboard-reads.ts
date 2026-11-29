@@ -2,7 +2,7 @@ import { sql, type Kysely } from 'kysely';
 import { EVAL_RUN_SCHEMA_ID, parseWithSchemaSync, stripStruct } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import * as Effect from 'effect/Effect';
-import { storeCall, storeDecode } from './store-effect.js';
+import { readStore, decodeStore, storeDecode } from './store-effect.js';
 import { canonicalTime, activityBounds } from '@attest/core/records';
 import {
   ACTIVITY_SLICE_LIMIT,
@@ -20,6 +20,7 @@ import {
   type CaseHistoryPage,
 } from '@attest/core';
 import type { CasesTable, Database, SuiteTotalsTable, RunsTable } from '../schema.js';
+import { selectRunRow } from './row-mapping.js';
 
 /** Bounded dashboard queries; no method counts history to produce pagination metadata. */
 class DashboardReads {
@@ -34,7 +35,7 @@ class DashboardReads {
     function* (this: DashboardReads) {
       const evals = yield* this.listEvals({ limit: 500 });
 
-      const running = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+      const running = yield* readStore(() =>
         this.#db
           .selectFrom('runs')
           .select('id')
@@ -44,7 +45,7 @@ class DashboardReads {
           .execute(),
       );
 
-      const latest = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+      const latest = yield* readStore(() =>
         this.#db
           .selectFrom('run_suite_totals')
           .select('run_created_at')
@@ -70,7 +71,7 @@ class DashboardReads {
       if (rows.length === 0) return [];
       const ids = JSON.stringify([...new Set(rows.map((row) => row.run_id))]);
 
-      const runs = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+      const runs = yield* readStore(() =>
         this.#db
           .selectFrom('runs')
           .select(['id', 'finished_at', 'status', 'git_branch', 'git_sha'])
@@ -116,12 +117,12 @@ class DashboardReads {
   /** Catalog paging plus three indexed seeks per key in one statement, independent of history. */
   listEvals = Effect.fn('DashboardReads.listEvals')(
     function* (this: DashboardReads, query: PageQuery = {}) {
-      const limit = yield* storeDecode('Could not decode store data.', () => parsePageLimit(query));
+      const limit = yield* decodeStore(() => parsePageLimit(query));
 
       if (query.cursor !== undefined) {
         const cursorId = query.cursor;
 
-        const anchor = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+        const anchor = yield* readStore(() =>
           this.#db
             .selectFrom('eval_suites')
             .select('suite_name')
@@ -133,7 +134,7 @@ class DashboardReads {
           return yield* Effect.fail(new StoreError('INVALID_CURSOR', 'Unknown eval cursor.'));
       }
 
-      const rows = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+      const rows = yield* readStore(() =>
         this.#db
           .selectFrom(
             sql<SuiteTotalsTable & { role: string }>`(
@@ -180,7 +181,7 @@ class DashboardReads {
       suiteName: string,
       query: PageQuery & { since?: string; until?: string } = {},
     ) {
-      const limit = yield* storeDecode('Could not decode store data.', () => parsePageLimit(query));
+      const limit = yield* decodeStore(() => parsePageLimit(query));
 
       let select = this.#db
         .selectFrom('run_suite_totals')
@@ -197,16 +198,12 @@ class DashboardReads {
       const since =
         sinceInput === undefined
           ? undefined
-          : yield* storeDecode('Could not decode store data.', () =>
-              canonicalTime(sinceInput, 'INVALID_LIMIT'),
-            );
+          : yield* decodeStore(() => canonicalTime(sinceInput, 'INVALID_LIMIT'));
 
       const until =
         untilInput === undefined
           ? undefined
-          : yield* storeDecode('Could not decode store data.', () =>
-              canonicalTime(untilInput, 'INVALID_LIMIT'),
-            );
+          : yield* decodeStore(() => canonicalTime(untilInput, 'INVALID_LIMIT'));
 
       if (since !== undefined && until !== undefined && since >= until)
         return yield* Effect.fail(new StoreError('INVALID_LIMIT', 'Expected since before until.'));
@@ -216,7 +213,7 @@ class DashboardReads {
       if (query.cursor !== undefined) {
         const cursorId = query.cursor;
 
-        const anchor = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+        const anchor = yield* readStore(() =>
           this.#db
             .selectFrom('run_suite_totals')
             .select('run_created_at')
@@ -239,9 +236,7 @@ class DashboardReads {
       if (query.cursor === undefined && until !== undefined)
         select = select.where('run_created_at', '<', until);
 
-      const rows = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
-        select.execute(),
-      );
+      const rows = yield* readStore(() => select.execute());
 
       const items = yield* this.slices(rows.slice(0, limit));
 
@@ -252,7 +247,7 @@ class DashboardReads {
   /** Pages identities before reading at most ten indexed outcome cells per case. */
   getEvalCaseWindow = Effect.fn('DashboardReads.getEvalCaseWindow')(
     function* (this: DashboardReads, suiteName: string, query: PageQuery = {}) {
-      const limit = yield* storeDecode('Could not decode store data.', () => parsePageLimit(query));
+      const limit = yield* decodeStore(() => parsePageLimit(query));
 
       let after = '';
       let runs: EvalSlice[];
@@ -280,7 +275,7 @@ class DashboardReads {
           );
         }
 
-        const rows = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+        const rows = yield* readStore(() =>
           this.#db
             .selectFrom('run_suite_totals')
             .selectAll()
@@ -300,7 +295,7 @@ class DashboardReads {
           );
         runs = token.runs.map((id) => byId.get(id)!);
 
-        const anchor = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+        const anchor = yield* readStore(() =>
           this.#db
             .selectFrom('suite_cases')
             .select('case_id')
@@ -315,7 +310,7 @@ class DashboardReads {
           );
       } else runs = (yield* this.listEvalRuns(suiteName, { limit: 10 })).items;
 
-      const rows = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+      const rows = yield* readStore(() =>
         this.#db
           .selectFrom('suite_cases')
           .select('case_id')
@@ -331,7 +326,7 @@ class DashboardReads {
       const outcomes =
         runs.length === 0 || page.length === 0
           ? []
-          : yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+          : yield* readStore(() =>
               this.#db
                 // Pin lookups by run/case. The history index can otherwise scan every older outcome.
                 .selectFrom(
@@ -383,7 +378,7 @@ class DashboardReads {
   /** Uses the covering case-history index, with stable run identity ties. */
   getCaseHistory = Effect.fn('DashboardReads.getCaseHistory')(
     function* (this: DashboardReads, suiteName: string, caseId: string, query: PageQuery = {}) {
-      const limit = yield* storeDecode('Could not decode store data.', () => parsePageLimit(query));
+      const limit = yield* decodeStore(() => parsePageLimit(query));
 
       let select = this.#db
         .selectFrom('cases')
@@ -399,7 +394,7 @@ class DashboardReads {
       if (query.cursor !== undefined) {
         const cursorId = query.cursor;
 
-        const anchor = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+        const anchor = yield* readStore(() =>
           this.#db
             .selectFrom('cases')
             .select('run_created_at')
@@ -419,9 +414,7 @@ class DashboardReads {
         );
       }
 
-      const rows = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
-        select.execute(),
-      );
+      const rows = yield* readStore(() => select.execute());
 
       const items: CaseHistoryPage['items'][number][] = [];
 
@@ -442,11 +435,9 @@ class DashboardReads {
   /** UTC buckets over the newest ACTIVITY_SLICE_LIMIT slices; dense intervals report truncation. */
   getActivity = Effect.fn('DashboardReads.getActivity')(
     function* (this: DashboardReads, query: { from: string; to: string }) {
-      const bounds = yield* storeDecode('Could not decode store data.', () =>
-        activityBounds(query),
-      );
+      const bounds = yield* decodeStore(() => activityBounds(query));
 
-      const rows = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+      const rows = yield* readStore(() =>
         this.#db
           .selectFrom('run_suite_totals')
           .select(['run_created_at', 'passed', 'failed', 'errored', 'skipped'])
@@ -470,13 +461,11 @@ class DashboardReads {
   /** Reads just the eval slices belonging to one run. */
   listRunSuites = Effect.fn('DashboardReads.listRunSuites')(
     function* (this: DashboardReads, runId: string) {
-      const run = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
-        this.#db.selectFrom('runs').selectAll().where('id', '=', runId).executeTakeFirst(),
-      );
+      const run = yield* readStore(() => selectRunRow(this.#db, runId).executeTakeFirst());
 
       if (!run) return yield* Effect.fail(new StoreError('RUN_NOT_FOUND', 'Run was not found.'));
 
-      const rows = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+      const rows = yield* readStore(() =>
         this.#db
           .selectFrom('run_suite_totals')
           .selectAll()

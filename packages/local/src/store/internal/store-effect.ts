@@ -28,6 +28,13 @@ const storeDecode = <A>(message: string, decode: () => A) =>
       cause instanceof StoreError ? cause : new StoreError('CORRUPT_DATA', message, { cause }),
   });
 
+/** Runs a SQLite read with the default store failure message. */
+const readStore = <A>(read: () => Promise<A>) =>
+  storeCall('READ_FAILED', 'Could not read the store.', read);
+
+/** Decodes a store value with the default corruption message. */
+const decodeStore = <A>(decode: () => A) => storeDecode('Could not decode store data.', decode);
+
 /** Attaches cleanup evidence to the original Cause; successful work exposes failed cleanup. */
 const finishStoreCleanup = <A, E>(
   primary: Exit.Exit<A, E>,
@@ -46,4 +53,4 @@ const finishStoreCleanup = <A, E>(
   );
 };
 
-export { StoreCleanup, storeCall, storeDecode, finishStoreCleanup };
+export { StoreCleanup, storeCall, storeDecode, readStore, decodeStore, finishStoreCleanup };

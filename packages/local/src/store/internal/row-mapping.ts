@@ -12,7 +12,25 @@ import {
   type StoredMetricEvaluation,
 } from '@attest/core';
 
-import type { CasesTable, MetricResultsTable, RunsTable } from '../schema.js';
+import type { Kysely } from 'kysely';
+import type { CasesTable, Database, MetricResultsTable, RunsTable } from '../schema.js';
+
+/** Selects a full run row for hydration or finalization. */
+const selectRunRow = (database: Kysely<Database>, runId: string) =>
+  database.selectFrom('runs').selectAll().where('id', '=', runId);
+
+/** Looks up the full case by its immutable run, suite and case identity. */
+const selectCaseRow = (
+  database: Kysely<Database>,
+  identity: { runId: string; suiteName: string; caseId: string },
+) =>
+  database
+    .selectFrom('cases')
+    .selectAll()
+    .where('run_id', '=', identity.runId)
+    .where('suite_name', '=', identity.suiteName)
+    .where('case_id', '=', identity.caseId)
+    .executeTakeFirst();
 
 // BOUNDARY: Rehydrated SQL JSON is checked against its complete owner record schema.
 const parseStored = <T>(schema: Schema.ConstraintDecoder<T>, value: unknown): T => {
@@ -149,4 +167,4 @@ const toCaseRecord = (row: CasesTable, metrics: readonly StoredMetricEvaluation[
   });
 };
 
-export { parseJson, toCaseRecord, toMetricEvaluation, toRunRecord };
+export { selectRunRow, selectCaseRow, parseJson, toCaseRecord, toMetricEvaluation, toRunRecord };

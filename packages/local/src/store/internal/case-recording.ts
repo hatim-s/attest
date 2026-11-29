@@ -17,7 +17,7 @@ import {
 
 import { incrementSuiteTotals } from './dashboard-totals.js';
 import type { Database } from '../schema.js';
-import { toCaseRecord, toMetricEvaluation } from './row-mapping.js';
+import { selectCaseRow, toCaseRecord, toMetricEvaluation } from './row-mapping.js';
 import { createUlid } from './create-ulid.js';
 import { toSpanAttribute } from './span-attribute.js';
 
@@ -80,18 +80,17 @@ const toExecution = (record: CaseRecord): StoredCaseExecution => {
       };
 };
 
+/** Hydrates a previously recorded case so retries compare all persisted evidence. */
 const readExistingCase = async (
   database: Transaction<Database>,
   runId: string,
   execution: StoredCaseExecution,
-): Promise<{ inputHash: string; record: CaseRecord } | undefined> => {
-  const row = await database
-    .selectFrom('cases')
-    .selectAll()
-    .where('run_id', '=', runId)
-    .where('suite_name', '=', execution.suiteName)
-    .where('case_id', '=', execution.caseId)
-    .executeTakeFirst();
+): Promise<CaseRecord | undefined> => {
+  const row = await selectCaseRow(database, {
+    runId,
+    suiteName: execution.suiteName,
+    caseId: execution.caseId,
+  });
 
   if (!row) return undefined;
 
@@ -102,10 +101,7 @@ const readExistingCase = async (
     .orderBy('id')
     .execute();
 
-  return {
-    inputHash: row.input_hash,
-    record: toCaseRecord(row, metrics.map(toMetricEvaluation)),
-  };
+  return toCaseRecord(row, metrics.map(toMetricEvaluation));
 };
 
 /** Persists one validated case transaction with post-commit-crash idempotent replay handling. */
@@ -129,7 +125,7 @@ const recordCaseTransaction = async (
     const sameInput = existing.inputHash === contentHash(execution.request.input);
 
     const sameExecution =
-      executionHash(toExecution(existing.record), existing.record.metrics) ===
+      executionHash(toExecution(existing), existing.metrics) ===
       executionHash(execution, evaluations);
 
     if (sameInput && sameExecution) return;
@@ -144,12 +140,13 @@ const recordCaseTransaction = async (
 
   const caseRowId = createUlid();
   const completed = execution.outcome === 'completed';
+  const inputHash = contentHash(execution.request.input);
 
   const summary = summarizeCaseRecord({
     ...execution,
     rowId: caseRowId,
     runId,
-    inputHash: contentHash(execution.request.input),
+    inputHash,
     metrics: evaluations,
   });
 
@@ -166,7 +163,7 @@ const recordCaseTransaction = async (
       outcome: execution.outcome,
       started_at: execution.startedAt,
       duration_ms: execution.durationMs,
-      input_hash: contentHash(execution.request.input),
+      input_hash: inputHash,
       request_json: canonicalStringify(execution.request),
       response_json: completed ? canonicalStringify(execution.response) : null,
       error_code: completed ? null : execution.errorCode,

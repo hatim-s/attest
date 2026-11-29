@@ -6,7 +6,13 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Semaphore from 'effect/Semaphore';
 import { StoreScope } from './internal/store-scope.js';
-import { storeCall, storeDecode, finishStoreCleanup } from './internal/store-effect.js';
+import {
+  storeCall,
+  storeDecode,
+  readStore,
+  decodeStore,
+  finishStoreCleanup,
+} from './internal/store-effect.js';
 
 import { resolve } from 'node:path';
 
@@ -25,7 +31,6 @@ import {
   type RunRecord,
   type RunStatus,
   type RunStore,
-  type StoredMetricEvaluation,
 } from '@attest/core';
 
 import {
@@ -39,7 +44,13 @@ import { recordCaseTransaction, validateCaseRecordInput } from './internal/case-
 import { createSqliteDialect } from './internal/kysely-sqlite-dialect.js';
 import { createUlid } from './internal/create-ulid.js';
 
-import { toCaseRecord, toMetricEvaluation, toRunRecord } from './internal/row-mapping.js';
+import {
+  selectRunRow,
+  selectCaseRow,
+  toCaseRecord,
+  toMetricEvaluation,
+  toRunRecord,
+} from './internal/row-mapping.js';
 import { openReadonlySqliteHandle, openSqliteHandle } from './internal/open-sqlite-handle.js';
 
 import { migrateToLatest, validateReadableSchema } from './migration-runner.js';
@@ -68,12 +79,16 @@ const loadMetrics = async (
         .orderBy('id')
         .execute();
 
-const groupMetrics = (metrics: MetricResultsTable[]): Map<string, StoredMetricEvaluation[]> => {
-  const grouped = new Map<string, StoredMetricEvaluation[]>();
+/** Groups metrics in row order, optionally hydrating full metric evidence. */
+const groupMetrics = <Metric>(
+  metrics: MetricResultsTable[],
+  map: (metric: MetricResultsTable) => Metric,
+): Map<string, Metric[]> => {
+  const grouped = new Map<string, Metric[]>();
 
   for (const metric of metrics) {
     const values = grouped.get(metric.case_row_id) ?? [];
-    values.push(toMetricEvaluation(metric));
+    values.push(map(metric));
     grouped.set(metric.case_row_id, values);
   }
 
@@ -148,20 +163,21 @@ class SqliteRunStore implements RunStore {
                         Effect.interruptible(read(new DashboardReads(transaction))),
                       );
 
+                      const rollbackSnapshot = () => transaction.rollback().execute();
+
+                      const releaseSnapshot = (release: typeof rollbackSnapshot) =>
+                        storeCall('READ_FAILED', 'Could not release dashboard snapshot.', release);
+
                       const cleanup = yield* Effect.exit(
-                        storeCall('READ_FAILED', 'Could not release dashboard snapshot.', () =>
+                        releaseSnapshot(
                           Exit.isSuccess(primary)
-                            ? transaction.commit().execute()
-                            : transaction.rollback().execute(),
+                            ? () => transaction.commit().execute()
+                            : rollbackSnapshot,
                         ),
                       );
 
                       if (Exit.isSuccess(primary) && Exit.isFailure(cleanup)) {
-                        const rollback = yield* Effect.exit(
-                          storeCall('READ_FAILED', 'Could not release dashboard snapshot.', () =>
-                            transaction.rollback().execute(),
-                          ),
-                        );
+                        const rollback = yield* Effect.exit(releaseSnapshot(rollbackSnapshot));
 
                         return yield* finishStoreCleanup(Exit.failCause(cleanup.cause), rollback);
                       }
@@ -221,7 +237,7 @@ class SqliteRunStore implements RunStore {
         );
       }
 
-      const createdOrder = yield* storeDecode('Could not decode store data.', () =>
+      const createdOrder = yield* decodeStore(() =>
         canonicalTime(identity.createdAt, 'INVALID_RECORD'),
       );
 
@@ -301,11 +317,7 @@ class SqliteRunStore implements RunStore {
             );
           }
 
-          const row = await database
-            .selectFrom('runs')
-            .selectAll()
-            .where('id', '=', runId)
-            .executeTakeFirstOrThrow();
+          const row = await selectRunRow(database, runId).executeTakeFirstOrThrow();
 
           const finishedAt = new Date().toISOString();
           await finalizeSuiteTotals(database, {
@@ -334,9 +346,7 @@ class SqliteRunStore implements RunStore {
   /** Loads the run row, so case reads can confirm the run exists without totalling it. */
   #getRunRow = Effect.fn('SqliteRunStore.#getRunRow')(
     function* (this: SqliteRunStore, runId: string) {
-      const row = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
-        this.#database.selectFrom('runs').selectAll().where('id', '=', runId).executeTakeFirst(),
-      );
+      const row = yield* readStore(() => selectRunRow(this.#database, runId).executeTakeFirst());
 
       if (!row)
         return yield* Effect.fail(new StoreError('RUN_NOT_FOUND', `Run ${runId} was not found.`));
@@ -352,7 +362,7 @@ class SqliteRunStore implements RunStore {
     function* (this: SqliteRunStore, rows: RunsTable[]) {
       const terminal = rows.filter((row) => row.status !== 'running');
 
-      const summaryOf = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+      const summaryOf = yield* readStore(() =>
         summarizeRuns(
           this.#database,
           terminal.map((row) => row.id),
@@ -370,14 +380,14 @@ class SqliteRunStore implements RunStore {
       const row = yield* this.#getRunRow(runId);
       const toRecord = yield* this.#runRecordMapper([row]);
 
-      return yield* storeDecode('Could not decode store data.', () => toRecord(row));
+      return yield* decodeStore(() => toRecord(row));
     }.bind(this),
   );
 
   /** Lists runs in deterministic newest-first order. */
   listRuns = Effect.fn('SqliteRunStore.listRuns')(
     function* (this: SqliteRunStore, query: PageQuery = {}) {
-      const limit = yield* storeDecode('Could not decode store data.', () => parsePageLimit(query));
+      const limit = yield* decodeStore(() => parsePageLimit(query));
 
       let select = this.#database
         .selectFrom('runs')
@@ -389,7 +399,7 @@ class SqliteRunStore implements RunStore {
       if (query.cursor !== undefined) {
         const cursorId = query.cursor;
 
-        const anchor = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+        const anchor = yield* readStore(() =>
           this.#database
             .selectFrom('runs')
             .select(['created_order', 'id'])
@@ -409,9 +419,7 @@ class SqliteRunStore implements RunStore {
         );
       }
 
-      const rows = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
-        select.execute(),
-      );
+      const rows = yield* readStore(() => select.execute());
 
       const pageRows = rows.slice(0, limit);
       const mapper = yield* this.#runRecordMapper(pageRows);
@@ -424,7 +432,7 @@ class SqliteRunStore implements RunStore {
   /** Rehydrates case blobs after the caller has established the parent run. */
   #loadCaseResults = Effect.fn('SqliteRunStore.#loadCaseResults')(
     function* (this: SqliteRunStore, runId: string) {
-      const cases = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+      const cases = yield* readStore(() =>
         this.#database
           .selectFrom('cases')
           .selectAll()
@@ -441,7 +449,7 @@ class SqliteRunStore implements RunStore {
       );
 
       const metrics = yield* storeDecode('Could not decode metrics.', () =>
-        groupMetrics(rawMetrics),
+        groupMetrics(rawMetrics, toMetricEvaluation),
       );
 
       return yield* storeDecode('Could not decode cases.', () =>
@@ -464,14 +472,8 @@ class SqliteRunStore implements RunStore {
     function* (this: SqliteRunStore, runId: string, suiteName: string, caseId: string) {
       yield* this.#getRunRow(runId);
 
-      const row = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
-        this.#database
-          .selectFrom('cases')
-          .selectAll()
-          .where('run_id', '=', runId)
-          .where('suite_name', '=', suiteName)
-          .where('case_id', '=', caseId)
-          .executeTakeFirst(),
+      const row = yield* readStore(() =>
+        selectCaseRow(this.#database, { runId, suiteName, caseId }),
       );
 
       if (!row)
@@ -482,13 +484,9 @@ class SqliteRunStore implements RunStore {
           ),
         );
 
-      const metrics = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
-        loadMetrics(this.#database, [row.id]),
-      );
+      const metrics = yield* readStore(() => loadMetrics(this.#database, [row.id]));
 
-      return yield* storeDecode('Could not decode store data.', () =>
-        toCaseRecord(row, metrics.map(toMetricEvaluation)),
-      );
+      return yield* decodeStore(() => toCaseRecord(row, metrics.map(toMetricEvaluation)));
     }.bind(this),
   );
 
@@ -500,12 +498,12 @@ class SqliteRunStore implements RunStore {
       query: PageQuery & { suiteName?: string } = {},
     ) {
       yield* this.#getRunRow(runId);
-      const limit = yield* storeDecode('Could not decode store data.', () => parsePageLimit(query));
+      const limit = yield* decodeStore(() => parsePageLimit(query));
 
       if (query.cursor !== undefined) {
         const cursorId = query.cursor;
 
-        const cursor = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+        const cursor = yield* readStore(() =>
           this.#database
             .selectFrom('cases')
             .select(['run_id', 'suite_name'])
@@ -546,26 +544,18 @@ class SqliteRunStore implements RunStore {
 
       if (query.cursor !== undefined) select = select.where('id', '>', query.cursor);
 
-      const rows = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
-        select.execute(),
-      );
+      const rows = yield* readStore(() => select.execute());
 
       const pageRows = rows.slice(0, limit);
 
-      const metrics = yield* storeCall('READ_FAILED', 'Could not read the store.', () =>
+      const metrics = yield* readStore(() =>
         loadMetrics(
           this.#database,
           pageRows.map((row) => row.id),
         ),
       );
 
-      const metricsByCase = new Map<string, MetricResultsTable[]>();
-
-      for (const metric of metrics) {
-        const values = metricsByCase.get(metric.case_row_id) ?? [];
-        values.push(metric);
-        metricsByCase.set(metric.case_row_id, values);
-      }
+      const metricsByCase = groupMetrics(metrics, (metric) => metric);
 
       const items = yield* storeDecode('Could not decode case summaries.', () =>
         pageRows.map((row) => {
