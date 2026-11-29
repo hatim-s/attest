@@ -59,7 +59,8 @@ const assertionRules =
 const agentRequestRules =
   'messages, turn_index, and conversation_id must appear together in the agent request';
 
-const agentOutcomeBranches = [
+/** Gives each published schema its own mutable branch definitions. */
+const agentOutcomeBranches = () => [
   { required: ['output'], not: { required: ['error'] } },
   { required: ['error'], not: { required: ['output'] } },
 ];
@@ -112,7 +113,7 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
       schema: agentResponseSchema,
       invariants: {
         additionalProperties: true,
-        oneOf: agentOutcomeBranches,
+        oneOf: agentOutcomeBranches(),
       },
     },
   ],
@@ -121,7 +122,7 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
     {
       schema: agentCompletionSchema,
       invariants: {
-        oneOf: agentOutcomeBranches,
+        oneOf: agentOutcomeBranches(),
         not: { required: ['trace', 'trace_ref'] },
       },
     },
