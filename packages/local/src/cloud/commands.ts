@@ -180,18 +180,15 @@ const logoutCloud = Effect.fn('logoutCloud')(function* (credentialPath: string) 
     accessToken: credentials.accessToken,
   });
 
-  yield* Effect.gen(function* () {
-    yield* client.request('DELETE', '/v1/auth/session', { schema: emptyResponseSchema });
-  }).pipe(
-    Effect.catchCause((cause) =>
-      Effect.gen(function* () {
-        const error = cleanCloudFailure(cause);
-
-        if (!(error instanceof LocalError) || error.code !== 'cloud_auth_required')
-          return yield* Effect.failCause(cause);
-      }),
-    ),
-  );
+  yield* client
+    .request('DELETE', '/v1/auth/session', { schema: emptyResponseSchema })
+    .pipe(
+      Effect.catchCause((cause) =>
+        cleanCloudFailure(cause)?.code === 'cloud_auth_required'
+          ? Effect.void
+          : Effect.failCause(cause),
+      ),
+    );
   yield* removeCloudCredentials(credentialPath);
 
   return { authenticated: false };

@@ -15,6 +15,8 @@ import { withProjectLock } from '../project/transaction/project-lock.js';
 import type { CloudClient } from './client.js';
 import { linkedProjectSchema } from './protocol.js';
 
+const CLOUD_LINK_PATH = '.attest/cloud.json';
+
 const cloudLinkSchema = Schema.Struct({
   schema: Schema.Literal('attest.cloud-link.v1'),
   base_url: Schema.String.check(Schema.makeFilter((value) => URL.canParse(value))),
@@ -38,7 +40,7 @@ const cloudLinkPath = Effect.fn('cloudLinkPath')(function* (
   root: string,
   create: boolean = false,
 ): Effect.fn.Return<string, LocalError | AnchoredFileFailure> {
-  return yield* resolveContainedPath(root, '.attest/cloud.json', {
+  return yield* resolveContainedPath(root, CLOUD_LINK_PATH, {
     createDirectories: create,
     expect: 'file',
     problem: (): LocalError => new LocalError('project_invalid', 'Cloud link path is unsafe.'),
@@ -66,7 +68,7 @@ const readCloudLink = Effect.fn('readCloudLink')(function* (root: string) {
 
     if (!parsed.ok)
       return yield* new LocalError('project_invalid', 'Cloud link is unreadable or invalid.', {
-        path: '.attest/cloud.json',
+        path: CLOUD_LINK_PATH,
         cause: parsed.error,
       });
 
@@ -80,7 +82,7 @@ const readCloudLink = Effect.fn('readCloudLink')(function* (root: string) {
 
         return yield* Effect.fail(
           new LocalError('project_invalid', 'Cloud link is unreadable or invalid.', {
-            path: '.attest/cloud.json',
+            path: CLOUD_LINK_PATH,
             cause: error,
           }),
         );
@@ -110,20 +112,18 @@ const writeCloudLink = Effect.fn('writeCloudLink')(function* (root: string, link
       yield* anchoredCall('rename', 'cloud/registry', () => rename(temporary, path));
       yield* syncPath(dirname(path));
     }),
-    Effect.gen(function* () {
-      yield* anchoredCall('unlink', temporary, () => unlink(temporary)).pipe(
-        Effect.catch((cause) => (errnoCode(cause) === 'ENOENT' ? Effect.void : Effect.fail(cause))),
-      );
-    }),
+    anchoredCall('unlink', temporary, () => unlink(temporary)).pipe(
+      Effect.catch((cause) => (errnoCode(cause) === 'ENOENT' ? Effect.void : Effect.fail(cause))),
+    ),
     'project_saved_cleanup_failed',
   );
 }, Effect.uninterruptible);
 
-/** Resolves a linked project and prevents credentials for another origin from being used. */
-const resolveCloudProject = Effect.fn('resolveCloudProject')(function* (
-  options: CloudProjectOptions,
+/** Reads the link for the selected root and prevents credentials from crossing origins. */
+const resolveCloudProjectAtRoot = Effect.fn('resolveCloudProjectAtRoot')(function* (
+  root: string,
+  client: CloudClient,
 ) {
-  const { root } = yield* discoverProject(options);
   const link = yield* readCloudLink(root);
 
   if (link === undefined) {
@@ -134,7 +134,7 @@ const resolveCloudProject = Effect.fn('resolveCloudProject')(function* (
     );
   }
 
-  if (link.base_url !== options.client.baseUrl) {
+  if (link.base_url !== client.baseUrl) {
     return yield* Effect.fail(
       new LocalError('project_invalid', 'Project link belongs to a different cloud origin.', {
         hint: 'Log in to the linked origin or explicitly link this project again.',
@@ -143,6 +143,15 @@ const resolveCloudProject = Effect.fn('resolveCloudProject')(function* (
   }
 
   return { root, link, projectId: link.project_id, revisionId: link.revision_id };
+});
+
+/** Discovers the local project before resolving its origin-bound cloud link. */
+const resolveCloudProject = Effect.fn('resolveCloudProject')(function* (
+  options: CloudProjectOptions,
+) {
+  const { root } = yield* discoverProject(options);
+
+  return yield* resolveCloudProjectAtRoot(root, options.client);
 });
 
 /** Links an existing cloud project without claiming the local files match a revision. */
@@ -202,9 +211,11 @@ const linkCloudProject = Effect.fn('linkCloudProject')(function* (
 }, Effect.uninterruptible);
 
 export {
+  CLOUD_LINK_PATH,
   linkCloudProject,
   readCloudLink,
   resolveCloudProject,
+  resolveCloudProjectAtRoot,
   writeCloudLink,
   serializeCloudLink,
   type CloudLink,

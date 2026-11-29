@@ -135,6 +135,24 @@ const readResponseText = Effect.fn('readCloudResponse')(function* (response: Res
   );
 });
 
+/** Reads bounded JSON for the caller's protocol decoder. */
+const readResponseJson = Effect.fn('readCloudResponseJson')(function* (
+  response: Response,
+  invalidJsonMessage: string,
+) {
+  const text = yield* readResponseText(response);
+
+  return yield* Effect.try({
+    // BOUNDARY: The HTTP client decodes the value with the endpoint or remote-error schema.
+    try: () => {
+      const value: unknown = JSON.parse(text);
+
+      return value;
+    },
+    catch: () => new LocalError('cloud_request_failed', invalidJsonMessage),
+  });
+});
+
 /** Sends each request once. Unknown dispatch is never retried or treated as rollback. */
 const createCloudClient = Effect.fn('createCloudClient')(function* (
   options: CloudClientOptions,
@@ -196,21 +214,7 @@ const createCloudClient = Effect.fn('createCloudClient')(function* (
         });
 
         if (!response.ok) {
-          const observed = yield* Effect.exit(
-            readResponseText(response).pipe(
-              Effect.flatMap((text) =>
-                Effect.try({
-                  // BOUNDARY: HTTP JSON is decoded by the endpoint or remote error schema below.
-                  try: () => {
-                    const value: unknown = JSON.parse(text);
-
-                    return value;
-                  },
-                  catch: () => new LocalError('cloud_request_failed', 'Invalid JSON'),
-                }),
-              ),
-            ),
-          );
+          const observed = yield* Effect.exit(readResponseJson(response, 'Invalid JSON'));
 
           if (
             Exit.isFailure(observed) &&
@@ -218,7 +222,6 @@ const createCloudClient = Effect.fn('createCloudClient')(function* (
           )
             return yield* Effect.failCause(observed.cause);
           const value = Exit.isSuccess(observed) ? observed.value : undefined;
-
           const outcome = decodeRemoteError(value);
 
           if (outcome.kind === 'known')
@@ -239,23 +242,7 @@ const createCloudClient = Effect.fn('createCloudClient')(function* (
         const value =
           response.status === 204
             ? undefined
-            : yield* readResponseText(response).pipe(
-                Effect.flatMap((text) =>
-                  Effect.try({
-                    // BOUNDARY: HTTP JSON is decoded by the endpoint or remote error schema below.
-                    try: () => {
-                      const value: unknown = JSON.parse(text);
-
-                      return value;
-                    },
-                    catch: () =>
-                      new LocalError(
-                        'cloud_request_failed',
-                        'Cloud returned an invalid JSON response.',
-                      ),
-                  }),
-                ),
-              );
+            : yield* readResponseJson(response, 'Cloud returned an invalid JSON response.');
 
         return yield* parseWithSchemaEffect(request.schema, value).pipe(
           Effect.mapError(

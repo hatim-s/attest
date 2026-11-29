@@ -23,7 +23,8 @@ import {
 } from '../project/transaction/transaction-journal.js';
 import { runPreparedTransaction } from '../project/transaction/transactional-writer.js';
 import {
-  resolveCloudProject,
+  CLOUD_LINK_PATH,
+  resolveCloudProjectAtRoot,
   writeCloudLink,
   serializeCloudLink,
   type CloudProjectOptions,
@@ -129,7 +130,7 @@ const pushCloudProject = Effect.fn('pushCloudProject')(function* (
     (lock) =>
       Effect.gen(function* () {
         yield* recoverProjectTransactions(root, lock);
-        const { link, projectId } = yield* resolveCloudProject(options);
+        const { link, projectId } = yield* resolveCloudProjectAtRoot(root, options.client);
         const bundle = yield* createCloudBundle(yield* loadProject({ project: root }));
         const hashes = fileHashes(bundle.files);
 
@@ -244,7 +245,7 @@ const pullCloudProject = Effect.fn('pullCloudProject')(function* (
     (lock) =>
       Effect.gen(function* () {
         yield* recoverProjectTransactions(root, lock);
-        const { link, projectId } = yield* resolveCloudProject(options);
+        const { link, projectId } = yield* resolveCloudProjectAtRoot(root, options.client);
 
         const selected =
           options.revisionId === undefined ? 'current' : encodeURIComponent(options.revisionId);
@@ -270,7 +271,7 @@ const pullCloudProject = Effect.fn('pullCloudProject')(function* (
 
         const prepared = yield* prepareTransaction(root, changes, {
           completion: {
-            path: '.attest/cloud.json',
+            path: CLOUD_LINK_PATH,
             contents: serializeCloudLink({
               ...link,
               revision_id: response.revision.id,
