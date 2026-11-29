@@ -1,9 +1,9 @@
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
-import * as Exit from 'effect/Exit';
 
 import { AgentInvocationError, type AgentInvocationErrorOptions } from '../../errors.js';
+import { withReleaseOutcome } from '../../lifecycle.js';
 import type { InvocationResult } from '../../types.js';
 
 /** Cleanup outcomes remain attached to the original Cause without changing its reasons. */
@@ -62,36 +62,18 @@ const withWebSocketRelease = <A, E, R, E2, R2>(
       cause: { success: value, cleanup: cause },
     }),
 ): Effect.Effect<A, E | AgentInvocationError, R | R2> =>
-  Effect.uninterruptibleMask((restore) =>
-    Effect.gen(function* () {
-      const completed = yield* Effect.exit(restore(primary));
-      const cleanup = yield* Effect.exit(release);
-
-      if (Exit.isFailure(completed)) {
-        return yield* Effect.failCause(
-          Exit.isFailure(cleanup)
-            ? Cause.annotate(
-                completed.cause,
-                Context.make(WebSocketCleanup, [
-                  ...(Context.getOrUndefined(
-                    Cause.annotations(completed.cause),
-                    WebSocketCleanup,
-                  ) ?? []),
-                  cleanup.cause,
-                ]),
-                { overwrite: true },
-              )
-            : completed.cause,
-        );
-      }
-
-      if (Exit.isFailure(cleanup)) {
-        return yield* Effect.fail(cleanupError(completed.value, cleanup.cause));
-      }
-
-      return completed.value;
-    }),
-  );
+  withReleaseOutcome(primary, release, {
+    onFailure: (cause, cleanup) =>
+      Cause.annotate(
+        cause,
+        Context.make(WebSocketCleanup, [
+          ...(Context.getOrUndefined(Cause.annotations(cause), WebSocketCleanup) ?? []),
+          cleanup,
+        ]),
+        { overwrite: true },
+      ),
+    onSuccess: cleanupError,
+  });
 
 /** Copies an opening receipt onto an invocation-owned error without mutating shared settlement. */
 const retainWebSocketOpeningCause = (

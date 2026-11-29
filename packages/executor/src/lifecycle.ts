@@ -31,31 +31,40 @@ const withCancellationOwner = <A, E>(
     }),
   );
 
-/** Runs release after the primary Exit and lets the owner report its outcome. */
-const withReleaseOutcome = <A, E, CleanupError>(
-  operation: Effect.Effect<A, E>,
-  release: Effect.Effect<unknown, Error>,
-  outcome: {
-    readonly onFailure: (cause: Cause.Cause<E>, cleanup: Cause.Cause<Error>) => Cause.Cause<E>;
-    readonly onSuccess: (value: A, cleanup: Cause.Cause<Error>) => CleanupError;
-  },
-): Effect.Effect<A, E | CleanupError> =>
+/** Builds release after the primary settles and passes both original Exits to the owner on release failure. */
+const withReleaseExits = <A, E, R, E2, R2, CleanupError>(
+  operation: Effect.Effect<A, E, R>,
+  release: () => Effect.Effect<unknown, E2, R2>,
+  onCleanupFailure: (
+    primary: Exit.Exit<A, E>,
+    cleanup: Exit.Failure<unknown, E2>,
+  ) => Effect.Effect<A, CleanupError>,
+): Effect.Effect<A, E | CleanupError, R | R2> =>
   Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
       const primary = yield* Effect.exit(restore(operation));
-      const cleanup = yield* Effect.exit(release);
+      const cleanup = yield* Effect.exit(release());
 
-      if (Exit.isFailure(primary)) {
-        return yield* Effect.failCause(
-          Exit.isFailure(cleanup) ? outcome.onFailure(primary.cause, cleanup.cause) : primary.cause,
-        );
-      }
-
-      if (Exit.isFailure(cleanup))
-        return yield* Effect.fail(outcome.onSuccess(primary.value, cleanup.cause));
-
-      return primary.value;
+      return yield* Exit.isFailure(cleanup) ? onCleanupFailure(primary, cleanup) : primary;
     }),
+  );
+
+/** Runs release after the primary Exit and lets the owner report its outcome. */
+const withReleaseOutcome = <A, E, CleanupError, R = never, E2 = Error, R2 = never>(
+  operation: Effect.Effect<A, E, R>,
+  release: Effect.Effect<unknown, E2, R2>,
+  outcome: {
+    readonly onFailure: (cause: Cause.Cause<E>, cleanup: Cause.Cause<E2>) => Cause.Cause<E>;
+    readonly onSuccess: (value: A, cleanup: Cause.Cause<E2>) => CleanupError;
+  },
+): Effect.Effect<A, E | CleanupError, R | R2> =>
+  withReleaseExits(
+    operation,
+    () => release,
+    (primary, cleanup): Effect.Effect<A, E | CleanupError> =>
+      Exit.isFailure(primary)
+        ? Effect.failCause(outcome.onFailure(primary.cause, cleanup.cause))
+        : Effect.fail(outcome.onSuccess(primary.value, cleanup.cause)),
   );
 
 /** Retains distinct receipts from each primary branch and any repeated release failures. */
@@ -133,6 +142,7 @@ const valueFromExit = <A, E extends Error>(exit: Exit.Exit<A, E>): A => {
 export {
   withCancellationOwner,
   withReleaseOutcome,
+  withReleaseExits,
   retainReleaseCause,
   boundRelease,
   EffectBoundaryFailure,
