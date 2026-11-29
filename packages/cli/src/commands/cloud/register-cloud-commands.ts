@@ -45,48 +45,51 @@ const registerCloudCommands = ({
   interaction,
   services,
 }: CommandContext): void => {
-  const {
-    uploadCloudRun,
-    resolveCloudUploadProject,
-    createCloudProjectToken,
-    listCloudProjectTokens,
-    revokeCloudProjectToken,
-    authenticatedCloudClient,
-    cloudEvents,
-    listCloudProjects,
-    createCloudProject,
-    getCloudRun,
-    cancelCloudRun,
-    getCloudRunResult,
-    linkCloudProject,
-    loginCloud,
-    logoutCloud,
-    pullCloudProject,
-    pushCloudProject,
-    resolveCloudProject,
-    runCloud,
-  } = { ...cloudAdapter, ...services?.cloud };
+  const adapter = { ...cloudAdapter, ...services?.cloud };
 
   const cloud = program
     .command('cloud')
     .description('Authenticate, sync projects, and manage hosted evaluations.');
 
-  const output = <TResult>(command: string, options: CommonCliOptions, result: TResult): void => {
-    io.output(
-      renderResult(`cloud.${command}`, options.output ?? 'human', result, (value) =>
-        JSON.stringify(value, undefined, 2),
-      ),
-    );
-  };
+  const command = (name: string, description: string, parent = cloud) =>
+    addCommonOptions(parent.command(name).description(description));
+
+  type CloudOperation<A> = Effect.Effect<
+    A,
+    Effect.Error<CommandProgram>,
+    Effect.Services<CommandProgram>
+  >;
 
   /** Runs a cloud command in the CLI root and renders its result after success. */
   const submitResult = <A>(
-    command: string,
+    name: string,
     options: CommonCliOptions,
-    operation: Effect.Effect<A, Effect.Error<CommandProgram>, Effect.Services<CommandProgram>>,
-  ): void => submit(Effect.map(operation, (result) => output(command, options, result)));
+    operation: CloudOperation<A>,
+    human: (result: A) => string = (result) => JSON.stringify(result, undefined, 2),
+  ): void =>
+    submit(
+      Effect.map(operation, (result) => {
+        io.output(renderResult(`cloud.${name}`, options.output ?? 'human', result, human));
+      }),
+    );
 
-  const client = Effect.suspend(() => authenticatedCloudClient(credentialPath));
+  const action =
+    <Options extends CommonCliOptions, A>(
+      name: string,
+      operation: (options: Options) => CloudOperation<A>,
+    ) =>
+    (options: Options): void =>
+      submitResult(name, options, operation(options));
+
+  const argumentAction =
+    <Argument, Options extends CommonCliOptions, A>(
+      name: string,
+      operation: (argument: Argument, options: Options) => CloudOperation<A>,
+    ) =>
+    (argument: Argument, options: Options): void =>
+      submitResult(name, options, operation(argument, options));
+
+  const client = Effect.suspend(() => adapter.authenticatedCloudClient(credentialPath));
 
   const projectContext = (options: CommonCliOptions) =>
     Effect.map(client, (client) => ({ workingDirectory, project: options.project, client }));
@@ -95,33 +98,30 @@ const registerCloudCommands = ({
   const linkedProject = (options: CommonCliOptions) =>
     Effect.gen(function* () {
       const context = yield* projectContext(options);
-      const { projectId, revisionId } = yield* resolveCloudProject(context);
+      const { projectId, revisionId } = yield* adapter.resolveCloudProject(context);
 
       return { client: context.client, projectId, revisionId };
     });
 
-  addCommonOptions(
-    cloud
-      .command('upload')
-      .description('Upload a finished local run and print its dashboard URL.')
-      .argument('[run-id]'),
-  ).action((runId: string | undefined, options: CommonCliOptions) =>
-    submit(
-      Effect.gen(function* () {
-        const result = yield* uploadCloudRun({
-          ...(yield* resolveCloudUploadProject({
-            ...(yield* projectContext(options)),
-            signal: commandSignal,
-          })),
-          runId,
-        });
+  command('upload', 'Upload a finished local run and print its dashboard URL.')
+    .argument('[run-id]')
+    .action((runId: string | undefined, options: CommonCliOptions) =>
+      submitResult(
+        'upload',
+        options,
+        Effect.gen(function* () {
+          const context = yield* projectContext(options);
 
-        io.output(
-          renderResult('cloud.upload', options.output ?? 'human', result, ({ url }) => url),
-        );
-      }),
-    ),
-  );
+          const project = yield* adapter.resolveCloudUploadProject({
+            ...context,
+            signal: commandSignal,
+          });
+
+          return yield* adapter.uploadCloudRun({ ...project, runId });
+        }),
+        ({ url }) => url,
+      ),
+    );
 
   const tokens = cloud
     .command('token')
@@ -132,62 +132,46 @@ const registerCloudCommands = ({
       .command('create')
       .description('Print a new upload token once.')
       .requiredOption('--name <name>', 'token name'),
-  ).action((options: CommonCliOptions & { name: string }) =>
-    submitResult(
-      'token.create',
-      options,
+  ).action(
+    action('token.create', (options: CommonCliOptions & { name: string }) =>
       Effect.flatMap(projectContext(options), (context) =>
-        createCloudProjectToken({ ...context, name: options.name }),
+        adapter.createCloudProjectToken({ ...context, name: options.name }),
       ),
     ),
   );
-  addCommonOptions(tokens.command('list').description('List project token metadata.')).action(
-    (options: CommonCliOptions) =>
-      submitResult(
-        'token.list',
-        options,
-        Effect.flatMap(projectContext(options), listCloudProjectTokens),
-      ),
-  );
-  addCommonOptions(
-    tokens.command('revoke').description('Revoke a project upload token.').argument('<id>'),
-  ).action((tokenId: string, options: CommonCliOptions) =>
-    submitResult(
-      'token.revoke',
-      options,
-      Effect.flatMap(projectContext(options), (context) =>
-        revokeCloudProjectToken({ ...context, tokenId }),
-      ),
+  command('list', 'List project token metadata.', tokens).action(
+    action('token.list', (options: CommonCliOptions) =>
+      Effect.flatMap(projectContext(options), adapter.listCloudProjectTokens),
     ),
   );
+  command('revoke', 'Revoke a project upload token.', tokens)
+    .argument('<id>')
+    .action(
+      argumentAction('token.revoke', (tokenId: string, options: CommonCliOptions) =>
+        Effect.flatMap(projectContext(options), (context) =>
+          adapter.revokeCloudProjectToken({ ...context, tokenId }),
+        ),
+      ),
+    );
+
   const projects = cloud.command('project').description('List or create cloud projects.');
-  addCommonOptions(
-    projects.command('list').description('List projects available to this account.'),
-  ).action((options: CommonCliOptions) =>
-    submitResult('project.list', options, Effect.flatMap(client, listCloudProjects)),
+
+  command('list', 'List projects available to this account.', projects).action(
+    action('project.list', () => Effect.flatMap(client, adapter.listCloudProjects)),
   );
-  addCommonOptions(
-    projects
-      .command('create')
-      .description('Create a project before linking a local directory.')
-      .argument('<name>'),
-  ).action((name: string, options: CommonCliOptions) =>
-    submitResult(
-      'project.create',
-      options,
-      Effect.flatMap(client, (client) => createCloudProject(client, name)),
-    ),
-  );
-  addCommonOptions(
-    cloud.command('login').description('Approve a revocable CLI session in your cloud account.'),
-  )
+  command('create', 'Create a project before linking a local directory.', projects)
+    .argument('<name>')
+    .action(
+      argumentAction('project.create', (name: string) =>
+        Effect.flatMap(client, (client) => adapter.createCloudProject(client, name)),
+      ),
+    );
+  command('login', 'Approve a revocable CLI session in your cloud account.')
     .requiredOption('--url <origin>', 'cloud HTTPS origin')
-    .action((options: LoginOptions) =>
-      submitResult(
-        'login',
-        options,
+    .action(
+      action('login', (options: LoginOptions) =>
         Effect.suspend(() =>
-          loginCloud({
+          adapter.loginCloud({
             baseUrl: options.url,
             credentialPath,
             signal: commandSignal,
@@ -197,66 +181,43 @@ const registerCloudCommands = ({
         ),
       ),
     );
-  addCommonOptions(
-    cloud.command('logout').description('Revoke the cloud session and remove its local token.'),
-  ).action((options: CommonCliOptions) =>
-    submitResult(
-      'logout',
-      options,
-      Effect.suspend(() => logoutCloud(credentialPath)),
-    ),
+  command('logout', 'Revoke the cloud session and remove its local token.').action(
+    action('logout', () => Effect.suspend(() => adapter.logoutCloud(credentialPath))),
   );
-  addCommonOptions(
-    cloud
-      .command('link')
-      .description('Link this local project to a cloud project.')
-      .argument('<project-id>'),
-  ).action((projectId: string, options: CommonCliOptions) =>
-    submitResult(
-      'link',
-      options,
-      Effect.flatMap(projectContext(options), (context) =>
-        linkCloudProject({ ...context, projectId }),
-      ),
-    ),
-  );
-  addCommonOptions(
-    cloud
-      .command('push')
-      .description(
-        'Upload an immutable revision. Project definitions and datasets persist until deleted.',
-      ),
-  )
-    .option('--no-secrets', 'confirm the project contains no secrets')
-    .action((options: PushOptions) =>
-      submitResult(
-        'push',
-        options,
+  command('link', 'Link this local project to a cloud project.')
+    .argument('<project-id>')
+    .action(
+      argumentAction('link', (projectId: string, options: CommonCliOptions) =>
         Effect.flatMap(projectContext(options), (context) =>
-          pushCloudProject({ ...context, acknowledgeNoSecrets: options.secrets === false }),
+          adapter.linkCloudProject({ ...context, projectId }),
         ),
       ),
     );
-  addCommonOptions(
-    cloud.command('pull').description('Pull a cloud revision with local conflict checks.'),
+  command(
+    'push',
+    'Upload an immutable revision. Project definitions and datasets persist until deleted.',
   )
-    .option('--revision <id>', 'specific immutable revision; default current')
-    .action((options: PullOptions) =>
-      submitResult(
-        'pull',
-        options,
+    .option('--no-secrets', 'confirm the project contains no secrets')
+    .action(
+      action('push', (options: PushOptions) =>
         Effect.flatMap(projectContext(options), (context) =>
-          pullCloudProject({ ...context, revisionId: options.revision }),
+          adapter.pushCloudProject({ ...context, acknowledgeNoSecrets: options.secrets === false }),
+        ),
+      ),
+    );
+  command('pull', 'Pull a cloud revision with local conflict checks.')
+    .option('--revision <id>', 'specific immutable revision; default current')
+    .action(
+      action('pull', (options: PullOptions) =>
+        Effect.flatMap(projectContext(options), (context) =>
+          adapter.pullCloudProject({ ...context, revisionId: options.revision }),
         ),
       ),
     );
   addEvalSelectionOptions(
-    addCommonOptions(
-      cloud
-        .command('run')
-        .description('Submit a hosted evaluation against the linked revision.')
-        .argument('[test-id...]'),
-    ).option('--all', 'run all tests'),
+    command('run', 'Submit a hosted evaluation against the linked revision.')
+      .argument('[test-id...]')
+      .option('--all', 'run all tests'),
   )
     .option('--sample <count>', 'sample the matching cases')
     .option('--seed <seed>', 'sampling seed; requires --sample')
@@ -267,10 +228,8 @@ const registerCloudCommands = ({
       '--idempotency-key <key>',
       'stable retry key; retain it when reconnecting after submission',
     )
-    .action((testIds: string[], options: RunOptions) =>
-      submitResult(
-        'run',
-        options,
+    .action(
+      argumentAction('run', (testIds: string[], options: RunOptions) =>
         Effect.gen(function* () {
           if (options.all && testIds.length)
             return yield* Effect.fail(new AttestCliError('cli_usage', 'Pass --all or test ids.'));
@@ -308,7 +267,7 @@ const registerCloudCommands = ({
           // Print the key before submission so a lost response can be retried safely.
           io.error(`Cloud submission retry key: ${idempotencyKey}`);
 
-          const result = yield* runCloud({
+          const result = yield* adapter.runCloud({
             client,
             projectId,
             revisionId,
@@ -322,42 +281,35 @@ const registerCloudCommands = ({
     );
 
   const runActions = {
-    status: { description: 'Read a hosted run.', operation: getCloudRun },
-    cancel: { description: 'Cancel a hosted run.', operation: cancelCloudRun },
+    status: { description: 'Read a hosted run.', operation: adapter.getCloudRun },
+    cancel: { description: 'Cancel a hosted run.', operation: adapter.cancelCloudRun },
     result: {
       description: 'Read a hosted run. Raw evidence expires after five days; summaries persist.',
-      operation: getCloudRunResult,
+      operation: adapter.getCloudRunResult,
     },
   };
 
   for (const [action, { description, operation }] of Object.entries(runActions)) {
-    addCommonOptions(cloud.command(action).description(description).argument('<run-id>')).action(
-      (runId: string, options: CommonCliOptions) =>
-        submitResult(
-          action,
-          options,
+    command(action, description)
+      .argument('<run-id>')
+      .action(
+        argumentAction(action, (runId: string, options: CommonCliOptions) =>
           Effect.gen(function* () {
             const { client, projectId } = yield* linkedProject(options);
 
             return yield* operation(client, projectId, runId);
           }),
         ),
-    );
+      );
   }
 
-  addCommonOptions(
-    cloud
-      .command('events')
-      .description('Read persisted events and a cursor for reconnection.')
-      .argument('<run-id>'),
-  )
+  command('events', 'Read persisted events and a cursor for reconnection.')
+    .argument('<run-id>')
     .option('--after <sequence>', 'last received sequence', '0')
-    .action((runId: string, options: EventsOptions) =>
-      submitResult(
-        'events',
-        options,
+    .action(
+      argumentAction('events', (runId: string, options: EventsOptions) =>
         Effect.flatMap(linkedProject(options), ({ client, projectId }) =>
-          cloudEvents({ client, projectId, runId, after: Number(options.after) }),
+          adapter.cloudEvents({ client, projectId, runId, after: Number(options.after) }),
         ),
       ),
     );
