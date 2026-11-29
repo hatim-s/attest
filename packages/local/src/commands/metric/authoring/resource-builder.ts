@@ -14,6 +14,7 @@ import * as Schema from 'effect/Schema';
 import { LocalError } from '../../../errors/index.js';
 import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
 import { parseJsonText } from '../../../internal/source-text.js';
+import type { Mutable } from '../../shared/authored-object.js';
 import { parseArgvJson, parseDuration } from '../../shared/authoring-parsing.js';
 import {
   parseAssertionJson,
@@ -168,36 +169,22 @@ const ASSERTION_PRESET_FIELDS: Readonly<
   ),
 };
 
-const buildAssertionDefinition = Effect.fn('buildAssertionDefinition')(function* (
+/** Builds the single check selected by an assertion preset. */
+const buildAssertionCheck = Effect.fn('buildAssertionCheck')(function* (
   fields: MetricAddFields,
-) {
+): Effect.fn.Return<LeafAssertionCheck, LocalError> {
   const path = fields.path ?? '$.output';
 
   switch (fields.preset) {
     case 'output-equals':
-      return {
-        kind: 'assertion' as const,
-        assertions: [
-          {
-            equals: {
-              path,
-              value: yield* parseJsonValue(yield* requireValue(fields.value, '--value'), '--value'),
-            },
-          },
-        ],
-      } satisfies MetricResource['definition'];
-    case 'output-contains':
-      return {
-        kind: 'assertion' as const,
-        assertions: [
-          {
-            contains: {
-              path,
-              value: yield* parseJsonValue(yield* requireValue(fields.value, '--value'), '--value'),
-            },
-          },
-        ],
-      } satisfies MetricResource['definition'];
+    case 'output-contains': {
+      const value = yield* parseJsonValue(yield* requireValue(fields.value, '--value'), '--value');
+
+      return fields.preset === 'output-equals'
+        ? { equals: { path, value } }
+        : { contains: { path, value } };
+    }
+
     case 'output-schema': {
       const schemaText = yield* readExclusiveText(
         fields.jsonSchema,
@@ -207,17 +194,7 @@ const buildAssertionDefinition = Effect.fn('buildAssertionDefinition')(function*
         fields,
       );
 
-      return {
-        kind: 'assertion' as const,
-        assertions: [
-          {
-            json_schema: {
-              path,
-              schema: yield* parseJsonSchema(schemaText),
-            },
-          },
-        ],
-      } satisfies MetricResource['definition'];
+      return { json_schema: { path, schema: yield* parseJsonSchema(schemaText) } };
     }
 
     case 'tool-called': {
@@ -245,10 +222,7 @@ const buildAssertionDefinition = Effect.fn('buildAssertionDefinition')(function*
 
       if (argumentsList.length > 0) toolCalls = { ...toolCalls, arguments: argumentsList };
 
-      return {
-        kind: 'assertion' as const,
-        assertions: [{ tool_calls: toolCalls }],
-      } satisfies MetricResource['definition'];
+      return { tool_calls: toolCalls };
     }
 
     case 'tool-order':
@@ -262,17 +236,9 @@ const buildAssertionDefinition = Effect.fn('buildAssertionDefinition')(function*
         );
       }
 
-      return {
-        kind: 'assertion' as const,
-        assertions: [{ tool_calls: { order: [...fields.order] } }],
-      } satisfies MetricResource['definition'];
+      return { tool_calls: { order: [...fields.order] } };
     case 'no-tool-errors':
-      return {
-        kind: 'assertion' as const,
-        assertions: [
-          { spans: { filter: { kind: 'tool' as const, status: 'error' as const }, count: 0 } },
-        ],
-      } satisfies MetricResource['definition'];
+      return { spans: { filter: { kind: 'tool', status: 'error' }, count: 0 } };
     case 'trace-span': {
       const attributes = yield* parseAttributes(fields.attribute);
 
@@ -303,10 +269,7 @@ const buildAssertionDefinition = Effect.fn('buildAssertionDefinition')(function*
 
       if (fields.order !== undefined) spans = { ...spans, order: [...fields.order] };
 
-      return {
-        kind: 'assertion' as const,
-        assertions: [{ spans }],
-      } satisfies MetricResource['definition'];
+      return { spans };
     }
 
     default:
@@ -355,17 +318,20 @@ const createMetricResource = Effect.fn('createMetricResource')(function* (fields
   } else if (fields.preset === 'command') {
     yield* assertOnlyFields(fields, allowedFields('argvJson', 'cwd', 'env', 'preset', 'timeout'));
     const env = yield* parseOptionalSecretBindings(fields.env, '--env');
-    definition = {
-      kind: 'exec' as const,
+
+    const exec: Mutable<Extract<MetricResource['definition'], { kind: 'exec' }>> = {
+      kind: 'exec',
       argv: yield* parseArgvJson(yield* requireValue(fields.argvJson, '--argv-json')),
     };
 
-    if (fields.cwd !== undefined) definition = { ...definition, cwd: fields.cwd };
+    if (fields.cwd !== undefined) exec.cwd = fields.cwd;
 
-    if (env !== undefined) definition = { ...definition, env: env };
+    if (env !== undefined) exec.env = env;
 
     if (fields.timeout !== undefined)
-      definition = { ...definition, timeout_ms: yield* parseDuration(fields.timeout, '--timeout') };
+      exec.timeout_ms = yield* parseDuration(fields.timeout, '--timeout');
+
+    definition = exec;
   } else if (fields.preset === 'http') {
     yield* assertOnlyFields(
       fields,
@@ -385,50 +351,40 @@ const createMetricResource = Effect.fn('createMetricResource')(function* (fields
     );
     const headers = yield* parseOptionalSecretBindings(fields.headerEnv, '--header-env');
     const query = yield* parseOptionalSecretBindings(fields.queryEnv, '--query-env');
-    definition = {
-      kind: 'http' as const,
-      request: {
-        url: yield* requireValue(fields.url, '--url'),
-        method: yield* parseChoice(fields.httpMethod ?? 'POST', HTTP_METHODS, '--http-method'),
-      },
-      extraction: {
-        score_pointer: fields.scorePointer ?? '/score',
-        pass_pointer: fields.passPointer ?? '/pass',
-      },
+
+    type HttpDefinition = Extract<MetricResource['definition'], { kind: 'http' }>;
+
+    const request: Mutable<HttpDefinition['request']> = {
+      url: yield* requireValue(fields.url, '--url'),
+      method: yield* parseChoice(fields.httpMethod ?? 'POST', HTTP_METHODS, '--http-method'),
     };
 
-    if (headers !== undefined)
-      definition = { ...definition, request: { ...definition.request, headers: headers } };
+    const extraction: Mutable<HttpDefinition['extraction']> = {
+      score_pointer: fields.scorePointer ?? '/score',
+      pass_pointer: fields.passPointer ?? '/pass',
+    };
 
-    if (query !== undefined)
-      definition = { ...definition, request: { ...definition.request, query: query } };
+    const http: Mutable<HttpDefinition> = { kind: 'http', request, extraction };
+
+    if (headers !== undefined) request.headers = headers;
+
+    if (query !== undefined) request.query = query;
 
     if (fields.bodyJson !== undefined)
-      definition = {
-        ...definition,
-        request: {
-          ...definition.request,
-          body: yield* parseJsonValue(fields.bodyJson, '--body-json'),
-        },
-      };
+      request.body = yield* parseJsonValue(fields.bodyJson, '--body-json');
 
     if (fields.rationalePointer !== undefined)
-      definition = {
-        ...definition,
-        extraction: { ...definition.extraction, rationale_pointer: fields.rationalePointer },
-      };
+      extraction.rationale_pointer = fields.rationalePointer;
 
-    if (fields.detailsPointer !== undefined)
-      definition = {
-        ...definition,
-        extraction: { ...definition.extraction, details_pointer: fields.detailsPointer },
-      };
+    if (fields.detailsPointer !== undefined) extraction.details_pointer = fields.detailsPointer;
 
     if (fields.timeout !== undefined)
-      definition = { ...definition, timeout_ms: yield* parseDuration(fields.timeout, '--timeout') };
+      http.timeout_ms = yield* parseDuration(fields.timeout, '--timeout');
+
+    definition = http;
   } else if (fields.preset !== undefined) {
     yield* assertOnlyFields(fields, ASSERTION_PRESET_FIELDS[fields.preset]);
-    definition = yield* buildAssertionDefinition(fields);
+    definition = { kind: 'assertion', assertions: [yield* buildAssertionCheck(fields)] };
   } else {
     const thresholds = [fields.lt, fields.lte, fields.gt, fields.gte].filter(
       (value) => value !== undefined,

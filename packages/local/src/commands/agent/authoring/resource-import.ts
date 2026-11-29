@@ -1,3 +1,4 @@
+import type { Mutable } from '../../shared/authored-object.js';
 import { withCommandCleanup } from '../../shared/command-cleanup.js';
 import * as Effect from 'effect/Effect';
 import { isAbsolute, resolve } from 'node:path';
@@ -18,7 +19,7 @@ import { parseJsonText, readSourceText } from '../../../internal/source-text.js'
 import { isProjectPath } from '../../../project/project-path.js';
 import { findCurlBodyFilePath, parseCurlCommand, type CurlImportPreview } from '../curl-parser.js';
 import { CurlImportError } from '../curl-tokenizer.js';
-import { validateNativeAgentResource } from './resource-validation.js';
+import { validateAssembledAgent, validateNativeAgentResource } from './resource-validation.js';
 import type { ReadInput } from './types.js';
 
 const MAX_CURL_BYTES = 1024 * 1024;
@@ -305,49 +306,38 @@ const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResour
           ...request.polling,
         };
 
-  let candidate: AgentResource = {
+  const candidate: Mutable<AgentResource> = {
     schema: AGENT_RESOURCE_SCHEMA_ID,
     id: request.as,
     name: request.name?.trim() || request.as,
     transport,
   };
 
-  if (request.timeouts !== undefined) {
-    candidate = { ...candidate, timeouts: request.timeouts };
-  }
+  if (request.timeouts !== undefined) candidate.timeouts = request.timeouts;
 
-  if (request.retry !== undefined) {
-    candidate = { ...candidate, retry: request.retry };
-  }
+  if (request.retry !== undefined) candidate.retry = request.retry;
 
-  if (request.limits !== undefined) {
-    candidate = { ...candidate, limits: request.limits };
-  }
+  if (request.limits !== undefined) candidate.limits = request.limits;
 
   const headerNames = Object.keys(request.header_env ?? {});
   const queryNames = Object.keys(request.query_env ?? {});
 
   if (headerNames.length + queryNames.length > 0) {
-    let redaction: NonNullable<AgentResource['redaction']> = {};
+    const redaction: Mutable<NonNullable<AgentResource['redaction']>> = {};
 
-    if (request.header_env !== undefined) redaction = { ...redaction, headers: headerNames };
+    if (request.header_env !== undefined) redaction.headers = headerNames;
 
-    if (request.query_env !== undefined) redaction = { ...redaction, query: queryNames };
-    candidate = { ...candidate, redaction: redaction };
+    if (request.query_env !== undefined) redaction.query = queryNames;
+    candidate.redaction = redaction;
   }
 
-  const parsed = parseWithSchema(agentResourceSchema, candidate);
+  const agent = yield* validateAssembledAgent(
+    candidate,
+    'The cURL mapping does not match the agent schema.',
+    'source',
+  );
 
-  if (!parsed.ok) {
-    return yield* new LocalError('cli_usage', 'The cURL mapping does not match the agent schema.', {
-      path: 'source',
-      details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
-    });
-  }
-
-  yield* validateNativeAgentResource(parsed.value);
-
-  return { agent: parsed.value, preview: curl.preview } satisfies {
+  return { agent, preview: curl.preview } satisfies {
     agent: AgentResource;
     preview: CurlImportPreview;
   };

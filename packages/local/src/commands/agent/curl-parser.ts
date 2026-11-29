@@ -1,3 +1,4 @@
+import type { Mutable } from '../shared/authored-object.js';
 import { parseWithSchemaSync } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import type { HttpRequestTemplate, JsonValue, SecretReference } from '@attest/contracts';
@@ -348,26 +349,15 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
 
   const resolvedMethod = method ?? (body === undefined ? 'GET' : 'POST');
 
-  let request: HttpRequestTemplate = {
-    url: url.toString(),
-    method: resolvedMethod,
-  };
+  const request: Mutable<HttpRequestTemplate> = { url: url.toString(), method: resolvedMethod };
 
-  if (!(Object.keys(headers).length === 0)) {
-    request = { ...request, headers: headers };
-  }
+  if (Object.keys(headers).length > 0) request.headers = headers;
 
-  if (!(Object.keys(query).length === 0)) {
-    request = { ...request, query: query };
-  }
+  if (Object.keys(query).length > 0) request.query = query;
 
-  if (body !== undefined) {
-    request = { ...request, body: body };
-  }
+  if (body !== undefined) request.body = body;
 
-  if (bodyEncoding !== undefined) {
-    request = { ...request, body_encoding: bodyEncoding };
-  }
+  if (bodyEncoding !== undefined) request.body_encoding = bodyEncoding;
 
   const redactTemplateValue = (value: string | SecretReference): string => {
     if (isLiteralTemplateValue(value)) return value;

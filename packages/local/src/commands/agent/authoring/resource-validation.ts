@@ -1,8 +1,14 @@
-import type { AgentResource, HttpRequestTemplate } from '@attest/contracts';
+import {
+  agentResourceSchema,
+  parseWithSchema,
+  type AgentResource,
+  type HttpRequestTemplate,
+} from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError } from '../../../errors/index.js';
 import { isSensitiveFieldName } from '../../../internal/redaction.js';
+import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
 import {
   assertSafeHttpTemplate,
   findLiteralSensitiveEntry,
@@ -385,4 +391,24 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
   yield* assertRedactionTargets(agent, [request]);
 });
 
-export { validateNativeAgentResource };
+/** Decodes an assembled agent and checks policies before returning the canonical resource. */
+const validateAssembledAgent = Effect.fn('validateAssembledAgent')(function* (
+  resource: AgentResource,
+  message: string,
+  path?: string,
+) {
+  const parsed = parseWithSchema(agentResourceSchema, resource);
+
+  if (!parsed.ok) {
+    return yield* new LocalError('cli_usage', message, {
+      path,
+      details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
+    });
+  }
+
+  yield* validateNativeAgentResource(parsed.value);
+
+  return parsed.value;
+});
+
+export { validateAssembledAgent, validateNativeAgentResource };

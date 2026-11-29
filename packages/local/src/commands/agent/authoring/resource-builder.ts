@@ -1,12 +1,8 @@
-import {
-  parseWithSchema,
-  AGENT_RESOURCE_SCHEMA_ID,
-  agentResourceSchema,
-  type AgentResource,
-} from '@attest/contracts';
+import { AGENT_RESOURCE_SCHEMA_ID, type AgentResource } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError } from '../../../errors/index.js';
+import type { Mutable } from '../../shared/authored-object.js';
 import { parseArgvJson, parseDuration } from '../../shared/authoring-parsing.js';
 import {
   parseJsonValues,
@@ -15,9 +11,8 @@ import {
   parseTcpReadiness,
   tokenizeCommand,
 } from './input-parsers.js';
-import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
 import { parseNameValuePairs, parseSecretBindings } from '../../shared/secret-bindings.js';
-import { validateNativeAgentResource } from './resource-validation.js';
+import { validateAssembledAgent } from './resource-validation.js';
 import type { AgentAddFields } from './types.js';
 
 /** The CLI flag, without dashes, that sets each agent add field. */
@@ -344,56 +339,42 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
       'Use NAME=VALUE for a trigger query value.',
     );
 
-    let callbackTransport: Extract<AgentResource['transport'], { kind: 'callback' }> = {
-      kind: 'callback',
-      lifecycle: 'external',
-      trigger: { url: fields.callbackTriggerUrl, method: fields.callbackTriggerMethod ?? 'POST' },
+    type CallbackTransport = Extract<AgentResource['transport'], { kind: 'callback' }>;
+
+    const trigger: Mutable<CallbackTransport['trigger']> = {
+      url: fields.callbackTriggerUrl,
+      method: fields.callbackTriggerMethod ?? 'POST',
     };
 
-    if (Object.keys(triggerHeaders).length > 0)
-      callbackTransport = {
-        ...callbackTransport,
-        trigger: { ...callbackTransport.trigger, headers: triggerHeaders },
-      };
+    if (Object.keys(triggerHeaders).length > 0) trigger.headers = triggerHeaders;
 
-    if (Object.keys(triggerQuery).length > 0)
-      callbackTransport = {
-        ...callbackTransport,
-        trigger: { ...callbackTransport.trigger, query: triggerQuery },
-      };
+    if (Object.keys(triggerQuery).length > 0) trigger.query = triggerQuery;
+
+    const callback: Mutable<CallbackTransport> = {
+      kind: 'callback',
+      lifecycle: 'external',
+      trigger,
+    };
 
     if (fields.idempotencyHeader !== undefined)
-      callbackTransport = { ...callbackTransport, idempotency_header: fields.idempotencyHeader };
+      callback.idempotency_header = fields.idempotencyHeader;
 
     if (fields.callbackArtifactUrl !== undefined)
-      callbackTransport = {
-        ...callbackTransport,
-        artifact_fetch: { url: fields.callbackArtifactUrl, method: 'GET' },
-      };
+      callback.artifact_fetch = { url: fields.callbackArtifactUrl, method: 'GET' };
 
     if (fields.callbackTraceUrl !== undefined)
-      callbackTransport = {
-        ...callbackTransport,
-        trace_fetch: { url: fields.callbackTraceUrl, method: 'GET' },
-      };
+      callback.trace_fetch = { url: fields.callbackTraceUrl, method: 'GET' };
 
     if (listenPort !== undefined || fields.callbackPublicUrl !== undefined) {
-      callbackTransport = { ...callbackTransport, receiver: {} };
+      const receiver: Mutable<NonNullable<CallbackTransport['receiver']>> = {};
 
-      if (listenPort !== undefined)
-        callbackTransport = {
-          ...callbackTransport,
-          receiver: { ...callbackTransport.receiver, listen_port: listenPort },
-        };
+      if (listenPort !== undefined) receiver.listen_port = listenPort;
 
-      if (fields.callbackPublicUrl !== undefined)
-        callbackTransport = {
-          ...callbackTransport,
-          receiver: { ...callbackTransport.receiver, public_url: fields.callbackPublicUrl },
-        };
+      if (fields.callbackPublicUrl !== undefined) receiver.public_url = fields.callbackPublicUrl;
+      callback.receiver = receiver;
     }
 
-    transport = callbackTransport;
+    transport = callback;
   } else if (fields.nativeHttp !== undefined) {
     transport = {
       kind: 'http',
@@ -422,7 +403,13 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
       );
     }
 
-    transport = {
+    type BackgroundTransport = Extract<AgentResource['transport'], { kind: 'background_cli' }>;
+
+    const extraction: Mutable<BackgroundTransport['extraction']> = {
+      result_pointer: fields.responsePointer ?? '/output',
+    };
+
+    const background: Mutable<BackgroundTransport> = {
       kind: 'background_cli',
       lifecycle: 'per_run',
       start_argv: yield* tokenizeCommand(fields.backgroundCommand),
@@ -434,28 +421,20 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
         body: '{{request}}',
         ...headers,
       },
-      extraction: {
-        result_pointer: fields.responsePointer ?? '/output',
-      },
+      extraction,
       stop_timeout_ms: yield* parseDuration(fields.stopTimeout ?? '5s', '--stop-timeout'),
     };
 
-    if (fields.cwd !== undefined) transport = { ...transport, cwd: fields.cwd };
+    if (fields.cwd !== undefined) background.cwd = fields.cwd;
 
-    if (fields.errorPointer !== undefined)
-      transport = {
-        ...transport,
-        extraction: { ...transport.extraction, error_pointer: fields.errorPointer },
-      };
+    if (fields.errorPointer !== undefined) extraction.error_pointer = fields.errorPointer;
 
-    if (fields.tracePointer !== undefined)
-      transport = {
-        ...transport,
-        extraction: { ...transport.extraction, trace_pointer: fields.tracePointer },
-      };
+    if (fields.tracePointer !== undefined) extraction.trace_pointer = fields.tracePointer;
 
     if (fields.shutdownUrl !== undefined)
-      transport = { ...transport, shutdown: { url: fields.shutdownUrl, method: 'POST' } };
+      background.shutdown = { url: fields.shutdownUrl, method: 'POST' };
+
+    transport = background;
   } else if (fields.jsonlCommand !== undefined) {
     transport = {
       kind: 'jsonl_bridge',
@@ -553,37 +532,24 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
       transport = { ...transport, sandbox: yield* parseSandboxJson(fields.sandboxJson) };
   }
 
-  let resource: AgentResource = {
+  const resource: Mutable<AgentResource> = {
     schema: AGENT_RESOURCE_SCHEMA_ID,
     id: fields.agentId,
     name,
     transport,
   };
 
-  if (timeout !== undefined) resource = { ...resource, timeouts: { attempt_ms: timeout } };
+  if (timeout !== undefined) resource.timeouts = { attempt_ms: timeout };
 
-  if (fields.trace !== undefined) resource = { ...resource, capabilities: { trace: fields.trace } };
+  if (fields.trace !== undefined) resource.capabilities = { trace: fields.trace };
 
   if (fields.headerEnv !== undefined && fields.headerEnv.length > 0) {
-    resource = {
-      ...resource,
-      redaction: {
-        headers: fields.headerEnv.map((binding) => binding.slice(0, binding.indexOf('='))),
-      },
+    resource.redaction = {
+      headers: fields.headerEnv.map((binding) => binding.slice(0, binding.indexOf('='))),
     };
   }
 
-  const parsed = parseWithSchema(agentResourceSchema, resource);
-
-  if (!parsed.ok) {
-    return yield* new LocalError('cli_usage', 'Agent values do not match the resource schema.', {
-      details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
-    });
-  }
-
-  yield* validateNativeAgentResource(parsed.value);
-
-  return parsed.value;
+  return yield* validateAssembledAgent(resource, 'Agent values do not match the resource schema.');
 });
 
 export { AGENT_ADD_FLAGS, agentAddFlagConflicts, createAgentResource };
