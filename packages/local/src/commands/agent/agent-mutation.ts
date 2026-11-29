@@ -1,36 +1,35 @@
 import * as Effect from 'effect/Effect';
 import { parseWithSchemaSync } from '@attest/contracts';
-import type { JsonValue, ProjectResources } from '@attest/contracts';
+import type { AgentResource, JsonValue, ProjectResources } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 
 import { LocalError } from '../../errors/index.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
+import { candidateFromLoadedProject, loadCommandProject } from '../project/load-command-project.js';
 import type { CommandResult, MutationResult } from '../shared/command-result.js';
 import { executeProjectMutation } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
-import type { AgentMutationRequest } from './types.js';
+import { assertNewId } from '../shared/resource-lookup.js';
+import type { AgentMutationCommandOptions, AgentMutationRequest, AgentRequest } from './types.js';
 
 type AgentMutationOptions = {
   candidate: ProjectResources;
-  command: string;
   confirmation: {
     definitionPreview?: JsonValue;
     interactive: boolean;
     nextCommand?: string;
     prompt?: Prompt;
     requireExplicit: boolean;
-    yes?: boolean;
   };
   loaded: LoadedProject;
   renames?: readonly { from: string; to: string; type: 'agent' }[];
-  request: Pick<AgentMutationRequest, 'dry_run' | 'if_project_hash'>;
+  request: Pick<AgentMutationRequest, 'command' | 'dry_run' | 'if_project_hash' | 'yes'>;
   warnings?: readonly string[];
 };
 
 /** Previews, confirms, and publishes one agent mutation with the rendered semantic diff. */
 const mutationResult = Effect.fn('mutationResult')(function* ({
   candidate,
-  command,
   confirmation,
   loaded,
   renames,
@@ -55,7 +54,7 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
     });
 
     return [
-      `${command} ${request.dry_run === true ? 'preview' : 'changes'}:`,
+      `${request.command} ${request.dry_run === true ? 'preview' : 'changes'}:`,
       ...(operationLines.length === 0 ? ['- no semantic changes'] : operationLines),
       ...preview.diff.warnings.map((warning) => `Warning: ${warning}`),
       ...(confirmation.definitionPreview === undefined
@@ -65,18 +64,12 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
   };
 
   const result = yield* executeProjectMutation({
-    dryRun: request.dry_run === true,
-    mutation: {
-      candidate,
-      // The candidate was built from `loaded`, so a write since then must reject the commit.
-      expectedProjectHash: request.if_project_hash ?? loaded.projectHash,
-      projectRoot: loaded.root,
-      renames,
-      warnings,
-    },
+    loaded,
+    request,
+    mutation: { candidate, renames, warnings },
     confirm: (preview) =>
       Effect.gen(function* () {
-        if (confirmation.yes === true) return;
+        if (request.yes === true) return;
         const previewText = renderPreview(preview);
 
         if (confirmation.interactive === true && confirmation.prompt !== undefined) {
@@ -126,4 +119,35 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
   } satisfies CommandResult<'mutation', MutationResult>;
 });
 
-export { mutationResult };
+/** Adds a validated agent to the candidate shared by add and import commands. */
+const insertAgentResource = Effect.fn('insertAgentResource')(function* (
+  options: AgentMutationCommandOptions<AgentRequest<'agent.add' | 'agent.import'>>,
+  agent: AgentResource,
+  definitionPreview: JsonValue | undefined,
+) {
+  const { request } = options;
+
+  const loaded = yield* loadCommandProject({
+    project: options.project,
+    recover: request.dry_run !== true,
+    workingDirectory: options.workingDirectory,
+  });
+
+  yield* assertNewId('agent', loaded.agents, agent.id);
+  const candidate = candidateFromLoadedProject(loaded);
+
+  return yield* mutationResult({
+    loaded,
+    candidate: { ...candidate, agents: [...candidate.agents, agent] },
+    request,
+    confirmation: {
+      definitionPreview,
+      interactive: options.interactive,
+      nextCommand: `attest agent test ${agent.id}`,
+      prompt: options.prompt,
+      requireExplicit: false,
+    },
+  });
+});
+
+export { insertAgentResource, mutationResult };

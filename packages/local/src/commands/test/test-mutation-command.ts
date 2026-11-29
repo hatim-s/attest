@@ -1,8 +1,6 @@
 import * as Effect from 'effect/Effect';
-import { loadProject } from '../../project/project-loader/index.js';
 import type { CommandResult, MutationResult } from '../shared/command-result.js';
-import { executeProjectMutation } from '../shared/project-mutation.js';
-import { loadCommandProject } from '../project/load-command-project.js';
+import { executeProjectMutation, loadMutationProject } from '../shared/project-mutation.js';
 
 import { buildMutation, type TestMutationCommandOptions } from './test-mutation-build.js';
 
@@ -10,23 +8,15 @@ import { buildMutation, type TestMutationCommandOptions } from './test-mutation-
 const runTestMutationCommand = Effect.fn('runTestMutationCommand')(function* (
   options: TestMutationCommandOptions,
 ) {
-  // A preview must not recover journals or acquire a reader lock because that would write locally.
-  const loaded = yield* options.request.dry_run === true
-    ? loadProject({ project: options.project, workingDirectory: options.workingDirectory })
-    : loadCommandProject({
-        project: options.project,
-        workingDirectory: options.workingDirectory,
-      });
+  const loaded = yield* loadMutationProject(options);
 
   const built = yield* buildMutation(loaded, options.request, options);
 
   const mutation = yield* executeProjectMutation({
-    dryRun: options.request.dry_run === true,
+    loaded,
+    request: options.request,
     mutation: {
       candidate: built.candidate,
-      // Always bind the candidate to its loaded base; an explicit caller hash is stricter still.
-      expectedProjectHash: options.request.if_project_hash ?? loaded.projectHash,
-      projectRoot: loaded.root,
       renames: built.renames,
       warnings: built.warnings?.map(({ message }) => message),
     },

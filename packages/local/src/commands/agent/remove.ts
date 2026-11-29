@@ -32,14 +32,12 @@ const runAgentRemoveCommand = Effect.fn('runAgentRemoveCommand')(function* (
     });
   }
 
-  let candidate = candidateFromLoadedProject(loaded);
-  candidate = {
-    ...candidate,
-    agents: candidate.agents.filter(({ id }) => id !== request.agent_id),
-  };
-  candidate = {
-    ...candidate,
-    tests: candidate.tests.filter(({ agent_id: agentId }) => agentId !== request.agent_id),
+  const currentResources = candidateFromLoadedProject(loaded);
+
+  const candidate = {
+    ...currentResources,
+    agents: currentResources.agents.filter(({ id }) => id !== request.agent_id),
+    tests: currentResources.tests.filter(({ agent_id: agentId }) => agentId !== request.agent_id),
   };
 
   const warnings =
@@ -48,7 +46,6 @@ const runAgentRemoveCommand = Effect.fn('runAgentRemoveCommand')(function* (
       : [`Removed dependent tests: ${dependentTests.map(({ id }) => id).join(', ')}`];
 
   return yield* mutationResult({
-    command: 'agent.remove',
     loaded,
     candidate,
     request,
@@ -57,7 +54,6 @@ const runAgentRemoveCommand = Effect.fn('runAgentRemoveCommand')(function* (
       interactive: options.interactive,
       prompt: options.prompt,
       requireExplicit: dependentTests.length > 0,
-      yes: request.yes,
     },
   });
 });

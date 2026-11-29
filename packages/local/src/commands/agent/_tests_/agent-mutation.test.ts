@@ -95,10 +95,9 @@ describe('agent mutation confirmation', () => {
     const commit = Effect.runPromiseExit(
       mutationResult({
         candidate,
-        command: 'agent.add',
-        confirmation: { interactive: false, requireExplicit: false, yes: true },
+        confirmation: { interactive: false, requireExplicit: false },
         loaded,
-        request: {},
+        request: { command: 'agent.add', yes: true },
       }),
     ).then((exit) => valueFromExit(exit));
 

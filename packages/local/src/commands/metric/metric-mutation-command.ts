@@ -2,13 +2,13 @@ import * as Effect from 'effect/Effect';
 import type { CommandRequest, MetricResource, ProjectResources } from '@attest/contracts';
 
 import { LocalError } from '../../errors/index.js';
-import { loadProject, type LoadedProject } from '../../project/project-loader/index.js';
+import type { LoadedProject } from '../../project/project-loader/index.js';
 import type { SemanticProjectOperation } from '../../project/transaction/index.js';
 import type { CommandResult, MutationResult } from '../shared/command-result.js';
-import { executeProjectMutation } from '../shared/project-mutation.js';
+import { executeProjectMutation, loadMutationProject } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
 import { assertNewId, findResource } from '../shared/resource-lookup.js';
-import { candidateFromLoadedProject, loadCommandProject } from '../project/load-command-project.js';
+import { candidateFromLoadedProject } from '../project/load-command-project.js';
 import { redactMetricResource } from '../show/redact-resource.js';
 import { assertSafeMetricResource, readImportedMetricResource } from './authoring/index.js';
 
@@ -200,29 +200,16 @@ const renderOperations = (operations: readonly SemanticProjectOperation[]): stri
 const runMetricMutationCommand = Effect.fn('runMetricMutationCommand')(function* (
   options: MetricMutationCommandOptions,
 ) {
-  // Dry-run must not acquire a write-capable reader lock or recover transaction journals.
-  const loaded = yield* options.request.dry_run === true
-    ? loadProject({ project: options.project, workingDirectory: options.workingDirectory })
-    : loadCommandProject({
-        project: options.project,
-        workingDirectory: options.workingDirectory,
-      });
+  const loaded = yield* loadMutationProject(options);
 
   const built = yield* buildMetricMutation(loaded, options.request, options);
-
-  const mutationOptions = {
-    candidate: built.candidate,
-    expectedProjectHash: options.request.if_project_hash ?? loaded.projectHash,
-    projectRoot: loaded.root,
-    renames: built.renames,
-    warnings: built.warnings,
-  };
 
   const destructive = options.request.command === 'metric.remove';
 
   const mutation = yield* executeProjectMutation({
-    dryRun: options.request.dry_run === true,
-    mutation: mutationOptions,
+    loaded,
+    request: options.request,
+    mutation: { candidate: built.candidate, renames: built.renames, warnings: built.warnings },
     confirm: (preview) =>
       Effect.gen(function* () {
         if (options.request.yes === true) return;

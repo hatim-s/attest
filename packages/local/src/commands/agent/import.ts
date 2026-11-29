@@ -2,16 +2,13 @@ import * as Effect from 'effect/Effect';
 import type { AgentResource, JsonValue } from '@attest/contracts';
 
 import { discoverProject } from '../../project/discover-project.js';
-import { candidateFromLoadedProject, loadCommandProject } from '../project/load-command-project.js';
-
-import { assertNewId } from '../shared/resource-lookup.js';
 import { redactAgentResource } from '../show/redact-resource.js';
 import {
   createImportedCurlAgentResource,
   readCurlDocument,
   readImportedAgentResource,
 } from './authoring/resource-import.js';
-import { mutationResult } from './agent-mutation.js';
+import { insertAgentResource } from './agent-mutation.js';
 import type { CurlImportPreview } from './curl-parser.js';
 import type { AgentImportCommandOptions, AgentRequest } from './types.js';
 
@@ -74,31 +71,7 @@ const runAgentImportCommand = Effect.fn('runAgentImportCommand')(function* (
   const { request } = options;
   const { agent, preview } = yield* importAgentResource(request, options);
 
-  const loaded = yield* loadCommandProject({
-    project: options.project,
-    recover: request.dry_run !== true,
-    workingDirectory: options.workingDirectory,
-  });
-
-  yield* assertNewId('agent', loaded.agents, agent.id);
-
-  let candidate = candidateFromLoadedProject(loaded);
-  candidate = { ...candidate, agents: [...candidate.agents, agent] };
-
-  return yield* mutationResult({
-    command: 'agent.import',
-    loaded,
-    candidate,
-    request,
-    confirmation: {
-      definitionPreview: preview,
-      interactive: options.interactive,
-      nextCommand: `attest agent test ${agent.id}`,
-      prompt: options.prompt,
-      requireExplicit: false,
-      yes: request.yes,
-    },
-  });
+  return yield* insertAgentResource(options, agent, preview);
 });
 
 export { runAgentImportCommand };

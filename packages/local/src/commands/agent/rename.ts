@@ -21,22 +21,19 @@ const runAgentRenameCommand = Effect.fn('runAgentRenameCommand')(function* (
 
   yield* assertNewId('agent', loaded.agents, request.new_id);
 
-  let candidate = candidateFromLoadedProject(loaded);
-  candidate = {
-    ...candidate,
-    agents: candidate.agents.map((agent) =>
+  const currentResources = candidateFromLoadedProject(loaded);
+
+  const candidate = {
+    ...currentResources,
+    agents: currentResources.agents.map((agent) =>
       agent.id === current.id ? { ...agent, id: request.new_id } : agent,
     ),
-  };
-  candidate = {
-    ...candidate,
-    tests: candidate.tests.map((test) =>
+    tests: currentResources.tests.map((test) =>
       test.agent_id === current.id ? { ...test, agent_id: request.new_id } : test,
     ),
   };
 
   return yield* mutationResult({
-    command: 'agent.rename',
     loaded,
     candidate,
     request,
@@ -46,7 +43,6 @@ const runAgentRenameCommand = Effect.fn('runAgentRenameCommand')(function* (
       nextCommand: `attest agent test ${request.new_id}`,
       prompt: options.prompt,
       requireExplicit: false,
-      yes: request.yes,
     },
   });
 });

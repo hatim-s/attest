@@ -1,17 +1,35 @@
 import type { LocalError } from '../../errors/index.js';
 import * as Effect from 'effect/Effect';
+import { loadProject, type LoadedProject } from '../../project/project-loader/index.js';
 import {
   applyProjectMutation,
   type ProjectMutationRequest,
   type ProjectMutationResult,
 } from '../../project/transaction/index.js';
+import { loadCommandProject } from '../project/load-command-project.js';
 
-type PreparedProjectMutation = Omit<ProjectMutationRequest, 'dryRun'>;
+type PreparedProjectMutation = Pick<ProjectMutationRequest, 'candidate' | 'renames' | 'warnings'>;
+
+type MutationRequest = { dry_run?: boolean; if_project_hash?: string };
 
 type ExecuteProjectMutationOptions = {
   confirm?: (preview: ProjectMutationResult) => Effect.Effect<void, LocalError>;
-  dryRun: boolean;
+  loaded: LoadedProject;
+  request: MutationRequest;
   mutation: PreparedProjectMutation;
+};
+
+/** Loads a test or metric authoring snapshot without recovering journals during a preview. */
+const loadMutationProject = (options: {
+  project?: string;
+  request: MutationRequest;
+  workingDirectory: string;
+}) => {
+  const { project, workingDirectory } = options;
+
+  return options.request.dry_run === true
+    ? loadProject({ project, workingDirectory })
+    : loadCommandProject({ project, workingDirectory });
 };
 
 /**
@@ -21,17 +39,26 @@ type ExecuteProjectMutationOptions = {
 const executeProjectMutation = Effect.fn('executeProjectMutation')(function* (
   options: ExecuteProjectMutationOptions,
 ) {
-  const preview = yield* applyProjectMutation({ ...options.mutation, dryRun: true });
+  const { loaded, request } = options;
 
-  if (options.dryRun) return preview;
+  const mutation = {
+    ...options.mutation,
+    // A candidate built from a loaded snapshot must reject a write that changed its base.
+    expectedProjectHash: request.if_project_hash ?? loaded.projectHash,
+    projectRoot: loaded.root,
+  };
+
+  const preview = yield* applyProjectMutation({ ...mutation, dryRun: true });
+
+  if (request.dry_run === true) return preview;
 
   if (options.confirm !== undefined) yield* options.confirm(preview);
 
   return yield* applyProjectMutation({
-    ...options.mutation,
+    ...mutation,
     dryRun: false,
     expectedProjectHash: preview.projectHashBefore,
   });
 });
 
-export { executeProjectMutation };
+export { executeProjectMutation, loadMutationProject };
