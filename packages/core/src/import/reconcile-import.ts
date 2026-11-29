@@ -1,5 +1,3 @@
-import type { TestCase } from '@attest/contracts';
-
 import { fingerprintCaseContent } from './canonical-import.js';
 import { importDiagnostic, sortImportDiagnostics } from './import-diagnostics.js';
 import {
@@ -54,12 +52,13 @@ const reconcileRows = (deduped: DedupedRows, request: TabularImportRequest): Rec
   const sync = request.sync ?? 'append';
   const conflict = request.onConflict ?? (sync === 'upsert' ? 'update' : 'error');
 
-  const cases: TestCase[] = (request.existingCases ?? []).map((testCase) =>
-    structuredClone(testCase),
-  );
+  // Keep each case's fingerprint with its content so an update replaces both together.
+  const entries = (request.existingCases ?? []).map((testCase) => {
+    const cloned = structuredClone(testCase);
 
-  // Kept in step with `cases` so each case is hashed once rather than once per imported row.
-  const fingerprints = cases.map(fingerprintCaseContent);
+    return { testCase: cloned, fingerprint: fingerprintCaseContent(cloned) };
+  });
+
   const diagnostics: ImportDiagnostic[] = [];
   const decisions: ImportDecision[] = [...deduped.decisions];
   let inserted = 0;
@@ -90,19 +89,20 @@ const reconcileRows = (deduped: DedupedRows, request: TabularImportRequest): Rec
       continue;
     }
 
-    const idIndex = cases.findIndex(({ id }) => id === row.case.id);
-    const matchIndex = idIndex >= 0 ? idIndex : fingerprints.indexOf(row.contentFingerprint);
+    const idMatch = entries.find(({ testCase }) => testCase.id === row.case.id);
 
-    if (matchIndex < 0) {
-      cases.push(row.case);
-      fingerprints.push(row.contentFingerprint);
+    const match =
+      idMatch ?? entries.find(({ fingerprint }) => fingerprint === row.contentFingerprint);
+
+    if (match === undefined) {
+      entries.push({ testCase: row.case, fingerprint: row.contentFingerprint });
       inserted += 1;
       decisions.push({ action: 'insert', case_id: row.case.id });
       continue;
     }
 
-    const matchedBy: MatchBasis = idIndex >= 0 ? idMatchBasis(row) : 'content';
-    const stableId = cases[matchIndex]!.id;
+    const matchedBy: MatchBasis = idMatch === undefined ? 'content' : idMatchBasis(row);
+    const stableId = match.testCase.id;
 
     if (conflict === 'skip') {
       skipped += 1;
@@ -111,8 +111,8 @@ const reconcileRows = (deduped: DedupedRows, request: TabularImportRequest): Rec
     }
 
     if (conflict === 'update') {
-      cases[matchIndex] = { ...row.case, id: stableId };
-      fingerprints[matchIndex] = row.contentFingerprint;
+      match.testCase = { ...row.case, id: stableId };
+      match.fingerprint = row.contentFingerprint;
       updated += 1;
       decisions.push({
         action: 'update',
@@ -143,7 +143,7 @@ const reconcileRows = (deduped: DedupedRows, request: TabularImportRequest): Rec
   }
 
   return {
-    cases,
+    cases: entries.map(({ testCase }) => testCase),
     counts: { inserted, read: deduped.rows.length + deduped.skipped, skipped, updated },
     decisions,
   };

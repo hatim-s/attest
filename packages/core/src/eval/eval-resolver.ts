@@ -56,6 +56,9 @@ type ResolvedEvalTestInput = {
   test: TestResource;
 };
 
+type EvalCaseCandidate = Pick<ResolvedEvalCaseInput, 'case' | 'source' | 'test_id'> &
+  ResolvedEvalTestInput;
+
 type ResolvedEvalRun = Readonly<{
   cases: readonly ResolvedEvalCaseInput[];
   effectiveCommand: EvalRunEffectiveCommand;
@@ -161,7 +164,7 @@ const resolveEvalRun = (
   const datasetsById = new Map(project.datasets.map((dataset) => [dataset.metadata.id, dataset]));
   const metricsById = new Map(project.metrics.map((metric) => [metric.id, metric]));
   const selectedTests: ResolvedEvalTestInput[] = [];
-  const candidates: ResolvedEvalCaseInput[] = [];
+  const candidates: EvalCaseCandidate[] = [];
 
   selectedTestIds.forEach((testId) => {
     const test = testsById.get(testId)!;
@@ -206,26 +209,15 @@ const resolveEvalRun = (
     const testConcurrency =
       workerCount ?? request.concurrency ?? test.defaults?.concurrency ?? projectConcurrency;
 
-    selectedTests.push({ agent, concurrency: testConcurrency, test });
+    const selectedTest = { agent, concurrency: testConcurrency, test };
+    selectedTests.push(selectedTest);
 
-    expandTestCases(test, datasetsById).forEach((expanded) => {
-      candidates.push({
-        agent,
-        attempt_timeout_ms: test.defaults?.timeout_ms ?? agent.timeouts?.attempt_ms ?? timeoutMs,
-        case: expanded.case,
-        case_id: expanded.case.id,
-        concurrency: testConcurrency,
-        configured_index: candidates.length,
-        execution_id: createExecutionId(project.project.project_id, test.id, expanded.case.id),
-        metrics: [],
-        source: expanded.source,
-        test,
-        test_id: test.id,
-      });
-    });
+    for (const expanded of expandTestCases(test, datasetsById)) {
+      candidates.push({ ...selectedTest, ...expanded, test_id: test.id });
+    }
   });
 
-  let selection: ReturnType<typeof selectCases<ResolvedEvalCaseInput>>;
+  let selection: ReturnType<typeof selectCases<EvalCaseCandidate>>;
 
   try {
     selection = selectCases(candidates, request);
@@ -238,11 +230,22 @@ const resolveEvalRun = (
     );
   }
 
-  const cases = selection.cases.map((candidate, configured_index) => ({
-    ...candidate,
-    configured_index,
-    metrics: resolveMetrics(candidate.test, candidate.case, metricsById),
-  }));
+  // Assign execution metadata only after filtering and sampling fix the configured order.
+  const cases = selection.cases.map(
+    ({ agent, case: testCase, concurrency, source, test, test_id }, configured_index) => ({
+      agent,
+      attempt_timeout_ms: test.defaults?.timeout_ms ?? agent.timeouts?.attempt_ms ?? timeoutMs,
+      case: testCase,
+      case_id: testCase.id,
+      concurrency,
+      configured_index,
+      execution_id: createExecutionId(project.project.project_id, test_id, testCase.id),
+      metrics: resolveMetrics(test, testCase, metricsById),
+      source,
+      test,
+      test_id,
+    }),
+  );
 
   const selectedAgentIds = new Set(selectedTests.map(({ agent }) => agent.id));
 
@@ -258,7 +261,7 @@ const resolveEvalRun = (
     left.id.localeCompare(right.id);
 
   const selectedAgents = project.agents.filter(({ id }) => selectedAgentIds.has(id)).sort(byId);
-  const selectedTestsResources = selectedTestIds.map((id) => testsById.get(id)!);
+  const selectedTestsResources = selectedTests.map(({ test }) => test);
 
   const selectedDatasets = project.datasets
     .filter(({ metadata }) => selectedDatasetIds.has(metadata.id))
