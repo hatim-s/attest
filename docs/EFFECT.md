@@ -69,6 +69,10 @@ edge. Never classify errors by message text, use blanket `orDie`, or turn failed
 reads into missing records or empty lists. A disconnect, user cancellation and a
 deadline are different inputs even if each can interrupt a fiber.
 
+At throwing or Promise boundaries, `@attest/executor/lifecycle` owns `valueFromExit`.
+It throws the original typed error and keeps the complete Cause on defects and
+interruption. The `@attest/local` root re-exports the same function.
+
 Keep the full `Cause` internally. Inspect reason tags and `Cause.hasInterrupts`,
 never `Cause.pretty`. Credentials, owner tokens, raw Causes and database details
 must not enter public responses or logs.

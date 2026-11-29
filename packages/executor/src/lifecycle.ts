@@ -96,4 +96,45 @@ const boundRelease = (
     if (Option.isNone(settled)) return yield* Effect.fail(onTimeout(timeoutMs));
   });
 
-export { withCancellationOwner, withReleaseOutcome, retainReleaseCause, boundRelease };
+/** Keeps the complete runtime cause when a foreign Promise boundary cannot represent it. */
+class EffectBoundaryFailure extends Error {
+  readonly _tag = 'EffectBoundaryFailure';
+
+  readonly effectCause: Cause.Cause<unknown>;
+
+  constructor(effectCause: Cause.Cause<unknown>) {
+    super('The Effect operation did not complete normally.', { cause: effectCause });
+    this.effectCause = effectCause;
+  }
+}
+
+/**
+ * Unwraps a native Exit for an existing throwing or Promise boundary.
+ * Preserves the original typed error for instanceof and errno checks.
+ */
+const valueFromExit = <A, E extends Error>(exit: Exit.Exit<A, E>): A => {
+  if (Exit.isSuccess(exit)) return exit.value;
+
+  if (!Cause.hasDies(exit.cause) && !Cause.hasInterrupts(exit.cause)) {
+    for (const reason of exit.cause.reasons) {
+      if (Cause.isFailReason(reason)) {
+        Object.defineProperty(reason.error, 'effectCause', {
+          value: exit.cause,
+          configurable: true,
+        });
+        throw reason.error;
+      }
+    }
+  }
+
+  throw new EffectBoundaryFailure(exit.cause);
+};
+
+export {
+  withCancellationOwner,
+  withReleaseOutcome,
+  retainReleaseCause,
+  boundRelease,
+  EffectBoundaryFailure,
+  valueFromExit,
+};

@@ -1,5 +1,5 @@
 import { invokeHttpMetric } from '../internal/exec-http.js';
-import { valueFromExit } from '../../internal/effect-exit.js';
+import { valueFromExit } from '@attest/executor/lifecycle';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { evaluateMetrics } from '../evaluate-metrics.js';

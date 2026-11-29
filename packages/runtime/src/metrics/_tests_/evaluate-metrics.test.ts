@@ -1,4 +1,4 @@
-import { valueFromExit } from '../../internal/effect-exit.js';
+import { valueFromExit } from '@attest/executor/lifecycle';
 import * as Effect from 'effect/Effect';
 import { fileURLToPath } from 'node:url';
 

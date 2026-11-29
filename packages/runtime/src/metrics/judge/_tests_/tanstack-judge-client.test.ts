@@ -1,4 +1,4 @@
-import { valueFromExit } from '../../../internal/effect-exit.js';
+import { valueFromExit } from '@attest/executor/lifecycle';
 import { foreign } from '../../internal/operation.js';
 import * as Effect from 'effect/Effect';
 import type { JsonValue } from '@attest/contracts';
