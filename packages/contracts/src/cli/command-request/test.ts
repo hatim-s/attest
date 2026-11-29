@@ -1,7 +1,7 @@
 import * as Struct from 'effect/Struct';
 import * as Schema from 'effect/Schema';
 
-import { mutationEnvelopeFields } from './envelope.js';
+import { mutationRequestSchema } from './envelope.js';
 import { testCaseSchema } from '../../project/resources/case.js';
 import {
   datasetImportMappingSchema,
@@ -28,46 +28,36 @@ const importSyncPolicySchema = Schema.Literals(['append', 'upsert']);
 const caseImportOptionsSchema = Schema.Struct({
   format: Schema.optional(importFormatSchema),
   mapping: Schema.optional(Schema.Array(datasetImportMappingSchema)),
-  parse_json: Schema.optional(Schema.Array(Schema.String.check(Schema.isMinLength(1)))),
+  parse_json: Schema.optional(Schema.Array(Schema.NonEmptyString)),
   records_pointer: Schema.optional(jsonPointerSchema),
-  key: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  key: Schema.optional(Schema.NonEmptyString),
   dedupe: Schema.optional(importDedupePolicySchema),
   on_conflict: Schema.optional(importConflictPolicySchema),
   sync: Schema.optional(importSyncPolicySchema),
 });
 
-const testAddRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('test.add'),
+const testAddRequestSchema = mutationRequestSchema('test.add', {
   test: testResourceSchema,
 });
 
-const testCaseAddRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('test.case.add'),
+const testCaseAddRequestSchema = mutationRequestSchema('test.case.add', {
   test_id: resourceIdSchema,
   case: authoringTestCaseSchema,
 });
 
-const testCaseImportRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('test.case.import'),
+const testCaseImportRequestSchema = mutationRequestSchema('test.case.import', {
   test_id: resourceIdSchema,
-  source: Schema.String.check(Schema.isMinLength(1)),
+  source: Schema.NonEmptyString,
   import: caseImportOptionsSchema,
 });
 
-const testCaseRenameRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('test.case.rename'),
+const testCaseRenameRequestSchema = mutationRequestSchema('test.case.rename', {
   test_id: resourceIdSchema,
   case_id: resourceIdSchema,
   new_id: resourceIdSchema,
 });
 
-const testCaseRemoveRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('test.case.remove'),
+const testCaseRemoveRequestSchema = mutationRequestSchema('test.case.remove', {
   test_id: resourceIdSchema,
   case_id: resourceIdSchema,
 });
@@ -78,76 +68,56 @@ const testDatasetAddResourceSchema = Schema.Struct({
   case_count: Schema.Literal(0),
 });
 
-const testDatasetAddRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('test.dataset.add'),
+const testDatasetAddRequestSchema = mutationRequestSchema('test.dataset.add', {
   test_id: resourceIdSchema,
   dataset: testDatasetAddResourceSchema,
 });
 
-const testDatasetImportRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('test.dataset.import'),
+const testDatasetImportRequestSchema = mutationRequestSchema('test.dataset.import', {
   test_id: resourceIdSchema,
-  source: Schema.String.check(Schema.isMinLength(1)),
+  source: Schema.NonEmptyString,
   as: resourceIdSchema,
-  name: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  name: Schema.optional(Schema.NonEmptyString),
   import: caseImportOptionsSchema,
 });
 
-const testDatasetAttachRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('test.dataset.attach'),
+const testDatasetAttachRequestSchema = mutationRequestSchema('test.dataset.attach', {
   test_id: resourceIdSchema,
   dataset_id: resourceIdSchema,
-  tags: Schema.optional(Schema.Array(Schema.String.check(Schema.isMinLength(1)))),
+  tags: Schema.optional(Schema.Array(Schema.NonEmptyString)),
 });
 
-const testDatasetDetachRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('test.dataset.detach'),
+const testDatasetDetachRequestSchema = mutationRequestSchema('test.dataset.detach', {
   test_id: resourceIdSchema,
   dataset_id: resourceIdSchema,
 });
 
-const testDatasetRenameRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('test.dataset.rename'),
+const testDatasetRenameRequestSchema = mutationRequestSchema('test.dataset.rename', {
   dataset_id: resourceIdSchema,
   new_id: resourceIdSchema,
 });
 
-const testDatasetRemoveRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('test.dataset.remove'),
+const testDatasetRemoveRequestSchema = mutationRequestSchema('test.dataset.remove', {
   dataset_id: resourceIdSchema,
 });
 
-const testMetricAttachRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('test.metric.attach'),
+const testMetricAttachRequestSchema = mutationRequestSchema('test.metric.attach', {
   test_id: resourceIdSchema,
   metric_id: resourceIdSchema,
   threshold: Schema.optional(Schema.Finite.check(Schema.isFinite())),
 });
 
-const testMetricDetachRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('test.metric.detach'),
+const testMetricDetachRequestSchema = mutationRequestSchema('test.metric.detach', {
   test_id: resourceIdSchema,
   metric_id: resourceIdSchema,
 });
 
-const testRenameRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('test.rename'),
+const testRenameRequestSchema = mutationRequestSchema('test.rename', {
   test_id: resourceIdSchema,
   new_id: resourceIdSchema,
 });
 
-const testRemoveRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('test.remove'),
+const testRemoveRequestSchema = mutationRequestSchema('test.remove', {
   test_id: resourceIdSchema,
 });
 

@@ -73,7 +73,7 @@ const reportNonCanonicalManifestPath = (
 const projectManifestStructure = Schema.Struct({
   schema: Schema.Literal(PROJECT_SCHEMA_ID),
   project_id: projectIdSchema,
-  name: Schema.String.check(Schema.isMinLength(1)),
+  name: Schema.NonEmptyString,
   defaults: Schema.optional(projectDefaultsSchema),
   resources: Schema.Struct({
     agents: Schema.Array(agentManifestEntrySchema),

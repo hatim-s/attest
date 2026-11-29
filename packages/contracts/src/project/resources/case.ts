@@ -15,7 +15,7 @@ const testCaseSchema = Schema.Struct({
   input: Schema.Json,
   expected: Schema.optional(Schema.Json),
   params: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
-  tags: Schema.optional(Schema.Array(Schema.String.check(Schema.isMinLength(1)))),
+  tags: Schema.optional(Schema.Array(Schema.NonEmptyString)),
   folder: Schema.optional(caseFolderSchema),
   metric_overrides: Schema.optional(Schema.Array(caseMetricOverrideSchema)),
 }).annotate({ identifier: 'TestCase' });

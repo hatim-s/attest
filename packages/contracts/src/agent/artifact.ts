@@ -25,7 +25,7 @@ const artifactPathSchema = relativePathSchema.check(
 const inlineArtifactSchema = Schema.Struct({
   kind: Schema.Literal('inline'),
   path: artifactPathSchema,
-  media_type: Schema.String.check(Schema.isMinLength(1)).check(Schema.isMaxLength(255)),
+  media_type: Schema.NonEmptyString.check(Schema.isMaxLength(255)),
   encoding: Schema.Literals(['utf8', 'base64']),
   content: Schema.String,
 });
@@ -34,10 +34,8 @@ const inlineArtifactSchema = Schema.Struct({
 const referenceArtifactSchema = Schema.Struct({
   kind: Schema.Literal('reference'),
   path: artifactPathSchema,
-  media_type: Schema.optional(
-    Schema.String.check(Schema.isMinLength(1)).check(Schema.isMaxLength(255)),
-  ),
-  id: Schema.String.check(Schema.isMinLength(1)).check(Schema.isMaxLength(256)),
+  media_type: Schema.optional(Schema.NonEmptyString.check(Schema.isMaxLength(255))),
+  id: Schema.NonEmptyString.check(Schema.isMaxLength(256)),
 });
 
 /** Any artifact a completion may carry; responses and metric requests accept inline ones only. */

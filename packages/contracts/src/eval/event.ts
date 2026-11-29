@@ -26,10 +26,15 @@ const evalEventBaseFields = {
   time: timestampSchema,
 };
 
-const evalRunStartedEventSchema = Schema.Struct({
-  ...evalEventBaseFields,
-  event: Schema.Literal('run_started'),
-  data: Schema.Struct({
+/** Gives each eval event the same CLI framing while retaining its event-specific payload. */
+const evalEventVariant = <Event extends string, Data extends Schema.Constraint>(
+  event: Event,
+  data: Data,
+) => Schema.Struct({ ...evalEventBaseFields, event: Schema.Literal(event), data });
+
+const evalRunStartedEventSchema = evalEventVariant(
+  'run_started',
+  Schema.Struct({
     run_id: evalRunIdSchema,
     snapshot_hash: sha256Schema,
     selection: Schema.optional(caseSelectionSummarySchema),
@@ -37,23 +42,21 @@ const evalRunStartedEventSchema = Schema.Struct({
     concurrency: positiveIntegerSchema,
     timeout_ms: positiveIntegerSchema,
   }),
-});
+);
 
-const evalCaseStartedEventSchema = Schema.Struct({
-  ...evalEventBaseFields,
-  event: Schema.Literal('case_started'),
-  data: Schema.Struct({
+const evalCaseStartedEventSchema = evalEventVariant(
+  'case_started',
+  Schema.Struct({
     run_id: evalRunIdSchema,
     test_id: resourceIdSchema,
     case_id: resourceIdSchema,
     configured_index: nonnegativeIntegerSchema,
   }),
-});
+);
 
-const evalCaseCompletedEventSchema = Schema.Struct({
-  ...evalEventBaseFields,
-  event: Schema.Literal('case_completed'),
-  data: Schema.Struct({
+const evalCaseCompletedEventSchema = evalEventVariant(
+  'case_completed',
+  Schema.Struct({
     run_id: evalRunIdSchema,
     test_id: resourceIdSchema,
     case_id: resourceIdSchema,
@@ -62,17 +65,16 @@ const evalCaseCompletedEventSchema = Schema.Struct({
     outcome: caseOutcomeSchema,
     verdict: Schema.Literals(['pass', 'fail', 'error']),
   }),
-});
+);
 
-const evalRunCompletedEventSchema = Schema.Struct({
-  ...evalEventBaseFields,
-  event: Schema.Literal('run_completed'),
-  data: Schema.Struct({
+const evalRunCompletedEventSchema = evalEventVariant(
+  'run_completed',
+  Schema.Struct({
     run_id: evalRunIdSchema,
     status: Schema.Literals(['completed', 'failed', 'cancelled']),
     summary: evalRunSummarySchema,
   }),
-});
+);
 
 const evalRunResultPayloadFields = {
   run_id: evalRunIdSchema,
@@ -81,7 +83,7 @@ const evalRunResultPayloadFields = {
   summary: evalRunSummarySchema,
   selection: Schema.optional(caseSelectionSummarySchema),
   baseline_run_id: Schema.optional(evalRunIdSchema),
-  junit_path: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  junit_path: Schema.optional(Schema.NonEmptyString),
 };
 
 const passingEvalRunResultSchema = Schema.Struct({
@@ -112,11 +114,7 @@ const evalFinalResultDataSchema = Schema.Union([
   }),
 ]);
 
-const evalResultEventSchema = Schema.Struct({
-  ...evalEventBaseFields,
-  event: Schema.Literal('result'),
-  data: evalFinalResultDataSchema,
-});
+const evalResultEventSchema = evalEventVariant('result', evalFinalResultDataSchema);
 
 /** Narrows `attest.cli-event` to the append-only eval orchestration vocabulary. */
 const evalEventSchema = Schema.Union([

@@ -19,8 +19,8 @@ const assertionMetricSchema = Schema.Struct({
 
 const judgeMetricSchema = Schema.Struct({
   kind: Schema.Literal('judge'),
-  model: Schema.String.check(Schema.isMinLength(1)),
-  rubric: Schema.String.check(Schema.isMinLength(1)),
+  model: Schema.NonEmptyString,
+  rubric: Schema.NonEmptyString,
   threshold: Schema.Finite.check(Schema.isFinite()),
 });
 
@@ -52,7 +52,7 @@ const httpMetricSchema = Schema.Struct({
 const metricResourceSchema = Schema.Struct({
   schema: Schema.Literal(METRIC_RESOURCE_SCHEMA_ID),
   id: resourceIdSchema,
-  name: Schema.String.check(Schema.isMinLength(1)),
+  name: Schema.NonEmptyString,
   definition: Schema.Union([
     assertionMetricSchema,
     judgeMetricSchema,

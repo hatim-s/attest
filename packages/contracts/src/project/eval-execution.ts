@@ -25,7 +25,7 @@ const evalWorkersSchema = Schema.Struct({
 
 /** Defines one lifecycle command without invoking a shell parser. */
 const evalHookCommandSchema = Schema.Struct({
-  argv: Schema.Array(Schema.String.check(Schema.isMinLength(1))).check(Schema.isMinLength(1)),
+  argv: Schema.Array(Schema.NonEmptyString).check(Schema.isMinLength(1)),
   timeout_ms: Schema.optional(durationMillisecondsSchema),
 });
 
@@ -43,7 +43,7 @@ const evalHooksSchema = Schema.Struct({
 const metricSandboxSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('vercel'),
-    image: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+    image: Schema.optional(Schema.NonEmptyString),
   }),
 ]);
 

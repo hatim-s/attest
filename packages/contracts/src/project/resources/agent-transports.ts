@@ -5,7 +5,8 @@ import * as Schema from 'effect/Schema';
 import {
   durationMillisecondsSchema,
   jsonPointerSchema,
-  refinePollingSchedule,
+  checkPollingSchedule,
+  pollingStatusFields,
   relativePathSchema,
   secretReferenceSchema,
 } from '../shared.js';
@@ -101,7 +102,7 @@ const canonicalRelativePath = (path: string): string =>
 /** Configures an isolated Vercel sandbox for one native CLI case. */
 const vercelSandboxSchema = Schema.Struct({
   kind: Schema.Literal('vercel'),
-  image: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  image: Schema.optional(Schema.NonEmptyString),
   files: Schema.Array(vercelSandboxFileSchema),
   artifacts: Schema.optional(Schema.Array(vercelSandboxArtifactSchema)),
   artifact_directory: Schema.optional(relativePathSchema),
@@ -140,14 +141,14 @@ const backgroundReadinessSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('http'), url: httpUrlTemplateSchema }),
   Schema.Struct({
     kind: Schema.Literal('tcp'),
-    host: Schema.String.check(Schema.isMinLength(1)),
+    host: Schema.NonEmptyString,
     port: safeIntegerSchema
       .check(Schema.isGreaterThanOrEqualTo(1))
       .check(Schema.isLessThanOrEqualTo(65_535)),
   }),
   Schema.Struct({
     kind: Schema.Literal('stderr'),
-    pattern: Schema.String.check(Schema.isMinLength(1)).check(Schema.isMaxLength(512)),
+    pattern: Schema.NonEmptyString.check(Schema.isMaxLength(512)),
   }),
 ]);
 
@@ -186,24 +187,11 @@ const pollingTransportSchema = Schema.Struct({
   kind: Schema.Literal('polling'),
   lifecycle: Schema.Literal('external'),
   submit: httpRequestTemplateSchema,
-  idempotency_header: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
-  job_id_pointer: jsonPointerSchema,
-  status_url_pointer: Schema.optional(jsonPointerSchema),
-  status_url_template: Schema.optional(httpUrlTemplateSchema),
-  status_pointer: jsonPointerSchema,
-  success_values: Schema.Array(Schema.Json).check(Schema.isMinLength(1)),
-  failure_values: Schema.Array(Schema.Json).check(Schema.isMinLength(1)),
+  ...pollingStatusFields(httpUrlTemplateSchema),
   extraction: responseExtractionSchema,
   minimum_interval_ms: durationMillisecondsSchema,
   maximum_interval_ms: durationMillisecondsSchema,
-}).check(
-  Schema.makeFilter((value) => {
-    const issues: Schema.FilterIssue[] = [];
-    refinePollingSchedule(value, issues);
-
-    return issues;
-  }),
-);
+}).check(checkPollingSchedule);
 
 const streamIncrementalOutputModeSchema = Schema.Literals(['text', 'array']);
 
@@ -212,7 +200,7 @@ const streamTransportSchema = Schema.Struct({
   lifecycle: Schema.Literal('external'),
   framing: Schema.Literals(['sse', 'jsonl']),
   request: httpRequestTemplateSchema,
-  event_name: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  event_name: Schema.optional(Schema.NonEmptyString),
   event_data_pointer: Schema.optional(jsonPointerSchema),
   terminal_pointer: jsonPointerSchema,
   terminal_values: Schema.Array(Schema.Json).check(Schema.isMinLength(1)),
@@ -249,7 +237,7 @@ const callbackTransportSchema = Schema.Struct({
   kind: Schema.Literal('callback'),
   lifecycle: Schema.Literal('external'),
   trigger: httpRequestTemplateSchema,
-  idempotency_header: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  idempotency_header: Schema.optional(Schema.NonEmptyString),
   artifact_fetch: Schema.optional(httpRequestTemplateSchema),
   trace_fetch: Schema.optional(httpRequestTemplateSchema),
   receiver: Schema.optional(

@@ -33,8 +33,8 @@ const agentEvidenceLimitsSchema = Schema.Struct({
 
 /** Marks transport locations that must be redacted before evidence persistence. */
 const redactionPolicySchema = Schema.Struct({
-  headers: Schema.optional(Schema.Array(Schema.String.check(Schema.isMinLength(1)))),
-  query: Schema.optional(Schema.Array(Schema.String.check(Schema.isMinLength(1)))),
+  headers: Schema.optional(Schema.Array(Schema.NonEmptyString)),
+  query: Schema.optional(Schema.Array(Schema.NonEmptyString)),
   argv_positions: Schema.optional(Schema.Array(nonnegativeIntegerSchema)),
   event_pointers: Schema.optional(Schema.Array(jsonPointerSchema)),
 });
@@ -43,7 +43,7 @@ const redactionPolicySchema = Schema.Struct({
 const agentResourceSchema = Schema.Struct({
   schema: Schema.Literal(AGENT_RESOURCE_SCHEMA_ID),
   id: resourceIdSchema,
-  name: Schema.String.check(Schema.isMinLength(1)),
+  name: Schema.NonEmptyString,
   transport: agentTransportSchema,
   timeouts: Schema.optional(agentTimeoutPolicySchema),
   retry: Schema.optional(retryPolicySchema),

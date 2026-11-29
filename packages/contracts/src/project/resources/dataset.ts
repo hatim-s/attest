@@ -14,14 +14,14 @@ const datasetImportDestinationSchema = Schema.String.check(
 /** Records one source-to-case mapping used by a deterministic dataset import. */
 const datasetImportMappingSchema = Schema.Struct({
   destination: datasetImportDestinationSchema,
-  source: Schema.String.check(Schema.isMinLength(1)),
+  source: Schema.NonEmptyString,
 });
 
 /** Records reproducibility metadata without persisting source contents or absolute paths. */
 const datasetImportProvenanceSchema = Schema.Struct({
   source_type: Schema.Literals(['csv', 'json', 'jsonl']),
   mapping: Schema.Array(datasetImportMappingSchema),
-  key_field: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  key_field: Schema.optional(Schema.NonEmptyString),
   imported_at: timestampSchema,
   source_content_hash: sha256Schema,
   project_relative_source_path: Schema.optional(relativePathSchema),
@@ -38,7 +38,7 @@ const datasetResourceSchema = Schema.Struct({
   schema: Schema.Literal(DATASET_SCHEMA_ID),
   case_schema: Schema.Literal(CASE_SCHEMA_ID),
   id: resourceIdSchema,
-  name: Schema.String.check(Schema.isMinLength(1)),
+  name: Schema.NonEmptyString,
   case_count: nonnegativeIntegerSchema,
   provenance: Schema.optional(datasetImportProvenanceSchema),
 }).annotate({ identifier: 'DatasetResource' });

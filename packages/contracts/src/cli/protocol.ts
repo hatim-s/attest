@@ -16,7 +16,7 @@ const cliCommandSchema = Schema.String.check(
   }),
 );
 
-const cliPathSchema = Schema.String.check(Schema.isMinLength(1));
+const cliPathSchema = Schema.NonEmptyString;
 
 const cliFailureExitCodes = [1, 2, 3, 4, 130] as const;
 
@@ -26,18 +26,18 @@ const cliExitCodeSchema = Schema.Literals([0, ...cliFailureExitCodes]);
 
 /** Carries a stable non-fatal diagnostic alongside a successful result. */
 const cliWarningSchema = Schema.Struct({
-  code: Schema.String.check(Schema.isMinLength(1)),
-  message: Schema.String.check(Schema.isMinLength(1)),
+  code: Schema.NonEmptyString,
+  message: Schema.NonEmptyString,
   path: Schema.optional(cliPathSchema),
   details: Schema.optional(jsonValueSchema),
 });
 
 /** Carries the stable failure identity and repair data exposed to CLI callers. */
 const cliErrorSchema = Schema.Struct({
-  code: Schema.String.check(Schema.isMinLength(1)),
-  message: Schema.String.check(Schema.isMinLength(1)),
+  code: Schema.NonEmptyString,
+  message: Schema.NonEmptyString,
   path: Schema.optional(cliPathSchema),
-  hint: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  hint: Schema.optional(Schema.NonEmptyString),
   retryable: Schema.Boolean,
   details: Schema.optional(jsonValueSchema),
 });
@@ -74,8 +74,8 @@ const cliEventSchema = Schema.Struct({
 });
 
 const cliHelpArgumentSchema = Schema.Struct({
-  name: Schema.String.check(Schema.isMinLength(1)),
-  usage: Schema.String.check(Schema.isMinLength(1)),
+  name: Schema.NonEmptyString,
+  usage: Schema.NonEmptyString,
   description: Schema.String,
   required: Schema.Boolean,
   variadic: Schema.Boolean,
@@ -84,31 +84,31 @@ const cliHelpArgumentSchema = Schema.Struct({
 });
 
 const cliHelpOptionSchema = Schema.Struct({
-  name: Schema.String.check(Schema.isMinLength(1)),
-  flags: Schema.String.check(Schema.isMinLength(1)),
+  name: Schema.NonEmptyString,
+  flags: Schema.NonEmptyString,
   description: Schema.String,
-  value_name: Schema.NullOr(Schema.String.check(Schema.isMinLength(1))),
+  value_name: Schema.NullOr(Schema.NonEmptyString),
   required: Schema.Boolean,
   repeatable: Schema.Boolean,
   choices: Schema.Array(jsonValueSchema),
   default: Schema.NullOr(jsonValueSchema),
-  conflicts: Schema.Array(Schema.String.check(Schema.isMinLength(1))),
-  implies: Schema.Array(Schema.String.check(Schema.isMinLength(1))),
+  conflicts: Schema.Array(Schema.NonEmptyString),
+  implies: Schema.Array(Schema.NonEmptyString),
 });
 
 /** Recursively describes one command and every currently registered child command. */
 const cliHelpCommandFields = {
-  path: Schema.Array(Schema.String.check(Schema.isMinLength(1))),
-  name: Schema.String.check(Schema.isMinLength(1)),
+  path: Schema.Array(Schema.NonEmptyString),
+  name: Schema.NonEmptyString,
   summary: Schema.String,
-  usage: Schema.String.check(Schema.isMinLength(1)),
+  usage: Schema.NonEmptyString,
   arguments: Schema.Array(cliHelpArgumentSchema),
   options: Schema.Array(cliHelpOptionSchema),
-  aliases: Schema.Array(Schema.String.check(Schema.isMinLength(1))),
+  aliases: Schema.Array(Schema.NonEmptyString),
   alias_for: Schema.NullOr(cliCommandSchema),
-  request_schema: Schema.NullOr(Schema.String.check(Schema.isMinLength(1))),
-  examples: Schema.Array(Schema.String.check(Schema.isMinLength(1))),
-  constraints: Schema.Array(Schema.String.check(Schema.isMinLength(1))),
+  request_schema: Schema.NullOr(Schema.NonEmptyString),
+  examples: Schema.Array(Schema.NonEmptyString),
+  constraints: Schema.Array(Schema.NonEmptyString),
   presets: Schema.optional(Schema.Array(metricPresetSchema)),
 };
 
@@ -129,12 +129,12 @@ const cliHelpSchema = Schema.Struct({
 
 /** Defines one stable catalog entry including the repair and process-status contract. */
 const cliErrorDefinitionSchema = Schema.Struct({
-  code: Schema.String.check(Schema.isMinLength(1)),
-  meaning: Schema.String.check(Schema.isMinLength(1)),
-  likely_causes: Schema.Array(Schema.String.check(Schema.isMinLength(1))),
+  code: Schema.NonEmptyString,
+  meaning: Schema.NonEmptyString,
+  likely_causes: Schema.Array(Schema.NonEmptyString),
   retryable: Schema.Boolean,
   exit_code: cliFailureExitCodeSchema,
-  repairs: Schema.Array(Schema.String.check(Schema.isMinLength(1))),
+  repairs: Schema.Array(Schema.NonEmptyString),
 });
 
 /** Defines the error registry returned by `attest errors`. */

@@ -20,10 +20,10 @@ const metricPresetIdSchema = Schema.Literals([
 const metricPresetSchema = Schema.Struct({
   schema: Schema.Literal(METRIC_PRESET_SCHEMA_ID),
   id: metricPresetIdSchema,
-  name: Schema.String.check(Schema.isMinLength(1)),
-  description: Schema.String.check(Schema.isMinLength(1)),
-  required_inputs: Schema.Array(Schema.String.check(Schema.isMinLength(1))),
-  configurable_fields: Schema.Array(Schema.String.check(Schema.isMinLength(1))),
+  name: Schema.NonEmptyString,
+  description: Schema.NonEmptyString,
+  required_inputs: Schema.Array(Schema.NonEmptyString),
+  configurable_fields: Schema.Array(Schema.NonEmptyString),
   definition: metricResourceSchema.fields.definition,
 });
 

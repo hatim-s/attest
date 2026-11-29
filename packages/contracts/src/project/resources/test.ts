@@ -8,7 +8,7 @@ import { TEST_RESOURCE_SCHEMA_ID } from '../../schema/identifiers.js';
 /** References one reusable dataset and an optional all-tags attachment filter. */
 const datasetAttachmentSchema = Schema.Struct({
   dataset_id: resourceIdSchema,
-  tags: Schema.optional(Schema.Array(Schema.String.check(Schema.isMinLength(1)))),
+  tags: Schema.optional(Schema.Array(Schema.NonEmptyString)),
 });
 
 /** Attaches a reusable metric with an optional test-level pass threshold. */
@@ -30,7 +30,7 @@ const testPassGateSchema = Schema.Struct({
 const testResourceSchema = Schema.Struct({
   schema: Schema.Literal(TEST_RESOURCE_SCHEMA_ID),
   id: resourceIdSchema,
-  name: Schema.String.check(Schema.isMinLength(1)),
+  name: Schema.NonEmptyString,
   agent_id: resourceIdSchema,
   cases: Schema.Array(testCaseSchema),
   datasets: Schema.Array(datasetAttachmentSchema),

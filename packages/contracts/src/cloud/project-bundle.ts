@@ -64,14 +64,14 @@ const portableProjectBundleSchema = Schema.Struct({
 
 /** Submits an immutable revision using the existing evaluation selection contract. */
 const cloudRunRequestSchema = Schema.Struct({
-  revision_id: Schema.String.check(Schema.isMinLength(1)).check(Schema.isMaxLength(128)),
+  revision_id: Schema.NonEmptyString.check(Schema.isMaxLength(128)),
   request: evalRunRequestSchema,
-  idempotency_key: Schema.String.check(Schema.isMinLength(1)).check(Schema.isMaxLength(128)),
+  idempotency_key: Schema.NonEmptyString.check(Schema.isMaxLength(128)),
 });
 
 /** Queue delivery carries identity only; workers load the authoritative persisted job. */
 const cloudQueueMessageSchema = Schema.Struct({
-  run_id: Schema.String.check(Schema.isMinLength(1)).check(Schema.isMaxLength(128)),
+  run_id: Schema.NonEmptyString.check(Schema.isMaxLength(128)),
 });
 
 type PortableProjectBundle = typeof portableProjectBundleSchema.Type;

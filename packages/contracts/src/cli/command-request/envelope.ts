@@ -6,15 +6,19 @@ import { COMMAND_REQUEST_SCHEMA_ID } from '../../schema/identifiers.js';
 /** Identifies a --from-json document; the only envelope field read-only commands accept. */
 const requestSchemaField = { schema: Schema.Literal(COMMAND_REQUEST_SCHEMA_ID) };
 
-/**
- * Envelope for commands that change project files. `agent.test` and `metric.test` never write,
- * so they take only `requestSchemaField`.
- */
-const mutationEnvelopeFields = {
+/** Adds the write controls shared by every project mutation. */
+const mutationRequestFields = <Command extends string>(command: Command) => ({
   ...requestSchemaField,
   dry_run: Schema.optional(Schema.Boolean),
   yes: Schema.optional(Schema.Boolean),
   if_project_hash: Schema.optional(sha256Schema),
-};
+  command: Schema.Literal(command),
+});
 
-export { mutationEnvelopeFields, requestSchemaField };
+/** Builds a strict authoring request with its command discriminator and mutation fields. */
+const mutationRequestSchema = <Command extends string, const Fields extends Schema.Struct.Fields>(
+  command: Command,
+  fields: Fields,
+) => Schema.Struct({ ...mutationRequestFields(command), ...fields });
+
+export { mutationRequestFields, mutationRequestSchema, requestSchemaField };

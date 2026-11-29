@@ -14,15 +14,13 @@ const sha256Schema = Schema.String.check(
 );
 
 // Reject drive-qualified/absolute paths and complete `..` segments on either path separator.
-const relativePathSchema = Schema.String.check(Schema.isMinLength(1))
-  .check(
-    Schema.isPattern(/^(?![A-Za-z]:)/u, { message: 'must not use a Windows drive-qualified path' }),
-  )
-  .check(
-    Schema.isPattern(/^(?![\\/])(?!(?:.*[\\/])?\.\.(?:[\\/]|$)).+$/u, {
-      message: 'must be a project-relative path without parent traversal',
-    }),
-  );
+const relativePathSchema = Schema.NonEmptyString.check(
+  Schema.isPattern(/^(?![A-Za-z]:)/u, { message: 'must not use a Windows drive-qualified path' }),
+).check(
+  Schema.isPattern(/^(?![\\/])(?!(?:.*[\\/])?\.\.(?:[\\/]|$)).+$/u, {
+    message: 'must be a project-relative path without parent traversal',
+  }),
+);
 
 const jsonPointerSchema = Schema.String.check(
   Schema.isPattern(/^(?:\/(?:[^~/]|~[01])*)*$/, { message: 'must be an RFC 6901 JSON Pointer' }),
@@ -34,7 +32,7 @@ const durationMillisecondsSchema = positiveIntegerSchema;
 const folderSegment = String.raw`(?!\.{1,2}(?:/|$))[^\s/\\](?:[^/\\]*[^\s/\\])?`;
 
 /** Logical case folder; the pattern is also emitted in the public JSON schemas. */
-const caseFolderSchema = Schema.String.check(Schema.isMinLength(1)).check(
+const caseFolderSchema = Schema.NonEmptyString.check(
   Schema.isPattern(new RegExp(String.raw`^${folderSegment}(?:/${folderSegment})*(?![\s\S])`, 'u'), {
     message: 'Use non-empty slash-separated folder names without dot segments or backslashes.',
   }),
@@ -44,14 +42,12 @@ const caseFolderSchema = Schema.String.check(Schema.isMinLength(1)).check(
 const jsonValueSchema = Schema.Json;
 
 /** Correlates one in-flight request with its reply on a shared connection or process. */
-const requestIdSchema = Schema.String.check(Schema.isMinLength(1))
-  .check(Schema.isMaxLength(128))
-  .check(
-    Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/u, {
-      message:
-        'must start with an alphanumeric character and contain only correlation-safe characters',
-    }),
-  );
+const requestIdSchema = Schema.NonEmptyString.check(Schema.isMaxLength(128)).check(
+  Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/u, {
+    message:
+      'must start with an alphanumeric character and contain only correlation-safe characters',
+  }),
+);
 
 /**
  * Bounded evidence of a transport payload, retained per attempt so runs stay auditable without
@@ -72,7 +68,7 @@ const rawExcerptSchema = Schema.Struct({
 
 /** References a host-provided secret without persisting the secret value. */
 const secretReferenceSchema = Schema.Union([
-  Schema.Struct({ from_env: Schema.String.check(Schema.isMinLength(1)) }),
+  Schema.Struct({ from_env: Schema.NonEmptyString }),
   Schema.Struct({ from_file: relativePathSchema }),
 ]);
 
@@ -102,6 +98,17 @@ const executionDefaultsSchema = Schema.Struct({
   retries: Schema.optional(nonnegativeIntegerSchema),
 });
 
+/** Shares the polling field order while allowing imports and authored URLs to validate differently. */
+const pollingStatusFields = <Url extends Schema.ConstraintDecoder<string>>(url: Url) => ({
+  idempotency_header: Schema.optional(Schema.NonEmptyString),
+  job_id_pointer: jsonPointerSchema,
+  status_url_pointer: Schema.optional(jsonPointerSchema),
+  status_url_template: Schema.optional(url),
+  status_pointer: jsonPointerSchema,
+  success_values: Schema.Array(Schema.Json).check(Schema.isMinLength(1)),
+  failure_values: Schema.Array(Schema.Json).check(Schema.isMinLength(1)),
+});
+
 type PollingSchedule = {
   status_url_pointer?: string;
   status_url_template?: string;
@@ -115,7 +122,9 @@ type PollingSchedule = {
  * Checks the polling rules shared by authored polling transports and cURL polling imports, so an
  * import cannot produce an agent that later fails validation.
  */
-const refinePollingSchedule = (polling: PollingSchedule, context: Schema.FilterIssue[]): void => {
+const checkPollingSchedule = Schema.makeFilter((polling: PollingSchedule) => {
+  const context: Schema.FilterIssue[] = [];
+
   if ((polling.status_url_pointer === undefined) === (polling.status_url_template === undefined)) {
     context.push({
       path: ['status_url_pointer'],
@@ -138,7 +147,9 @@ const refinePollingSchedule = (polling: PollingSchedule, context: Schema.FilterI
       issue: 'must not overlap success_values',
     });
   }
-};
+
+  return context;
+});
 
 /** Narrows unknown input to JSON so callers can drop hand-rolled recursive guards. */
 const isJsonValue = (value: unknown): value is JsonValue => Schema.is(jsonValueSchema)(value);
@@ -150,6 +161,10 @@ type JsonValue = typeof jsonValueSchema.Type;
 type RawExcerpt = typeof rawExcerptSchema.Type;
 
 type SecretReference = typeof secretReferenceSchema.Type;
+
+/** Preserves readonly JSON element types when narrowing an array. */
+const isJsonArray = (value: JsonValue | undefined): value is readonly JsonValue[] =>
+  Array.isArray(value);
 
 /** Identifies scalar strings in decoded JSON and authored template values. */
 const isString = (value: unknown): value is string => typeof value === 'string';
@@ -166,8 +181,10 @@ const isJsonObject = (value: JsonValue | undefined): value is Record<string, Jso
 
 export {
   caseFolderSchema,
+  checkPollingSchedule,
   durationMillisecondsSchema,
   executionDefaultsSchema,
+  isJsonArray,
   isJsonValue,
   isString,
   isNumber,
@@ -177,7 +194,7 @@ export {
   jsonValueSchema,
   projectIdSchema,
   rawExcerptSchema,
-  refinePollingSchedule,
+  pollingStatusFields,
   relativePathSchema,
   requestIdSchema,
   resourceIdSchema,

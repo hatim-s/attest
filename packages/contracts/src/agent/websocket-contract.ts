@@ -1,4 +1,4 @@
-import { isString, type JsonValue } from '../project/shared.js';
+import { isJsonArray, isString, type JsonValue } from '../project/shared.js';
 import * as Schema from 'effect/Schema';
 
 import { agentRequestSchema } from './protocol.js';
@@ -33,14 +33,13 @@ const webSocketUrlTemplateSchema = Schema.String.check(
   ),
 );
 
-const webSocketHeaderNameSchema = Schema.String.check(Schema.isMinLength(1)).check(
+const webSocketHeaderNameSchema = Schema.NonEmptyString.check(
   Schema.isPattern(httpTokenPattern, { message: 'must be an HTTP header name' }),
 );
 
 const webSocketHeaderValueSchema = Schema.Union([Schema.String, secretReferenceSchema]);
 
-const webSocketSubprotocolSchema = Schema.String.check(Schema.isMinLength(1))
-  .check(Schema.isMaxLength(123))
+const webSocketSubprotocolSchema = Schema.NonEmptyString.check(Schema.isMaxLength(123))
   .check(Schema.isPattern(httpTokenPattern, { message: 'must be one WebSocket subprotocol token' }))
   .check(
     Schema.makeFilter((protocol) =>
@@ -54,8 +53,6 @@ const isJsonContainer = (
   value: JsonValue,
 ): value is Record<string, JsonValue> | readonly JsonValue[] =>
   value !== null && typeof value === 'object';
-
-const isJsonArray = (value: JsonValue): value is readonly JsonValue[] => Array.isArray(value);
 
 /** Counts exact correlation slots without interpreting any other authored template syntax. */
 const countRequestIdSlots = (value: JsonValue): number => {

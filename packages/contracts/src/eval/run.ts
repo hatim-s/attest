@@ -27,7 +27,7 @@ const evalRunCommonRequestFields = {
   concurrency: Schema.optional(positiveIntegerSchema),
   timeout_ms: Schema.optional(durationMillisecondsSchema),
   baseline_run_id: Schema.optional(evalRunIdSchema),
-  junit_path: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  junit_path: Schema.optional(Schema.NonEmptyString),
 };
 
 const humanOutputFields = {
@@ -117,7 +117,7 @@ const evalRunEffectiveCommandSchema = Schema.Struct({
     watch: Schema.Boolean,
     execution: Schema.optional(evalExecutionConfigSchema),
     baseline_run_id: Schema.optional(evalRunIdSchema),
-    junit_path: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+    junit_path: Schema.optional(Schema.NonEmptyString),
   }),
 });
 
@@ -127,7 +127,7 @@ const evalRunGitMetadataSchema = Schema.Struct({
       message: 'must be a lowercase hexadecimal Git object id',
     }),
   ),
-  branch: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  branch: Schema.optional(Schema.NonEmptyString),
   dirty: Schema.Boolean,
 });
 

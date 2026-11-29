@@ -1,7 +1,7 @@
 import { positiveIntegerSchema } from '../../schema/scalars.js';
 import * as Schema from 'effect/Schema';
 
-import { mutationEnvelopeFields, requestSchemaField } from './envelope.js';
+import { mutationRequestFields, mutationRequestSchema, requestSchemaField } from './envelope.js';
 import {
   agentEvidenceLimitsSchema,
   agentResourceSchema,
@@ -10,43 +10,28 @@ import {
 import { responseExtractionSchema } from '../../project/resources/agent-transports.js';
 import {
   jsonPointerSchema,
-  refinePollingSchedule,
+  checkPollingSchedule,
+  pollingStatusFields,
   resourceIdSchema,
   retryPolicySchema,
 } from '../../project/shared.js';
 
-const agentAddRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('agent.add'),
+const agentAddRequestSchema = mutationRequestSchema('agent.add', {
   agent: agentResourceSchema,
 });
 
 /** Encodes the optional asynchronous polling mapping selected during one cURL import. */
 const curlPollingImportSchema = Schema.Struct({
-  idempotency_header: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
-  job_id_pointer: jsonPointerSchema,
-  status_url_pointer: Schema.optional(jsonPointerSchema),
-  status_url_template: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
-  status_pointer: jsonPointerSchema,
-  success_values: Schema.Array(Schema.Json).check(Schema.isMinLength(1)),
-  failure_values: Schema.Array(Schema.Json).check(Schema.isMinLength(1)),
+  ...pollingStatusFields(Schema.NonEmptyString),
   minimum_interval_ms: positiveIntegerSchema,
   maximum_interval_ms: positiveIntegerSchema,
-}).check(
-  Schema.makeFilter((value) => {
-    const issues: Schema.FilterIssue[] = [];
-    refinePollingSchedule(value, issues);
-
-    return issues;
-  }),
-);
+}).check(checkPollingSchedule);
 
 const agentImportFields = {
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('agent.import'),
-  source: Schema.String.check(Schema.isMinLength(1)),
+  ...mutationRequestFields('agent.import'),
+  source: Schema.NonEmptyString,
   as: resourceIdSchema,
-  name: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  name: Schema.optional(Schema.NonEmptyString),
 };
 
 const agentImportRequestSchema = Schema.Union([
@@ -62,12 +47,8 @@ const agentImportRequestSchema = Schema.Union([
         }),
       ),
     ),
-    header_env: Schema.optional(
-      Schema.Record(Schema.String, Schema.String.check(Schema.isMinLength(1))),
-    ),
-    query_env: Schema.optional(
-      Schema.Record(Schema.String, Schema.String.check(Schema.isMinLength(1))),
-    ),
+    header_env: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyString)),
+    query_env: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyString)),
     extraction: responseExtractionSchema,
     polling: Schema.optional(curlPollingImportSchema),
     timeouts: Schema.optional(agentTimeoutPolicySchema),
@@ -76,16 +57,12 @@ const agentImportRequestSchema = Schema.Union([
   }),
 ]);
 
-const agentRenameRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('agent.rename'),
+const agentRenameRequestSchema = mutationRequestSchema('agent.rename', {
   agent_id: resourceIdSchema,
   new_id: resourceIdSchema,
 });
 
-const agentRemoveRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('agent.remove'),
+const agentRemoveRequestSchema = mutationRequestSchema('agent.remove', {
   agent_id: resourceIdSchema,
   detach: Schema.optional(Schema.Boolean),
 });

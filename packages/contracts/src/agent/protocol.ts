@@ -17,7 +17,7 @@ const conversationMessageSchema = Schema.Struct({
 const agentCallbackSchema = Schema.Struct({
   // Callback receivers may use loopback IP addresses.
   url: httpUrlSchema,
-  token: Schema.String.check(Schema.isMinLength(1)),
+  token: Schema.NonEmptyString,
 });
 
 /**
@@ -68,13 +68,18 @@ const agentErrorSchema = Schema.Struct({
   code: Schema.optional(Schema.String),
 });
 
-const agentResponseFields = {
-  protocol: Schema.Literal(AGENT_PROTOCOL),
+/** Fields interpreted the same way for synchronous responses and callback completions. */
+const agentOutcomeFields = {
   output: Schema.optional(Schema.Json),
   error: Schema.optional(agentErrorSchema),
   state: Schema.optional(Schema.Json),
   // Left unvalidated here so a malformed optional trace degrades to a warning in parseAgentResponse.
   trace: Schema.optional(Schema.Unknown),
+};
+
+const agentResponseFields = {
+  protocol: Schema.Literal(AGENT_PROTOCOL),
+  ...agentOutcomeFields,
   artifacts: Schema.optional(Schema.Array(inlineArtifactSchema)),
 };
 
@@ -139,6 +144,7 @@ const isAgentErrorResponse = <Response extends object>(
 export {
   agentCallbackSchema,
   agentErrorSchema,
+  agentOutcomeFields,
   agentRequestSchema,
   agentResponseSchema,
   isAgentErrorResponse,

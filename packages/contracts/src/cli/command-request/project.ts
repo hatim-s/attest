@@ -1,17 +1,13 @@
 import * as Schema from 'effect/Schema';
 
-import { mutationEnvelopeFields } from './envelope.js';
+import { mutationRequestSchema } from './envelope.js';
 
-const projectInitRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('project.init'),
-  directory: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
-  name: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+const projectInitRequestSchema = mutationRequestSchema('project.init', {
+  directory: Schema.optional(Schema.NonEmptyString),
+  name: Schema.optional(Schema.NonEmptyString),
 });
 
-const projectUnlockRequestSchema = Schema.Struct({
-  ...mutationEnvelopeFields,
-  command: Schema.Literal('project.unlock'),
+const projectUnlockRequestSchema = mutationRequestSchema('project.unlock', {
   stale: Schema.Literal(true),
 });
 

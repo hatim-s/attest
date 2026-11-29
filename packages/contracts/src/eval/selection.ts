@@ -26,13 +26,13 @@ const testIdListSchema = uniqueValuesSchema(resourceIdSchema, 'test id');
 /** Requests a seeded sample; the resolved seed is recorded in the run's selection summary. */
 const sampleRequestSchema = Schema.Struct({
   count: positiveIntegerSchema,
-  seed: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  seed: Schema.optional(Schema.NonEmptyString),
 });
 
 /** Filters intersect; sampling applies once to the combined matching population. */
 const caseSelectionSchema = Schema.Struct({
   case_ids: Schema.optional(uniqueValuesSchema(resourceIdSchema, 'case id')),
-  tags: Schema.optional(uniqueValuesSchema(Schema.String.check(Schema.isMinLength(1)), 'tag')),
+  tags: Schema.optional(uniqueValuesSchema(Schema.NonEmptyString, 'tag')),
   folders: Schema.optional(uniqueValuesSchema(caseFolderSchema, 'folder')),
   dataset_ids: Schema.optional(uniqueValuesSchema(resourceIdSchema, 'dataset id')),
   sample: Schema.optional(sampleRequestSchema),
@@ -46,7 +46,7 @@ const caseSelectionSummarySchema = Schema.Struct({
   sample: Schema.optional(
     Schema.Struct({
       ...sampleRequestSchema.fields,
-      seed: Schema.String.check(Schema.isMinLength(1)),
+      seed: Schema.NonEmptyString,
       algorithm: Schema.Literal('hash-rank-v1'),
     }),
   ),
