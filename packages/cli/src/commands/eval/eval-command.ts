@@ -1,13 +1,19 @@
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
-import { COMMAND_REQUEST_SCHEMA_ID, type EvalEvent, type EvalRunRequest } from '@attest/contracts';
+import {
+  COMMAND_REQUEST_SCHEMA_ID,
+  evalCancelRequestSchema,
+  evalOutputModeSchema,
+  type EvalEvent,
+  type EvalRunRequest,
+} from '@attest/contracts';
 import {
   authenticatedCloudClient,
   resolveCloudUploadProject,
   uploadCloudRun,
 } from '@attest/local/cloud';
-import { cancelConfiguration, readRequestDocument, runConfiguration } from '@attest/local/eval';
+import { cancelConfiguration, runConfiguration } from '@attest/local/eval';
 import type { Command } from 'commander';
 import {
   AttestCliError,
@@ -33,12 +39,11 @@ import {
 import { collectEvalEvents } from './eval-event-stream.js';
 import { failedRunResult, renderHumanFinalResult } from './eval-output.js';
 import {
-  assertNoEvalFlags,
   createEvalCancelRequest,
   createEvalRunRequest,
   parseEvalCancelRequest,
   parseEvalRunRequest,
-  requestedOutput,
+  readEvalRequestDocument,
   type EvalCancelRequestFields,
   type EvalRunRequestFields,
 } from './eval-request.js';
@@ -55,7 +60,9 @@ type EvalRunCliOptions = CommonEvalOptions &
 
 type EvalCancelCliOptions = CommonEvalOptions & Omit<EvalCancelRequestFields, 'runId'>;
 
-const REQUEST_DOCUMENT_HINT = `Provide one ${COMMAND_REQUEST_SCHEMA_ID} document.`;
+const RUN_OUTPUT_MODES = evalOutputModeSchema.literals;
+
+const CANCEL_OUTPUT_MODES = evalCancelRequestSchema.fields.output.literals;
 
 /**
  * Builds the run request from flags, or reads it from `--from-json`. A document's own `output`
@@ -78,17 +85,12 @@ const readRunRequest = (
       );
     }
 
-    yield* assertNoEvalFlags(command);
-
-    const document = yield* readRequestDocument(fields.fromJson, {
-      hint: REQUEST_DOCUMENT_HINT,
-      readStdin: context.interaction.readStdin,
-      workingDirectory: context.workingDirectory,
+    const document = yield* readEvalRequestDocument({
+      fromJson: fields.fromJson,
+      command,
+      context,
+      outputs: RUN_OUTPUT_MODES,
     });
-
-    const output = requestedOutput(document);
-
-    if (output !== undefined) command.setOptionValueWithSource('output', output, 'config');
 
     return yield* parseEvalRunRequest(document);
   });
@@ -220,19 +222,12 @@ const readCancelRequest = (
       return yield* createEvalCancelRequest({ output: options.output, runId });
     }
 
-    yield* assertNoEvalFlags(command);
-
-    const document = yield* readRequestDocument(options.fromJson, {
-      hint: REQUEST_DOCUMENT_HINT,
-      readStdin: context.interaction.readStdin,
-      workingDirectory: context.workingDirectory,
+    const document = yield* readEvalRequestDocument({
+      fromJson: options.fromJson,
+      command,
+      context,
+      outputs: CANCEL_OUTPUT_MODES,
     });
-
-    const output = requestedOutput(document);
-
-    if (output === 'human' || output === 'json') {
-      command.setOptionValueWithSource('output', output, 'config');
-    }
 
     return yield* parseEvalCancelRequest(document);
   });
@@ -261,7 +256,7 @@ const registerEvalCommands = (context: CommandContext): void => {
     .option('--watch', 'render live human progress')
     .option('--from-json <path|->', 'read one eval run request from a file or stdin')
     .addOption(commonOption(projectOption()))
-    .addOption(commonOption(outputOption('output format', ['human', 'json', 'jsonl'])))
+    .addOption(commonOption(outputOption('output format', RUN_OUTPUT_MODES)))
     .addOption(
       commonOption(nonInteractiveOption('disable prompts and fail when selection is missing')),
     )
@@ -355,7 +350,7 @@ const registerEvalCommands = (context: CommandContext): void => {
     .argument('[run-id]', 'eval run id')
     .option('--from-json <path|->', 'read one cancellation request from a file or stdin')
     .addOption(commonOption(projectOption()))
-    .addOption(commonOption(outputOption()))
+    .addOption(commonOption(outputOption('output format', CANCEL_OUTPUT_MODES)))
     .addOption(
       commonOption(nonInteractiveOption('disable prompts and fail when the run id is missing')),
     )

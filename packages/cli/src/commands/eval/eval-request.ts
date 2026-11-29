@@ -4,7 +4,6 @@ import {
   COMMAND_REQUEST_SCHEMA_ID,
   isJsonObject,
   evalCancelRequestSchema,
-  evalOutputModeSchema,
   evalRunRequestSchema,
   type EvalCancelRequest,
   type EvalOutputMode,
@@ -13,10 +12,12 @@ import {
   type SchemaDiagnostic,
 } from '@attest/contracts';
 import { parseDuration } from '@attest/local/agent';
+import { readRequestDocument } from '@attest/local/eval';
 import type { Command } from 'commander';
 
 import { AttestCliError } from '../../errors/cli-error.js';
 import { authoredFieldPresence } from '../shared/cli-options.js';
+import type { CommandContext } from '../shared/command-context.js';
 import { assertNoRequestOverlap } from '../shared/command-request.js';
 import { ask, type PromptContext } from '../shared/required-input.js';
 
@@ -52,17 +53,6 @@ type EvalCancelRequestFields = Partial<Pick<EvalCancelRequest, 'output'>> & {
 /** Lists schema issues with JSON Pointer-style paths for the error `details`. */
 const issueDiagnostics = (issues: readonly SchemaDiagnostic[]): JsonValue =>
   issues.map(({ message, path }) => ({ message, path: `/${path.map(String).join('/')}` }));
-
-/** Reads the `output` a request document asks for, even when the rest of it is invalid. */
-const requestedOutput = (document: JsonValue): EvalOutputMode | undefined => {
-  if (!isJsonObject(document)) {
-    return undefined;
-  }
-
-  const parsed = parseWithSchema(evalOutputModeSchema, document.output);
-
-  return parsed.ok ? parsed.value : undefined;
-};
 
 /**
  * Validates one eval run request, a draft built from flags or a decoded `--from-json` document,
@@ -118,6 +108,33 @@ const assertNoEvalFlags = Effect.fn('assertNoEvalFlags')(function* (command: Com
     [...fields].map((name) => (optionNames.has(name) ? `--${name}` : `<${name}>`)),
   );
 });
+
+/** Checks overlap, then adopts an allowed document output mode before validating the request. */
+const readEvalRequestDocument = (input: {
+  fromJson: string;
+  command: Command;
+  context: CommandContext;
+  outputs: readonly EvalOutputMode[];
+}) =>
+  Effect.gen(function* () {
+    const { fromJson, command, context, outputs } = input;
+
+    yield* assertNoEvalFlags(command);
+
+    const document = yield* readRequestDocument(fromJson, {
+      hint: `Provide one ${COMMAND_REQUEST_SCHEMA_ID} document.`,
+      readStdin: context.interaction.readStdin,
+      workingDirectory: context.workingDirectory,
+    });
+
+    if (isJsonObject(document)) {
+      const output = outputs.find((mode) => mode === document.output);
+
+      if (output !== undefined) command.setOptionValueWithSource('output', output, 'config');
+    }
+
+    return document;
+  });
 
 /** Asks which tests to run; an empty answer or `all` selects every test. */
 const promptForSelection = Effect.fn('promptForSelection')(function* (
@@ -235,13 +252,12 @@ const createEvalCancelRequest = Effect.fn('createEvalCancelRequest')(function* (
 });
 
 export {
-  assertNoEvalFlags,
   createEvalCancelRequest,
   createEvalRunRequest,
   issueDiagnostics,
   parseEvalCancelRequest,
   parseEvalRunRequest,
-  requestedOutput,
+  readEvalRequestDocument,
   type EvalCancelRequestFields,
   type EvalRunRequestFields,
 };

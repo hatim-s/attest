@@ -20,7 +20,8 @@ import {
 import type { CommandContext } from '../shared/command-context.js';
 import { readOrBuildRequest } from '../shared/command-request.js';
 import { requiredInput } from '../shared/required-input.js';
-import { fillGuidedMetricFields, selectGuidedMetricFields } from './guided-metric-add.js';
+import { selectGuidedMetricFields } from './guided-metric-add.js';
+import { promptPresetFields } from './guided-metric-prompts.js';
 import type { GuidedMetricFields } from './guided-metric-prompts.js';
 import { runMetricMutation } from './run-metric-mutation.js';
 
@@ -108,7 +109,7 @@ const registerMetricAddCommand = (metric: Command, context: CommandContext): voi
                 );
 
                 const selected = yield* selectGuidedMetricFields(options, prompt, context);
-                const guided = yield* fillGuidedMetricFields(selected, prompt);
+                const guided = yield* promptPresetFields(selected, prompt);
 
                 const resource = yield* createMetricResource({
                   ...guided,

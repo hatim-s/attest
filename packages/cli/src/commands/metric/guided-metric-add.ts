@@ -5,12 +5,7 @@ import { loadCommandProject } from '@attest/local/project';
 import { AttestCliError } from '../../errors/cli-error.js';
 import type { CommandContext } from '../shared/command-context.js';
 import { ask, type PromptContext } from '../shared/required-input.js';
-import {
-  OPERATOR_PROMPTS,
-  PRESET_PROMPTS,
-  askGuidedPrompt,
-  type GuidedMetricFields,
-} from './guided-metric-prompts.js';
+import { promptValueOperator, type GuidedMetricFields } from './guided-metric-prompts.js';
 
 type GuidedMetricOptions = GuidedMetricFields & { project?: string; dryRun?: boolean };
 
@@ -202,24 +197,7 @@ const selectGuidedMetricFields = (
       preset: PRESET_BY_VALUE_OPERATOR[operator],
     };
 
-    const step = OPERATOR_PROMPTS.get(operator);
-
-    return step === undefined ? guided : yield* askGuidedPrompt(step, guided, prompt);
+    return yield* promptValueOperator(guided, operator, prompt);
   });
 
-/** Asks for whatever the chosen preset still needs, in the order the preset lists it. */
-const fillGuidedMetricFields = (options: GuidedMetricOptions, prompt: PromptContext) =>
-  Effect.gen(function* () {
-    const preset = options.preset;
-
-    if (!prompt.interactive || preset === undefined) return options;
-    let guided = options;
-
-    for (const step of PRESET_PROMPTS[preset] ?? []) {
-      if (step.needed(guided)) guided = yield* askGuidedPrompt(step, guided, prompt);
-    }
-
-    return guided;
-  });
-
-export { fillGuidedMetricFields, selectGuidedMetricFields };
+export { selectGuidedMetricFields };
