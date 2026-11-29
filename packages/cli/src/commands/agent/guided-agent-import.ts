@@ -9,8 +9,14 @@ import {
 } from '@attest/local/agent';
 
 import { AttestCliError } from '../../errors/cli-error.js';
-import { commaSeparated, promptChoice, promptDefault, promptOptional } from './agent-prompts.js';
-import { ask, requiredInput, type PromptContext } from '../shared/required-input.js';
+import {
+  promptChoice,
+  promptDefault,
+  promptList,
+  promptOptional,
+  promptRequired,
+} from './agent-prompts.js';
+import type { PromptContext } from '../shared/required-input.js';
 
 type CurlFlags = Omit<CurlImportFields, 'responsePointer'> & { responsePointer?: string };
 
@@ -34,10 +40,10 @@ const promptCredentialBindings = Effect.fn('promptCredentialBindings')(function*
     const flag = credential.kind === 'header' ? '--header-env' : '--query-env';
     const label = credential.kind === 'header' ? 'Header' : 'Query';
 
-    const environment = yield* requiredInput(
-      undefined,
-      { path: flag, question: `${label} ${credential.name} environment variable: ` },
+    const environment = yield* promptRequired(
       context,
+      flag,
+      `${label} ${credential.name} environment variable`,
     );
 
     const binding = `${credential.name}=${environment}`;
@@ -77,13 +83,10 @@ const promptPollingFields = Effect.fn('promptPollingFields')(function* (
         fallback: '/status_url',
       });
     } else {
-      polling.pollStatusUrlTemplate = yield* requiredInput(
-        undefined,
-        {
-          path: '--poll-status-url-template',
-          question: 'Same-origin status URL template with {{job_id}}: ',
-        },
+      polling.pollStatusUrlTemplate = yield* promptRequired(
         context,
+        '--poll-status-url-template',
+        'Same-origin status URL template with {{job_id}}',
       );
     }
   }
@@ -94,13 +97,13 @@ const promptPollingFields = Effect.fn('promptPollingFields')(function* (
     fallback: '/status',
   });
   polling.pollSuccess = fields.pollSuccess ??
-    commaSeparated(
-      yield* ask(context, 'Polling success JSON values, comma-separated ["done"]: '),
-    ) ?? ['"done"'];
+    (yield* promptList(context, 'Polling success JSON values, comma-separated ["done"]: ')) ?? [
+      '"done"',
+    ];
   polling.pollFailure = fields.pollFailure ??
-    commaSeparated(
-      yield* ask(context, 'Polling failure JSON values, comma-separated ["failed"]: '),
-    ) ?? ['"failed"'];
+    (yield* promptList(context, 'Polling failure JSON values, comma-separated ["failed"]: ')) ?? [
+      '"failed"',
+    ];
   polling.pollMinimumInterval = yield* promptDefault(context, {
     value: fields.pollMinimumInterval,
     question: 'Minimum polling interval',
@@ -136,8 +139,9 @@ const promptCurlImportFields = Effect.fn('promptCurlImportFields')(function* (
   let guided = yield* promptCredentialBindings(fields, curlSource, context);
 
   if (fields.mapBody === undefined) {
-    guided.mapBody = commaSeparated(
-      yield* ask(context, 'Body mappings TARGET_POINTER=INPUT_POINTER, comma-separated [none]: '),
+    guided.mapBody = yield* promptList(
+      context,
+      'Body mappings TARGET_POINTER=INPUT_POINTER, comma-separated [none]: ',
     );
   }
 
@@ -189,11 +193,9 @@ const isCurlMappingError = (cause: unknown): cause is LocalError => {
 
 /** Asks for replacement body mappings after an import rejected the previous ones. */
 const promptBodyMappings = Effect.fn('promptBodyMappings')(function* (context: PromptContext) {
-  return commaSeparated(
-    yield* ask(
-      context,
-      'Body mapping was invalid. Re-enter TARGET_POINTER=INPUT_POINTER values [none]: ',
-    ),
+  return yield* promptList(
+    context,
+    'Body mapping was invalid. Re-enter TARGET_POINTER=INPUT_POINTER values [none]: ',
   );
 });
 

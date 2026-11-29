@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { AttestCliError } from '../../errors/cli-error.js';
-import { ask, type PromptContext } from '../shared/required-input.js';
+import { ask, requiredInput, type PromptContext } from '../shared/required-input.js';
 
 type DefaultPrompt = {
   value?: string;
@@ -62,14 +62,18 @@ const promptChoice = Effect.fn('promptChoice')(function* <const Choice extends s
   );
 });
 
-/** Splits a comma-separated answer, returning undefined when nothing was entered. */
-const commaSeparated = (value: string): string[] | undefined => {
-  const entries = value
+/** Asks for a required wizard value and retains the flag in missing-input diagnostics. */
+const promptRequired = (context: PromptContext, path: string, question: string) =>
+  requiredInput(undefined, { path, question: `${question}: ` }, context);
+
+/** Asks for a list and leaves an empty answer undefined for the caller's own default. */
+const promptList = Effect.fn('promptList')(function* (context: PromptContext, question: string) {
+  const entries = (yield* ask(context, question))
     .split(',')
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
 
   return entries.length === 0 ? undefined : entries;
-};
+});
 
-export { commaSeparated, promptChoice, promptDefault, promptOptional };
+export { promptChoice, promptDefault, promptList, promptOptional, promptRequired };

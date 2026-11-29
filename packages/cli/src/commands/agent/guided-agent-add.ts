@@ -2,8 +2,14 @@ import * as Effect from 'effect/Effect';
 import type { AgentAddFields } from '@attest/local/agent';
 
 import { AttestCliError } from '../../errors/cli-error.js';
-import { commaSeparated, promptChoice, promptDefault, promptOptional } from './agent-prompts.js';
-import { ask, requiredInput, type PromptContext } from '../shared/required-input.js';
+import {
+  promptChoice,
+  promptDefault,
+  promptList,
+  promptOptional,
+  promptRequired,
+} from './agent-prompts.js';
+import { ask, type PromptContext } from '../shared/required-input.js';
 
 type GuidedTransport = 'background' | 'cli' | 'http' | 'jsonl' | 'stream' | 'websocket';
 
@@ -44,40 +50,29 @@ const readTransport = Effect.fn('readTransport')(function* (context: PromptConte
   );
 });
 
+/** Background, stream, and WebSocket agents extract their result the same way. */
+const promptResultPointer = (context: PromptContext) =>
+  promptDefault(context, { question: 'Result JSON Pointer', fallback: '/output' });
+
 const promptBackgroundFields = Effect.fn('promptBackgroundFields')(function* (
   context: PromptContext,
 ) {
   return {
-    backgroundCommand: yield* requiredInput(
-      undefined,
-      { path: '--background-command', question: 'Background start command: ' },
+    backgroundCommand: yield* promptRequired(
       context,
+      '--background-command',
+      'Background start command',
     ),
-    readinessHttp: yield* requiredInput(
-      undefined,
-      { path: '--readiness-http', question: 'Readiness HTTP URL: ' },
-      context,
-    ),
-    invokeUrl: yield* requiredInput(
-      undefined,
-      { path: '--invoke-url', question: 'Invoke HTTP URL: ' },
-      context,
-    ),
-    responsePointer: yield* promptDefault(context, {
-      question: 'Result JSON Pointer',
-      fallback: '/output',
-    }),
+    readinessHttp: yield* promptRequired(context, '--readiness-http', 'Readiness HTTP URL'),
+    invokeUrl: yield* promptRequired(context, '--invoke-url', 'Invoke HTTP URL'),
+    responsePointer: yield* promptResultPointer(context),
     stopTimeout: yield* promptDefault(context, { question: 'Stop timeout', fallback: '5s' }),
   };
 });
 
 const promptJsonlFields = Effect.fn('promptJsonlFields')(function* (context: PromptContext) {
   return {
-    jsonlCommand: yield* requiredInput(
-      undefined,
-      { path: '--jsonl-command', question: 'JSONL bridge command: ' },
-      context,
-    ),
+    jsonlCommand: yield* promptRequired(context, '--jsonl-command', 'JSONL bridge command'),
     bridgeConcurrency: yield* promptChoice(context, {
       question: 'Bridge concurrency',
       choices: ['serial', 'multiplexed'],
@@ -93,11 +88,7 @@ const promptJsonlFields = Effect.fn('promptJsonlFields')(function* (context: Pro
 
 const promptStreamFields = Effect.fn('promptStreamFields')(function* (context: PromptContext) {
   return {
-    streamUrl: yield* requiredInput(
-      undefined,
-      { path: '--stream-url', question: 'Stream HTTP URL: ' },
-      context,
-    ),
+    streamUrl: yield* promptRequired(context, '--stream-url', 'Stream HTTP URL'),
     streamFraming: yield* promptChoice(context, {
       question: 'Stream framing',
       choices: ['sse', 'jsonl'],
@@ -111,21 +102,14 @@ const promptStreamFields = Effect.fn('promptStreamFields')(function* (context: P
     terminalValues: [
       yield* promptDefault(context, { question: 'Terminal JSON value', fallback: '"result"' }),
     ],
-    responsePointer: yield* promptDefault(context, {
-      question: 'Result JSON Pointer',
-      fallback: '/output',
-    }),
+    responsePointer: yield* promptResultPointer(context),
   };
 });
 
 const promptWebSocketFields = Effect.fn('promptWebSocketFields')(function* (
   context: PromptContext,
 ) {
-  const webSocketUrl = yield* requiredInput(
-    undefined,
-    { path: '--websocket-url', question: 'WebSocket URL: ' },
-    context,
-  );
+  const webSocketUrl = yield* promptRequired(context, '--websocket-url', 'WebSocket URL');
 
   const webSocketLifecycle = yield* promptChoice(context, {
     question: 'WebSocket lifecycle',
@@ -145,8 +129,9 @@ const promptWebSocketFields = Effect.fn('promptWebSocketFields')(function* (
     webSocketUrl,
     webSocketLifecycle,
     connectionMode,
-    headerEnv: commaSeparated(
-      yield* ask(context, 'Header environment references HEADER=ENV, comma-separated [none]: '),
+    headerEnv: yield* promptList(
+      context,
+      'Header environment references HEADER=ENV, comma-separated [none]: ',
     ),
     webSocketSubprotocol: yield* promptOptional(undefined, 'WebSocket subprotocol', context),
     requestTemplate: yield* promptDefault(context, {
@@ -167,10 +152,7 @@ const promptWebSocketFields = Effect.fn('promptWebSocketFields')(function* (
         fallback: '"acknowledgement"',
       }),
     ],
-    responsePointer: yield* promptDefault(context, {
-      question: 'Result JSON Pointer',
-      fallback: '/output',
-    }),
+    responsePointer: yield* promptResultPointer(context),
     errorPointer: yield* promptDefault(context, {
       question: 'Error JSON Pointer',
       fallback: '/error',
@@ -203,20 +185,12 @@ const promptTransportFields = Effect.fn('promptTransportFields')(function* (
     case 'cli':
       return {
         ...fields,
-        nativeCommand: yield* requiredInput(
-          undefined,
-          { path: '--native-command', question: 'Native command: ' },
-          context,
-        ),
+        nativeCommand: yield* promptRequired(context, '--native-command', 'Native command'),
       };
     case 'http':
       return {
         ...fields,
-        nativeHttp: yield* requiredInput(
-          undefined,
-          { path: '--native-http', question: 'Native HTTP URL: ' },
-          context,
-        ),
+        nativeHttp: yield* promptRequired(context, '--native-http', 'Native HTTP URL'),
       };
     case 'background':
       return { ...fields, ...(yield* promptBackgroundFields(context)) };
