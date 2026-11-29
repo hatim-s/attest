@@ -187,7 +187,6 @@ type StoredMetricEvaluation = typeof storedMetricEvaluationSchema.Type;
 
 export {
   caseRecordSchema,
-  runMetadataSchema,
   runRecordSchema,
   storedCaseExecutionSchema,
   storedMetricEvaluationSchema,

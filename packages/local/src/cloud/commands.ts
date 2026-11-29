@@ -29,7 +29,6 @@ import {
   projectResponseSchema,
   runResultSchema,
   type LoginNotice,
-  type CloudEventPage,
 } from './protocol.js';
 
 /** Recovery is safe only for one typed failure with confirmed request cleanup. */
@@ -323,6 +322,4 @@ export {
   authenticatedCloudClient,
   runCloud,
   cloudEvents,
-  type LoginNotice,
-  type CloudEventPage,
 };

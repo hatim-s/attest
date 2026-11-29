@@ -167,4 +167,4 @@ const toCaseRecord = (row: CasesTable, metrics: readonly StoredMetricEvaluation[
   });
 };
 
-export { selectRunRow, selectCaseRow, parseJson, toCaseRecord, toMetricEvaluation, toRunRecord };
+export { selectRunRow, selectCaseRow, toCaseRecord, toMetricEvaluation, toRunRecord };

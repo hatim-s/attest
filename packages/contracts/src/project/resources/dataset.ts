@@ -45,8 +45,6 @@ const datasetResourceSchema = Schema.Struct({
 
 type DatasetImportMapping = typeof datasetImportMappingSchema.Type;
 
-type DatasetImportProvenance = typeof datasetImportProvenanceSchema.Type;
-
 type DatasetResource = typeof datasetResourceSchema.Type;
 
 export {
@@ -55,6 +53,5 @@ export {
   datasetImportProvenanceSchema,
   datasetResourceSchema,
   type DatasetImportMapping,
-  type DatasetImportProvenance,
   type DatasetResource,
 };

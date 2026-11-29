@@ -154,8 +154,6 @@ const checkPollingSchedule = Schema.makeFilter((polling: PollingSchedule) => {
 /** Narrows unknown input to JSON so callers can drop hand-rolled recursive guards. */
 const isJsonValue = (value: unknown): value is JsonValue => Schema.is(jsonValueSchema)(value);
 
-type ExecutionDefaults = typeof executionDefaultsSchema.Type;
-
 type JsonValue = typeof jsonValueSchema.Type;
 
 type RawExcerpt = typeof rawExcerptSchema.Type;
@@ -201,7 +199,6 @@ export {
   retryPolicySchema,
   secretReferenceSchema,
   sha256Schema,
-  type ExecutionDefaults,
   type JsonValue,
   type RawExcerpt,
   type SecretReference,

@@ -52,21 +52,12 @@ const agentResourceSchema = Schema.Struct({
   capabilities: Schema.optional(Schema.Struct({ trace: Schema.Boolean })),
 }).annotate({ identifier: 'AgentResource' });
 
-type AgentEvidenceLimits = typeof agentEvidenceLimitsSchema.Type;
-
 type AgentResource = typeof agentResourceSchema.Type;
-
-type AgentTimeoutPolicy = typeof agentTimeoutPolicySchema.Type;
-
-type RedactionPolicy = typeof redactionPolicySchema.Type;
 
 export {
   agentEvidenceLimitsSchema,
   agentResourceSchema,
   agentTimeoutPolicySchema,
   redactionPolicySchema,
-  type AgentEvidenceLimits,
   type AgentResource,
-  type AgentTimeoutPolicy,
-  type RedactionPolicy,
 };

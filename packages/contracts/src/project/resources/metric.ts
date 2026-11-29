@@ -63,11 +63,4 @@ const metricResourceSchema = Schema.Struct({
 
 type MetricResource = typeof metricResourceSchema.Type;
 
-type MetricResultExtraction = typeof metricResultExtractionSchema.Type;
-
-export {
-  metricResourceSchema,
-  metricResultExtractionSchema,
-  type MetricResource,
-  type MetricResultExtraction,
-};
+export { metricResourceSchema, metricResultExtractionSchema, type MetricResource };

@@ -36,10 +36,6 @@ const jsonlBridgeOutputSchema = Schema.Union([
   jsonlBridgeCancelledSchema,
 ]);
 
-type JsonlBridgeInput = typeof jsonlBridgeInputSchema.Type;
-
-type JsonlBridgeOutput = typeof jsonlBridgeOutputSchema.Type;
-
 export {
   jsonlBridgeCancelSchema,
   jsonlBridgeCancelledSchema,
@@ -47,6 +43,4 @@ export {
   jsonlBridgeOutputSchema,
   jsonlBridgeRequestSchema,
   jsonlBridgeResponseSchema,
-  type JsonlBridgeInput,
-  type JsonlBridgeOutput,
 };

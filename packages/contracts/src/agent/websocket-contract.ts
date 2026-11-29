@@ -211,8 +211,6 @@ const webSocketCorrelatedMessageSchema = Schema.Struct({
   value: Schema.Json,
 });
 
-type WebSocketCorrelatedMessage = typeof webSocketCorrelatedMessageSchema.Type;
-
 type WebSocketInvocationRequest = typeof webSocketInvocationRequestSchema.Type;
 
 type WebSocketTransport = typeof webSocketTransportSchema.Type;
@@ -223,7 +221,6 @@ export {
   webSocketInvocationRequestSchema,
   webSocketLifecycleSchema,
   webSocketTransportSchema,
-  type WebSocketCorrelatedMessage,
   type WebSocketInvocationRequest,
   type WebSocketTransport,
 };

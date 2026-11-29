@@ -158,7 +158,6 @@ export {
   renderCliError,
   serializeCliCause,
   serializeCliError,
-  serializeCliFailure,
   type CliCommandFailure,
   type CliFailure,
   type SerializedCliFailure,

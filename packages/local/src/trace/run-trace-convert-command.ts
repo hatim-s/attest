@@ -16,13 +16,6 @@ type RunTraceConvertCommandOptions = {
   workingDirectory: string;
 };
 
-type RunTraceConvertCommandResult = {
-  json: string;
-  outputPath?: string;
-  spanCount: number;
-  traceId: string;
-};
-
 /** Reads OTLP JSON, selects one trace, and optionally writes without clobbering. */
 const runTraceConvertCommand = Effect.fn('runTraceConvertCommand')(function* (
   options: RunTraceConvertCommandOptions,
@@ -80,8 +73,4 @@ const runTraceConvertCommand = Effect.fn('runTraceConvertCommand')(function* (
   return { json, outputPath, spanCount: trace.spans.length, traceId: trace.trace_id };
 });
 
-export {
-  runTraceConvertCommand,
-  type RunTraceConvertCommandOptions,
-  type RunTraceConvertCommandResult,
-};
+export { runTraceConvertCommand, type RunTraceConvertCommandOptions };

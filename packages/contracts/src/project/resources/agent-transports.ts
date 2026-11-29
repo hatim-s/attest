@@ -299,8 +299,6 @@ type AgentTransport = typeof agentTransportSchema.Type;
 
 type HttpRequestTemplate = typeof httpRequestTemplateSchema.Type;
 
-type ResponseExtraction = typeof responseExtractionSchema.Type;
-
 type VercelSandbox = typeof vercelSandboxSchema.Type;
 
 type Argv = typeof argvSchema.Type;
@@ -317,6 +315,5 @@ export {
   type AgentTransport,
   type Argv,
   type HttpRequestTemplate,
-  type ResponseExtraction,
   type VercelSandbox,
 };

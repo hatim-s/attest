@@ -157,12 +157,6 @@ type CliFailureResult = typeof cliFailureResultSchema.Type;
 
 type CliHelp = typeof cliHelpSchema.Type;
 
-type CliHelpArgument = typeof cliHelpArgumentSchema.Type;
-
-type CliHelpCommand = typeof cliHelpCommandSchema.Type;
-
-type CliHelpOption = typeof cliHelpOptionSchema.Type;
-
 type CliResult = typeof cliResultSchema.Type;
 
 type CliSuccessResult = typeof cliSuccessResultSchema.Type;
@@ -191,9 +185,6 @@ export {
   type CliExitCode,
   type CliFailureResult,
   type CliHelp,
-  type CliHelpArgument,
-  type CliHelpCommand,
-  type CliHelpOption,
   type CliResult,
   type CliSuccessResult,
   type CliWarning,

@@ -54,16 +54,6 @@ const evalExecutionConfigSchema = Schema.Struct({
   metric_sandbox: Schema.optional(metricSandboxSchema),
 });
 
-type EvalExecutionConfig = typeof evalExecutionConfigSchema.Type;
-
-type EvalHookCommand = typeof evalHookCommandSchema.Type;
-
-type EvalHooks = typeof evalHooksSchema.Type;
-
-type EvalWorkers = typeof evalWorkersSchema.Type;
-
-type MetricSandbox = typeof metricSandboxSchema.Type;
-
 export {
   evalExecutionConfigSchema,
   evalHookCommandSchema,
@@ -71,9 +61,4 @@ export {
   evalWorkerDirectorySchema,
   evalWorkersSchema,
   metricSandboxSchema,
-  type EvalExecutionConfig,
-  type EvalHookCommand,
-  type EvalHooks,
-  type EvalWorkers,
-  type MetricSandbox,
 };

@@ -39,12 +39,6 @@ const testResourceSchema = Schema.Struct({
   pass_gate: Schema.optional(testPassGateSchema),
 }).annotate({ identifier: 'TestResource' });
 
-type DatasetAttachment = typeof datasetAttachmentSchema.Type;
-
-type TestMetricReference = typeof testMetricReferenceSchema.Type;
-
-type TestPassGate = typeof testPassGateSchema.Type;
-
 type TestResource = typeof testResourceSchema.Type;
 
 export {
@@ -52,8 +46,5 @@ export {
   testMetricReferenceSchema,
   testPassGateSchema,
   testResourceSchema,
-  type DatasetAttachment,
-  type TestMetricReference,
-  type TestPassGate,
   type TestResource,
 };

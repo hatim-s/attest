@@ -28,13 +28,6 @@ type RunReportCommandOptions = {
   workingDirectory: string;
 };
 
-type RunReportCommandResult = {
-  caseCount: number;
-  outputPath: string;
-  totalCaseCount: number;
-  truncated: boolean;
-};
-
 /** Materializes one bounded, self-contained run report without overwriting by default. */
 const runReportCommand = Effect.fn('runReportCommand')(function* (
   options: RunReportCommandOptions,
@@ -140,4 +133,4 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
   };
 });
 
-export { runReportCommand, type RunReportCommandOptions, type RunReportCommandResult };
+export { runReportCommand, type RunReportCommandOptions };

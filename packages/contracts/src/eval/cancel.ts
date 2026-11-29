@@ -38,13 +38,10 @@ type EvalCancelRequest = typeof evalCancelRequestSchema.Type;
 
 type EvalCancelResult = typeof evalCancelResultSchema.Type;
 
-type EvalCancelResultPayload = typeof evalCancelResultPayloadSchema.Type;
-
 export {
   evalCancelRequestSchema,
   evalCancelResultPayloadSchema,
   evalCancelResultSchema,
   type EvalCancelRequest,
   type EvalCancelResult,
-  type EvalCancelResultPayload,
 };
