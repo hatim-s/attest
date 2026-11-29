@@ -15,6 +15,8 @@ import { AgentInvocationError, redactTransportText, type InvocationResult } from
 
 import { REDACTED, isSensitiveFieldName } from '../../../internal/redaction.js';
 
+type Draft<T> = { -readonly [Field in keyof T]: T[Field] };
+
 type ResponseCommon = Pick<AgentResponse, 'protocol' | 'state' | 'trace'>;
 
 type AttemptCommon = Pick<
@@ -72,15 +74,24 @@ const redactProbeValue = (value: unknown, secrets: readonly string[]): JsonValue
 
   if (typeof value !== 'object') return null;
 
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([, entry]) => entry !== undefined)
-      .map(([key, entry]) => [
-        key,
-        isSensitiveFieldName(key) ? REDACTED : redactProbeValue(entry, secrets),
-      ]),
+  return redactFields(
+    Object.entries(value).filter(([, entry]) => entry !== undefined),
+    secrets,
   );
 };
+
+/** Applies the same sensitive-name rule to payloads, extensions, and request parameters. */
+// BOUNDARY: Untyped field values are recursively converted to JSON before publication.
+const redactFields = (
+  entries: readonly (readonly [string, unknown])[],
+  secrets: readonly string[],
+): Record<string, JsonValue> =>
+  Object.fromEntries(
+    entries.map(([key, value]) => [
+      key,
+      isSensitiveFieldName(key) ? REDACTED : redactProbeValue(value, secrets),
+    ]),
+  );
 
 // BOUNDARY: Agent schema catchall fields are untrusted extensions; each extension is sanitized to JsonValue and secret strings are removed.
 const redactExtensions = (
@@ -88,13 +99,9 @@ const redactExtensions = (
   knownFields: ReadonlySet<string>,
   secrets: readonly string[],
 ): Record<string, JsonValue> =>
-  Object.fromEntries(
-    Object.entries(value)
-      .filter(([key, entry]) => !knownFields.has(key) && entry !== undefined)
-      .map(([key, entry]) => [
-        key,
-        isSensitiveFieldName(key) ? REDACTED : redactProbeValue(entry, secrets),
-      ]),
+  redactFields(
+    Object.entries(value).filter(([key, entry]) => !knownFields.has(key) && entry !== undefined),
+    secrets,
   );
 
 const redactAttributes = (
@@ -116,13 +123,54 @@ const redactAttributes = (
 
 /** Redacts optional span status text while retaining the status code and extension fields. */
 const redactSpanStatus = (status: Span['status'], secrets: readonly string[]): Span['status'] => {
-  let redacted: Span['status'] = {
+  const redacted: Draft<Span['status']> = {
     ...redactExtensions(status, STATUS_FIELDS, secrets),
     code: status.code,
   };
 
-  if (status.message !== undefined)
-    redacted = { ...redacted, message: redactTransportText(status.message, secrets) };
+  if (status.message !== undefined) redacted.message = redactTransportText(status.message, secrets);
+
+  return redacted;
+};
+
+type SpanEvent = NonNullable<Span['events']>[number];
+
+/** Retains event extensions and time while redacting the event name and attributes. */
+const redactSpanEvent = (event: SpanEvent, secrets: readonly string[]): SpanEvent => {
+  const redacted: Draft<SpanEvent> = {
+    ...redactExtensions(event, EVENT_FIELDS, secrets),
+    name: redactTransportText(event.name, secrets),
+    time: event.time,
+  };
+
+  if (event.attributes !== undefined)
+    redacted.attributes = redactAttributes(event.attributes, secrets);
+
+  return redacted;
+};
+
+/** Redacts a span's payload while preserving its identity and optional field presence. */
+const redactSpan = (span: Span, secrets: readonly string[]): Span => {
+  const redacted: Draft<Span> = {
+    ...redactExtensions(span, SPAN_FIELDS, secrets),
+    span_id: span.span_id,
+    parent_span_id: span.parent_span_id,
+    name: redactTransportText(span.name, secrets),
+    kind: span.kind,
+    start_time: span.start_time,
+    end_time: span.end_time,
+    status: redactSpanStatus(span.status, secrets),
+  };
+
+  if (span.attributes !== undefined)
+    redacted.attributes = redactAttributes(span.attributes, secrets);
+
+  if (span.events !== undefined)
+    redacted.events = span.events.map((event) => redactSpanEvent(event, secrets));
+
+  if (span.input !== undefined) redacted.input = redactProbeValue(span.input, secrets);
+
+  if (span.output !== undefined) redacted.output = redactProbeValue(span.output, secrets);
 
   return redacted;
 };
@@ -132,58 +180,12 @@ const redactTrace = (trace: Trace, secrets: readonly string[]): Trace => ({
   ...redactExtensions(trace, TRACE_FIELDS, secrets),
   schema: trace.schema,
   trace_id: trace.trace_id,
-  spans: trace.spans.map((span): Span => {
-    let redacted: Span = {
-      ...redactExtensions(span, SPAN_FIELDS, secrets),
-      span_id: span.span_id,
-      parent_span_id: span.parent_span_id,
-      name: redactTransportText(span.name, secrets),
-      kind: span.kind,
-      start_time: span.start_time,
-      end_time: span.end_time,
-      status: redactSpanStatus(span.status, secrets),
-    };
-
-    if (!(span.attributes === undefined)) {
-      redacted = { ...redacted, attributes: redactAttributes(span.attributes, secrets) };
-    }
-
-    if (!(span.events === undefined)) {
-      redacted = {
-        ...redacted,
-        events: span.events.map((event) => {
-          let redactedEvent: NonNullable<Span['events']>[number] = {
-            ...redactExtensions(event, EVENT_FIELDS, secrets),
-            name: redactTransportText(event.name, secrets),
-            time: event.time,
-          };
-
-          if (event.attributes !== undefined)
-            redactedEvent = {
-              ...redactedEvent,
-              attributes: redactAttributes(event.attributes, secrets),
-            };
-
-          return redactedEvent;
-        }),
-      };
-    }
-
-    if (!(span.input === undefined)) {
-      redacted = { ...redacted, input: redactProbeValue(span.input, secrets) };
-    }
-
-    if (!(span.output === undefined)) {
-      redacted = { ...redacted, output: redactProbeValue(span.output, secrets) };
-    }
-
-    return redacted;
-  }),
+  spans: trace.spans.map((span) => redactSpan(span, secrets)),
 });
 
 /** Redacts caller data while retaining request identity and multi-turn structure. */
 const redactAgentRequest = (request: AgentRequest, secrets: readonly string[]): AgentRequest => {
-  let redacted: AgentRequest = {
+  const redacted: Draft<AgentRequest> = {
     ...redactExtensions(request, REQUEST_FIELDS, secrets),
     protocol: request.protocol,
     run_id: request.run_id,
@@ -191,39 +193,21 @@ const redactAgentRequest = (request: AgentRequest, secrets: readonly string[]): 
     input: redactProbeValue(request.input, secrets),
   };
 
-  if (!(request.params === undefined)) {
-    redacted = {
-      ...redacted,
-      params: Object.fromEntries(
-        Object.entries(request.params).map(([key, value]) => [
-          key,
-          isSensitiveFieldName(key) ? REDACTED : redactProbeValue(value, secrets),
-        ]),
-      ),
-    };
+  if (request.params !== undefined)
+    redacted.params = redactFields(Object.entries(request.params), secrets);
+
+  if (request.messages !== undefined) {
+    redacted.messages = request.messages.map((message) => ({
+      role: message.role,
+      content: redactTransportText(message.content, secrets),
+    }));
   }
 
-  if (!(request.messages === undefined)) {
-    redacted = {
-      ...redacted,
-      messages: request.messages.map((message) => ({
-        role: message.role,
-        content: redactTransportText(message.content, secrets),
-      })),
-    };
-  }
+  if (request.turn_index !== undefined) redacted.turn_index = request.turn_index;
 
-  if (!(request.turn_index === undefined)) {
-    redacted = { ...redacted, turn_index: request.turn_index };
-  }
+  if (request.conversation_id !== undefined) redacted.conversation_id = request.conversation_id;
 
-  if (!(request.conversation_id === undefined)) {
-    redacted = { ...redacted, conversation_id: request.conversation_id };
-  }
-
-  if (!(request.state === undefined)) {
-    redacted = { ...redacted, state: redactProbeValue(request.state, secrets) };
-  }
+  if (request.state !== undefined) redacted.state = redactProbeValue(request.state, secrets);
 
   return redacted;
 };
@@ -233,13 +217,12 @@ const redactAgentResponse = (
   response: AgentResponse,
   secrets: readonly string[],
 ): AgentResponse => {
-  let common: ResponseCommon = {
+  const common: Draft<ResponseCommon> = {
     ...redactExtensions(response, RESPONSE_FIELDS, secrets),
     protocol: response.protocol,
   };
 
-  if (response.state !== undefined)
-    common = { ...common, state: redactProbeValue(response.state, secrets) };
+  if (response.state !== undefined) common.state = redactProbeValue(response.state, secrets);
 
   if (response.trace !== undefined) common.trace = redactTrace(response.trace, secrets);
 
@@ -247,11 +230,11 @@ const redactAgentResponse = (
     return { ...common, output: redactProbeValue(response.output, secrets) };
   }
 
-  let error: AgentErrorResponse['error'] = {
+  const error: Draft<AgentErrorResponse['error']> = {
     message: redactTransportText(response.error.message, secrets),
   };
 
-  if (response.error.code !== undefined) error = { ...error, code: response.error.code };
+  if (response.error.code !== undefined) error.code = response.error.code;
 
   return { ...common, error };
 };
@@ -263,41 +246,29 @@ const redactInvocationDiagnostics = (
 ): InvocationResult['diagnostics'] => {
   const redacted: InvocationResult['diagnostics'] = {};
 
-  if (!(diagnostics.stderrExcerpt === undefined)) {
+  if (diagnostics.stderrExcerpt !== undefined)
     redacted.stderrExcerpt = redactTransportText(diagnostics.stderrExcerpt, secrets);
-  }
 
-  if (!(diagnostics.sandboxError === undefined)) {
+  if (diagnostics.sandboxError !== undefined)
     redacted.sandboxError = redactTransportText(diagnostics.sandboxError, secrets);
-  }
 
-  if (!(diagnostics.lifecycleError === undefined)) {
+  if (diagnostics.lifecycleError !== undefined)
     redacted.lifecycleError = redactTransportText(diagnostics.lifecycleError, secrets);
-  }
 
-  if (!(diagnostics.sandboxCleanupConfirmed === undefined)) {
+  if (diagnostics.sandboxCleanupConfirmed !== undefined)
     redacted.sandboxCleanupConfirmed = diagnostics.sandboxCleanupConfirmed;
-  }
 
-  if (!(diagnostics.sandboxCompletionConfirmed === undefined)) {
+  if (diagnostics.sandboxCompletionConfirmed !== undefined)
     redacted.sandboxCompletionConfirmed = diagnostics.sandboxCompletionConfirmed;
-  }
 
-  if (!(diagnostics.exitCode === undefined)) {
-    redacted.exitCode = diagnostics.exitCode;
-  }
+  if (diagnostics.exitCode !== undefined) redacted.exitCode = diagnostics.exitCode;
 
-  if (!(diagnostics.httpStatus === undefined)) {
-    redacted.httpStatus = diagnostics.httpStatus;
-  }
+  if (diagnostics.httpStatus !== undefined) redacted.httpStatus = diagnostics.httpStatus;
 
-  if (!(diagnostics.remoteJobId === undefined)) {
-    redacted.remoteJobId = diagnostics.remoteJobId;
-  }
+  if (diagnostics.remoteJobId !== undefined) redacted.remoteJobId = diagnostics.remoteJobId;
 
-  if (!(diagnostics.unreapedProcessIds === undefined)) {
+  if (diagnostics.unreapedProcessIds !== undefined)
     redacted.unreapedProcessIds = [...diagnostics.unreapedProcessIds];
-  }
 
   return redacted;
 };
@@ -313,14 +284,12 @@ const redactWarnings = (
   }));
 
 const redactRawExcerpt = (excerpt: RawExcerpt, secrets: readonly string[]): RawExcerpt => {
-  let redacted: RawExcerpt = {
+  const redacted: Draft<RawExcerpt> = {
     text: redactTransportText(excerpt.text, secrets),
     truncated: excerpt.truncated,
   };
 
-  if (!(excerpt.sha256 === undefined)) {
-    redacted = { ...redacted, sha256: excerpt.sha256 };
-  }
+  if (excerpt.sha256 !== undefined) redacted.sha256 = excerpt.sha256;
 
   return redacted;
 };
@@ -395,13 +364,13 @@ const redactStoredAttempt = (
 ): StoredAttempt => {
   const redacted = redactAttempt(attempt, secrets);
 
-  let common: StoredAttemptCommon = {
+  const common: Draft<StoredAttemptCommon> = {
     diagnostics: redacted.diagnostics,
     durationMs: redacted.durationMs,
     warnings: redacted.warnings,
   };
 
-  if (redacted.rawExcerpt !== undefined) common = { ...common, rawExcerpt: redacted.rawExcerpt };
+  if (redacted.rawExcerpt !== undefined) common.rawExcerpt = redacted.rawExcerpt;
 
   return redacted.status === 'ok'
     ? { ...common, status: 'ok' }
