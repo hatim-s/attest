@@ -1,4 +1,3 @@
-import { mustPropagateMetricCause } from '../internal/operation.js';
 import * as Effect from 'effect/Effect';
 import { foreignMessage, parseWithSchemaSync } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
@@ -9,6 +8,7 @@ import { canonicalStringify, type StoredMetricEvaluation } from '@attest/core';
 
 import { buildEvaluationDocument } from '../evaluation-document.js';
 import { AttestMetricError, judgeCancelled } from '../errors.js';
+import { metricFailure } from '../internal/operation.js';
 import type { JudgeMetricDefinition } from '../metric-definitions.js';
 import {
   evaluatedMetric,
@@ -116,38 +116,29 @@ const evaluateJudgeMetric = (
     return yield* Effect.gen(function* () {
       if (options.signal?.aborted) return yield* judgeCancelled();
 
-      if (options.cache === undefined) {
-        const outcome = yield* options.client.scoreRubric(request, scope);
+      const cached =
+        options.cache === undefined
+          ? undefined
+          : yield* resolveThroughJudgeCache(options.cache, request, scope);
 
-        return judgeEvaluation(
-          definition,
-          outcome,
-          toJson(outcome.record),
-          performance.now() - startedAt,
-        );
-      }
+      const outcome = cached?.outcome ?? (yield* options.client.scoreRubric(request, scope));
 
-      const { outcome, source, key } = yield* resolveThroughJudgeCache(
-        options.cache,
-        request,
-        scope,
+      const judgeIo = toJson(
+        cached === undefined
+          ? outcome.record
+          : { ...outcome.record, cache: cached.source, key: cached.key },
       );
-
-      const judgeIo = toJson({ ...outcome.record, cache: source, key });
 
       return judgeEvaluation(definition, outcome, judgeIo, performance.now() - startedAt);
     }).pipe(
-      Effect.catchCause((cause) =>
-        Effect.gen(function* () {
-          if (mustPropagateMetricCause(cause)) return yield* Effect.failCause(cause);
-          const error = yield* Effect.flip(Effect.failCause(cause));
-
-          return metricError(
+      Effect.catchCauseFilter(metricFailure, (error) =>
+        Effect.succeed(
+          metricError(
             definition,
             judgeFailure(error, options.signal),
             performance.now() - startedAt,
-          );
-        }),
+          ),
+        ),
       ),
     );
   });

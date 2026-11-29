@@ -1,5 +1,6 @@
+import type * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
-import { ownOperation, mustPropagateMetricCause } from './internal/operation.js';
+import * as Result from 'effect/Result';
 import { posix } from 'node:path';
 
 import { getEnvironmentCleanupCause, type CaseEnvironment } from '@attest/executor';
@@ -12,6 +13,7 @@ import {
   type CommandMetricTransport,
   type MetricTransportOutcome,
 } from './internal/metric-transport.js';
+import { metricFailure, ownOperation } from './internal/operation.js';
 
 /** Workspace-relative locations; the command runs from the workspace root. */
 const ARTIFACT_DIR = 'attest/artifacts';
@@ -22,6 +24,10 @@ const REQUEST_PATH = 'attest/metric-request.json';
 
 /** Quotes one argument for `sh`; inside single quotes only `'` itself needs escaping. */
 const quote = (argument: string): string => `'${argument.replaceAll("'", `'\\''`)}'`;
+
+/** Selects a metric failure only after confirming the environment has no cleanup receipt. */
+const environmentMetricFailure = <E>(cause: Cause.Cause<E>) =>
+  getEnvironmentCleanupCause(cause) === undefined ? metricFailure(cause) : Result.fail(cause);
 
 /**
  * Runs command metrics inside a case environment such as a Vercel sandbox. The request goes to
@@ -34,10 +40,7 @@ const createEnvironmentMetricTransport = (environment: CaseEnvironment): Command
   return (definition, request, options) =>
     ownOperation((cancelled) =>
       Effect.gen(function* () {
-        const signal = composeAbortSignal(
-          AbortSignal.any([cancelled, ...(options.signal ? [options.signal] : [])]),
-          options.timeoutMs,
-        );
+        const signal = composeAbortSignal(options.signal, options.timeoutMs, cancelled);
 
         const env = definedEnvironment(options.env ?? {});
 
@@ -116,29 +119,20 @@ const createEnvironmentMetricTransport = (environment: CaseEnvironment): Command
 
           return { ok: true as const, text: result.stdout };
         }).pipe(
-          Effect.catchCause((cause) =>
-            Effect.gen(function* () {
-              if (
-                mustPropagateMetricCause(cause) ||
-                getEnvironmentCleanupCause(cause) !== undefined
-              )
-                return yield* Effect.failCause(cause);
-              const error = yield* Effect.flip(Effect.failCause(cause));
-
-              return {
-                ok: false,
-                error: signal.aborted
-                  ? abortedMetricError(abortReasonOf(signal), options.timeoutMs)
-                  : {
-                      code: 'exec_spawn_failed',
-                      message: `Metric sandbox command failed: ${error.message}`,
-                    },
-              } satisfies MetricTransportOutcome;
-            }),
+          Effect.catchCauseFilter(environmentMetricFailure, (error) =>
+            Effect.succeed({
+              ok: false,
+              error: signal.aborted
+                ? abortedMetricError(abortReasonOf(signal), options.timeoutMs)
+                : {
+                    code: 'exec_spawn_failed',
+                    message: `Metric sandbox command failed: ${error.message}`,
+                  },
+            } satisfies MetricTransportOutcome),
           ),
         );
       }),
     );
 };
 
-export { createEnvironmentMetricTransport };
+export { createEnvironmentMetricTransport, environmentMetricFailure };

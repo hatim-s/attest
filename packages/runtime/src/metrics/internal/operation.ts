@@ -1,10 +1,16 @@
 import * as Data from 'effect/Data';
-import * as Fiber from 'effect/Fiber';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import * as Option from 'effect/Option';
+import * as Result from 'effect/Result';
+
+import {
+  boundRelease,
+  retainReleaseCause,
+  withCancellationOwner,
+  withReleaseOutcome,
+} from '@attest/executor/lifecycle';
 
 import { MetricOperationError } from '../errors.js';
 
@@ -39,6 +45,10 @@ class MetricCleanupUnconfirmed extends Data.TaggedError('MetricCleanupUnconfirme
 const mustPropagateMetricCause = <E>(cause: Cause.Cause<E>): boolean =>
   Cause.hasDies(cause) || Cause.hasInterrupts(cause) || hasMetricCleanupFailure(cause);
 
+/** Selects the first typed failure only when the entire Cause can become a metric result. */
+const metricFailure = <E>(cause: Cause.Cause<E>): Result.Result<E, Cause.Cause<E>> =>
+  mustPropagateMetricCause(cause) ? Result.fail(cause) : Cause.findError(cause);
+
 /** Adapts one foreign SDK or filesystem operation, retaining the rejection as `cause` and its message. */
 const foreign = <A>(operation: (signal: AbortSignal) => PromiseLike<A>) =>
   Effect.tryPromise({
@@ -67,30 +77,14 @@ const hasMetricCleanupFailure = (cause: Cause.Cause<unknown>): boolean =>
     );
   });
 
-/** Turns fiber cancellation into an owner input and joins evidence before returning interruption. */
+/** Keeps joined metric evidence attached to the caller's interruption. */
 const ownOperation = <A>(
   operation: (signal: AbortSignal) => Effect.Effect<A, Error>,
 ): Effect.Effect<A, Error> =>
-  Effect.uninterruptibleMask((restore) =>
-    Effect.gen(function* () {
-      const controller = new AbortController();
-
-      const child = yield* Effect.forkChild(operation(controller.signal), {
-        uninterruptible: true,
-      });
-
-      const waiting = yield* Effect.exit(restore(Fiber.join(child)));
-
-      if (Exit.isSuccess(waiting)) return waiting.value;
-
-      if (!Cause.hasInterrupts(waiting.cause)) return yield* Effect.failCause(waiting.cause);
-      controller.abort(new MetricOperationError({ reason: 'owner_interrupted' }));
-      const completed = yield* Fiber.await(child);
-
-      return yield* Effect.failCause(
-        Cause.annotate(waiting.cause, Context.make(MetricOperationEvidence, { exit: completed })),
-      );
-    }),
+  withCancellationOwner(
+    operation,
+    () => new MetricOperationError({ reason: 'owner_interrupted' }),
+    (cause, exit) => Cause.annotate(cause, Context.make(MetricOperationEvidence, { exit })),
   );
 
 /** Captures every release Exit and selects the outcome according to R1 through R3. */
@@ -98,47 +92,10 @@ const withRelease = <A, E>(
   operation: Effect.Effect<A, E>,
   release: Effect.Effect<unknown, Error>,
 ): Effect.Effect<A, E | MetricCleanupError<A>> =>
-  Effect.uninterruptibleMask((restore) =>
-    Effect.gen(function* () {
-      const primary = yield* Effect.exit(restore(operation));
-
-      const cleanup = yield* Effect.exit(release);
-
-      if (Exit.isFailure(primary)) {
-        if (Exit.isSuccess(cleanup)) return yield* Effect.failCause(primary.cause);
-
-        // Each primary branch can own different cleanup evidence; the merged annotations are lossy.
-        const causes = new Set(
-          primary.cause.reasons.flatMap((reason) => {
-            const previous = Context.getOrUndefined(
-              Cause.reasonAnnotations(reason),
-              MetricCleanupDiagnostics,
-            );
-
-            return previous === undefined ? [] : [previous.cause];
-          }),
-        );
-
-        return yield* Effect.failCause(
-          Cause.annotate(
-            primary.cause,
-            Context.make(MetricCleanupDiagnostics, {
-              cause: Cause.fromReasons([
-                ...[...causes].flatMap((cause) => cause.reasons),
-                ...cleanup.cause.reasons,
-              ]),
-            }),
-            { overwrite: true },
-          ),
-        );
-      }
-
-      if (Exit.isFailure(cleanup))
-        return yield* Effect.fail(new MetricCleanupError(primary.value, cleanup.cause));
-
-      return primary.value;
-    }),
-  );
+  withReleaseOutcome(operation, release, {
+    onFailure: (cause, cleanup) => retainReleaseCause(cause, cleanup, MetricCleanupDiagnostics),
+    onSuccess: (value, cleanup) => new MetricCleanupError(value, cleanup),
+  });
 
 /** Attempts every release and retains all failures, including defects, in one Cause. */
 const releaseAll = (releases: readonly Effect.Effect<unknown, Error>[]) =>
@@ -147,15 +104,11 @@ const releaseAll = (releases: readonly Effect.Effect<unknown, Error>[]) =>
 
     for (const release of releases) {
       const exit = yield* Effect.exit(
-        Effect.gen(function* () {
-          const bounded = yield* Effect.timeoutOption(
-            Effect.interruptible(release),
-            CLEANUP_TIMEOUT_MS,
-          );
-
-          if (Option.isNone(bounded))
-            return yield* new MetricCleanupUnconfirmed({ timeoutMs: CLEANUP_TIMEOUT_MS });
-        }),
+        boundRelease(
+          release,
+          CLEANUP_TIMEOUT_MS,
+          (timeoutMs) => new MetricCleanupUnconfirmed({ timeoutMs }),
+        ),
       );
 
       if (Exit.isFailure(exit))
@@ -167,6 +120,7 @@ const releaseAll = (releases: readonly Effect.Effect<unknown, Error>[]) =>
 
 export {
   mustPropagateMetricCause,
+  metricFailure,
   hasMetricCleanupFailure,
   releaseAll,
   foreign,

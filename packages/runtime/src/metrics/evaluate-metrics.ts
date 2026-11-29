@@ -1,5 +1,3 @@
-import { getEnvironmentCleanupCause } from '@attest/executor';
-import { mustPropagateMetricCause } from './internal/operation.js';
 import * as Effect from 'effect/Effect';
 import { performance } from 'node:perf_hooks';
 
@@ -7,6 +5,7 @@ import type { MetricDefinition } from '@attest/contracts';
 import type { StoredMetricEvaluation } from '@attest/core';
 
 import { evaluateAssertionMetric } from './assertion-engine.js';
+import { environmentMetricFailure } from './environment-transport.js';
 import { AttestMetricError, MetricOperationError } from './errors.js';
 import { buildEvaluationDocument } from './evaluation-document.js';
 import { executeExecutableMetric, type ExecMetricOptions } from './exec-metric.js';
@@ -103,13 +102,9 @@ const evaluateMetrics = (
       const startedAt = performance.now();
 
       const evaluation = yield* evaluateMetric(definition, completed, options).pipe(
-        Effect.catchCause((cause) =>
-          Effect.gen(function* () {
-            if (mustPropagateMetricCause(cause) || getEnvironmentCleanupCause(cause) !== undefined)
-              return yield* Effect.failCause(cause);
-            const error = yield* Effect.flip(Effect.failCause(cause));
-
-            return metricError(
+        Effect.catchCauseFilter(environmentMetricFailure, (error) =>
+          Effect.succeed(
+            metricError(
               definition,
               {
                 code: error instanceof AttestMetricError ? error.code : 'internal_error',
@@ -117,8 +112,8 @@ const evaluateMetrics = (
                 details: error instanceof AttestMetricError ? error.details : undefined,
               },
               performance.now() - startedAt,
-            );
-          }),
+            ),
+          ),
         ),
       );
 

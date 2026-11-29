@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import { ownOperation, mustPropagateMetricCause } from '../internal/operation.js';
+import * as Result from 'effect/Result';
+import { ownOperation, metricFailure } from '../internal/operation.js';
 import { parseWithSchema } from '@attest/contracts';
 import type { AnyTextAdapter } from '@tanstack/ai';
 import {
@@ -179,10 +180,7 @@ const scoreWithTanStack = ({
     Effect.gen(function* () {
       const prompt = buildJudgePrompt(request);
 
-      const signal = composeAbortSignal(
-        AbortSignal.any([cancelled, ...(callOptions.signal ? [callOptions.signal] : [])]),
-        callOptions.timeoutMs,
-      );
+      const signal = composeAbortSignal(callOptions.signal, callOptions.timeoutMs, cancelled);
 
       const attempts: JudgeAttempt[] = [];
 
@@ -205,12 +203,10 @@ const scoreWithTanStack = ({
         );
 
         if (Exit.isFailure(called)) {
-          // A typed branch must not hide another branch's defect or interruption.
-          if (mustPropagateMetricCause(called.cause)) return yield* Effect.failCause(called.cause);
-          const failed = called.cause.reasons.find((reason) => reason._tag === 'Fail');
+          const failed = metricFailure(called.cause);
 
-          if (failed === undefined) return yield* Effect.failCause(called.cause);
-          const cause = failed.error;
+          if (Result.isFailure(failed)) return yield* Effect.failCause(failed.failure);
+          const cause = failed.success;
           recordAttempt(
             attempts,
             observation,

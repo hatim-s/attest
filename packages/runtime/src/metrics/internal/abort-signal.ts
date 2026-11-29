@@ -4,13 +4,17 @@ type AbortReason = 'timeout' | 'cancelled';
 /** Keep source deadlines alive while callers retain a composed signal on Node 22.15. */
 const composedSources = new WeakMap<AbortSignal, readonly AbortSignal[]>();
 
-/** Combines optional caller cancellation with an optional deadline into the one signal a call watches. */
-const composeAbortSignal = (signal?: AbortSignal, timeoutMs?: number): AbortSignal => {
+/** Combines owner cancellation, caller cancellation, and a deadline for one metric operation. */
+const composeAbortSignal = (
+  signal?: AbortSignal,
+  timeoutMs?: number,
+  owner?: AbortSignal,
+): AbortSignal => {
   const signals: AbortSignal[] = [];
 
-  if (signal !== undefined) {
-    signals.push(signal);
-  }
+  if (owner !== undefined) signals.push(owner);
+
+  if (signal !== undefined) signals.push(signal);
 
   if (timeoutMs !== undefined) {
     signals.push(AbortSignal.timeout(timeoutMs));

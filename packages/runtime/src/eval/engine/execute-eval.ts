@@ -1,7 +1,7 @@
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import * as Fiber from 'effect/Fiber';
+import { withCancellationOwner } from '@attest/executor/lifecycle';
 import { observe, ordinaryError, withEvidence } from '../lifecycle.js';
 import type { EvalEvent, EvalFinalResultData } from '@attest/contracts';
 
@@ -65,35 +65,15 @@ const executeResolvedEvalPlan = <Payload, BaselineDiff = unknown>(
   persistence: EvalPersistenceAdapter<Payload>,
   options: ExecuteEvalOptions<BaselineDiff, Payload> = {},
 ): Effect.Effect<EvalExecutionResult<Payload, BaselineDiff>, Error> =>
-  Effect.uninterruptibleMask((restore) =>
-    Effect.gen(function* () {
-      const controller = new AbortController();
+  withCancellationOwner(
+    (ownerSignal) => {
+      const signal = options.signal ? AbortSignal.any([options.signal, ownerSignal]) : ownerSignal;
 
-      const signal = options.signal
-        ? AbortSignal.any([options.signal, controller.signal])
-        : controller.signal;
-
-      const child = yield* Effect.forkChild(
-        executeOwned(plan, runner, persistence, { ...options, signal }),
-        { uninterruptible: true },
-      );
-
-      const waiting = yield* Effect.exit(restore(Fiber.join(child)));
-
-      if (Exit.isSuccess(waiting)) return waiting.value;
-
-      if (!Cause.hasInterrupts(waiting.cause)) return yield* Effect.failCause(waiting.cause);
-      controller.abort(new EvalEngineError({ reason: 'owner_interrupted' }));
-      const completed = yield* Fiber.await(child);
-
-      return yield* Effect.failCause(
-        withEvidence(
-          Exit.isFailure(completed) ? completed.cause : waiting.cause,
-          [waiting.cause],
-          completed,
-        ),
-      );
-    }),
+      return executeOwned(plan, runner, persistence, { ...options, signal });
+    },
+    () => new EvalEngineError({ reason: 'owner_interrupted' }),
+    (cause, completed) =>
+      withEvidence(Exit.isFailure(completed) ? completed.cause : cause, [cause], completed),
   );
 
 /** Runs callbacks once and records their full Causes until all persistence and release work settles. */

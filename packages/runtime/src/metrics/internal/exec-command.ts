@@ -25,10 +25,7 @@ const runCommand = (
 ): Effect.Effect<MetricTransportOutcome, Error> =>
   ownOperation((cancelled) =>
     Effect.gen(function* () {
-      const signal = composeAbortSignal(
-        AbortSignal.any([cancelled, ...(options.signal ? [options.signal] : [])]),
-        options.timeoutMs,
-      );
+      const signal = composeAbortSignal(options.signal, options.timeoutMs, cancelled);
 
       if (signal.aborted)
         return { ok: false, error: abortedMetricError(abortReasonOf(signal), options.timeoutMs) };
@@ -166,7 +163,7 @@ const invokeCommandMetric = (
   ownOperation((cancelled) =>
     Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
-        const signal = AbortSignal.any([cancelled, ...(options.signal ? [options.signal] : [])]);
+        const signal = composeAbortSignal(options.signal, undefined, cancelled);
         const directory = yield* foreign(() => mkdtemp(join(tmpdir(), 'attest-metric-')));
 
         return yield* withRelease(

@@ -6,13 +6,7 @@ import {
   type MetricTransportOptions,
   type MetricTransportOutcome,
 } from './metric-transport.js';
-import {
-  foreign,
-  ownOperation,
-  withRelease,
-  mustPropagateMetricCause,
-  releaseAll,
-} from './operation.js';
+import { foreign, ownOperation, withRelease, metricFailure, releaseAll } from './operation.js';
 
 /** Posts once and owns the response reader until cancellation and release are observed. */
 const invokeHttpMetric = (
@@ -41,10 +35,7 @@ const invokeHttpMetric = (
           },
         };
 
-      const signal = composeAbortSignal(
-        AbortSignal.any([cancelled, ...(options.signal ? [options.signal] : [])]),
-        options.timeoutMs,
-      );
+      const signal = composeAbortSignal(options.signal, options.timeoutMs, cancelled);
 
       return yield* Effect.gen(function* () {
         const response = yield* foreign(() =>
@@ -56,9 +47,9 @@ const invokeHttpMetric = (
           }),
         );
 
-        if (response.body === null)
-          return response.status === 200
-            ? { ok: true as const, text: '' }
+        const badStatus =
+          response.status === 200
+            ? undefined
             : {
                 ok: false as const,
                 error: {
@@ -67,6 +58,8 @@ const invokeHttpMetric = (
                   details: { status: response.status },
                 },
               };
+
+        if (response.body === null) return badStatus ?? { ok: true as const, text: '' };
         const reader = response.body.getReader();
         let readFailed = false;
         void reader.closed.catch(() => {
@@ -75,15 +68,8 @@ const invokeHttpMetric = (
 
         return yield* withRelease(
           Effect.gen(function* () {
-            if (response.status !== 200)
-              return {
-                ok: false as const,
-                error: {
-                  code: 'http_bad_status' as const,
-                  message: `Metric HTTP endpoint returned ${response.status}, expected 200.`,
-                  details: { status: response.status },
-                },
-              };
+            if (badStatus !== undefined) return badStatus;
+
             const chunks: Buffer[] = [];
             let received = 0;
 
@@ -127,21 +113,16 @@ const invokeHttpMetric = (
           ]),
         );
       }).pipe(
-        Effect.catchCause((cause) =>
-          Effect.gen(function* () {
-            if (mustPropagateMetricCause(cause)) return yield* Effect.failCause(cause);
-            const error = yield* Effect.flip(Effect.failCause(cause));
-
-            return {
-              ok: false,
-              error: signal.aborted
-                ? abortedMetricError(abortReasonOf(signal), options.timeoutMs)
-                : {
-                    code: 'http_request_failed',
-                    message: `Could not call metric HTTP endpoint: ${error.message}`,
-                  },
-            } satisfies MetricTransportOutcome;
-          }),
+        Effect.catchCauseFilter(metricFailure, (error) =>
+          Effect.succeed({
+            ok: false,
+            error: signal.aborted
+              ? abortedMetricError(abortReasonOf(signal), options.timeoutMs)
+              : {
+                  code: 'http_request_failed',
+                  message: `Could not call metric HTTP endpoint: ${error.message}`,
+                },
+          } satisfies MetricTransportOutcome),
         ),
       );
     }),

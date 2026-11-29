@@ -1,8 +1,8 @@
-import * as Fiber from 'effect/Fiber';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import { withCancellationOwner, withReleaseOutcome } from '../lifecycle.js';
 import { EnvironmentOperationError } from './environment-error.js';
 
 /** Retains cleanup evidence without replacing a primary failure or defect. */
@@ -67,29 +67,10 @@ const getEnvironmentCleanupCause = (
 const ownOperation = <A, E>(
   operation: (signal: AbortSignal) => Effect.Effect<A, E>,
 ): Effect.Effect<A, E> =>
-  Effect.uninterruptibleMask((restore) =>
-    Effect.gen(function* () {
-      const controller = new AbortController();
-
-      const child = yield* Effect.forkChild(operation(controller.signal), {
-        uninterruptible: true,
-      });
-
-      const waiting = yield* Effect.exit(restore(Fiber.join(child)));
-
-      if (Exit.isSuccess(waiting)) return waiting.value;
-
-      if (!Cause.hasInterrupts(waiting.cause)) return yield* Effect.failCause(waiting.cause);
-      controller.abort(new Error('Environment owner interrupted.'));
-      const completed = yield* Fiber.await(child);
-
-      return yield* Effect.failCause(
-        Cause.annotate(
-          waiting.cause,
-          Context.make(EnvironmentOperationEvidence, { exit: completed }),
-        ),
-      );
-    }),
+  withCancellationOwner(
+    operation,
+    () => new Error('Environment owner interrupted.'),
+    (cause, exit) => Cause.annotate(cause, Context.make(EnvironmentOperationEvidence, { exit })),
   );
 
 /** Captures every release Exit and selects the outcome according to R1 through R3. */
@@ -97,34 +78,22 @@ const withRelease = <A, E>(
   operation: Effect.Effect<A, E>,
   release: Effect.Effect<unknown, Error>,
 ): Effect.Effect<A, E | EnvironmentCleanupError<A>> =>
+  // Accepted environment work must settle even when its caller is interrupted.
   Effect.uninterruptible(
-    Effect.gen(function* () {
-      const primary = yield* Effect.exit(operation);
-      const cleanup = yield* Effect.exit(release);
-
-      if (Exit.isFailure(primary))
-        return yield* Effect.failCause(
-          Exit.isFailure(cleanup)
-            ? Cause.annotate(
-                primary.cause,
-                Context.make(EnvironmentCleanupDiagnostics, {
-                  cause: Cause.combine(
-                    Context.getOrUndefined(
-                      Cause.annotations(primary.cause),
-                      EnvironmentCleanupDiagnostics,
-                    )?.cause ?? Cause.empty,
-                    cleanup.cause,
-                  ),
-                }),
-                { overwrite: true },
-              )
-            : primary.cause,
-        );
-
-      if (Exit.isFailure(cleanup))
-        return yield* Effect.fail(new EnvironmentCleanupError(primary.value, cleanup.cause));
-
-      return primary.value;
+    withReleaseOutcome(operation, release, {
+      onFailure: (cause, cleanup) =>
+        Cause.annotate(
+          cause,
+          Context.make(EnvironmentCleanupDiagnostics, {
+            cause: Cause.combine(
+              Context.getOrUndefined(Cause.annotations(cause), EnvironmentCleanupDiagnostics)
+                ?.cause ?? Cause.empty,
+              cleanup,
+            ),
+          }),
+          { overwrite: true },
+        ),
+      onSuccess: (value, cleanup) => new EnvironmentCleanupError(value, cleanup),
     }),
   );
 
