@@ -23,6 +23,7 @@ const OWN_FETCH_SITES = new Set(['same-origin', 'none']);
 const isAllowedRequest = (request: Request, allowedOrigin: string | undefined): boolean => {
   // Loopback binding alone does not stop a browser using a rebound external hostname.
   const requestOrigin = new URL(request.url).origin;
+
   const namedDashboard =
     allowedOrigin === 'http://127.0.0.1:4412' && requestOrigin === 'http://attest.localhost';
 
