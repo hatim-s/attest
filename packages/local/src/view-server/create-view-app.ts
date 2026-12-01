@@ -22,7 +22,7 @@ const OWN_FETCH_SITES = new Set(['same-origin', 'none']);
  */
 const isAllowedRequest = (request: Request, allowedOrigin: string | undefined): boolean => {
   // Loopback binding alone does not stop a browser using a rebound external hostname.
-  const requestOrigin = new URL(request.url).origin;
+  const { origin: requestOrigin, pathname } = new URL(request.url);
 
   const namedDashboard =
     allowedOrigin === 'http://127.0.0.1:4412' && requestOrigin === 'http://attest.localhost';
@@ -31,7 +31,16 @@ const isAllowedRequest = (request: Request, allowedOrigin: string | undefined): 
 
   const site = request.headers.get('Sec-Fetch-Site');
 
-  if (site !== null && !OWN_FETCH_SITES.has(site)) return false;
+  if (site !== null && !OWN_FETCH_SITES.has(site)) {
+    // A link can open the dashboard shell. Its API requests still require the dashboard origin.
+    return (
+      request.method === 'GET' &&
+      pathname === '/' &&
+      !request.headers.has('Origin') &&
+      request.headers.get('Sec-Fetch-Mode') === 'navigate' &&
+      request.headers.get('Sec-Fetch-Dest') === 'document'
+    );
+  }
 
   const origin = request.headers.get('Origin');
 
@@ -55,6 +64,8 @@ const createViewApp = (options: CreateViewAppOptions): Hono => {
     context.header('Cache-Control', 'no-store');
     context.header('X-Content-Type-Options', 'nosniff');
     context.header('Referrer-Policy', 'no-referrer');
+    context.header('Cross-Origin-Opener-Policy', 'same-origin');
+    context.header('X-Frame-Options', 'DENY');
 
     if (!isAllowedRequest(context.req.raw, options.allowedOrigin())) {
       return context.json(forbidden, API_ERROR_STATUS.FORBIDDEN);

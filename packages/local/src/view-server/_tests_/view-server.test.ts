@@ -239,6 +239,28 @@ describe('view server', () => {
     // An `<img>` on another site sends no Origin, but its browser says where it came from.
     expect(await read({ 'Sec-Fetch-Site': 'cross-site' })).toBe(403);
     expect(await read({ 'Sec-Fetch-Site': 'same-site' })).toBe(403);
+
+    const linkHeaders = {
+      'Sec-Fetch-Site': 'cross-site',
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Dest': 'document',
+    };
+
+    const navigate = (path: string, destination = 'document') =>
+      new Promise<number | undefined>((resolve, reject) => {
+        get(
+          new URL(path, server.origin),
+          { headers: { ...linkHeaders, 'Sec-Fetch-Dest': destination } },
+          (response) => {
+            response.resume();
+            resolve(response.statusCode);
+          },
+        ).on('error', reject);
+      });
+
+    expect(await navigate('/')).toBe(200);
+    expect(await navigate('/api/projects')).toBe(403);
+    expect(await navigate('/', 'iframe')).toBe(403);
     expect(calls).toEqual([]);
     // Clients outside a browser send neither header; the dashboard's own reads say same-origin.
     expect(await read({})).toBe(200);
