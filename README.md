@@ -104,3 +104,9 @@ and required checks. Report alpha failures with the Attest version, OS, command,
 exit code, and a minimal redacted input that reproduces the issue.
 
 Licensed under [Apache-2.0](LICENSE).
+
+## Named localhost
+
+With Vercel Portless installed, run `portless proxy start --unprivileged` and
+`portless alias attest 4412` once. Start the dashboard with `attest web --all --no-open` and
+open [http://attest.localhost](http://attest.localhost). Pass `--port 0` for an independent, temporary dashboard.

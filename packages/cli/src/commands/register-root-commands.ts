@@ -90,16 +90,21 @@ const registerRootCommands = ({
     .description('Open the local dashboard over the project run store or every registered project.')
     .option('--store <path>', 'SQLite run store path (default: .attest/runs.db)')
     .option('--all', 'serve every project in the global registry')
-    .option('--port <port>', 'loopback port; 0 chooses a free port', parsePort, 0)
+    .option('--port <port>', 'loopback port; 0 chooses a free port', parsePort, 4412)
     .option('--no-open', 'do not launch a browser')
     .action((options: ViewCommandOptions) =>
       submit(
         Effect.gen(function* () {
           yield* runViewCommand({
             onReady: async ({ url }) => {
-              io.output(`Attest web: ${url}\nPress Ctrl+C to stop.`);
+              const address =
+                options.port === 4412 && process.env.PORTLESS_URL === 'http://attest.localhost'
+                  ? 'http://attest.localhost/'
+                  : url;
 
-              if (options.open) await openBrowser(url);
+              io.output(`Attest web: ${address}\nPress Ctrl+C to stop.`);
+
+              if (options.open) await openBrowser(address);
             },
             port: options.port,
             scope: viewScope(options, registryPath),

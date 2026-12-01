@@ -83,3 +83,5 @@ Build hashes include `NODE_ENV` and `VITE_*`. Test hashes include `CI`, `FUZZ`,
 `FUZZ_ITERATIONS`, `VITEST_MAX_THREADS`, `VITEST_MAX_FORKS`, and the Attest
 home, cloud and test-secret overrides listed in `turbo.json`. Runtime-only provider
 credentials are not needed by the offline test suite.
+
+`PORTLESS_URL=http://attest.localhost` makes `attest web` open the Portless address when listening on port 4412.

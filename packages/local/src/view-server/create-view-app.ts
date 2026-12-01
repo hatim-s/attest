@@ -22,7 +22,11 @@ const OWN_FETCH_SITES = new Set(['same-origin', 'none']);
  */
 const isAllowedRequest = (request: Request, allowedOrigin: string | undefined): boolean => {
   // Loopback binding alone does not stop a browser using a rebound external hostname.
-  if (allowedOrigin === undefined || new URL(request.url).origin !== allowedOrigin) return false;
+  const requestOrigin = new URL(request.url).origin;
+  const namedDashboard =
+    allowedOrigin === 'http://127.0.0.1:4412' && requestOrigin === 'http://attest.localhost';
+
+  if (requestOrigin !== allowedOrigin && !namedDashboard) return false;
 
   const site = request.headers.get('Sec-Fetch-Site');
 
@@ -32,7 +36,7 @@ const isAllowedRequest = (request: Request, allowedOrigin: string | undefined): 
 
   if (origin === null) return SAFE_METHODS.has(request.method);
 
-  return origin === allowedOrigin;
+  return origin === requestOrigin;
 };
 
 /** Composes the loopback dashboard host with host-owned origin policy. */
