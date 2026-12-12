@@ -6,7 +6,7 @@ import {
   parseWithSchema,
   parseWithSchemaSync,
   resolveJsonPointer,
-  testCaseSchema,
+  authoringTestCaseSchema,
   toJsonPointer,
   type DatasetImportMapping,
   type ImportFormat,
@@ -35,12 +35,6 @@ type CaseIdentityResult = { id: string; source: NormalizedImportRow['identitySou
 type NormalizeRecordResult = { diagnostics: ImportDiagnostic[]; row?: NormalizedImportRow };
 
 type JsonObject = SourceRecord['value'];
-
-/** The id is optional here because unkeyed rows get a content-derived id after validation. */
-const importedCaseSchema = Schema.Struct({
-  ...testCaseSchema.fields,
-  id: Schema.optional(testCaseSchema.fields.id),
-});
 
 /** CSV sources name a header; JSON sources are pointers into the record. */
 const sourceValue = (record: JsonObject, source: string, format: ImportFormat) => {
@@ -240,7 +234,7 @@ const normalizeRecord = (
 
   const candidate = mapRecord(value, record, request, diagnostics);
   const sourceKey = resolveSourceKey(value, record, request, diagnostics);
-  const parsed = parseWithSchema(importedCaseSchema, candidate);
+  const parsed = parseWithSchema(authoringTestCaseSchema, candidate);
 
   if (!parsed.ok) {
     diagnostics.push(...schemaDiagnostics(parsed.error.issues, request.mappings ?? [], record));

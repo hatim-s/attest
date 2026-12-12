@@ -28,7 +28,7 @@ const encodeBase32 = (bytes: Uint8Array): string => {
 };
 
 const caseIdFromDigest = (
-  identity: { source_key: JsonValue } | Pick<TestCase, 'input' | 'expected' | 'params'>,
+  identity: { source_key: JsonValue } | Pick<TestCase, 'input' | 'expected' | 'params' | 'story'>,
 ): string => {
   const digest = createHash('sha256').update(canonicalStringify(identity)).digest();
 
@@ -36,11 +36,11 @@ const caseIdFromDigest = (
 };
 
 /**
- * Derives a case id from input, expected, and params only, so moving a case between folders or
+ * Derives a case id from input, expected, params and story only, so moving a case between folders or
  * retagging it keeps its id. Canonical JSON drops the undefined optional fields.
  */
-const createContentCaseId = ({ input, expected, params }: Omit<TestCase, 'id'>): string =>
-  caseIdFromDigest({ input, expected, params });
+const createContentCaseId = ({ input, expected, params, story }: Omit<TestCase, 'id'>): string =>
+  caseIdFromDigest({ input, expected, params, story });
 
 /** Derives an opaque case id from an explicit source key, so edited rows keep their identity. */
 const createKeyedCaseId = (sourceKey: JsonValue): string =>

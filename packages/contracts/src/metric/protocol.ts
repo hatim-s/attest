@@ -2,6 +2,7 @@ import { nonnegativeIntegerSchema } from '../schema/scalars.js';
 import { looseStruct } from '../schema/objects.js';
 import * as Schema from 'effect/Schema';
 
+import { storyTurnSchema } from '../agent/protocol.js';
 import { inlineArtifactSchema } from '../agent/artifact.js';
 import { jsonValueSchema } from '../project/shared.js';
 import {
@@ -166,6 +167,7 @@ const metricCaseSchema = Schema.Struct({
   id: Schema.String,
   input: jsonValueSchema,
   expected: Schema.optional(jsonValueSchema),
+  story: Schema.optional(storyTurnSchema),
   params: Schema.optional(Schema.Record(Schema.String, jsonValueSchema)),
 });
 

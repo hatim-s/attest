@@ -6,8 +6,10 @@ import { CASE_SCHEMA_ID, DATASET_SCHEMA_ID } from '../../schema/identifiers.js';
 
 const datasetImportDestinationSchema = Schema.String.check(
   Schema.isPattern(
-    /^(?:id|input(?:\.(?:[A-Za-z0-9_-]|\\[.\\])+)*|expected(?:\.(?:[A-Za-z0-9_-]|\\[.\\])+)*|params(?:\.(?:[A-Za-z0-9_-]|\\[.\\])+)+|tags|folder|metric_overrides)$/u,
-    { message: 'must target id, input, expected, params, tags, folder, or metric_overrides' },
+    /^(?:id|input(?:\.(?:[A-Za-z0-9_-]|\\[.\\])+)*|expected(?:\.(?:[A-Za-z0-9_-]|\\[.\\])+)*|params(?:\.(?:[A-Za-z0-9_-]|\\[.\\])+)+|story|tags|folder|metric_overrides)$/u,
+    {
+      message: 'must target id, input, expected, story, params, tags, folder, or metric_overrides',
+    },
   ),
 );
 

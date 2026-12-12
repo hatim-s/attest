@@ -1,3 +1,4 @@
+import { storyTurnSchema } from '../agent/protocol.js';
 import { safeIntegerSchema, positiveIntegerSchema } from '../schema/scalars.js';
 import { stripStruct } from '../schema/objects.js';
 import * as Schema from 'effect/Schema';
@@ -32,11 +33,22 @@ const invocationErrorCodeSchema = Schema.Literals([
 /** Recoverable problems reported alongside a successfully parsed agent response. */
 const warningCodeSchema = Schema.Literals(['unknown_field', 'invalid_trace']);
 
+const storyTurnsSchema = Schema.optional(
+  Schema.Array(
+    Schema.Struct({
+      ...storyTurnSchema.fields,
+      verdict: Schema.Literals(['pass', 'fail', 'error']),
+      path: Schema.NonEmptyString,
+    }),
+  ),
+);
+
 /**
  * Transport metadata recorded per invocation attempt and per case. Free-text failures are capped
  * so a hostile hook or sandbox cannot grow a stored record without bound.
  */
 const invocationDiagnosticsSchema = stripStruct({
+  storyTurns: storyTurnsSchema,
   stderrExcerpt: Schema.optional(Schema.String),
   exitCode: Schema.optional(safeIntegerSchema),
   httpStatus: Schema.optional(safeIntegerSchema),
@@ -59,6 +71,7 @@ type InvocationErrorCode = typeof invocationErrorCodeSchema.Type;
 type WarningCode = typeof warningCodeSchema.Type;
 
 export {
+  storyTurnsSchema,
   caseOutcomeSchema,
   invocationDiagnosticsSchema,
   invocationErrorCodeSchema,

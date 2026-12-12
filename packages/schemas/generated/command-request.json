@@ -2354,6 +2354,46 @@
             }
           ]
         },
+        "story": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "edits": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "expected": {},
+                      "id": {
+                        "pattern": "\\S",
+                        "type": "string"
+                      },
+                      "input": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "input",
+                      "expected"
+                    ],
+                    "type": "object"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "edits"
+              ],
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "tags": {
           "anyOf": [
             {
@@ -3906,6 +3946,46 @@
                 }
               ]
             },
+            "story": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "edits": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "expected": {},
+                          "id": {
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "input": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "input",
+                          "expected"
+                        ],
+                        "type": "object"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "edits"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
             "tags": {
               "anyOf": [
                 {
@@ -4063,7 +4143,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "destination": {
-                        "pattern": "^(?:id|input(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)*|expected(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)*|params(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)+|tags|folder|metric_overrides)$",
+                        "pattern": "^(?:id|input(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)*|expected(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)*|params(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)+|story|tags|folder|metric_overrides)$",
                         "type": "string"
                       },
                       "source": {
@@ -4488,7 +4568,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "destination": {
-                        "pattern": "^(?:id|input(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)*|expected(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)*|params(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)+|tags|folder|metric_overrides)$",
+                        "pattern": "^(?:id|input(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)*|expected(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)*|params(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)+|story|tags|folder|metric_overrides)$",
                         "type": "string"
                       },
                       "source": {

@@ -161,7 +161,7 @@ export type {
   VercelSandbox,
 } from './project/resources/agent-transports.js';
 
-export { testCaseSchema } from './project/resources/case.js';
+export { authoringTestCaseSchema, testCaseSchema } from './project/resources/case.js';
 
 export type { TestCase } from './project/resources/case.js';
 

@@ -93,6 +93,32 @@
               "not": {}
             }
           ]
+        },
+        "story": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "turn_id": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "turn_index": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "turn_id",
+                "turn_index"
+              ],
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
         }
       },
       "required": [
