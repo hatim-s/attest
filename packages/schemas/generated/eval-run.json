@@ -86,6 +86,16 @@
                     }
                   ]
                 },
+                "create_only": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
                 "dataset_ids": {
                   "anyOf": [
                     {
@@ -273,6 +283,16 @@
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991,
                       "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "create_only": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
                     },
                     {
                       "not": {}
@@ -458,6 +478,16 @@
                     }
                   ]
                 },
+                "create_only": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
                 "dataset_ids": {
                   "anyOf": [
                     {
@@ -636,6 +666,16 @@
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991,
                       "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "create_only": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
                     },
                     {
                       "not": {}
@@ -1189,6 +1229,19 @@
     "snapshot": {
       "additionalProperties": false,
       "properties": {
+        "create_only": {
+          "anyOf": [
+            {
+              "enum": [
+                true
+              ],
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "project_hash": {
           "pattern": "^[a-f0-9]{64}$",
           "type": "string"

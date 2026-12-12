@@ -32,6 +32,8 @@ const createEvalPersistenceAdapter = (
       if (cases.some((entry) => entry.case.story !== undefined))
         labels = { ...labels, stories: 'true' };
 
+      if (run.snapshot.create_only) labels = { ...labels, create_only: 'true' };
+
       if (run.snapshot.selection !== undefined) {
         labels = { ...labels, selection_total: String(run.snapshot.selection.total_cases) };
         labels = { ...labels, selection_selected: String(run.snapshot.selection.selected_cases) };

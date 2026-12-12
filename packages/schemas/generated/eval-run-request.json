@@ -49,6 +49,16 @@
             }
           ]
         },
+        "create_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "dataset_ids": {
           "anyOf": [
             {
@@ -236,6 +246,16 @@
               "exclusiveMinimum": 0,
               "maximum": 9007199254740991,
               "type": "integer"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "create_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
             {
               "not": {}
@@ -421,6 +441,16 @@
             }
           ]
         },
+        "create_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "dataset_ids": {
           "anyOf": [
             {
@@ -599,6 +629,16 @@
               "exclusiveMinimum": 0,
               "maximum": 9007199254740991,
               "type": "integer"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "create_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
             {
               "not": {}
