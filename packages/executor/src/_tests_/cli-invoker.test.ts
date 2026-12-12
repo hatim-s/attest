@@ -501,6 +501,39 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
     });
   });
 
+  it.runIf(process.platform === 'darwin')(
+    'joins slow macOS snapshots after CLI close without repeating either observation',
+    async () => {
+      const directory = await mkdtemp(join(tmpdir(), 'attest-slow-ps-'));
+      const log = join(directory, 'observations');
+
+      try {
+        // Keep the original process table, then delay close past the usual two seconds.
+        await writeFile(
+          join(directory, 'ps'),
+          `#!/bin/sh
+echo $$ >> "${log}"
+/bin/ps "$@" && exec /bin/sleep 2.25
+`,
+          { mode: 0o755 },
+        );
+        vi.stubEnv('PATH', directory);
+
+        const attempt = await runCliAgent(
+          createInlineTarget('console.log(JSON.stringify({output: "done"}))'),
+          request,
+          createOptions(),
+        );
+
+        expect(attempt).toMatchObject({ status: 'ok', raw: { output: 'done' } });
+        expect((await readFile(log, 'utf8')).trim().split('\n')).toHaveLength(2);
+      } finally {
+        vi.unstubAllEnvs();
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
+
   it('fails directory setup through the closed infrastructure channel', async () => {
     const exit = await Effect.runPromiseExit(
       invokeCliAgent(
