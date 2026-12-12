@@ -83,7 +83,7 @@ const recordTurn = Effect.fn('recordTurn')(function* (
 const executeStory = Effect.fn('executeStory')(function* (
   projectRoot: string,
   payload: ResolvedEvalCaseInput,
-  story: NonNullable<TestCase['story']>,
+  edits: NonNullable<TestCase['story']>['edits'],
   runTurn: (
     current: ResolvedEvalCaseInput,
     metadata: NonNullable<AgentRequest['story']>,
@@ -110,7 +110,7 @@ const executeStory = Effect.fn('executeStory')(function* (
       ...result.metrics.map((metric) => ({ ...metric, metricName: name(metric.metricName) })),
     );
 
-    const edit = story.edits[turn_index];
+    const edit = edits[turn_index];
 
     if (!edit || output === undefined || turn.verdict === 'error') {
       return {

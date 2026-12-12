@@ -269,7 +269,7 @@ const resolveEvalRun = (
 
   const selectedMetrics = project.metrics.filter(({ id }) => selectedMetricIds.has(id)).sort(byId);
 
-  const snapshot = parseWithSchemaSync(evalRunSnapshotSchema, {
+  const snapshotFields = {
     project_id: project.project.project_id,
     project_hash: project.projectHash,
     resource_hashes: {
@@ -299,7 +299,13 @@ const resolveEvalRun = (
       case_id,
       source,
     })),
-  });
+  };
+
+  // Omit the default mode so existing full-run snapshot hashes stay stable.
+  const snapshot = parseWithSchemaSync(
+    evalRunSnapshotSchema,
+    request.create_only ? { ...snapshotFields, create_only: true } : snapshotFields,
+  );
 
   let resolved: EvalRunEffectiveCommand['resolved'] = {
     concurrency,

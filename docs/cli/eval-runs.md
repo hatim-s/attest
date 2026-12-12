@@ -71,6 +71,21 @@ Repeat `--case <case-id>` to select exact case ids. Repeat `--tag <tag>` to requ
 tag. The resolver freezes selected tests and cases, resource hashes, project hash, configured
 order, effective concurrency/timeout/output, and optional Git metadata before execution.
 
+### Run only the first turn of each story
+
+```sh
+attest eval run shipping --case shipping-label --case return-label --create-only --output jsonl
+```
+
+`--create-only` grades each selected [story](./tests-and-datasets.md#stories) using its initial
+input and expected value. Attest saves one `create` turn, including its metrics and artifacts,
+and sends no edits. Ordinary cases run as usual. Omit the flag to run complete stories.
+
+Use `"create_only": true` in an `eval.run` request passed to `--from-json`. The setting is
+saved in the request and included in the snapshot hash, so a complete run of the same cases
+has a different hash. In `attest show run <run-id> --output json`, look for
+`result.resource.labels.create_only` set to `"true"` and the single turn in each story.
+
 ### Sample and organize cases
 
 ```sh

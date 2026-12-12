@@ -37,6 +37,13 @@ console.log(JSON.stringify({score:Number(pass),pass,details}));`;
 
 const ids = ['first', 'second'];
 
+/** Validate the complete event stream before inspecting individual stories. */
+const completedCases = (lines: string[]) =>
+  parseWithSchemaSync(
+    evalEventStreamSchema,
+    lines.map((line) => parseWithSchemaSync(evalEventSchema, JSON.parse(line))),
+  ).filter((event) => event.event === 'case_completed');
+
 /** Builds a native project with two independent command metrics and three turns per case. */
 const createStoryProject = async (caseIds: string[]) => {
   const root = await createEmptyProject();
@@ -96,12 +103,7 @@ it('scores and stores each turn before editing, preserves a failed create and st
       'jsonl',
     ]);
 
-    const events = parseWithSchemaSync(
-      evalEventStreamSchema,
-      run.output.map((line) => parseWithSchemaSync(evalEventSchema, JSON.parse(line))),
-    );
-
-    const completed = events.find((event) => event.event === 'case_completed')!.data;
+    const completed = completedCases(run.output)[0]!.data;
     const turns = completed.story_turns!;
     expect(run.exitCode).toBe(id === 'repair' ? 1 : 4);
     expect(completed.verdict).toBe(id === 'repair' ? 'fail' : 'error');
@@ -134,16 +136,59 @@ it('scores and stores each turn before editing, preserves a failed create and st
   }
 }, 30_000);
 
+it('grades only create for each selected story and saves its single turn', async () => {
+  const root = await createStoryProject(['repair', 'split', 'outage']);
+
+  const run = await runCommand(root, [
+    'eval',
+    'run',
+    'refund',
+    '--case',
+    'repair',
+    '--case',
+    'split',
+    '--create-only',
+    '--output',
+    'jsonl',
+  ]);
+
+  const completed = completedCases(run.output);
+
+  expect(run.exitCode).toBe(1);
+  expect(completed.map(({ data }) => data.case_id).sort()).toEqual(['repair', 'split']);
+
+  for (const { data } of completed) {
+    expect(await readFile(join(root, data.case_id + '.log'), 'utf8')).toBe('create\n');
+    expect(data.story_turns).toMatchObject([{ turn_id: 'create', turn_index: 0, verdict: 'fail' }]);
+
+    const receipt: unknown = JSON.parse(
+      await readFile(join(root, data.story_turns![0]!.path), 'utf8'),
+    );
+
+    expect(receipt).toMatchObject({
+      metrics: [
+        { metricName: 'first', status: 'evaluated', pass: false },
+        { metricName: 'second', status: 'evaluated', pass: data.case_id === 'split' },
+      ],
+    });
+  }
+
+  const show = await runJson(root, ['show', 'run', completed[0]!.data.run_id]);
+  expect(show.document).toMatchObject({
+    result: {
+      resource: {
+        labels: { create_only: 'true' },
+        stories: completed.map(() => ({ story_turns: [{ turn_id: 'create' }] })),
+      },
+    },
+  });
+}, 30_000);
+
 it('records a grader outage before stopping only that story and continues after split votes', async () => {
   const root = await createStoryProject(['outage', 'split']);
   const run = await runCommand(root, ['eval', 'run', 'refund', '--output', 'jsonl']);
 
-  const events = parseWithSchemaSync(
-    evalEventStreamSchema,
-    run.output.map((line) => parseWithSchemaSync(evalEventSchema, JSON.parse(line))),
-  );
-
-  const completed = events.filter((event) => event.event === 'case_completed');
+  const completed = completedCases(run.output);
   const outage = completed.find((event) => event.data.case_id === 'outage')!.data;
   const split = completed.find((event) => event.data.case_id === 'split')!.data;
 

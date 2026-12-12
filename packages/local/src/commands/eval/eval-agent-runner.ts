@@ -355,7 +355,9 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
                 return { execution, metrics };
               }
 
-              return yield* executeStory(projectRoot, payload, payload.case.story, runTurn);
+              const edits = run.snapshot.create_only ? [] : payload.case.story.edits;
+
+              return yield* executeStory(projectRoot, payload, edits, runTurn);
             }),
           ),
         );

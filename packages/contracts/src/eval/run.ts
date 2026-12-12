@@ -24,6 +24,7 @@ const evalRunCommonRequestFields = {
   schema: Schema.Literal(COMMAND_REQUEST_SCHEMA_ID),
   command: Schema.Literal('eval.run'),
   ...caseSelectionSchema.fields,
+  create_only: Schema.optional(Schema.Boolean),
   concurrency: Schema.optional(positiveIntegerSchema),
   timeout_ms: Schema.optional(durationMillisecondsSchema),
   baseline_run_id: Schema.optional(evalRunIdSchema),
@@ -87,6 +88,7 @@ const evalRunSelectedCaseSchema = Schema.Struct({
 const evalRunSnapshotSchema = Schema.Struct({
   project_id: projectIdSchema,
   project_hash: sha256Schema,
+  create_only: Schema.optional(Schema.Literal(true)),
   resource_hashes: Schema.Struct({
     agents: Schema.Array(authoredResourceHashSchema),
     tests: Schema.Array(authoredResourceHashSchema),
