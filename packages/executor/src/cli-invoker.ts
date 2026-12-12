@@ -26,7 +26,7 @@ import {
 } from './internal/raw-excerpt.js';
 import {
   killProcessTree,
-  listDescendantProcesses,
+  observeProcessSnapshot,
   spawnInProcessGroup,
   type ProcessIdentity,
 } from './internal/process-tree.js';
@@ -288,11 +288,12 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
       });
 
       const snapshots: ProcessIdentity[] = [];
+      const terminationRequested = Deferred.makeUnsafe<void>();
       let observationsAvailable = true;
 
       const snapshot = Effect.gen(function* () {
         if (child.pid === undefined) return;
-        const observed = yield* listDescendantProcesses(child.pid);
+        const observed = yield* observeProcessSnapshot(child.pid, terminationRequested);
         snapshots.push(...observed.identities);
         observationsAvailable = observationsAvailable && observed.available;
       });
@@ -330,6 +331,10 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
         ),
       );
 
+      const signalProcessGroup = Exit.isFailure(primary) || primary.value.type !== 'close';
+
+      if (signalProcessGroup) Deferred.doneUnsafe(terminationRequested, Effect.void);
+
       // Teardown wakes an unrequested snapshot observer even when no terminal callback arrived.
       if (Exit.isFailure(primary)) Deferred.doneUnsafe(capture.firstStdout, Effect.void);
       yield* Fiber.interrupt(deadline);
@@ -347,7 +352,7 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
           graceMs: options.terminationGraceMs ?? DEFAULT_TERMINATION_GRACE_MS,
           initialDescendants: snapshots,
           initialObservationAvailable: observationsAvailable,
-          signalProcessGroup: Exit.isFailure(primary) || primary.value.type !== 'close',
+          signalProcessGroup,
         }),
       );
 

@@ -220,6 +220,8 @@ A CLI attempt cannot be retried when descendant observations or final verificati
 
 CLI execution requires a `ps` implementation supporting the requested process identity fields, including `lstart` (macOS `ps` or a compatible Linux procps installation). Hosts without it fail CLI cleanup verification; an empty observation is not substituted for the missing tool.
 
+On macOS, simultaneous CLI launches can slow down `ps` even when the agent exits successfully. The snapshots taken at launch and first output can each use up to five seconds, including time reserved to reap the observer. A request to terminate the agent cancels any wait beyond the usual two seconds. Attest waits for the original snapshot because a later query could miss a child whose parent already exited.
+
 WebSocket invocation retries stop once a socket write is admitted, even before
 acknowledgement. Missing acknowledgement does not prove that the peer did not
 execute the request. Only known pre-dispatch opening failures can retry; rejected

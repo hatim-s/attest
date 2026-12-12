@@ -18,7 +18,11 @@ const PROCESS_EXIT_POLL_INTERVAL_MS = 25;
 
 const PROCESS_SNAPSHOT_TIMEOUT_MS = 2000;
 
+const OBSERVER_CLOSE_TIMEOUT_MS = 100;
+
 const SWEEP_DEADLINE_MS = 5000;
+
+const PROCESS_TABLE_ARGS = ['-Ao', 'pid=,ppid=,lstart=,comm='];
 
 type ProcessIdentity = {
   processId: number;
@@ -92,7 +96,7 @@ const isProcessGroupAlive = (processId: number): boolean => {
 const readProcessListing = Effect.fn('process.readListing')(function* (
   argumentsList: readonly string[],
   deadline = Date.now() + PROCESS_SNAPSHOT_TIMEOUT_MS,
-  options: { emptyWhenNoMatch?: boolean } = {},
+  options: { emptyWhenNoMatch?: boolean; terminationRequested?: Deferred.Deferred<void> } = {},
 ): Effect.fn.Return<string | undefined> {
   return yield* Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
@@ -130,10 +134,27 @@ const readProcessListing = Effect.fn('process.readListing')(function* (
       snapshot.once('error', error);
       snapshot.once('close', close);
 
-      // Only ps observation is bounded. Termination evidence is never raced or discarded.
-      const primary = yield* Effect.exit(
-        restore(Effect.timeoutOption(Effect.interruptible(Deferred.await(completion)), timeoutMs)),
-      );
+      // A busy Mac can take more than two seconds to deliver the process table. Keep
+      // the same query because a replacement could miss children that already reparented.
+      const observe = Effect.gen(function* () {
+        const listing = Effect.interruptible(Deferred.await(completion));
+        const first = yield* Effect.timeoutOption(listing, timeoutMs);
+
+        if (Option.isSome(first) || !options.terminationRequested) return first;
+
+        // Reserve time to reap a wedged observer within the same deadline.
+        const remaining = deadline - Date.now() - OBSERVER_CLOSE_TIMEOUT_MS;
+
+        if (remaining <= 0) return first;
+
+        // Extra observation time must never delay a requested termination.
+        return yield* Effect.raceFirst(
+          Effect.timeoutOption(listing, remaining).pipe(Effect.interruptible),
+          Deferred.await(options.terminationRequested).pipe(Effect.as(first), Effect.interruptible),
+        );
+      });
+
+      const primary = yield* Effect.exit(restore(observe));
 
       const cleanup = yield* Effect.exit(
         Effect.gen(function* () {
@@ -142,7 +163,7 @@ const readProcessListing = Effect.fn('process.readListing')(function* (
           // Joining is bounded by the sweep's remaining budget. Missing close means unavailable evidence.
           const joined = yield* Effect.timeoutOption(
             Effect.interruptible(Deferred.await(closed)),
-            Math.max(0, Math.min(100, deadline - Date.now())),
+            Math.max(0, Math.min(OBSERVER_CLOSE_TIMEOUT_MS, deadline - Date.now())),
           );
 
           snapshot.stdout?.off('data', data);
@@ -234,24 +255,25 @@ const parseProcessSnapshot = (snapshotText: string, rootProcessId: number): Proc
   return descendants;
 };
 
-/** Reads a bounded process table for identity-checked descendant discovery. */
-const readProcessSnapshot = Effect.fn('process.readProcessSnapshot')(function* (
-  deadline?: number,
-): Effect.fn.Return<string | undefined> {
-  return yield* readProcessListing(['-Ao', 'pid=,ppid=,lstart=,comm='], deadline);
-});
-
 /** Observes descendants without interpreting an unavailable listing as an empty process tree. */
-const listDescendantProcesses = Effect.fn('process.listDescendantProcesses')(function* (
+const observeProcessSnapshot = Effect.fn('process.listDescendantProcesses')(function* (
   rootProcessId: number,
+  terminationRequested?: Deferred.Deferred<void>,
 ): Effect.fn.Return<ProcessSnapshot> {
-  const snapshotText = yield* readProcessSnapshot();
+  const snapshotText = yield* process.platform === 'darwin' && terminationRequested
+    ? readProcessListing(PROCESS_TABLE_ARGS, Date.now() + SWEEP_DEADLINE_MS, {
+        terminationRequested,
+      })
+    : readProcessListing(PROCESS_TABLE_ARGS);
 
   return {
     identities: snapshotText === undefined ? [] : parseProcessSnapshot(snapshotText, rootProcessId),
     available: snapshotText !== undefined,
   };
 });
+
+/** Non-CLI callers retain the standard observation bound. */
+const listDescendantProcesses = (rootProcessId: number) => observeProcessSnapshot(rootProcessId);
 
 /** Parses the output of one batched identity query. */
 const parseIdentitySnapshot = (snapshotText: string): ProcessIdentity[] => {
@@ -319,7 +341,7 @@ const discoverDescendants = Effect.fn('process.discoverDescendants')(function* (
   knownIdentities: readonly ProcessIdentity[],
   deadline: number,
 ): Effect.fn.Return<ProcessIdentity[] | undefined> {
-  const snapshotText = yield* readProcessSnapshot(deadline);
+  const snapshotText = yield* readProcessListing(PROCESS_TABLE_ARGS, deadline);
 
   if (snapshotText === undefined) {
     return undefined;
@@ -534,6 +556,7 @@ export {
   identityKey,
   killProcessTree,
   listDescendantProcesses,
+  observeProcessSnapshot,
   parseIdentitySnapshot,
   parseProcessSnapshot,
   spawnInProcessGroup,

@@ -5,7 +5,7 @@ import { evalEventSchema, evalEventStreamSchema, parseWithSchemaSync } from '@at
 import { createEmptyProject, runCommand, runJson } from './support/cli-test-support.js';
 
 const readRequest = `
-import {readFileSync} from 'node:fs';
+import {appendFileSync, readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const request = JSON.parse(readFileSync(0, 'utf8'));`;
 
@@ -14,6 +14,7 @@ const agent = `${readRequest}
 const {protocol, input, story, run_id, case_id} = request;
 assert.deepEqual(Object.keys(request).sort(), ['case_id','input','protocol','run_id','story']);
 const turn = story.turn_index;
+appendFileSync(import.meta.dirname + '/' + case_id + '.log', story.turn_id + '\\n');
 assert.deepEqual(Object.keys(story).sort(), turn ? ['previous_output','turn_id','turn_index'] : ['turn_id','turn_index']);
 if (turn) {
   const prior = JSON.parse(readFileSync(import.meta.dirname + '/.attest/stories/' + run_id + '/refund/' + case_id + '/' + (turn-1) + '.json', 'utf8'));
@@ -29,30 +30,33 @@ const metric = `${readRequest}
 const {output, artifact_dir, case: row} = request;
 assert.equal(row.expected, 'private-' + row.story.turn_index);
 assert.equal(readFileSync(artifact_dir + '/state.txt','utf8'),output);
-const pass = output === 'fixed';
+if (row.id === 'outage' && process.argv[2] === 'first') process.exit(1);
+const pass = output === 'fixed' || (['split', 'outage'].includes(row.id) && process.argv[2] === 'second');
 const details = {prompt:row.input,storyFeedback:pass ? [] : [{id:'size',instruction:'Restore size'}]};
 console.log(JSON.stringify({score:Number(pass),pass,details}));`;
 
-it('scores and stores each turn before editing, preserves a failed create and stops on transport error', async () => {
+const ids = ['first', 'second'];
+
+/** Builds a native project with two independent command metrics and three turns per case. */
+const createStoryProject = async (caseIds: string[]) => {
   const root = await createEmptyProject();
   await writeFile(join(root, 'agent.mjs'), agent);
   await writeFile(join(root, 'metric.mjs'), metric);
-  const ids = ['first', 'second'];
 
   const edits = [
     { id: 'paint', input: 'Paint it', expected: 'private-1' },
     { id: 'keep', input: 'Keep it', expected: 'private-2' },
   ];
 
-  const cases = ['repair', 'broken'].map((id) => ({
+  const cases = caseIds.map((id) => ({
     id,
-    input: id === 'broken' ? 'Fail on edit' : 'Create',
+    input: id === 'repair' ? 'Create' : `Create ${id}`,
     expected: 'private-0',
     story: { edits },
   }));
 
   await writeFile(join(root, 'stories.json'), JSON.stringify(cases));
-  const argv = (file: string) => JSON.stringify([process.execPath, file]);
+  const argv = (...args: string[]) => JSON.stringify([process.execPath, ...args]);
 
   for (const args of [
     ['agent', 'add', 'support', '--argv-json', argv('./agent.mjs')],
@@ -63,7 +67,7 @@ it('scores and stores each turn before editing, preserves a failed create and st
       '--preset',
       'command',
       '--argv-json',
-      argv('./metric.mjs'),
+      argv('./metric.mjs', id),
       '--yes',
     ]),
     ['test', 'add', 'refund', '--agent', 'support', '--metric', 'first', '--metric', 'second'],
@@ -74,7 +78,14 @@ it('scores and stores each turn before editing, preserves a failed create and st
     expect(setup.exitCode, JSON.stringify(setup.document)).toBe(0);
   }
 
-  for (const id of ['repair', 'broken']) {
+  return root;
+};
+
+it('scores and stores each turn before editing, preserves a failed create and stops on transport error', async () => {
+  const caseIds = ['repair', 'broken'];
+  const root = await createStoryProject(caseIds);
+
+  for (const id of caseIds) {
     const run = await runCommand(root, [
       'eval',
       'run',
@@ -121,4 +132,41 @@ it('scores and stores each turn before editing, preserves a failed create and st
       });
     }
   }
-});
+}, 30_000);
+
+it('records a grader outage before stopping only that story and continues after split votes', async () => {
+  const root = await createStoryProject(['outage', 'split']);
+  const run = await runCommand(root, ['eval', 'run', 'refund', '--output', 'jsonl']);
+
+  const events = parseWithSchemaSync(
+    evalEventStreamSchema,
+    run.output.map((line) => parseWithSchemaSync(evalEventSchema, JSON.parse(line))),
+  );
+
+  const completed = events.filter((event) => event.event === 'case_completed');
+  const outage = completed.find((event) => event.data.case_id === 'outage')!.data;
+  const split = completed.find((event) => event.data.case_id === 'split')!.data;
+
+  expect(run.exitCode).toBe(4);
+  expect(outage.verdict).toBe('error');
+  expect(await readFile(join(root, 'outage.log'), 'utf8')).toBe('create\n');
+  expect(outage.story_turns).toHaveLength(1);
+  expect(
+    JSON.parse(await readFile(join(root, outage.story_turns![0]!.path), 'utf8')),
+  ).toMatchObject({
+    verdict: 'error',
+    metrics: [
+      { metricName: 'first', status: 'error' },
+      { metricName: 'second', status: 'evaluated', pass: true },
+    ],
+  });
+  expect(split.story_turns?.map((turn) => turn.verdict)).toEqual(['fail', 'pass', 'pass']);
+  expect(JSON.parse(await readFile(join(root, split.story_turns![0]!.path), 'utf8'))).toMatchObject(
+    {
+      metrics: [
+        { status: 'evaluated', pass: false },
+        { status: 'evaluated', pass: true },
+      ],
+    },
+  );
+}, 30_000);
