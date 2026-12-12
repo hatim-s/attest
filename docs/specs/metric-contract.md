@@ -22,6 +22,13 @@ same way. The [metric guide](../cli/metrics.md) owns authoring commands and pres
 | `rationale` | string  | no       | Human-readable justification. Judges always set it.      |
 | `details`   | JSON    | no       | Structured evidence such as matched paths or sub-scores. |
 
+For [stories](../cli/tests-and-datasets.md#stories), executable metrics receive the effective
+`case.input`, the complete current `case.expected`, and `case.story` with `turn_id` and `turn_index`.
+The output, trace and artifacts belong to that invocation. A metric can ask for corrections by
+returning `details.storyFeedback`, an array of objects with nonblank string fields `id` and
+`instruction`. Only include instructions safe to send to the agent. Attest ignores malformed entries.
+Emit each unresolved requirement again until the agent satisfies it.
+
 ## Assertions (`kind: assertion`)
 
 Assertions run in-process. A metric holds a non-empty list of checks. It passes when every check

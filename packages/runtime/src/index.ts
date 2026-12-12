@@ -21,6 +21,7 @@ export {
 export {
   EvalCaseStageError,
   executeResolvedEvalPlan,
+  classifyCaseVerdict,
   toStoredCaseExecution,
   type CaseExecution,
   type CaseExecutionBase,

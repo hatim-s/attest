@@ -2,19 +2,13 @@ import * as Struct from 'effect/Struct';
 import * as Schema from 'effect/Schema';
 
 import { mutationRequestSchema } from './envelope.js';
-import { testCaseSchema } from '../../project/resources/case.js';
+import { authoringTestCaseSchema } from '../../project/resources/case.js';
 import {
   datasetImportMappingSchema,
   datasetResourceSchema,
 } from '../../project/resources/dataset.js';
 import { testResourceSchema } from '../../project/resources/test.js';
 import { jsonPointerSchema, resourceIdSchema } from '../../project/shared.js';
-
-/** Accepts an optional id at the authoring boundary so every input route can generate one. */
-const authoringTestCaseSchema = Schema.Struct({
-  ...Struct.omit(testCaseSchema.fields, ['id']),
-  id: Schema.optional(resourceIdSchema),
-});
 
 const importFormatSchema = Schema.Literals(['csv', 'json', 'jsonl']);
 

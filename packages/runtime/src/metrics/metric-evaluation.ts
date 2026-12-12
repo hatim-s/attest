@@ -3,6 +3,7 @@ import type {
   JsonValue,
   MetricDefinition,
   MetricResult,
+  MetricRequest,
   TestCase,
   Trace,
 } from '@attest/contracts';
@@ -26,7 +27,13 @@ type MetricErrorCode =
 
 /** Keeps metric evaluation decoupled from the richer runner result. */
 type MetricExecutionView =
-  | { outcome: 'completed'; output: JsonValue; trace: Trace | null; artifacts: InlineArtifact[] }
+  | {
+      outcome: 'completed';
+      story?: MetricRequest['case']['story'];
+      output: JsonValue;
+      trace: Trace | null;
+      artifacts: InlineArtifact[];
+    }
   | {
       outcome: 'agent_error' | 'invocation_error' | 'timeout' | 'cancelled';
       trace: Trace | null;

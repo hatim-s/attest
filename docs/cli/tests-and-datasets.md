@@ -56,6 +56,88 @@ Case ids may be explicit. When omitted, Attest derives a stable id from logical 
 fingerprint excludes dataset identity, so moving a case between a direct test and a dataset or
 renaming a dataset does not change the generated id.
 
+## Stories
+
+A story tests whether an agent preserves earlier requirements through a sequence of edits.
+Save this array as `stories.json`. The first turn uses the case's input and expected value.
+Supply at least one edit, a nonempty string prompt for every turn, and complete JSON expectations
+after each change. Edit ids must be unique, nonblank strings. Attest reserves `create` for turn zero.
+
+```json
+[
+  {
+    "id": "shipping-label",
+    "input": "Create a shipping label for Paris.",
+    "expected": { "city": "Paris" },
+    "story": {
+      "edits": [
+        {
+          "id": "add-weight",
+          "input": "Add a weight of 2 kg.",
+          "expected": { "city": "Paris", "kg": 2 }
+        },
+        {
+          "id": "keep",
+          "input": "Return the label unchanged.",
+          "expected": { "city": "Paris", "kg": 2 }
+        }
+      ]
+    }
+  }
+]
+```
+
+For an existing test named `shipping` with a native agent and an executable grader, run
+
+```sh
+attest test dataset import shipping ./stories.json --as labels
+attest project validate
+attest eval run shipping --case shipping-label --output jsonl
+attest show run <run-id> --output json
+```
+
+Direct cases and JSONL dataset rows use the same shape. The local project writer
+`applyProjectMutation` in `@attest/local/project` accepts the story on each case.
+Attest keeps the [agent's run and case ids](../specs/agent-contract.md) stable, runs the attached
+metrics after each invocation, then saves the turn before sending another prompt.
+A [grader](../specs/metric-contract.md) can return a correction such as
+
+```json
+{
+  "score": 0,
+  "pass": false,
+  "details": {
+    "storyFeedback": [{ "id": "city", "instruction": "Restore Paris as the destination." }]
+  }
+}
+```
+
+Attest appends the first instruction per id in metric order to the next prompt only.
+It leaves the authored dataset unchanged. Without instructions the prompt stays byte-for-byte
+unchanged. With the correction above, the second prompt reads
+
+```text
+Add a weight of 2 kg.
+
+Corrections from the previous turn:
+- Restore Paris as the destination.
+```
+
+The story counts as one case. Every turn must pass for exit 0. A failed check allows editing
+to continue and still counts as a failure after repair (exit 1). A transport failure or agent
+error stops that story. Invocation and metric errors produce exit 4.
+
+Use `eval run --watch` for a human-readable list of turn verdicts and paths.
+Read `case_completed.data.story_turns` from the event stream or
+`result.resource.stories[].story_turns` from `show run`. Use the latter when the turn list
+would exceed the 16 KiB event limit. Each entry gives the turn id, index, verdict and a
+project-relative path under `.attest/stories/<run-id>/<test-id>/<case-id>/`.
+Each numbered JSON file contains the redacted effective prompt in `execution.request.input`,
+the response and inline artifacts in `execution.response` on success, and the original metric
+names and results in `metrics`. The aggregate SQLite row retains the final invocation and
+prefixes metric names with the zero-based turn index, for example `1:accuracy`. Keep the local
+story files alongside the database when archiving runs.
+
 ## Interactive import
 
 The import wizard follows the [prompt rules](./index.md#prompts-and-non-interactive-runs). It reads

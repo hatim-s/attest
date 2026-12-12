@@ -20,6 +20,7 @@ import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 /** Binds immutable eval records and raw runner evidence to the existing SQLite run-store schema. */
 const createEvalPersistenceAdapter = (
   store: AttestStore,
+  cases: readonly ResolvedEvalCaseInput[] = [],
 ): EvalPersistenceAdapter<ResolvedEvalCaseInput> => ({
   createRun: (run) =>
     Effect.gen(function* () {
@@ -27,6 +28,9 @@ const createEvalPersistenceAdapter = (
         kind: 'eval',
         snapshot_hash: run.snapshot_hash,
       };
+
+      if (cases.some((entry) => entry.case.story !== undefined))
+        labels = { ...labels, stories: 'true' };
 
       if (run.snapshot.selection !== undefined) {
         labels = { ...labels, selection_total: String(run.snapshot.selection.total_cases) };

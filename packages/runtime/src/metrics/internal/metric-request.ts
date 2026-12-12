@@ -12,6 +12,7 @@ const buildMetricRequest = (context: CompletedMetricContext): MetricRequest => (
   case: {
     id: context.caseDefinition.id,
     input: context.caseDefinition.input,
+    story: context.execution.story,
     expected: context.caseDefinition.expected,
     params: context.caseDefinition.params,
   },

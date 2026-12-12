@@ -159,19 +159,24 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
         Effect.gen(function* () {
           const runner = yield* createEvalCaseRunner(project.root, store.cache, run);
 
-          return yield* executeResolvedEvalPlan(plan, runner, createEvalPersistenceAdapter(store), {
-            artifacts: createEvalArtifactWriter(project.root),
-            baseline: createEvalBaselineAdapter(store),
-            isolation:
-              metricSandbox === undefined
-                ? undefined
-                : metricSandboxIsolation(project.root, resolved.cases, {
-                    image: metricSandbox.image,
-                  }),
-            onEvent: (event) => queue.offer(event),
-            signal: AbortSignal.any([options.signal, registry.signal, controller.signal]),
-            terminalFailure: options.terminalFailure,
-          });
+          return yield* executeResolvedEvalPlan(
+            plan,
+            runner,
+            createEvalPersistenceAdapter(store, resolved.cases),
+            {
+              artifacts: createEvalArtifactWriter(project.root),
+              baseline: createEvalBaselineAdapter(store),
+              isolation:
+                metricSandbox === undefined
+                  ? undefined
+                  : metricSandboxIsolation(project.root, resolved.cases, {
+                      image: metricSandbox.image,
+                    }),
+              onEvent: (event) => queue.offer(event),
+              signal: AbortSignal.any([options.signal, registry.signal, controller.signal]),
+              terminalFailure: options.terminalFailure,
+            },
+          );
         }),
       );
 

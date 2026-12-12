@@ -6,7 +6,7 @@ import {
 import * as Schema from 'effect/Schema';
 
 import { cliFailureResultSchema, cliSuccessResultSchema } from '../cli/protocol.js';
-import { caseOutcomeSchema } from './execution.js';
+import { caseOutcomeSchema, storyTurnsSchema } from './execution.js';
 import { evalRunIdSchema } from './run.js';
 import { caseSelectionSummarySchema } from './selection.js';
 import { resourceIdSchema, sha256Schema } from '../project/shared.js';
@@ -62,6 +62,7 @@ const evalCaseCompletedEventSchema = evalEventVariant(
     case_id: resourceIdSchema,
     configured_index: nonnegativeIntegerSchema,
     completion_index: nonnegativeIntegerSchema,
+    story_turns: storyTurnsSchema,
     outcome: caseOutcomeSchema,
     verdict: Schema.Literals(['pass', 'fail', 'error']),
   }),

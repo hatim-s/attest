@@ -715,3 +715,19 @@ describe('command request contract', () => {
     expect(parseWithSchema(datasetResourceSchema, dataset).ok).toBe(true);
   });
 });
+
+it('requires cumulative story expectations and distinct edit identities', () => {
+  const edit = { id: 'paint', input: 'Paint it', expected: null };
+  const create = { id: 'box', input: 'Build it', expected: false, story: { edits: [edit] } };
+  expect(parseWithSchema(testCaseSchema, create).ok).toBe(true);
+
+  for (const candidate of [
+    { ...create, expected: undefined },
+    { ...create, input: {} },
+    { ...create, story: { edits: [] } },
+    { ...create, story: { edits: [edit, edit] } },
+    { ...create, story: { edits: [{ ...edit, id: 'create' }] } },
+    { ...create, story: { edits: [{ ...edit, expected: undefined }] } },
+  ])
+    expect(parseWithSchema(testCaseSchema, candidate).ok).toBe(false);
+});

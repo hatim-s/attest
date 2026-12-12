@@ -149,7 +149,17 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
       ),
     },
   ],
-  ['case.json', { schema: testCaseSchema }],
+  [
+    'case.json',
+    {
+      schema: testCaseSchema,
+      invariants: {
+        ...runtimeOnly('edit ids must be unique and cannot use create'),
+        if: { required: ['story'] },
+        then: { required: ['expected'], properties: { input: { type: 'string', minLength: 1 } } },
+      },
+    },
+  ],
   ['dataset.json', { schema: datasetResourceSchema }],
   ['metric.json', { schema: metricResourceSchema, invariants: runtimeOnly(assertionRules) }],
   ['metric-preset.json', { schema: metricPresetSchema, invariants: runtimeOnly(assertionRules) }],

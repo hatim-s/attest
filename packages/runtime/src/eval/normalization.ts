@@ -74,4 +74,9 @@ const summarizeEvalCases = (
   };
 };
 
-export { normalizeCaseResult, normalizeInfrastructureFailure, summarizeEvalCases };
+export {
+  classifyCaseVerdict,
+  normalizeCaseResult,
+  normalizeInfrastructureFailure,
+  summarizeEvalCases,
+};

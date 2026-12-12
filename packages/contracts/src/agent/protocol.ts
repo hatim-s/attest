@@ -8,6 +8,11 @@ import { inlineArtifactSchema } from './artifact.js';
 
 const MULTI_TURN_FIELDS = ['messages', 'turn_index', 'conversation_id'] as const;
 
+const storyTurnSchema = Schema.Struct({
+  turn_id: Schema.NonEmptyString,
+  turn_index: nonnegativeIntegerSchema,
+});
+
 const conversationMessageSchema = Schema.Struct({
   role: Schema.Literals(['user', 'assistant']),
   content: Schema.String,
@@ -29,6 +34,9 @@ const agentRequestSchema = looseStruct({
   case_id: Schema.String,
   input: Schema.Json,
   params: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
+  story: Schema.optional(
+    Schema.Struct({ ...storyTurnSchema.fields, previous_output: Schema.optional(Schema.Json) }),
+  ),
   messages: Schema.optional(Schema.Array(conversationMessageSchema)),
   turn_index: Schema.optional(nonnegativeIntegerSchema),
   conversation_id: Schema.optional(Schema.String),
@@ -142,6 +150,7 @@ const isAgentErrorResponse = <Response extends object>(
   'error' in response && response.error !== undefined;
 
 export {
+  storyTurnSchema,
   agentCallbackSchema,
   agentErrorSchema,
   agentOutcomeFields,

@@ -11,6 +11,7 @@ import { performance } from 'node:perf_hooks';
 import {
   parseWithSchemaSync,
   AGENT_PROTOCOL,
+  isAgentErrorResponse,
   type AgentRequest,
   type EvalRun,
 } from '@attest/contracts';
@@ -48,6 +49,7 @@ import {
 import { resolveNativeAgent } from '../agent/adapter/resolve-native-agent.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 import { createEvalMetricEvaluator } from './eval-metric-runner.js';
+import { executeStory } from './eval-story.js';
 import { createEvalLifecycle } from './eval-lifecycle.js';
 
 const LIFECYCLE_ERROR_LIMIT = 4096;
@@ -181,7 +183,159 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
 
     let workerDirectory: string | undefined;
     let outcome: CaseExecution['outcome'] | 'infrastructure_error' = 'infrastructure_error';
-    let result: EvalCaseRunnerResult | undefined;
+
+    /** One agent call and all attached metrics share the same effective case. */
+    const runTurn = Effect.fn('runTurn')(function* (
+      payload: ResolvedEvalCaseInput,
+      story?: AgentRequest['story'],
+    ) {
+      let request: AgentRequest = {
+        protocol: AGENT_PROTOCOL,
+        run_id: runId,
+        case_id: payload.case_id,
+        input: payload.case.input,
+      };
+
+      if (story !== undefined) request = { ...request, story };
+
+      if (payload.case.params !== undefined) {
+        request = { ...request, params: payload.case.params };
+      }
+
+      const startedAt = new Date().toISOString();
+      const started = performance.now();
+      let runtime: AgentRuntime | undefined;
+
+      const invocation = yield* recoverOrdinary(
+        Effect.gen(function* () {
+          runtime = yield* runtimeFor(payload, signal);
+
+          return yield* invokeResolvedAgent(runtime, request, {
+            invokeSandbox: transports.invokeSandbox,
+            agent: payload.agent,
+            attemptTimeoutMs: payload.attempt_timeout_ms,
+            projectRoot,
+            sandboxArtifactSegment:
+              story === undefined
+                ? String(resolvedCase.configured_index)
+                : `${resolvedCase.configured_index}-${story.turn_index}`,
+            signal,
+            workerDirectory,
+          });
+        }),
+        (error, cause) => Effect.succeed(startupFailure(error, performance.now() - started, cause)),
+      );
+
+      const cleanupSecrets: string[] = [];
+
+      if (invocation.status === 'invocation_error') {
+        const cause = invocation.error.cause;
+
+        if (cause instanceof CliCleanupError && cause.attempt?.status === 'ok')
+          cleanupSecrets.push(
+            ...sensitiveFieldValues(parseWithSchemaSync(Schema.Json, cause.attempt.raw)),
+          );
+
+        if (isSandboxAttemptCleanupError(cause)) {
+          sandboxReleaseCauses.push(cause.cleanupCause);
+          const completed = cause.attempt;
+
+          if (completed.status === 'ok')
+            cleanupSecrets.push(
+              ...sensitiveFieldValues(parseWithSchemaSync(Schema.Json, completed.raw)),
+            );
+        }
+      }
+
+      const base = {
+        caseDefinition: payload.case,
+        caseId: payload.case_id,
+        durationMs: performance.now() - started,
+        expectedMetrics: payload.metrics.map(({ metric }) => metric.id),
+        startedAt,
+        suiteName: payload.test_id,
+      };
+
+      // Metrics score what the agent returned. Sensitive-name redaction would turn
+      // `{ token: "ok" }` into `[REDACTED]`, so only the redacted copy goes to storage.
+      const original = yield* caseExecutionFrom(invocation, { ...base, request });
+
+      // Field-name redaction hides these values in structured evidence. Raw excerpts, stderr and
+      // metric text quote the original, so they are redacted as secrets everywhere.
+      const secrets = [
+        ...cleanupSecrets,
+        ...(runtime?.resolved.secrets ?? []),
+        ...sensitiveFieldValues(
+          parseWithSchemaSync(Schema.Json, {
+            case: payload.case,
+            request,
+            response: original.outcome === 'completed' ? original.response : null,
+          }),
+        ),
+      ];
+
+      let execution = yield* caseExecutionFrom(redactInvocation(invocation, secrets), {
+        ...base,
+        request: redactAgentRequest(request, secrets),
+      });
+
+      outcome = execution.outcome;
+
+      if (execution.diagnostics.sandboxCleanupConfirmed === false) {
+        sandboxCleanupUncertain = true;
+
+        const uncertainCleanup = appendLifecycleFailure(
+          { execution, metrics: [] },
+          new LocalError('run_failed', 'Vercel sandbox cleanup was not confirmed.'),
+        );
+
+        execution = uncertainCleanup.execution;
+      }
+
+      yield* recoverOrdinary(
+        Effect.gen(function* () {
+          yield* lifecycle.runCasePhase('after_agent', {
+            context: hookContext,
+            directory: workerDirectory,
+            outcome: execution.outcome,
+            signal,
+          });
+          yield* context.afterAgent?.(execution) ?? Effect.void;
+        }),
+        (error) => Effect.fail(new EvalCaseStageError('after_agent', execution, [], error)),
+      );
+
+      const metrics = yield* metricEvaluator.evaluate({
+        environment: context.environment,
+        original,
+        payload,
+        runId,
+        secrets,
+        signal,
+      });
+
+      yield* recoverOrdinary(
+        Effect.gen(function* () {
+          yield* lifecycle.runCasePhase('after_evaluation', {
+            context: hookContext,
+            directory: workerDirectory,
+            outcome: execution.outcome,
+            signal,
+          });
+          yield* context.afterEvaluation?.(execution, metrics) ?? Effect.void;
+        }),
+        (error) =>
+          Effect.fail(new EvalCaseStageError('after_evaluation', execution, metrics, error)),
+      );
+
+      // Only the in-memory continuation sees the original output. Persist redacted evidence.
+      const output =
+        original.outcome === 'completed' && !isAgentErrorResponse(original.response)
+          ? original.response.output
+          : undefined;
+
+      return { execution, metrics, output };
+    });
 
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
@@ -195,149 +349,13 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
                 signal,
               });
 
-              let request: AgentRequest = {
-                protocol: AGENT_PROTOCOL,
-                run_id: runId,
-                case_id: payload.case_id,
-                input: payload.case.input,
-              };
+              if (payload.case.story === undefined) {
+                const { execution, metrics } = yield* runTurn(payload);
 
-              if (payload.case.params !== undefined) {
-                request = { ...request, params: payload.case.params };
+                return { execution, metrics };
               }
 
-              const startedAt = new Date().toISOString();
-              const started = performance.now();
-              let runtime: AgentRuntime | undefined;
-
-              const invocation = yield* recoverOrdinary(
-                Effect.gen(function* () {
-                  runtime = yield* runtimeFor(payload, signal);
-
-                  return yield* invokeResolvedAgent(runtime, request, {
-                    invokeSandbox: transports.invokeSandbox,
-                    agent: payload.agent,
-                    attemptTimeoutMs: payload.attempt_timeout_ms,
-                    projectRoot,
-                    sandboxArtifactSegment: String(resolvedCase.configured_index),
-                    signal,
-                    workerDirectory,
-                  });
-                }),
-                (error, cause) =>
-                  Effect.succeed(startupFailure(error, performance.now() - started, cause)),
-              );
-
-              const cleanupSecrets: string[] = [];
-
-              if (invocation.status === 'invocation_error') {
-                const cause = invocation.error.cause;
-
-                if (cause instanceof CliCleanupError && cause.attempt?.status === 'ok')
-                  cleanupSecrets.push(
-                    ...sensitiveFieldValues(parseWithSchemaSync(Schema.Json, cause.attempt.raw)),
-                  );
-
-                if (isSandboxAttemptCleanupError(cause)) {
-                  sandboxReleaseCauses.push(cause.cleanupCause);
-                  const completed = cause.attempt;
-
-                  if (completed.status === 'ok')
-                    cleanupSecrets.push(
-                      ...sensitiveFieldValues(parseWithSchemaSync(Schema.Json, completed.raw)),
-                    );
-                }
-              }
-
-              const base = {
-                caseDefinition: payload.case,
-                caseId: payload.case_id,
-                durationMs: performance.now() - started,
-                expectedMetrics: payload.metrics.map(({ metric }) => metric.id),
-                startedAt,
-                suiteName: payload.test_id,
-              };
-
-              // Metrics score what the agent returned. Sensitive-name redaction would turn
-              // `{ token: "ok" }` into `[REDACTED]`, so only the redacted copy leaves this function.
-              const original = yield* caseExecutionFrom(invocation, { ...base, request });
-
-              // Field-name redaction hides these values in structured evidence. Raw excerpts, stderr and
-              // metric text quote the original, so they are redacted as secrets everywhere.
-              const secrets = [
-                ...cleanupSecrets,
-                ...(runtime?.resolved.secrets ?? []),
-                ...sensitiveFieldValues(
-                  parseWithSchemaSync(Schema.Json, {
-                    case: payload.case,
-                    request,
-                    response: original.outcome === 'completed' ? original.response : null,
-                  }),
-                ),
-              ];
-
-              let execution = yield* caseExecutionFrom(redactInvocation(invocation, secrets), {
-                ...base,
-                request: redactAgentRequest(request, secrets),
-              });
-
-              outcome = execution.outcome;
-
-              if (execution.diagnostics.sandboxCleanupConfirmed === false) {
-                sandboxCleanupUncertain = true;
-
-                const uncertainCleanup = appendLifecycleFailure(
-                  { execution, metrics: [] },
-                  new LocalError('run_failed', 'Vercel sandbox cleanup was not confirmed.'),
-                );
-
-                execution = uncertainCleanup.execution;
-              }
-
-              yield* recoverOrdinary(
-                Effect.gen(function* () {
-                  yield* lifecycle.runCasePhase('after_agent', {
-                    context: hookContext,
-                    directory: workerDirectory,
-                    outcome: execution.outcome,
-                    signal,
-                  });
-                  yield* context.afterAgent?.(execution) ?? Effect.void;
-                }),
-                (error) => Effect.fail(new EvalCaseStageError('after_agent', execution, [], error)),
-              );
-
-              const metrics = yield* metricEvaluator.evaluate({
-                environment: context.environment,
-                original,
-                payload,
-                runId,
-                secrets,
-                signal,
-              });
-
-              yield* recoverOrdinary(
-                Effect.gen(function* () {
-                  yield* lifecycle.runCasePhase('after_evaluation', {
-                    context: hookContext,
-                    directory: workerDirectory,
-                    outcome: execution.outcome,
-                    signal,
-                  });
-                  yield* context.afterEvaluation?.(execution, metrics) ?? Effect.void;
-                }),
-                (error) =>
-                  Effect.fail(
-                    new EvalCaseStageError('after_evaluation', execution, metrics, error),
-                  ),
-              );
-
-              result = {
-                execution,
-                metrics,
-              };
-
-              return result;
+              return yield* executeStory(projectRoot, payload, payload.case.story, runTurn);
             }),
           ),
         );

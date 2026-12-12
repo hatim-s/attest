@@ -379,6 +379,46 @@
             }
           ]
         },
+        "story": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "edits": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "expected": {},
+                      "id": {
+                        "pattern": "\\S",
+                        "type": "string"
+                      },
+                      "input": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "input",
+                      "expected"
+                    ],
+                    "type": "object"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "edits"
+              ],
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "tags": {
           "anyOf": [
             {

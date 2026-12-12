@@ -4,7 +4,7 @@ This page defines the JSON envelopes attest exchanges with an agent. An agent is
 
 ## Model
 
-The runner invokes your agent once per test case. It sends a request envelope. Your agent returns a response envelope with its final output and, optionally, a [trace](./trace-schema.md) of its internal steps.
+The runner invokes your agent once per ordinary case or once per turn in a [story](../cli/tests-and-datasets.md#stories). It sends a request envelope. Your agent returns a response envelope with its final output and, optionally, a [trace](./trace-schema.md) of its internal steps.
 
 ## Request envelope
 
@@ -18,14 +18,23 @@ The runner invokes your agent once per test case. It sends a request envelope. Y
 }
 ```
 
-| Field      | Type          | Presence | Meaning                                                     |
-| ---------- | ------------- | -------- | ----------------------------------------------------------- |
-| `protocol` | string        | always   | Envelope version. Reject requests you don't understand.     |
-| `run_id`   | string (ULID) | always   | The evaluation run this invocation belongs to.              |
-| `case_id`  | string        | always   | The test case being executed.                               |
-| `input`    | JSON          | always   | The case input, copied from the case. Shape is yours.       |
-| `params`   | object        | optional | The case's `params`, passed through unchanged.              |
-| `callback` | object        | optional | Sent only by the [callback transport](#callback-transport). |
+| Field      | Type          | Presence     | Meaning                                                     |
+| ---------- | ------------- | ------------ | ----------------------------------------------------------- |
+| `protocol` | string        | always       | Envelope version. Reject requests you don't understand.     |
+| `run_id`   | string (ULID) | always       | The evaluation run this invocation belongs to.              |
+| `case_id`  | string        | always       | The test case being executed.                               |
+| `input`    | JSON          | always       | The effective input for this invocation.                    |
+| `params`   | object        | optional     | The case's `params`, passed through unchanged.              |
+| `story`    | object        | stories only | Current turn identity and, on edits, the previous output.   |
+| `callback` | object        | optional     | Sent only by the [callback transport](#callback-transport). |
+
+A story starts with `{"turn_id":"create","turn_index":0}` in `story`. Each edit keeps the same
+`run_id` and `case_id`, increments `story.turn_index`, and supplies the authored edit id as
+`story.turn_id`. The runner sends the last successful output as `story.previous_output`, including
+JSON null. A native CLI process can use it to resume state across fresh working directories.
+Only the current prompt and explicit correction instructions reach `input`. The request omits
+expectations, evaluator results and future edits. As with ordinary cases, keep private data out of
+`params` and use trusted local commands with appropriate file access.
 
 The schema also accepts `messages`, `turn_index`, `conversation_id`, and `state`. They are
 reserved for multi-turn runs. The runner does not send them yet.

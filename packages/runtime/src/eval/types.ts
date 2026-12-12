@@ -9,6 +9,7 @@ import type {
   EvalRun,
   EvalRunSelectedCase,
   EvalRunSummary,
+  InvocationDiagnostics,
   JsonValue,
   TestCase,
   Trace,
@@ -19,7 +20,6 @@ import type {
   CaseEnvironment,
   CaseEnvironmentFactory,
   InvocationAttempt,
-  InvocationDiagnostics,
 } from '@attest/executor';
 
 /** Fields shared by every terminal case state; layout mirrors the store's persisted shape. */
