@@ -124,8 +124,9 @@ Corrections from the previous turn:
 ```
 
 The story counts as one case. Every turn must pass for exit 0. A failed check allows editing
-to continue and still counts as a failure after repair (exit 1). A transport failure or agent
-error stops that story. Invocation and metric errors produce exit 4.
+to continue and still counts as a failure after repair (exit 1), even when other checks pass.
+If the agent fails or a required metric errors or returns no result, Attest saves the turn
+and stops that story before sending the next prompt. Other stories continue. The run exits 4.
 
 Use `eval run --watch` for a human-readable list of turn verdicts and paths.
 Read `case_completed.data.story_turns` from the event stream or

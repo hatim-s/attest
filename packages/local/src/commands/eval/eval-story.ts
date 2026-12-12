@@ -102,7 +102,8 @@ const executeStory = Effect.fn('executeStory')(function* (
     const result = yield* runTurn({ ...payload, case: current }, metadata);
     const { execution, output } = result;
     const { turn_id, turn_index } = metadata;
-    turns.push(yield* recordTurn(projectRoot, { turn_id, turn_index }, result));
+    const turn = yield* recordTurn(projectRoot, { turn_id, turn_index }, result);
+    turns.push(turn);
     const name = (id: string) => `${turn_index}:${id}`;
     expectedMetrics.push(...execution.expectedMetrics.map(name));
     metrics.push(
@@ -111,7 +112,7 @@ const executeStory = Effect.fn('executeStory')(function* (
 
     const edit = story.edits[turn_index];
 
-    if (!edit || output === undefined || execution.diagnostics.lifecycleError !== undefined) {
+    if (!edit || output === undefined || turn.verdict === 'error') {
       return {
         execution: {
           ...execution,
