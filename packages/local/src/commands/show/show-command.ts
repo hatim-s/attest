@@ -21,13 +21,30 @@ type ShowCommandOptions = {
 
 const showRun = Effect.fn('showRun')(function* (project: LoadedProject, id: string) {
   const run = yield* withRunNotFound(
-    () => withReadonlyRunStore(project.root, (store) => store.getRun(id)),
+    () =>
+      withReadonlyRunStore(project.root, (store) =>
+        Effect.gen(function* () {
+          const summary = toSafeRunSummary(yield* store.getRun(id));
+
+          // Ordinary runs only need the summary. The story index never includes raw prompts or outputs.
+          if (summary.labels?.stories !== 'true') return summary;
+          const { cases } = yield* store.getRunWithCases(id);
+
+          const stories = cases.flatMap(({ suiteName, caseId, diagnostics }) =>
+            diagnostics.storyTurns === undefined
+              ? []
+              : [{ test_id: suiteName, case_id: caseId, story_turns: diagnostics.storyTurns }],
+          );
+
+          return { ...summary, stories };
+        }),
+      ),
     () => missingResource('run', id),
   );
 
   if (run === undefined) return yield* missingResource('run', id);
 
-  return toSafeRunSummary(run);
+  return run;
 });
 
 const showResource = Effect.fn('showResource')(function* (

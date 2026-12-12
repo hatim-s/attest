@@ -37,12 +37,24 @@ const createEventCollector = (
       if (events.length >= MAXIMUM_EVENTS)
         return yield* new EvalEngineError({ reason: 'event_count_cap' });
 
-      const completeEvent: EvalEvent = {
+      let completeEvent: EvalEvent = {
         ...event,
         schema: CLI_EVENT_SCHEMA_ID,
         sequence: events.length,
         time: now(),
       };
+
+      // Very long stories can exceed the stream limit. The full index remains in show run.
+      if (
+        completeEvent.event === 'case_completed' &&
+        completeEvent.data.story_turns !== undefined &&
+        Buffer.byteLength(JSON.stringify(completeEvent), 'utf8') > MAXIMUM_EVENT_BYTES
+      ) {
+        completeEvent = {
+          ...completeEvent,
+          data: { ...completeEvent.data, story_turns: undefined },
+        };
+      }
 
       if (Buffer.byteLength(JSON.stringify(completeEvent), 'utf8') > MAXIMUM_EVENT_BYTES)
         return yield* new EvalEngineError({ reason: 'event_byte_cap' });

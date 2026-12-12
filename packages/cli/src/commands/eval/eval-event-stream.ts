@@ -62,8 +62,18 @@ const renderHumanProgress = (event: EvalEvent): string | undefined => {
       return `Run ${event.data.run_id} started: ${event.data.total_cases} cases, concurrency ${event.data.concurrency}.`;
     case 'case_started':
       return `[${event.data.configured_index + 1}] ${event.data.test_id}/${event.data.case_id} started.`;
-    case 'case_completed':
-      return `[${event.data.configured_index + 1}] ${event.data.test_id}/${event.data.case_id} ${event.data.verdict}.`;
+    case 'case_completed': {
+      const { configured_index, test_id, case_id, verdict, story_turns } = event.data;
+      const summary = `[${configured_index + 1}] ${test_id}/${case_id} ${verdict}.`;
+
+      if (story_turns === undefined) return summary;
+
+      return [
+        summary,
+        ...story_turns.map((turn) => `  Turn ${turn.turn_index} ${turn.verdict}  ${turn.path}`),
+      ].join('\n');
+    }
+
     case 'run_completed':
       return `Run ${event.data.run_id} ${event.data.status}: ${event.data.summary.passed_cases} passed, ${event.data.summary.failed_cases} failed, ${event.data.summary.error_cases} errors.`;
     case 'result':

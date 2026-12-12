@@ -151,6 +151,8 @@ const recordSettledCase = <Payload>(
           completion_index: record.normalized.completion_index,
           outcome: record.normalized.outcome,
           verdict: record.normalized.verdict,
+          story_turns:
+            record.kind === 'executed' ? record.execution.diagnostics.storyTurns : undefined,
         },
       }),
     );
