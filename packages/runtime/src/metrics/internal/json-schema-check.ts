@@ -1,5 +1,6 @@
 import { foreignMessage, isBoolean } from '@attest/contracts';
-import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
+import type { ValidateFunction } from 'ajv/dist/2020.js';
+import * as Effect from 'effect/Effect';
 
 import type { PathResolution } from '../evaluation-document.js';
 import { AttestMetricError } from '../errors.js';
@@ -7,6 +8,8 @@ import type { CheckEvaluation, LeafCheck } from './leaf-check.js';
 import { pathNotFound } from './path.js';
 
 type JsonSchemaCheck = LeafCheck<'json_schema'>;
+
+type ObjectJsonSchema = Exclude<JsonSchemaCheck['schema'], boolean>;
 
 type SchemaValidator = {
   validate: ValidateFunction;
@@ -16,34 +19,70 @@ type SchemaValidator = {
 // Config validation freezes metric definitions before evaluation, so object identity is a safe cache key.
 const schemaValidators = new WeakMap<object, SchemaValidator>();
 
-/** Compiles one root schema in an isolated Ajv registry so independent `$id` values cannot collide. */
-const compileSchemaValidator = (
-  schema: Exclude<JsonSchemaCheck['schema'], boolean>,
-): SchemaValidator => {
-  const ajv = new Ajv2020.Ajv2020({ allErrors: true, strict: false });
+/** Imports Ajv's Draft 2020-12 build; Node and Bun both expose its class as a named export. */
+const importAjv = () => import('ajv/dist/2020.js');
 
-  try {
-    const validate = ajv.compile(schema);
+/** Compiles one object schema into a validator; built from the lazily loaded Ajv module. */
+type JsonSchemaCompiler = (schema: ObjectJsonSchema) => SchemaValidator;
 
-    return {
-      validate,
-      formatErrors: (errors) => ajv.errorsText(errors, { separator: '; ' }),
-    };
-  } catch (error) {
-    const message = foreignMessage(error, String(error));
-    throw new AttestMetricError(
-      'invalid_json_schema',
-      `JSON Schema could not be compiled: ${message}`,
-      {
-        cause: error,
-      },
-    );
-  }
-};
+/**
+ * Builds the compiler from the Ajv module. Each schema compiles in an isolated Ajv registry so
+ * independent `$id` values cannot collide.
+ */
+const createJsonSchemaCompiler =
+  (ajvModule: Awaited<ReturnType<typeof importAjv>>): JsonSchemaCompiler =>
+  (schema) => {
+    const ajv = new ajvModule.Ajv2020({ allErrors: true, strict: false });
+
+    try {
+      const validate = ajv.compile(schema);
+
+      return {
+        validate,
+        formatErrors: (errors) => ajv.errorsText(errors, { separator: '; ' }),
+      };
+    } catch (error) {
+      const message = foreignMessage(error, String(error));
+      throw new AttestMetricError(
+        'invalid_json_schema',
+        `JSON Schema could not be compiled: ${message}`,
+        {
+          cause: error,
+        },
+      );
+    }
+  };
+
+/**
+ * Builds the compiler from an Ajv import. A failed import is the same metric error an
+ * uncompilable schema reports, so the metric ends with a typed error and the case continues.
+ */
+const loadJsonSchemaCompilerFrom = (
+  importModule: typeof importAjv,
+): Effect.Effect<JsonSchemaCompiler, AttestMetricError> =>
+  Effect.map(
+    Effect.tryPromise({
+      try: importModule,
+      catch: (cause) =>
+        new AttestMetricError(
+          'invalid_json_schema',
+          `JSON Schema validator could not be loaded: ${foreignMessage(cause, String(cause))}`,
+          { cause },
+        ),
+    }),
+    createJsonSchemaCompiler,
+  );
+
+/**
+ * Imports Ajv on first use. Most runs have no `json_schema` check, and Ajv is about 80 modules,
+ * so evaluation loads it only for a definition that needs it. The module loader caches the import.
+ */
+const loadJsonSchemaCompiler = loadJsonSchemaCompilerFrom(importAjv);
 
 /** Returns the cached validator for a schema object, compiling it on first use. */
 const getSchemaValidator = (
-  schema: Exclude<JsonSchemaCheck['schema'], boolean>,
+  schema: ObjectJsonSchema,
+  compileSchemaValidator: JsonSchemaCompiler,
 ): SchemaValidator => {
   const cached = schemaValidators.get(schema);
 
@@ -57,10 +96,18 @@ const getSchemaValidator = (
   return validator;
 };
 
-/** Validates a resolved value with Draft 2020-12 while schema mistakes remain typed metric errors. */
+/** True when a check needs Ajv; boolean schemas accept or reject everything without it. */
+const needsJsonSchemaCompiler = (check: JsonSchemaCheck): boolean => !isBoolean(check.schema);
+
+/**
+ * Validates a resolved value with Draft 2020-12 while schema mistakes remain typed metric errors.
+ * The caller loads the compiler for any definition with an object schema; see
+ * `loadJsonSchemaCompiler`.
+ */
 const evaluateJsonSchemaCheck = (
   check: JsonSchemaCheck,
   resolution: PathResolution,
+  compiler: JsonSchemaCompiler | undefined,
 ): CheckEvaluation => {
   if (!resolution.found) {
     return pathNotFound(check.path);
@@ -76,7 +123,16 @@ const evaluateJsonSchemaCheck = (
         };
   }
 
-  const validator = getSchemaValidator(check.schema);
+  if (compiler === undefined) {
+    // Evaluation loads the compiler whenever a definition has an object schema, so this only
+    // fires if a new caller skips that step.
+    throw new AttestMetricError(
+      'invalid_json_schema',
+      `JSON Schema at ${check.path} was evaluated without loading the validator`,
+    );
+  }
+
+  const validator = getSchemaValidator(check.schema, compiler);
 
   if ('$async' in validator.validate && validator.validate.$async === true) {
     return { passed: false, reason: `JSON Schema at ${check.path} must be synchronous` };
@@ -92,4 +148,11 @@ const evaluateJsonSchemaCheck = (
   };
 };
 
-export { evaluateJsonSchemaCheck };
+export {
+  createJsonSchemaCompiler,
+  evaluateJsonSchemaCheck,
+  loadJsonSchemaCompiler,
+  loadJsonSchemaCompilerFrom,
+  needsJsonSchemaCompiler,
+  type JsonSchemaCompiler,
+};

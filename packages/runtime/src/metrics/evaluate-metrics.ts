@@ -4,11 +4,12 @@ import { performance } from 'node:perf_hooks';
 import type { MetricDefinition } from '@attest/contracts';
 import type { StoredMetricEvaluation } from '@attest/core';
 
-import { evaluateAssertionMetric } from './assertion-engine.js';
+import { evaluateAssertionMetric, usesJsonSchemaCompiler } from './assertion-engine.js';
 import { environmentMetricFailure } from './environment-transport.js';
 import { AttestMetricError, MetricOperationError } from './errors.js';
 import { buildEvaluationDocument } from './evaluation-document.js';
 import { executeExecutableMetric, type ExecMetricOptions } from './exec-metric.js';
+import { loadJsonSchemaCompiler } from './internal/json-schema-check.js';
 import type { JudgeClient } from './judge/judge-client.js';
 import type { JudgeCache } from './judge/judge-cache.js';
 import { evaluateJudgeMetric } from './judge/judge-metric.js';
@@ -37,8 +38,14 @@ const evaluateMetric = (
 ): Effect.Effect<StoredMetricEvaluation, Error> =>
   Effect.gen(function* () {
     if (definition.type === 'assertion') {
+      // Ajv loads only for a definition with an object JSON Schema.
+      const jsonSchema = usesJsonSchemaCompiler(definition.assert)
+        ? yield* loadJsonSchemaCompiler
+        : undefined;
+
       const result = yield* Effect.try({
-        try: () => evaluateAssertionMetric(definition, buildEvaluationDocument(context)),
+        try: () =>
+          evaluateAssertionMetric(definition, buildEvaluationDocument(context), jsonSchema),
         catch: (cause) => {
           // Authored regex and schema configuration failures are metric diagnostics. Other throws are defects.
           if (cause instanceof AttestMetricError) return cause;

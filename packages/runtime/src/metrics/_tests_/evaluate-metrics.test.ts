@@ -6,6 +6,7 @@ import type { MetricDefinition } from '@attest/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { evaluateMetrics } from '../evaluate-metrics.js';
+import { loadJsonSchemaCompilerFrom } from '../internal/json-schema-check.js';
 import type { MetricContext } from '../metric-evaluation.js';
 
 const context: MetricContext = {
@@ -140,5 +141,67 @@ describe('evaluateMetrics', () => {
     expect(evaluations).toMatchObject([
       { status: 'error', error: { kind: 'invalid_json_schema' } },
     ]);
+  });
+
+  it('loads Ajv on demand and validates JSON Schema checks', async () => {
+    const schema = { type: 'string', minLength: 6 };
+
+    const definitions: MetricDefinition[] = [
+      {
+        name: 'valid-output',
+        type: 'assertion',
+        assert: [{ json_schema: { path: '$.output', schema: { type: 'string' } } }],
+      },
+      {
+        name: 'short-output',
+        type: 'assertion',
+        assert: [{ all: [{ json_schema: { path: '$.output', schema } }] }],
+      },
+    ];
+
+    const evaluations = await Effect.runPromiseExit(evaluateMetrics(definitions, context)).then(
+      valueFromExit,
+    );
+
+    expect(evaluations).toMatchObject([
+      { metricName: 'valid-output', status: 'evaluated', pass: true },
+      {
+        metricName: 'short-output',
+        status: 'evaluated',
+        pass: false,
+        details: {
+          checks: [
+            {
+              passed: false,
+              reason:
+                'all failed (1: value at $.output failed JSON Schema validation: data must NOT have fewer than 6 characters)',
+            },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it('reports a failed Ajv import as the JSON Schema metric error', async () => {
+    const missing = new Error('ajv is not installed');
+
+    const exit = await Effect.runPromiseExit(
+      loadJsonSchemaCompilerFrom(() => Promise.reject(missing)),
+    );
+
+    expect(exit).toMatchObject({
+      _tag: 'Failure',
+      cause: {
+        reasons: [
+          {
+            error: {
+              code: 'invalid_json_schema',
+              message: 'JSON Schema validator could not be loaded: ajv is not installed',
+              cause: missing,
+            },
+          },
+        ],
+      },
+    });
   });
 });
