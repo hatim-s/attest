@@ -149,6 +149,7 @@ const effectRoots = [
       'packages/runtime/src/metrics/judge/_tests_/judge-metric.test.ts',
       'packages/runtime/src/metrics/judge/_tests_/tanstack-judge-client.test.ts',
       'packages/local/src/commands/eval/_tests_/scoring-redaction.test.ts',
+      'packages/local/src/commands/eval/_tests_/metric-lanes.test.ts',
     ],
     operations: ['Effect.runPromiseExit'],
     owner: 'S6 metric fixture execution root',
