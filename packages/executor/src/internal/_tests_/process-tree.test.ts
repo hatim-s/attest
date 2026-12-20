@@ -13,7 +13,7 @@ import {
   parseIdentitySnapshot,
   spawnInProcessGroup,
 } from '../process-tree.js';
-import { findDescendantRows, parseProcessTable } from '../process-table.js';
+import { findDescendantRows, parseProcessTable, processTableSampler } from '../process-table.js';
 
 const row = (processId: number, parentProcessId: number): string => {
   return `${String(processId).padStart(5)} ${String(parentProcessId).padStart(5)} Thu Aug  6 19:00:00 2026`;
@@ -103,8 +103,11 @@ describe('listDescendantProcesses', () => {
         await Effect.runPromise(
           Effect.gen(function* () {
             const observation = yield* Effect.forkChild(listDescendantProcesses(process.pid));
-            // Interrupt once the stub has started, while its scan is still pending.
-            yield* Effect.tryPromise(() => vi.waitFor(() => readFile(pidFile, 'utf8')));
+            // Interrupt once the stub has started, while its scan is still pending. Starting a
+            // shell can take over a second on a loaded host, so wait up to 5 s.
+            yield* Effect.tryPromise(() =>
+              vi.waitFor(() => readFile(pidFile, 'utf8'), { timeout: 5000 }),
+            );
             yield* Fiber.interrupt(observation);
           }),
         );
@@ -371,6 +374,30 @@ exit 1
         await closed;
       }
     });
+  });
+
+  it('asks the shared sampler for urgent scans on the kill path', async () => {
+    // Kill-path discovery must never queue behind other callers' scans.
+    const observe = vi.spyOn(processTableSampler, 'observe');
+
+    const child = spawnInProcessGroup([process.execPath, '-e', 'setInterval(() => {}, 1000)'], {
+      cwd: process.cwd(),
+      env: { PATH: process.env.PATH ?? '' },
+    });
+
+    const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+
+    try {
+      await Effect.runPromise(killProcessTree(child, { graceMs: 0, signalProcessGroup: true }));
+
+      expect(observe).toHaveBeenCalled();
+      expect(observe.mock.calls.map(([request]) => request.urgent)).not.toContain(undefined);
+      expect(observe.mock.calls.map(([request]) => request.urgent)).not.toContain(false);
+    } finally {
+      observe.mockRestore();
+      child.kill('SIGKILL');
+      await closed;
+    }
   });
 
   it('bounds an unresponsive ps observation inside a masked cleanup sweep', async () => {

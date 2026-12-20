@@ -74,6 +74,19 @@ type ProcessTableRequest = {
   supersededBy?: Deferred.Deferred<void>;
 };
 
+/** Time bounds a sampler applies to each scan, measured from the moment the scan spawns. */
+type ScanBounds = {
+  /** Standard wait for one scan's output. */
+  snapshotMs: number;
+  /** Extended wait for a slow scan, and the guard after which a leaked `ps` is killed. */
+  sweepMs: number;
+};
+
+const DEFAULT_SCAN_BOUNDS: ScanBounds = {
+  snapshotMs: PROCESS_SNAPSHOT_TIMEOUT_MS,
+  sweepMs: SWEEP_DEADLINE_MS,
+};
+
 /** One `ps` invocation shared by every request enrolled before it was spawned. */
 type Scan = {
   waiters: number;
@@ -174,9 +187,15 @@ class ProcessTableSampler {
   /** Set once any scan produced a table; gates the `RootExited` shortcut. */
   private tableObserved = false;
   private readonly command: readonly string[];
+  private readonly bounds: ScanBounds;
 
-  constructor(command: readonly string[] = PROCESS_TABLE_COMMAND) {
+  /** `command` and `bounds` default to the real `ps` and the contract's bounds; tests swap them. */
+  constructor(
+    command: readonly string[] = PROCESS_TABLE_COMMAND,
+    bounds: ScanBounds = DEFAULT_SCAN_BOUNDS,
+  ) {
     this.command = command;
+    this.bounds = bounds;
   }
 
   /** Requests a table observed at or after this call. */
@@ -191,7 +210,9 @@ class ProcessTableSampler {
 
     const scan = this.enroll(request.urgent === true);
 
-    return yield* this.awaitScan(scan, request).pipe(Effect.ensuring(this.leave(scan)));
+    return yield* this.awaitScan(scan, request).pipe(
+      Effect.ensuring(this.leave(scan, request.deadline)),
+    );
   });
 
   /**
@@ -240,8 +261,9 @@ class ProcessTableSampler {
     const limit = request.deadline;
 
     // Waits until the scan spawns, the deadline passes, or (when watched) the root exits.
-    // raceFirst, not raceAll: in effect 4.1.2 raceAll fails with an interrupt the fiber already
-    // handled, which would abort a masked cleanup sweep (reproduction in the PR description).
+    // This can run inside a masked cleanup sweep. There, never wrap a wait on the current fiber
+    // in `interruptible`: an interrupt the sweep already received would fire and abort it. Each
+    // racer is wrapped instead, which lets the race cancel the losers without exposing the fiber.
     const awaitSpawn = (watchRoot: boolean): Effect.Effect<unknown> => {
       const waits: Effect.Effect<unknown>[] = [Deferred.await(scan.spawned)];
 
@@ -279,13 +301,13 @@ class ProcessTableSampler {
     }
 
     const spawnedAt = yield* Deferred.await(scan.spawned);
-    const baseDeadline = Math.min(spawnedAt + PROCESS_SNAPSHOT_TIMEOUT_MS, limit);
+    const baseDeadline = Math.min(spawnedAt + this.bounds.snapshotMs, limit);
     const first = yield* awaitResult(scan, baseDeadline - Date.now());
 
     if (Option.isSome(first) || request.extendUntil === undefined) return toObservation(first);
 
     const extendedDeadline = Math.min(
-      spawnedAt + SWEEP_DEADLINE_MS - OBSERVER_CLOSE_TIMEOUT_MS,
+      spawnedAt + this.bounds.sweepMs - OBSERVER_CLOSE_TIMEOUT_MS,
       limit,
     );
 
@@ -301,10 +323,11 @@ class ProcessTableSampler {
   });
 
   /**
-   * Removes one waiter. The last waiter of a running, unfinished scan kills its `ps` and waits a
-   * bounded time for the close, so a stalled `ps` is reaped before the request returns.
+   * Removes one waiter. The last waiter of a running, unfinished scan kills its `ps` and waits for
+   * the close up to `OBSERVER_CLOSE_TIMEOUT_MS`, but never past the request's deadline, so a
+   * stalled `ps` is reaped before the request returns whenever time allows.
    */
-  private leave(scan: Scan): Effect.Effect<void> {
+  private leave(scan: Scan, deadline: number): Effect.Effect<void> {
     return Effect.suspend(() => {
       scan.waiters -= 1;
 
@@ -314,9 +337,9 @@ class ProcessTableSampler {
 
       this.abandon(scan);
 
-      return Effect.timeoutOption(Deferred.await(scan.finished), OBSERVER_CLOSE_TIMEOUT_MS).pipe(
-        Effect.asVoid,
-      );
+      const closeWaitMs = Math.max(0, Math.min(OBSERVER_CLOSE_TIMEOUT_MS, deadline - Date.now()));
+
+      return Effect.timeoutOption(Deferred.await(scan.finished), closeWaitMs).pipe(Effect.asVoid);
     });
   }
 
@@ -353,7 +376,7 @@ class ProcessTableSampler {
     });
 
     // Every waiter bounds its own wait and leaves; this guard only stops a leaked `ps`.
-    scan.timer = setTimeout(() => this.abandon(scan), SWEEP_DEADLINE_MS);
+    scan.timer = setTimeout(() => this.abandon(scan), this.bounds.sweepMs);
   }
 
   /** Kills a scan that nobody can use any more and finishes it if no close arrives in time. */

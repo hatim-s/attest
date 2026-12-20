@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as Deferred from 'effect/Deferred';
@@ -16,14 +16,17 @@ import { listDescendantProcesses } from '../process-tree.js';
 const FAKE_ROOT = 4242;
 
 /**
- * Fake `ps`: logs each spawn, then after 1 s (long enough that later requests reliably arrive
- * while it runs, short enough to stay inside the 2 s scan bound) prints one child of FAKE_ROOT whose pid is the
- * fake scan's own pid, so every observation names the scan it came from.
+ * Fake `ps`: logs its pid to `$1`, blocks until the release file `$2` exists, then prints one
+ * child of FAKE_ROOT whose pid is its own, so every observation names the scan it came from.
+ * Scans end only when a test releases them, so no assertion races the clock.
  */
-const FAKE_SCAN = `echo $$ >> "$1"; sleep 1; echo "$$ ${String(FAKE_ROOT)} Thu Aug  6 19:00:00 2026"`;
+const FAKE_SCAN = `echo $$ >> "$1"; while [ ! -e "$2" ]; do /bin/sleep 0.01; done; echo "$$ ${String(FAKE_ROOT)} Thu Aug  6 19:00:00 2026"`;
 
-/** Fake `ps` that logs each spawn, runs for a while and then fails. */
-const FAILING_SCAN = `echo $$ >> "$1"; sleep 1; exit 2`;
+/** FAKE_SCAN that fails once released. */
+const FAILING_SCAN = `echo $$ >> "$1"; while [ ! -e "$2" ]; do /bin/sleep 0.01; done; exit 2`;
+
+/** Bounds far beyond any test, so only the release file decides when a scan ends. */
+const TEST_BOUNDS = { snapshotMs: 60_000, sweepMs: 120_000 };
 
 /** Returns the pid of the scan an observation came from, or undefined when it has no table. */
 const scanOf = (observation: ProcessTableObservation): number | undefined =>
@@ -31,8 +34,11 @@ const scanOf = (observation: ProcessTableObservation): number | undefined =>
     ? findDescendantRows(observation.table, [FAKE_ROOT])[0]?.processId
     : undefined;
 
-/** A deadline long enough for any fake scan in these tests. */
-const soon = (): number => Date.now() + 5000;
+/** A deadline beyond any test. */
+const later = (): number => Date.now() + 60_000;
+
+/** Lets forked fibers run far enough to enroll; no process is involved. */
+const settleFibers = Effect.sleep(20);
 
 /** Whether a pid still names a process this user can signal. */
 const isAlive = (processId: number): boolean => {
@@ -48,10 +54,11 @@ const isAlive = (processId: number): boolean => {
 describe('ProcessTableSampler', () => {
   let directory = '';
   let log = '';
+  let releaseFile = '';
 
-  /** A sampler that runs `script` as its `ps`, logging each spawn's pid to `log`. */
+  /** A sampler that runs `script` as its `ps`, with bounds no test reaches. */
   const samplerOf = (script: string): ProcessTableSampler =>
-    new ProcessTableSampler(['/bin/sh', '-c', script, 'fake-ps', log]);
+    new ProcessTableSampler(['/bin/sh', '-c', script, 'fake-ps', log, releaseFile], TEST_BOUNDS);
 
   /** Pids of every fake scan spawned so far, in spawn order. */
   const spawnedScans = async (): Promise<number[]> =>
@@ -68,9 +75,22 @@ describe('ProcessTableSampler', () => {
       }
     });
 
+  /** Lets every running and future fake scan finish. */
+  const release = Effect.promise(() => writeFile(releaseFile, ''));
+
+  /** Makes later fake scans block again. */
+  const hold = Effect.promise(() => rm(releaseFile, { force: true }));
+
+  /** Two requests that take both slots. */
+  const fillSlots = (sampler: ProcessTableSampler) =>
+    Effect.all([sampler.observe({ deadline: later() }), sampler.observe({ deadline: later() })], {
+      concurrency: 'unbounded',
+    });
+
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'attest-sampler-'));
     log = join(directory, 'scans');
+    releaseFile = join(directory, 'release');
   });
 
   afterEach(async () => {
@@ -82,22 +102,18 @@ describe('ProcessTableSampler', () => {
 
     const results = await Effect.runPromise(
       Effect.gen(function* () {
-        const running = yield* Effect.forkChild(
-          Effect.all(
-            [sampler.observe({ deadline: soon() }), sampler.observe({ deadline: soon() })],
-            { concurrency: 'unbounded' },
-          ),
-        );
-
-        // Let both slots fill, so the next requests arrive while those scans run.
-        yield* Effect.sleep(50);
+        const running = yield* Effect.forkChild(fillSlots(sampler));
+        yield* awaitSpawnedScans(2);
 
         const pending = yield* Effect.forkChild(
           Effect.all(
-            [1, 2, 3].map(() => sampler.observe({ deadline: soon() })),
+            [1, 2, 3].map(() => sampler.observe({ deadline: later() })),
             { concurrency: 'unbounded' },
           ),
         );
+
+        yield* settleFibers;
+        yield* release;
 
         return { running: yield* Fiber.join(running), pending: yield* Fiber.join(pending) };
       }),
@@ -122,22 +138,19 @@ describe('ProcessTableSampler', () => {
     const results = await Effect.runPromise(
       Effect.gen(function* () {
         // The shortcut needs one table first, proving ps works on this host.
-        yield* sampler.observe({ deadline: soon() });
+        yield* release;
+        yield* sampler.observe({ deadline: later() });
+        yield* hold;
 
-        const running = yield* Effect.forkChild(
-          Effect.all(
-            [sampler.observe({ deadline: soon() }), sampler.observe({ deadline: soon() })],
-            { concurrency: 'unbounded' },
-          ),
-        );
-
-        yield* Effect.sleep(50);
-        const queued = yield* Effect.forkChild(sampler.observe({ deadline: soon(), rootExited }));
-        yield* Effect.sleep(50);
+        const running = yield* Effect.forkChild(fillSlots(sampler));
+        yield* awaitSpawnedScans(3);
+        const queued = yield* Effect.forkChild(sampler.observe({ deadline: later(), rootExited }));
+        yield* settleFibers;
         yield* Deferred.succeed(rootExited, undefined);
         const queuedResult = yield* Fiber.join(queued);
-        // The queued request must not wait for the running scans to finish.
+        // The running scans are held, so the queued request resolved without waiting for them.
         const stillRunning = running.pollUnsafe() === undefined;
+        yield* release;
 
         return { queuedResult, stillRunning, running: yield* Fiber.join(running) };
       }),
@@ -156,25 +169,24 @@ describe('ProcessTableSampler', () => {
     const rootExited = Deferred.makeUnsafe<void>();
     Deferred.doneUnsafe(rootExited, Effect.void);
 
-    const exited = await Effect.runPromise(
+    const results = await Effect.runPromise(
       Effect.gen(function* () {
-        const running = yield* Effect.forkChild(
-          Effect.all(
-            [sampler.observe({ deadline: soon() }), sampler.observe({ deadline: soon() })],
-            { concurrency: 'unbounded' },
-          ),
-        );
-
-        yield* Effect.sleep(50);
+        const running = yield* Effect.forkChild(fillSlots(sampler));
+        yield* awaitSpawnedScans(2);
         // The root has exited, but no scan has proved ps works, so this must not resolve empty.
-        const result = yield* sampler.observe({ deadline: soon(), rootExited });
+        const exited = yield* Effect.forkChild(sampler.observe({ deadline: later(), rootExited }));
+        yield* settleFibers;
+        const waitedForScan = exited.pollUnsafe() === undefined;
+        yield* release;
+        const result = yield* Fiber.join(exited);
         yield* Fiber.join(running);
 
-        return result;
+        return { result, waitedForScan };
       }),
     );
 
-    expect(exited).toEqual({ _tag: 'Unavailable' });
+    expect(results.waitedForScan).toBe(true);
+    expect(results.result).toEqual({ _tag: 'Unavailable' });
     // The exited-root request ran the queued scan instead of skipping it.
     expect(await spawnedScans()).toHaveLength(3);
   });
@@ -183,10 +195,19 @@ describe('ProcessTableSampler', () => {
     const sampler = samplerOf(FAILING_SCAN);
 
     const results = await Effect.runPromise(
-      Effect.all(
-        [1, 2, 3, 4, 5].map(() => sampler.observe({ deadline: soon() })),
-        { concurrency: 'unbounded' },
-      ),
+      Effect.gen(function* () {
+        const all = yield* Effect.forkChild(
+          Effect.all(
+            [1, 2, 3, 4, 5].map(() => sampler.observe({ deadline: later() })),
+            { concurrency: 'unbounded' },
+          ),
+        );
+
+        yield* awaitSpawnedScans(2);
+        yield* release;
+
+        return yield* Fiber.join(all);
+      }),
     );
 
     expect(results).toEqual(Array.from({ length: 5 }, () => ({ _tag: 'Unavailable' })));
@@ -199,17 +220,18 @@ describe('ProcessTableSampler', () => {
 
     const results = await Effect.runPromise(
       Effect.gen(function* () {
-        const first = yield* Effect.forkChild(sampler.observe({ deadline: soon() }));
-        const second = yield* Effect.forkChild(sampler.observe({ deadline: soon() }));
-        yield* Effect.sleep(50);
-        const queued = yield* Effect.forkChild(sampler.observe({ deadline: soon() }));
+        const first = yield* Effect.forkChild(sampler.observe({ deadline: later() }));
+        const second = yield* Effect.forkChild(sampler.observe({ deadline: later() }));
         // Both running scans must have logged their pid before one is killed.
         yield* awaitSpawnedScans(2);
+        const queued = yield* Effect.forkChild(sampler.observe({ deadline: later() }));
+        yield* settleFibers;
         // Interrupting returns only after `leave` killed and reaped the scan's ps.
         yield* Fiber.interrupt(first);
+        // The surviving scan is held, so only a freed slot lets the queued scan spawn now.
         yield* awaitSpawnedScans(3);
-        // Had the abandoned scan kept its slot, the queued one would spawn only after this ended.
         const queuedSpawnedBesideSecond = second.pollUnsafe() === undefined;
+        yield* release;
 
         return {
           queuedSpawnedBesideSecond,
@@ -233,20 +255,19 @@ describe('ProcessTableSampler', () => {
 
     const results = await Effect.runPromise(
       Effect.gen(function* () {
-        const running = yield* Effect.forkChild(
-          Effect.all(
-            [sampler.observe({ deadline: soon() }), sampler.observe({ deadline: soon() })],
-            { concurrency: 'unbounded' },
-          ),
+        const running = yield* Effect.forkChild(fillSlots(sampler));
+        yield* awaitSpawnedScans(2);
+        const queued = yield* Effect.forkChild(sampler.observe({ deadline: later() }));
+        yield* settleFibers;
+
+        const urgent = yield* Effect.forkChild(
+          sampler.observe({ deadline: later(), urgent: true }),
         );
 
-        yield* Effect.sleep(50);
-        const queued = yield* Effect.forkChild(sampler.observe({ deadline: soon() }));
-        yield* awaitSpawnedScans(2);
-        const urgent = yield* Effect.forkChild(sampler.observe({ deadline: soon(), urgent: true }));
+        // Both slots are held, so only an urgent scan over the cap can spawn now.
         yield* awaitSpawnedScans(3);
-        // Had the urgent request queued, its scan would spawn only after a running one ended.
         const urgentSpawnedOverCap = running.pollUnsafe() === undefined;
+        yield* release;
 
         return {
           urgentSpawnedOverCap,
@@ -273,22 +294,17 @@ describe('ProcessTableSampler', () => {
 
     const superseded = await Effect.runPromise(
       Effect.gen(function* () {
-        const running = yield* Effect.forkChild(
-          Effect.all(
-            [sampler.observe({ deadline: soon() }), sampler.observe({ deadline: soon() })],
-            { concurrency: 'unbounded' },
-          ),
-        );
-
-        yield* Effect.sleep(50);
+        const running = yield* Effect.forkChild(fillSlots(sampler));
+        yield* awaitSpawnedScans(2);
 
         const queued = yield* Effect.forkChild(
-          sampler.observe({ deadline: soon(), supersededBy: terminationRequested }),
+          sampler.observe({ deadline: later(), supersededBy: terminationRequested }),
         );
 
-        yield* Effect.sleep(20);
+        yield* settleFibers;
         yield* Deferred.succeed(terminationRequested, undefined);
         const result = yield* Fiber.join(queued);
+        yield* release;
         yield* Fiber.join(running);
 
         return result;
