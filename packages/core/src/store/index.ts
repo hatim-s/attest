@@ -11,6 +11,7 @@ export {
 export {
   computeCaseVerdict,
   summarizeCaseRecord,
+  toDiffCase,
   summarizeVerdicts,
   type CaseVerdictEvidence,
   type MetricVerdictEvidence,
@@ -31,6 +32,7 @@ export {
   type CaseRecord,
   type CaseSummary,
   type CaseVerdict,
+  type DiffCase,
   type RunMetadata,
   type ProjectCatalog,
   type ProjectRecord,
@@ -48,6 +50,7 @@ export {
 
 export {
   caseRecordSchema,
+  diffCaseSchema,
   runRecordSchema,
   storedCaseExecutionSchema,
   storedMetricEvaluationSchema,
