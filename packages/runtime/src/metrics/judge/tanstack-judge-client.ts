@@ -156,20 +156,28 @@ const recordAttempt = (
   attempts.push({ rawResponse, usage, error });
 };
 
+/** The terminal error for an aborted judge signal: caller cancellation, or the elapsed deadline. */
+const abortedFailure = (
+  signal: AbortSignal,
+  timeoutMs: number | undefined,
+): { code: AttestMetricErrorCode; message: string } =>
+  abortReasonOf(signal) === 'cancelled'
+    ? { code: 'metric_cancelled', message: 'Judge request was cancelled.' }
+    : { code: 'judge_provider_error', message: `Judge request exceeded ${timeoutMs} ms.` };
+
 /** Maps a failed attempt to its terminal error, or undefined when the metric contract allows a retry. */
 const classifyProviderFailure = (
   cause: Error,
   signal: AbortSignal,
   timeoutMs: number | undefined,
 ): { code: AttestMetricErrorCode; message: string } | undefined => {
-  if (signal.aborted) {
-    return abortReasonOf(signal) === 'cancelled'
-      ? { code: 'metric_cancelled', message: 'Judge request was cancelled.' }
-      : { code: 'judge_provider_error', message: `Judge request exceeded ${timeoutMs} ms.` };
-  }
+  if (signal.aborted) return abortedFailure(signal, timeoutMs);
 
-  if (cause instanceof AttestMetricError && cause.code === 'judge_unparseable_response') {
-    return undefined;
+  if (cause instanceof AttestMetricError) {
+    // Already worded as a judge error, such as a failed SDK load, so it is not prefixed again.
+    return cause.code === 'judge_unparseable_response'
+      ? undefined
+      : { code: cause.code, message: cause.message };
   }
 
   return { code: 'judge_provider_error', message: `Judge provider call failed: ${cause.message}` };
@@ -191,6 +199,16 @@ const scoreWithTanStack = ({
       const attempts: JudgeAttempt[] = [];
 
       for (let attempt = 1; attempt <= MAXIMUM_STRUCTURED_OUTPUT_ATTEMPTS; attempt += 1) {
+        // The caller can abort while the SDK loads or between attempts. Nothing is sent after that,
+        // so no attempt is recorded.
+        if (signal.aborted) {
+          const failure = abortedFailure(signal, callOptions.timeoutMs);
+
+          return yield* new AttestMetricError(failure.code, failure.message, {
+            details: buildJudgeRecord(request, attempts),
+          });
+        }
+
         const observation: JudgeAttemptObservation = {
           inputTokens: 0,
           outputTokens: 0,
@@ -272,6 +290,8 @@ const createTanstackJudgeClient = (options: TanstackJudgeClientOptions = {}): Ju
               : new MetricOperationError({ reason: 'foreign', cause }),
         });
 
+        // The judge deadline deliberately leaves SDK load time out: a cold load is about 100-150 ms
+        // against a timeout of seconds.
         const createAdapter = yield* loadJudgeSdk(() => loadAdapterFactory(parsedModel, options));
 
         const adapter = yield* Effect.try({
