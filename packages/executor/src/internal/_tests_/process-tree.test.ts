@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +7,7 @@ import * as Fiber from 'effect/Fiber';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  describeDescendantRows,
   killProcessTree,
   listDescendantProcesses,
   parseIdentitySnapshot,
@@ -59,6 +61,94 @@ describe('parseIdentitySnapshot', () => {
         command: '/usr/bin/grandchild',
       },
     ]);
+  });
+});
+
+/** Runs `run` with PATH pointing at a directory whose only `ps` is the script built for it. */
+const withStubPs = async (
+  script: (directory: string) => string,
+  run: (directory: string) => Promise<void>,
+) => {
+  const directory = await mkdtemp(join(tmpdir(), 'attest-stub-ps-'));
+  await writeFile(join(directory, 'ps'), script(directory), { mode: 0o755 });
+
+  try {
+    vi.stubEnv('PATH', directory);
+    await run(directory);
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(directory, { recursive: true, force: true });
+  }
+};
+
+describe('listDescendantProcesses', () => {
+  it('reports a failed table scan as unavailable, never as an empty tree', async () => {
+    await withStubPs(
+      () => '#!/bin/sh\nexit 2\n',
+      async () => {
+        await expect(Effect.runPromise(listDescendantProcesses(process.pid))).resolves.toEqual({
+          identities: [],
+          available: false,
+        });
+      },
+    );
+  });
+
+  it('kills and reaps its ps when the caller gives up', async () => {
+    await withStubPs(
+      (directory) => `#!/bin/sh\necho $$ > "${join(directory, 'ps-pid')}"\nexec /bin/sleep 30\n`,
+      async (directory) => {
+        const pidFile = join(directory, 'ps-pid');
+
+        await Effect.runPromise(
+          Effect.gen(function* () {
+            const observation = yield* Effect.forkChild(listDescendantProcesses(process.pid));
+            // Interrupt once the stub has started, while its scan is still pending.
+            yield* Effect.tryPromise(() => vi.waitFor(() => readFile(pidFile, 'utf8')));
+            yield* Fiber.interrupt(observation);
+          }),
+        );
+
+        const scanPid = Number((await readFile(pidFile, 'utf8')).trim());
+        expect(() => process.kill(scanPid, 0)).toThrow();
+      },
+    );
+  });
+});
+
+describe('describeDescendantRows', () => {
+  it('drops a pid whose start time no longer matches the table row', async () => {
+    const child = spawnInProcessGroup([process.execPath, '-e', 'setInterval(() => {}, 1000)'], {
+      cwd: process.cwd(),
+      env: { PATH: process.env.PATH ?? '' },
+    });
+
+    const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+
+    try {
+      const processId = child.pid ?? -1;
+
+      const startedAt = execFileSync('ps', ['-o', 'lstart=', '-p', String(processId)])
+        .toString()
+        .trim();
+
+      const described = await Effect.runPromise(
+        describeDescendantRows(
+          [
+            { processId, parentProcessId: process.pid, startedAt },
+            { processId, parentProcessId: process.pid, startedAt: 'Thu Aug  6 19:00:00 2026' },
+          ],
+          Date.now() + 2000,
+        ),
+      );
+
+      // Only the row whose lstart still matches survives, now carrying its command.
+      expect(described).toHaveLength(1);
+      expect(described?.[0]).toMatchObject({ processId, startedAt });
+    } finally {
+      child.kill('SIGKILL');
+      await closed;
+    }
   });
 });
 
