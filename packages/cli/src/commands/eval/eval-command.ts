@@ -103,33 +103,19 @@ const executeEvalRun = (
   Effect.gen(function* () {
     const { project, signal, context, upload } = options;
     const overrides = context.services;
-    // Each adapter loads only when no override replaces it, and the cloud client only for --upload.
+    // The eval adapter loads only without an override; the cloud adapter only for --upload.
     const execute = overrides?.eval?.runConfiguration ?? (yield* localEval).runConfiguration;
-
-    const cloud = upload
-      ? {
-          authenticatedCloudClient:
-            overrides?.cloud?.authenticatedCloudClient ??
-            (yield* localCloud).authenticatedCloudClient,
-          resolveCloudUploadProject:
-            overrides?.cloud?.resolveCloudUploadProject ??
-            (yield* localCloud).resolveCloudUploadProject,
-          uploadCloudRun: overrides?.cloud?.uploadCloudRun ?? (yield* localCloud).uploadCloudRun,
-        }
-      : undefined;
+    const cloud = upload ? { ...(yield* localCloud), ...overrides?.cloud } : undefined;
 
     const uploadContext =
       cloud === undefined
         ? undefined
-        : {
-            cloud,
-            project: yield* cloud.resolveCloudUploadProject({
-              client: yield* cloud.authenticatedCloudClient(context.credentialPath),
-              workingDirectory: context.workingDirectory,
-              project,
-              signal,
-            }),
-          };
+        : yield* cloud.resolveCloudUploadProject({
+            client: yield* cloud.authenticatedCloudClient(context.credentialPath),
+            workingDirectory: context.workingDirectory,
+            project,
+            signal,
+          });
 
     const source = yield* execute(request, {
       argv: context.argv,
@@ -192,11 +178,11 @@ const executeEvalRun = (
       > => event.event === 'run_completed',
     );
 
-    if (uploadContext !== undefined && completed !== undefined) {
+    if (cloud !== undefined && uploadContext !== undefined && completed !== undefined) {
       const uploaded = yield* Effect.exit(
         Effect.suspend(() =>
-          uploadContext.cloud.uploadCloudRun({
-            ...uploadContext.project,
+          cloud.uploadCloudRun({
+            ...uploadContext,
             runId: completed.data.run_id,
             signal,
           }),

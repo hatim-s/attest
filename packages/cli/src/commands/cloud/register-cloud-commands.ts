@@ -105,8 +105,10 @@ const registerCloudCommands = ({
   const linkedProject = (options: CommonCliOptions) =>
     Effect.gen(function* () {
       const context = yield* projectContext(options);
-      const { resolveCloudProject } = yield* adapter;
-      const { projectId, revisionId } = yield* resolveCloudProject(context);
+
+      const { projectId, revisionId } = yield* withAdapter((cloud) =>
+        cloud.resolveCloudProject(context),
+      );
 
       return { client: context.client, projectId, revisionId };
     });
@@ -119,14 +121,12 @@ const registerCloudCommands = ({
         options,
         Effect.gen(function* () {
           const context = yield* projectContext(options);
-          const cloud = yield* adapter;
 
-          const project = yield* cloud.resolveCloudUploadProject({
-            ...context,
-            signal: commandSignal,
-          });
+          const project = yield* withAdapter((cloud) =>
+            cloud.resolveCloudUploadProject({ ...context, signal: commandSignal }),
+          );
 
-          return yield* cloud.uploadCloudRun({ ...project, runId });
+          return yield* withAdapter((cloud) => cloud.uploadCloudRun({ ...project, runId }));
         }),
         ({ url }) => url,
       ),
@@ -286,15 +286,9 @@ const registerCloudCommands = ({
           // Print the key before submission so a lost response can be retried safely.
           io.error(`Cloud submission retry key: ${idempotencyKey}`);
 
-          const { runCloud } = yield* adapter;
-
-          const result = yield* runCloud({
-            client,
-            projectId,
-            revisionId,
-            request,
-            idempotencyKey,
-          });
+          const result = yield* withAdapter((cloud) =>
+            cloud.runCloud({ client, projectId, revisionId, request, idempotencyKey }),
+          );
 
           return { idempotency_key: idempotencyKey, ...result };
         }),
@@ -317,9 +311,8 @@ const registerCloudCommands = ({
         argumentAction(action, (runId: string, options: CommonCliOptions) =>
           Effect.gen(function* () {
             const { client, projectId } = yield* linkedProject(options);
-            const run = (yield* adapter)[operation];
 
-            return yield* run(client, projectId, runId);
+            return yield* withAdapter((cloud) => cloud[operation](client, projectId, runId));
           }),
         ),
       );
