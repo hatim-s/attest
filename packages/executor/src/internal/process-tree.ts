@@ -9,9 +9,11 @@ import * as Option from 'effect/Option';
 import { errnoCode } from './errno-code.js';
 import {
   findDescendantRows,
-  parseProcessTable,
-  PROCESS_TABLE_ARGS,
-  type ProcessTable,
+  OBSERVER_CLOSE_TIMEOUT_MS,
+  PROCESS_SNAPSHOT_TIMEOUT_MS,
+  processTableSampler,
+  SWEEP_DEADLINE_MS,
+  type ProcessTableRequest,
   type ProcessTableRow,
 } from './process-table.js';
 
@@ -22,12 +24,6 @@ class ProcessObservationCleanup extends Context.Service<
 >()('attest/executor/ProcessObservationCleanup') {}
 
 const PROCESS_EXIT_POLL_INTERVAL_MS = 25;
-
-const PROCESS_SNAPSHOT_TIMEOUT_MS = 2000;
-
-const OBSERVER_CLOSE_TIMEOUT_MS = 100;
-
-const SWEEP_DEADLINE_MS = 5000;
 
 const IDENTITY_QUERY_FIELDS = 'pid=,lstart=,comm=';
 
@@ -293,68 +289,101 @@ const describeDescendantRows = Effect.fn('process.describeDescendantRows')(funct
   });
 });
 
-/** Runs one full-table query and parses it once; `undefined` means the listing was unavailable. */
-const readProcessTable = Effect.fn('process.readProcessTable')(function* (
-  deadline: number,
-  terminationRequested?: Deferred.Deferred<void>,
-): Effect.fn.Return<ProcessTable | undefined> {
-  const text = yield* readProcessListing(
-    PROCESS_TABLE_ARGS,
-    deadline,
-    terminationRequested === undefined ? {} : { terminationRequested },
-  );
-
-  return text === undefined ? undefined : parseProcessTable(text);
-});
+/** Inputs that let a shared descendant observation finish early, jump the queue or wait longer. */
+type SnapshotOptions = {
+  /** Done once the root has exited; a request still queued then resolves as available and empty. */
+  rootExited?: Deferred.Deferred<void>;
+  /**
+   * CLI termination request. It extends the macOS wait for a slow scan, and resolves a request
+   * still queued as available and empty, because the cleanup sweep's own discovery follows.
+   */
+  terminationRequested?: Deferred.Deferred<void>;
+  /** Teardown snapshots start their own scan instead of waiting for a free slot. */
+  urgent?: boolean;
+};
 
 /**
- * Observes descendants without interpreting an unavailable listing as an empty process tree. One
- * deadline, fixed here, covers the table scan and the targeted `comm` query: 2 s, or on macOS for
- * a CLI caller that passes `terminationRequested`, the 5 s bound from PR #176.
+ * Observes the root's descendants through the shared process-table sampler without interpreting
+ * an unavailable listing as an empty tree. One deadline, fixed here, covers the queue wait, the
+ * table scan and the targeted `comm` query: 2 s, or on macOS for a CLI caller that passes
+ * `terminationRequested`, the 5 s bound from PR #176.
  */
 const observeProcessSnapshot = Effect.fn('process.listDescendantProcesses')(function* (
   rootProcessId: number,
-  terminationRequested?: Deferred.Deferred<void>,
+  options: SnapshotOptions = {},
 ): Effect.fn.Return<ProcessSnapshot> {
-  const extendUntil = process.platform === 'darwin' ? terminationRequested : undefined;
+  const extendUntil = process.platform === 'darwin' ? options.terminationRequested : undefined;
 
   const deadline =
     Date.now() + (extendUntil === undefined ? PROCESS_SNAPSHOT_TIMEOUT_MS : SWEEP_DEADLINE_MS);
 
-  const table = yield* readProcessTable(deadline, extendUntil);
+  const request: ProcessTableRequest = { deadline };
 
-  const identities =
-    table === undefined
-      ? undefined
-      : yield* describeDescendantRows(
-          findDescendantRows(table, [rootProcessId]),
-          deadline,
-          extendUntil,
-        );
+  if (options.rootExited !== undefined) request.rootExited = options.rootExited;
+
+  if (extendUntil !== undefined) request.extendUntil = extendUntil;
+
+  if (options.terminationRequested !== undefined) {
+    request.supersededBy = options.terminationRequested;
+  }
+
+  if (options.urgent === true) request.urgent = true;
+  const observation = yield* processTableSampler.observe(request);
+
+  if (observation._tag === 'Unavailable') return { identities: [], available: false };
+
+  // RootExited: no later scan could find a descendant. Superseded: the sweep's discovery follows.
+  if (observation._tag !== 'Observed') return { identities: [], available: true };
+
+  const identities = yield* describeDescendantRows(
+    findDescendantRows(observation.table, [rootProcessId]),
+    deadline,
+    extendUntil,
+  );
 
   return identities === undefined
     ? { identities: [], available: false }
     : { identities, available: true };
 });
 
-/** Non-CLI callers retain the standard observation bound. */
-const listDescendantProcesses = (rootProcessId: number) => observeProcessSnapshot(rootProcessId);
+/** Non-CLI callers keep the standard observation bound. */
+const listDescendantProcesses = (
+  rootProcessId: number,
+  options: Pick<SnapshotOptions, 'rootExited' | 'urgent'> = {},
+) => observeProcessSnapshot(rootProcessId, options);
 
-/** Finds descendants of the owned root and every previously tracked child. */
+/** Returns a Deferred that completes once `child` has exited, at once if it already has. */
+const observeProcessExit = (child: ChildProcess): Deferred.Deferred<void> => {
+  const exited = Deferred.makeUnsafe<void>();
+
+  if (child.exitCode !== null || child.signalCode !== null) {
+    Deferred.doneUnsafe(exited, Effect.void);
+  } else {
+    child.once('exit', () => Deferred.doneUnsafe(exited, Effect.void));
+  }
+
+  return exited;
+};
+
+/**
+ * Finds descendants of the owned root and every previously tracked child. Discovery runs on the
+ * kill path, so it never queues behind other callers: its scan starts at once, as on main.
+ */
 const discoverDescendants = Effect.fn('process.discoverDescendants')(function* (
   rootProcessId: number,
   knownIdentities: readonly ProcessIdentity[],
   deadline: number,
 ): Effect.fn.Return<ProcessIdentity[] | undefined> {
-  const table = yield* readProcessTable(deadline);
+  // No rootExited here: tracked children can outlive the root and keep descendants of their own.
+  const observation = yield* processTableSampler.observe({ deadline, urgent: true });
 
-  if (table === undefined) {
+  if (observation._tag !== 'Observed') {
     return undefined;
   }
 
   const roots = [rootProcessId, ...processIds(knownIdentities)];
 
-  return yield* describeDescendantRows(findDescendantRows(table, roots), deadline);
+  return yield* describeDescendantRows(findDescendantRows(observation.table, roots), deadline);
 });
 
 /** Observes new descendants during grace and signals only revalidated identities. */
@@ -567,6 +596,7 @@ export {
   killProcessTree,
   describeDescendantRows,
   listDescendantProcesses,
+  observeProcessExit,
   observeProcessSnapshot,
   parseIdentitySnapshot,
   spawnInProcessGroup,

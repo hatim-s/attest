@@ -4,6 +4,7 @@ import { finishWithRelease } from '../../internal/lifecycle-cause.js';
 import {
   killProcessTree,
   listDescendantProcesses,
+  observeProcessExit,
   spawnInProcessGroup,
   type ProcessSnapshot,
 } from '@attest/executor';
@@ -62,6 +63,8 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
       child.stderr?.resume();
 
       const descendantSnapshots: ProcessSnapshot[] = [];
+      // A snapshot queued behind another scan resolves at once when the hook has already exited.
+      const rootExited = observeProcessExit(child);
 
       const close = new Promise<void>((resolve) => child.once('close', () => resolve()));
 
@@ -98,7 +101,7 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
       if (isAborted(options.signal)) abort();
 
       if (child.pid !== undefined) {
-        descendantSnapshots.push(yield* listDescendantProcesses(child.pid));
+        descendantSnapshots.push(yield* listDescendantProcesses(child.pid, { rootExited }));
       }
 
       const primary = yield* Effect.exit(restore(Effect.promise(() => terminal)));
@@ -106,8 +109,11 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
       clearTimeout(timeout);
       options.signal?.removeEventListener('abort', abort);
 
+      // The hook timed out or was aborted: this snapshot precedes the kill, so it never queues.
       if (child.pid !== undefined && result.type !== 'close') {
-        descendantSnapshots.push(yield* listDescendantProcesses(child.pid));
+        descendantSnapshots.push(
+          yield* listDescendantProcesses(child.pid, { rootExited, urgent: true }),
+        );
       }
 
       const snapshots = descendantSnapshots;

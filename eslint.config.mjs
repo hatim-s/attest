@@ -254,7 +254,10 @@ const effectRoots = [
     owner: 'native retry policy, typed channel, service inference and defect invariant test roots',
   },
   {
-    files: ['packages/executor/src/internal/_tests_/process-tree.test.ts'],
+    files: [
+      'packages/executor/src/internal/_tests_/process-table.test.ts',
+      'packages/executor/src/internal/_tests_/process-tree.test.ts',
+    ],
     operations: ['Effect.runPromise'],
     owner: 'owned process observation, identity and termination invariants',
   },

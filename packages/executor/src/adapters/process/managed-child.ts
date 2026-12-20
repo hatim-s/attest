@@ -12,6 +12,7 @@ import {
   identityKey,
   killProcessTree,
   listDescendantProcesses,
+  observeProcessExit,
   type ProcessIdentity,
 } from '../../internal/process-tree.js';
 
@@ -33,9 +34,11 @@ class ManagedChild {
   private stderrTruncated = false;
   private descendants: ProcessIdentity[] = [];
   private observationsAvailable = true;
+  private readonly rootExited: Deferred.Deferred<void>;
 
   private constructor(child: ChildProcessWithoutNullStreams, stderrCapBytes: number) {
     this.child = child;
+    this.rootExited = observeProcessExit(child);
     // A late EPIPE after an interrupted drain wait must not escape as an uncaught event.
     child.stdin.on('error', () => undefined);
     this.child.stderr.on('data', (chunk: Buffer) => {
@@ -195,7 +198,13 @@ class ManagedChild {
     const processId = this.child.pid;
 
     if (processId === undefined) return;
-    const discovered = yield* listDescendantProcesses(processId);
+
+    // Teardown snapshot: it starts its own scan rather than waiting behind other callers.
+    const discovered = yield* listDescendantProcesses(processId, {
+      rootExited: this.rootExited,
+      urgent: true,
+    });
+
     const retained = new Map(this.descendants.map((identity) => [identityKey(identity), identity]));
 
     this.observationsAvailable = this.observationsAvailable && discovered.available;
