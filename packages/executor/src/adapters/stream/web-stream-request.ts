@@ -3,7 +3,7 @@ import { AgentInvocationError } from '../../errors.js';
 import { withHttpCleanup } from '../http/http-effects.js';
 import { openGuardedResponse, type GuardedHttpFetch } from '../http/guarded-response.js';
 import type { MaterializedHttpRequest } from '../http/request-template.js';
-import { makeStreamReader } from './stream-reader.js';
+import { STREAM_DRAIN_BYTES, STREAM_DRAIN_MS, makeStreamReader } from './stream-reader.js';
 import type { StreamHttpResponse } from './stream-transport.js';
 
 /** Transfers guarded headers to a single reader owner with bounded, joined cancellation. */
@@ -52,11 +52,24 @@ const openWebStream = Effect.fn('stream.webHeaders')(function* (
         Effect.sync(opened.release),
       ]);
 
+      // Cancelling an unfinished fetch body drops its connection, so read a short tail first.
+      const drain = Effect.gen(function* () {
+        let discarded = 0;
+
+        while (reader !== undefined && discarded <= STREAM_DRAIN_BYTES) {
+          const item = yield* owner.read;
+
+          if (item.done) return;
+          discarded += item.value.byteLength;
+        }
+      }).pipe(Effect.interruptible, Effect.timeout(STREAM_DRAIN_MS), Effect.ignore);
+
       return {
         status: opened.response.status,
         headers: Object.fromEntries(opened.response.headers),
         read: owner.read,
         close,
+        finish: drain.pipe(Effect.andThen(close)),
       } satisfies StreamHttpResponse;
     }),
   );

@@ -1,6 +1,11 @@
 import * as Effect from 'effect/Effect';
 import { AgentInvocationError } from '../../errors.js';
 
+/** How much of a finished response may still be read to keep its connection reusable. */
+const STREAM_DRAIN_MS = 25;
+
+const STREAM_DRAIN_BYTES = 64 * 1024;
+
 /** Keeps the accepted foreign read until close joins it, even if its observer was interrupted. */
 const makeStreamReader = (next: () => Promise<IteratorResult<Uint8Array>>) => {
   let pending: Promise<IteratorResult<Uint8Array>> | undefined;
@@ -35,4 +40,4 @@ const makeStreamReader = (next: () => Promise<IteratorResult<Uint8Array>>) => {
   return { read, awaitRead };
 };
 
-export { makeStreamReader };
+export { STREAM_DRAIN_BYTES, STREAM_DRAIN_MS, makeStreamReader };

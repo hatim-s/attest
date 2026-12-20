@@ -22,6 +22,11 @@ type StreamHttpResponse = {
   read: Effect.Effect<IteratorResult<Uint8Array>, AgentInvocationError>;
   /** Completes only after confirmed release, or fails with retained cleanup evidence. */
   close: Effect.Effect<void, unknown>;
+  /**
+   * Replaces `close` once the terminal result is final, so a transport may spend a bounded moment
+   * keeping the connection reusable. It must release as strictly as `close` does.
+   */
+  finish?: Effect.Effect<void, unknown>;
 };
 
 /** Opens a guarded HTTP stream without changing Attest framing or terminal extraction. */
@@ -284,7 +289,14 @@ const streamOnce = Effect.fn('stream.once')(function* (
             return completed;
           }),
         ),
-        [response.close],
+        // Only a final result may drain. Failures and aborts drop the connection at once.
+        [
+          Effect.suspend(() =>
+            completed === undefined || signal.aborted
+              ? response.close
+              : (response.finish ?? response.close),
+          ),
+        ],
       ).pipe(
         Effect.mapError((error) => {
           // Cleanup after a terminal keeps its redacted evidence alongside the release Cause.

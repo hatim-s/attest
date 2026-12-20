@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 // EFFECT-ROOT: owned stream fixture execution.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Socket } from 'node:net';
 
 import { AGENT_PROTOCOL, AGENT_RESOURCE_SCHEMA_ID, type AgentRequest } from '@attest/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -9,6 +10,7 @@ import {
   startLoopbackServer,
   type LoopbackServer,
 } from '../../../_tests_/support/loopback-server.js';
+import { createFetchHttpTransports } from '../../http/fetch-transports.js';
 import { invokeStreamingAgent, type StreamAgentResource } from '../stream-adapter.js';
 import { makeStreamReader } from '../stream-reader.js';
 
@@ -340,6 +342,62 @@ describe('HTTP streaming adapter', () => {
       'invocation_error',
     );
     expect(unboundedCalls).toBe(1);
+  });
+});
+
+/** A connection is only reusable when the response behind a final result is read to its end. */
+describe.each([
+  { transport: 'node', requestStream: undefined },
+  { transport: 'fetch', requestStream: createFetchHttpTransports(fetch).requestStream },
+])('connection release after a terminal result over $transport', ({ requestStream }) => {
+  const invoke = async (origin: string) =>
+    Effect.runPromise(invokeStreamingAgent(agent(origin, 'jsonl'), request, { requestStream }));
+
+  /** Starts a server that reports every TCP connection it accepts. */
+  const serve = async (afterTerminal: (response: ServerResponse) => void) => {
+    const connections: Socket[] = [];
+
+    const origin = await listen((_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/x-ndjson' });
+      response.write('{"type":"result","output":"done"}\n');
+      // A later turn keeps the body unfinished when the client reads the terminal event.
+      setImmediate(() => afterTerminal(response));
+    });
+
+    servers.at(-1)?.server.on('connection', (socket) => connections.push(socket));
+
+    return { origin, connections };
+  };
+
+  it('reuses one connection when the body ends right after the terminal event', async () => {
+    const { origin, connections } = await serve((response) => response.end('{"type":"late"}\n'));
+
+    for (let index = 0; index < 6; index += 1) {
+      const result = await invoke(origin);
+
+      expect(result.status).toBe('ok');
+      expect(result.rawExcerpt?.text).not.toContain('late');
+    }
+
+    // Fetch may start the next call before the last socket is idle, so its pool can hold two.
+    expect(connections.length).toBeLessThanOrEqual(2);
+  });
+
+  it.each([
+    { tail: 'stalls', bytes: 1 },
+    { tail: 'floods', bytes: 256 * 1024 },
+  ])('drops the connection when the open body $tail', async ({ bytes }) => {
+    const { origin, connections } = await serve((response) => response.write('x'.repeat(bytes)));
+
+    const result = await invoke(origin);
+
+    expect(result).toMatchObject({ status: 'ok', raw: { output: 'done' } });
+    expect(result.rawExcerpt?.text).not.toContain('x');
+    const [socket] = connections;
+
+    if (socket === undefined) throw new Error('Expected an accepted connection.');
+
+    if (!socket.destroyed) await new Promise((resolve) => socket.once('close', resolve));
   });
 });
 
