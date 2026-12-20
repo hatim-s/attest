@@ -62,7 +62,7 @@ Local exposes focused entry points: `/application`, `/agent`, `/metric`, `/test`
 
 `@attest/cli` translates flags and interactive answers into application requests. Its public entry point runs the CLI. It is not the SDK for project loading, eval execution, or persistence.
 
-The published `attest` bin is a Bun bundle of the CLI with its workspace and third-party dependencies: `dist/cli.js` and code-split `dist/cli-*.js` chunks, so a start reads a few files instead of every module. Lazily imported command adapters stay separate chunks. `@libsql/client` and `@vercel/sandbox` stay installed dependencies. The library entry `dist/index.js` is plain `tsc` output that imports the installed workspace packages, so embedders share one copy of them.
+The published `attest` bin is a Bun bundle of the CLI with its workspace and third-party dependencies: `dist/cli.js` and code-split `dist/cli-*.js` chunks, so a start reads a few files instead of every module. Lazily imported command adapters stay separate chunks. `@libsql/client` and `@vercel/sandbox` stay installed dependencies. The library entry `dist/index.js` is plain `tsc` output that imports the installed workspace packages, so embedders share one copy of them. The bin runs the third-party versions `bun.lock` held when the release was built. A patched dependency reaches bin users only through a new Attest release: `npm update`, npm `overrides` and `npm audit` act on the installed copies, which only the library entry uses.
 
 ## Read and run control API
 
