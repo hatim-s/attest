@@ -1,14 +1,11 @@
 import * as Effect from 'effect/Effect';
 import type { DatasetImportMapping } from '@attest/contracts';
-import {
-  prepareImportSource,
-  validateCommandRequest,
-  type TestAuthoringCommand,
-} from '@attest/local/test';
+import type { TestAuthoringCommand } from '@attest/local/test';
 
 import { AttestCliError } from '../../../errors/cli-error.js';
 import { outputFormat, promptContext, type MutationCliOptions } from '../../shared/cli-options.js';
 import type { CommandContext } from '../../shared/command-context.js';
+import { localTest } from '../../shared/local-modules.js';
 import { renderCommandResult } from '../../shared/command-result.js';
 import { ask, type PromptContext } from '../../shared/required-input.js';
 import { runTestMutation } from './run-test-mutation.js';
@@ -30,6 +27,8 @@ const runConfirmedDatasetImport = (
   context: CommandContext,
 ) =>
   Effect.gen(function* () {
+    const { prepareImportSource, validateCommandRequest } = yield* localTest;
+
     const prepared = yield* prepareImportSource(
       request.source,
       context.workingDirectory,
@@ -119,6 +118,8 @@ type SuggestedMappingsInput = {
 /** Fills in CSV mappings from the headers after the user accepts them; null when declined. */
 const withSuggestedMappings = ({ request, csvHeaders, prompt, context }: SuggestedMappingsInput) =>
   Effect.gen(function* () {
+    const { validateCommandRequest } = yield* localTest;
+
     const suggestions = suggestedCsvMappings(csvHeaders);
 
     if (suggestions.length === 0) {
@@ -160,6 +161,8 @@ const runGuidedImport = (
   context: CommandContext,
 ) =>
   Effect.gen(function* () {
+    const { prepareImportSource, validateCommandRequest } = yield* localTest;
+
     const prompt = promptContext(options, context.interaction, context.signal);
 
     const prepared = yield* prepareImportSource(

@@ -5,6 +5,7 @@ import {
   diffRuns,
   StoreError,
   summarizeCaseRecord,
+  toDiffCase,
   type ProjectCatalog,
   type RunControl,
   type RunSource,
@@ -106,6 +107,8 @@ const source: RunSource = {
         cases: cases.filter((record) => record.runId === runId),
       };
     }),
+  listDiffCases: (runId) =>
+    Effect.succeed(cases.flatMap((record) => (record.runId === runId ? [toDiffCase(record)] : []))),
 };
 
 const project = { key: 'demo', name: 'Demo', root: '/work/demo' };

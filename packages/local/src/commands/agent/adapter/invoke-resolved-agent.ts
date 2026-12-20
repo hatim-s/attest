@@ -1,4 +1,3 @@
-import { isSandboxAttemptCleanupError, startWebSocketAgent } from '@attest/executor';
 import type { CaseExecution } from '@attest/runtime';
 import * as Effect from 'effect/Effect';
 import type * as Cause from 'effect/Cause';
@@ -7,8 +6,10 @@ import type * as Scope from 'effect/Scope';
 import { resolve } from 'node:path';
 
 import type { AgentRequest, AgentResource } from '@attest/contracts';
+import type { invokeVercelSandboxAgent } from '@attest/executor';
 import {
   getInvocationPriorAttempts,
+  isSandboxAttemptCleanupError,
   AgentInvocationError,
   CliCleanupError,
   ProcessCleanupError,
@@ -17,14 +18,10 @@ import {
   WebSocketCleanupError,
   enforceArtifactLimits,
   invokeAgent,
-  invokeMappedHttpAgent,
-  invokeStreamingAgent,
-  invokeVercelSandboxAgent,
-  startBackgroundAgent,
-  startJsonlBridgeAgent,
   type InvocationResult,
-} from '@attest/executor';
+} from '@attest/executor/invoke';
 
+import { loadExecutorAdapters } from '../../../internal/executor-adapters.js';
 import type { ResolvedNativeAgent } from './types.js';
 import { startCallbackSession } from './callback-session.js';
 
@@ -63,14 +60,17 @@ type InvokeResolvedAgentOptions = {
 
 /**
  * Opens the run-scoped session for transports that keep a process or connection alive between
- * requests; other transports are invoked fresh per request.
+ * requests; other transports are invoked fresh per request. Session transports load the
+ * executor adapters here, so a CLI agent's run never imports them.
  */
 const startAgentRuntime = Effect.fn('startAgentRuntime')(function* (
   resolved: ResolvedNativeAgent,
   signal?: AbortSignal,
 ): Effect.fn.Return<AgentRuntime, AgentInvocationError, Scope.Scope> {
   switch (resolved.kind) {
-    case 'background':
+    case 'background': {
+      const { startBackgroundAgent } = yield* loadExecutorAdapters;
+
       return {
         kind: 'session',
         resolved,
@@ -85,7 +85,11 @@ const startAgentRuntime = Effect.fn('startAgentRuntime')(function* (
           signal,
         }),
       };
-    case 'jsonl_bridge':
+    }
+
+    case 'jsonl_bridge': {
+      const { startJsonlBridgeAgent } = yield* loadExecutorAdapters;
+
       return {
         kind: 'session',
         resolved,
@@ -96,7 +100,11 @@ const startAgentRuntime = Effect.fn('startAgentRuntime')(function* (
           signal,
         }),
       };
-    case 'websocket':
+    }
+
+    case 'websocket': {
+      const { startWebSocketAgent } = yield* loadExecutorAdapters;
+
       return {
         kind: 'session',
         resolved,
@@ -106,6 +114,8 @@ const startAgentRuntime = Effect.fn('startAgentRuntime')(function* (
           signal,
         }),
       };
+    }
+
     case 'callback':
       return { kind: 'session', resolved, session: yield* startCallbackSession(resolved) };
 
@@ -114,7 +124,7 @@ const startAgentRuntime = Effect.fn('startAgentRuntime')(function* (
   }
 });
 
-/** Sends one request through the transport the agent resolved to. */
+/** Sends one request through the transport the agent resolved to, loading its adapter first. */
 const dispatch = Effect.fn('dispatch')(function* (
   runtime: AgentRuntime,
   request: AgentRequest,
@@ -140,7 +150,8 @@ const dispatch = Effect.fn('dispatch')(function* (
               options.sandboxArtifactSegment,
             ));
 
-      const invokeSandbox = options.invokeSandbox ?? invokeVercelSandboxAgent;
+      const invokeSandbox =
+        options.invokeSandbox ?? (yield* loadExecutorAdapters).invokeVercelSandboxAgent;
 
       const invocation: Parameters<typeof invokeSandbox>[1] = {
         argv: resolved.argv,
@@ -165,6 +176,8 @@ const dispatch = Effect.fn('dispatch')(function* (
     }
 
     case 'stream': {
+      const { invokeStreamingAgent } = yield* loadExecutorAdapters;
+
       return yield* invokeStreamingAgent(resolved.agent, request, {
         headers: resolved.headers,
         query: resolved.query,
@@ -174,6 +187,8 @@ const dispatch = Effect.fn('dispatch')(function* (
     }
 
     case 'mapped_http': {
+      const { invokeMappedHttpAgent } = yield* loadExecutorAdapters;
+
       return yield* invokeMappedHttpAgent(resolved.agent, request, {
         headers: resolved.headers,
         query: resolved.query,

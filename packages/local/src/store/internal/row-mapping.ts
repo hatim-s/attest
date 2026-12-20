@@ -5,8 +5,10 @@ import {
   StoreError,
   runRecordSchema,
   caseRecordSchema,
+  diffCaseSchema,
   storedMetricEvaluationSchema,
   type CaseRecord,
+  type DiffCase,
   type RunRecord,
   type RunSummary,
   type StoredMetricEvaluation,
@@ -124,6 +126,49 @@ const toMetricEvaluation = (row: MetricResultRow): StoredMetricEvaluation => {
   });
 };
 
+type DiffMetricColumns = Pick<MetricResultsTable, 'metric_name' | 'status' | 'score' | 'pass'>;
+
+/** One case column set repeated per metric; the metric columns are null for a case without any. */
+type DiffRow = Pick<CasesTable, 'id' | 'suite_name' | 'case_id' | 'input_hash' | 'verdict'> & {
+  [Column in keyof DiffMetricColumns]: DiffMetricColumns[Column] | null;
+};
+
+/**
+ * Reads one joined metric row, rejecting columns that contradict its status. The metric name is
+ * validated with the rest of the case by the caller.
+ */
+const toDiffMetric = ({ metric_name, status, score, pass }: DiffRow) => {
+  if (status === 'evaluated' && score !== null && (pass === 0 || pass === 1))
+    return { metricName: metric_name, status, score, pass: pass === 1 };
+
+  if (status === 'error' && score === null && pass === null)
+    return { metricName: metric_name, status };
+
+  throw new StoreError('CORRUPT_DATA', 'Stored metric violates its discriminant.');
+};
+
+/** Folds joined rows, already adjacent per case, into validated comparison projections. */
+const toDiffCases = (rows: readonly DiffRow[]): DiffCase[] => {
+  const cases = new Map<string, { row: DiffRow; metrics: ReturnType<typeof toDiffMetric>[] }>();
+
+  for (const row of rows) {
+    const entry = cases.get(row.id) ?? { row, metrics: [] };
+
+    if (row.metric_name !== null) entry.metrics.push(toDiffMetric(row));
+    cases.set(row.id, entry);
+  }
+
+  return Array.from(cases.values(), ({ row, metrics }) =>
+    parseStored(diffCaseSchema, {
+      suiteName: row.suite_name,
+      caseId: row.case_id,
+      inputHash: row.input_hash,
+      verdict: row.verdict,
+      metrics,
+    }),
+  );
+};
+
 /** Restores a discriminated public case and its metric evidence from initial schema rows. */
 const toCaseRecord = (row: CasesTable, metrics: readonly StoredMetricEvaluation[]): CaseRecord => {
   const shared = {
@@ -167,4 +212,4 @@ const toCaseRecord = (row: CasesTable, metrics: readonly StoredMetricEvaluation[
   });
 };
 
-export { selectRunRow, selectCaseRow, toCaseRecord, toMetricEvaluation, toRunRecord };
+export { selectRunRow, selectCaseRow, toCaseRecord, toDiffCases, toMetricEvaluation, toRunRecord };

@@ -2,13 +2,7 @@ import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import type { CommandRequest } from '@attest/contracts';
-import {
-  createCurlImportRequest,
-  readCurlDocument,
-  runAgentImportCommand,
-  validateCommandRequest,
-  type CurlImportFields,
-} from '@attest/local/agent';
+import type { CurlImportFields } from '@attest/local/agent';
 import { Option, type Command } from 'commander';
 
 import { setMutationHelp } from '../../help/command-help.js';
@@ -21,6 +15,7 @@ import {
   promptContext,
 } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
+import { localAgent } from '../shared/local-modules.js';
 import { readJsonRequest } from '../shared/command-request.js';
 import { renderCommandResult } from '../shared/command-result.js';
 import { localPrompt, requiredInput } from '../shared/required-input.js';
@@ -92,6 +87,14 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
         Effect.gen(function* () {
           const prompt = promptContext(options, context.interaction, context.signal);
           const { interactive } = prompt;
+
+          const {
+            CURL_MAPPING_DIAGNOSTICS,
+            createCurlImportRequest,
+            readCurlDocument,
+            runAgentImportCommand,
+            validateCommandRequest,
+          } = yield* localAgent;
 
           const runImport = (
             request: Parameters<typeof runAgentImportCommand>[0]['request'],
@@ -177,7 +180,11 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
             if (Exit.isSuccess(attempted)) return;
             const error = Cause.squash(attempted.cause);
 
-            if (!interactive || attempt === MAX_IMPORT_ATTEMPTS || !isCurlMappingError(error)) {
+            if (
+              !interactive ||
+              attempt === MAX_IMPORT_ATTEMPTS ||
+              !isCurlMappingError(error, CURL_MAPPING_DIAGNOSTICS)
+            ) {
               return yield* Effect.failCause(attempted.cause);
             }
 

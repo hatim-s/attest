@@ -5,12 +5,8 @@ import {
   webSocketConnectionModeSchema,
   webSocketTransportSchema,
 } from '@attest/contracts';
-import {
-  agentAddFlagConflicts,
-  createAgentResource,
-  runAgentAddCommand,
-  type AgentAddFields,
-} from '@attest/local/agent';
+import { agentAddFlagConflicts } from '@attest/local';
+import type { AgentAddFields } from '@attest/local/agent';
 import { Option, type Command } from 'commander';
 
 import { setMutationHelp } from '../../help/command-help.js';
@@ -24,6 +20,7 @@ import {
 import type { CommandContext } from '../shared/command-context.js';
 import { registerMutationAction } from '../shared/command-request.js';
 import { renderCommandResult } from '../shared/command-result.js';
+import { localAgent } from '../shared/local-modules.js';
 import { localPrompt, requiredInput } from '../shared/required-input.js';
 import { promptTransportFields } from './guided-agent-add.js';
 
@@ -204,10 +201,12 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
 
       return {
         ...mutationRequestFields('agent.add', options),
-        agent: yield* createAgentResource(guided),
+        agent: yield* (yield* localAgent).createAgentResource(guided),
       };
     },
     execute: function* ({ request, options, prompt }) {
+      const { runAgentAddCommand } = yield* localAgent;
+
       const result = yield* runAgentAddCommand({
         interactive: prompt.interactive,
         project: options.project,

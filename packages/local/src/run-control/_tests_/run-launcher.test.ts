@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 import * as Exit from 'effect/Exit';
 import * as Context from 'effect/Context';
 import * as Cause from 'effect/Cause';
-import { CancellationRegistry } from '../../commands/eval/eval-cancellation.js';
+import { CancellationRegistry } from '../../commands/eval/eval-cancellation-registry.js';
 import { valueFromExit } from '../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
 import { stripStruct } from '@attest/contracts';

@@ -1,14 +1,9 @@
 import * as Effect from 'effect/Effect';
 import { COMMAND_REQUEST_SCHEMA_ID } from '@attest/contracts';
-import {
-  runListCommand,
-  runProjectInitCommand,
-  runProjectShowCommand,
-  runProjectValidateCommand,
-  runShowCommand,
-  type ProjectInitCommandOptions,
-  type ListResourceType,
-  type ShowResourceType,
+import type {
+  ProjectInitCommandOptions,
+  ListResourceType,
+  ShowResourceType,
 } from '@attest/local/project';
 import { Argument, type Command } from 'commander';
 
@@ -31,6 +26,7 @@ import {
 } from './shared/cli-options.js';
 import type { CommandContext } from './shared/command-context.js';
 import { renderCommandResult, renderResult } from './shared/command-result.js';
+import { localProject } from './shared/local-modules.js';
 import { localPrompt } from './shared/required-input.js';
 
 type ProjectInitCliOptions = MutationCliOptions & Pick<ProjectInitCommandOptions, 'name'>;
@@ -47,6 +43,7 @@ const registerProjectInit = (
       context.submit(
         Effect.gen(function* () {
           const prompt = promptContext(options, context.interaction, context.signal);
+          const { runProjectInitCommand } = yield* localProject;
 
           const result = yield* runProjectInitCommand({
             directory,
@@ -112,20 +109,22 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
     {
       name: 'show',
       description: 'Show the discovered project manifest.',
-      run: runProjectShowCommand,
+      operation: 'runProjectShowCommand',
     },
     {
       name: 'validate',
       description: 'Validate every authored project resource.',
-      run: runProjectValidateCommand,
+      operation: 'runProjectValidateCommand',
     },
   ] as const;
 
-  for (const { description, name, run } of inspections) {
+  for (const { description, name, operation } of inspections) {
     addCommonOptions(project.command(name).description(description)).action(
       (options: CommonCliOptions) =>
         context.submit(
           Effect.gen(function* () {
+            const run = (yield* localProject)[operation];
+
             const result = yield* run({
               project: options.project,
               workingDirectory: context.workingDirectory,
@@ -156,6 +155,8 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
     .action((resourceType: ListResourceType, options: CommonCliOptions) =>
       context.submit(
         Effect.gen(function* () {
+          const { runListCommand } = yield* localProject;
+
           const result = yield* runListCommand({
             project: options.project,
             resourceType,
@@ -181,6 +182,8 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
     .action((resourceType: ShowResourceType, id: string, options: CommonCliOptions) =>
       context.submit(
         Effect.gen(function* () {
+          const { runShowCommand } = yield* localProject;
+
           const result = yield* runShowCommand({
             id,
             project: options.project,

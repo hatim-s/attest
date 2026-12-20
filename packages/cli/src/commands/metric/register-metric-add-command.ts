@@ -5,7 +5,6 @@ import {
   spanKindSchema,
   spanStatusSchema,
 } from '@attest/contracts';
-import { createMetricResource } from '@attest/local/metric';
 import { Option, type Command } from 'commander';
 
 import { setMutationHelp } from '../../help/command-help.js';
@@ -16,6 +15,7 @@ import {
   type MutationCliOptions,
 } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
+import { localMetric } from '../shared/local-modules.js';
 import { registerMutationAction } from '../shared/command-request.js';
 import { requiredInput } from '../shared/required-input.js';
 import { selectGuidedMetricFields } from './guided-metric-add.js';
@@ -100,6 +100,8 @@ const registerMetricAddCommand = (metric: Command, context: CommandContext): voi
 
       const selected = yield* selectGuidedMetricFields(options, prompt, context);
       const guided = yield* promptPresetFields(selected, prompt);
+
+      const { createMetricResource } = yield* localMetric;
 
       const resource = yield* createMetricResource({
         ...guided,

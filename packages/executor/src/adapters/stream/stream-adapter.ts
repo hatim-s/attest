@@ -7,7 +7,7 @@ import {
   type AgentResource,
 } from '@attest/contracts';
 
-import { AgentInvocationError, type AgentInvocationErrorOptions } from '../../errors.js';
+import { AgentInvocationError } from '../../errors.js';
 import { DEFAULT_ATTEMPT_MS, DEFAULT_REQUEST_BYTES } from '../../internal/agent-defaults.js';
 import { startTimer } from '../../internal/elapsed.js';
 import { createFailedAttempt } from '../../internal/failed-attempt.js';
@@ -16,28 +16,8 @@ import { retryBackoffDelay } from '../../internal/retry-backoff.js';
 import type { InvocationAttempt, InvocationResult } from '../../types.js';
 import { materializeHttpRequest, resolveRequestTemplate } from '../http/request-template.js';
 import { redactTransportText } from '../http/redaction.js';
+import { StreamCleanupError } from './stream-cleanup-error.js';
 import { streamOnce, type StreamHttpTransport } from './stream-transport.js';
-
-/** Retains the invocation result when disposing its outer signal ownership fails. */
-class StreamCleanupError extends AgentInvocationError {
-  constructor(
-    readonly cleanupError: AgentInvocationError,
-    readonly result: InvocationResult,
-    options?: AgentInvocationErrorOptions,
-  ) {
-    super(cleanupError.code, cleanupError.message, {
-      cause: cleanupError.cause,
-      applicationStarted: true,
-      httpStatus: cleanupError.httpStatus,
-      rawExcerpt: cleanupError.rawExcerpt,
-      ...options,
-    });
-  }
-
-  protected override rebuild(options: AgentInvocationErrorOptions): StreamCleanupError {
-    return new StreamCleanupError(this.cleanupError, this.result, options);
-  }
-}
 
 /** An agent that answers over an SSE or JSONL HTTP stream. */
 type StreamAgentResource = AgentResource & {

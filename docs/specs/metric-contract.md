@@ -68,6 +68,9 @@ environment. Keys never appear in project files or run records.
 - With a shared cache enabled, a recorded successful judge result is reused by the content hash
   of its request. Calls without a cache and failed provider calls do not produce reusable hits.
 - Provider errors and unparseable responses are metric errors, distinct from `pass: false`.
+- A case runs up to 4 judge and HTTP metrics at once, so a run can have its concurrency limit
+  times 4 provider calls in flight. The judge does not retry a rate-limit response; it becomes a
+  metric error, which changes the case's scores without failing the case.
 
 ## Executable metrics (`kind: exec` and `kind: http`)
 
@@ -119,6 +122,9 @@ attest metric add scorer --preset command --argv-json '["node","./score.mjs"]' -
 
 An HTTP metric (`kind: http`) sends the request as the JSON body. JSON pointers read `score` and
 `pass` from the response. `rationale_pointer` and `details_pointer` are optional.
+Each case sends up to 4 judge and HTTP metric requests at once, so your endpoint can receive the
+run's concurrency limit times 4 requests at once. A rate-limit or other error response is a metric
+error.
 
 ```bash
 attest metric add remote --preset http --url https://metrics.example.com/score \

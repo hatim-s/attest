@@ -1,9 +1,10 @@
 import * as Effect from 'effect/Effect';
-import { runMetricMutationCommand, type MetricAuthoringRequest } from '@attest/local/metric';
+import type { MetricAuthoringRequest } from '@attest/local/metric';
 
 import { outputFormat, type MutationCliOptions } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
 import { renderCommandResult } from '../shared/command-result.js';
+import { localMetric } from '../shared/local-modules.js';
 import { localPrompt, type PromptContext } from '../shared/required-input.js';
 
 type MetricMutationInput = {
@@ -17,6 +18,8 @@ type MetricMutationInput = {
 /** Runs one metric mutation through local and prints its result. */
 const runMetricMutation = ({ request, options, prompt, context }: MetricMutationInput) =>
   Effect.gen(function* () {
+    const { runMetricMutationCommand } = yield* localMetric;
+
     const result = yield* runMetricMutationCommand({
       interactive: prompt.interactive,
       project: options.project,

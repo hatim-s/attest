@@ -36,6 +36,10 @@ filters and seeded sampling before runtime scheduling. Contracts own selection s
 expands authored cases and freezes the selected identities and coverage in each run. Core owns
 partial-run comparison rules. It does not open databases, spawn processes, call providers, or start HTTP servers. Synchronous content hashing uses the standard crypto implementation. Core is reusable on compatible server runtimes; the browser imports only the types it needs. The browser-safe `@attest/core/analytics` entry folds case results into eval slice totals and run summaries.
 
+Comparisons read `RunSource.listDiffCases`, which returns each case's identity, input hash, verdict
+and metric outcomes without its request, response or trace. `toDiffCase` defines that projection for
+a full record.
+
 Storage interfaces describe existing operations, not a proposed cloud repository framework. Keep durable records independent of the SQLite implementation so another host can implement the same operations when it has a concrete need.
 
 ## Execution
@@ -45,6 +49,14 @@ Storage interfaces describe existing operations, not a proposed cloud repository
 The process-independent `@attest/executor/lifecycle` entry shares cancellation and
 release sequencing with runtime and local. Each owner supplies its error and
 evidence policy.
+
+The `@attest/executor/invoke` entry holds `invokeAgent`, invocation errors, cleanup
+error classes, process trees, artifact limits and redaction, without importing any
+transport adapter. `invokeAgent` imports the HTTP invoker only for an HTTP target.
+The root entry still exports everything. Local imports the root entry with one
+`import()` when it first dispatches a session, stream, mapped HTTP, callback or
+sandbox agent, or starts a sandbox case environment; a failed import fails that
+invocation with `spawn_failed`. A CLI agent's eval never loads the transport adapters.
 
 `@attest/client` is the agent side of the callback transport, hosted by the consumer next to its agent. It accepts a trigger, runs a handler and posts the `attest.agent-completion`. It imports contracts and portable Effect modules directly. It never imports evaluator packages, so hosted agents do not install them. The root entry is a Web-standard `fetch` handler with no Node imports (ESLint enforces this) and runs on Node, Bun and Workers. `/node` adds the `node:http` server and workspace artifact collection; `/pi` drives `pi --mode rpc`.
 
@@ -58,7 +70,7 @@ Runtime must not import local or CLI. A hosted worker can supply its own persist
 
 Application errors carry typed codes and context. The CLI owns terminal rendering and exit presentation. Local must not import Commander or the CLI package. Paths, locks, cancellation registries, and the SQLite driver stay here rather than leaking into core types.
 
-Local exposes focused entry points: `/agent`, `/metric`, `/test`, `/project`, `/eval`, `/runs`, `/store`, `/registry`, `/cloud`, and `/view-server`. Its root exports application errors and result types. `/registry` owns the global project registry under `~/.attest`; the view server reads its catalog rather than one store path.
+Local exposes focused entry points: `/application`, `/agent`, `/metric`, `/test`, `/project`, `/eval`, `/runs`, `/store`, `/registry`, `/cloud`, and `/view-server`. Its root exports application errors, result types and the `agent add` flag conflict matrix, which CLI help needs while it registers commands. `/application` holds only the eval application scope and cancellation registry, so the CLI root can open it without loading the store driver or the runtime; `/eval` holds the run and cancel operations. `/registry` owns the global project registry under `~/.attest`; the view server reads its catalog rather than one store path.
 
 `@attest/cli` translates flags and interactive answers into application requests. Its public entry point runs the CLI. It is not the SDK for project loading, eval execution, or persistence.
 
@@ -85,7 +97,7 @@ Authentication, tenant boundaries, queues, and object storage belong to that dep
 
 ESLint rejects runtime/application dependencies in executor, any attest import other than contracts in client, Node imports in the client root entry, execution and local infrastructure imports in core, local or CLI imports in runtime, CLI or Commander imports in local, and server imports in web. Workspace manifests and TypeScript references make the dependency graph explicit. Run the root build, typecheck, lint, and tests after moving an API across packages.
 
-Executor APIs such as `invokeAgent`, transport sessions, and process cleanup are imported from `@attest/executor`. Runtime does not re-export them. Consumers using their former runtime exports must update imports and add the executor dependency. `CaseExecution` is imported from `@attest/runtime`, which assembles it from invocation results.
+Executor APIs such as `invokeAgent`, transport sessions, and process cleanup are imported from `@attest/executor`. Local and runtime import executor values from `@attest/executor/invoke` and import the root entry only for types or through local's single on-demand loader. Runtime does not re-export them. Consumers using their former runtime exports must update imports and add the executor dependency. `CaseExecution` is imported from `@attest/runtime`, which assembles it from invocation results.
 
 ## Portable projects
 
@@ -287,8 +299,8 @@ and process resources; runtime owns scheduling, metrics and case lifecycle. Loca
 composes those operations with project transactions, cancellation and persistence.
 See [EFFECT.md](EFFECT.md) for cancellation and cleanup precedence.
 
-The CLI runs one application program and captures its services before handing
-commands to Commander. Its application scope joins admitted eval runs before store
+The CLI parses with Commander first, then runs the selected command inside one
+application program. Help, version and usage errors never open it. Its application scope joins admitted eval runs before store
 release. `withStoreScope` owns concrete SQLite handles; stores and catalogs expose
 native operations with captured dependencies. A returned event source or HTTP
 request does not own an accepted run's lifetime.

@@ -1,10 +1,8 @@
 import * as Effect from 'effect/Effect';
 import type { EvalCancelRequest } from '@attest/contracts';
 import type { StoreError } from '@attest/core';
-import {
-  CancellationRegistry,
-  signalRegisteredEvalRun,
-} from '../commands/eval/eval-cancellation.js';
+import type { CancellationRegistry } from '../commands/eval/eval-cancellation-registry.js';
+import { signalRegisteredEvalRun } from '../commands/eval/eval-cancellation.js';
 import { loadCommandProject } from '../commands/project/load-command-project.js';
 import { LocalError } from '../errors/index.js';
 import type { AnchoredCleanupFailure, AnchoredFileFailure } from '../internal/open-anchored.js';

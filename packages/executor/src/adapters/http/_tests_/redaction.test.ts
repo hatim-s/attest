@@ -15,6 +15,32 @@ describe('transport event redaction', () => {
     ).toBe('token=[REDACTED]');
   });
 
+  it('recompiles secrets when a reused array gains a value', () => {
+    const secrets = ['first-secret'];
+    expect(redactTransportText('first-secret second-secret', secrets)).toBe(
+      '[REDACTED] second-secret',
+    );
+
+    secrets.push('second-secret');
+    expect(redactTransportText('first-secret second-secret', secrets)).toBe(
+      '[REDACTED] [REDACTED]',
+    );
+
+    secrets[0] = 'third-secret';
+    expect(redactTransportText('first-secret third-secret', secrets)).toBe(
+      'first-secret [REDACTED]',
+    );
+  });
+
+  it('recompiles secrets when a different list of the same length arrives', () => {
+    expect(redactTransportText('alpha-secret beta-secret', ['alpha-secret'])).toBe(
+      '[REDACTED] beta-secret',
+    );
+    expect(redactTransportText('alpha-secret beta-secret', ['beta-secret'])).toBe(
+      'alpha-secret [REDACTED]',
+    );
+  });
+
   it('redacts object and array properties', () => {
     const redacted = redactEventEvidence(
       { own: { token: 'own-secret' }, items: [{ token: 'array-secret' }, 'item-secret'] },

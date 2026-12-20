@@ -1,6 +1,5 @@
 import type { CommandRequest } from '@attest/contracts';
 import { CASE_SCHEMA_ID, DATASET_SCHEMA_ID } from '@attest/contracts';
-import { runTestDatasetRemovePreflight } from '@attest/local/test';
 import type { Command } from 'commander';
 
 import { setMutationHelp } from '../../../help/command-help.js';
@@ -11,6 +10,7 @@ import {
   type MutationCliOptions,
 } from '../../shared/cli-options.js';
 import type { CommandContext } from '../../shared/command-context.js';
+import { localTest } from '../../shared/local-modules.js';
 import { requiredInput } from '../../shared/required-input.js';
 import { confirmRemoval } from './confirm-removal.js';
 import { runConfirmedDatasetImport, runGuidedImport } from './dataset-import-flow.js';
@@ -224,7 +224,7 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
     },
     execute: function* ({ request, options }) {
       if (request.dry_run !== true) {
-        yield* runTestDatasetRemovePreflight({
+        yield* (yield* localTest).runTestDatasetRemovePreflight({
           datasetId: request.dataset_id,
           project: options.project,
           workingDirectory: context.workingDirectory,

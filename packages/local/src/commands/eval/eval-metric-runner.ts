@@ -30,11 +30,9 @@ import {
   type MetricResource,
 } from '@attest/contracts';
 import { type CacheStore, type StoredMetricEvaluation } from '@attest/core';
-import {
-  invokeMappedHttpAgent,
-  type CaseEnvironment,
-  type HttpAgentResource,
-} from '@attest/executor';
+import type { HttpAgentResource } from '@attest/executor';
+import type { CaseEnvironment } from '@attest/executor/invoke';
+import { loadExecutorAdapters } from '../../internal/executor-adapters.js';
 import {
   buildMetricRequest,
   type CaseExecution,
@@ -54,6 +52,7 @@ import { resolveContainedPath } from '../../project/project-path.js';
 import { redactMetricEvaluation, redactProbeValue } from '../agent/adapter/evidence-redaction.js';
 import { resolveHttpSecrets, resolveProcessEnvironment } from '../agent/adapter/metric-secrets.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
+import { evaluateInLanes } from './metric-lanes.js';
 
 /**
  * Adapts the shared SQLite response cache to the judge metric cache contract. The judge prompt
@@ -379,6 +378,7 @@ const evaluateHttpMetric = ({
     };
 
     const { headers, query, secrets } = yield* resolveHttpSecrets(definition.request, projectRoot);
+    const { invokeMappedHttpAgent } = yield* loadExecutorAdapters;
     const startedAt = performance.now();
 
     const invocation = yield* invokeMappedHttpAgent(
@@ -449,6 +449,12 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
   const judgeCaches = new Map<string, JudgeCache>();
 
   /**
+   * Creates the run's judge client on first use. The check and assignment run synchronously with
+   * no yield between them, so concurrent judge metrics cannot create a second client.
+   */
+  const judgeClientFor = () => (judgeClient ??= createTanstackJudgeClient());
+
+  /**
    * Runtime coalesces concurrent identical judge calls per cache object, so every case with the
    * same redaction scope shares one adapter for the whole run.
    */
@@ -464,8 +470,10 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
   };
 
   /**
-   * Evaluates attached metrics in authored order while retaining each metric's own runtime policy.
-   * Metrics see the original output, so the returned evidence is redacted after scoring.
+   * Evaluates attached metrics and returns them in authored order, each with its own runtime
+   * policy. Judge and HTTP metrics overlap; exec and assertion metrics run one at a time in
+   * authored order (see `evaluateInLanes`). Metrics see the original output, so the returned
+   * evidence is redacted after scoring.
    */
   const evaluate = ({
     environment,
@@ -489,57 +497,55 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
         request = { ...request, params: payload.case.params };
       }
 
-      const evaluations: StoredMetricEvaluation[] = [];
+      /** Runs one attached metric and redacts its evidence. */
+      const evaluateAttached = (
+        resolvedMetric: ResolvedEvalCaseInput['metrics'][number],
+      ): Effect.Effect<StoredMetricEvaluation, Error> =>
+        Effect.gen(function* () {
+          const { metric, threshold } = resolvedMetric;
+          const { definition } = metric;
+          let run: MetricRun;
 
-      for (const resolvedMetric of payload.metrics) {
-        const { metric, threshold } = resolvedMetric;
-        const { definition } = metric;
-        let run: MetricRun;
+          if (definition.kind === 'http') {
+            run = yield* evaluateHttpMetric({
+              context,
+              metric: { ...metric, definition },
+              projectRoot,
+              request,
+              signal,
+            });
+          } else if (definition.kind === 'judge') {
+            const evaluation = yield* evaluateOne(
+              {
+                name: metric.id,
+                type: 'judge',
+                model: definition.model,
+                rubric: definition.rubric,
+                threshold: threshold ?? definition.threshold,
+              },
+              context,
+              { cache: judgeCacheFor(agentSecrets), judgeClient: judgeClientFor(), signal },
+            );
 
-        if (definition.kind === 'http') {
-          run = yield* evaluateHttpMetric({
-            context,
-            metric: { ...metric, definition },
-            projectRoot,
-            request,
-            signal,
-          });
-        } else if (definition.kind === 'judge') {
-          judgeClient ??= createTanstackJudgeClient();
+            run = { evaluation, secrets: [] };
+          } else {
+            run = yield* evaluateMetricResource({
+              context,
+              definition,
+              environment,
+              id: metric.id,
+              projectRoot,
+              signal,
+            });
+          }
 
-          const evaluation = yield* evaluateOne(
-            {
-              name: metric.id,
-              type: 'judge',
-              model: definition.model,
-              rubric: definition.rubric,
-              threshold: threshold ?? definition.threshold,
-            },
-            context,
-            { cache: judgeCacheFor(agentSecrets), judgeClient, signal },
-          );
-
-          run = { evaluation, secrets: [] };
-        } else {
-          run = yield* evaluateMetricResource({
-            context,
-            definition,
-            environment,
-            id: metric.id,
-            projectRoot,
-            signal,
-          });
-        }
-
-        evaluations.push(
-          redactMetricEvaluation(applyAttachedThreshold(run.evaluation, threshold), [
+          return redactMetricEvaluation(applyAttachedThreshold(run.evaluation, threshold), [
             ...agentSecrets,
             ...run.secrets,
-          ]),
-        );
-      }
+          ]);
+        });
 
-      return evaluations;
+      return yield* evaluateInLanes(payload.metrics, evaluateAttached);
     });
 
   return { evaluate };

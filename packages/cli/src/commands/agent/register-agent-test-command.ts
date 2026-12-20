@@ -1,7 +1,6 @@
 import * as Effect from 'effect/Effect';
 import type { CommandRequest } from '@attest/contracts';
 import { COMMAND_REQUEST_SCHEMA_ID } from '@attest/contracts';
-import { readAgentTestInput, runAgentTestCommand } from '@attest/local/agent';
 import type { Command } from 'commander';
 
 import { AttestCliError } from '../../errors/cli-error.js';
@@ -15,6 +14,7 @@ import {
 import type { CommandContext } from '../shared/command-context.js';
 import { readOrBuildRequest } from '../shared/command-request.js';
 import { renderCommandResult } from '../shared/command-result.js';
+import { localAgent } from '../shared/local-modules.js';
 import { requiredInput } from '../shared/required-input.js';
 
 type TestOptions = CommonCliOptions & {
@@ -71,7 +71,7 @@ const registerAgentTestCommand = (agent: Command, context: CommandContext): void
                     { path: '<agent-id>', question: 'Agent id: ' },
                     prompt,
                   ),
-                  input: yield* readAgentTestInput({
+                  input: yield* (yield* localAgent).readAgentTestInput({
                     input: options.input,
                     inputFile: options.inputFile,
                     readStdin: context.interaction.readStdin,
@@ -86,6 +86,8 @@ const registerAgentTestCommand = (agent: Command, context: CommandContext): void
                 return request;
               }),
           });
+
+          const { runAgentTestCommand } = yield* localAgent;
 
           const result = yield* runAgentTestCommand({
             onProgress: (message) => context.io.error(message),

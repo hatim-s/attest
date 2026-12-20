@@ -1,5 +1,6 @@
 export {
   caseRecordSchema,
+  diffCaseSchema,
   runRecordSchema,
   storedCaseExecutionSchema,
   storedMetricEvaluationSchema,
@@ -46,6 +47,7 @@ export {
   type CaseRecord,
   type CaseSummary,
   type CaseVerdict,
+  type DiffCase,
   type StoredMetricEvaluation,
 } from '../store/types.js';
 

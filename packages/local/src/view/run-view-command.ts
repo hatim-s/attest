@@ -14,7 +14,7 @@ import { openStore, type StoreScope } from '../store/index.js';
 import { withStoreScope } from '../store/index.js';
 import { anchoredCall } from '../internal/open-anchored.js';
 import { finishOperation } from '../internal/operation-cleanup.js';
-import { CancellationRegistry } from '../commands/eval/eval-cancellation.js';
+import { CancellationRegistry } from '../commands/eval/eval-cancellation-registry.js';
 import { classifyForeignFailure } from '../errors/index.js';
 import { startViewServer, type ViewServerHandle } from '../view-server/index.js';
 

@@ -11,7 +11,11 @@ import {
   type Trace,
 } from '@attest/contracts';
 import type { StoredAttempt, StoredMetricEvaluation } from '@attest/core';
-import { AgentInvocationError, redactTransportText, type InvocationResult } from '@attest/executor';
+import {
+  AgentInvocationError,
+  redactTransportText,
+  type InvocationResult,
+} from '@attest/executor/invoke';
 
 import { REDACTED, isSensitiveFieldName } from '../../../internal/redaction.js';
 
@@ -23,6 +27,11 @@ type AttemptCommon = Pick<
   InvocationResult['attempts'][number],
   'diagnostics' | 'durationMs' | 'rawExcerpt' | 'warnings'
 >;
+
+type OkAttempt = Extract<InvocationResult['attempts'][number], { status: 'ok' }>;
+
+/** An attempt and its redacted copy, offered so a later attempt can reuse shared payloads. */
+type RedactedAttempt = { readonly source: OkAttempt; readonly redacted: OkAttempt };
 
 type StoredAttemptCommon = Pick<
   StoredAttempt,
@@ -294,9 +303,35 @@ const redactRawExcerpt = (excerpt: RawExcerpt, secrets: readonly string[]): RawE
   return redacted;
 };
 
+/** Redacts a parse report's response and messages while keeping its ok discriminant and paths. */
+const redactReport = (
+  report: NonNullable<OkAttempt['report']>,
+  secrets: readonly string[],
+): NonNullable<OkAttempt['report']> =>
+  report.ok
+    ? {
+        ok: true,
+        value: redactAgentResponse(report.value, secrets),
+        warnings: redactWarnings(report.warnings, secrets),
+      }
+    : {
+        ok: false,
+        errors: report.errors.map((error) => ({
+          path: error.path,
+          message: redactTransportText(error.message, secrets),
+        })),
+        warnings: redactWarnings(report.warnings, secrets),
+      };
+
+/**
+ * Redacts one attempt's evidence. When `previous` holds the same `raw` or `report` object, its
+ * redacted copy is reused: redaction is a pure function of the value and secrets, so the result
+ * is identical and the walk over a large response runs once instead of twice.
+ */
 const redactAttempt = (
   attempt: InvocationResult['attempts'][number],
   secrets: readonly string[],
+  previous?: RedactedAttempt,
 ): InvocationResult['attempts'][number] => {
   const common: AttemptCommon = {
     diagnostics: redactInvocationDiagnostics(attempt.diagnostics, secrets),
@@ -320,39 +355,43 @@ const redactAttempt = (
 
   const report = attempt.report;
 
-  const redacted: Extract<InvocationResult['attempts'][number], { status: 'ok' }> = {
+  const redacted: OkAttempt = {
     ...common,
     status: 'ok',
-    raw: redactProbeValue(attempt.raw, secrets),
+    raw:
+      previous !== undefined && previous.source.raw === attempt.raw
+        ? previous.redacted.raw
+        : redactProbeValue(attempt.raw, secrets),
   };
 
   if (report !== undefined) {
-    redacted.report = report.ok
-      ? {
-          ok: true,
-          value: redactAgentResponse(report.value, secrets),
-          warnings: redactWarnings(report.warnings, secrets),
-        }
-      : {
-          ok: false,
-          errors: report.errors.map((error) => ({
-            path: error.path,
-            message: redactTransportText(error.message, secrets),
-          })),
-          warnings: redactWarnings(report.warnings, secrets),
-        };
+    // A reused report is always defined here; the fallback only guards the optional type.
+    const reused = previous?.source.report === report ? previous.redacted.report : undefined;
+    redacted.report = reused ?? redactReport(report, secrets);
   }
 
   return redacted;
 };
 
-/** Redacts every text-bearing part of invocation evidence without changing schema fields. */
+/**
+ * Redacts every text-bearing part of invocation evidence without changing schema fields. The
+ * terminal result usually repeats the last attempt's `raw` and `report` objects, so it reuses
+ * that attempt's redacted copies instead of walking the same response again.
+ */
 const redactInvocation = (
   invocation: InvocationResult,
   secrets: readonly string[],
 ): InvocationResult => {
   const attempts = invocation.attempts.map((attempt) => redactAttempt(attempt, secrets));
-  const terminal = redactAttempt(invocation, secrets);
+  const lastSource = invocation.attempts.at(-1);
+  const lastRedacted = attempts.at(-1);
+
+  const previous =
+    lastSource?.status === 'ok' && lastRedacted?.status === 'ok'
+      ? { source: lastSource, redacted: lastRedacted }
+      : undefined;
+
+  const terminal = redactAttempt(invocation, secrets, previous);
 
   return { ...terminal, attempts };
 };

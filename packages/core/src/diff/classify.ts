@@ -1,5 +1,4 @@
-import { caseRecordVerdict } from '../store/case-summary.js';
-import type { CaseRecord, CaseVerdict, StoredMetricEvaluation } from '../store/types.js';
+import type { CaseVerdict, DiffCase } from '../store/types.js';
 import type {
   CaseTransition,
   CaseTransitionKind,
@@ -12,23 +11,16 @@ import type {
 /** Float-noise tolerance: 1e-9 dwarfs f64 ULPs at score scale but not meaningful score deltas. */
 const SCORE_EQUALITY_EPSILON = 1e-9;
 
-/** One side of a case pair with its verdict computed once. */
-type JudgedCase = {
-  record: CaseRecord;
-  verdict: CaseVerdict;
-};
+type DiffMetric = DiffCase['metrics'][number];
 
-const judgeCase = (record: CaseRecord | undefined): JudgedCase | undefined =>
-  record === undefined ? undefined : { record, verdict: caseRecordVerdict(record) };
+const metricsByName = (diffCase: DiffCase | undefined): Map<string, DiffMetric> =>
+  new Map(diffCase?.metrics.map((metric) => [metric.metricName, metric]) ?? []);
 
-const metricsByName = (caseRecord: CaseRecord | undefined): Map<string, StoredMetricEvaluation> =>
-  new Map(caseRecord?.metrics.map((metric) => [metric.metricName, metric]) ?? []);
-
-const sortedMetricNames = (caseRecord: CaseRecord): string[] =>
-  caseRecord.metrics.map((metric) => metric.metricName).toSorted();
+const sortedMetricNames = (diffCase: DiffCase): string[] =>
+  diffCase.metrics.map((metric) => metric.metricName).toSorted();
 
 /** Verifies equal metric names and indistinguishable scores where both sides evaluated. */
-const hasIdenticalMetricScores = (base: CaseRecord, candidate: CaseRecord): boolean => {
+const hasIdenticalMetricScores = (base: DiffCase, candidate: DiffCase): boolean => {
   const baseNames = sortedMetricNames(base);
   const candidateNames = sortedMetricNames(candidate);
 
@@ -53,8 +45,8 @@ const hasIdenticalMetricScores = (base: CaseRecord, candidate: CaseRecord): bool
 
 /** Primary verdict transitions stay independent from flakiness annotations. */
 const classifyTransition = (
-  base: JudgedCase | undefined,
-  candidate: JudgedCase | undefined,
+  base: DiffCase | undefined,
+  candidate: DiffCase | undefined,
 ): CaseTransitionKind => {
   if (!base) return 'added';
 
@@ -72,15 +64,15 @@ const classifyTransition = (
   return 'still_failing';
 };
 
-const passed = (metric: StoredMetricEvaluation | undefined): boolean =>
+const passed = (metric: DiffMetric | undefined): boolean =>
   metric?.status === 'evaluated' && metric.pass;
 
-const scoreOf = (metric: StoredMetricEvaluation | undefined): number | undefined =>
+const scoreOf = (metric: DiffMetric | undefined): number | undefined =>
   metric?.status === 'evaluated' ? metric.score : undefined;
 
 const computePassTransition = (
-  base: StoredMetricEvaluation | undefined,
-  candidate: StoredMetricEvaluation | undefined,
+  base: DiffMetric | undefined,
+  candidate: DiffMetric | undefined,
 ): MetricDelta['passTransition'] => {
   if (passed(base) && !passed(candidate)) return 'lost';
 
@@ -90,8 +82,8 @@ const computePassTransition = (
 };
 
 const computeMetricDeltas = (
-  base: CaseRecord | undefined,
-  candidate: CaseRecord | undefined,
+  base: DiffCase | undefined,
+  candidate: DiffCase | undefined,
 ): MetricDelta[] => {
   const baseMetrics = metricsByName(base);
   const candidateMetrics = metricsByName(candidate);
@@ -117,13 +109,13 @@ const computeMetricDeltas = (
   });
 };
 
-const indexCases = (cases: CaseRecord[]): Map<string, Map<string, CaseRecord>> => {
-  const suites = new Map<string, Map<string, CaseRecord>>();
+const indexCases = (cases: DiffCase[]): Map<string, Map<string, DiffCase>> => {
+  const suites = new Map<string, Map<string, DiffCase>>();
 
-  for (const caseRecord of cases) {
-    const suite = suites.get(caseRecord.suiteName) ?? new Map<string, CaseRecord>();
-    suite.set(caseRecord.caseId, caseRecord);
-    suites.set(caseRecord.suiteName, suite);
+  for (const diffCase of cases) {
+    const suite = suites.get(diffCase.suiteName) ?? new Map<string, DiffCase>();
+    suite.set(diffCase.caseId, diffCase);
+    suites.set(diffCase.suiteName, suite);
   }
 
   return suites;
@@ -134,19 +126,19 @@ const isComparableVerdict = (verdict: CaseVerdict): boolean =>
 
 /** Flags a pass/fail flip only when config, input, and metric scores are all indistinguishable. */
 const isFlakinessSuspected = (
-  base: JudgedCase | undefined,
-  candidate: JudgedCase | undefined,
+  base: DiffCase | undefined,
+  candidate: DiffCase | undefined,
   comparison: RunComparison,
 ): boolean => {
   if (!base || !candidate) return false;
 
   return (
     comparison.baseConfigHash === comparison.candidateConfigHash &&
-    base.record.inputHash === candidate.record.inputHash &&
+    base.inputHash === candidate.inputHash &&
     isComparableVerdict(base.verdict) &&
     isComparableVerdict(candidate.verdict) &&
     base.verdict !== candidate.verdict &&
-    hasIdenticalMetricScores(base.record, candidate.record)
+    hasIdenticalMetricScores(base, candidate)
   );
 };
 
@@ -158,8 +150,8 @@ const passRate = (passed: number, total: number): number => (total === 0 ? 0 : p
  * partial runs never selected them.
  */
 const classifyRuns = (
-  baseCases: CaseRecord[],
-  candidateCases: CaseRecord[],
+  baseCases: DiffCase[],
+  candidateCases: DiffCase[],
   comparison: RunComparison,
 ): RunDiff => {
   const baseIndex = indexCases(baseCases);
@@ -190,8 +182,8 @@ const classifyRuns = (
     ].toSorted();
 
     for (const caseId of caseIds) {
-      const base = judgeCase(baseSuite?.get(caseId));
-      const candidate = judgeCase(candidateSuite?.get(caseId));
+      const base = baseSuite?.get(caseId);
+      const candidate = candidateSuite?.get(caseId);
 
       if (!base) candidateOnlyCases += 1;
 
@@ -222,7 +214,7 @@ const classifyRuns = (
         kind,
         baseVerdict: base?.verdict,
         candidateVerdict: candidate?.verdict,
-        metricDeltas: computeMetricDeltas(base?.record, candidate?.record),
+        metricDeltas: computeMetricDeltas(base, candidate),
         flakiness: flaky ? 'suspected' : undefined,
       });
     }

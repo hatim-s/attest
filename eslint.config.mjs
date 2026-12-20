@@ -123,6 +123,11 @@ const effectRoots = [
     owner: 'S6 secret descriptor and cleanup evidence invariant fixture',
   },
   {
+    files: ['packages/runtime/src/_tests_/lazy-judge-sdks.check.mjs'],
+    operations: ['Effect.runPromise'],
+    owner: 'Node module-load guard for lazy judge SDKs',
+  },
+  {
     files: ['packages/runtime/src/metrics/_tests_/metrics-portability.check.mjs'],
     operations: ['Effect.runPromise', 'Effect.runPromiseExit'],
     owner: 'S6 Node and Bun native metric invariant root',
@@ -144,6 +149,7 @@ const effectRoots = [
       'packages/runtime/src/metrics/judge/_tests_/judge-metric.test.ts',
       'packages/runtime/src/metrics/judge/_tests_/tanstack-judge-client.test.ts',
       'packages/local/src/commands/eval/_tests_/scoring-redaction.test.ts',
+      'packages/local/src/commands/eval/_tests_/metric-lanes.test.ts',
     ],
     operations: ['Effect.runPromiseExit'],
     owner: 'S6 metric fixture execution root',
@@ -349,6 +355,7 @@ const effectRoots = [
       'packages/local/src/project/_tests_/load-project.test.ts',
       'packages/local/src/project/transaction/_tests_/semantic-project-diff.test.ts',
       'packages/local/src/project/transaction/_tests_/transactional-writer.test.ts',
+      'packages/local/src/run/_tests_/git-metadata.test.ts',
       'packages/local/src/run/_tests_/run-configuration.test.ts',
     ],
     operations: ['Effect.runPromiseExit'],
