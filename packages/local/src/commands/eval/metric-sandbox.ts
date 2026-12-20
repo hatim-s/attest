@@ -3,11 +3,12 @@ import * as Effect from 'effect/Effect';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, normalize } from 'node:path';
 
+import type { vercelSandboxIsolation } from '@attest/executor';
 import {
-  vercelSandboxIsolation,
+  loadVercelSandboxIsolation,
   type CaseEnvironment,
   type CaseEnvironmentFactory,
-} from '@attest/executor';
+} from '@attest/executor/core';
 
 import { anchoredCall } from '../../internal/open-anchored.js';
 import { resolveContainedPath } from '../../project/project-path.js';
@@ -58,6 +59,8 @@ const metricSandboxIsolation = (
         if (content !== undefined) files[normalize(argument)] = content;
       }
     }
+
+    const { vercelSandboxIsolation } = yield* loadVercelSandboxIsolation;
 
     return yield* vercelSandboxIsolation({ ...options, files })(context);
   });

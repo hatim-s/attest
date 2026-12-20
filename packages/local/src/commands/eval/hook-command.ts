@@ -6,7 +6,7 @@ import {
   listDescendantProcesses,
   spawnInProcessGroup,
   type ProcessSnapshot,
-} from '@attest/executor';
+} from '@attest/executor/core';
 
 import { LocalError } from '../../errors/index.js';
 

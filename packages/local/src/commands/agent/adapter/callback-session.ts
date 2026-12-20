@@ -1,10 +1,9 @@
 import type { AgentRequest } from '@attest/contracts';
 import {
   AgentInvocationError,
-  createLoopbackCompletionReceiver,
-  invokeCallbackAgent,
+  loadCallbackTransport,
   type InvocationResult,
-} from '@attest/executor';
+} from '@attest/executor/core';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as Scope from 'effect/Scope';
@@ -15,6 +14,7 @@ const startCallbackSession = Effect.fn('startCallbackSession')(function* (
   resolved: Extract<ResolvedNativeAgent, { kind: 'callback' }>,
 ) {
   const scope = yield* Effect.scope;
+  const { createLoopbackCompletionReceiver, invokeCallbackAgent } = yield* loadCallbackTransport;
 
   const receiver = yield* createLoopbackCompletionReceiver({
     listenPort: resolved.agent.transport.receiver?.listen_port,

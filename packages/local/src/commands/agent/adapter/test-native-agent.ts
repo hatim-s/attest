@@ -7,7 +7,11 @@ import {
   type AgentResource,
   type JsonValue,
 } from '@attest/contracts';
-import { AgentInvocationError, redactTransportText, type InvocationResult } from '@attest/executor';
+import {
+  AgentInvocationError,
+  redactTransportText,
+  type InvocationResult,
+} from '@attest/executor/core';
 
 import { LocalError } from '../../../errors/index.js';
 import { validateNativeAgentResource } from '../authoring/resource-validation.js';

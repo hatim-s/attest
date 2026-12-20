@@ -1,4 +1,3 @@
-import { isSandboxAttemptCleanupError } from '@attest/executor';
 import * as Fiber from 'effect/Fiber';
 import * as Scope from 'effect/Scope';
 import * as Exit from 'effect/Exit';
@@ -18,9 +17,10 @@ import {
 import { type CacheStore } from '@attest/core';
 import {
   CliCleanupError,
-  type invokeVercelSandboxAgent,
+  isSandboxAttemptCleanupError,
   type InvocationResult,
-} from '@attest/executor';
+} from '@attest/executor/core';
+import type { invokeVercelSandboxAgent } from '@attest/executor';
 import {
   EvalCaseStageError,
   type CaseExecution,

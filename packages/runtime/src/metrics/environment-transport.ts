@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import { posix } from 'node:path';
 
-import { getEnvironmentCleanupCause, type CaseEnvironment } from '@attest/executor';
+import { getEnvironmentCleanupCause, type CaseEnvironment } from '@attest/executor/core';
 
 import { abortReasonOf, composeAbortSignal } from './internal/abort-signal.js';
 import {

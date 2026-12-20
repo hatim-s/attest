@@ -30,11 +30,8 @@ import {
   type MetricResource,
 } from '@attest/contracts';
 import { type CacheStore, type StoredMetricEvaluation } from '@attest/core';
-import {
-  invokeMappedHttpAgent,
-  type CaseEnvironment,
-  type HttpAgentResource,
-} from '@attest/executor';
+import type { HttpAgentResource } from '@attest/executor';
+import { loadMappedHttpTransport, type CaseEnvironment } from '@attest/executor/core';
 import {
   buildMetricRequest,
   type CaseExecution,
@@ -379,6 +376,7 @@ const evaluateHttpMetric = ({
     };
 
     const { headers, query, secrets } = yield* resolveHttpSecrets(definition.request, projectRoot);
+    const { invokeMappedHttpAgent } = yield* loadMappedHttpTransport;
     const startedAt = performance.now();
 
     const invocation = yield* invokeMappedHttpAgent(
