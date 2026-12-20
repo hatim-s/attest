@@ -11,7 +11,11 @@ import {
   type Trace,
 } from '@attest/contracts';
 import type { StoredAttempt, StoredMetricEvaluation } from '@attest/core';
-import { AgentInvocationError, redactTransportText, type InvocationResult } from '@attest/executor';
+import {
+  AgentInvocationError,
+  redactTransportText,
+  type InvocationResult,
+} from '@attest/executor/invoke';
 
 import { REDACTED, isSensitiveFieldName } from '../../../internal/redaction.js';
 
