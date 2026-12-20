@@ -160,10 +160,29 @@ describe('redactInvocation terminal reuse', () => {
     const attempt = okAttempt('before secret-value after');
     const shared: InvocationResult = { ...attempt, attempts: [okAttempt('first'), attempt] };
 
-    // Cloning the terminal payload removes the shared references, so nothing can be reused.
-    const independent: InvocationResult = structuredClone(shared);
+    if (shared.status !== 'ok') throw new Error('unreachable');
 
-    expect(redactInvocation(shared, secrets)).toEqual(redactInvocation(independent, secrets));
+    // The control gives the terminal its own copies of raw and report, so redactInvocation
+    // cannot take the reuse branch and must walk them independently.
+    const independent: InvocationResult = {
+      ...shared,
+      raw: structuredClone(shared.raw),
+      report: structuredClone(shared.report),
+    };
+
+    if (independent.status !== 'ok' || attempt.status !== 'ok') throw new Error('unreachable');
+    expect(independent.raw).not.toBe(attempt.raw);
+    expect(independent.report).not.toBe(attempt.report);
+
+    const reused = redactInvocation(shared, secrets);
+    const lastAttempt = reused.attempts.at(-1);
+
+    // Shared output objects prove the reuse branch ran on the shared invocation.
+    if (reused.status !== 'ok' || lastAttempt?.status !== 'ok') throw new Error('unreachable');
+    expect(reused.raw).toBe(lastAttempt.raw);
+    expect(reused.report).toBe(lastAttempt.report);
+
+    expect(reused).toEqual(redactInvocation(independent, secrets));
   });
 
   it('redacts the terminal payload itself when it differs from the last attempt', () => {
