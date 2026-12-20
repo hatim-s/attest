@@ -240,6 +240,31 @@ const readCurrentIdentities = Effect.fn('process.readCurrentIdentities')(functio
   );
 });
 
+/** Keeps the identities whose pid still has the same start time and command. */
+const keepUnchangedIdentities = (
+  identities: readonly ProcessIdentity[],
+  currentByProcessId: ReadonlyMap<number, ProcessIdentity>,
+): ProcessIdentity[] =>
+  identities.filter((identity) => {
+    const current = currentByProcessId.get(identity.processId);
+
+    return current?.startedAt === identity.startedAt && current.command === identity.command;
+  });
+
+/**
+ * Turns table rows into identities, taking each command from the targeted query. A row whose pid
+ * is gone or now has another start time has exited or was reused, and is dropped.
+ */
+const describeRows = (
+  rows: readonly ProcessTableRow[],
+  currentByProcessId: ReadonlyMap<number, ProcessIdentity>,
+): ProcessIdentity[] =>
+  rows.flatMap((row) => {
+    const current = currentByProcessId.get(row.processId);
+
+    return current?.startedAt === row.startedAt ? [current] : [];
+  });
+
 /** Revalidates pid, start time and command before any descendant signal. */
 const readMatchingIdentities = Effect.fn('process.readMatchingIdentities')(function* (
   identities: readonly ProcessIdentity[],
@@ -251,21 +276,14 @@ const readMatchingIdentities = Effect.fn('process.readMatchingIdentities')(funct
 
   const currentByProcessId = yield* readCurrentIdentities(processIds(identities), deadline);
 
-  if (currentByProcessId === undefined) {
-    return undefined;
-  }
-
-  return identities.filter((identity) => {
-    const current = currentByProcessId.get(identity.processId);
-
-    return current?.startedAt === identity.startedAt && current.command === identity.command;
-  });
+  return currentByProcessId === undefined
+    ? undefined
+    : keepUnchangedIdentities(identities, currentByProcessId);
 });
 
 /**
  * Adds the command to descendant rows found in the full table. The full table omits `comm` to
- * halve scan time, so this targeted query runs only when descendants were found. A row whose pid
- * is gone or now has another start time has exited or was reused, and is dropped.
+ * halve scan time, so this targeted query runs only when descendants were found.
  */
 const describeDescendantRows = Effect.fn('process.describeDescendantRows')(function* (
   rows: readonly ProcessTableRow[],
@@ -280,13 +298,36 @@ const describeDescendantRows = Effect.fn('process.describeDescendantRows')(funct
     terminationRequested,
   );
 
+  return currentByProcessId === undefined ? undefined : describeRows(rows, currentByProcessId);
+});
+
+/** Identities a sweep may signal, and the subset that came from newly discovered table rows. */
+type SignalTargets = { matches: ProcessIdentity[]; described: ProcessIdentity[] };
+
+/**
+ * Revalidates tracked identities and describes newly discovered rows with one targeted query, so
+ * the sweep runs as many `ps` processes as when the full table carried `comm`. `matches` holds
+ * every identity still safe to signal; `undefined` means the query was unavailable.
+ */
+const readSignalTargets = Effect.fn('process.readSignalTargets')(function* (
+  identities: readonly ProcessIdentity[],
+  rows: readonly ProcessTableRow[],
+  deadline: number,
+): Effect.fn.Return<SignalTargets | undefined> {
+  if (identities.length === 0 && rows.length === 0) return { matches: [], described: [] };
+
+  const currentByProcessId = yield* readCurrentIdentities(
+    [...processIds(identities), ...rows.map((row) => row.processId)],
+    deadline,
+  );
+
   if (currentByProcessId === undefined) return undefined;
+  const described = describeRows(rows, currentByProcessId);
+  const matchesByKey = new Map<string, ProcessIdentity>();
+  mergeIdentities(matchesByKey, keepUnchangedIdentities(identities, currentByProcessId));
+  mergeIdentities(matchesByKey, described);
 
-  return rows.flatMap((row) => {
-    const current = currentByProcessId.get(row.processId);
-
-    return current?.startedAt === row.startedAt ? [current] : [];
-  });
+  return { matches: [...matchesByKey.values()], described };
 });
 
 /** Inputs that let a shared descendant observation finish early, jump the queue or wait longer. */
@@ -366,24 +407,22 @@ const observeProcessExit = (child: ChildProcess): Deferred.Deferred<void> => {
 };
 
 /**
- * Finds descendants of the owned root and every previously tracked child. Discovery runs on the
- * kill path, so it never queues behind other callers: its scan starts at once, as on main.
+ * Finds table rows for descendants of the owned root and every previously tracked child. The rows
+ * carry no command: callers describe them with the revalidation query that follows, so a kill
+ * path can signal the group first. Discovery runs on the kill path, so it never queues behind
+ * other callers: its scan starts at once, as on main. `undefined` means the table was unavailable.
  */
-const discoverDescendants = Effect.fn('process.discoverDescendants')(function* (
+const discoverDescendantRows = Effect.fn('process.discoverDescendantRows')(function* (
   rootProcessId: number,
   knownIdentities: readonly ProcessIdentity[],
   deadline: number,
-): Effect.fn.Return<ProcessIdentity[] | undefined> {
+): Effect.fn.Return<ProcessTableRow[] | undefined> {
   // No rootExited here: tracked children can outlive the root and keep descendants of their own.
   const observation = yield* processTableSampler.observe({ deadline, urgent: true });
 
-  if (observation._tag !== 'Observed') {
-    return undefined;
-  }
-
-  const roots = [rootProcessId, ...processIds(knownIdentities)];
-
-  return yield* describeDescendantRows(findDescendantRows(observation.table, roots), deadline);
+  return observation._tag === 'Observed'
+    ? findDescendantRows(observation.table, [rootProcessId, ...processIds(knownIdentities)])
+    : undefined;
 });
 
 /** Observes new descendants during grace and signals only revalidated identities. */
@@ -395,24 +434,24 @@ const waitThroughTerminationGrace = Effect.fn('process.waitThroughTerminationGra
 ): Effect.fn.Return<boolean> {
   while (Date.now() < graceDeadline && Date.now() < sweepDeadline) {
     const identities = [...identitiesByKey.values()];
-    const discovered = yield* discoverDescendants(rootProcessId, identities, sweepDeadline);
+    const rows = yield* discoverDescendantRows(rootProcessId, identities, sweepDeadline);
 
-    if (discovered === undefined) {
+    if (rows === undefined) {
       return false;
     }
 
-    const newIdentities = discovered.filter(
+    const targets = yield* readSignalTargets(identities, rows, sweepDeadline);
+
+    if (targets === undefined) {
+      return false;
+    }
+
+    const newIdentities = targets.described.filter(
       (identity) => !identitiesByKey.has(identityKey(identity)),
     );
 
     mergeIdentities(identitiesByKey, newIdentities);
-
-    const survivors = yield* readMatchingIdentities([...identitiesByKey.values()], sweepDeadline);
-
-    if (survivors === undefined) {
-      return false;
-    }
-
+    const survivors = targets.matches;
     const newIdentityKeys = new Set(newIdentities.map(identityKey));
 
     for (const identity of survivors) {
@@ -510,11 +549,23 @@ const killProcessTree = Effect.fn('process.killProcessTree')(function* (
     return { unreapedProcessIds: [], cleanupConfirmed: true };
   }
 
-  const result = (identities: readonly ProcessIdentity[], available = true): ProcessCleanup => ({
-    unreapedProcessIds: processIds(identities),
-    cleanupConfirmed:
-      available && options.initialObservationAvailable !== false && identities.length === 0,
-  });
+  const result = (
+    identities: readonly ProcessIdentity[],
+    available = true,
+    undescribedRows: readonly ProcessTableRow[] = [],
+  ): ProcessCleanup => {
+    const unreapedProcessIds = [
+      ...new Set([...processIds(identities), ...undescribedRows.map((row) => row.processId)]),
+    ];
+
+    return {
+      unreapedProcessIds,
+      cleanupConfirmed:
+        available &&
+        options.initialObservationAvailable !== false &&
+        unreapedProcessIds.length === 0,
+    };
+  };
 
   const killGroupIfAlive = (): void => {
     if (isDirectChildAlive(child)) sendSignal(-rootProcessId, 'SIGKILL');
@@ -525,16 +576,19 @@ const killProcessTree = Effect.fn('process.killProcessTree')(function* (
   const identitiesByKey = new Map<string, ProcessIdentity>();
   mergeIdentities(identitiesByKey, options.initialDescendants ?? []);
   let discoveryAvailable = true;
+  let discoveredRows: ProcessTableRow[] = [];
 
   if (options.signalProcessGroup) {
-    const latestDescendants = yield* discoverDescendants(rootProcessId, [], sweepDeadline);
+    const rows = yield* discoverDescendantRows(rootProcessId, [], sweepDeadline);
 
-    if (latestDescendants !== undefined) {
-      mergeIdentities(identitiesByKey, latestDescendants);
+    if (rows !== undefined) {
+      discoveredRows = rows;
     } else {
       discoveryAvailable = false;
     }
 
+    // Signal the group as soon as the table is read; the rows get their commands from the
+    // revalidation query below, so no extra `ps` runs before SIGTERM.
     if (isDirectChildAlive(child)) sendSignal(-rootProcessId, 'SIGTERM');
   }
 
@@ -552,14 +606,16 @@ const killProcessTree = Effect.fn('process.killProcessTree')(function* (
     return result(identities, false);
   }
 
-  const termMatches = yield* readMatchingIdentities(identities, sweepDeadline);
+  const termTargets = yield* readSignalTargets(identities, discoveredRows, sweepDeadline);
 
-  if (termMatches === undefined) {
+  if (termTargets === undefined) {
     if (options.signalProcessGroup) killGroupIfAlive();
 
-    return result(identities, false);
+    return result(identities, false, discoveredRows);
   }
 
+  mergeIdentities(identitiesByKey, termTargets.described);
+  const termMatches = termTargets.matches;
   signalIdentities(termMatches, 'SIGTERM');
 
   if (options.signalProcessGroup) {
