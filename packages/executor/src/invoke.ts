@@ -1,37 +1,44 @@
-import { parseWithSchemaEffect } from '@attest/contracts';
-import type { AgentRequest, SchemaDecodeError } from '@attest/contracts';
-import * as Effect from 'effect/Effect';
+export { AgentInvocationError, type InvocationErrorCode } from './errors.js';
 
-import { invokeCliAgent } from './cli-invoker.js';
-import type { invokeHttpAgent } from './http-invoker.js';
-import { invokeWithRetries, retryBudgetSchema } from './internal/invocation-retry.js';
-import { loadHttpInvoker } from './adapter-loaders.js';
-import type { InvocationResult, InvokeAgentOptions, NativeAgentTarget } from './types.js';
+export { invokeAgent } from './invoke-agent.js';
 
-type InvocationFailure =
-  | SchemaDecodeError
-  | Effect.Error<ReturnType<typeof invokeCliAgent>>
-  | Effect.Error<ReturnType<typeof invokeHttpAgent>>;
+export { CliCleanupError } from './cli-invoker.js';
 
-/**
- * Dispatches one target and retains every validated retry attempt for deterministic recording.
- * The HTTP invoker loads only for an HTTP target, before the first attempt, so a CLI agent never
- * loads the HTTP stack and a failed load ends the invocation once instead of on every retry.
- */
-const invokeAgent = Effect.fn('invokeAgent')(function* (
-  target: NativeAgentTarget,
-  request: AgentRequest,
-  options: InvokeAgentOptions,
-): Effect.fn.Return<InvocationResult, InvocationFailure> {
-  const { retries } = yield* parseWithSchemaEffect(retryBudgetSchema, options);
+export {
+  killProcessTree,
+  listDescendantProcesses,
+  spawnInProcessGroup,
+  type ProcessIdentity,
+  type ProcessSnapshot,
+  type ProcessCleanup,
+} from './internal/process-tree.js';
 
-  if (target.type === 'cli') {
-    return yield* invokeWithRetries(() => invokeCliAgent(target, request, options), retries);
-  }
+export { redactTransportText } from './adapters/http/redaction.js';
 
-  const { invokeHttpAgent } = yield* loadHttpInvoker;
+export { CallbackCleanupError } from './adapters/callback/callback-cleanup-error.js';
 
-  return yield* invokeWithRetries(() => invokeHttpAgent(target, request, options), retries);
-});
+export { ProcessCleanupError } from './adapters/process/process-cleanup.js';
 
-export { invokeAgent };
+export {
+  isSandboxAttemptCleanupError,
+  SandboxAttemptCleanupError,
+} from './adapters/sandbox/sandbox-attempt-cleanup-error.js';
+
+export { StreamCleanupError } from './adapters/stream/stream-cleanup-error.js';
+
+export { WebSocketCleanupError } from './adapters/websocket/websocket-lifetime.js';
+
+export { enforceArtifactLimits } from './internal/artifact-limits.js';
+
+export {
+  type InvocationResult,
+  type InvocationAttempt,
+  type InvocationDiagnostics,
+  type NativeAgentTarget,
+} from './types.js';
+
+export { type CaseEnvironment, type CaseEnvironmentFactory } from './isolation/types.js';
+
+export { EnvironmentCleanupError, getEnvironmentCleanupCause } from './isolation/operation.js';
+
+export { getInvocationPriorAttempts } from './internal/invocation-retry.js';

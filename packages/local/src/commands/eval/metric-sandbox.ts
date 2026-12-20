@@ -3,13 +3,10 @@ import * as Effect from 'effect/Effect';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, normalize } from 'node:path';
 
-import type { vercelSandboxIsolation } from '@attest/executor';
-import {
-  loadVercelSandboxIsolation,
-  type CaseEnvironment,
-  type CaseEnvironmentFactory,
-} from '@attest/executor/core';
+import type { vercelSandboxIsolation as VercelSandboxIsolation } from '@attest/executor';
+import type { CaseEnvironment, CaseEnvironmentFactory } from '@attest/executor/invoke';
 
+import { loadExecutorAdapters } from '../../internal/executor-adapters.js';
 import { anchoredCall } from '../../internal/open-anchored.js';
 import { resolveContainedPath } from '../../project/project-path.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
@@ -36,7 +33,7 @@ const readProjectFile = Effect.fn(function* (projectRoot: string, path: string) 
 const metricSandboxIsolation = (
   projectRoot: string,
   cases: readonly Pick<ResolvedEvalCaseInput, 'configured_index' | 'metrics'>[],
-  options: NonNullable<Parameters<typeof vercelSandboxIsolation>[0]>,
+  options: NonNullable<Parameters<typeof VercelSandboxIsolation>[0]>,
 ): ((
   context: Parameters<CaseEnvironmentFactory>[0],
 ) => Effect.Effect<CaseEnvironment | undefined, Error>) =>
@@ -60,7 +57,7 @@ const metricSandboxIsolation = (
       }
     }
 
-    const { vercelSandboxIsolation } = yield* loadVercelSandboxIsolation;
+    const { vercelSandboxIsolation } = yield* loadExecutorAdapters;
 
     return yield* vercelSandboxIsolation({ ...options, files })(context);
   });

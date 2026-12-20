@@ -11,7 +11,7 @@ import {
   AgentInvocationError,
   redactTransportText,
   type InvocationResult,
-} from '@attest/executor/core';
+} from '@attest/executor/invoke';
 
 import { LocalError } from '../../../errors/index.js';
 import { validateNativeAgentResource } from '../authoring/resource-validation.js';

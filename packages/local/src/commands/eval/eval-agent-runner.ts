@@ -19,7 +19,7 @@ import {
   CliCleanupError,
   isSandboxAttemptCleanupError,
   type InvocationResult,
-} from '@attest/executor/core';
+} from '@attest/executor/invoke';
 import type { invokeVercelSandboxAgent } from '@attest/executor';
 import {
   EvalCaseStageError,

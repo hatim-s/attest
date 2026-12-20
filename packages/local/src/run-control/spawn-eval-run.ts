@@ -10,7 +10,7 @@ import { finishOperation } from '../internal/operation-cleanup.js';
 import { parseWithSchema, evalEventSchema, type EvalRunRequest } from '@attest/contracts';
 import { StoreError } from '@attest/core';
 import type { CliDiagnostics } from '@attest/core/records';
-import { killProcessTree } from '@attest/executor/core';
+import { killProcessTree } from '@attest/executor/invoke';
 
 /** How to invoke the attest CLI: the executable and the arguments that come before `eval run`. */
 type CliCommand = { command: string; args: readonly string[] };

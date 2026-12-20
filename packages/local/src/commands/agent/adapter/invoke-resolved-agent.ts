@@ -10,12 +10,6 @@ import type { invokeVercelSandboxAgent } from '@attest/executor';
 import {
   getInvocationPriorAttempts,
   isSandboxAttemptCleanupError,
-  loadBackgroundTransport,
-  loadJsonlBridgeTransport,
-  loadMappedHttpTransport,
-  loadSandboxTransport,
-  loadStreamTransport,
-  loadWebSocketTransport,
   AgentInvocationError,
   CliCleanupError,
   ProcessCleanupError,
@@ -25,8 +19,9 @@ import {
   enforceArtifactLimits,
   invokeAgent,
   type InvocationResult,
-} from '@attest/executor/core';
+} from '@attest/executor/invoke';
 
+import { loadExecutorAdapters } from '../../../internal/executor-adapters.js';
 import type { ResolvedNativeAgent } from './types.js';
 import { startCallbackSession } from './callback-session.js';
 
@@ -65,8 +60,8 @@ type InvokeResolvedAgentOptions = {
 
 /**
  * Opens the run-scoped session for transports that keep a process or connection alive between
- * requests; other transports are invoked fresh per request. Each session transport loads its
- * adapter here, so a run imports only the transport its agent uses.
+ * requests; other transports are invoked fresh per request. Session transports load the
+ * executor adapters here, so a CLI agent's run never imports them.
  */
 const startAgentRuntime = Effect.fn('startAgentRuntime')(function* (
   resolved: ResolvedNativeAgent,
@@ -74,7 +69,7 @@ const startAgentRuntime = Effect.fn('startAgentRuntime')(function* (
 ): Effect.fn.Return<AgentRuntime, AgentInvocationError, Scope.Scope> {
   switch (resolved.kind) {
     case 'background': {
-      const { startBackgroundAgent } = yield* loadBackgroundTransport;
+      const { startBackgroundAgent } = yield* loadExecutorAdapters;
 
       return {
         kind: 'session',
@@ -93,7 +88,7 @@ const startAgentRuntime = Effect.fn('startAgentRuntime')(function* (
     }
 
     case 'jsonl_bridge': {
-      const { startJsonlBridgeAgent } = yield* loadJsonlBridgeTransport;
+      const { startJsonlBridgeAgent } = yield* loadExecutorAdapters;
 
       return {
         kind: 'session',
@@ -108,7 +103,7 @@ const startAgentRuntime = Effect.fn('startAgentRuntime')(function* (
     }
 
     case 'websocket': {
-      const { startWebSocketAgent } = yield* loadWebSocketTransport;
+      const { startWebSocketAgent } = yield* loadExecutorAdapters;
 
       return {
         kind: 'session',
@@ -129,7 +124,7 @@ const startAgentRuntime = Effect.fn('startAgentRuntime')(function* (
   }
 });
 
-/** Sends one request through the transport the agent resolved to, loading that transport first. */
+/** Sends one request through the transport the agent resolved to, loading its adapter first. */
 const dispatch = Effect.fn('dispatch')(function* (
   runtime: AgentRuntime,
   request: AgentRequest,
@@ -156,7 +151,7 @@ const dispatch = Effect.fn('dispatch')(function* (
             ));
 
       const invokeSandbox =
-        options.invokeSandbox ?? (yield* loadSandboxTransport).invokeVercelSandboxAgent;
+        options.invokeSandbox ?? (yield* loadExecutorAdapters).invokeVercelSandboxAgent;
 
       const invocation: Parameters<typeof invokeSandbox>[1] = {
         argv: resolved.argv,
@@ -181,7 +176,7 @@ const dispatch = Effect.fn('dispatch')(function* (
     }
 
     case 'stream': {
-      const { invokeStreamingAgent } = yield* loadStreamTransport;
+      const { invokeStreamingAgent } = yield* loadExecutorAdapters;
 
       return yield* invokeStreamingAgent(resolved.agent, request, {
         headers: resolved.headers,
@@ -192,7 +187,7 @@ const dispatch = Effect.fn('dispatch')(function* (
     }
 
     case 'mapped_http': {
-      const { invokeMappedHttpAgent } = yield* loadMappedHttpTransport;
+      const { invokeMappedHttpAgent } = yield* loadExecutorAdapters;
 
       return yield* invokeMappedHttpAgent(resolved.agent, request, {
         headers: resolved.headers,

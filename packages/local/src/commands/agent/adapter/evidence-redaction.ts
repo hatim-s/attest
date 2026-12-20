@@ -15,7 +15,7 @@ import {
   AgentInvocationError,
   redactTransportText,
   type InvocationResult,
-} from '@attest/executor/core';
+} from '@attest/executor/invoke';
 
 import { REDACTED, isSensitiveFieldName } from '../../../internal/redaction.js';
 

@@ -127,7 +127,9 @@ const loadedTransports = (record: LoadRecord): string[] =>
 
     const path = url.slice(match.index + match[0].length);
 
+    // The root entry re-exports every adapter, so loading it counts as loading them all.
     const transport =
+      path === 'index.js' ||
       path === 'http-invoker.js' ||
       path === 'isolation/vercel.js' ||
       (path.startsWith('adapters/') && !LIGHT_ADAPTER_MODULES.has(path));
@@ -201,7 +203,9 @@ describe('eval transport imports', () => {
     expect(loadedTransports(record)).toContain('http-invoker.js');
     expect(
       loadedTransports(record).filter((path) =>
-        /^(?:adapters\/(?:websocket|stream|callback|sandbox|process)\/|isolation\/)/u.test(path),
+        /^(?:index\.js$|adapters\/(?:websocket|stream|callback|sandbox|process)\/|isolation\/)/u.test(
+          path,
+        ),
       ),
     ).toEqual([]);
   }, 30_000);

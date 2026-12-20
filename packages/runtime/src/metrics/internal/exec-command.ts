@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { MetricRequest } from '@attest/contracts';
-import { killProcessTree, spawnInProcessGroup } from '@attest/executor/core';
+import { killProcessTree, spawnInProcessGroup } from '@attest/executor/invoke';
 import type { CommandMetricDefinition } from '../metric-definitions.js';
 import { abortReasonOf, composeAbortSignal } from './abort-signal.js';
 import {

@@ -1,5 +1,5 @@
 import { parseWithSchemaEffect, type JsonValue } from '@attest/contracts';
-import { redactTransportText } from '@attest/executor/core';
+import { redactTransportText } from '@attest/executor/invoke';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';

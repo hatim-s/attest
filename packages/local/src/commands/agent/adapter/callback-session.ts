@@ -1,12 +1,9 @@
 import type { AgentRequest } from '@attest/contracts';
-import {
-  AgentInvocationError,
-  loadCallbackTransport,
-  type InvocationResult,
-} from '@attest/executor/core';
+import { AgentInvocationError, type InvocationResult } from '@attest/executor/invoke';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as Scope from 'effect/Scope';
+import { loadExecutorAdapters } from '../../../internal/executor-adapters.js';
 import type { ResolvedNativeAgent } from './types.js';
 
 /** Keeps the receiver in the run scope until every admitted callback invocation has settled. */
@@ -14,7 +11,7 @@ const startCallbackSession = Effect.fn('startCallbackSession')(function* (
   resolved: Extract<ResolvedNativeAgent, { kind: 'callback' }>,
 ) {
   const scope = yield* Effect.scope;
-  const { createLoopbackCompletionReceiver, invokeCallbackAgent } = yield* loadCallbackTransport;
+  const { createLoopbackCompletionReceiver, invokeCallbackAgent } = yield* loadExecutorAdapters;
 
   const receiver = yield* createLoopbackCompletionReceiver({
     listenPort: resolved.agent.transport.receiver?.listen_port,
