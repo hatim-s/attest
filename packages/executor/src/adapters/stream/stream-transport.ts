@@ -10,6 +10,7 @@ import { createRawExcerpt } from '../../internal/raw-excerpt.js';
 import type { MaterializedHttpRequest } from '../http/request-template.js';
 import { parseRetryAfter } from '../http/retry-after.js';
 import { SseParser, type StreamEvent } from './sse-parser.js';
+import { streamDrainMemo } from './stream-drain.js';
 import type { StreamAgentResource, StreamInvokeOptions } from './stream-adapter.js';
 import { StreamEvidence, capError, createStreamCaps } from './stream-evidence.js';
 import { createTerminalExtractor, type TerminalExtractor } from './stream-terminal.js';
@@ -22,6 +23,12 @@ type StreamHttpResponse = {
   read: Effect.Effect<IteratorResult<Uint8Array>, AgentInvocationError>;
   /** Completes only after confirmed release, or fails with retained cleanup evidence. */
   close: Effect.Effect<void, unknown>;
+  /**
+   * Replaces `close` once the terminal result is final, so a transport may spend a bounded moment
+   * keeping the connection reusable. It must release as strictly as `close` does, and succeeds with
+   * whether the body ended in time.
+   */
+  finish?: Effect.Effect<boolean, unknown>;
 };
 
 /** Opens a guarded HTTP stream without changing Attest framing or terminal extraction. */
@@ -226,6 +233,9 @@ const streamOnce = Effect.fn('stream.once')(function* (
     options.requestStream ??
     (yield* Effect.promise(() => import('./node-stream-request.js'))).openNodeStream;
 
+  // Parsed before the request opens, so nothing runs between the hand-over and its cleanup.
+  const { origin } = new URL(materialized.url);
+
   return yield* Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
       const response = yield* open(agent, materialized, signal, options).pipe(
@@ -284,7 +294,23 @@ const streamOnce = Effect.fn('stream.once')(function* (
             return completed;
           }),
         ),
-        [response.close],
+        // Only a final result may drain, and only from an origin that has been ending its bodies.
+        // Everything else drops the connection at once.
+        [
+          Effect.suspend(() => {
+            if (
+              completed === undefined ||
+              signal.aborted ||
+              response.finish === undefined ||
+              !streamDrainMemo.allows(origin)
+            )
+              return response.close;
+
+            return response.finish.pipe(
+              Effect.tap((ended) => Effect.sync(() => streamDrainMemo.record(origin, ended))),
+            );
+          }),
+        ],
       ).pipe(
         Effect.mapError((error) => {
           // Cleanup after a terminal keeps its redacted evidence alongside the release Cause.

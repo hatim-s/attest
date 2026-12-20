@@ -1,9 +1,14 @@
 import * as Effect from 'effect/Effect';
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import { DEFAULT_CONNECT_MS, DEFAULT_FIRST_BYTE_MS } from '../../internal/agent-defaults.js';
-import { closePinnedResponse, openPinnedRequest } from '../http/pinned-request.js';
+import {
+  closePinnedResponse,
+  openPinnedRequest,
+  releasePinnedResponse,
+} from '../http/pinned-request.js';
 import { resolveSafeHttpUrl } from '../http/url-security.js';
 import { withHttpCleanup } from '../http/http-effects.js';
+import { STREAM_DRAIN_BYTES, STREAM_DRAIN_MS } from './stream-drain.js';
 import { makeStreamReader } from './stream-reader.js';
 import type { StreamHttpTransport } from './stream-transport.js';
 
@@ -60,6 +65,13 @@ const openNodeStream: StreamHttpTransport = Effect.fn('stream.nodeHeaders')(
       },
       read: owner.read,
       close: withHttpCleanup(Effect.void, [closePinnedResponse(response), owner.awaitRead]),
+      finish: withHttpCleanup(
+        releasePinnedResponse(response, {
+          drainMs: STREAM_DRAIN_MS,
+          drainBytes: STREAM_DRAIN_BYTES,
+        }),
+        [owner.awaitRead],
+      ),
     };
   },
 );

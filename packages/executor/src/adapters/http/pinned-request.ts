@@ -220,4 +220,72 @@ const closePinnedResponse = (response: IncomingMessage) =>
     return Effect.sync(() => response.removeListener('close', closed));
   }).pipe(Effect.interruptible, Effect.timeout(100));
 
-export { closePinnedResponse, openPinnedRequest, type PinnedResponse };
+/**
+ * Releases a response whose result is already final. Discards what is left of the body so Node can
+ * return the socket to its keep-alive pool, and destroys it as `closePinnedResponse` does when the
+ * body has not ended within the bounds. Succeeds with whether the body ended.
+ */
+const releasePinnedResponse = (
+  response: IncomingMessage,
+  { drainMs, drainBytes }: { drainMs: number; drainBytes: number },
+) =>
+  Effect.callback<void>((resume) => {
+    if (response.readableEnded || response.destroyed) {
+      resume(Effect.void);
+
+      return;
+    }
+
+    let discarded = 0;
+
+    // Settling is not interruption, so the listeners come off here as well as in the finalizer.
+    const done = (): void => {
+      detach();
+      resume(Effect.void);
+    };
+
+    // `read()` works beside the transport's async iterator, which keeps the stream paused.
+    const discard = (): void => {
+      let chunk: Buffer | null;
+
+      // SAFETY: IncomingMessage has no text encoding, so `read` returns Buffers or null.
+      while ((chunk = response.read() as Buffer | null) !== null) {
+        discarded += chunk.byteLength;
+
+        // A complete message is already in memory, so only an open body is bounded.
+        if (!response.complete && discarded > drainBytes) {
+          done();
+
+          return;
+        }
+      }
+    };
+
+    const detach = (): void => {
+      response.removeListener('readable', discard);
+      response.removeListener('end', done);
+      response.removeListener('close', done);
+    };
+
+    // Node's own `end` listener, added earlier, is what hands the socket back to the pool.
+    response.once('end', done);
+    response.once('close', done);
+    response.on('readable', discard);
+    discard();
+
+    return Effect.sync(detach);
+  }).pipe(
+    Effect.interruptible,
+    Effect.timeout(drainMs),
+    Effect.ignore,
+    Effect.andThen(
+      Effect.suspend(() => {
+        // Read before the destroy below, which leaves the socket of an ended response alone.
+        const ended = response.readableEnded;
+
+        return closePinnedResponse(response).pipe(Effect.as(ended));
+      }),
+    ),
+  );
+
+export { closePinnedResponse, openPinnedRequest, releasePinnedResponse, type PinnedResponse };
