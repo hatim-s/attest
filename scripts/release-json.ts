@@ -114,7 +114,26 @@ const parsePackedArchives = (source: string): PackedArchive[] => {
   });
 };
 
+/** Reads the list of files a bundle step wrote into a package's `dist`. */
+const parseBundleList = (source: string): Set<string> => {
+  const value = parseJson(source);
+  assert(
+    isRecord(value) && Array.isArray(value.files) && value.files.every(isString),
+    'Expected bundle file names.',
+  );
+
+  return new Set(value.files);
+};
+
 /** Reads the CLI's versioned result envelope during release verification. */
 const parseCliResult = (source: string) => parseWithSchemaSync(cliResultSchema, JSON.parse(source));
 
-export { isRecord, isString, parseCliResult, parseManifest, parsePackedArchives, type Manifest };
+export {
+  isRecord,
+  isString,
+  parseBundleList,
+  parseCliResult,
+  parseManifest,
+  parsePackedArchives,
+  type Manifest,
+};

@@ -76,9 +76,15 @@ these scripts; [EFFECT.md](EFFECT.md#language-service) describes the setup. The 
 build bundles with Bun and the site build copies a file, so neither runs tsc. The
 cli build runs tsc for the library entry and declarations, then bundles the bin
 with Bun from workspace TypeScript sources. The bundle step fails when a bundled
-package declares no license, when the bundle imports a package at run time that
-`@attest/cli` does not declare, or when an emitted file contains a build-machine
-path.
+package declares no license, has a license outside the permissive set that
+`packages/cli/scripts/license-policy.ts` does not accept, or ships no license
+text and has none supplied there. It also fails when the bundle imports a
+package at run time that `@attest/cli` does not declare, or when an emitted file
+contains a build-machine path. Chunks are named by a hash of their content, so
+the same sources give the same file names on every machine. The step lists its
+outputs in `dist/cli-bundle.json`, and `release:pack` packs only the listed
+chunks, so chunks left in `dist` by an older build or cache restore are not
+published.
 `effect-tsgo` runs the TypeScript 7.0.2 build from its platform package and
 ignores any `tsc` binary on PATH. `typescript7`, an exact npm alias for
 `typescript@7.0.2`, stays installed for editors. The ordinary `typescript@5.9.3`
