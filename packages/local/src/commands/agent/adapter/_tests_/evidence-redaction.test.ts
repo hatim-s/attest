@@ -140,6 +140,73 @@ describe('redactAgentRequest', () => {
   });
 });
 
+describe('redactInvocation terminal reuse', () => {
+  const secrets = ['secret-value'];
+
+  const okAttempt = (payload: string): InvocationResult['attempts'][number] => {
+    const value = { protocol: AGENT_PROTOCOL, output: { text: payload, password: 'unlisted' } };
+
+    return {
+      status: 'ok',
+      raw: { ...value, extra: payload },
+      report: { ok: true, value, warnings: [] },
+      diagnostics: {},
+      durationMs: 1,
+      warnings: [],
+    };
+  };
+
+  it('matches independent redaction when the terminal shares the last attempt payload', () => {
+    const attempt = okAttempt('before secret-value after');
+    const shared: InvocationResult = { ...attempt, attempts: [okAttempt('first'), attempt] };
+
+    if (shared.status !== 'ok') throw new Error('unreachable');
+
+    // The control gives the terminal its own copies of raw and report, so redactInvocation
+    // cannot take the reuse branch and must walk them independently.
+    const independent: InvocationResult = {
+      ...shared,
+      raw: structuredClone(shared.raw),
+      report: structuredClone(shared.report),
+    };
+
+    if (independent.status !== 'ok' || attempt.status !== 'ok') throw new Error('unreachable');
+    expect(independent.raw).not.toBe(attempt.raw);
+    expect(independent.report).not.toBe(attempt.report);
+
+    const reused = redactInvocation(shared, secrets);
+    const lastAttempt = reused.attempts.at(-1);
+
+    // Shared output objects prove the reuse branch ran on the shared invocation.
+    if (reused.status !== 'ok' || lastAttempt?.status !== 'ok') throw new Error('unreachable');
+    expect(reused.raw).toBe(lastAttempt.raw);
+    expect(reused.report).toBe(lastAttempt.report);
+
+    expect(reused).toEqual(redactInvocation(independent, secrets));
+  });
+
+  it('redacts the terminal payload itself when it differs from the last attempt', () => {
+    const attempt = okAttempt('attempt secret-value');
+    const terminal = okAttempt('terminal secret-value');
+    const redacted = redactInvocation({ ...terminal, attempts: [attempt] }, secrets);
+
+    if (redacted.status !== 'ok') throw new Error('unreachable');
+    expect(redacted.raw).toEqual({
+      protocol: AGENT_PROTOCOL,
+      output: { text: 'terminal [REDACTED]', password: '[REDACTED]' },
+      extra: 'terminal [REDACTED]',
+    });
+    expect(redacted.report).toEqual({
+      ok: true,
+      value: {
+        protocol: AGENT_PROTOCOL,
+        output: { text: 'terminal [REDACTED]', password: '[REDACTED]' },
+      },
+      warnings: [],
+    });
+  });
+});
+
 describe('redactMetricEvaluation', () => {
   it('redacts evidence without changing metric identity, kind, or status', () => {
     const evaluation = redactMetricEvaluation(
