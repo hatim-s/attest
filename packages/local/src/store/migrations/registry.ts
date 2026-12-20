@@ -277,6 +277,11 @@ BEGIN
 END;
 `;
 
+/**
+ * Open connections keep prepared statements, and a schema change made by another process does not
+ * drop them. A migration that drops or renames a column needs open readers reopened, or a reused
+ * `SELECT *` can fail on Node or return values under the wrong column names on Bun.
+ */
 const migrations = [
   { version: 1, name: 'initial', sql: initialSchemaSql },
   {

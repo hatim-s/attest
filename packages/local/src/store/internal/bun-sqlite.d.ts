@@ -6,6 +6,7 @@ declare module 'bun:sqlite' {
       all(...parameters: import('./sqlite-handle.js').SqliteValue[]): unknown[];
       run(...parameters: import('./sqlite-handle.js').SqliteValue[]): { changes: number | bigint };
       finalize(): void;
+      readonly paramsCount: number;
     };
     exec(sql: string): void;
     fileControl(operation: number, argument: number): number;

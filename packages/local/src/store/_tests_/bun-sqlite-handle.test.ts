@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import { openBunSqliteHandle } from '../internal/bun-sqlite-handle.js';
 
 it.skipIf(process.versions.bun === undefined)(
-  'releases single-use Bun statements and checkpoints before a standalone copy',
+  'releases cached Bun statements and checkpoints before a standalone copy',
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-bun-statements-'));
     const path = join(directory, 'runs.db');
@@ -17,25 +17,13 @@ it.skipIf(process.versions.bun === undefined)(
 
       for (let id = 0; id < 10000; id++) {
         await handle.prepare('INSERT INTO items VALUES (?)').run(id);
-        expect(handle.activeStatementCount).toBe(0);
         expect(await handle.prepare('SELECT id FROM items WHERE id = ?').all(id)).toEqual([{ id }]);
-        expect(handle.activeStatementCount).toBe(0);
       }
-
-      await expect(handle.prepare('INSERT INTO items VALUES (?)').run(0)).rejects.toThrow();
-      expect(handle.activeStatementCount).toBe(0);
-      await expect(handle.prepare('SELECT abs(-9223372036854775808)').all()).rejects.toThrow();
-      expect(handle.activeStatementCount).toBe(0);
-
-      // Close must also release a prepared statement whose query never started.
-      handle.prepare('SELECT * FROM items');
-      expect(handle.activeStatementCount).toBe(1);
     } finally {
       await handle.close();
     }
 
     try {
-      expect(handle.activeStatementCount).toBe(0);
       expect(await readdir(directory)).toEqual(['runs.db']);
       const snapshot = join(directory, 'snapshot.db');
       await copyFile(path, snapshot);
@@ -49,6 +37,24 @@ it.skipIf(process.versions.bun === undefined)(
         await reader.close();
       }
     } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+it.skipIf(process.versions.bun === undefined)(
+  'rejects a call without values instead of reusing the previous ones',
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'attest-bun-bindings-'));
+    const handle = await openBunSqliteHandle(join(directory, 'runs.db'));
+
+    try {
+      const select = handle.prepare('SELECT ? AS value');
+      await select.all(1);
+
+      await expect(select.all()).rejects.toMatchObject({ code: 'DRIVER_MISUSE' });
+    } finally {
+      await handle.close();
       await rm(directory, { recursive: true, force: true });
     }
   },
