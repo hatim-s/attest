@@ -223,7 +223,7 @@ const closePinnedResponse = (response: IncomingMessage) =>
 /**
  * Releases a response whose result is already final. Discards what is left of the body so Node can
  * return the socket to its keep-alive pool, and destroys it as `closePinnedResponse` does when the
- * body has not ended within the bounds.
+ * body has not ended within the bounds. Succeeds with whether the body ended.
  */
 const releasePinnedResponse = (
   response: IncomingMessage,
@@ -278,8 +278,14 @@ const releasePinnedResponse = (
     Effect.interruptible,
     Effect.timeout(drainMs),
     Effect.ignore,
-    // Destroying an ended response leaves its socket alone; an unfinished one takes it down.
-    Effect.andThen(closePinnedResponse(response)),
+    Effect.andThen(
+      Effect.suspend(() => {
+        // Read before the destroy below, which leaves the socket of an ended response alone.
+        const ended = response.readableEnded;
+
+        return closePinnedResponse(response).pipe(Effect.as(ended));
+      }),
+    ),
   );
 
 export { closePinnedResponse, openPinnedRequest, releasePinnedResponse, type PinnedResponse };

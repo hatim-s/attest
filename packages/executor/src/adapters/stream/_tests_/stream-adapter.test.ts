@@ -11,8 +11,10 @@ import {
   type LoopbackServer,
 } from '../../../_tests_/support/loopback-server.js';
 import { createFetchHttpTransports } from '../../http/fetch-transports.js';
+import { openNodeStream } from '../node-stream-request.js';
 import { invokeStreamingAgent, type StreamAgentResource } from '../stream-adapter.js';
 import { makeStreamReader } from '../stream-reader.js';
+import type { StreamHttpTransport } from '../stream-transport.js';
 
 const servers: LoopbackServer[] = [];
 
@@ -345,11 +347,13 @@ describe('HTTP streaming adapter', () => {
   });
 });
 
-/** A connection is only reusable when the response behind a final result is read to its end. */
-describe.each([
-  { transport: 'node', requestStream: undefined },
+const transports: { transport: string; requestStream: StreamHttpTransport }[] = [
+  { transport: 'node', requestStream: openNodeStream },
   { transport: 'fetch', requestStream: createFetchHttpTransports(fetch).requestStream },
-])('connection release after a terminal result over $transport', ({ requestStream }) => {
+];
+
+/** A connection is only reusable when the response behind a final result is read to its end. */
+describe.each(transports)('connection release over $transport', ({ requestStream }) => {
   const invoke = async (origin: string) =>
     Effect.runPromise(invokeStreamingAgent(agent(origin, 'jsonl'), request, { requestStream }));
 
@@ -398,6 +402,49 @@ describe.each([
     if (socket === undefined) throw new Error('Expected an accepted connection.');
 
     if (!socket.destroyed) await new Promise((resolve) => socket.once('close', resolve));
+  });
+
+  it('stops draining an origin after two unfinished bodies in a row', async () => {
+    let drains = 0;
+
+    /** Counts the releases that were allowed to wait for the rest of a body. */
+    const counted: StreamHttpTransport = (...input) =>
+      requestStream(...input).pipe(
+        Effect.map((response) => ({
+          ...response,
+          finish: Effect.suspend(() => {
+            drains += 1;
+
+            return response.finish ?? Effect.succeed(false);
+          }),
+        })),
+      );
+
+    // One miss, a prompt end that clears it, two misses, then prompt ends that must not restart.
+    const stalls = [true, false, true, true, false, false];
+    let calls = 0;
+
+    const origin = await listen((_request, response) => {
+      const terminal = '{"type":"result","output":"done"}\n';
+      response.writeHead(200, { 'content-type': 'application/x-ndjson' });
+
+      // Ending in the same write leaves nothing to wait for, whatever the machine is doing.
+      if (stalls[calls++] === true) response.write(terminal);
+      else response.end(terminal);
+    });
+
+    const drainsAfterEach: number[] = [];
+
+    for (let index = 0; index < stalls.length; index += 1) {
+      const result = await Effect.runPromise(
+        invokeStreamingAgent(agent(origin, 'jsonl'), request, { requestStream: counted }),
+      );
+
+      expect(result.status).toBe('ok');
+      drainsAfterEach.push(drains);
+    }
+
+    expect(drainsAfterEach).toEqual([1, 2, 3, 4, 4, 4]);
   });
 });
 
