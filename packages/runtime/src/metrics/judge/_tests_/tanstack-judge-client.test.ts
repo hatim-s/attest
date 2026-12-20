@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { JudgeCallOptions, JudgeRequest } from '../judge-client.js';
 import { callStructuredChat, type StructuredChatExecutor } from '../internal/structured-output.js';
 import { createTanstackJudgeClient } from '../tanstack-judge-client.js';
+import { deferred } from '../../../_tests_/support/deferred.js';
 import { TestFailure } from '../../../_tests_/support/test-failure.js';
 
 const request: JudgeRequest = {
@@ -50,28 +51,30 @@ const score = (executeChat: StructuredChatExecutor, callOptions?: JudgeCallOptio
     callOptions,
   );
 
-/** Never settles until the composed signal aborts, as a provider call would. */
-const pendingUntilAbort: StructuredChatExecutor = (chatRequest) =>
-  foreign(
-    () =>
-      new Promise((_resolve, reject) => {
-        chatRequest.observation.rawResponse = 'partial provider bytes';
+/**
+ * Builds a provider call that never settles until the composed signal aborts. `started` resolves once
+ * the call is in flight, since the provider SDK loads before it.
+ */
+const pendingUntilAbort = () => {
+  const started = deferred<void>();
 
-        if (chatRequest.signal.aborted) {
-          reject(new TestFailure({ message: 'aborted provider call' }));
+  const executeChat: StructuredChatExecutor = (chatRequest) =>
+    foreign(
+      () =>
+        new Promise((_resolve, reject) => {
+          chatRequest.observation.rawResponse = 'partial provider bytes';
 
-          return;
-        }
+          chatRequest.signal.addEventListener(
+            'abort',
+            () => reject(new TestFailure({ message: 'aborted provider call' })),
+            { once: true },
+          );
+          started.resolve();
+        }),
+    );
 
-        chatRequest.signal.addEventListener(
-          'abort',
-          () => reject(new TestFailure({ message: 'aborted provider call' })),
-          {
-            once: true,
-          },
-        );
-      }),
-  );
+  return { executeChat, started: started.promise };
+};
 
 describe('createTanstackJudgeClient', () => {
   it.each(['model-only', '/model', 'openai/', 'unsupported/model'])(
@@ -151,11 +154,13 @@ describe('createTanstackJudgeClient', () => {
 
   it('maps mid-call caller abort to metric_cancelled with the attempted record', async () => {
     const controller = new AbortController();
+    const provider = pendingUntilAbort();
 
     const scoring = Effect.runPromiseExit(
-      score(pendingUntilAbort, { signal: controller.signal }),
+      score(provider.executeChat, { signal: controller.signal }),
     ).then(valueFromExit);
 
+    await provider.started;
     controller.abort(new Error('caller cancelled'));
 
     await expect(scoring).rejects.toMatchObject({
@@ -169,11 +174,13 @@ describe('createTanstackJudgeClient', () => {
 
   it('maps a deadline abort to judge_provider_error with the attempted record', async () => {
     const controller = new AbortController();
+    const provider = pendingUntilAbort();
 
     const scoring = Effect.runPromiseExit(
-      score(pendingUntilAbort, { signal: controller.signal, timeoutMs: 60_000 }),
+      score(provider.executeChat, { signal: controller.signal, timeoutMs: 60_000 }),
     ).then(valueFromExit);
 
+    await provider.started;
     controller.abort(new DOMException('deadline reached', 'TimeoutError'));
 
     await expect(scoring).rejects.toMatchObject({

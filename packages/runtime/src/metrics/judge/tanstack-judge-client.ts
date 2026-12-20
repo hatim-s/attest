@@ -4,12 +4,8 @@ import * as Result from 'effect/Result';
 import { ownOperation, metricFailure } from '../internal/operation.js';
 import { parseWithSchema } from '@attest/contracts';
 import type { AnyTextAdapter } from '@tanstack/ai';
-import {
-  anthropicText,
-  createAnthropicChat,
-  type AnthropicChatModel,
-} from '@tanstack/ai-anthropic';
-import { createOpenaiChat, openaiText, type OpenAIChatModel } from '@tanstack/ai-openai';
+import type { AnthropicChatModel } from '@tanstack/ai-anthropic';
+import type { OpenAIChatModel } from '@tanstack/ai-openai';
 
 import type { JsonValue } from '@attest/contracts';
 
@@ -24,6 +20,7 @@ import type {
 } from './judge-outcome-schema.js';
 import {
   executeStructuredChat,
+  loadJudgeSdk,
   type JudgeAttemptObservation,
   type StructuredChatExecutor,
 } from './internal/structured-output.js';
@@ -77,27 +74,36 @@ const parseJudgeModel = (qualifiedModel: string): ParsedJudgeModel => {
   return { provider, model };
 };
 
-/** Creates one provider adapter without exposing API keys to prompts, records, errors, or logging. */
-const selectAdapter = (
+/**
+ * Loads only the parsed provider's SDK and returns its adapter constructor, so load failures stay
+ * apart from construction failures. API keys never reach prompts, records, errors, or logging.
+ */
+const loadAdapterFactory = async (
   parsedModel: ParsedJudgeModel,
   options: TanstackJudgeClientOptions,
-): AnyTextAdapter => {
+): Promise<() => AnyTextAdapter> => {
   if (parsedModel.provider === 'anthropic') {
+    const { anthropicText, createAnthropicChat } = await import('@tanstack/ai-anthropic');
+
     // SDK model unions age faster than provider APIs; runtime provider failures retain their judge record.
     // SAFETY: The provider prefix was validated above; the SDK sends this model identifier to Anthropic, which resolves supported identifiers at request time.
     const model = parsedModel.model as AnthropicChatModel;
 
-    return options.anthropicApiKey === undefined
-      ? anthropicText(model)
-      : createAnthropicChat(model, options.anthropicApiKey);
+    return () =>
+      options.anthropicApiKey === undefined
+        ? anthropicText(model)
+        : createAnthropicChat(model, options.anthropicApiKey);
   }
+
+  const { createOpenaiChat, openaiText } = await import('@tanstack/ai-openai');
 
   // SAFETY: The provider prefix was validated above; the SDK sends this model identifier to OpenAI, which resolves supported identifiers at request time.
   const model = parsedModel.model as OpenAIChatModel;
 
-  return options.openaiApiKey === undefined
-    ? openaiText(model)
-    : createOpenaiChat(model, options.openaiApiKey);
+  return () =>
+    options.openaiApiKey === undefined
+      ? openaiText(model)
+      : createOpenaiChat(model, options.openaiApiKey);
 };
 
 /** Sums token usage across attempts, staying undefined when no attempt reported any. */
@@ -257,13 +263,21 @@ const createTanstackJudgeClient = (options: TanstackJudgeClientOptions = {}): Ju
   return {
     scoreRubric: (request, callOptions = {}) =>
       Effect.gen(function* () {
-        const adapter = yield* Effect.try({
-          try: () => selectAdapter(parseJudgeModel(request.model), options),
+        const parsedModel = yield* Effect.try({
+          try: () => parseJudgeModel(request.model),
           catch: (cause) =>
-            // Model-form errors keep their metric code; SDK adapter construction failures keep their message.
+            // Model-form errors keep their metric code.
             cause instanceof AttestMetricError
               ? cause
               : new MetricOperationError({ reason: 'foreign', cause }),
+        });
+
+        const createAdapter = yield* loadJudgeSdk(() => loadAdapterFactory(parsedModel, options));
+
+        const adapter = yield* Effect.try({
+          try: createAdapter,
+          // SDK adapter construction failures, such as a missing API key, keep their message.
+          catch: (cause) => new MetricOperationError({ reason: 'foreign', cause }),
         });
 
         return yield* scoreWithTanStack({ adapter, request, callOptions, executeChat });
