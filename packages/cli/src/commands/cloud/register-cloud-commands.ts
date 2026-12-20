@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { randomUUID } from 'node:crypto';
-import * as cloudAdapter from '@attest/local/cloud';
+import type * as CloudAdapter from '@attest/local/cloud';
 import { createEvalRunRequest, type EvalRunRequestFields } from '../eval/eval-request.js';
 import {
   addEvalSelectionOptions,
@@ -11,13 +11,14 @@ import { AttestCliError } from '../../errors/cli-error.js';
 import { renderResult } from '../shared/command-result.js';
 import { addCommonOptions, promptContext, type CommonCliOptions } from '../shared/cli-options.js';
 import type { CommandContext, CommandProgram } from '../shared/command-context.js';
+import { localCloud } from '../shared/local-modules.js';
 
 type LoginOptions = CommonCliOptions & {
-  url: Parameters<typeof cloudAdapter.loginCloud>[0]['baseUrl'];
+  url: Parameters<typeof CloudAdapter.loginCloud>[0]['baseUrl'];
 };
 
 type PullOptions = CommonCliOptions & {
-  revision?: Parameters<typeof cloudAdapter.pullCloudProject>[0]['revisionId'];
+  revision?: Parameters<typeof CloudAdapter.pullCloudProject>[0]['revisionId'];
 };
 
 type PushOptions = CommonCliOptions & {
@@ -27,7 +28,7 @@ type PushOptions = CommonCliOptions & {
 type RunOptions = PullOptions &
   Pick<EvalRunRequestFields, 'all' | 'sample' | 'seed' | 'concurrency' | 'timeout'> &
   EvalSelectionOptions & {
-    idempotencyKey?: Parameters<typeof cloudAdapter.runCloud>[0]['idempotencyKey'];
+    idempotencyKey?: Parameters<typeof CloudAdapter.runCloud>[0]['idempotencyKey'];
   };
 
 type EventsOptions = CommonCliOptions & {
@@ -45,7 +46,13 @@ const registerCloudCommands = ({
   interaction,
   services,
 }: CommandContext): void => {
-  const adapter = { ...cloudAdapter, ...services?.cloud };
+  /** Loads the local cloud adapter when a cloud command runs; host overrides replace its functions. */
+  const adapter = Effect.map(localCloud, (module) => ({ ...module, ...services?.cloud }));
+
+  /** Runs one adapter operation after the adapter loads. */
+  const withAdapter = <A, E, R>(
+    operation: (cloud: Effect.Success<typeof adapter>) => Effect.Effect<A, E, R>,
+  ) => Effect.flatMap(adapter, operation);
 
   const cloud = program
     .command('cloud')
@@ -89,7 +96,7 @@ const registerCloudCommands = ({
     (argument: Argument, options: Options): void =>
       submitResult(name, options, operation(argument, options));
 
-  const client = Effect.suspend(() => adapter.authenticatedCloudClient(credentialPath));
+  const client = withAdapter((cloud) => cloud.authenticatedCloudClient(credentialPath));
 
   const projectContext = (options: CommonCliOptions) =>
     Effect.map(client, (client) => ({ workingDirectory, project: options.project, client }));
@@ -98,7 +105,10 @@ const registerCloudCommands = ({
   const linkedProject = (options: CommonCliOptions) =>
     Effect.gen(function* () {
       const context = yield* projectContext(options);
-      const { projectId, revisionId } = yield* adapter.resolveCloudProject(context);
+
+      const { projectId, revisionId } = yield* withAdapter((cloud) =>
+        cloud.resolveCloudProject(context),
+      );
 
       return { client: context.client, projectId, revisionId };
     });
@@ -112,12 +122,11 @@ const registerCloudCommands = ({
         Effect.gen(function* () {
           const context = yield* projectContext(options);
 
-          const project = yield* adapter.resolveCloudUploadProject({
-            ...context,
-            signal: commandSignal,
-          });
+          const project = yield* withAdapter((cloud) =>
+            cloud.resolveCloudUploadProject({ ...context, signal: commandSignal }),
+          );
 
-          return yield* adapter.uploadCloudRun({ ...project, runId });
+          return yield* withAdapter((cloud) => cloud.uploadCloudRun({ ...project, runId }));
         }),
         ({ url }) => url,
       ),
@@ -135,13 +144,15 @@ const registerCloudCommands = ({
   ).action(
     action('token.create', (options: CommonCliOptions & { name: string }) =>
       Effect.flatMap(projectContext(options), (context) =>
-        adapter.createCloudProjectToken({ ...context, name: options.name }),
+        withAdapter((cloud) => cloud.createCloudProjectToken({ ...context, name: options.name })),
       ),
     ),
   );
   command('list', 'List project token metadata.', tokens).action(
     action('token.list', (options: CommonCliOptions) =>
-      Effect.flatMap(projectContext(options), adapter.listCloudProjectTokens),
+      Effect.flatMap(projectContext(options), (context) =>
+        withAdapter((cloud) => cloud.listCloudProjectTokens(context)),
+      ),
     ),
   );
   command('revoke', 'Revoke a project upload token.', tokens)
@@ -149,7 +160,7 @@ const registerCloudCommands = ({
     .action(
       argumentAction('token.revoke', (tokenId: string, options: CommonCliOptions) =>
         Effect.flatMap(projectContext(options), (context) =>
-          adapter.revokeCloudProjectToken({ ...context, tokenId }),
+          withAdapter((cloud) => cloud.revokeCloudProjectToken({ ...context, tokenId })),
         ),
       ),
     );
@@ -157,21 +168,25 @@ const registerCloudCommands = ({
   const projects = cloud.command('project').description('List or create cloud projects.');
 
   command('list', 'List projects available to this account.', projects).action(
-    action('project.list', () => Effect.flatMap(client, adapter.listCloudProjects)),
+    action('project.list', () =>
+      Effect.flatMap(client, (client) => withAdapter((cloud) => cloud.listCloudProjects(client))),
+    ),
   );
   command('create', 'Create a project before linking a local directory.', projects)
     .argument('<name>')
     .action(
       argumentAction('project.create', (name: string) =>
-        Effect.flatMap(client, (client) => adapter.createCloudProject(client, name)),
+        Effect.flatMap(client, (client) =>
+          withAdapter((cloud) => cloud.createCloudProject(client, name)),
+        ),
       ),
     );
   command('login', 'Approve a revocable CLI session in your cloud account.')
     .requiredOption('--url <origin>', 'cloud HTTPS origin')
     .action(
       action('login', (options: LoginOptions) =>
-        Effect.suspend(() =>
-          adapter.loginCloud({
+        withAdapter((cloud) =>
+          cloud.loginCloud({
             baseUrl: options.url,
             credentialPath,
             signal: commandSignal,
@@ -182,14 +197,14 @@ const registerCloudCommands = ({
       ),
     );
   command('logout', 'Revoke the cloud session and remove its local token.').action(
-    action('logout', () => Effect.suspend(() => adapter.logoutCloud(credentialPath))),
+    action('logout', () => withAdapter((cloud) => cloud.logoutCloud(credentialPath))),
   );
   command('link', 'Link this local project to a cloud project.')
     .argument('<project-id>')
     .action(
       argumentAction('link', (projectId: string, options: CommonCliOptions) =>
         Effect.flatMap(projectContext(options), (context) =>
-          adapter.linkCloudProject({ ...context, projectId }),
+          withAdapter((cloud) => cloud.linkCloudProject({ ...context, projectId })),
         ),
       ),
     );
@@ -201,7 +216,9 @@ const registerCloudCommands = ({
     .action(
       action('push', (options: PushOptions) =>
         Effect.flatMap(projectContext(options), (context) =>
-          adapter.pushCloudProject({ ...context, acknowledgeNoSecrets: options.secrets === false }),
+          withAdapter((cloud) =>
+            cloud.pushCloudProject({ ...context, acknowledgeNoSecrets: options.secrets === false }),
+          ),
         ),
       ),
     );
@@ -210,7 +227,9 @@ const registerCloudCommands = ({
     .action(
       action('pull', (options: PullOptions) =>
         Effect.flatMap(projectContext(options), (context) =>
-          adapter.pullCloudProject({ ...context, revisionId: options.revision }),
+          withAdapter((cloud) =>
+            cloud.pullCloudProject({ ...context, revisionId: options.revision }),
+          ),
         ),
       ),
     );
@@ -267,13 +286,9 @@ const registerCloudCommands = ({
           // Print the key before submission so a lost response can be retried safely.
           io.error(`Cloud submission retry key: ${idempotencyKey}`);
 
-          const result = yield* adapter.runCloud({
-            client,
-            projectId,
-            revisionId,
-            request,
-            idempotencyKey,
-          });
+          const result = yield* withAdapter((cloud) =>
+            cloud.runCloud({ client, projectId, revisionId, request, idempotencyKey }),
+          );
 
           return { idempotency_key: idempotencyKey, ...result };
         }),
@@ -281,13 +296,13 @@ const registerCloudCommands = ({
     );
 
   const runActions = {
-    status: { description: 'Read a hosted run.', operation: adapter.getCloudRun },
-    cancel: { description: 'Cancel a hosted run.', operation: adapter.cancelCloudRun },
+    status: { description: 'Read a hosted run.', operation: 'getCloudRun' },
+    cancel: { description: 'Cancel a hosted run.', operation: 'cancelCloudRun' },
     result: {
       description: 'Read a hosted run. Raw evidence expires after five days; summaries persist.',
-      operation: adapter.getCloudRunResult,
+      operation: 'getCloudRunResult',
     },
-  };
+  } as const;
 
   for (const [action, { description, operation }] of Object.entries(runActions)) {
     command(action, description)
@@ -297,7 +312,7 @@ const registerCloudCommands = ({
           Effect.gen(function* () {
             const { client, projectId } = yield* linkedProject(options);
 
-            return yield* operation(client, projectId, runId);
+            return yield* withAdapter((cloud) => cloud[operation](client, projectId, runId));
           }),
         ),
       );
@@ -309,7 +324,9 @@ const registerCloudCommands = ({
     .action(
       argumentAction('events', (runId: string, options: EventsOptions) =>
         Effect.flatMap(linkedProject(options), ({ client, projectId }) =>
-          adapter.cloudEvents({ client, projectId, runId, after: Number(options.after) }),
+          withAdapter((cloud) =>
+            cloud.cloudEvents({ client, projectId, runId, after: Number(options.after) }),
+          ),
         ),
       ),
     );

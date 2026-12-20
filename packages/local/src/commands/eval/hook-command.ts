@@ -7,7 +7,7 @@ import {
   observeProcessExit,
   spawnInProcessGroup,
   type ProcessSnapshot,
-} from '@attest/executor';
+} from '@attest/executor/invoke';
 
 import { LocalError } from '../../errors/index.js';
 

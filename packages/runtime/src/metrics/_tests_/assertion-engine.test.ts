@@ -7,8 +7,12 @@ import { describe, expect, it } from 'vitest';
 
 import { evaluateAssertionCheck, evaluateAssertionMetric } from '../assertion-engine.js';
 import type { EvaluationDocument } from '../evaluation-document.js';
+import { createJsonSchemaCompiler } from '../internal/json-schema-check.js';
 import type { AssertionMetricDefinition } from '../metric-definitions.js';
 import { generatedDocumentArbitrary, jsonValueArbitrary } from './support/arbitraries.js';
+
+// Evaluation loads Ajv on demand; these synchronous checks receive the compiler directly.
+const jsonSchema = createJsonSchemaCompiler(await import('ajv/dist/2020.js'));
 
 const trace: Trace = {
   schema: 'attest.trace',
@@ -275,7 +279,7 @@ const leafCases: LeafCase[] = [
 
 describe('evaluateAssertionCheck', () => {
   it.each(leafCases)('$name', ({ check, passed, reason, customDocument }) => {
-    const outcome = evaluateAssertionCheck(check, customDocument ?? document);
+    const outcome = evaluateAssertionCheck(check, customDocument ?? document, jsonSchema);
 
     expect(outcome.passed).toBe(passed);
 
@@ -372,6 +376,7 @@ describe('evaluateAssertionMetric', () => {
         ],
       },
       document,
+      jsonSchema,
     );
 
     const second = evaluateAssertionMetric(
@@ -388,6 +393,7 @@ describe('evaluateAssertionMetric', () => {
         ],
       },
       document,
+      jsonSchema,
     );
 
     expect(first.pass).toBe(true);

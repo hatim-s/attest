@@ -1,5 +1,4 @@
 import { finishWithRelease } from '../../internal/lifecycle-cause.js';
-import * as Context from 'effect/Context';
 import * as Fiber from 'effect/Fiber';
 import type * as Scope from 'effect/Scope';
 import * as Effect from 'effect/Effect';
@@ -13,6 +12,7 @@ import * as Schema from 'effect/Schema';
 import { errnoCode } from '../../internal/errno-code.js';
 import { isProcessPresent, type ProcessPresenceFailure } from '../../internal/process-presence.js';
 import { LocalError } from '../../errors/index.js';
+import { CancellationRegistry } from './eval-cancellation-registry.js';
 import { prepareEvalProjectFile } from './eval-project-path.js';
 
 const EVAL_REGISTRY_DIRECTORY = join('.attest', 'eval-runs');
@@ -41,12 +41,6 @@ const evalCancellationRequestSchema = stripStruct({ run_id: Schema.String, token
 type EvalCancellationRequest = typeof evalCancellationRequestSchema.Type;
 
 const registryOwnershipSchema = stripStruct({ token: Schema.String });
-
-/** One registry is provided by the process composition root and shared by all run requests. */
-class CancellationRegistry extends Context.Service<
-  CancellationRegistry,
-  Map<string, { controller: AbortController; token: string }>
->()('attest/CancellationRegistry') {}
 
 /** Joins one filesystem operation before cancellation can release its ownership. */
 const registryIO = <A>(operation: () => Promise<A>) =>
@@ -268,10 +262,4 @@ const signalRegisteredEvalRun = Effect.fn('signalRegisteredEvalRun')(function* (
   return 'cancellation_requested';
 }, Effect.uninterruptible);
 
-export {
-  CancellationRegistry,
-  detachEvalRun,
-  registerEvalRun,
-  signalRegisteredEvalRun,
-  unregisterEvalRun,
-};
+export { detachEvalRun, registerEvalRun, signalRegisteredEvalRun, unregisterEvalRun };

@@ -2,10 +2,8 @@ import * as Deferred from 'effect/Deferred';
 import * as Fiber from 'effect/Fiber';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
-import {
-  EvalApplicationCompletion,
-  applicationStore,
-} from '../../commands/eval/eval-application.js';
+import { EvalApplicationCompletion } from '../../commands/eval/eval-application.js';
+import { applicationStore } from '../../commands/eval/eval-application-store.js';
 import { evalApplicationFixture, openSharedEvalApplication } from './eval-application-fixture.js';
 import { withEvalApplication } from '../../commands/eval/eval-application.js';
 import { createClient } from '@libsql/client';

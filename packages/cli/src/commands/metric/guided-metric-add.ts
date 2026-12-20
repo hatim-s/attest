@@ -1,9 +1,10 @@
 import * as Effect from 'effect/Effect';
 import { METRIC_PRESETS, type MetricPresetId } from '@attest/contracts';
-import { loadCommandProject } from '@attest/local/project';
+import type { loadCommandProject } from '@attest/local/project';
 
 import { AttestCliError } from '../../errors/cli-error.js';
 import type { CommandContext } from '../shared/command-context.js';
+import { localProject } from '../shared/local-modules.js';
 import { ask, type PromptContext } from '../shared/required-input.js';
 import { promptValueOperator, type GuidedMetricFields } from './guided-metric-prompts.js';
 
@@ -88,6 +89,8 @@ const guidedTraceCapability = (
   context: CommandContext,
 ) =>
   Effect.gen(function* () {
+    const { loadCommandProject } = yield* localProject;
+
     const loaded = yield* loadCommandProject({
       project: options.project,
       recover: options.dryRun !== true,

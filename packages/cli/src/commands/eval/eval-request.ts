@@ -11,14 +11,13 @@ import {
   type JsonValue,
   type SchemaDiagnostic,
 } from '@attest/contracts';
-import { parseDuration } from '@attest/local/agent';
-import { readRequestDocument } from '@attest/local/eval';
 import type { Command } from 'commander';
 
 import { AttestCliError } from '../../errors/cli-error.js';
 import { authoredFieldPresence } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
 import { assertNoRequestOverlap } from '../shared/command-request.js';
+import { localAgent, localEval } from '../shared/local-modules.js';
 import { ask, type PromptContext } from '../shared/required-input.js';
 
 type EvalRunRequestFields = Partial<Pick<EvalRunRequest, 'tags' | 'folders' | 'output'>> & {
@@ -122,6 +121,8 @@ const readEvalRequestDocument = (input: {
 
     yield* assertNoEvalFlags(command);
 
+    const { readRequestDocument } = yield* localEval;
+
     const document = yield* readRequestDocument(fromJson, {
       hint: `Provide one ${COMMAND_REQUEST_SCHEMA_ID} document.`,
       readStdin: context.interaction.readStdin,
@@ -221,7 +222,7 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
   if (fields.timeout !== undefined)
     request = {
       ...request,
-      timeout_ms: yield* parseDuration(fields.timeout, '--timeout'),
+      timeout_ms: yield* (yield* localAgent).parseDuration(fields.timeout, '--timeout'),
     };
 
   if (fields.baseline !== undefined) request = { ...request, baseline_run_id: fields.baseline };

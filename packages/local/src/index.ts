@@ -15,3 +15,5 @@ export {
 } from './errors/index.js';
 
 export { valueFromExit } from './internal/effect-exit.js';
+
+export { agentAddFlagConflicts } from './commands/agent/authoring/agent-add-flags.js';

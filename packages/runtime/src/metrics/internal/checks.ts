@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { LeafAssertionCheck } from '@attest/contracts';
 
 import { resolveValuePath, type EvaluationDocument } from '../evaluation-document.js';
-import { evaluateJsonSchemaCheck } from './json-schema-check.js';
+import { evaluateJsonSchemaCheck, type JsonSchemaCompiler } from './json-schema-check.js';
 import type { CheckEvaluation, LeafCheck } from './leaf-check.js';
 import { pathNotFound } from './path.js';
 import { evaluateSpansCheck } from './span-check.js';
@@ -128,10 +128,14 @@ const evaluateExistsCheck = (
 ): CheckEvaluation =>
   resolveValuePath(document, check.path).found ? { passed: true } : pathNotFound(check.path);
 
-/** Flatly dispatches validated leaf checks so expected assertion failures always remain data. */
+/**
+ * Flatly dispatches validated leaf checks so expected assertion failures always remain data.
+ * `jsonSchema` is the loaded Ajv compiler, needed only by `json_schema` checks with object schemas.
+ */
 const evaluateLeafCheck = (
   check: LeafAssertionCheck,
   document: EvaluationDocument,
+  jsonSchema?: JsonSchemaCompiler,
 ): CheckEvaluation => {
   if ('equals' in check) {
     return evaluateEqualsCheck(check.equals, document);
@@ -149,6 +153,7 @@ const evaluateLeafCheck = (
     return evaluateJsonSchemaCheck(
       check.json_schema,
       resolveValuePath(document, check.json_schema.path),
+      jsonSchema,
     );
   }
 

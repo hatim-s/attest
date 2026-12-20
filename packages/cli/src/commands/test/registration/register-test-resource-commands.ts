@@ -1,6 +1,5 @@
 import * as Effect from 'effect/Effect';
 import { TEST_RESOURCE_SCHEMA_ID } from '@attest/contracts';
-import { runTestListCommand, runTestShowCommand } from '@attest/local/test';
 import type { Command } from 'commander';
 
 import { setMutationHelp } from '../../../help/command-help.js';
@@ -15,6 +14,7 @@ import {
   type MutationCliOptions,
 } from '../../shared/cli-options.js';
 import type { CommandContext } from '../../shared/command-context.js';
+import { localTest } from '../../shared/local-modules.js';
 import { renderCommandResult } from '../../shared/command-result.js';
 import { requiredInput } from '../../shared/required-input.js';
 import { confirmRemoval } from './confirm-removal.js';
@@ -71,6 +71,8 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
     (options: CommonCliOptions) =>
       context.submit(
         Effect.gen(function* () {
+          const { runTestListCommand } = yield* localTest;
+
           const result = yield* runTestListCommand({
             project: options.project,
             workingDirectory: context.workingDirectory,
@@ -91,6 +93,8 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
             { path: '<test-id>', question: 'Test id: ' },
             promptContext(options, context.interaction, context.signal),
           );
+
+          const { runTestShowCommand } = yield* localTest;
 
           const result = yield* runTestShowCommand({
             project: options.project,

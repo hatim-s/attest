@@ -867,7 +867,7 @@ it.each(['credentials', 'project'] as const)(
 );
 
 it('aborts and joins an admitted run after a stream failure while keeping signals installed', async () => {
-  const { EvalApplication } = await import('@attest/local/eval');
+  const { EvalApplication } = await import('@attest/local/application');
   const controller = new AbortController();
   const listeners = process.listenerCount('SIGINT');
   const lines: string[] = [];

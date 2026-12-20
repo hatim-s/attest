@@ -16,15 +16,16 @@ const runRecord = (id: string, schemaId: string, configJson: string): RunRecord 
   status: 'completed',
 });
 
-const storeWith = (runs: RunRecord[]): Pick<RunSource, 'getRunWithCases'> => ({
-  getRunWithCases: (runId) => {
+const storeWith = (runs: RunRecord[]): Pick<RunSource, 'getRun' | 'listDiffCases'> => ({
+  listDiffCases: () => Effect.succeed([]),
+  getRun: (runId) => {
     const run = runs.find((candidate) => candidate.id === runId);
 
     if (run === undefined) {
       return Effect.fail(new StoreError('RUN_NOT_FOUND', `Run ${runId} not found.`));
     }
 
-    return Effect.succeed({ run, cases: [] });
+    return Effect.succeed(run);
   },
 });
 

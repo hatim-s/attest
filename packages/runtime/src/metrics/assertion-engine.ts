@@ -2,6 +2,7 @@ import type { AssertionCheck, JsonValue, MetricResult } from '@attest/contracts'
 
 import type { EvaluationDocument } from './evaluation-document.js';
 import { evaluateLeafCheck } from './internal/checks.js';
+import { needsJsonSchemaCompiler, type JsonSchemaCompiler } from './internal/json-schema-check.js';
 import type { CheckEvaluation } from './internal/leaf-check.js';
 import type { AssertionMetricDefinition } from './metric-definitions.js';
 
@@ -20,13 +21,29 @@ const aggregateFailureReasons = (
   return `${combinator} failed (${reasons.join('; ')})`;
 };
 
-/** Purely composes spec checks: all requires every child, any requires one, and not inverts its child. */
+/** True when any check in the tree is a `json_schema` check that needs the Ajv compiler. */
+const usesJsonSchemaCompiler = (checks: readonly AssertionCheck[]): boolean =>
+  checks.some((check) => {
+    if ('all' in check) return usesJsonSchemaCompiler(check.all);
+
+    if ('any' in check) return usesJsonSchemaCompiler(check.any);
+
+    if ('not' in check) return usesJsonSchemaCompiler([check.not]);
+
+    return 'json_schema' in check && needsJsonSchemaCompiler(check.json_schema);
+  });
+
+/**
+ * Purely composes spec checks: all requires every child, any requires one, and not inverts its
+ * child. `jsonSchema` is required when `usesJsonSchemaCompiler` holds for the check.
+ */
 const evaluateAssertionCheck = (
   check: AssertionCheck,
   document: EvaluationDocument,
+  jsonSchema?: JsonSchemaCompiler,
 ): AssertionCheckOutcome => {
   if ('all' in check) {
-    const outcomes = check.all.map((child) => evaluateAssertionCheck(child, document));
+    const outcomes = check.all.map((child) => evaluateAssertionCheck(child, document, jsonSchema));
     const passed = outcomes.every((outcome) => outcome.passed);
 
     return passed
@@ -35,7 +52,7 @@ const evaluateAssertionCheck = (
   }
 
   if ('any' in check) {
-    const outcomes = check.any.map((child) => evaluateAssertionCheck(child, document));
+    const outcomes = check.any.map((child) => evaluateAssertionCheck(child, document, jsonSchema));
     const passed = outcomes.some((outcome) => outcome.passed);
 
     return passed
@@ -44,22 +61,26 @@ const evaluateAssertionCheck = (
   }
 
   if ('not' in check) {
-    const outcome = evaluateAssertionCheck(check.not, document);
+    const outcome = evaluateAssertionCheck(check.not, document, jsonSchema);
 
     return outcome.passed
       ? { check, passed: false, reason: 'not failed because its child passed' }
       : { check, passed: true };
   }
 
-  return { check, ...evaluateLeafCheck(check, document) };
+  return { check, ...evaluateLeafCheck(check, document, jsonSchema) };
 };
 
 /** Scores the fraction of passing top-level checks; the metric passes only when every check passes. */
 const evaluateAssertionMetric = (
   definition: AssertionMetricDefinition,
   document: EvaluationDocument,
+  jsonSchema?: JsonSchemaCompiler,
 ): MetricResult => {
-  const outcomes = definition.assert.map((check) => evaluateAssertionCheck(check, document));
+  const outcomes = definition.assert.map((check) =>
+    evaluateAssertionCheck(check, document, jsonSchema),
+  );
+
   const passedCount = outcomes.filter((outcome) => outcome.passed).length;
 
   const checks = outcomes.map((outcome): JsonValue => {
@@ -75,4 +96,4 @@ const evaluateAssertionMetric = (
   };
 };
 
-export { evaluateAssertionCheck, evaluateAssertionMetric };
+export { evaluateAssertionCheck, evaluateAssertionMetric, usesJsonSchemaCompiler };

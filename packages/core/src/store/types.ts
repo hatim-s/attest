@@ -20,6 +20,7 @@ import type { CaseSummary, CaseVerdict } from '../records/projection-schemas.js'
 import type { CacheStore } from './cache.js';
 import type {
   CaseRecord,
+  DiffCase,
   RunMetadata,
   RunRecord,
   RunSummary,
@@ -76,6 +77,13 @@ interface RunSource {
   getRunWithCases(
     runId: string,
   ): Effect.Effect<{ run: RunRecord; cases: CaseRecord[] }, StoreError>;
+  /**
+   * Reads every case of a run as the comparison sees it, in any order. For every case
+   * getRunWithCases can read, the entry equals `toDiffCase(record)`. Hosts should answer without
+   * loading payloads, and may answer for cases whose payloads (request, response, trace, metric
+   * detail) are unreadable, where getRunWithCases would fail.
+   */
+  listDiffCases(runId: string): Effect.Effect<DiffCase[], StoreError>;
 }
 
 /**
@@ -134,6 +142,7 @@ export {
   type CaseRecord,
   type CaseSummary,
   type CaseVerdict,
+  type DiffCase,
   type RunMetadata,
   type ProjectCatalog,
   type ProjectRecord,

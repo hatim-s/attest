@@ -35,12 +35,48 @@ const secretRepresentations = (secret: string): string[] => {
     .sort((left, right) => right.length - left.length);
 };
 
-/** Redacts literal, escaped, percent/form encoded, and common byte encodings of runtime secrets. */
-const redactTransportText = (value: string, secrets: readonly string[]): string =>
+/**
+ * Expands runtime secrets into every representation `redactTransportText` replaces, deduplicated
+ * and ordered longest first. Building this list is the expensive part of redaction, so callers
+ * that redact many strings with one secret list should compile it once.
+ */
+const compileSecretReplacements = (secrets: readonly string[]): readonly string[] =>
   [...new Set(secrets.flatMap(secretRepresentations))]
     // Replace longer credentials first so a shared prefix cannot expose their remaining bytes.
-    .sort((left, right) => right.length - left.length)
-    .reduce((redacted, secret) => redacted.replaceAll(secret, REDACTED), value);
+    .sort((left, right) => right.length - left.length);
+
+/** The last compiled list and a private copy of the secrets it was built from. */
+let lastCompiled: { secrets: readonly string[]; replacements: readonly string[] } | undefined;
+
+/** True when two secret lists hold the same strings in the same order. */
+const sameSecrets = (left: readonly string[], right: readonly string[]): boolean =>
+  left.length === right.length && left.every((secret, index) => secret === right[index]);
+
+/**
+ * Returns the compiled replacements for `secrets`, reusing the previous result when the list
+ * holds the same values. The cache compares contents against its own copy rather than array
+ * identity: a caller that pushes a new secret onto a reused array must get a fresh list, or the
+ * new secret would leak.
+ */
+const cachedSecretReplacements = (secrets: readonly string[]): readonly string[] => {
+  if (lastCompiled !== undefined && sameSecrets(lastCompiled.secrets, secrets))
+    return lastCompiled.replacements;
+
+  const replacements = compileSecretReplacements(secrets);
+  lastCompiled = { secrets: [...secrets], replacements };
+
+  return replacements;
+};
+
+/** Redacts literal, escaped, percent/form encoded, and common byte encodings of runtime secrets. */
+const redactTransportText = (value: string, secrets: readonly string[]): string => {
+  if (secrets.length === 0) return value;
+
+  return cachedSecretReplacements(secrets).reduce(
+    (redacted, secret) => redacted.replaceAll(secret, REDACTED),
+    value,
+  );
+};
 
 /** Copies the path to an existing redaction target without mutating decoded JSON. */
 const replaceEvidenceValue = (value: JsonValue, tokens: readonly string[]): JsonValue => {

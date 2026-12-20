@@ -43,6 +43,7 @@ const emptySource: RunSource = {
   listCaseSummaries: runNotFound,
   getCase: runNotFound,
   getRunWithCases: runNotFound,
+  listDiffCases: runNotFound,
 };
 
 const toProjectRecord = ({ key, name, root, projectId }: RegistryEntry) => ({

@@ -16,6 +16,7 @@ Run workspace commands from the repository root. To run one package script, use
 | `generate:schemas` | Regenerates JSON schemas from contracts.                                                                                    |
 | `format:check`     | Checks repository formatting with Prettier.                                                                                 |
 | `format`           | Formats repository files with Prettier.                                                                                     |
+| `bench:eval`       | Times `attest eval run` end to end on a generated project. Build first. See [Eval benchmark](#eval-benchmark).              |
 
 ## Application packages
 
@@ -55,7 +56,7 @@ Run workspace commands from the repository root. To run one package script, use
 
 Conformance commands run with `bun run --cwd conformance <script>`.
 
-Runtime also provides `test:node` and `test:bun`. They run the same compiled eval pipeline on each host, including isolated case files, all case stages, and persistence. Build runtime first. The root `test:portability` script runs both packages' `test:node` and `test:bun`.
+Runtime also provides `test:node` and `test:bun`. They run the same compiled eval pipeline on each host, including isolated case files, all case stages, and persistence. `test:node` also checks that importing the runtime loads no judge provider SDK. Build runtime first. The root `test:portability` script runs both packages' `test:node` and `test:bun`.
 
 ## Release scripts
 
@@ -66,6 +67,24 @@ Runtime also provides `test:node` and `test:bun`. They run the same compiled eva
 | `typecheck:scripts` | root                 | Checks release packaging, consumer verification, and web build/config inputs with Node types.                                                |
 | `test:fuzz`         | root                 | Builds contracts and runs uncached conformance parser fuzzing.                                                                               |
 | `prepublishOnly`    | ten release packages | Rejects workspace publication. Publish the reviewed archives instead.                                                                        |
+
+## Eval benchmark
+
+`bun run bench:eval --cases 200 --runs 3 [--concurrency <n>]` generates a throwaway project in
+a temp dir, then runs `node packages/cli/dist/cli.js eval run` against it. The project has one
+native CLI agent (`/bin/echo` printing a fixed `attest.agent-invocation` response) and three
+assertion metrics, so the run needs no network and no LLM. Each timed run starts with an empty
+`.attest/` directory. The script also times `--help` and a one-case eval as the startup floor.
+
+Stdout is one JSON object with min, median and raw samples for each measure, plus ms per case.
+Stderr has a short table. `concurrency` in the report is the value the CLI resolved, read from the
+`run_started` event, and `concurrency_source` is `default` or `flag`. The CLI default is 4
+(`DEFAULT_EVAL_CONCURRENCY` in `packages/core/src/eval/eval-resolver.ts`). Timed runs pass
+`--timeout 30m` because the CLI caps a whole run at 60s by default. Project setup is not timed.
+
+Every CLI call runs with `ATTEST_HOME` set inside the temp dir, so the benchmark never writes to
+your project registry. The script deletes its temp dir when it finishes, fails, or receives
+SIGINT or SIGTERM (exit 130 or 143).
 
 ## Compiler and cache ownership
 
