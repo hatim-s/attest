@@ -532,6 +532,15 @@ const killGroupAndAwaitChild = Effect.fn('process.killGroupAndAwaitChild')(funct
       Math.min(PROCESS_EXIT_POLL_INTERVAL_MS, Math.max(0, reapDeadline - Date.now())),
     );
   }
+
+  // The loop resumes from a timer callback, and Node runs timers before it handles child exits
+  // in the same turn. One `setImmediate` turn lets an exit that landed at the deadline be seen
+  // before the caller reads the child.
+  if (isDirectChildAlive(child)) {
+    yield* Effect.callback<void>((resume) => {
+      setImmediate(() => resume(Effect.void));
+    });
+  }
 });
 
 const signalIdentities = (identities: readonly ProcessIdentity[], signal: NodeJS.Signals): void => {
