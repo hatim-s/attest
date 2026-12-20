@@ -507,7 +507,12 @@ const killProcessTree = Effect.fn('process.killProcessTree')(function* (
   const identities = [...identitiesByKey.values()];
 
   if (!discoveryAvailable) {
-    yield* Effect.sleep(Math.max(0, graceDeadline - Date.now()));
+    // Without discovery only the group signal is left. Stop waiting once the group is gone
+    // instead of sleeping out the whole grace; a live group is still killed when grace ends.
+    while (Date.now() < graceDeadline && isProcessGroupAlive(rootProcessId)) {
+      yield* Effect.sleep(Math.min(PROCESS_EXIT_POLL_INTERVAL_MS, graceDeadline - Date.now()));
+    }
+
     killGroupIfAlive();
 
     return result(identities, false);
