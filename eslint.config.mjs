@@ -355,6 +355,7 @@ const effectRoots = [
       'packages/local/src/project/_tests_/load-project.test.ts',
       'packages/local/src/project/transaction/_tests_/semantic-project-diff.test.ts',
       'packages/local/src/project/transaction/_tests_/transactional-writer.test.ts',
+      'packages/local/src/run/_tests_/git-metadata.test.ts',
       'packages/local/src/run/_tests_/run-configuration.test.ts',
     ],
     operations: ['Effect.runPromiseExit'],
