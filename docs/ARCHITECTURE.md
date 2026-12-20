@@ -287,8 +287,8 @@ and process resources; runtime owns scheduling, metrics and case lifecycle. Loca
 composes those operations with project transactions, cancellation and persistence.
 See [EFFECT.md](EFFECT.md) for cancellation and cleanup precedence.
 
-The CLI runs one application program and captures its services before handing
-commands to Commander. Its application scope joins admitted eval runs before store
+The CLI parses with Commander first, then runs the selected command inside one
+application program. Help, version and usage errors never open it. Its application scope joins admitted eval runs before store
 release. `withStoreScope` owns concrete SQLite handles; stores and catalogs expose
 native operations with captured dependencies. A returned event source or HTTP
 request does not own an accepted run's lifetime.
