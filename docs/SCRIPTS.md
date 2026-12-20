@@ -55,7 +55,7 @@ Run workspace commands from the repository root. To run one package script, use
 
 Conformance commands run with `bun run --cwd conformance <script>`.
 
-Runtime also provides `test:node` and `test:bun`. They run the same compiled eval pipeline on each host, including isolated case files, all case stages, and persistence. Build runtime first. The root `test:portability` script runs both packages' `test:node` and `test:bun`.
+Runtime also provides `test:node` and `test:bun`. They run the same compiled eval pipeline on each host, including isolated case files, all case stages, and persistence. `test:node` also checks that importing the runtime loads no judge provider SDK. Build runtime first. The root `test:portability` script runs both packages' `test:node` and `test:bun`.
 
 ## Release scripts
 

@@ -123,6 +123,11 @@ const effectRoots = [
     owner: 'S6 secret descriptor and cleanup evidence invariant fixture',
   },
   {
+    files: ['packages/runtime/src/_tests_/lazy-judge-sdks.check.mjs'],
+    operations: ['Effect.runPromise'],
+    owner: 'Node module-load guard for lazy judge SDKs',
+  },
+  {
     files: ['packages/runtime/src/metrics/_tests_/metrics-portability.check.mjs'],
     operations: ['Effect.runPromise', 'Effect.runPromiseExit'],
     owner: 'S6 Node and Bun native metric invariant root',

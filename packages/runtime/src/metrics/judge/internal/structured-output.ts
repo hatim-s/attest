@@ -1,18 +1,15 @@
 import * as Effect from 'effect/Effect';
 import { ownOperation, withRelease } from '../../internal/operation.js';
 import {
+  foreignMessage,
   parseWithSchema,
   parseWithSchemaSync,
   stripStruct,
   tryPromiseClassify,
 } from '@attest/contracts';
 import type { JsonValue } from '@attest/contracts';
-import {
-  chat,
-  StandardSchemaValidationError,
-  type AnyTextAdapter,
-  type ChatMiddleware,
-} from '@tanstack/ai';
+import type * as TanstackAi from '@tanstack/ai';
+import type { AnyTextAdapter, ChatMiddleware } from '@tanstack/ai';
 import * as Schema from 'effect/Schema';
 
 import { AttestMetricError, MetricOperationError } from '../../errors.js';
@@ -77,21 +74,44 @@ type StructuredChatRequest = {
 /** Executes one schema-constrained chat call; injected by tests to avoid provider network calls. */
 type StructuredChatExecutor = (request: StructuredChatRequest) => Effect.Effect<JsonValue, Error>;
 
+/**
+ * Imports one judge SDK module on first use, so a run without a judge never pays for provider SDKs.
+ * A module that fails to load ends only the judge call that needed it.
+ */
+const loadJudgeSdk = <A>(load: () => Promise<A>) =>
+  Effect.tryPromise({
+    try: load,
+    catch: (cause) =>
+      new AttestMetricError(
+        'judge_provider_error',
+        `Judge SDK failed to load: ${foreignMessage(cause, 'unknown error')}`,
+        { cause },
+      ),
+  });
+
 /** Identifies SDK structured-output Errors the metric contract permits retrying exactly once. */
 // BOUNDARY: SDK thrown values may carry a structured-output failure code.
-const isUnparseableResponse = (cause: unknown): cause is Error =>
-  cause instanceof StandardSchemaValidationError ||
+const isUnparseableResponse = (sdk: typeof TanstackAi, cause: unknown): cause is Error =>
+  cause instanceof sdk.StandardSchemaValidationError ||
   (cause instanceof Error && parseWithSchema(unparseableResponseSchema, cause).ok);
 
 /**
  * Calls the structured chat SDK and classifies its rejection at the call: unparseable output
  * becomes a retryable `judge_unparseable_response`, anything else a foreign operation failure.
  */
-const callStructuredChat = <A>(evaluate: (signal: AbortSignal) => PromiseLike<A>) =>
-  tryPromiseClassify(evaluate, (cause) =>
-    isUnparseableResponse(cause)
-      ? new AttestMetricError('judge_unparseable_response', cause.message, { cause })
-      : new MetricOperationError({ reason: 'foreign', cause }),
+const callStructuredChat = <A>(
+  evaluate: (sdk: typeof TanstackAi, signal: AbortSignal) => PromiseLike<A>,
+) =>
+  Effect.flatMap(
+    loadJudgeSdk(() => import('@tanstack/ai')),
+    (sdk) =>
+      tryPromiseClassify(
+        (signal) => evaluate(sdk, signal),
+        (cause) =>
+          isUnparseableResponse(sdk, cause)
+            ? new AttestMetricError('judge_unparseable_response', cause.message, { cause })
+            : new MetricOperationError({ reason: 'foreign', cause }),
+      ),
   );
 
 /** Captures one attempt's provider bytes and token deltas without exposing SDK objects to persistence. */
@@ -131,8 +151,8 @@ const executeStructuredChat: StructuredChatExecutor = (request) =>
 
       return yield* withRelease(
         Effect.gen(function* () {
-          const response = yield* callStructuredChat(() =>
-            chat({
+          const response = yield* callStructuredChat((sdk) =>
+            sdk.chat({
               adapter: request.adapter,
               systemPrompts: [request.system],
               messages: [{ role: 'user', content: request.user }],
@@ -155,6 +175,7 @@ export {
   callStructuredChat,
   executeStructuredChat,
   judgeOutputSchema,
+  loadJudgeSdk,
   type JudgeAttemptObservation,
   type StructuredChatExecutor,
 };
