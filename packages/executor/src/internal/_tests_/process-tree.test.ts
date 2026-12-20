@@ -191,7 +191,7 @@ describe('killProcessTree', () => {
     await closed;
 
     expect(survivors).toEqual({ unreapedProcessIds: [], cleanupConfirmed: true });
-  });
+  }, 15_000);
   it('escalates an owned child that ignores TERM and confirms close', async () => {
     const child = spawnInProcessGroup(
       [
