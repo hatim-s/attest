@@ -4,11 +4,25 @@ import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import { expect, test } from 'vitest';
 
-import { evaluateInLanes, NETWORK_METRIC_CONCURRENCY, type MetricLane } from '../metric-lanes.js';
+import {
+  evaluateInLanes,
+  laneForKind,
+  NETWORK_METRIC_CONCURRENCY,
+  type MetricLane,
+} from '../metric-lanes.js';
 
-type Item = { id: number; lane: MetricLane };
+type Item = {
+  id: number;
+  lane: MetricLane;
+  metric: { definition: { kind: 'judge' | 'exec' } };
+};
 
-const item = (id: number, lane: MetricLane): Item => ({ id, lane });
+/** A stub metric whose kind puts it in the given lane. */
+const item = (id: number, lane: MetricLane): Item => ({
+  id,
+  lane,
+  metric: { definition: { kind: lane === 'network' ? 'judge' : 'exec' } },
+});
 
 /**
  * A stub metric runner. Each item records its start, waits for its own gate and records its
@@ -19,7 +33,7 @@ const gatedRunner = Effect.fnUntraced(function* (items: readonly Item[]) {
 
   for (const { id } of items) gates.set(id, yield* Deferred.make<void>());
   const events: string[] = [];
-  const active = { network: 0, local: 0, maxNetwork: 0, maxLocal: 0 };
+  const active = { network: 0, sequential: 0, maxNetwork: 0, maxSequential: 0 };
   const interrupted: number[] = [];
 
   const run = ({ id, lane }: Item) =>
@@ -27,7 +41,7 @@ const gatedRunner = Effect.fnUntraced(function* (items: readonly Item[]) {
       events.push(`start ${id}`);
       active[lane] += 1;
       active.maxNetwork = Math.max(active.maxNetwork, active.network);
-      active.maxLocal = Math.max(active.maxLocal, active.local);
+      active.maxSequential = Math.max(active.maxSequential, active.sequential);
       const gate = gates.get(id);
 
       if (gate !== undefined) yield* Deferred.await(gate);
@@ -56,6 +70,17 @@ const settle = Effect.gen(function* () {
 
 const run = <A, E>(operation: Effect.Effect<A, E>) => Effect.runPromiseExit(operation);
 
+test('judge and HTTP metrics take the network lane; exec and assertion run sequentially', () => {
+  expect(
+    (['judge', 'http', 'exec', 'assertion'] as const).map((kind) => [kind, laneForKind(kind)]),
+  ).toStrictEqual([
+    ['judge', 'network'],
+    ['http', 'network'],
+    ['exec', 'sequential'],
+    ['assertion', 'sequential'],
+  ]);
+});
+
 test('network metrics overlap and results keep authored order when a later one finishes first', async () => {
   const items = [item(0, 'network'), item(1, 'network'), item(2, 'network')];
 
@@ -63,9 +88,7 @@ test('network metrics overlap and results keep authored order when a later one f
     Effect.gen(function* () {
       const stub = yield* gatedRunner(items);
 
-      const fiber = yield* Effect.forkChild(
-        evaluateInLanes(items, (entry) => entry.lane, stub.run),
-      );
+      const fiber = yield* Effect.forkChild(evaluateInLanes(items, stub.run));
 
       yield* settle;
       const startedBeforeAnyEnd = [...stub.events];
@@ -98,9 +121,7 @@ test('network metrics in flight never exceed the cap', async () => {
     Effect.gen(function* () {
       const stub = yield* gatedRunner(items);
 
-      const fiber = yield* Effect.forkChild(
-        evaluateInLanes(items, (entry) => entry.lane, stub.run),
-      );
+      const fiber = yield* Effect.forkChild(evaluateInLanes(items, stub.run));
 
       yield* settle;
       const startedAtCap = stub.events.length;
@@ -120,19 +141,22 @@ test('network metrics in flight never exceed the cap', async () => {
   );
 });
 
-test('local metrics run one at a time in authored order beside the network lane', async () => {
-  const items = [item(0, 'local'), item(1, 'network'), item(2, 'local'), item(3, 'local')];
+test('sequential metrics run one at a time in authored order beside the network lane', async () => {
+  const items = [
+    item(0, 'sequential'),
+    item(1, 'network'),
+    item(2, 'sequential'),
+    item(3, 'sequential'),
+  ];
 
   const exit = await run(
     Effect.gen(function* () {
       const stub = yield* gatedRunner(items);
 
-      const fiber = yield* Effect.forkChild(
-        evaluateInLanes(items, (entry) => entry.lane, stub.run),
-      );
+      const fiber = yield* Effect.forkChild(evaluateInLanes(items, stub.run));
 
       yield* settle;
-      // The network metric overlaps the first local metric; the second local one waits.
+      // The network metric overlaps the first sequential metric; the second one waits.
       const firstWave = [...stub.events];
       yield* stub.open(0);
       yield* settle;
@@ -142,7 +166,7 @@ test('local metrics run one at a time in authored order beside the network lane'
       yield* stub.open(1);
       const results = yield* Fiber.join(fiber);
 
-      return { firstWave, events: stub.events, maxLocal: stub.active.maxLocal, results };
+      return { firstWave, events: stub.events, maxSequential: stub.active.maxSequential, results };
     }),
   );
 
@@ -150,22 +174,25 @@ test('local metrics run one at a time in authored order beside the network lane'
     Exit.succeed({
       firstWave: ['start 1', 'start 0'],
       events: ['start 1', 'start 0', 'end 0', 'start 2', 'end 2', 'start 3', 'end 3', 'end 1'],
-      maxLocal: 1,
+      maxSequential: 1,
       results: ['result 0', 'result 1', 'result 2', 'result 3'],
     }),
   );
 });
 
 test('interrupting the case interrupts every in-flight metric in both lanes', async () => {
-  const items = [item(0, 'network'), item(1, 'local'), item(2, 'network'), item(3, 'local')];
+  const items = [
+    item(0, 'network'),
+    item(1, 'sequential'),
+    item(2, 'network'),
+    item(3, 'sequential'),
+  ];
 
   const exit = await run(
     Effect.gen(function* () {
       const stub = yield* gatedRunner(items);
 
-      const fiber = yield* Effect.forkChild(
-        evaluateInLanes(items, (entry) => entry.lane, stub.run),
-      );
+      const fiber = yield* Effect.forkChild(evaluateInLanes(items, stub.run));
 
       yield* settle;
       yield* Fiber.interrupt(fiber);
@@ -174,14 +201,14 @@ test('interrupting the case interrupts every in-flight metric in both lanes', as
     }),
   );
 
-  // Metric 3 waits behind metric 1 in the local lane, so it never starts.
+  // Metric 3 waits behind metric 1 in the sequential lane, so it never starts.
   expect(exit).toStrictEqual(
     Exit.succeed({ events: ['start 0', 'start 2', 'start 1'], interrupted: [0, 1, 2] }),
   );
 });
 
 test('the first failure interrupts the other in-flight metrics and fails the case', async () => {
-  const items = [item(0, 'network'), item(1, 'network'), item(2, 'local')];
+  const items = [item(0, 'network'), item(1, 'network'), item(2, 'sequential')];
   const failure = new Error('metric infrastructure failed');
 
   const exit = await run(
@@ -194,7 +221,7 @@ test('the first failure interrupts the other in-flight metrics and fails the cas
           ? stub.run(entry).pipe(Effect.andThen(Effect.fail(failure)))
           : stub.run(entry);
 
-      const fiber = yield* Effect.forkChild(evaluateInLanes(items, (entry) => entry.lane, failing));
+      const fiber = yield* Effect.forkChild(evaluateInLanes(items, failing));
       yield* settle;
       yield* stub.open(1);
       const result = yield* Fiber.await(fiber);

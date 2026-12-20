@@ -546,14 +546,7 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
           ]);
         });
 
-      return yield* evaluateInLanes(
-        payload.metrics,
-        ({ metric }) =>
-          metric.definition.kind === 'judge' || metric.definition.kind === 'http'
-            ? 'network'
-            : 'local',
-        evaluateAttached,
-      );
+      return yield* evaluateInLanes(payload.metrics, evaluateAttached);
     });
 
   return { evaluate };
