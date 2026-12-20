@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as projectPath from '../eval-project-path.js';
 import { expect, test, vi } from 'vitest';
-import { CancellationRegistry, registerEvalRun, unregisterEvalRun } from '../eval-cancellation.js';
+import { CancellationRegistry } from '../eval-cancellation-registry.js';
+import { registerEvalRun, unregisterEvalRun } from '../eval-cancellation.js';
 
 /** Exercises real request files while keeping all PID and token identities owned by this test. */
 test('fences stale cancellation requests and unregister against the replacement generation', async () => {

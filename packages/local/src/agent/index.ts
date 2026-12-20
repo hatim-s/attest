@@ -20,10 +20,9 @@ export { readAgentTestInput, runAgentTestCommand } from '../commands/agent/test.
 
 export { parseDuration } from '../commands/shared/authoring-parsing.js';
 
-export {
-  agentAddFlagConflicts,
-  createAgentResource,
-} from '../commands/agent/authoring/resource-builder.js';
+export { createAgentResource } from '../commands/agent/authoring/resource-builder.js';
+
+export { agentAddFlagConflicts } from '../commands/agent/authoring/agent-add-flags.js';
 
 export { readCurlDocument } from '../commands/agent/authoring/resource-import.js';
 

@@ -1,6 +1,6 @@
 import * as Deferred from 'effect/Deferred';
 import { PROJECT_STORE_PATH } from '../project/project-store-path.js';
-import { CancellationRegistry } from '../commands/eval/eval-cancellation.js';
+import { CancellationRegistry } from '../commands/eval/eval-cancellation-registry.js';
 import { finishWithRelease } from '../internal/lifecycle-cause.js';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
@@ -19,7 +19,8 @@ import type { StoreError } from '@attest/core';
 import { executeResolvedEvalPlan, type EvalTerminalFailureFactory } from '@attest/runtime';
 
 import * as Exit from 'effect/Exit';
-import { EvalApplication, applicationStore } from '../commands/eval/eval-application.js';
+import { EvalApplication } from '../commands/eval/eval-application.js';
+import { applicationStore } from '../commands/eval/eval-application-store.js';
 import { LocalError } from '../errors/index.js';
 import type { AnchoredCleanupFailure, AnchoredFileFailure } from '../internal/open-anchored.js';
 import { createRunIdentity } from '../store/run-store.js';

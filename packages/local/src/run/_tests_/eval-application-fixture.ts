@@ -4,7 +4,7 @@ import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
 import type { EvalEvent } from '@attest/contracts';
 import { withEvalApplication, EvalApplication } from '../../commands/eval/eval-application.js';
-import { CancellationRegistry } from '../../commands/eval/eval-cancellation.js';
+import { CancellationRegistry } from '../../commands/eval/eval-cancellation-registry.js';
 
 /** Keeps a real native application alive from source acquisition through iterator completion. */
 const evalApplicationFixture = async (

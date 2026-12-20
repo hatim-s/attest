@@ -4,18 +4,19 @@ import * as Fiber from 'effect/Fiber';
 import * as Scope from 'effect/Scope';
 import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
-import { StoreError } from '@attest/core';
+import { StoreError, type AttestStore } from '@attest/core';
 import { PROJECT_STORE_PATH } from '../../project/project-store-path.js';
 import { LocalError } from '../../errors/index.js';
 import * as Semaphore from 'effect/Semaphore';
-import { withStoreScope, type StoreScope } from '../../store/index.js';
-import { CancellationRegistry } from './eval-cancellation.js';
-import { openEvalProjectStore } from './eval-project-path.js';
+// Direct module paths: the store barrel and project-path helpers load Kysely and the SQLite
+// drivers, which only an admitted run needs (see eval-application-store.ts).
+import { withStoreScope, type StoreScope } from '../../store/internal/store-scope.js';
+import { CancellationRegistry } from './eval-cancellation-registry.js';
 
 type Application = {
   scope: Scope.Scope;
   owner: StoreScope;
-  stores: Map<string, Effect.Success<ReturnType<typeof openEvalProjectStore>>>;
+  stores: Map<string, AttestStore>;
   opens: Semaphore.Semaphore;
   runs: { fiber: Fiber.Fiber<unknown, Error>; controller: AbortController }[];
 };
@@ -87,21 +88,4 @@ const withEvalApplication = <A, E, R>(
     ),
   );
 
-/** Serializes path capture and shares one runs/cache handle per project in this application. */
-const applicationStore = Effect.fn('applicationStore')(function* (projectRoot: string) {
-  const app = yield* EvalApplication;
-
-  return yield* app.opens.withPermit(
-    Effect.gen(function* () {
-      const existing = app.stores.get(projectRoot);
-
-      if (existing !== undefined) return existing;
-      const store = yield* openEvalProjectStore(projectRoot, app.owner);
-      app.stores.set(projectRoot, store);
-
-      return store;
-    }),
-  );
-});
-
-export { EvalApplicationCompletion, EvalApplication, withEvalApplication, applicationStore };
+export { EvalApplicationCompletion, EvalApplication, withEvalApplication };
