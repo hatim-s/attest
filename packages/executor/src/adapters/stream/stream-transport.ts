@@ -233,6 +233,9 @@ const streamOnce = Effect.fn('stream.once')(function* (
     options.requestStream ??
     (yield* Effect.promise(() => import('./node-stream-request.js'))).openNodeStream;
 
+  // Parsed before the request opens, so nothing runs between the hand-over and its cleanup.
+  const { origin } = new URL(materialized.url);
+
   return yield* Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
       const response = yield* open(agent, materialized, signal, options).pipe(
@@ -248,7 +251,6 @@ const streamOnce = Effect.fn('stream.once')(function* (
       );
 
       const { status } = response;
-      const { origin } = new URL(materialized.url);
       let completed: (ConsumedStream & { status: number }) | undefined;
 
       return yield* withHttpCleanup(

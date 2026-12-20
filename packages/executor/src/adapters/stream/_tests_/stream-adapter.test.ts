@@ -387,11 +387,19 @@ describe.each(transports)('connection release over $transport', ({ requestStream
     expect(connections.length).toBeLessThanOrEqual(2);
   });
 
-  it.each([
-    { tail: 'stalls', bytes: 1 },
-    { tail: 'floods', bytes: 256 * 1024 },
-  ])('drops the connection when the open body $tail', async ({ bytes }) => {
-    const { origin, connections } = await serve((response) => response.write('x'.repeat(bytes)));
+  /** Reports what each release that was allowed to wait for the rest of a body found. */
+  const observingDrains =
+    (onDrained: (ended: boolean) => void): StreamHttpTransport =>
+    (...input) =>
+      requestStream(...input).pipe(
+        Effect.map((response) => ({
+          ...response,
+          finish: response.finish?.pipe(Effect.tap((ended) => Effect.sync(() => onDrained(ended)))),
+        })),
+      );
+
+  it('drops the connection when the open body stalls', async () => {
+    const { origin, connections } = await serve((response) => response.write('x'));
 
     const result = await invoke(origin);
 
@@ -404,21 +412,37 @@ describe.each(transports)('connection release over $transport', ({ requestStream
     if (!socket.destroyed) await new Promise((resolve) => socket.once('close', resolve));
   });
 
+  it('gives up on a tail over the byte bound even though the body ends', async () => {
+    const { origin } = await serve((response) => response.end('x'.repeat(1024 * 1024)));
+    const drained: boolean[] = [];
+
+    const result = await Effect.runPromise(
+      invokeStreamingAgent(agent(origin, 'jsonl'), request, {
+        requestStream: observingDrains((ended) => drained.push(ended)),
+      }),
+    );
+
+    expect(result.status).toBe('ok');
+    expect(drained).toEqual([false]);
+  });
+
+  it('keeps a final result when the connection drops before the body ends', async () => {
+    const { origin } = await serve((response) => {
+      // Late enough that the client is already waiting for the rest of the body.
+      setTimeout(() => response.socket?.destroy(), 5);
+    });
+
+    const result = await invoke(origin);
+
+    expect(result).toMatchObject({ status: 'ok', raw: { output: 'done' } });
+  });
+
   it('stops draining an origin after two unfinished bodies in a row', async () => {
     let drains = 0;
 
-    /** Counts the releases that were allowed to wait for the rest of a body. */
-    const counted: StreamHttpTransport = (...input) =>
-      requestStream(...input).pipe(
-        Effect.map((response) => ({
-          ...response,
-          finish: Effect.suspend(() => {
-            drains += 1;
-
-            return response.finish ?? Effect.succeed(false);
-          }),
-        })),
-      );
+    const counted = observingDrains(() => {
+      drains += 1;
+    });
 
     // One miss, a prompt end that clears it, two misses, then prompt ends that must not restart.
     const stalls = [true, false, true, true, false, false];
