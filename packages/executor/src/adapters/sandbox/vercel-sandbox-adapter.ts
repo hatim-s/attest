@@ -7,7 +7,6 @@ import {
 import { parseWithSchemaSync, tryOwned } from '@attest/contracts';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
-import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { parseJson } from '../../internal/json-value.js';
@@ -22,6 +21,10 @@ import type { InvocationAttempt, InvocationDiagnostics, InvocationResult } from 
 import { BoundedOutputWritable, BoundedTailWritable } from './bounded-writable.js';
 import { createCaseSandbox, stopCaseSandbox } from './case-sandbox.js';
 import { resolveVercelSandboxCredentials } from './credentials.js';
+import {
+  isSandboxAttemptCleanupError,
+  SandboxAttemptCleanupError,
+} from './sandbox-attempt-cleanup-error.js';
 import { SANDBOX_WORKSPACE } from './sandbox-paths.js';
 import { loadExplicitUploads, publishTerminalArtifacts } from './sandbox-transfer.js';
 import type {
@@ -35,12 +38,6 @@ const INTERNAL_ROOT = '/vercel/sandbox/.attest';
 const REQUEST_PATH = `${INTERNAL_ROOT}/request.json`;
 
 const STDIN_WRAPPER = 'exec "$@" < "$0"';
-
-/** Retains successful attempt evidence when releasing its abort listener fails. */
-class SandboxAttemptCleanupError extends Data.TaggedError('SandboxAttemptCleanupError')<{
-  attempt: InvocationAttempt;
-  cleanupCause: Cause.Cause<never>;
-}> {}
 
 /** Keeps release diagnostics on a primary defect or interruption without replacing it. */
 class SandboxAttemptCleanupDiagnostics extends Context.Service<
@@ -550,9 +547,5 @@ const invokeVercelSandboxAgent = Effect.fn('invokeVercelSandboxAgent')(function*
     }),
   );
 });
-
-/** Identifies executor-owned completed sandbox attempts without exposing tag-string casts. */
-const isSandboxAttemptCleanupError = (error: unknown): error is SandboxAttemptCleanupError =>
-  error instanceof SandboxAttemptCleanupError;
 
 export { invokeVercelSandboxAgent, isSandboxAttemptCleanupError, SandboxAttemptCleanupError };

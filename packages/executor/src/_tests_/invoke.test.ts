@@ -7,6 +7,7 @@ import * as Effect from 'effect/Effect';
 import { AGENT_PROTOCOL, type AgentRequest } from '@attest/contracts';
 import { describe, expect, it } from 'vitest';
 
+import { loadTransport } from '../adapter-loaders.js';
 import { invokeAgent } from '../invoke.js';
 
 const MARKER_PROBE_AGENT_PATH = fileURLToPath(
@@ -21,6 +22,20 @@ const request: AgentRequest = {
 };
 
 describe('invokeAgent', { timeout: 30_000 }, () => {
+  it('maps a transport that cannot load to spawn_failed', async () => {
+    const missing = new Error('missing module');
+
+    const error = await Effect.runPromise(
+      Effect.flip(loadTransport('HTTP', () => Promise.reject(missing))),
+    );
+
+    expect(error).toMatchObject({
+      code: 'spawn_failed',
+      message: 'Could not load the HTTP agent transport. Reinstall Attest.',
+      cause: missing,
+    });
+  });
+
   it('does not redispatch a timed-out HTTP request whose completion is unknown', async () => {
     const pending: Array<() => void> = [];
 

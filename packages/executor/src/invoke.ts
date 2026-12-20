@@ -3,8 +3,9 @@ import type { AgentRequest, SchemaDecodeError } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
 import { invokeCliAgent } from './cli-invoker.js';
-import { invokeHttpAgent } from './http-invoker.js';
+import type { invokeHttpAgent } from './http-invoker.js';
 import { invokeWithRetries, retryBudgetSchema } from './internal/invocation-retry.js';
+import { loadHttpInvoker } from './adapter-loaders.js';
 import type { InvocationResult, InvokeAgentOptions, NativeAgentTarget } from './types.js';
 
 type InvocationFailure =
@@ -12,18 +13,11 @@ type InvocationFailure =
   | Effect.Error<ReturnType<typeof invokeCliAgent>>
   | Effect.Error<ReturnType<typeof invokeHttpAgent>>;
 
-/** Composes the selected native attempt without hiding infrastructure or cleanup failures. */
-const invokeOnce = Effect.fn('invokeOnce')(function* (
-  target: NativeAgentTarget,
-  request: AgentRequest,
-  options: InvokeAgentOptions,
-) {
-  if (target.type === 'cli') return yield* invokeCliAgent(target, request, options);
-
-  return yield* invokeHttpAgent(target, request, options);
-});
-
-/** Dispatches one target and retains every validated retry attempt for deterministic recording. */
+/**
+ * Dispatches one target and retains every validated retry attempt for deterministic recording.
+ * The HTTP invoker loads only for an HTTP target, before the first attempt, so a CLI agent never
+ * loads the HTTP stack and a failed load ends the invocation once instead of on every retry.
+ */
 const invokeAgent = Effect.fn('invokeAgent')(function* (
   target: NativeAgentTarget,
   request: AgentRequest,
@@ -31,7 +25,13 @@ const invokeAgent = Effect.fn('invokeAgent')(function* (
 ): Effect.fn.Return<InvocationResult, InvocationFailure> {
   const { retries } = yield* parseWithSchemaEffect(retryBudgetSchema, options);
 
-  return yield* invokeWithRetries(() => invokeOnce(target, request, options), retries);
+  if (target.type === 'cli') {
+    return yield* invokeWithRetries(() => invokeCliAgent(target, request, options), retries);
+  }
+
+  const { invokeHttpAgent } = yield* loadHttpInvoker;
+
+  return yield* invokeWithRetries(() => invokeHttpAgent(target, request, options), retries);
 });
 
 export { invokeAgent };

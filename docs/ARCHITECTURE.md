@@ -46,6 +46,14 @@ The process-independent `@attest/executor/lifecycle` entry shares cancellation a
 release sequencing with runtime and local. Each owner supplies its error and
 evidence policy.
 
+The `@attest/executor/core` entry holds `invokeAgent`, invocation errors, cleanup
+error classes, process trees, artifact limits and redaction, without importing any
+transport adapter. Its `load*Transport` effects import one adapter when an agent of
+that kind runs, and fail that invocation with `spawn_failed` if the import fails.
+Runtime and local import executor values from this entry so a CLI agent's eval
+never loads the HTTP, WebSocket, stream, callback, process or sandbox adapters.
+The root entry still exports everything.
+
 `@attest/client` is the agent side of the callback transport, hosted by the consumer next to its agent. It accepts a trigger, runs a handler and posts the `attest.agent-completion`. It imports contracts and portable Effect modules directly. It never imports evaluator packages, so hosted agents do not install them. The root entry is a Web-standard `fetch` handler with no Node imports (ESLint enforces this) and runs on Node, Bun and Workers. `/node` adds the `node:http` server and workspace artifact collection; `/pi` drives `pi --mode rpc`.
 
 `@attest/runtime` evaluates metrics and schedules evaluation cases. It owns eval lifecycle hooks and case environment lifetime, and imports executor for invocation types. An `EvalCaseRunner` awaits stage callbacks between agent work and evaluation. Ordered hook arrays and injected environment factories let applications add behavior without replacing the scheduler. Runtime receives persistence and artifact behavior through the existing evaluation interfaces.
