@@ -262,8 +262,9 @@ class ProcessTableSampler {
 
     // Waits until the scan spawns, the deadline passes, or (when watched) the root exits.
     // This can run inside a masked cleanup sweep. There, never wrap a wait on the current fiber
-    // in `interruptible`: an interrupt the sweep already received would fire and abort it. Each
-    // racer is wrapped instead, which lets the race cancel the losers without exposing the fiber.
+    // in `interruptible`: an interrupt the sweep already received would fire and abort it. The
+    // race cancels its losers either way; wrapping each racer is defensive and exposes only the
+    // racer fibers, never the sweep's own.
     const awaitSpawn = (watchRoot: boolean): Effect.Effect<unknown> => {
       const waits: Effect.Effect<unknown>[] = [Deferred.await(scan.spawned)];
 

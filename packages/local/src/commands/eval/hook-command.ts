@@ -100,8 +100,13 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
 
       if (isAborted(options.signal)) abort();
 
+      // Urgent, so it skips the shared-scan queue. Its 2 s budget covers the queue wait and the
+      // scan, and hooks get no macOS extension, so a queued snapshot on a loaded host could run out
+      // and fail a hook that exited 0. The cost is at most one `ps` over the cap per hook.
       if (child.pid !== undefined) {
-        descendantSnapshots.push(yield* listDescendantProcesses(child.pid, { rootExited }));
+        descendantSnapshots.push(
+          yield* listDescendantProcesses(child.pid, { rootExited, urgent: true }),
+        );
       }
 
       const primary = yield* Effect.exit(restore(Effect.promise(() => terminal)));

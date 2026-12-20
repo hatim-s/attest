@@ -18,12 +18,13 @@ const FAKE_ROOT = 4242;
 /**
  * Fake `ps`: logs its pid to `$1`, blocks until the release file `$2` exists, then prints one
  * child of FAKE_ROOT whose pid is its own, so every observation names the scan it came from.
- * Scans end only when a test releases them, so no assertion races the clock.
+ * Scans end only when a test releases them, so no assertion races the clock. The loop also stops
+ * once the test directory is gone, so a scan left behind by a failed test cannot run forever.
  */
-const FAKE_SCAN = `echo $$ >> "$1"; while [ ! -e "$2" ]; do /bin/sleep 0.01; done; echo "$$ ${String(FAKE_ROOT)} Thu Aug  6 19:00:00 2026"`;
+const FAKE_SCAN = `echo $$ >> "$1"; while [ -d "\${2%/*}" ] && [ ! -e "$2" ]; do /bin/sleep 0.01; done; echo "$$ ${String(FAKE_ROOT)} Thu Aug  6 19:00:00 2026"`;
 
 /** FAKE_SCAN that fails once released. */
-const FAILING_SCAN = `echo $$ >> "$1"; while [ ! -e "$2" ]; do /bin/sleep 0.01; done; exit 2`;
+const FAILING_SCAN = `echo $$ >> "$1"; while [ -d "\${2%/*}" ] && [ ! -e "$2" ]; do /bin/sleep 0.01; done; exit 2`;
 
 /** Bounds far beyond any test, so only the release file decides when a scan ends. */
 const TEST_BOUNDS = { snapshotMs: 60_000, sweepMs: 120_000 };
@@ -94,6 +95,8 @@ describe('ProcessTableSampler', () => {
   });
 
   afterEach(async () => {
+    // Release any scan still blocked, so a failed or timed-out test leaves no looping shell.
+    await writeFile(releaseFile, '').catch(() => undefined);
     await rm(directory, { recursive: true, force: true });
   });
 
