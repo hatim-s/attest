@@ -196,7 +196,8 @@ describe('evaluateMetrics', () => {
           {
             error: {
               code: 'invalid_json_schema',
-              message: 'JSON Schema validator could not be loaded: ajv is not installed',
+              message:
+                'Could not load the JSON Schema validator (ajv): ajv is not installed. Reinstall Attest.',
               cause: missing,
             },
           },

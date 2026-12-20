@@ -54,8 +54,9 @@ const createJsonSchemaCompiler =
   };
 
 /**
- * Builds the compiler from an Ajv import. A failed import is the same metric error an
- * uncompilable schema reports, so the metric ends with a typed error and the case continues.
+ * Builds the compiler from an Ajv import. A failed import keeps the `invalid_json_schema` code,
+ * the only code for this check, so the metric ends with a typed error and the case continues;
+ * the message says the install is broken, not the schema.
  */
 const loadJsonSchemaCompilerFrom = (
   importModule: typeof importAjv,
@@ -66,7 +67,7 @@ const loadJsonSchemaCompilerFrom = (
       catch: (cause) =>
         new AttestMetricError(
           'invalid_json_schema',
-          `JSON Schema validator could not be loaded: ${foreignMessage(cause, String(cause))}`,
+          `Could not load the JSON Schema validator (ajv): ${foreignMessage(cause, String(cause))}. Reinstall Attest.`,
           { cause },
         ),
     }),
@@ -124,12 +125,9 @@ const evaluateJsonSchemaCheck = (
   }
 
   if (compiler === undefined) {
-    // Evaluation loads the compiler whenever a definition has an object schema, so this only
-    // fires if a new caller skips that step.
-    throw new AttestMetricError(
-      'invalid_json_schema',
-      `JSON Schema at ${check.path} was evaluated without loading the validator`,
-    );
+    // Evaluation loads the compiler whenever a definition has an object schema, so only a caller
+    // that skips that step reaches this. It is a programming error and becomes a defect.
+    throw new Error(`JSON Schema check at ${check.path} ran without a loaded validator.`);
   }
 
   const validator = getSchemaValidator(check.schema, compiler);
