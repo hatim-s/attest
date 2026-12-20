@@ -223,6 +223,46 @@ describe('killProcessTree', () => {
     }
   });
 
+  it('returns only after the group SIGKILL has reaped a TERM-resistant child with no descendants', async () => {
+    // With nothing tracked, no `ps` runs after the group SIGKILL, so the sweep itself must wait
+    // for the direct child to be reaped before it reports cleanup as confirmed.
+    const child = spawnInProcessGroup(
+      [
+        process.execPath,
+        '-e',
+        "process.on('SIGTERM', () => {}); process.stdout.write('ready'); setInterval(() => {}, 1000);",
+      ],
+      { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' } },
+    );
+
+    const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+    const processId = child.pid ?? -1;
+
+    try {
+      await new Promise<void>((resolve) => child.stdout?.once('data', () => resolve()));
+
+      const cleanup = await Effect.runPromise(
+        killProcessTree(child, { graceMs: 50, signalProcessGroup: true }),
+      );
+
+      // Checked synchronously on return, before the event loop can deliver the exit.
+      expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
+      let probeError: unknown;
+
+      try {
+        process.kill(processId, 0);
+      } catch (error) {
+        probeError = error;
+      }
+
+      expect(probeError).toMatchObject({ code: 'ESRCH' });
+      expect(cleanup).toEqual({ unreapedProcessIds: [], cleanupConfirmed: true });
+    } finally {
+      await Effect.runPromise(killProcessTree(child, { graceMs: 0, signalProcessGroup: true }));
+      await closed;
+    }
+  });
+
   it('joins a cleanup sweep before honoring fiber interruption', async () => {
     const child = spawnInProcessGroup(
       [
