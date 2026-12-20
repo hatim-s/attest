@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { COMMAND_REQUEST_SCHEMA_ID } from '@attest/contracts';
-import { runMetricTestCommand, type MetricTestCommandOptions } from '@attest/local/metric';
+import type { MetricTestCommandOptions } from '@attest/local/metric';
 import type { Command } from 'commander';
 
 import { setCliCommandHelpMetadata } from '../../help/command-help.js';
@@ -13,6 +13,7 @@ import {
 import type { CommandContext } from '../shared/command-context.js';
 import { readOrBuildRequest } from '../shared/command-request.js';
 import { renderCommandResult } from '../shared/command-result.js';
+import { localMetric } from '../shared/local-modules.js';
 import { requiredInput } from '../shared/required-input.js';
 
 type TestOptions = CommonCliOptions &
@@ -54,6 +55,8 @@ const registerMetricTestCommand = (metric: Command, context: CommandContext): vo
                 };
               }),
           });
+
+          const { runMetricTestCommand } = yield* localMetric;
 
           const result = yield* runMetricTestCommand({
             fixture: request.fixture,

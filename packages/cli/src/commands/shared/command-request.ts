@@ -1,11 +1,11 @@
 import * as Effect from 'effect/Effect';
 import type { CommandRequest } from '@attest/contracts';
-import { readCommandRequest, validateCommandRequest } from '@attest/local/agent';
 import type { Command } from 'commander';
 
 import { AttestCliError, type CliCommandFailure } from '../../errors/cli-error.js';
 import { authoredFieldPresence, promptContext, type MutationCliOptions } from './cli-options.js';
 import type { CommandContext } from './command-context.js';
+import { localAgent } from './local-modules.js';
 import type { PromptContext } from './required-input.js';
 
 type CommandRequestFor<TCommand extends CommandRequest['command']> = Extract<
@@ -77,6 +77,8 @@ const readJsonRequest = <TCommand extends CommandRequest['command']>({
   Effect.gen(function* () {
     yield* assertNoRequestOverlap(authoredFieldPresence(leaf));
 
+    const { readCommandRequest } = yield* localAgent;
+
     const request = yield* readCommandRequest(command, fromJson, {
       readStdin: context.interaction.readStdin,
       workingDirectory: context.workingDirectory,
@@ -106,7 +108,11 @@ const readOrBuildRequest = <TCommand extends CommandRequest['command'], E>({
   Effect.gen(function* () {
     const { fromJson } = options;
 
-    if (fromJson === undefined) return yield* validateCommandRequest(read.command, yield* build());
+    if (fromJson === undefined) {
+      const { validateCommandRequest } = yield* localAgent;
+
+      return yield* validateCommandRequest(read.command, yield* build());
+    }
 
     return yield* readJsonRequest({ ...read, fromJson });
   });

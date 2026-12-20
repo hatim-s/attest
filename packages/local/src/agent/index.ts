@@ -22,8 +22,6 @@ export { parseDuration } from '../commands/shared/authoring-parsing.js';
 
 export { createAgentResource } from '../commands/agent/authoring/resource-builder.js';
 
-export { agentAddFlagConflicts } from '../commands/agent/authoring/agent-add-flags.js';
-
 export { readCurlDocument } from '../commands/agent/authoring/resource-import.js';
 
 export { type AgentAddFields } from '../commands/agent/authoring/types.js';

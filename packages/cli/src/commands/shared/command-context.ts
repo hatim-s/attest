@@ -1,7 +1,6 @@
 import type * as Effect from 'effect/Effect';
-import type * as Context from 'effect/Context';
 import type { CliExitCode } from '@attest/contracts';
-import type { EvalApplication, CancellationRegistry } from '@attest/local/eval';
+import type { EvalApplication, CancellationRegistry } from '@attest/local/application';
 import { realpath } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 
@@ -56,7 +55,6 @@ type CommandContext = {
   ) => void;
   /** Publishes the terminal result after resources close and returns its selected exit code. */
   complete: (publish: (failure?: SerializedCliFailure) => number) => void;
-  evalContext: Context.Context<EvalApplication | CancellationRegistry>;
   argv: readonly string[];
   /** Process cancellation shared by prompts and native command operations. */
   signal: AbortSignal;

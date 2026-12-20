@@ -2,7 +2,6 @@ import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
 import { tryPromiseClassify, type CliExitCode } from '@attest/contracts';
-import { withEvalApplication } from '@attest/local/eval';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 
@@ -142,23 +141,7 @@ const runCli = async (argv: string[], options: RunCliOptions = {}): Promise<numb
 
   const exit = await Effect.runPromiseExit(
     withCommandSignals(
-      () =>
-        withEvalApplication(
-          Effect.gen(function* () {
-            const evalContext = yield* Effect.context<
-              | import('@attest/local/eval').EvalApplication
-              | import('@attest/local/eval').CancellationRegistry
-            >();
-
-            return yield* runCliApplication(
-              argv,
-              options,
-              evalContext,
-              completion,
-              controller.signal,
-            );
-          }),
-        ),
+      () => runCliApplication(argv, options, completion, controller.signal),
       controller,
     ),
   );
@@ -174,11 +157,13 @@ const runCli = async (argv: string[], options: RunCliOptions = {}): Promise<numb
   return exit.value;
 };
 
-/** Parses Commander input, then executes the selected Effect inside the application scope. */
+/**
+ * Parses Commander input, then executes the selected Effect inside the application scope. Help,
+ * version and usage errors return before the application module loads, so they stay cheap.
+ */
 const runCliApplication = (
   argv: string[],
   options: RunCliOptions,
-  evalContext: CommandContext['evalContext'],
   completion: CliCompletion,
   signal: AbortSignal,
 ) =>
@@ -208,7 +193,6 @@ const runCliApplication = (
         complete: (publish) => {
           completion.publish = publish;
         },
-        evalContext,
         services: options.services,
         interaction: { ...interaction, prompt },
         io,
@@ -295,26 +279,37 @@ const runCliApplication = (
             ? selected
             : Effect.raceFirst(selected, cancelled);
 
+    /**
+     * Turns the command Exit into the exit code, or fails with its Cause after arranging how the
+     * root publishes it. Inside the application this runs before admitted runs are joined, so
+     * the application sees the failure first; publication waits for release.
+     */
+    const settle = (executed: Exit.Exit<CliExitCode | void, CliFailure>) => {
+      // A command that published its own verdict, such as a failed eval gate, returns its code;
+      // store release can still replace that verdict.
+      if (Exit.isSuccess(executed)) return Effect.succeed(executed.value ?? 0);
+
+      const error = Cause.squash(executed.cause);
+
+      if (error instanceof CommanderError && error.exitCode === 0) return Effect.succeed(0);
+
+      const failure = serializeCliCause(executed.cause);
+      // Commander already owns this primary failure; a later store release cannot replace it.
+      completion.publish = () => reportFailure(failure, error instanceof CommanderError);
+
+      return Effect.failCause(executed.cause);
+    };
+
+    if (Exit.isFailure(parsed) || execution === undefined)
+      return yield* settle(Exit.asVoid(parsed));
+
+    // Only a selected command opens the application, so `--help` never loads the store owner.
+    const { withEvalApplication } = yield* Effect.promise(
+      () => import('@attest/local/application'),
+    );
+
     // Commander selects the program; its application owner observes the complete command Exit.
-    const executed: Exit.Exit<CliExitCode | void, CliFailure> =
-      Exit.isFailure(parsed) || execution === undefined
-        ? Exit.asVoid(parsed)
-        : yield* Effect.exit(execution.pipe(Effect.provideContext(evalContext)));
-
-    // A command that published its own verdict, such as a failed eval gate, returns its code;
-    // store release can still replace that verdict.
-    if (Exit.isSuccess(executed)) return executed.value ?? 0;
-
-    const error = Cause.squash(executed.cause);
-
-    if (error instanceof CommanderError && error.exitCode === 0) return 0;
-
-    const failure = serializeCliCause(executed.cause);
-    // Commander already owns this primary failure; a later store release cannot replace it.
-    completion.publish = () => reportFailure(failure, error instanceof CommanderError);
-
-    // The application must see failure before joining admitted runs. Publication waits for release.
-    return yield* Effect.failCause(executed.cause);
+    return yield* withEvalApplication(Effect.flatMap(Effect.exit(execution), settle));
   });
 
 export { runCli, type RunCliOptions };

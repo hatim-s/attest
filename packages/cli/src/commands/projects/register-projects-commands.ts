@@ -1,15 +1,11 @@
 import * as Effect from 'effect/Effect';
-import {
-  addProject,
-  readRegistry,
-  unregisterProject,
-  type RegistryEntry,
-} from '@attest/local/registry';
+import type { RegistryEntry } from '@attest/local/registry';
 import { setCliCommandHelpMetadata } from '../../help/command-help.js';
 import { commonOption, outputFormat, outputOption } from '../shared/cli-options.js';
 import type { CommonCliOptions } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
 import { renderResult } from '../shared/command-result.js';
+import { localRegistry } from '../shared/local-modules.js';
 
 type ProjectsAddOptions = CommonCliOptions & {
   name?: string;
@@ -40,6 +36,7 @@ const registerProjectsCommands = ({
     .action((options: CommonCliOptions) =>
       submit(
         Effect.gen(function* () {
+          const { readRegistry } = yield* localRegistry;
           const { projects: entries } = yield* readRegistry(registryPath);
 
           io.output(
@@ -57,6 +54,8 @@ const registerProjectsCommands = ({
     .action((directory: string, options: ProjectsAddOptions) =>
       submit(
         Effect.gen(function* () {
+          const { addProject } = yield* localRegistry;
+
           const entry = yield* addProject({
             registryPath,
             directory,
@@ -83,6 +82,7 @@ const registerProjectsCommands = ({
     .action((keyOrRoot: string, options: CommonCliOptions) =>
       submit(
         Effect.gen(function* () {
+          const { unregisterProject } = yield* localRegistry;
           const entry = yield* unregisterProject({ registryPath, keyOrRoot, workingDirectory });
 
           io.output(

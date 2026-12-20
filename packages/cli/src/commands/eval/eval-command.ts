@@ -8,12 +8,6 @@ import {
   type EvalEvent,
   type EvalRunRequest,
 } from '@attest/contracts';
-import {
-  authenticatedCloudClient,
-  resolveCloudUploadProject,
-  uploadCloudRun,
-} from '@attest/local/cloud';
-import { cancelConfiguration, runConfiguration } from '@attest/local/eval';
 import type { Command } from 'commander';
 import {
   AttestCliError,
@@ -31,6 +25,7 @@ import {
   promptContext,
 } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
+import { localCloud, localEval } from '../shared/local-modules.js';
 import {
   addEvalSelectionOptions,
   evalSelectionFields,
@@ -107,23 +102,34 @@ const executeEvalRun = (
 ) =>
   Effect.gen(function* () {
     const { project, signal, context, upload } = options;
-    const execute = context.services?.eval?.runConfiguration ?? runConfiguration;
+    const overrides = context.services;
+    // Each adapter loads only when no override replaces it, and the cloud client only for --upload.
+    const execute = overrides?.eval?.runConfiguration ?? (yield* localEval).runConfiguration;
 
-    const cloud = {
-      authenticatedCloudClient,
-      resolveCloudUploadProject,
-      uploadCloudRun,
-      ...context.services?.cloud,
-    };
-
-    const uploadContext = upload
-      ? yield* cloud.resolveCloudUploadProject({
-          client: yield* cloud.authenticatedCloudClient(context.credentialPath),
-          workingDirectory: context.workingDirectory,
-          project,
-          signal,
-        })
+    const cloud = upload
+      ? {
+          authenticatedCloudClient:
+            overrides?.cloud?.authenticatedCloudClient ??
+            (yield* localCloud).authenticatedCloudClient,
+          resolveCloudUploadProject:
+            overrides?.cloud?.resolveCloudUploadProject ??
+            (yield* localCloud).resolveCloudUploadProject,
+          uploadCloudRun: overrides?.cloud?.uploadCloudRun ?? (yield* localCloud).uploadCloudRun,
+        }
       : undefined;
+
+    const uploadContext =
+      cloud === undefined
+        ? undefined
+        : {
+            cloud,
+            project: yield* cloud.resolveCloudUploadProject({
+              client: yield* cloud.authenticatedCloudClient(context.credentialPath),
+              workingDirectory: context.workingDirectory,
+              project,
+              signal,
+            }),
+          };
 
     const source = yield* execute(request, {
       argv: context.argv,
@@ -132,7 +138,7 @@ const executeEvalRun = (
       terminalFailure: (code, message) =>
         failedRunResult(serializeCliError(new AttestCliError(code, message))),
       workingDirectory: context.workingDirectory,
-    }).pipe(Effect.provideContext(context.evalContext));
+    });
 
     let uploadNotice: string | undefined;
     let publishTerminal: (failure?: SerializedCliFailure) => void = () => {};
@@ -189,8 +195,8 @@ const executeEvalRun = (
     if (uploadContext !== undefined && completed !== undefined) {
       const uploaded = yield* Effect.exit(
         Effect.suspend(() =>
-          cloud.uploadCloudRun({
-            ...uploadContext,
+          uploadContext.cloud.uploadCloudRun({
+            ...uploadContext.project,
             runId: completed.data.run_id,
             signal,
           }),
@@ -362,12 +368,14 @@ const registerEvalCommands = (context: CommandContext): void => {
       context.submit(
         Effect.gen(function* () {
           const request = yield* readCancelRequest(runId, options, command, context);
-          const cancel = context.services?.eval?.cancelConfiguration ?? cancelConfiguration;
+
+          const cancel =
+            context.services?.eval?.cancelConfiguration ?? (yield* localEval).cancelConfiguration;
 
           const result = yield* cancel(request, {
             project: options.project,
             workingDirectory: context.workingDirectory,
-          }).pipe(Effect.provideContext(context.evalContext));
+          });
 
           if (request.output === 'json') {
             const document = createCliSuccessResult(

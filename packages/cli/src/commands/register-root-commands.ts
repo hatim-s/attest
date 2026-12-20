@@ -1,14 +1,10 @@
 import * as Effect from 'effect/Effect';
 import { diffToJson } from '@attest/core';
-import {
-  compareLocalRuns,
-  runReportCommand,
-  runTraceConvertCommand,
-  runViewCommand,
-  type RunViewCommandOptions,
-  type ViewScope,
-  type RunReportCommandOptions,
-  type RunTraceConvertCommandOptions,
+import type {
+  RunViewCommandOptions,
+  ViewScope,
+  RunReportCommandOptions,
+  RunTraceConvertCommandOptions,
 } from '@attest/local/runs';
 import { Option } from 'commander';
 
@@ -20,6 +16,7 @@ import { openBrowser } from '../view/open-browser.js';
 import { commonOption, outputOption } from './shared/cli-options.js';
 import type { CommandContext } from './shared/command-context.js';
 import { renderResult } from './shared/command-result.js';
+import { localRuns } from './shared/local-modules.js';
 
 type DiffCommandOptions = {
   format: 'human' | 'json';
@@ -95,6 +92,8 @@ const registerRootCommands = ({
     .action((options: ViewCommandOptions) =>
       submit(
         Effect.gen(function* () {
+          const { runViewCommand } = yield* localRuns;
+
           yield* runViewCommand({
             onReady: async ({ url }) => {
               const address =
@@ -126,6 +125,8 @@ const registerRootCommands = ({
     .action((runId: string, options: ReportCommandOptions) =>
       submit(
         Effect.gen(function* () {
+          const { runReportCommand } = yield* localRuns;
+
           const result = yield* runReportCommand({
             force: options.force,
             outputPath: options.output,
@@ -157,6 +158,8 @@ const registerRootCommands = ({
     .action((inputPath: string, options: TraceConvertCommandOptions) =>
       submit(
         Effect.gen(function* () {
+          const { runTraceConvertCommand } = yield* localRuns;
+
           const result = yield* runTraceConvertCommand({
             force: options.force,
             inputPath,
@@ -188,6 +191,8 @@ const registerRootCommands = ({
     .action((baseRunId: string, candidateRunId: string, options: DiffCommandOptions) =>
       submit(
         Effect.gen(function* () {
+          const { compareLocalRuns } = yield* localRuns;
+
           const diff = yield* compareLocalRuns({
             baseRunId,
             candidateRunId,
