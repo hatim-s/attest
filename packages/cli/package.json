@@ -17,11 +17,15 @@
     "@attest/contracts": "workspace:*",
     "@attest/core": "workspace:*",
     "@attest/local": "workspace:*",
+    "@vercel/sandbox": "3.3.0",
     "commander": "^15.0.0",
     "effect": "4.1.2"
   },
+  "optionalDependencies": {
+    "@libsql/client": "^0.17.4"
+  },
   "scripts": {
-    "build": "effect-tsgo tsc@7.0.2 -p tsconfig.build.json",
+    "build": "effect-tsgo tsc@7.0.2 -p tsconfig.build.json && bun scripts/bundle-cli.ts",
     "test": "vitest run --maxWorkers=1 --exclude 'src/acceptance/**'",
     "typecheck": "effect-tsgo tsc@7.0.2 --noEmit -p tsconfig.json",
     "prepublishOnly": "node ../../scripts/block-source-publish.mjs",

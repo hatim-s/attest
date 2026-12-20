@@ -535,7 +535,12 @@ export default tseslint.config(
     rules: { 'anti-slop/schema-decoding': 'off' },
   },
   {
-    files: ['scripts/**/*.ts', 'packages/web/scripts/**/*.ts', 'packages/web/vite.config.ts'],
+    files: [
+      'scripts/**/*.ts',
+      'packages/cli/scripts/**/*.ts',
+      'packages/web/scripts/**/*.ts',
+      'packages/web/vite.config.ts',
+    ],
     languageOptions: { parserOptions: { project: './scripts/tsconfig.json' } },
   },
   {

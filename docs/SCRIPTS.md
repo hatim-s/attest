@@ -22,6 +22,7 @@ Run workspace commands from the repository root. To run one package script, use
 | Script            | Packages                                                    | Behavior                                                                                                                                                          |
 | ----------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `build`           | contracts, core, api, executor, client, runtime, local, cli | Compiles production artifacts into `dist`, excluding tests. Core, api, executor, client, runtime, and local use `tsc --build` to build referenced packages first. |
+| `build`           | cli                                                         | Then bundles the `attest` bin with `scripts/bundle-cli.ts` into `dist/cli*.js` and writes `dist/THIRD_PARTY_NOTICES.md`.                                          |
 | `typecheck`       | contracts, core, api, executor, client, runtime, local, cli | Checks source and test types without emitting files.                                                                                                              |
 | `test`            | contracts                                                   | Runs protocol and schema tests.                                                                                                                                   |
 | `test`            | core                                                        | Runs domain comparison, import, trace, and record tests.                                                                                                          |
@@ -72,7 +73,12 @@ Runtime also provides `test:node` and `test:bun`. They run the same compiled eva
 Every `typecheck` script, the eight package `build` scripts and `typecheck:scripts`
 run `effect-tsgo tsc@7.0.2`. Effect language service errors and warnings fail
 these scripts; [EFFECT.md](EFFECT.md#language-service) describes the setup. The web
-build bundles with Bun and the site build copies a file, so neither runs tsc.
+build bundles with Bun and the site build copies a file, so neither runs tsc. The
+cli build runs tsc for the library entry and declarations, then bundles the bin
+with Bun from workspace TypeScript sources. The bundle step fails when a bundled
+package declares no license, when the bundle imports a package at run time that
+`@attest/cli` does not declare, or when an emitted file contains a build-machine
+path.
 `effect-tsgo` runs the TypeScript 7.0.2 build from its platform package and
 ignores any `tsc` binary on PATH. `typescript7`, an exact npm alias for
 `typescript@7.0.2`, stays installed for editors. The ordinary `typescript@5.9.3`
