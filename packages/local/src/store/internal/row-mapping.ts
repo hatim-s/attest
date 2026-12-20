@@ -126,14 +126,17 @@ const toMetricEvaluation = (row: MetricResultRow): StoredMetricEvaluation => {
   });
 };
 
+type DiffMetricColumns = Pick<MetricResultsTable, 'metric_name' | 'status' | 'score' | 'pass'>;
+
 /** One case column set repeated per metric; the metric columns are null for a case without any. */
 type DiffRow = Pick<CasesTable, 'id' | 'suite_name' | 'case_id' | 'input_hash' | 'verdict'> & {
-  metric_name: string | null;
-  status: string | null;
-  score: number | null;
-  pass: number | null;
+  [Column in keyof DiffMetricColumns]: DiffMetricColumns[Column] | null;
 };
 
+/**
+ * Reads one joined metric row, rejecting columns that contradict its status. The metric name is
+ * validated with the rest of the case by the caller.
+ */
 const toDiffMetric = ({ metric_name, status, score, pass }: DiffRow) => {
   if (status === 'evaluated' && score !== null && (pass === 0 || pass === 1))
     return { metricName: metric_name, status, score, pass: pass === 1 };

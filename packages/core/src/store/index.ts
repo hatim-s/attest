@@ -11,8 +11,8 @@ export {
 export {
   computeCaseVerdict,
   summarizeCaseRecord,
-  toDiffCase,
   summarizeVerdicts,
+  toDiffCase,
   type CaseVerdictEvidence,
   type MetricVerdictEvidence,
 } from './case-summary.js';

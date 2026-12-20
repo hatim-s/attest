@@ -78,9 +78,10 @@ interface RunSource {
     runId: string,
   ): Effect.Effect<{ run: RunRecord; cases: CaseRecord[] }, StoreError>;
   /**
-   * Reads every case of a run as the comparison sees it. Each entry must equal `toDiffCase` of the
-   * record getRunWithCases returns, in any order. Hosts should answer without loading requests or
-   * responses.
+   * Reads every case of a run as the comparison sees it, in any order. For every case
+   * getRunWithCases can read, the entry equals `toDiffCase(record)`. Hosts should answer without
+   * loading payloads, and may answer for cases whose payloads (request, response, trace, metric
+   * detail) are unreadable, where getRunWithCases would fail.
    */
   listDiffCases(runId: string): Effect.Effect<DiffCase[], StoreError>;
 }
