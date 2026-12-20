@@ -14,50 +14,11 @@ type EvalApplicationServices = EvalApplication | CancellationRegistry;
 type SharedEvalApplication = {
   /** Runs `operation` inside the application, with its stores and cancellation registry. */
   run: <A, E extends Error>(operation: Effect.Effect<A, E, EvalApplicationServices>) => Promise<A>;
-  /** Releases the application once every source it produced has been drained. */
+  /**
+   * Releases the application. The caller must first drain every eval started through `run`:
+   * closing joins running evals, so one that never finishes makes `close` hang.
+   */
   close: () => Promise<void>;
-};
-
-/** Keeps a real native application alive from source acquisition through iterator completion. */
-const evalApplicationFixture = async (
-  operation: Effect.Effect<AsyncIterable<EvalEvent>, Error, EvalApplication | CancellationRegistry>,
-): Promise<AsyncIterable<EvalEvent>> => {
-  const done = Deferred.makeUnsafe<void>();
-  let publish!: (source: AsyncIterable<EvalEvent>) => void;
-  let reject!: (cause: unknown) => void;
-
-  const ready = new Promise<AsyncIterable<EvalEvent>>((resolve, fail) => {
-    publish = resolve;
-    reject = fail;
-  });
-
-  const finished = Effect.runPromiseExit(
-    withEvalApplication(
-      Effect.gen(function* () {
-        const source = yield* operation;
-        publish(source);
-        yield* Deferred.await(done);
-      }),
-    ),
-  );
-
-  void finished.then((exit) => {
-    if (Exit.isFailure(exit)) reject(Cause.squash(exit.cause));
-  });
-  const source = await ready;
-
-  return {
-    async *[Symbol.asyncIterator]() {
-      try {
-        yield* source;
-      } finally {
-        await Effect.runPromiseExit(Deferred.succeed(done, undefined));
-        const exit = await finished;
-
-        if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
-      }
-    },
-  };
 };
 
 /**
@@ -97,6 +58,31 @@ const openSharedEvalApplication = async (): Promise<SharedEvalApplication> => {
       const exit = await finished;
 
       if (Exit.isFailure(exit)) throw Cause.squash(exit.cause);
+    },
+  };
+};
+
+/** Keeps a real native application alive from source acquisition through iterator completion. */
+const evalApplicationFixture = async (
+  operation: Effect.Effect<AsyncIterable<EvalEvent>, Error, EvalApplicationServices>,
+): Promise<AsyncIterable<EvalEvent>> => {
+  const application = await openSharedEvalApplication();
+  let source: AsyncIterable<EvalEvent>;
+
+  try {
+    source = await application.run(operation);
+  } catch (error) {
+    await application.close();
+    throw error;
+  }
+
+  return {
+    async *[Symbol.asyncIterator]() {
+      try {
+        yield* source;
+      } finally {
+        await application.close();
+      }
     },
   };
 };
