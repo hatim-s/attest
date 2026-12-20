@@ -1,10 +1,11 @@
 import type { SqliteHandle } from './sqlite-handle.js';
+import { createStatementCache } from './statement-cache.js';
 
 /** Owns native Bun statements because its node:sqlite wrapper cannot finalize them on close. */
 const openBunSqliteHandle = async (
   path: string,
   options: { readOnly?: boolean } = {},
-): Promise<SqliteHandle & { readonly activeStatementCount: number }> => {
+): Promise<SqliteHandle> => {
   const { Database, constants } = await import('bun:sqlite');
   const database = new Database(path, { readonly: options.readOnly, create: !options.readOnly });
   // macOS SQLite persists empty WAL sidecars by default. Let SQLite remove them on final writable close.
@@ -15,33 +16,26 @@ const openBunSqliteHandle = async (
     throw new Error(`Could not disable persistent Bun SQLite WAL: ${status}.`);
   }
 
-  const statements = new Set<ReturnType<typeof database.prepare>>();
+  // database.query() keeps only 20 statements and does not finalize the ones it evicts.
+  const statements = createStatementCache({
+    prepare: (sql) => database.prepare(sql),
+    release: (statement) => statement.finalize(),
+  });
 
   return {
-    get activeStatementCount() {
-      return statements.size;
-    },
-    prepare: (sql) => {
-      const statement = database.prepare(sql);
-      statements.add(statement);
-
-      /** Releases each single-use statement even when SQLite rejects the query. */
-      const execute = <A>(query: () => A): Promise<A> =>
-        Promise.resolve().then(() => {
-          try {
-            return query();
-          } finally {
-            statement.finalize();
-            statements.delete(statement);
-          }
-        });
-
-      return {
-        all: (...parameters) => execute(() => statement.all(...parameters)),
-        run: (...parameters) => execute(() => statement.run(...parameters)),
-      };
-    },
-    exec: (sql) => Promise.resolve().then(() => database.exec(sql)),
+    // The lookup happens at execution time, so nothing can finalize the statement before it runs.
+    prepare: (sql) => ({
+      all: (...parameters) =>
+        Promise.resolve().then(() => statements.acquire(sql).all(...parameters)),
+      run: (...parameters) =>
+        Promise.resolve().then(() => statements.acquire(sql).run(...parameters)),
+    }),
+    exec: (sql) =>
+      Promise.resolve().then(() => {
+        // A script can change the schema, and a reused statement keeps its old result columns.
+        statements.clear();
+        database.exec(sql);
+      }),
     begin: (mode) =>
       Promise.resolve().then(() => database.exec(mode === 'read' ? 'BEGIN' : 'BEGIN IMMEDIATE')),
     commit: () => Promise.resolve().then(() => database.exec('COMMIT')),
@@ -50,16 +44,12 @@ const openBunSqliteHandle = async (
       Promise.resolve().then(() => {
         const failures: unknown[] = [];
 
-        // Attempt every release even if one statement fails to finalize.
-        for (const statement of statements) {
-          try {
-            statement.finalize();
-          } catch (cause) {
-            failures.push(cause);
-          }
+        // Statements must be finalized before the journal mode change and the strict close.
+        try {
+          statements.clear();
+        } catch (cause) {
+          failures.push(cause);
         }
-
-        statements.clear();
 
         if (!options.readOnly) {
           try {

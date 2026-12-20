@@ -1,5 +1,6 @@
 import { openBunSqliteHandle } from './bun-sqlite-handle.js';
 import type { SqliteHandle } from './sqlite-handle.js';
+import { createStatementCache } from './statement-cache.js';
 
 interface NodeSqliteHandleOptions {
   readOnly?: boolean;
@@ -21,22 +22,33 @@ const openNodeSqliteHandle = async (
   }
 
   const database = new sqliteModule.DatabaseSync(path, { readOnly: options.readOnly });
+  // StatementSync has no finalize method. database.close() finalizes every live statement, and
+  // garbage collection finalizes the ones the cache evicts.
+  const statements = createStatementCache({ prepare: (sql) => database.prepare(sql) });
 
   return {
-    prepare: (sql) => {
-      const statement = database.prepare(sql);
-
-      return {
-        all: (...parameters) => Promise.resolve().then(() => statement.all(...parameters)),
-        run: (...parameters) => Promise.resolve().then(() => statement.run(...parameters)),
-      };
-    },
-    exec: (sql) => Promise.resolve().then(() => database.exec(sql)),
+    // The lookup happens at execution time, so nothing can evict the statement before it runs.
+    prepare: (sql) => ({
+      all: (...parameters) =>
+        Promise.resolve().then(() => statements.acquire(sql).all(...parameters)),
+      run: (...parameters) =>
+        Promise.resolve().then(() => statements.acquire(sql).run(...parameters)),
+    }),
+    exec: (sql) =>
+      Promise.resolve().then(() => {
+        // A script can change the schema, and a reused statement keeps its old result columns.
+        statements.clear();
+        database.exec(sql);
+      }),
     begin: (mode) =>
       Promise.resolve().then(() => database.exec(mode === 'read' ? 'BEGIN' : 'BEGIN IMMEDIATE')),
     commit: () => Promise.resolve().then(() => database.exec('COMMIT')),
     rollback: () => Promise.resolve().then(() => database.exec('ROLLBACK')),
-    close: () => Promise.resolve().then(() => database.close()),
+    close: () =>
+      Promise.resolve().then(() => {
+        statements.clear();
+        database.close();
+      }),
   };
 };
 
