@@ -1,7 +1,5 @@
 import * as Effect from 'effect/Effect';
 import type { JsonValue } from '@attest/contracts';
-import { validateCommandRequest } from '@attest/local/agent';
-import { parseJsonFlag, runTestCaseListCommand, runTestCaseShowCommand } from '@attest/local/test';
 import type { Command } from 'commander';
 
 import { setMutationHelp } from '../../../help/command-help.js';
@@ -16,6 +14,7 @@ import {
   type MutationCliOptions,
 } from '../../shared/cli-options.js';
 import type { CommandContext } from '../../shared/command-context.js';
+import { localTest } from '../../shared/local-modules.js';
 import { renderCommandResult } from '../../shared/command-result.js';
 import { requiredInput } from '../../shared/required-input.js';
 import { confirmRemoval } from './confirm-removal.js';
@@ -64,6 +63,8 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
   registerTestMutationAction(caseAdd, context, {
     command: 'test.case.add',
     build: function* ([testId], options: CaseAddOptions, prompt) {
+      const { parseJsonFlag, validateCommandRequest } = yield* localTest;
+
       const inputText = yield* requiredInput(
         options.input,
         { path: '--input', question: 'Case input JSON: ' },
@@ -148,6 +149,8 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
             promptContext(options, context.interaction, context.signal),
           );
 
+          const { runTestCaseListCommand } = yield* localTest;
+
           const result = yield* runTestCaseListCommand({
             project: options.project,
             testId: id,
@@ -178,6 +181,8 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
             { path: '<case-id>', question: 'Case id: ' },
             prompt,
           );
+
+          const { runTestCaseShowCommand } = yield* localTest;
 
           const result = yield* runTestCaseShowCommand({
             caseId: resolvedCaseId,

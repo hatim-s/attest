@@ -1,4 +1,3 @@
-import { runAgentRemoveCommand, runAgentRenameCommand } from '@attest/local/agent';
 import type { Command } from 'commander';
 
 import { setMutationHelp } from '../../help/command-help.js';
@@ -11,6 +10,7 @@ import {
 import type { CommandContext } from '../shared/command-context.js';
 import { registerMutationAction } from '../shared/command-request.js';
 import { renderCommandResult } from '../shared/command-result.js';
+import { localAgent } from '../shared/local-modules.js';
 import { localPrompt, requiredInput } from '../shared/required-input.js';
 
 type RemoveOptions = MutationCliOptions & { detach?: boolean };
@@ -43,6 +43,8 @@ const registerAgentLifecycleCommands = (agent: Command, context: CommandContext)
       };
     },
     execute: function* ({ request, options, prompt }) {
+      const { runAgentRenameCommand } = yield* localAgent;
+
       const result = yield* runAgentRenameCommand({
         interactive: prompt.interactive,
         project: options.project,
@@ -79,6 +81,8 @@ const registerAgentLifecycleCommands = (agent: Command, context: CommandContext)
       return options.detach === undefined ? request : { ...request, detach: options.detach };
     },
     execute: function* ({ request, options, prompt }) {
+      const { runAgentRemoveCommand } = yield* localAgent;
+
       const result = yield* runAgentRemoveCommand({
         interactive: prompt.interactive,
         project: options.project,

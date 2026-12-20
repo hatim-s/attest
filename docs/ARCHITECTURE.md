@@ -62,7 +62,7 @@ Runtime must not import local or CLI. A hosted worker can supply its own persist
 
 Application errors carry typed codes and context. The CLI owns terminal rendering and exit presentation. Local must not import Commander or the CLI package. Paths, locks, cancellation registries, and the SQLite driver stay here rather than leaking into core types.
 
-Local exposes focused entry points: `/agent`, `/metric`, `/test`, `/project`, `/eval`, `/runs`, `/store`, `/registry`, `/cloud`, and `/view-server`. Its root exports application errors and result types. `/registry` owns the global project registry under `~/.attest`; the view server reads its catalog rather than one store path.
+Local exposes focused entry points: `/application`, `/agent`, `/metric`, `/test`, `/project`, `/eval`, `/runs`, `/store`, `/registry`, `/cloud`, and `/view-server`. Its root exports application errors, result types and the `agent add` flag conflict matrix, which CLI help needs while it registers commands. `/application` holds only the eval application scope and cancellation registry, so the CLI root can open it without loading the store driver or the runtime; `/eval` holds the run and cancel operations. `/registry` owns the global project registry under `~/.attest`; the view server reads its catalog rather than one store path.
 
 `@attest/cli` translates flags and interactive answers into application requests. Its public entry point runs the CLI. It is not the SDK for project loading, eval execution, or persistence.
 
@@ -291,8 +291,8 @@ and process resources; runtime owns scheduling, metrics and case lifecycle. Loca
 composes those operations with project transactions, cancellation and persistence.
 See [EFFECT.md](EFFECT.md) for cancellation and cleanup precedence.
 
-The CLI runs one application program and captures its services before handing
-commands to Commander. Its application scope joins admitted eval runs before store
+The CLI parses with Commander first, then runs the selected command inside one
+application program. Help, version and usage errors never open it. Its application scope joins admitted eval runs before store
 release. `withStoreScope` owns concrete SQLite handles; stores and catalogs expose
 native operations with captured dependencies. A returned event source or HTTP
 request does not own an accepted run's lifetime.

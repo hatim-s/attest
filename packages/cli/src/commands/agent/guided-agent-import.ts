@@ -1,12 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { isJsonObject } from '@attest/contracts';
 import { LocalError } from '@attest/local';
-import {
-  CURL_MAPPING_DIAGNOSTICS,
-  findUnboundCurlCredential,
-  pollingFlagsPresent,
-  type CurlImportFields,
-} from '@attest/local/agent';
+import type { CurlImportFields } from '@attest/local/agent';
 
 import { AttestCliError } from '../../errors/cli-error.js';
 import {
@@ -16,6 +11,7 @@ import {
   promptOptional,
   promptRequired,
 } from './agent-prompts.js';
+import { localAgent } from '../shared/local-modules.js';
 import type { PromptContext } from '../shared/required-input.js';
 
 type CurlFlags = Omit<CurlImportFields, 'responsePointer'> & { responsePointer?: string };
@@ -29,6 +25,7 @@ const promptCredentialBindings = Effect.fn('promptCredentialBindings')(function*
   curlSource: string,
   context: PromptContext,
 ): Effect.fn.Return<CurlFlags, AttestCliError | LocalError> {
+  const { findUnboundCurlCredential } = yield* localAgent;
   let headerEnv = [...(fields.headerEnv ?? [])];
   let queryEnv = [...(fields.queryEnv ?? [])];
 
@@ -153,6 +150,8 @@ const promptCurlImportFields = Effect.fn('promptCurlImportFields')(function* (
     context,
   );
 
+  const { pollingFlagsPresent } = yield* localAgent;
+
   const transport = pollingFlagsPresent(fields)
     ? 'polling'
     : yield* promptChoice(context, {
@@ -174,8 +173,14 @@ const promptCurlImportFields = Effect.fn('promptCurlImportFields')(function* (
   };
 });
 
-/** True when an import failed on a body mapping the user can re-enter. */
-const isCurlMappingError = (cause: unknown): cause is LocalError => {
+/**
+ * True when an import failed on a body mapping the user can re-enter. The caller passes local's
+ * mapping diagnostics, since this check runs after the agent adapter has loaded.
+ */
+const isCurlMappingError = (
+  cause: unknown,
+  mappingDiagnostics: ReadonlySet<string>,
+): cause is LocalError => {
   if (!(cause instanceof LocalError)) return false;
   const details = cause.details;
 
@@ -186,7 +191,7 @@ const isCurlMappingError = (cause: unknown): cause is LocalError => {
     Array.isArray(diagnostics) &&
     diagnostics.some(
       (diagnostic): diagnostic is string =>
-        typeof diagnostic === 'string' && CURL_MAPPING_DIAGNOSTICS.has(diagnostic),
+        typeof diagnostic === 'string' && mappingDiagnostics.has(diagnostic),
     )
   );
 };

@@ -8,12 +8,6 @@ import {
   type EvalEvent,
   type EvalRunRequest,
 } from '@attest/contracts';
-import {
-  authenticatedCloudClient,
-  resolveCloudUploadProject,
-  uploadCloudRun,
-} from '@attest/local/cloud';
-import { cancelConfiguration, runConfiguration } from '@attest/local/eval';
 import type { Command } from 'commander';
 import {
   AttestCliError,
@@ -31,6 +25,7 @@ import {
   promptContext,
 } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
+import { localCloud, localEval } from '../shared/local-modules.js';
 import {
   addEvalSelectionOptions,
   evalSelectionFields,
@@ -107,23 +102,20 @@ const executeEvalRun = (
 ) =>
   Effect.gen(function* () {
     const { project, signal, context, upload } = options;
-    const execute = context.services?.eval?.runConfiguration ?? runConfiguration;
+    const overrides = context.services;
+    // The eval adapter loads only without an override; the cloud adapter only for --upload.
+    const execute = overrides?.eval?.runConfiguration ?? (yield* localEval).runConfiguration;
+    const cloud = upload ? { ...(yield* localCloud), ...overrides?.cloud } : undefined;
 
-    const cloud = {
-      authenticatedCloudClient,
-      resolveCloudUploadProject,
-      uploadCloudRun,
-      ...context.services?.cloud,
-    };
-
-    const uploadContext = upload
-      ? yield* cloud.resolveCloudUploadProject({
-          client: yield* cloud.authenticatedCloudClient(context.credentialPath),
-          workingDirectory: context.workingDirectory,
-          project,
-          signal,
-        })
-      : undefined;
+    const uploadContext =
+      cloud === undefined
+        ? undefined
+        : yield* cloud.resolveCloudUploadProject({
+            client: yield* cloud.authenticatedCloudClient(context.credentialPath),
+            workingDirectory: context.workingDirectory,
+            project,
+            signal,
+          });
 
     const source = yield* execute(request, {
       argv: context.argv,
@@ -132,7 +124,7 @@ const executeEvalRun = (
       terminalFailure: (code, message) =>
         failedRunResult(serializeCliError(new AttestCliError(code, message))),
       workingDirectory: context.workingDirectory,
-    }).pipe(Effect.provideContext(context.evalContext));
+    });
 
     let uploadNotice: string | undefined;
     let publishTerminal: (failure?: SerializedCliFailure) => void = () => {};
@@ -186,7 +178,7 @@ const executeEvalRun = (
       > => event.event === 'run_completed',
     );
 
-    if (uploadContext !== undefined && completed !== undefined) {
+    if (cloud !== undefined && uploadContext !== undefined && completed !== undefined) {
       const uploaded = yield* Effect.exit(
         Effect.suspend(() =>
           cloud.uploadCloudRun({
@@ -362,12 +354,14 @@ const registerEvalCommands = (context: CommandContext): void => {
       context.submit(
         Effect.gen(function* () {
           const request = yield* readCancelRequest(runId, options, command, context);
-          const cancel = context.services?.eval?.cancelConfiguration ?? cancelConfiguration;
+
+          const cancel =
+            context.services?.eval?.cancelConfiguration ?? (yield* localEval).cancelConfiguration;
 
           const result = yield* cancel(request, {
             project: options.project,
             workingDirectory: context.workingDirectory,
-          }).pipe(Effect.provideContext(context.evalContext));
+          });
 
           if (request.output === 'json') {
             const document = createCliSuccessResult(
