@@ -225,16 +225,11 @@ const bundleCli = async (): Promise<void> => {
 
   await writeFile(join(distDirectory, NOTICES_FILE), renderNotices(bundled));
 
-  const restricted = bundled.filter((entry) => !entry.permissive);
   const chunks = outputs.filter((file) => file.endsWith('.js')).length;
 
   console.log(
     `Bundled the attest bin into ${chunks} files with ${bundled.length} third-party packages; external: ${externals.join(', ')}.`,
   );
-
-  for (const entry of restricted) {
-    console.warn(`Review license: ${entry.name}@${entry.version} is ${entry.license}.`);
-  }
 };
 
 await bundleCli();

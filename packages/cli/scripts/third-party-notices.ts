@@ -1,31 +1,24 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import {
+  ACCEPTED_LICENSES,
+  PERMISSIVE_LICENSES,
+  SUPPLIED_LICENSE_TEXTS,
+} from './license-policy.js';
 import { readPackageManifest } from './package-manifest.js';
 
 type BundledPackage = {
   name: string;
   version: string;
   license: string;
-  permissive: boolean;
   homepage: string | undefined;
-  /** License, notice and copying files shipped in the package root, in name order. */
-  texts: Array<{ file: string; text: string }>;
+  /**
+   * License, notice and copying files shipped in the package root, in name order, or the text
+   * the license policy supplies when the package ships none. `label` says where each came from.
+   */
+  texts: Array<{ label: string; text: string }>;
 };
-
-/** SPDX identifiers that allow redistribution in a bundle with only attribution. */
-const PERMISSIVE_LICENSES = new Set([
-  '0BSD',
-  'Apache-2.0',
-  'BlueOak-1.0.0',
-  'BSD-2-Clause',
-  'BSD-3-Clause',
-  'CC0-1.0',
-  'ISC',
-  'MIT',
-  'MIT-0',
-  'Unlicense',
-]);
 
 const LICENSE_FILE = /^(?:licen[cs]e|copying|notice)(?:[.-].*)?$/iu;
 
@@ -61,26 +54,58 @@ const isPermissive = (expression: string): boolean => {
     : permitted.some(Boolean);
 };
 
-/** Reads one bundled package's manifest and license files. */
+/**
+ * Reads one bundled package's manifest and license files, and applies the license policy: the
+ * license must be permissive or accepted by the owner, and its text must ship with the bundle.
+ */
 const readBundledPackage = async (root: string): Promise<BundledPackage> => {
   const { name, version, license, homepage } = await readPackageManifest(root);
+  const id = `${name}@${version}`;
 
   if (license === undefined) {
-    throw new Error(`Bundled package ${name} declares no license; it cannot be redistributed.`);
+    throw new Error(`Bundled package ${id} declares no license; it cannot be redistributed.`);
+  }
+
+  if (!isPermissive(license) && ACCEPTED_LICENSES.get(name) !== license) {
+    throw new Error(
+      `Bundled package ${id} is ${license}, which is not permissive. Remove it from the bundle, ` +
+        'or record the owner decision in ACCEPTED_LICENSES in scripts/license-policy.ts.',
+    );
   }
 
   const files = (await readdir(root)).filter((file) => LICENSE_FILE.test(file)).sort();
 
   const texts = await Promise.all(
-    files.map(async (file) => ({ file, text: (await readFile(join(root, file), 'utf8')).trim() })),
+    files.map(async (file) => ({
+      label: file,
+      text: (await readFile(join(root, file), 'utf8')).trim(),
+    })),
   );
 
-  return { name, version, license, permissive: isPermissive(license), homepage, texts };
+  if (texts.length > 0) return { name, version, license, homepage, texts };
+
+  const supplied = SUPPLIED_LICENSE_TEXTS.get(id);
+
+  if (supplied === undefined) {
+    throw new Error(
+      `Bundled package ${id} ships no license file. Add its license text to ` +
+        'SUPPLIED_LICENSE_TEXTS in scripts/license-policy.ts.',
+    );
+  }
+
+  return {
+    name,
+    version,
+    license,
+    homepage,
+    texts: [{ label: `License text from ${supplied.source}`, text: supplied.text }],
+  };
 };
 
 /**
  * Collects every third-party package whose code the bundle inlines, from absolute input paths.
- * Fails when a package declares no license, because its code would ship without permission.
+ * Fails when a package's license is missing, not permissive and not accepted, or has no text to
+ * ship, because its code would otherwise ship without permission or without its notice.
  */
 const collectBundledPackages = async (inputs: readonly string[]): Promise<BundledPackage[]> => {
   const roots = new Set(inputs.flatMap((input) => owningPackageRoot(input) ?? []));
@@ -98,10 +123,7 @@ const renderNotices = (packages: readonly BundledPackage[]): string => {
     const heading = `## ${entry.name}@${entry.version}\n\nLicense: ${entry.license}`;
     const homepage = entry.homepage === undefined ? '' : `\nHomepage: ${entry.homepage}`;
 
-    const texts =
-      entry.texts.length === 0
-        ? '\n\nThe package ships no license file; its manifest declares the license above.'
-        : entry.texts.map(({ file, text }) => `\n\n${file}:\n\n${text}`).join('');
+    const texts = entry.texts.map(({ label, text }) => `\n\n${label}:\n\n${text}`).join('');
 
     return `${heading}${homepage}${texts}`;
   });
