@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 
 import { Command, CommanderError } from 'commander';
 
+import { localApplication } from './commands/shared/local-modules.js';
 import { withCommandSignals } from './commands/shared/process-signals.js';
 import { registerAgentCommands } from './commands/agent/register-agent-commands.js';
 import { registerCloudCommands } from './commands/cloud/register-cloud-commands.js';
@@ -304,9 +305,7 @@ const runCliApplication = (
       return yield* settle(Exit.asVoid(parsed));
 
     // Only a selected command opens the application, so `--help` never loads the store owner.
-    const { withEvalApplication } = yield* Effect.promise(
-      () => import('@attest/local/application'),
-    );
+    const { withEvalApplication } = yield* localApplication;
 
     // Commander selects the program; its application owner observes the complete command Exit.
     return yield* withEvalApplication(Effect.flatMap(Effect.exit(execution), settle));
