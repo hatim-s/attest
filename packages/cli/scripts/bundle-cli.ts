@@ -193,7 +193,8 @@ const bundleCli = async (): Promise<void> => {
     target: 'node',
     format: 'esm',
     splitting: true,
-    sourcemap: 'external',
+    // `linked` writes the `sourceMappingURL` comment that `node --enable-source-maps` follows.
+    sourcemap: 'linked',
     metafile: true,
     naming: { entry: '[name].[ext]', chunk: 'cli-[hash].[ext]' },
     external: EXTERNAL_PACKAGES.flatMap((name) => [name, `${name}/*`]),
