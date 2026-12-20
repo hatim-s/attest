@@ -1,4 +1,5 @@
-import type { SqliteHandle } from './sqlite-handle.js';
+import { StoreError } from '@attest/core';
+import type { SqliteHandle, SqliteValue } from './sqlite-handle.js';
 import { createStatementCache } from './statement-cache.js';
 
 /** Owns native Bun statements because its node:sqlite wrapper cannot finalize them on close. */
@@ -22,13 +23,23 @@ const openBunSqliteHandle = async (
     release: (statement) => statement.finalize(),
   });
 
+  /** Looks a statement up as it executes, so nothing can finalize it before it runs. */
+  const statementFor = (sql: string, parameters: SqliteValue[]) => {
+    const statement = statements.acquire(sql);
+
+    // Called with no arguments, Bun keeps the previous bindings, where Node binds NULL.
+    if (parameters.length === 0 && statement.paramsCount > 0)
+      throw new StoreError('DRIVER_MISUSE', 'A SQLite statement with placeholders needs values.');
+
+    return statement;
+  };
+
   return {
-    // The lookup happens at execution time, so nothing can finalize the statement before it runs.
     prepare: (sql) => ({
       all: (...parameters) =>
-        Promise.resolve().then(() => statements.acquire(sql).all(...parameters)),
+        Promise.resolve().then(() => statementFor(sql, parameters).all(...parameters)),
       run: (...parameters) =>
-        Promise.resolve().then(() => statements.acquire(sql).run(...parameters)),
+        Promise.resolve().then(() => statementFor(sql, parameters).run(...parameters)),
     }),
     exec: (sql) =>
       Promise.resolve().then(() => {

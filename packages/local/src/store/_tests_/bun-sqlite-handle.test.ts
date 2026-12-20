@@ -41,3 +41,21 @@ it.skipIf(process.versions.bun === undefined)(
     }
   },
 );
+
+it.skipIf(process.versions.bun === undefined)(
+  'rejects a call without values instead of reusing the previous ones',
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'attest-bun-bindings-'));
+    const handle = await openBunSqliteHandle(join(directory, 'runs.db'));
+
+    try {
+      const select = handle.prepare('SELECT ? AS value');
+      await select.all(1);
+
+      await expect(select.all()).rejects.toMatchObject({ code: 'DRIVER_MISUSE' });
+    } finally {
+      await handle.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
