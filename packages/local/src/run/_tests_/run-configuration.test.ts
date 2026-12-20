@@ -4,7 +4,7 @@ import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import { EvalApplicationCompletion } from '../../commands/eval/eval-application.js';
 import { applicationStore } from '../../commands/eval/eval-application-store.js';
-import { evalApplicationFixture } from './eval-application-fixture.js';
+import { evalApplicationFixture, openSharedEvalApplication } from './eval-application-fixture.js';
 import { withEvalApplication } from '../../commands/eval/eval-application.js';
 import { createClient } from '@libsql/client';
 import { valueFromExit } from '../../internal/effect-exit.js';
@@ -187,26 +187,27 @@ const createEvalProject = async (options: EvalProjectOptions = {}): Promise<stri
   return root;
 };
 
+/** Builds the eval run operation for one selection; callers choose which application runs it. */
+const evalRun = (root: string, selection: Partial<EvalRunRequest>) =>
+  runConfiguration(
+    parseWithSchemaSync(evalRunRequestSchema, {
+      schema: COMMAND_REQUEST_SCHEMA_ID,
+      command: 'eval.run',
+      output: 'json',
+      ...selection,
+    }),
+    {
+      argv: ['eval', 'run'],
+      signal: new AbortController().signal,
+      terminalFailure,
+      workingDirectory: root,
+    },
+  );
+
 const startEval = async (
   root: string,
   selection: Partial<EvalRunRequest>,
-): Promise<AsyncIterable<EvalEvent>> =>
-  evalApplicationFixture(
-    runConfiguration(
-      parseWithSchemaSync(evalRunRequestSchema, {
-        schema: COMMAND_REQUEST_SCHEMA_ID,
-        command: 'eval.run',
-        output: 'json',
-        ...selection,
-      }),
-      {
-        argv: ['eval', 'run'],
-        signal: new AbortController().signal,
-        terminalFailure,
-        workingDirectory: root,
-      },
-    ),
-  );
+): Promise<AsyncIterable<EvalEvent>> => evalApplicationFixture(evalRun(root, selection));
 
 /** Drains an eval stream and returns its run id and final result. */
 const collectEval = async (source: AsyncIterable<EvalEvent>): Promise<EvalOutcome> => {
@@ -612,20 +613,28 @@ describe('runConfiguration', () => {
       ].join('\n'),
     });
 
-    // runConfiguration returns only after the run is registered, so it is cancellable now.
-    const first = collectEval(await startEval(project, { test_ids: ['smoke'] }));
-    const second = collectEval(await startEval(project, { test_ids: ['smoke'] }));
+    // Both runs and the cancel share one application, so the cancel finds the run's controller in
+    // the same registry and aborts it before returning. A separate application would only publish
+    // the request file, which the run polls every 25 ms, racing the release below.
+    const application = await openSharedEvalApplication();
+    const collections: Promise<unknown>[] = [];
 
-    const [firstRunId] = (await readdir(join(project, '.attest', 'eval-runs')))
-      .filter((file) => file.endsWith('.json') && !file.endsWith('.cancel.json'))
-      .map((file) => file.slice(0, -'.json'.length))
-      .sort();
+    try {
+      // runConfiguration returns only after the run is registered, so it is cancellable now.
+      const first = collectEval(await application.run(evalRun(project, { test_ids: ['smoke'] })));
+      collections.push(first);
+      const second = collectEval(await application.run(evalRun(project, { test_ids: ['smoke'] })));
+      collections.push(second);
 
-    if (firstRunId === undefined) throw new Error('Expected a registered eval run.');
+      const [firstRunId] = (await readdir(join(project, '.attest', 'eval-runs')))
+        .filter((file) => file.endsWith('.json') && !file.endsWith('.cancel.json'))
+        .map((file) => file.slice(0, -'.json'.length))
+        .sort();
 
-    await expect(
-      Effect.runPromiseExit(
-        withEvalApplication(
+      if (firstRunId === undefined) throw new Error('Expected a registered eval run.');
+
+      await expect(
+        application.run(
           cancelConfiguration(
             {
               schema: COMMAND_REQUEST_SCHEMA_ID,
@@ -636,18 +645,25 @@ describe('runConfiguration', () => {
             { workingDirectory: project },
           ),
         ),
-      ).then(valueFromExit),
-    ).resolves.toMatchObject({ runId: firstRunId, status: 'cancellation_requested' });
+      ).resolves.toMatchObject({ runId: firstRunId, status: 'cancellation_requested' });
 
-    await writeFile(releasePath, 'release');
-    const outcomes = await Promise.all([first, second]);
-    const cancelled = outcomes.find(({ runId }) => runId === firstRunId);
-    const completed = outcomes.find(({ runId }) => runId !== firstRunId);
-    expect(cancelled?.final).toMatchObject({
-      exit_code: 130,
-      result: { ok: false, error: { code: 'cancelled', retryable: true } },
-    });
-    expect(completed?.final).toMatchObject({ exit_code: 0, result: { ok: true } });
+      await writeFile(releasePath, 'release');
+      const outcomes = await Promise.all([first, second]);
+      const cancelled = outcomes.find(({ runId }) => runId === firstRunId);
+      const completed = outcomes.find(({ runId }) => runId !== firstRunId);
+      expect(cancelled?.final).toMatchObject({
+        exit_code: 130,
+        result: { ok: false, error: { code: 'cancelled', retryable: true } },
+      });
+      expect(completed?.final).toMatchObject({ exit_code: 0, result: { ok: true } });
+    } finally {
+      // A failed assertion must not leave agents waiting: close joins running evals, so release
+      // them and drain both runs first, or the failure would surface as a test timeout.
+      await writeFile(releasePath, 'release');
+      await Promise.allSettled(collections);
+      await application.close();
+    }
+
     expect(await readdir(join(project, '.attest', 'eval-runs'))).toEqual([]);
   }, 15_000);
   it('retains cancellation ownership after failed durable finalization while closing its store', async () => {
