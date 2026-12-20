@@ -203,6 +203,39 @@ describe('killProcessTree', () => {
       await closed;
     }
   });
+  it('stops waiting out the grace once the group is dead when discovery is unavailable', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'attest-failing-ps-'));
+    await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
+
+    const child = spawnInProcessGroup(
+      [process.execPath, '-e', "process.stdout.write('ready'); setInterval(() => {}, 1000);"],
+      { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' } },
+    );
+
+    const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+
+    try {
+      await new Promise<void>((resolve) => child.stdout?.once('data', () => resolve()));
+      vi.stubEnv('PATH', directory);
+      const started = Date.now();
+
+      const cleanup = await Effect.runPromise(
+        killProcessTree(child, { graceMs: 4000, signalProcessGroup: true }),
+      );
+
+      // The child dies on SIGTERM, so the sweep returns long before the 4 s grace ends.
+      expect(Date.now() - started).toBeLessThan(2000);
+      expect(cleanup).toEqual({ unreapedProcessIds: [], cleanupConfirmed: false });
+      await closed;
+      expect(child.signalCode).toBe('SIGTERM');
+    } finally {
+      vi.unstubAllEnvs();
+      child.kill('SIGKILL');
+      await closed;
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it('bounds an unresponsive ps observation inside a masked cleanup sweep', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-stalled-ps-'));
     const pidFile = join(directory, 'ps-pid');
