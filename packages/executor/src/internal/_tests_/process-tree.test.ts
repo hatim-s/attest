@@ -103,8 +103,11 @@ describe('listDescendantProcesses', () => {
         await Effect.runPromise(
           Effect.gen(function* () {
             const observation = yield* Effect.forkChild(listDescendantProcesses(process.pid));
-            // Interrupt once the stub has started, while its scan is still pending.
-            yield* Effect.tryPromise(() => vi.waitFor(() => readFile(pidFile, 'utf8')));
+            // Interrupt once the stub has started, while its scan is still pending. Starting a
+            // shell can take over a second on a loaded host, so wait up to 5 s.
+            yield* Effect.tryPromise(() =>
+              vi.waitFor(() => readFile(pidFile, 'utf8'), { timeout: 5000 }),
+            );
             yield* Fiber.interrupt(observation);
           }),
         );
