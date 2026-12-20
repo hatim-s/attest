@@ -209,7 +209,7 @@ response's `content-type`. Unlike the response envelope, the completion rejects 
 
 **Invocation error or case failure.** An invocation error (spawn failure, timeout, bad envelope, non-zero exit, HTTP 5xx) means attest could not evaluate the case. A well-formed `error` envelope or a failing metric score is a result.
 
-**Containment.** CLI process-tree termination is best-effort. A process that daemonizes into a new session after the pre-kill snapshot can escape, and so can a child spawned after that snapshot. Before signalling, the runner compares each process's start time and command to reduce PID-reuse risk. Same-second reuse by the same command still matches, and a process can change between the check and the signal. Diagnostics list unreaped or unverified processes.
+**Containment.** CLI process-tree termination is best-effort. A process that daemonizes into a new session after the pre-kill snapshot can escape, and so can a child spawned after that snapshot. To reduce PID-reuse risk, the runner checks a process before signalling it. For a process it already tracks, it compares start time and command. For a descendant found in the termination scan, it compares start time only, then reads the command after the group signal, so same-second reuse by any command still matches and a descendant that ran exec between the two reads is kept. A process can also change between the check and the signal. Diagnostics list unreaped or unverified processes.
 
 Unknown request fields are extensions. The parser keeps unknown top-level response fields and
 reports each one as a warning.

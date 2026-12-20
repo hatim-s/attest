@@ -29,6 +29,14 @@ const OBSERVER_CLOSE_TIMEOUT_MS = 100;
 
 const SWEEP_DEADLINE_MS = 5000;
 
+/**
+ * How long the sweep waits for the direct child to be reaped after the group SIGKILL. It is its
+ * own allowance rather than a share of the sweep deadline, because a grace as long as the sweep
+ * sends SIGKILL at that deadline and would leave no time at all. It matches the callers' 1 s waits
+ * for the child's close.
+ */
+const ROOT_REAP_ALLOWANCE_MS = 1000;
+
 const IDENTITY_QUERY_FIELDS = 'pid=,lstart=,comm=';
 
 type ProcessIdentity = {
@@ -476,6 +484,29 @@ const isDirectChildAlive = (child: ChildProcess): boolean => {
   return child.exitCode === null && child.signalCode === null;
 };
 
+/**
+ * Sends the group SIGKILL while the direct child is live, then waits up to
+ * `ROOT_REAP_ALLOWANCE_MS` for Node to reap the child. The sweep may run no `ps` after this point,
+ * so without the wait it could return, and report cleanup confirmed, while the killed child is
+ * still alive. Returns at once when the child is already reaped.
+ */
+const killGroupAndAwaitChild = Effect.fn('process.killGroupAndAwaitChild')(function* (
+  child: ChildProcess,
+  rootProcessId: number,
+): Effect.fn.Return<void> {
+  if (!isDirectChildAlive(child)) return;
+  sendSignal(-rootProcessId, 'SIGKILL');
+  const reapDeadline = Date.now() + ROOT_REAP_ALLOWANCE_MS;
+
+  // `exitCode` and `signalCode` change only when the event loop handles the exit, so sleep
+  // between checks instead of spinning.
+  while (isDirectChildAlive(child) && Date.now() < reapDeadline) {
+    yield* Effect.sleep(
+      Math.min(PROCESS_EXIT_POLL_INTERVAL_MS, Math.max(0, reapDeadline - Date.now())),
+    );
+  }
+});
+
 const signalIdentities = (identities: readonly ProcessIdentity[], signal: NodeJS.Signals): void => {
   for (const identity of identities) sendSignal(identity.processId, signal);
 };
@@ -527,8 +558,16 @@ const killProcessTree = Effect.fn('process.killProcessTree')(function* (
     available = true,
     undescribedRows: readonly ProcessTableRow[] = [],
   ): ProcessCleanup => {
+    // A group-signalled child still alive here outlived the group SIGKILL and the reap allowance.
+    const survivingRoot =
+      options.signalProcessGroup && isDirectChildAlive(child) ? [rootProcessId] : [];
+
     const unreapedProcessIds = [
-      ...new Set([...processIds(identities), ...undescribedRows.map((row) => row.processId)]),
+      ...new Set([
+        ...survivingRoot,
+        ...processIds(identities),
+        ...undescribedRows.map((row) => row.processId),
+      ]),
     ];
 
     return {
@@ -538,10 +577,6 @@ const killProcessTree = Effect.fn('process.killProcessTree')(function* (
         options.initialObservationAvailable !== false &&
         unreapedProcessIds.length === 0,
     };
-  };
-
-  const killGroupIfAlive = (): void => {
-    if (isDirectChildAlive(child)) sendSignal(-rootProcessId, 'SIGKILL');
   };
 
   const sweepDeadline = Date.now() + SWEEP_DEADLINE_MS;
@@ -574,7 +609,7 @@ const killProcessTree = Effect.fn('process.killProcessTree')(function* (
       yield* Effect.sleep(Math.min(PROCESS_EXIT_POLL_INTERVAL_MS, graceDeadline - Date.now()));
     }
 
-    killGroupIfAlive();
+    yield* killGroupAndAwaitChild(child, rootProcessId);
 
     return result(identities, false);
   }
@@ -582,7 +617,7 @@ const killProcessTree = Effect.fn('process.killProcessTree')(function* (
   const termTargets = yield* readSignalTargets(identities, discoveredRows, sweepDeadline);
 
   if (termTargets === undefined) {
-    if (options.signalProcessGroup) killGroupIfAlive();
+    if (options.signalProcessGroup) yield* killGroupAndAwaitChild(child, rootProcessId);
 
     return result(identities, false, discoveredRows);
   }
@@ -599,7 +634,7 @@ const killProcessTree = Effect.fn('process.killProcessTree')(function* (
       sweepDeadline,
     );
 
-    killGroupIfAlive();
+    yield* killGroupAndAwaitChild(child, rootProcessId);
 
     if (!snapshotsAvailable) return result([...identitiesByKey.values()], false);
   } else {
