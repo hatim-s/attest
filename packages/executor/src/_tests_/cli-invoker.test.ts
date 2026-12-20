@@ -502,7 +502,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
   });
 
   it.runIf(process.platform === 'darwin')(
-    'joins a slow macOS snapshot after CLI close and skips the queued first-output scan',
+    'joins slow macOS snapshots after CLI close without repeating either observation',
     async () => {
       const directory = await mkdtemp(join(tmpdir(), 'attest-slow-ps-'));
       const log = join(directory, 'observations');
@@ -526,9 +526,7 @@ echo $$ >> "${log}"
         );
 
         expect(attempt).toMatchObject({ status: 'ok', raw: { output: 'done' } });
-        // The launch scan is still running when first output arrives, so that request queues for
-        // the next scan. The agent exits before it can spawn, so it resolves empty and never runs.
-        expect((await readFile(log, 'utf8')).trim().split('\n')).toHaveLength(1);
+        expect((await readFile(log, 'utf8')).trim().split('\n')).toHaveLength(2);
       } finally {
         vi.unstubAllEnvs();
         await rm(directory, { recursive: true, force: true });

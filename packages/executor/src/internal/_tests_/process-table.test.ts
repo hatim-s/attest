@@ -16,16 +16,16 @@ import { listDescendantProcesses } from '../process-tree.js';
 const FAKE_ROOT = 4242;
 
 /**
- * Fake `ps`: logs each spawn, then after a delay prints one child of FAKE_ROOT whose pid encodes
- * the scan number (90001 for the first scan, 90002 for the second, and so on).
+ * Fake `ps`: logs each spawn, then after a delay prints one child of FAKE_ROOT whose pid is the
+ * fake scan's own pid, so every observation names the scan it came from.
  */
-const FAKE_SCAN = `echo scan >> "$1"; n=$(wc -l < "$1"); sleep 0.4; echo "$((90000 + n)) ${String(FAKE_ROOT)} Thu Aug  6 19:00:00 2026"`;
+const FAKE_SCAN = `echo $$ >> "$1"; sleep 0.4; echo "$$ ${String(FAKE_ROOT)} Thu Aug  6 19:00:00 2026"`;
 
-/** Returns the scan number an observation came from, or the observation tag when it has none. */
-const scanNumber = (observation: ProcessTableObservation): number | string =>
+/** Returns the pid of the scan an observation came from, or undefined when it has no table. */
+const scanOf = (observation: ProcessTableObservation): number | undefined =>
   observation._tag === 'Observed'
-    ? (findDescendantRows(observation.table, [FAKE_ROOT])[0]?.processId ?? 0) - 90000
-    : observation._tag;
+    ? findDescendantRows(observation.table, [FAKE_ROOT])[0]?.processId
+    : undefined;
 
 describe('ProcessTableSampler', () => {
   let directory = '';
@@ -45,25 +45,36 @@ describe('ProcessTableSampler', () => {
     await rm(directory, { recursive: true, force: true });
   });
 
-  it('shares one scan between queued requests and never joins a scan spawned earlier', async () => {
+  it('starts two scans at once, then shares one pending scan among later requests', async () => {
     const results = await Effect.runPromise(
       Effect.gen(function* () {
-        const first = yield* Effect.forkChild(sampler.observe());
-        // Let the first scan start, so the next requests arrive while it runs.
+        const running = yield* Effect.forkChild(
+          Effect.all([sampler.observe(), sampler.observe()], { concurrency: 'unbounded' }),
+        );
+
+        // Let both slots fill, so the next requests arrive while those scans run.
         yield* Effect.sleep(50);
 
-        const queued = yield* Effect.forkChild(
+        const pending = yield* Effect.forkChild(
           Effect.all([sampler.observe(), sampler.observe(), sampler.observe()], {
             concurrency: 'unbounded',
           }),
         );
 
-        return [yield* Fiber.join(first), ...(yield* Fiber.join(queued))];
+        return { running: yield* Fiber.join(running), pending: yield* Fiber.join(pending) };
       }),
     );
 
-    expect(results.map(scanNumber)).toEqual([1, 2, 2, 2]);
-    expect(await countScans()).toBe(2);
+    const [first, second] = results.running.map(scanOf);
+    const pending = results.pending.map(scanOf);
+
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    expect(second).not.toBe(first);
+    // The pending requests share one scan and never join one spawned before they asked.
+    expect(new Set(pending).size).toBe(1);
+    expect([first, second]).not.toContain(pending[0]);
+    expect(await countScans()).toBe(3);
   });
 
   it('resolves a queued request at once when its root exits before its scan spawns', async () => {
@@ -73,7 +84,11 @@ describe('ProcessTableSampler', () => {
       Effect.gen(function* () {
         // The shortcut needs one table first, proving ps works on this host.
         yield* sampler.observe();
-        const first = yield* Effect.forkChild(sampler.observe());
+
+        const first = yield* Effect.forkChild(
+          Effect.all([sampler.observe(), sampler.observe()], { concurrency: 'unbounded' }),
+        );
+
         yield* Effect.sleep(50);
         const queued = yield* Effect.forkChild(sampler.observe({ rootExited }));
         yield* Effect.sleep(50);
@@ -88,10 +103,10 @@ describe('ProcessTableSampler', () => {
 
     expect(results.queuedResult).toEqual({ _tag: 'RootExited' });
     expect(results.firstStillRunning).toBe(true);
-    expect(scanNumber(results.firstResult)).toBe(2);
-    // No waiter was left for the queued scan, so it never spawned.
+    expect(results.firstResult.map(scanOf)).not.toContain(undefined);
+    // No waiter was left for the pending scan, so it never spawned: one warm-up plus two slots.
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(await countScans()).toBe(2);
+    expect(await countScans()).toBe(3);
   });
 });
 

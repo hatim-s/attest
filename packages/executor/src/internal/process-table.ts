@@ -12,6 +12,15 @@ const BASE_OBSERVATION_MS = 2000;
 /** Longest wait any caller may extend to (the macOS CLI bound from PR #176). */
 const EXTENDED_OBSERVATION_MS = 5000;
 
+/**
+ * Scans allowed in flight at once. One CLI case asks for a table at launch and again at first
+ * output. With a cap of 1 the first-output request queues behind the same case's launch scan, and
+ * a fast agent exits before that queued scan starts, so the first-output snapshot is lost and an
+ * escaping descendant can go unseen. A cap of 2 lets both of one case's scans start at once, as
+ * they did before the sampler, while still bounding `ps` contention under concurrency.
+ */
+const MAX_RUNNING_SCANS = 2;
+
 /** Time reserved within the extended bound to reap a wedged `ps`. */
 const OBSERVER_CLOSE_TIMEOUT_MS = 100;
 
@@ -131,14 +140,15 @@ const toObservation = (
 };
 
 /**
- * Shares full process-table scans between concurrent callers. At most one `ps` runs at a time.
- * A request joins the running scan only if it started that scan itself; otherwise it waits for
- * the next scan, which every request queued meanwhile shares. A table therefore always reflects
- * the system at or after the request time. When every waiter of a running scan has left, the
- * scan is killed so an abandoned `ps` never delays the next one.
+ * Shares full process-table scans between concurrent callers. At most `MAX_RUNNING_SCANS` `ps`
+ * processes run at a time. A request joins the pending scan (queued, not yet spawned) if there is
+ * one; otherwise it starts a scan at once when a slot is free, or becomes the pending scan that
+ * later requests share until a slot frees. A request never joins a scan spawned before it asked,
+ * so a table always reflects the system at or after the request time. When every waiter of a
+ * running scan has left, the scan is killed so an abandoned `ps` never holds a slot.
  */
 class ProcessTableSampler {
-  private running: Scan | undefined;
+  private readonly running = new Set<Scan>();
   private queued: Scan | undefined;
   /** Set once any scan produced a table; gates the `RootExited` shortcut. */
   private tableObserved = false;
@@ -163,21 +173,21 @@ class ProcessTableSampler {
     return yield* this.awaitScan(scan, request).pipe(Effect.ensuring(this.leave(scan)));
   });
 
-  /** Adds one waiter to the running scan when idle, or to the queued scan otherwise. */
+  /** Adds one waiter to the pending scan, a newly started scan, or a new pending scan. */
   private enroll(): Scan {
-    if (this.running === undefined) {
-      const scan = createScan();
-      scan.waiters = 1;
-      this.running = scan;
-      this.launch(scan);
+    const scan = this.queued ?? createScan();
+    scan.waiters += 1;
 
-      return scan;
+    if (scan === this.queued) return scan;
+
+    if (this.running.size < MAX_RUNNING_SCANS) {
+      this.running.add(scan);
+      this.launch(scan);
+    } else {
+      this.queued = scan;
     }
 
-    this.queued ??= createScan();
-    this.queued.waiters += 1;
-
-    return this.queued;
+    return scan;
   }
 
   /** Whether the root has exited and `ps` has already proved it works on this host. */
@@ -256,7 +266,7 @@ class ProcessTableSampler {
     return Effect.suspend(() => {
       scan.waiters -= 1;
 
-      if (scan.waiters > 0 || scan !== this.running || Deferred.isDoneUnsafe(scan.result)) {
+      if (scan.waiters > 0 || !this.running.has(scan) || Deferred.isDoneUnsafe(scan.result)) {
         return Effect.void;
       }
 
@@ -321,20 +331,20 @@ class ProcessTableSampler {
     Deferred.doneUnsafe(scan.result, Effect.succeed(table));
   }
 
-  /** Releases the scan's resources and starts the queued scan if anyone still waits for it. */
+  /** Releases the scan's slot and starts the pending scan if anyone still waits for it. */
   private finish(scan: Scan): void {
     if (Deferred.isDoneUnsafe(scan.finished)) return;
     Deferred.doneUnsafe(scan.finished, Effect.void);
     clearTimeout(scan.timer);
     scan.child?.stdout?.destroy();
 
-    if (this.running !== scan) return;
+    if (!this.running.delete(scan)) return;
     const next = this.queued;
-    this.running = undefined;
     this.queued = undefined;
 
+    // A pending scan whose waiters all left (their roots exited) is dropped without spawning.
     if (next !== undefined && next.waiters > 0) {
-      this.running = next;
+      this.running.add(next);
       this.launch(next);
     }
   }
