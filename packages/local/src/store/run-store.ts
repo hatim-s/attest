@@ -16,7 +16,7 @@ import {
 
 import { resolve } from 'node:path';
 
-import { Kysely } from 'kysely';
+import { Kysely, sql } from 'kysely';
 
 import {
   canonicalStringify,
@@ -48,13 +48,14 @@ import {
   selectRunRow,
   selectCaseRow,
   toCaseRecord,
+  toDiffCases,
   toMetricEvaluation,
   toRunRecord,
 } from './internal/row-mapping.js';
 import { openReadonlySqliteHandle, openSqliteHandle } from './internal/open-sqlite-handle.js';
 
 import { migrateToLatest, validateReadableSchema } from './migration-runner.js';
-import type { Database, MetricResultsTable, RunsTable } from './schema.js';
+import type { CasesTable, Database, MetricResultsTable, RunsTable } from './schema.js';
 
 const databaseLocks = new Map<string, ReturnType<typeof createLock>>();
 
@@ -467,6 +468,42 @@ class SqliteRunStore implements RunStore {
     }.bind(this),
   );
 
+  /**
+   * Reads what a comparison needs in one statement, never touching the request, response or trace.
+   * `verdict` sits after those blobs in a case row, so it must come from idx_cases_window.
+   */
+  listDiffCases = Effect.fn('SqliteRunStore.listDiffCases')(
+    function* (this: SqliteRunStore, runId: string) {
+      yield* this.#getRunRow(runId);
+
+      const rows = yield* readStore(() =>
+        this.#database
+          .selectFrom(
+            sql<CasesTable>`(select * from cases indexed by idx_cases_window)`.as('cases'),
+          )
+          .leftJoin('metric_results', 'metric_results.case_row_id', 'cases.id')
+          .select([
+            'cases.id',
+            'cases.suite_name',
+            'cases.case_id',
+            'cases.input_hash',
+            'cases.verdict',
+            'metric_results.metric_name',
+            'metric_results.status',
+            'metric_results.score',
+            'metric_results.pass',
+          ])
+          .where('cases.run_id', '=', runId)
+          .orderBy('cases.suite_name')
+          .orderBy('cases.case_id')
+          .orderBy('metric_results.id')
+          .execute(),
+      );
+
+      return yield* storeDecode('Could not decode comparison cases.', () => toDiffCases(rows));
+    }.bind(this),
+  );
+
   /** Loads one case detail while preserving distinct missing-run and missing-case semantics. */
   getCase = Effect.fn('SqliteRunStore.getCase')(
     function* (this: SqliteRunStore, runId: string, suiteName: string, caseId: string) {
@@ -615,6 +652,7 @@ const makeRuns = (database: Kysely<Database>, owner: StoreScope): RunStore => {
     listRuns: (...args) => owner.run(runs.listRuns(...args)),
     getCase: (...args) => owner.run(runs.getCase(...args)),
     getRunWithCases: (...args) => owner.run(runs.getRunWithCases(...args)),
+    listDiffCases: (...args) => owner.run(runs.listDiffCases(...args)),
     listCaseSummaries: (...args) => owner.run(runs.listCaseSummaries(...args)),
   };
 };

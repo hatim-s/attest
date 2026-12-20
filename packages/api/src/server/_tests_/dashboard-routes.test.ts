@@ -50,6 +50,7 @@ const recordingSource = () => {
     getRun: unused,
     getCase: unused,
     getRunWithCases: unused,
+    listDiffCases: unused,
   };
 
   return { source, calls };

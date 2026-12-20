@@ -12,6 +12,7 @@ export {
   computeCaseVerdict,
   summarizeCaseRecord,
   summarizeVerdicts,
+  toDiffCase,
   type CaseVerdictEvidence,
   type MetricVerdictEvidence,
 } from './case-summary.js';
@@ -31,6 +32,7 @@ export {
   type CaseRecord,
   type CaseSummary,
   type CaseVerdict,
+  type DiffCase,
   type RunMetadata,
   type ProjectCatalog,
   type ProjectRecord,
@@ -48,6 +50,7 @@ export {
 
 export {
   caseRecordSchema,
+  diffCaseSchema,
   runRecordSchema,
   storedCaseExecutionSchema,
   storedMetricEvaluationSchema,

@@ -4,6 +4,7 @@ import type {
   CaseRecord,
   CaseSummary,
   CaseVerdict,
+  DiffCase,
   RunSummary,
   StoredMetricEvaluation,
 } from './types.js';
@@ -84,6 +85,27 @@ const caseRecordVerdict = (record: CaseRecord): CaseVerdict =>
     record.metrics,
   );
 
+/**
+ * Projects a full stored case into what a comparison reads. This is the reference for every
+ * narrower RunSource.listDiffCases, and the implementation for hosts that already hold records.
+ */
+const toDiffCase = (record: CaseRecord): DiffCase => ({
+  suiteName: record.suiteName,
+  caseId: record.caseId,
+  inputHash: record.inputHash,
+  verdict: caseRecordVerdict(record),
+  metrics: record.metrics.map((metric) =>
+    metric.status === 'evaluated'
+      ? {
+          metricName: metric.metricName,
+          status: metric.status,
+          score: metric.score,
+          pass: metric.pass,
+        }
+      : { metricName: metric.metricName, status: metric.status },
+  ),
+});
+
 /** Averages evaluated scores; errored metrics have no score and are left out. */
 const averageMetricScore = (metrics: readonly StoredMetricEvaluation[]): number | undefined => {
   const scores = metrics.flatMap((metric) => (metric.status === 'evaluated' ? [metric.score] : []));
@@ -123,6 +145,7 @@ export {
   computeCaseVerdict,
   summarizeCaseRecord,
   summarizeVerdicts,
+  toDiffCase,
   type CaseVerdictEvidence,
   type MetricVerdictEvidence,
 };

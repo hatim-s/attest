@@ -50,17 +50,27 @@ const hasSameTests = (base: EvalScope, candidate: EvalScope): boolean =>
   base.tests.length === candidate.tests.length &&
   base.tests.every((test, index) => test === candidate.tests[index]);
 
+/** Reads the run first, so a missing run fails before its cases are listed. */
+const loadSide = Effect.fn('diffRuns.loadSide')(function* (
+  source: Pick<RunSource, 'getRun' | 'listDiffCases'>,
+  runId: string,
+) {
+  const run = yield* source.getRun(runId);
+
+  return { run, cases: yield* source.listDiffCases(runId) };
+});
+
 /**
  * Loads two runs and delegates their cases to the pure classifier. Runs over a partial or
  * different test selection compare only shared cases, so skipped cases never read as removals.
  */
 const diffRuns = Effect.fn('diffRuns')(function* (
-  source: Pick<RunSource, 'getRunWithCases'>,
+  source: Pick<RunSource, 'getRun' | 'listDiffCases'>,
   baseRunId: string,
   candidateRunId: string,
 ) {
   const [base, candidate] = yield* Effect.all(
-    [source.getRunWithCases(baseRunId), source.getRunWithCases(candidateRunId)],
+    [loadSide(source, baseRunId), loadSide(source, candidateRunId)],
     { concurrency: 2 },
   );
 

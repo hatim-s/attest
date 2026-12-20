@@ -1,6 +1,7 @@
 import { AGENT_PROTOCOL } from '@attest/contracts';
 import { describe, expect, it } from 'vitest';
 
+import { toDiffCase } from '../../store/case-summary.js';
 import type { CaseRecord, CaseVerdict, StoredMetricEvaluation } from '../../store/types.js';
 import { classifyRuns } from '../classify.js';
 import type { CaseTransitionKind } from '../types.js';
@@ -70,8 +71,14 @@ const caseRecord = (verdict: CaseVerdict, options: CaseOptions = {}): CaseRecord
   return { ...shared, outcome: 'completed', response: {} };
 };
 
+const classifyRecords = (
+  base: CaseRecord[],
+  candidate: CaseRecord[],
+  options: Parameters<typeof classifyRuns>[2],
+) => classifyRuns(base.map(toDiffCase), candidate.map(toDiffCase), options);
+
 const classifyPair = (base?: CaseRecord, candidate?: CaseRecord) =>
-  classifyRuns(base ? [base] : [], candidate ? [candidate] : [], comparison).transitions[0]!;
+  classifyRecords(base ? [base] : [], candidate ? [candidate] : [], comparison).transitions[0]!;
 
 describe('classifyRuns', () => {
   const matrix: Array<[CaseVerdict, CaseVerdict, CaseTransitionKind]> = [
@@ -126,7 +133,7 @@ describe('classifyRuns', () => {
   });
 
   it('orders transitions by suite name and then case id', () => {
-    const diff = classifyRuns(
+    const diff = classifyRecords(
       [
         caseRecord('pass', { suiteName: 'zeta', caseId: 'two' }),
         caseRecord('pass', { suiteName: 'alpha', caseId: 'three' }),
@@ -152,7 +159,7 @@ describe('classifyRuns', () => {
   ] as const)(
     '%s never marks incomparable transitions flaky',
     (_, hashes, baseVerdict, candidateVerdict) => {
-      const diff = classifyRuns(
+      const diff = classifyRecords(
         [caseRecord(baseVerdict, { score: 0.5, inputHash: 'input' })],
         [caseRecord(candidateVerdict, { score: 0.5, inputHash: 'input' })],
         hashes,
@@ -187,7 +194,7 @@ describe('classifyRuns', () => {
       flakiness: undefined,
     });
 
-    const fixed = classifyRuns(
+    const fixed = classifyRecords(
       [caseRecord('fail', { score: 0.5, inputHash: 'input' })],
       [caseRecord('pass', { score: 0.5, inputHash: 'input' })],
       comparison,
@@ -208,7 +215,7 @@ describe('classifyRuns', () => {
       caseRecord('pass', { caseId: 'new-sample' }),
     ];
 
-    const result = classifyRuns(base, candidate, { ...comparison, sharedOnly: true });
+    const result = classifyRecords(base, candidate, { ...comparison, sharedOnly: true });
     expect(result.transitions.map(({ kind }) => kind)).toEqual(['regressed']);
     expect(result.summary).toMatchObject({
       basePassRate: 1,

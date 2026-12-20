@@ -12,6 +12,7 @@ import {
 } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import { indexedTimestampSchema } from '../../records/dashboard-schemas.js';
+import { caseVerdictSchema } from '../../records/projection-schemas.js';
 
 const isoTimestampSchema = Schema.String.check(
   Schema.makeFilter(
@@ -170,7 +171,34 @@ const caseRecordSchema = Schema.Union([
   Schema.Struct({ ...failedExecutionFields, ...caseRecordFields }),
 ]);
 
+const [evaluatedMetricSchema, erroredMetricSchema] = storedMetricEvaluationSchema.members;
+
+/** The metric facts a comparison reads. Only an evaluated metric carries a score and a pass. */
+const diffMetricSchema = Schema.Union([
+  Schema.Struct({
+    metricName: metricBase.metricName,
+    status: evaluatedMetricSchema.fields.status,
+    score: evaluatedMetricSchema.fields.score,
+    pass: evaluatedMetricSchema.fields.pass,
+  }),
+  Schema.Struct({
+    metricName: metricBase.metricName,
+    status: erroredMetricSchema.fields.status,
+  }),
+]);
+
+/** The case facts a comparison reads, so hosts can skip the request, response and trace. */
+const diffCaseSchema = Schema.Struct({
+  suiteName: executionBase.suiteName,
+  caseId: executionBase.caseId,
+  inputHash: caseRecordFields.inputHash,
+  verdict: caseVerdictSchema,
+  metrics: Schema.Array(diffMetricSchema),
+});
+
 type CaseRecord = typeof caseRecordSchema.Type;
+
+type DiffCase = typeof diffCaseSchema.Type;
 
 type RunMetadata = typeof runMetadataSchema.Type;
 
@@ -187,10 +215,12 @@ type StoredMetricEvaluation = typeof storedMetricEvaluationSchema.Type;
 
 export {
   caseRecordSchema,
+  diffCaseSchema,
   runRecordSchema,
   storedCaseExecutionSchema,
   storedMetricEvaluationSchema,
   type CaseRecord,
+  type DiffCase,
   type RunMetadata,
   type RunRecord,
   type RunSummary,
