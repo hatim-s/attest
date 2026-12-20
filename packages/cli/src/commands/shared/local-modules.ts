@@ -1,32 +1,58 @@
 import * as Effect from 'effect/Effect';
 
+import { AttestCliError } from '../../errors/cli-error.js';
+
 /*
- * Lazy loaders for the local application adapters. Registration files import these instead of
+ * Lazy loaders for the local application modules. Registration files import these instead of
  * the adapters, so building the command tree for `--help` or `--version` loads none of the
- * store, runtime, executor or dashboard code. Each loader imports its adapter when a command
+ * store, runtime, executor or dashboard code. Each loader imports its module when a command
  * program yields it; Node caches the module after the first load.
- *
- * A failed import means a broken install rather than a command failure, so it is a defect.
  */
 
-const localAgent = Effect.promise(() => import('@attest/local/agent'));
+/**
+ * Imports one local entry. A failed import means a broken install, so it fails with a coded
+ * error that names the entry and keeps Node's error, which names the missing file, as its cause.
+ */
+const loadLocalModule = <Module>(entry: string, load: () => Promise<Module>) =>
+  Effect.tryPromise({
+    try: load,
+    catch: (cause) =>
+      new AttestCliError('internal_error', `Could not load ${entry}.`, {
+        cause,
+        hint: 'Reinstall Attest.',
+      }),
+  });
 
-const localCloud = Effect.promise(() => import('@attest/local/cloud'));
+const localAgent = loadLocalModule('@attest/local/agent', () => import('@attest/local/agent'));
 
-const localEval = Effect.promise(() => import('@attest/local/eval'));
+const localApplication = loadLocalModule(
+  '@attest/local/application',
+  () => import('@attest/local/application'),
+);
 
-const localMetric = Effect.promise(() => import('@attest/local/metric'));
+const localCloud = loadLocalModule('@attest/local/cloud', () => import('@attest/local/cloud'));
 
-const localProject = Effect.promise(() => import('@attest/local/project'));
+const localEval = loadLocalModule('@attest/local/eval', () => import('@attest/local/eval'));
 
-const localRegistry = Effect.promise(() => import('@attest/local/registry'));
+const localMetric = loadLocalModule('@attest/local/metric', () => import('@attest/local/metric'));
 
-const localRuns = Effect.promise(() => import('@attest/local/runs'));
+const localProject = loadLocalModule(
+  '@attest/local/project',
+  () => import('@attest/local/project'),
+);
 
-const localTest = Effect.promise(() => import('@attest/local/test'));
+const localRegistry = loadLocalModule(
+  '@attest/local/registry',
+  () => import('@attest/local/registry'),
+);
+
+const localRuns = loadLocalModule('@attest/local/runs', () => import('@attest/local/runs'));
+
+const localTest = loadLocalModule('@attest/local/test', () => import('@attest/local/test'));
 
 export {
   localAgent,
+  localApplication,
   localCloud,
   localEval,
   localMetric,
