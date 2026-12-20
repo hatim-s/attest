@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,6 +64,20 @@ const bundledSources = async (chunk: string): Promise<string[]> => {
 };
 
 /**
+ * Lists the scripts the last bundle wrote. `dist` can also hold chunks from an older build that a
+ * cache restore left behind; packing leaves those out, so the test ignores them too.
+ */
+const bundleScripts = async (): Promise<string[]> => {
+  const list: unknown = JSON.parse(await readFile(join(CLI_DIST, 'cli-bundle.json'), 'utf8'));
+
+  if (!isJsonValue(list) || !isJsonObject(list) || !Array.isArray(list.files)) {
+    throw new Error('dist/cli-bundle.json lists no files.');
+  }
+
+  return list.files.flatMap((file) => (isString(file) && file.endsWith('.js') ? [file] : []));
+};
+
+/**
  * Finds the chunk a lazy local loader imports. Re-export entries such as `project/index.ts` emit
  * no code, so their source maps do not name them; the bundled loader call names the chunk instead.
  */
@@ -75,8 +89,7 @@ const loaderChunk = async (entry: string): Promise<string> => {
 
   const chunks: string[] = [];
 
-  for (const file of await readdir(CLI_DIST)) {
-    if (!file.endsWith('.js')) continue;
+  for (const file of await bundleScripts()) {
     const match = loader.exec(await readFile(join(CLI_DIST, file), 'utf8'));
 
     if (match?.[1] !== undefined) chunks.push(match[1]);
