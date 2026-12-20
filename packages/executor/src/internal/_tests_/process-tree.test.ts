@@ -318,6 +318,61 @@ describe('killProcessTree', () => {
     }
   });
 
+  it('signals the group before the targeted query that names discovered descendants', async () => {
+    // The stub's full table lists one descendant of the agent. Its first targeted query then
+    // blocks until the test sees the agent die of SIGTERM. Had SIGTERM waited for that query,
+    // the agent would still be alive when the query's own ps bound killed it.
+    const stub = (directory: string) => `#!/bin/sh
+case "$*" in
+  *-Ao*)
+    read root < "${join(directory, 'root')}"
+    echo "$$ $root ${STARTED_AT}"
+    exit 0
+    ;;
+esac
+if [ ! -e "${join(directory, 'queried')}" ]; then
+  : > "${join(directory, 'queried')}"
+  while [ ! -e "${join(directory, 'release')}" ]; do /bin/sleep 0.01; done
+  echo released > "${join(directory, 'order')}"
+fi
+exit 1
+`;
+
+    await withStubPs(stub, async (directory) => {
+      vi.unstubAllEnvs();
+
+      const child = spawnInProcessGroup(
+        [process.execPath, '-e', "process.stdout.write('ready'); setInterval(() => {}, 1000);"],
+        { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' } },
+      );
+
+      const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+      const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+
+      try {
+        await new Promise<void>((resolve) => child.stdout?.once('data', () => resolve()));
+        await writeFile(join(directory, 'root'), String(child.pid));
+        vi.stubEnv('PATH', directory);
+
+        const cleanup = Effect.runPromise(
+          killProcessTree(child, { graceMs: 4000, signalProcessGroup: true }),
+        );
+
+        await exited;
+        await writeFile(join(directory, 'release'), '');
+
+        await expect(cleanup).resolves.toEqual({ unreapedProcessIds: [], cleanupConfirmed: true });
+        expect(child.signalCode).toBe('SIGTERM');
+        // The blocked query saw the release, so SIGTERM went out while it was still running.
+        expect(await readFile(join(directory, 'order'), 'utf8')).toBe('released\n');
+      } finally {
+        vi.unstubAllEnvs();
+        child.kill('SIGKILL');
+        await closed;
+      }
+    });
+  });
+
   it('bounds an unresponsive ps observation inside a masked cleanup sweep', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-stalled-ps-'));
     const pidFile = join(directory, 'ps-pid');
