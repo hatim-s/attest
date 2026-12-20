@@ -4,15 +4,12 @@ import { CancellationRegistry } from '../commands/eval/eval-cancellation.js';
 import { finishWithRelease } from '../internal/lifecycle-cause.js';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
 import {
   parseWithSchemaSync,
   EVAL_RUN_SCHEMA_ID,
   evalRunSchema,
   type EvalEvent,
-  type EvalRun,
   type EvalRunRequest,
 } from '@attest/contracts';
 import type { StoreError } from '@attest/core';
@@ -39,9 +36,8 @@ import {
 import { resolveEvalRun } from '../commands/eval/eval-resolver.js';
 import { metricSandboxIsolation } from '../commands/eval/metric-sandbox.js';
 import { loadCommandProject } from '../commands/project/load-command-project.js';
+import { readGitMetadata } from './git-metadata.js';
 import { readStoredRun } from './read-stored-run.js';
-
-const execFileAsync = promisify(execFile);
 
 type RunConfigurationOptions = {
   argv: readonly string[];
@@ -50,41 +46,6 @@ type RunConfigurationOptions = {
   terminalFailure: EvalTerminalFailureFactory;
   workingDirectory: string;
 };
-
-/** Captures bounded Git metadata when the project is in a repository, otherwise omitting it. */
-const readGitMetadata = Effect.fn('readGitMetadata')(function* (projectRoot: string) {
-  const runGit = (arguments_: string[]) =>
-    Effect.tryPromise(() =>
-      execFileAsync('git', ['-C', projectRoot, ...arguments_], {
-        encoding: 'utf8',
-        timeout: 2_000,
-      }),
-    ).pipe(
-      Effect.map(({ stdout }) => stdout.trim() || undefined),
-      Effect.orElseSucceed(() => undefined),
-    );
-
-  const commit = yield* runGit(['rev-parse', '--verify', 'HEAD']);
-
-  if (commit === undefined || !/^[a-f0-9]{7,64}$/u.test(commit)) return undefined;
-
-  const [branch, status] = yield* Effect.all(
-    [
-      runGit(['symbolic-ref', '--quiet', '--short', 'HEAD']),
-      runGit(['status', '--porcelain=v1', '--untracked-files=normal']),
-    ],
-    { concurrency: 2 },
-  );
-
-  let metadata: NonNullable<EvalRun['git']> = {
-    commit,
-    dirty: status !== undefined && status.length > 0,
-  };
-
-  if (branch !== undefined) metadata = { ...metadata, branch };
-
-  return metadata;
-});
 
 /** Runs one immutable snapshot through resolver, engine, adapters, store, artifacts, and events. */
 const runConfiguration = Effect.fn('runConfiguration')(function* (
@@ -100,9 +61,14 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
     workingDirectory: options.workingDirectory,
   });
 
-  const resolved = yield* resolveEvalRun(project, request, { argv: options.argv });
+  // Git only needs the project root, so it runs beside resolution. It must be joined before the
+  // run writes into the project, or those files would mark the work tree dirty.
+  const [git, resolved] = yield* Effect.all(
+    [readGitMetadata(project.root), resolveEvalRun(project, request, { argv: options.argv })],
+    { concurrency: 2 },
+  );
+
   const identity = createRunIdentity();
-  const git = yield* readGitMetadata(project.root);
 
   let runCandidate: typeof evalRunSchema.Encoded = {
     schema: EVAL_RUN_SCHEMA_ID,
