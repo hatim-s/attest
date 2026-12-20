@@ -77,10 +77,14 @@ assertion metrics, so the run needs no network and no LLM. Each timed run starts
 `.attest/` directory. The script also times `--help` and a one-case eval as the startup floor.
 
 Stdout is one JSON object with min, median and raw samples for each measure, plus ms per case.
-Stderr has a short table. Without `--concurrency` the CLI default applies, which is 4
-(`DEFAULT_EVAL_CONCURRENCY` in `packages/core/src/eval/eval-resolver.ts`), and the report says
-`"concurrency": "default"`. Timed runs pass `--timeout 30m` because the CLI caps a whole run at
-60s by default. Project setup is not timed. The script deletes its temp dir on exit.
+Stderr has a short table. `concurrency` in the report is the value the CLI resolved, read from the
+`run_started` event, and `concurrency_source` is `default` or `flag`. The CLI default is 4
+(`DEFAULT_EVAL_CONCURRENCY` in `packages/core/src/eval/eval-resolver.ts`). Timed runs pass
+`--timeout 30m` because the CLI caps a whole run at 60s by default. Project setup is not timed.
+
+Every CLI call runs with `ATTEST_HOME` set inside the temp dir, so the benchmark never writes to
+your project registry. The script deletes its temp dir when it finishes, fails, or receives
+SIGINT or SIGTERM (exit 130 or 143).
 
 ## Compiler and cache ownership
 
