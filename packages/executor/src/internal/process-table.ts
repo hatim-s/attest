@@ -19,7 +19,10 @@ const SWEEP_DEADLINE_MS = 5000;
  * output. With a cap of 1 the first-output request queues behind the same case's launch scan, and
  * a fast agent exits before that queued scan starts, so the first-output snapshot is lost and an
  * escaping descendant can go unseen. A cap of 2 lets both of one case's scans start at once, as
- * they did before the sampler, while still bounding `ps` contention under concurrency.
+ * they did before the sampler, while still bounding `ps` contention under concurrency. Urgent
+ * requests are exempt, so the `ps` processes running at once are the cap plus the urgent requests
+ * in flight. Those are bounded by case concurrency, and the total is no worse than on `main`,
+ * where every caller ran its own `ps`.
  */
 const MAX_RUNNING_SCANS = 2;
 
