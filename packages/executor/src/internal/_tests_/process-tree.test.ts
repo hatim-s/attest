@@ -9,45 +9,36 @@ import {
   killProcessTree,
   listDescendantProcesses,
   parseIdentitySnapshot,
-  parseProcessSnapshot,
   spawnInProcessGroup,
 } from '../process-tree.js';
+import { findDescendantRows, parseProcessTable } from '../process-table.js';
 
-const row = (processId: number, parentProcessId: number, command: string): string => {
-  return `${String(processId).padStart(5)} ${String(parentProcessId).padStart(5)} Thu Aug  6 19:00:00 2026 ${command}`;
+const row = (processId: number, parentProcessId: number): string => {
+  return `${String(processId).padStart(5)} ${String(parentProcessId).padStart(5)} Thu Aug  6 19:00:00 2026`;
 };
 
-describe('parseProcessSnapshot', () => {
-  it('finds deep descendant chains while excluding reparented rows', () => {
-    const snapshot = [
-      row(100, 1, '/usr/bin/root'),
-      row(101, 100, '/usr/bin/child'),
-      row(102, 101, '/usr/bin/grandchild'),
-      row(103, 102, '/usr/bin/great-grandchild'),
-      row(104, 1, '/usr/bin/reparented'),
-    ].join('\n');
+const STARTED_AT = 'Thu Aug  6 19:00:00 2026';
 
-    expect(parseProcessSnapshot(snapshot, 100)).toEqual([
-      { processId: 101, startedAt: 'Thu Aug  6 19:00:00 2026', command: '/usr/bin/child' },
-      { processId: 102, startedAt: 'Thu Aug  6 19:00:00 2026', command: '/usr/bin/grandchild' },
-      {
-        processId: 103,
-        startedAt: 'Thu Aug  6 19:00:00 2026',
-        command: '/usr/bin/great-grandchild',
-      },
+describe('findDescendantRows', () => {
+  it('finds deep descendant chains while excluding reparented rows', () => {
+    const table = parseProcessTable(
+      [row(100, 1), row(101, 100), row(102, 101), row(103, 102), row(104, 1)].join('\n'),
+    );
+
+    expect(findDescendantRows(table, [100])).toEqual([
+      { processId: 101, parentProcessId: 100, startedAt: STARTED_AT },
+      { processId: 102, parentProcessId: 101, startedAt: STARTED_AT },
+      { processId: 103, parentProcessId: 102, startedAt: STARTED_AT },
     ]);
   });
 
   it('ignores malformed rows and terminates self-referencing parent loops', () => {
-    const snapshot = [
-      'not ps output',
-      row(200, 200, '/usr/bin/self'),
-      row(201, 200, '/usr/bin/child'),
-      '202 nope Thu Aug 6 broken',
-    ].join('\n');
+    const table = parseProcessTable(
+      ['not ps output', row(200, 200), row(201, 200), '202 nope Thu Aug 6 broken'].join('\n'),
+    );
 
-    expect(parseProcessSnapshot(snapshot, 200)).toEqual([
-      { processId: 201, startedAt: 'Thu Aug  6 19:00:00 2026', command: '/usr/bin/child' },
+    expect(findDescendantRows(table, [200])).toEqual([
+      { processId: 201, parentProcessId: 200, startedAt: STARTED_AT },
     ]);
   });
 });
@@ -88,11 +79,12 @@ describe('killProcessTree', () => {
       available: false,
     };
 
+    // One attempt is a table scan plus a targeted comm query, which can pass 1 s under load.
     await vi.waitFor(async () => {
       descendants = await Effect.runPromise(listDescendantProcesses(child.pid ?? -1));
       expect(descendants.identities).toHaveLength(1);
       expect(descendants.available).toBe(true);
-    });
+    }, 5000);
 
     const survivors = await Effect.runPromise(
       killProcessTree(child, {

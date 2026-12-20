@@ -13,6 +13,7 @@ export {
 export {
   killProcessTree,
   listDescendantProcesses,
+  observeProcessExit,
   spawnInProcessGroup,
   type ProcessIdentity,
   type ProcessSnapshot,

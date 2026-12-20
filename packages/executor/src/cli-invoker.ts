@@ -26,6 +26,7 @@ import {
 } from './internal/raw-excerpt.js';
 import {
   killProcessTree,
+  observeProcessExit,
   observeProcessSnapshot,
   spawnInProcessGroup,
   type ProcessIdentity,
@@ -289,11 +290,18 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
 
       const snapshots: ProcessIdentity[] = [];
       const terminationRequested = Deferred.makeUnsafe<void>();
+      // A snapshot still queued behind another case's scan resolves at once when the agent exits.
+      const rootExited = observeProcessExit(child);
       let observationsAvailable = true;
 
       const snapshot = Effect.gen(function* () {
         if (child.pid === undefined) return;
-        const observed = yield* observeProcessSnapshot(child.pid, terminationRequested);
+
+        const observed = yield* observeProcessSnapshot(child.pid, {
+          rootExited,
+          terminationRequested,
+        });
+
         snapshots.push(...observed.identities);
         observationsAvailable = observationsAvailable && observed.available;
       });
