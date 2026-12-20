@@ -140,6 +140,54 @@ describe('redactAgentRequest', () => {
   });
 });
 
+describe('redactInvocation terminal reuse', () => {
+  const secrets = ['secret-value'];
+
+  const okAttempt = (payload: string): InvocationResult['attempts'][number] => {
+    const value = { protocol: AGENT_PROTOCOL, output: { text: payload, password: 'unlisted' } };
+
+    return {
+      status: 'ok',
+      raw: { ...value, extra: payload },
+      report: { ok: true, value, warnings: [] },
+      diagnostics: {},
+      durationMs: 1,
+      warnings: [],
+    };
+  };
+
+  it('matches independent redaction when the terminal shares the last attempt payload', () => {
+    const attempt = okAttempt('before secret-value after');
+    const shared: InvocationResult = { ...attempt, attempts: [okAttempt('first'), attempt] };
+
+    // Cloning the terminal payload removes the shared references, so nothing can be reused.
+    const independent: InvocationResult = structuredClone(shared);
+
+    expect(redactInvocation(shared, secrets)).toEqual(redactInvocation(independent, secrets));
+  });
+
+  it('redacts the terminal payload itself when it differs from the last attempt', () => {
+    const attempt = okAttempt('attempt secret-value');
+    const terminal = okAttempt('terminal secret-value');
+    const redacted = redactInvocation({ ...terminal, attempts: [attempt] }, secrets);
+
+    if (redacted.status !== 'ok') throw new Error('unreachable');
+    expect(redacted.raw).toEqual({
+      protocol: AGENT_PROTOCOL,
+      output: { text: 'terminal [REDACTED]', password: '[REDACTED]' },
+      extra: 'terminal [REDACTED]',
+    });
+    expect(redacted.report).toEqual({
+      ok: true,
+      value: {
+        protocol: AGENT_PROTOCOL,
+        output: { text: 'terminal [REDACTED]', password: '[REDACTED]' },
+      },
+      warnings: [],
+    });
+  });
+});
+
 describe('redactMetricEvaluation', () => {
   it('redacts evidence without changing metric identity, kind, or status', () => {
     const evaluation = redactMetricEvaluation(
