@@ -619,11 +619,14 @@ describe('runConfiguration', () => {
     // the same registry and aborts it before returning. A separate application would only publish
     // the request file, which the run polls every 25 ms, racing the release below.
     const application = await openSharedEvalApplication();
+    const collections: Promise<unknown>[] = [];
 
     try {
       // runConfiguration returns only after the run is registered, so it is cancellable now.
       const first = collectEval(await application.run(evalRun(project, { test_ids: ['smoke'] })));
+      collections.push(first);
       const second = collectEval(await application.run(evalRun(project, { test_ids: ['smoke'] })));
+      collections.push(second);
 
       const [firstRunId] = (await readdir(join(project, '.attest', 'eval-runs')))
         .filter((file) => file.endsWith('.json') && !file.endsWith('.cancel.json'))
@@ -656,6 +659,10 @@ describe('runConfiguration', () => {
       });
       expect(completed?.final).toMatchObject({ exit_code: 0, result: { ok: true } });
     } finally {
+      // A failed assertion must not leave agents waiting: close joins running evals, so release
+      // them and drain both runs first, or the failure would surface as a test timeout.
+      await writeFile(releasePath, 'release');
+      await Promise.allSettled(collections);
       await application.close();
     }
 
