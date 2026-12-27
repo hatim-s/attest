@@ -86,7 +86,7 @@ const install = async (
   );
 };
 
-/** Runs the five commands from the packed README using the installed executable. */
+/** Runs the commands from the packed README using the installed executable. */
 const checkQuickstart = async (directory: string): Promise<void> => {
   const readme = await readFile(join(directory, 'node_modules/@attest/cli/README.md'), 'utf8');
   const quickstart = /## Quickstart[\s\S]*?```sh\n([\s\S]*?)```/.exec(readme)?.[1];
