@@ -81,7 +81,7 @@ When an agent call fails, `attest agent test --output json` returns `invocation_
 | `timeout`              | An idle or attempt deadline passed.                                                                   |
 | `output_cap_exceeded`  | stdout, a response body, an event or artifacts exceeded a limit.                                      |
 | `network`              | Transport or response-body I/O failed.                                                                |
-| `missing_credentials`  | The model provider's credentials are unavailable.                                                     |
+| `missing_credentials`  | A variable, secret file or provider key that the agent needs is not set. The message names it.        |
 | `invalid_model`        | The model identifier or provider is invalid.                                                          |
 | `provider_error`       | The model provider or its SDK could not complete the request.                                         |
 | `http_status`          | The endpoint returned a status the transport treats as failure.                                       |
@@ -96,9 +96,9 @@ An eval case can also end with these two codes. Neither says anything about the 
 | `case_runner_failed` | Attest could not run the case, or an earlier case left its worker unusable. |
 
 A run fails with `run_failed` when a case errors. It reports `retryable: false` when every errored
-case ended in `input_mapping_failed`, `missing_credentials` or `invalid_model`, because the same run
-would end the same way. Its hint names the command that shows the first of these cases, and
-`details.junit_path` is there when the run wrote its JUnit file.
+case ended in `input_mapping_failed`, `missing_credentials` or `invalid_model`, in the agent or in a
+metric, because the same run would end the same way. Its hint names the command that shows the first of
+these cases, and `details.junit_path` is there when the run wrote its JUnit file.
 
 A missing executable or known missing script reports `retryable: false`. Other `spawn_failed`
 errors use the catalog default. This field describes the command-level guidance. Automatic

@@ -16,7 +16,8 @@ a trailing JSON object or array. JSON mode can use the optional `extraction` obj
 with `result_pointer`, `error_pointer`, and `trace_pointer`. Empty stdout is an invocation error.
 
 Argv entries and stdin template values accept `{{input}}` and
-`{{input/<pointer>}}`. Missing fields and unknown placeholders produce errors.
+`{{input/<pointer>}}`. In a pointer that reads a value, `-1` selects the last entry of an array.
+Missing fields and unknown placeholders produce errors.
 Argv interpolation serializes non-string values as JSON. The command receives
 the case input on stdin if neither argv nor the stdin template maps it. A
 story invocation supplies the current turn's input.

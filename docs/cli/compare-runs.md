@@ -50,6 +50,13 @@ The JSON lists every case with its old and new verdict and the score of each met
 | `still_passing`, `still_failing` | the same                | the same                |
 | `added`, `removed`               | only in one of the runs | only in one of the runs |
 
+To print only the cases that changed, one per line:
+
+```sh
+attest diff <baseline-run-id> latest --output json |
+  jq -r '.result.cases[] | select(.kind == "regressed" or .kind == "fixed") | "\(.kind) \(.test_id)/\(.case_id)"'
+```
+
 `diff` exits 0 also when cases regressed. If the runs selected different cases, Attest compares the ones
 they share and counts the others. Comparing a run with itself is an error.
 

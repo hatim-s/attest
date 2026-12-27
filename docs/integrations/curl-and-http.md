@@ -23,7 +23,8 @@ attest show agent support-http
 ```
 
 Importing reads the file and calls nothing. The agent file holds `{ "from_env": "SUPPORT_API_TOKEN" }`, not
-the captured token. Set the variable with the full header value, including `Bearer`, and try it:
+the captured token. The cURL file may hold any text in place of the token, or no such header at all.
+Set the variable with the full header value, including `Bearer`, and try it:
 
 ```sh
 export SUPPORT_API_TOKEN='Bearer your-real-token'
@@ -37,14 +38,18 @@ If your variable holds only the token, use `--bearer-env SUPPORT_API_TOKEN` inst
 | Option                         | What it does                                                                                                                                                                 |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--map-body /prompt=/question` | Puts the input field `question` into the body field `prompt`. The body field must exist. `/prompt=` sends the whole input, for a case whose input is plain text. Repeatable. |
-| `--header-env NAME=VARIABLE`   | Reads a header from an environment variable.                                                                                                                                 |
-| `--query-env NAME=VARIABLE`    | Reads a query value from an environment variable.                                                                                                                            |
+| `--header-env NAME=VARIABLE`   | Reads a header from an environment variable, and adds the header if the cURL file does not have it.                                                                          |
+| `--query-env NAME=VARIABLE`    | The same for a query value.                                                                                                                                                  |
 | `--bearer-env VARIABLE`        | Sends `Authorization: Bearer` with the value of the variable.                                                                                                                |
 | `--allow-literal NAME`         | Keeps a captured value that is not a secret although its name looks like one.                                                                                                |
 | `--request-cap-bytes <n>`      | Largest request.                                                                                                                                                             |
 
 Pointers follow [RFC 6901](https://www.rfc-editor.org/rfc/rfc6901): `/a/0/b` selects nested values, `~1` means
-`/` and `~0` means `~`.
+`/` and `~0` means `~`. In a pointer that reads a value, such as `--response-pointer /messages/-1/content`,
+`-1` is the last entry of a list.
+
+An input field can also be part of the URL path or of a query value. Write the placeholder in the cURL file:
+`curl 'https://api.example.com/v1/orders/{{input/order_id}}'`.
 
 ## Captured credentials
 

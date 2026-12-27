@@ -51,7 +51,7 @@ jobs:
           status=0
           attest eval run --all --timeout 20m --junit eval-results/junit.xml || status=$?
           if [ "$status" -eq 4 ]; then
-            echo "::error::Some cases could not be graded. This says nothing about the agent's answers."
+            echo "::error::The run could not grade every case. Look at the setup before you look at the answers."
           fi
           exit "$status"
       - name: Keep the report and the runs
@@ -92,9 +92,26 @@ terminal.
 To allow some failing cases, set a [pass gate](./tests-and-datasets.md#set-a-pass-gate) on the test. It
 does not change exit 4.
 
+## Read the result in a script
+
+With `--output json`, the cases that did not pass are in `result.failing_cases` when the run finished
+(exit 0 or 1), and in `error.details.failing_cases` when it could not grade every case (exit 4). This
+prints them for both:
+
+```sh
+status=0
+attest eval run --all --output json > result.json || status=$?
+jq -r '(.result.failing_cases // .error.details.failing_cases // [])[]
+  | "\(.verdict) \(.test_id)/\(.case_id): \(.reason)"' result.json
+exit "$status"
+```
+
+The list has at most 20 cases. `omitted_failing_cases` next to it says how many more there are, and
+`attest show run latest --cases all --output json` has every case.
+
 ## The JUnit file
 
-The file has one `<testsuite>` per test and one `<testcase>` per case:
+The file has one `<testsuite>` per test and one `<testcase>` per case, named by the case id:
 
 ```xml
 <testsuites name="01ARZ3NDEKTSV4RRFFQ69G5FAV">
@@ -115,8 +132,8 @@ The file has one `<testsuite>` per test and one `<testcase>` per case:
   then show failed tests, although the job is green. The gate's result is in the property
   `attest.pass_gate`.
 
-Attest creates missing folders in the path and replaces an existing file. If it cannot write the file, the
-command exits 4.
+Attest creates missing folders in the path. It replaces an earlier JUnit file, and refuses to replace any
+other file.
 
 ## Send results to the dashboard
 

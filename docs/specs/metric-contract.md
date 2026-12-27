@@ -70,7 +70,7 @@ inputs and outputs.
 
 A judge sends a rubric to an LLM. The model uses `provider/model` form, where the provider is
 `anthropic` or `openai`. The provider SDK reads `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` from the
-environment. Without the key of the provider in use, the metric ends in a `judge_provider_error`. Keys
+environment. Without the key of the provider in use, the metric ends in a `missing_credentials` error. Keys
 never appear in project files or run records.
 
 `pass` is `score >= threshold`. `--threshold` defaults to 0.8. A test can set another threshold for the

@@ -76,7 +76,8 @@ JSON and JSONL.
 | `--dry-run`                             | Show what would change.                                                                                          |
 
 An import never deletes a case that the file leaves out. In JSON and JSONL, `"expected": ""` is a value to
-compare with. Two rows with the same content are fine when each has its own `id` or `--key`.
+compare with. In a CSV, name the column with `--parse-json` and give it the JSON value `""`, which CSV
+writes as `""""""`. Two rows with the same content are fine when each has its own `id` or `--key`.
 
 When an import fails, it names every problem at once, without repeating your data:
 
@@ -222,6 +223,9 @@ attest show case cracked
 
 The first turn fails, because its answer does not mention the screen. The written turn passes, and
 `show case` prints the message the writer produced.
+
+A writer that you connect as a plain command gets the same fields through placeholders, for example
+`{{input/instructions}}` and `{{input/history/-1/output}}`. `-1` is the last entry of a list.
 
 A model can write the turns instead: `--turn-writer-model anthropic/<model>` or `openai/<model>`. It
 needs the key of that provider, like a [judge](./metrics.md#grade-with-a-model).

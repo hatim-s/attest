@@ -32,9 +32,10 @@ A new test takes `--metric <id>`, once per metric. For the first two presets,
 `attest test add <id> --check output-equals` creates and attaches the metric in one step.
 
 By default, `output-equals` and `output-contains` compare the output with each case's own `expected`. A
-case without `expected` then fails. `--value '"approved"'` compares every case with one fixed JSON
-value, and `--value-from '$.input.answer'` with another field. `--path '$.output.answer'` grades one
-field of the output.
+case without `expected` then fails. In a [story](./tests-and-datasets.md#stories), each turn is compared
+with its own `expected`. `--value '"approved"'` compares every case with one fixed JSON value, and
+`--value-from '$.input.answer'` with another field. `--path '$.output.answer'` grades one field of the
+output.
 
 `output-contains` looks for text inside text, or for one equal element inside a list.
 
@@ -95,6 +96,7 @@ attest eval run refund-tools
 ```
 
 - `tool-order` compares the complete list of tool calls. An extra call, or a repeated one, fails it.
+  `--order` takes the names in `gen_ai.tool.name`, not the names of the spans.
 - `tool-called` also takes `--tool-status ok` or `error`, `--arg-contains` and `--arg-exists`. A path
   such as `$.amount` starts at the arguments of the call. At least one call must match every argument
   check. Attest reads the arguments from `gen_ai.tool.call.arguments` as JSON text, or from the span's
@@ -110,12 +112,13 @@ it returns one. If your agent already exports OpenTelemetry data, `attest trace 
 
 ```sh
 attest metric add helpful --preset judge-rubric --model anthropic/claude-haiku-5-5 \
-  --rubric 'Pass when the answer is correct and polite. Fail when it invents a policy.'
+  --rubric 'Pass when the answer is correct and polite. Fail when it invents a policy.' \
+  --threshold 0.7
 ```
 
 The model is `anthropic/<model>` or `openai/<model>`. Set the key of that provider, `ANTHROPIC_API_KEY`
-or `OPENAI_API_KEY`, where you run Attest. Without it, every case ends in an error and the run exits 4.
-Adding the metric needs no key.
+or `OPENAI_API_KEY`, where you run Attest. Without it, every case ends in the error
+`missing_credentials: ANTHROPIC_API_KEY is not set.` and the run exits 4. Adding the metric needs no key.
 
 The judge returns a score from 0 to 1. `--threshold` is the lowest score that passes, 0.8 by default. The
 judge sees the input, the output, `expected`, the earlier turns of a story and a summary of the trace.
@@ -218,11 +221,11 @@ JSON, `ok` is `true` and `result` has `matched: false`, `expected_pass`, `actual
 Assertion, command and HTTP metrics grade the original output. If the agent repeats a secret, they see
 it. Attest hides it only in what it stores.
 
-A judge prompt goes to a model provider, so Attest first replaces every value the agent read through
-`--env`, `--header-env` or `--query-env` with `[REDACTED]`. The same applies to a model that writes story
-turns. A field that only has a sensitive name, such as `token`, still reaches the provider with its
-value. A value shorter than 8 characters is replaced wherever it stands as a whole word, so bind only
-secrets this way.
+A judge prompt goes to a model provider. Attest first replaces the secrets of the run with `[REDACTED]`:
+every value that an agent, a turn writer or a metric of the run reads through `--env`, `--header-env` or
+`--query-env`. The same applies to a model that writes story turns. A field that only has a sensitive
+name, such as `token`, still reaches the provider with its value. A value shorter than 8 characters is
+replaced wherever it stands as a whole word, so bind only secrets this way.
 
 ## Replace, rename, import and remove
 

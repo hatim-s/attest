@@ -26,7 +26,8 @@ EOF
 ```
 
 The bot takes the question as an argument and prints the answer. Each line of `cases.jsonl` is one
-case.
+case. If your own file is a CSV or uses other names than `input` and `expected`, see
+[import CSV and other shapes](./cli/tests-and-datasets.md#import-csv-and-other-shapes).
 
 ## 2. Connect the bot
 
@@ -51,7 +52,7 @@ case fails, so the command exits 1:
 
 ```text
 Failing cases:
-  FAIL  faq/shipping  [output-contains 0]  output-contains failed: value at $.output did not contain the expected value
+  FAIL   faq/shipping  [output-contains 0]  output-contains failed: "Sorry, I do not know." does not contain "Europe"
          input: Where do you ship?
 ...
 Result: FAIL (exit 1)
@@ -117,4 +118,5 @@ Check `error.code` when `ok` is `false`. A run that finishes with failing cases 
 `result.verdict: "fail"` and exit code 1. See the
 [machine output contract](./cli/index.md#machine-output).
 
-Next: [connect your own agent](./cli/agents.md).
+Next: [connect your own agent](./cli/agents.md). With many cases, you can
+[run only some of them](./cli/eval-runs.md#choose-cases).
