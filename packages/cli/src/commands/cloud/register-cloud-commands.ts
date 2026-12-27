@@ -31,7 +31,7 @@ type PullOptions = CommonCliOptions & {
 };
 
 type PushOptions = CommonCliOptions & {
-  secrets?: boolean;
+  confirmNoSecrets?: boolean;
 };
 
 type RunOptions = PullOptions &
@@ -255,14 +255,17 @@ const registerCloudCommands = ({
   command(
     'push',
     'Upload an immutable revision. Project definitions and datasets persist until deleted.',
-    { example: 'attest cloud push --no-secrets' },
+    { example: 'attest cloud push --confirm-no-secrets' },
   )
-    .option('--no-secrets', 'confirm the project contains no secrets')
+    .option('--confirm-no-secrets', 'confirm that the project files contain no secrets')
     .action(
       action('push', (options: PushOptions) =>
         Effect.flatMap(projectContext(options), (context) =>
           withAdapter((cloud) =>
-            cloud.pushCloudProject({ ...context, acknowledgeNoSecrets: options.secrets === false }),
+            cloud.pushCloudProject({
+              ...context,
+              acknowledgeNoSecrets: options.confirmNoSecrets === true,
+            }),
           ),
         ),
       ),
@@ -348,10 +351,14 @@ const registerCloudCommands = ({
     );
 
   const runActions = {
-    status: { description: 'Read a hosted run.', operation: 'getCloudRun' },
+    status: {
+      description: 'Show whether a hosted run is queued, running or finished.',
+      operation: 'getCloudRun',
+    },
     cancel: { description: 'Cancel a hosted run.', operation: 'cancelCloudRun' },
     result: {
-      description: 'Read a hosted run. Raw evidence expires after five days; summaries persist.',
+      description:
+        'Show the summary of a finished hosted run, and whether its raw evidence has expired.',
       operation: 'getCloudRunResult',
     },
   } as const;

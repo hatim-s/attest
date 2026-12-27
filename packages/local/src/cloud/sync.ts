@@ -143,7 +143,8 @@ const pushCloudProject = Effect.fn('pushCloudProject')(function* (
             'cli_usage',
             'Cloud push requires confirmation that changed authored files contain no secrets.',
             {
-              hint: 'Inspect project resources, case data, and metric code, then pass --no-secrets.',
+              path: '--confirm-no-secrets',
+              hint: 'Read the resource files, case data and metric code first, then pass --confirm-no-secrets.',
             },
           );
         }

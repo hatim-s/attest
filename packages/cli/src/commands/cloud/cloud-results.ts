@@ -28,6 +28,7 @@ const toCloudProjectResult = ({ project: { id, ...project } }: Reply<'createClou
 });
 
 const toCloudProjectList = ({ projects }: Reply<'listCloudProjects'>) => ({
+  resource_type: 'project' as const,
   items: projects.map((project) => toCloudProjectResult({ project })),
 });
 
@@ -37,6 +38,7 @@ const toCreatedTokenResult = ({
 }: Reply<'createCloudProjectToken'>) => ({ token_id: id, ...token, secret });
 
 const toTokenList = ({ tokens }: Reply<'listCloudProjectTokens'>) => ({
+  resource_type: 'token' as const,
   items: tokens.map(({ id, ...token }) => ({ token_id: id, ...token })),
 });
 

@@ -7,10 +7,6 @@ const projectInitRequestSchema = mutationRequestSchema('project.init', {
   name: Schema.optional(Schema.NonEmptyString),
 });
 
-const projectUnlockRequestSchema = mutationRequestSchema('project.unlock', {
-  stale: Schema.Literal(true),
-});
-
 const projectSyncRequestSchema = mutationRequestSchema('project.sync', {});
 
-export { projectSyncRequestSchema, projectInitRequestSchema, projectUnlockRequestSchema };
+export { projectSyncRequestSchema, projectInitRequestSchema };

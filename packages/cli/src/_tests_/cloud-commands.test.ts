@@ -126,7 +126,7 @@ describe('cloud command translation', () => {
     const result = await executeCommand(root, [
       'cloud',
       'push',
-      '--no-secrets',
+      '--confirm-no-secrets',
       '--output',
       'json',
     ]);
@@ -138,7 +138,7 @@ describe('cloud command translation', () => {
     });
     expect(fetcher).not.toHaveBeenCalled();
   });
-  it('requires the explicit --no-secrets flag to acknowledge a changed upload', async () => {
+  it('requires the explicit --confirm-no-secrets flag to acknowledge a changed upload', async () => {
     const implicit = await runCommand(process.cwd(), ['cloud', 'push', '--output', 'json']);
     expect(implicit.exitCode).toBe(0);
     expect(cloud.push.mock.calls[0]?.[0]).toMatchObject({ acknowledgeNoSecrets: false });
@@ -146,7 +146,7 @@ describe('cloud command translation', () => {
     const explicit = await runCommand(process.cwd(), [
       'cloud',
       'push',
-      '--no-secrets',
+      '--confirm-no-secrets',
       '--output',
       'json',
     ]);

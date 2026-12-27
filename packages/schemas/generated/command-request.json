@@ -3196,66 +3196,6 @@
     {
       "additionalProperties": false,
       "properties": {
-        "command": {
-          "enum": [
-            "project.unlock"
-          ],
-          "type": "string"
-        },
-        "dry_run": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "if_project_hash": {
-          "anyOf": [
-            {
-              "pattern": "^[a-f0-9]{64}$",
-              "type": "string"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "schema": {
-          "enum": [
-            "attest.command-request"
-          ],
-          "type": "string"
-        },
-        "stale": {
-          "enum": [
-            true
-          ],
-          "type": "boolean"
-        },
-        "yes": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "not": {}
-            }
-          ]
-        }
-      },
-      "required": [
-        "schema",
-        "command",
-        "stale"
-      ],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": {
         "agent": {
           "$ref": "#/$defs/AgentResource"
         },
