@@ -300,6 +300,7 @@ const extractHttpMetricResult = (
     pointer === undefined ? undefined : readUntrustedJsonPointer(output, pointer);
 
   const pointer = definition.extraction.corrections_pointer;
+
   const corrections =
     pointer === undefined
       ? undefined

@@ -99,6 +99,7 @@ const forbiddenMatch = (match: JsonValue): string => {
 
     if (isJsonObject(check) && isString(check.path)) {
       const value = check.value === undefined ? check.value_from : check.value;
+
       if (value !== undefined) return `${check.path} ${operator} ${displayComparisonValue(value)}`;
     }
   }

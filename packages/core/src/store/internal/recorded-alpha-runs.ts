@@ -87,12 +87,9 @@ const readRecordedEvalRun = (configJson: string) => {
 const alphaReceipts = new WeakMap<CaseRecord, typeof storyTurnReceiptsSchema.Type>();
 
 /** Keeps old receipt-only evidence available for local reads without changing the record. */
-const rememberAlphaStoryReceipts = (record: CaseRecord, diagnostics: unknown): void => {
-  if (record.diagnostics.storyTurns !== undefined) return;
-  const json = parseWithSchema(Schema.Json, diagnostics);
-
-  if (!json.ok || !isJsonObject(json.value)) return;
-  const receipts = parseWithSchema(storyTurnReceiptsSchema, json.value.storyTurns);
+const rememberAlphaStoryReceipts = (record: CaseRecord, diagnostics: JsonValue): void => {
+  if (record.diagnostics.storyTurns !== undefined || !isJsonObject(diagnostics)) return;
+  const receipts = parseWithSchema(storyTurnReceiptsSchema, diagnostics.storyTurns);
 
   if (receipts.ok) alphaReceipts.set(record, receipts.value);
 };
@@ -108,7 +105,7 @@ const readStoryTurnReceipts = (
     path,
   })) ?? alphaReceipts.get(record);
 
-const endedBy = (outcome: unknown) =>
+const endedBy = (outcome: JsonValue | undefined) =>
   outcome === 'writer_failed'
     ? 'writer_error'
     : outcome === 'agent_failed'
@@ -118,6 +115,7 @@ const endedBy = (outcome: unknown) =>
 /** Reads the timestamp and usage fields from evidence written before casing settled. */
 const normalizeTurnFields = (entry: { readonly [key: string]: JsonValue }): JsonValue => {
   const { startedAt, durationMs, generated, ...fields } = entry;
+
   const turn = {
     ...fields,
     started_at: fields.started_at ?? startedAt ?? null,
@@ -126,6 +124,7 @@ const normalizeTurnFields = (entry: { readonly [key: string]: JsonValue }): Json
 
   if (!isJsonObject(generated)) return turn;
   const { durationMs: generationDuration, usage, ...generation } = generated;
+
   const writer = {
     ...generation,
     duration_ms: generation.duration_ms ?? generationDuration ?? null,
@@ -136,17 +135,13 @@ const normalizeTurnFields = (entry: { readonly [key: string]: JsonValue }): Json
   const input = tokens.input_tokens ?? inputTokens;
   const output = tokens.output_tokens ?? outputTokens;
 
-  return {
-    ...turn,
-    generated: {
-      ...writer,
-      usage: {
-        ...tokens,
-        ...(input === undefined ? {} : { input_tokens: input }),
-        ...(output === undefined ? {} : { output_tokens: output }),
-      },
-    },
-  };
+  const storedUsage = { ...tokens };
+
+  if (input !== undefined) storedUsage.input_tokens = input;
+
+  if (output !== undefined) storedUsage.output_tokens = output;
+
+  return { ...turn, generated: { ...writer, usage: storedUsage } };
 };
 
 /** Converts pre-release evidence before decoding current case diagnostics. */
@@ -163,8 +158,10 @@ const normalizeAlphaStoryDiagnostics = (value: JsonValue): JsonValue => {
       ...fields,
       storyTurns: storyTurns.map((entry) => {
         if (!isJsonObject(entry)) return entry;
+
         if ('ended_by' in entry) return normalizeTurnFields(entry);
         const { outcome, ...turn } = entry;
+
         return normalizeTurnFields({ ...turn, ended_by: endedBy(outcome) });
       }),
     };

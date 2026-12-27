@@ -158,7 +158,9 @@ const toTurn = (turn: StoredStoryTurn): CaseTurn => {
     expected: turn.expected,
     metrics: turn.metrics.map(toMetricDetail),
   };
+
   const generated = turn.generated;
+
   const generatedBy =
     generated === undefined
       ? undefined

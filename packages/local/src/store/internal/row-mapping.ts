@@ -193,7 +193,11 @@ const toCaseRecord = (
     metrics,
   };
 
-  const decode = (fields: object) => {
+  type CaseOutcomeFields =
+    | { outcome: 'completed'; response: JsonValue; trace: JsonValue | undefined }
+    | { outcome: string; errorCode: string; errorMessage: string };
+
+  const decode = (fields: CaseOutcomeFields) => {
     const record = parseStored(caseRecordSchema, { ...shared, ...fields });
     rememberAlphaStoryReceipts(record, shared.diagnostics);
 

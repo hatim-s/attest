@@ -416,24 +416,12 @@ console.log(JSON.stringify({ score: 1, pass: true,
   expect(details.exitCode).toBe(0);
 
   const correction = { id: 'retry', instruction: '[REDACTED]' };
-  expect(details.document).toMatchObject({
-    result: {
-      resource: {
-        turns: [
-          {
-            metrics: expect.arrayContaining([
-              expect.objectContaining({ name: 'feedback', corrections: [correction] }),
-            ]),
-          },
-          {
-            metrics: expect.arrayContaining([
-              expect.objectContaining({ name: 'feedback', corrections: [correction] }),
-            ]),
-          },
-        ],
-      },
-    },
-  });
+  expect(details.document).toHaveProperty('result.resource.turns.0.metrics.0.corrections', [
+    correction,
+  ]);
+  expect(details.document).toHaveProperty('result.resource.turns.1.metrics.0.corrections', [
+    correction,
+  ]);
 
   for (const evidence of [
     JSON.stringify(run.document),

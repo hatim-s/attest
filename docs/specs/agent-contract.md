@@ -32,9 +32,7 @@ A story starts with `{"turn_id":"first","turn_index":0,"history":[],"corrections
 requests keep the same `run_id` and `case_id`, increment `story.turn_index`, and use the
 authored id as `story.turn_id`. Each entry in `story.history` has `turn_id`, `input` and
 `output` from an earlier invocation, in order. JSON null is valid for inputs and outputs.
-Every story request carries `story.corrections`. Authored turns receive corrections from the
-preceding turn. Generated turns send corrections to the writer and carry an empty array in the
-tested agent request.
+Every story request carries `story.corrections`. See the [story delivery rules](../cli/tests-and-datasets.md#stories) for when the array contains corrections.
 Expectations, grades and pending turns stay outside this envelope.
 
 An agent used as a turn writer receives a regular invocation with

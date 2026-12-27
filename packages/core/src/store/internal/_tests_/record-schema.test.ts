@@ -207,6 +207,7 @@ it('converts alpha writer failure evidence and its receipt into one recorded tur
 
 it('prefers full current turns over obsolete evidence in the same record', () => {
   const base = executionWithExcerpt({ text: 'Paris', truncated: false });
+
   const turn = {
     turn_id: 'first',
     turn_index: 0,
