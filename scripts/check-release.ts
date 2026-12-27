@@ -260,14 +260,12 @@ const checkRelease = async (): Promise<void> => {
       await checkPublicPackages(npmProject);
       await runConsumerFixture(npmProject, 'verify-client');
 
-      // Keep the CLI and the client usable together with a single Effect release.
-      const incompatibleProject = join(directory, 'incompatible-client');
-      await mkdir(incompatibleProject);
-      await writeFile(join(incompatibleProject, 'package.json'), '{"private":true}\n');
-      await assert.rejects(
-        install('npm', incompatibleProject, registry.url, ['@attest/client@alpha', 'effect@4.2.2']),
-        /ERESOLVE/,
-      );
+      const effect3Project = join(directory, 'npm-effect3');
+      await mkdir(effect3Project);
+      await writeFile(join(effect3Project, 'package.json'), '{"private":true,"type":"module"}\n');
+      await install('npm', effect3Project, registry.url, ['@attest/cli@alpha', 'effect@3']);
+      await checkCli(effect3Project, version);
+
       console.log(
         `Release ${version} passed npm and pnpm installation, evaluation, reports, SQLite, dashboard and public API checks.`,
       );
