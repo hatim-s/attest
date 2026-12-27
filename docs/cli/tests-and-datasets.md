@@ -98,7 +98,7 @@ attest test edit shipping --turn-writer-agent customer
 attest test dataset import shipping ./stories.json --as labels
 attest project validate
 attest eval run shipping --case shipping-label --output jsonl
-attest show run <run-id> --output json
+attest show case shipping-label
 ```
 
 `test add` and `test edit` accept `--turn-writer-agent <id>` or
@@ -140,9 +140,10 @@ counts as a failure after a repair. If an agent, writer or required metric error
 turn, stops that story and continues the other cases. These runs exit 4.
 
 The JSONL event `case_completed.data.story_turns` lists verdicts and receipt paths. The same
-index appears at `result.resource.stories[].story_turns` in `show run --output json`. Its
-`story_evidence` field includes each turn's effective input, output or error, inline artifacts
-and the original metric names. The database holds this evidence. Attest also saves each turn under
+index appears at `result.resource.stories[].story_turns` in `show run --output json`.
+`attest show case <case-id>` prints each turn's effective input, output or error, writer and
+metrics, and the case reason names the turn that failed. The database holds this evidence. Attest
+also saves each turn, with its inline artifacts, under
 `.attest/stories/<run-id>/<test-id>/<case-id>/` before sending the next request.
 
 ## Interactive import
