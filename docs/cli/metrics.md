@@ -5,7 +5,7 @@
 Author an exact-output assertion and reference it from a new test:
 
 ```sh
-attest metric add exact --preset output-equals --value '"refund policy"' --output json
+attest metric add exact --preset output-equals --output json
 attest test add scored-smoke --agent support --metric exact --output json
 attest show metric exact --output json
 ```
@@ -73,22 +73,27 @@ attest metric import --from-json ./metric-import.json --output json
 `attest help metric add --output json` returns the preset objects, including their version,
 required inputs, configurable fields, and normalized definitions.
 
-| Preset            | Required input                           | Purpose                                                         |
-| ----------------- | ---------------------------------------- | --------------------------------------------------------------- |
-| `output-equals`   | `--value <json>`                         | Deep equality at `--path` (default `$.output`).                 |
-| `output-contains` | `--value <json>`                         | String substring or deep-equal array member.                    |
-| `output-schema`   | `--json-schema` or `--json-schema-file`  | Draft 2020-12 validation.                                       |
-| `judge-rubric`    | `--model`, `--rubric` or `--rubric-file` | Provider/model judge with optional threshold (default 0.8).     |
-| `command`         | `--argv-json`                            | Trusted local executable using `attest.metric-evaluation`.      |
-| `http`            | `--url`                                  | Trusted HTTP metric with score/pass extraction pointers.        |
-| `tool-called`     | `--tool`                                 | Match tool name, status, count, and optional argument matchers. |
-| `tool-order`      | repeated `--order`                       | Require chronological tool names.                               |
-| `no-tool-errors`  | none                                     | Require zero failed tool spans.                                 |
-| `trace-span`      | none                                     | Match trace span kind/name/status/attributes/count/order.       |
+| Preset            | Required input                             | Purpose                                                         |
+| ----------------- | ------------------------------------------ | --------------------------------------------------------------- |
+| `output-equals`   | none (compares with the case's `expected`) | Deep equality at `--path` (default `$.output`).                 |
+| `output-contains` | none (compares with the case's `expected`) | String substring or deep-equal array member.                    |
+| `output-schema`   | `--json-schema` or `--json-schema-file`    | Draft 2020-12 validation.                                       |
+| `judge-rubric`    | `--model`, `--rubric` or `--rubric-file`   | Provider/model judge with optional threshold (default 0.8).     |
+| `command`         | `--argv-json`                              | Trusted local executable using `attest.metric-evaluation`.      |
+| `http`            | `--url`                                    | Trusted HTTP metric with score/pass extraction pointers.        |
+| `tool-called`     | `--tool`                                   | Match tool name, status, count, and optional argument matchers. |
+| `tool-order`      | repeated `--order`                         | Require chronological tool names.                               |
+| `no-tool-errors`  | none                                       | Require zero failed tool spans.                                 |
+| `trace-span`      | none                                       | Match trace span kind/name/status/attributes/count/order.       |
+
+`output-equals` and `output-contains` compare with each case's own `expected`. Use `--value <json>`
+to compare every case with one literal, or `--value-from <path>` to compare with another path, such
+as `$.input.answer`. Pass only one of the two. When the output is a string, `output-contains` needs a
+string to look for. When the output is an array, it looks for one element that is deeply equal.
 
 For assertions that do not fit a preset, repeat `--assert-json` with complete assertion-check JSON.
-Scalar helpers include `--path`, `--value`, `--pattern`, `--flags`, `--lt`, `--lte`, `--gt`, and
-`--gte`. Trace helpers include `--tool-status`, `--count`, argument matchers, span filters, and
+Scalar helpers include `--path`, `--value`, `--value-from`, `--pattern`, `--flags`, `--lt`, `--lte`,
+`--gt`, and `--gte`. Trace helpers include `--tool-status`, `--count`, argument matchers, span filters, and
 attributes.
 
 ## Executable and HTTP metrics

@@ -119,6 +119,48 @@ describe('documented journeys through the packed CLI', () => {
     });
   });
 
+  it('evaluates different expected values for two cases', async () => {
+    const packed = inject('packedCli');
+    const root = await mkdtemp(join(tmpdir(), 'attest-expected-'));
+    onTestFinished(() => rm(root, { force: true, recursive: true }));
+    await writeFile(
+      join(root, 'agent.mjs'),
+      `let input = ''; for await (const chunk of process.stdin) input += chunk; const request = JSON.parse(input); process.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output: request.input }));`,
+    );
+    await writeFile(
+      join(root, 'cases.jsonl'),
+      '{"id":"first","input":"yes","expected":"yes"}\n{"id":"second","input":"yes","expected":"no"}\n',
+    );
+
+    const commands = [
+      ['project', 'init', '.', '--name', 'support', '--non-interactive'],
+      ['agent', 'add', 'support', '--argv-json', JSON.stringify([process.execPath, './agent.mjs'])],
+      ['metric', 'add', 'exact', '--preset', 'output-equals'],
+      ['test', 'add', 'smoke', '--agent', 'support', '--metric', 'exact'],
+      ['test', 'case', 'import', 'smoke', './cases.jsonl'],
+    ];
+
+    for (const command of commands) {
+      const result = await runPackedCommand(packed, [...command, '--output', 'json'], root);
+      expect(result.exitCode, result.stderr || result.stdout).toBe(0);
+    }
+
+    const result = await runPackedCommand(
+      packed,
+      ['eval', 'run', 'smoke', '--output', 'json'],
+      root,
+    );
+
+    expect(result.exitCode).toBe(1);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      ok: true,
+      result: {
+        verdict: 'fail',
+        summary: { total_cases: 2, passed_cases: 1, failed_cases: 1, error_cases: 0 },
+      },
+    });
+  });
+
   it('runs every documented journey in a clean directory', async () => {
     const packed = inject('packedCli');
 

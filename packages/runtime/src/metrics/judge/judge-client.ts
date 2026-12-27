@@ -1,5 +1,5 @@
 import type * as Effect from 'effect/Effect';
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue, MetricRequest } from '@attest/contracts';
 
 import type { JudgeOutcome } from './judge-outcome-schema.js';
 
@@ -11,6 +11,7 @@ type JudgeRequest = {
     input: JsonValue;
     output: JsonValue | undefined;
     expected: JsonValue | undefined;
+    turns?: NonNullable<MetricRequest['case']['story']>['turns'];
     traceSummary: string | undefined;
   };
 };

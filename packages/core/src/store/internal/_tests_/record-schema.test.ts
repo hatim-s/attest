@@ -101,3 +101,44 @@ describe('stored response artifacts', () => {
     expect(parseWithArtifacts([{ ...artifact, path: '../answer.ts' }]).ok).toBe(false);
   });
 });
+
+it('reads a legacy story receipt and request without admitting that request on writes', () => {
+  const base = executionWithExcerpt({ text: 'Paris', truncated: false });
+
+  const receipt = {
+    turn_id: 'create',
+    turn_index: 0,
+    verdict: 'pass',
+    path: '.attest/stories/0.json',
+  };
+
+  const historical = {
+    ...base,
+    request: {
+      ...base.request,
+      story: { turn_id: 'keep', turn_index: 1, previous_output: null },
+    },
+    diagnostics: { storyTurns: [receipt] },
+  };
+
+  expect(
+    parseRecord(
+      caseRecordSchema,
+      {
+        ...historical,
+        rowId: 'row',
+        runId: 'run',
+        inputHash: 'hash',
+        metrics: [],
+      },
+      'case',
+    ),
+  ).toMatchObject({
+    ok: true,
+    value: {
+      request: { story: { turn_id: 'keep', turn_index: 1, turns: [] } },
+      diagnostics: { storyTurns: [receipt] },
+    },
+  });
+  expect(parseRecord(storedCaseExecutionSchema, historical, 'execution').ok).toBe(false);
+});

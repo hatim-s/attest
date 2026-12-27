@@ -28,9 +28,16 @@ const runAgentRenameCommand = Effect.fn('runAgentRenameCommand')(function* (
     agents: currentResources.agents.map((agent) =>
       agent.id === current.id ? { ...agent, id: request.new_id } : agent,
     ),
-    tests: currentResources.tests.map((test) =>
-      test.agent_id === current.id ? { ...test, agent_id: request.new_id } : test,
-    ),
+    tests: currentResources.tests.map((test) => ({
+      ...test,
+      agent_id: test.agent_id === current.id ? request.new_id : test.agent_id,
+      turn_writer:
+        test.turn_writer &&
+        'agent_id' in test.turn_writer &&
+        test.turn_writer.agent_id === current.id
+          ? { agent_id: request.new_id }
+          : test.turn_writer,
+    })),
   };
 
   return yield* mutationResult({

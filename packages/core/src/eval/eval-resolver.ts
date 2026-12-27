@@ -12,6 +12,7 @@ import {
   type TestResource,
 } from '@attest/contracts';
 
+import { missingTurnWriter } from './turn-writer.js';
 import { selectCases, CaseSelectionError } from './select-cases.js';
 import { contentHash } from '../internal/canonical-json.js';
 
@@ -45,6 +46,8 @@ type ResolvedEvalCaseInput = {
   configured_index: number;
   execution_id: string;
   metrics: ResolvedEvalMetric[];
+  storyMetrics?: readonly ResolvedEvalMetric[][];
+  turnWriter?: { agent: AgentResource } | { model: string };
   source: EvalRunSelectedCase['source'];
   test: TestResource;
   test_id: string;
@@ -54,6 +57,7 @@ type ResolvedEvalTestInput = {
   agent: AgentResource;
   concurrency: number;
   test: TestResource;
+  turnWriter?: ResolvedEvalCaseInput['turnWriter'];
 };
 
 type EvalCaseCandidate = Pick<ResolvedEvalCaseInput, 'case' | 'source' | 'test_id'> &
@@ -209,7 +213,22 @@ const resolveEvalRun = (
     const testConcurrency =
       workerCount ?? request.concurrency ?? test.defaults?.concurrency ?? projectConcurrency;
 
-    const selectedTest = { agent, concurrency: testConcurrency, test };
+    let turnWriter: ResolvedEvalCaseInput['turnWriter'];
+
+    if (test.turn_writer && 'agent_id' in test.turn_writer) {
+      const writer = agentsById.get(test.turn_writer.agent_id);
+
+      if (writer === undefined)
+        throw new EvalResolutionError(
+          'project_invalid',
+          `Test ${test.id} references missing turn writer agent ${test.turn_writer.agent_id}.`,
+        );
+      turnWriter = { agent: writer };
+    } else {
+      turnWriter = test.turn_writer;
+    }
+
+    const selectedTest = { agent, concurrency: testConcurrency, test, turnWriter };
     selectedTests.push(selectedTest);
 
     for (const expanded of expandTestCases(test, datasetsById)) {
@@ -232,29 +251,48 @@ const resolveEvalRun = (
 
   // Assign execution metadata only after filtering and sampling fix the configured order.
   const cases = selection.cases.map(
-    ({ agent, case: testCase, concurrency, source, test, test_id }, configured_index) => ({
-      agent,
-      attempt_timeout_ms: test.defaults?.timeout_ms ?? agent.timeouts?.attempt_ms ?? timeoutMs,
-      case: testCase,
-      case_id: testCase.id,
-      concurrency,
+    (
+      { agent, case: testCase, concurrency, source, test, test_id, turnWriter },
       configured_index,
-      execution_id: createExecutionId(project.project.project_id, test_id, testCase.id),
-      metrics: resolveMetrics(test, testCase, metricsById),
-      source,
-      test,
-      test_id,
-    }),
+    ) => {
+      const missing = missingTurnWriter(test, testCase);
+
+      if (missing) throw new EvalResolutionError('project_invalid', missing.message, missing);
+
+      return {
+        agent,
+        attempt_timeout_ms: test.defaults?.timeout_ms ?? agent.timeouts?.attempt_ms ?? timeoutMs,
+        case: testCase,
+        case_id: testCase.id,
+        concurrency,
+        configured_index,
+        execution_id: createExecutionId(project.project.project_id, test_id, testCase.id),
+        metrics: resolveMetrics(test, testCase, metricsById),
+        storyMetrics: testCase.story?.turns.map((turn) =>
+          resolveMetrics(test, testCase, metricsById, turn.metric_overrides),
+        ),
+        turnWriter,
+        source,
+        test,
+        test_id,
+      };
+    },
   );
 
-  const selectedAgentIds = new Set(selectedTests.map(({ agent }) => agent.id));
+  const selectedAgentIds = new Set(
+    selectedTests.flatMap(({ agent, turnWriter }) =>
+      turnWriter && 'agent' in turnWriter ? [agent.id, turnWriter.agent.id] : [agent.id],
+    ),
+  );
 
   const selectedDatasetIds = new Set(
     cases.flatMap(({ source }) => (source.kind === 'dataset' ? [source.dataset_id] : [])),
   );
 
   const selectedMetricIds = new Set(
-    cases.flatMap(({ metrics: selectedMetrics }) => selectedMetrics.map(({ metric }) => metric.id)),
+    cases.flatMap(({ metrics, storyMetrics }) =>
+      [metrics, ...(storyMetrics ?? [])].flatMap((group) => group.map(({ metric }) => metric.id)),
+    ),
   );
 
   const byId = <T extends { id: string }>(left: T, right: T): number =>
@@ -304,7 +342,7 @@ const resolveEvalRun = (
   // Omit the default mode so existing full-run snapshot hashes stay stable.
   const snapshot = parseWithSchemaSync(
     evalRunSnapshotSchema,
-    request.create_only ? { ...snapshotFields, create_only: true } : snapshotFields,
+    request.first_turn_only ? { ...snapshotFields, first_turn_only: true } : snapshotFields,
   );
 
   let resolved: EvalRunEffectiveCommand['resolved'] = {

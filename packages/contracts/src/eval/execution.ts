@@ -1,4 +1,4 @@
-import { storyTurnSchema } from '../agent/protocol.js';
+import { storyTurnIdentitySchema } from '../agent/protocol.js';
 import { safeIntegerSchema, positiveIntegerSchema } from '../schema/scalars.js';
 import { stripStruct } from '../schema/objects.js';
 import * as Schema from 'effect/Schema';
@@ -36,7 +36,7 @@ const warningCodeSchema = Schema.Literals(['unknown_field', 'invalid_trace']);
 const storyTurnsSchema = Schema.optional(
   Schema.Array(
     Schema.Struct({
-      ...storyTurnSchema.fields,
+      ...storyTurnIdentitySchema.fields,
       verdict: Schema.Literals(['pass', 'fail', 'error']),
       path: Schema.NonEmptyString,
     }),

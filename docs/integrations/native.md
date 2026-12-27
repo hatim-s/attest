@@ -133,7 +133,7 @@ variables](../ENV.md). Never put their values in the agent resource.
 
 ## Request and response contract
 
-For a foreground CLI agent, Attest writes exactly one request document to stdin. Required request fields are `protocol`, `run_id`, `case_id`, and `input`; multi-turn runs may also include `messages`, `turn_index`, `conversation_id`, and `state`.
+For a foreground CLI agent, Attest writes exactly one request document to stdin. Required request fields are `protocol`, `run_id`, `case_id`, and `input`; story runs also include `story` with the current turn id and index and the previous inputs and outputs.
 
 Write exactly one response document to stdout:
 

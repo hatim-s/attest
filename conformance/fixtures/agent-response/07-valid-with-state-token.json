@@ -1,9 +1,0 @@
-{
-  "description": "Accepts an opaque state token on a successful response.",
-  "expect": "valid",
-  "input": {
-    "protocol": "attest.agent-invocation",
-    "output": "Paris",
-    "state": { "cursor": 1, "opaque": ["next-turn"] }
-  }
-}

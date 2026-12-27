@@ -58,10 +58,13 @@ renaming a dataset does not change the generated id.
 
 ## Stories
 
-A story tests whether an agent preserves earlier requirements through a sequence of edits.
-Save this array as `stories.json`. The first turn uses the case's input and expected value.
-Supply at least one edit, a nonempty string prompt for every turn, and complete JSON expectations
-after each change. Edit ids must be unique, nonblank strings. Attest reserves `create` for turn zero.
+A story runs and grades several turns as one case. Turn zero uses the case's authored `input`
+and has the reserved id `first`. Add at least one entry in `story.turns` with a unique, nonblank
+id. Each entry provides either an authored `input` of any JSON type or nonblank `generate`
+instructions. The case and each turn may supply `expected` for that turn's graders. A turn's
+`metric_overrides` apply on top of the case's overrides for that turn.
+
+Save an array like this as `stories.json`.
 
 ```json
 [
@@ -70,16 +73,15 @@ after each change. Edit ids must be unique, nonblank strings. Attest reserves `c
     "input": "Create a shipping label for Paris.",
     "expected": { "city": "Paris" },
     "story": {
-      "edits": [
+      "turns": [
         {
           "id": "add-weight",
-          "input": "Add a weight of 2 kg.",
+          "input": { "kg": 2 },
           "expected": { "city": "Paris", "kg": 2 }
         },
         {
-          "id": "keep",
-          "input": "Return the label unchanged.",
-          "expected": { "city": "Paris", "kg": 2 }
+          "id": "confirm",
+          "generate": "As the customer, ask the agent to confirm the label."
         }
       ]
     }
@@ -87,20 +89,35 @@ after each change. Edit ids must be unique, nonblank strings. Attest reserves `c
 ]
 ```
 
-For an existing test named `shipping` with a native agent and an executable grader, run
+Configure a writer on the test before running generated turns. An agent writer uses an existing
+agent resource. A model writer takes a provider/model name and uses the same provider credentials
+as [judges](../specs/metric-contract.md#judges-kind-judge).
 
 ```sh
+attest test edit shipping --turn-writer-agent customer
 attest test dataset import shipping ./stories.json --as labels
 attest project validate
 attest eval run shipping --case shipping-label --output jsonl
 attest show run <run-id> --output json
 ```
 
-Direct cases and JSONL dataset rows use the same shape. The local project writer
-`applyProjectMutation` in `@attest/local/project` accepts the story on each case.
-Attest keeps the [agent's run and case ids](../specs/agent-contract.md) stable, runs the attached
-metrics after each invocation, then saves the turn before sending another prompt.
-A [grader](../specs/metric-contract.md) can return a correction such as
+`test add` and `test edit` accept `--turn-writer-agent <id>` or
+`--turn-writer-model <provider/model>`. Use one flag. The corresponding JSON request
+sets `turn_writer` to `{"agent_id":"customer"}` or `{"model":"anthropic/claude-sonnet-5"}`.
+For `test.add` it belongs inside `test`. For `test.edit` it belongs alongside `test_id`.
+For direct authoring, repeat `--turn` in display order.
+
+```sh
+attest test case add shipping --id label --input '"Create a label for Paris."' \
+  --turn '{"id":"weight","input":{"kg":2}}' \
+  --turn '{"id":"confirm","generate":"Ask the agent to confirm the label."}'
+```
+
+Direct cases and JSONL dataset rows use the same shape. Rename `story.edits` to `story.turns`
+in existing project files. Writers live on tests so different tests can reuse the same dataset
+with different writers.
+
+A grader can return `details.storyFeedback` with instructions for the next turn.
 
 ```json
 {
@@ -112,32 +129,21 @@ A [grader](../specs/metric-contract.md) can return a correction such as
 }
 ```
 
-Attest appends the first instruction per id in metric order to the next prompt only.
-It leaves the authored dataset unchanged. Without instructions the prompt stays byte-for-byte
-unchanged. With the correction above, the second prompt reads
+Attest uses the first instruction per id in metric order. It appends those instructions to authored
+strings. For authored JSON objects, arrays, numbers, booleans and null, it sends them separately
+as `story.corrections`. For generated turns it sends them only to the writer. The writer sees its
+instructions, the previous inputs and outputs, and the corrections. The tested agent sees the
+effective input and the same history. Expected values and grades stay with the graders.
 
-```text
-Add a weight of 2 kg.
+Every turn must pass for the story to pass. A failed check allows the story to continue and still
+counts as a failure after a repair. If an agent, writer or required metric errors, Attest saves that
+turn, stops that story and continues the other cases. These runs exit 4.
 
-Corrections from the previous turn:
-- Restore Paris as the destination.
-```
-
-The story counts as one case. Every turn must pass for exit 0. A failed check allows editing
-to continue and still counts as a failure after repair (exit 1), even when other checks pass.
-If the agent fails or a required metric errors or returns no result, Attest saves the turn
-and stops that story before sending the next prompt. Other stories continue. The run exits 4.
-
-Use `eval run --watch` for a human-readable list of turn verdicts and paths.
-Read `case_completed.data.story_turns` from the event stream or
-`result.resource.stories[].story_turns` from `show run`. Use the latter when the turn list
-would exceed the 16 KiB event limit. Each entry gives the turn id, index, verdict and a
-project-relative path under `.attest/stories/<run-id>/<test-id>/<case-id>/`.
-Each numbered JSON file contains the redacted effective prompt in `execution.request.input`,
-the response and inline artifacts in `execution.response` on success, and the original metric
-names and results in `metrics`. The aggregate SQLite row retains the final invocation and
-prefixes metric names with the zero-based turn index, for example `1:accuracy`. Keep the local
-story files alongside the database when archiving runs.
+The JSONL event `case_completed.data.story_turns` lists verdicts and receipt paths. The same
+index appears at `result.resource.stories[].story_turns` in `show run --output json`. Its
+`story_evidence` field includes each turn's effective input, output or error, inline artifacts
+and the original metric names. The database holds this evidence. Attest also saves each turn under
+`.attest/stories/<run-id>/<test-id>/<case-id>/` before sending the next request.
 
 ## Interactive import
 

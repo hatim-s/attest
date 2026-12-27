@@ -10,13 +10,17 @@ import type {
   EvalRunFailureDetails,
   EvalRunSelectedCase,
   EvalRunSummary,
-  InvocationDiagnostics,
   InvocationErrorCode,
   JsonValue,
   TestCase,
   Trace,
 } from '@attest/contracts';
-import type { CaseVerdict, RunStatus, StoredMetricEvaluation } from '@attest/core';
+import type {
+  CaseVerdict,
+  RunStatus,
+  StoredCaseExecution,
+  StoredMetricEvaluation,
+} from '@attest/core';
 import type {
   AgentInvocationError,
   CaseEnvironment,
@@ -38,7 +42,7 @@ type CaseExecutionBase = {
   expectedMetrics: string[];
   /** Every transport attempt including retries, preserved per the agent contract. */
   attempts: InvocationAttempt[];
-  diagnostics: InvocationDiagnostics;
+  diagnostics: StoredCaseExecution['diagnostics'];
   warnings: ContractWarning[];
   startedAt: string;
   durationMs: number;

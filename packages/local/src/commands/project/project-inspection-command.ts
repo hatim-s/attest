@@ -1,3 +1,5 @@
+import { expandTestCases, missingTurnWriter } from '@attest/core';
+import { LocalError } from '../../errors/index.js';
 import * as Effect from 'effect/Effect';
 import type {
   CommandResult,
@@ -40,6 +42,16 @@ const runProjectValidateCommand = Effect.fn('runProjectValidateCommand')(functio
     project: options.project,
     workingDirectory: options.workingDirectory,
   });
+
+  const datasets = new Map(loaded.datasets.map((dataset) => [dataset.metadata.id, dataset]));
+
+  for (const test of loaded.tests) {
+    for (const { case: testCase } of expandTestCases(test, datasets)) {
+      const missing = missingTurnWriter(test, testCase);
+
+      if (missing) return yield* new LocalError('project_invalid', missing.message, missing);
+    }
+  }
 
   const counts = {
     agents: loaded.agents.length,

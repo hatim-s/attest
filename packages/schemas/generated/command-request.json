@@ -1848,18 +1848,38 @@
           "additionalProperties": false,
           "properties": {
             "equals": {
-              "additionalProperties": false,
-              "properties": {
-                "path": {
-                  "type": "string"
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "value": {}
+                  },
+                  "required": [
+                    "path",
+                    "value"
+                  ],
+                  "type": "object"
                 },
-                "value": {}
-              },
-              "required": [
-                "path",
-                "value"
-              ],
-              "type": "object"
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "value_from": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "value_from"
+                  ],
+                  "type": "object"
+                }
+              ]
             }
           },
           "required": [
@@ -1871,18 +1891,38 @@
           "additionalProperties": false,
           "properties": {
             "contains": {
-              "additionalProperties": false,
-              "properties": {
-                "path": {
-                  "type": "string"
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "value": {}
+                  },
+                  "required": [
+                    "path",
+                    "value"
+                  ],
+                  "type": "object"
                 },
-                "value": {}
-              },
-              "required": [
-                "path",
-                "value"
-              ],
-              "type": "object"
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "value_from": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "value_from"
+                  ],
+                  "type": "object"
+                }
+              ]
             }
           },
           "required": [
@@ -2359,33 +2399,152 @@
             {
               "additionalProperties": false,
               "properties": {
-                "edits": {
+                "turns": {
                   "items": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "expected": {},
-                      "id": {
-                        "pattern": "\\S",
-                        "type": "string"
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "expected": {
+                            "anyOf": [
+                              {},
+                              {
+                                "not": {}
+                              }
+                            ]
+                          },
+                          "id": {
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "input": {},
+                          "metric_overrides": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "enabled": {
+                                      "anyOf": [
+                                        {
+                                          "type": "boolean"
+                                        },
+                                        {
+                                          "not": {}
+                                        }
+                                      ]
+                                    },
+                                    "metric_id": {
+                                      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                      "type": "string"
+                                    },
+                                    "threshold": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "not": {}
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "metric_id"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              {
+                                "not": {}
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "input"
+                        ],
+                        "type": "object"
                       },
-                      "input": {
-                        "minLength": 1,
-                        "type": "string"
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "expected": {
+                            "anyOf": [
+                              {},
+                              {
+                                "not": {}
+                              }
+                            ]
+                          },
+                          "generate": {
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "id": {
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "metric_overrides": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "enabled": {
+                                      "anyOf": [
+                                        {
+                                          "type": "boolean"
+                                        },
+                                        {
+                                          "not": {}
+                                        }
+                                      ]
+                                    },
+                                    "metric_id": {
+                                      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                      "type": "string"
+                                    },
+                                    "threshold": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "not": {}
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "metric_id"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              {
+                                "not": {}
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "generate"
+                        ],
+                        "type": "object"
                       }
-                    },
-                    "required": [
-                      "id",
-                      "input",
-                      "expected"
-                    ],
-                    "type": "object"
+                    ]
                   },
                   "minItems": 1,
                   "type": "array"
                 }
               },
               "required": [
-                "edits"
+                "turns"
               ],
               "type": "object"
             },
@@ -2605,6 +2764,39 @@
             "attest.test"
           ],
           "type": "string"
+        },
+        "turn_writer": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "agent_id": {
+                  "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "agent_id"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "model": {
+                  "pattern": "^\\S+\\/\\S+$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "model"
+              ],
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
         }
       },
       "required": [
@@ -3951,33 +4143,152 @@
                 {
                   "additionalProperties": false,
                   "properties": {
-                    "edits": {
+                    "turns": {
                       "items": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "expected": {},
-                          "id": {
-                            "pattern": "\\S",
-                            "type": "string"
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "expected": {
+                                "anyOf": [
+                                  {},
+                                  {
+                                    "not": {}
+                                  }
+                                ]
+                              },
+                              "id": {
+                                "pattern": "\\S",
+                                "type": "string"
+                              },
+                              "input": {},
+                              "metric_overrides": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "enabled": {
+                                          "anyOf": [
+                                            {
+                                              "type": "boolean"
+                                            },
+                                            {
+                                              "not": {}
+                                            }
+                                          ]
+                                        },
+                                        "metric_id": {
+                                          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                          "type": "string"
+                                        },
+                                        "threshold": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "not": {}
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "metric_id"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "not": {}
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "input"
+                            ],
+                            "type": "object"
                           },
-                          "input": {
-                            "minLength": 1,
-                            "type": "string"
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "expected": {
+                                "anyOf": [
+                                  {},
+                                  {
+                                    "not": {}
+                                  }
+                                ]
+                              },
+                              "generate": {
+                                "pattern": "\\S",
+                                "type": "string"
+                              },
+                              "id": {
+                                "pattern": "\\S",
+                                "type": "string"
+                              },
+                              "metric_overrides": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "enabled": {
+                                          "anyOf": [
+                                            {
+                                              "type": "boolean"
+                                            },
+                                            {
+                                              "not": {}
+                                            }
+                                          ]
+                                        },
+                                        "metric_id": {
+                                          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                          "type": "string"
+                                        },
+                                        "threshold": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "not": {}
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "metric_id"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "not": {}
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "generate"
+                            ],
+                            "type": "object"
                           }
-                        },
-                        "required": [
-                          "id",
-                          "input",
-                          "expected"
-                        ],
-                        "type": "object"
+                        ]
                       },
                       "minItems": 1,
                       "type": "array"
                     }
                   },
                   "required": [
-                    "edits"
+                    "turns"
                   ],
                   "type": "object"
                 },
@@ -5093,6 +5404,95 @@
       "properties": {
         "command": {
           "enum": [
+            "test.edit"
+          ],
+          "type": "string"
+        },
+        "dry_run": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "if_project_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "schema": {
+          "enum": [
+            "attest.command-request"
+          ],
+          "type": "string"
+        },
+        "test_id": {
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+          "type": "string"
+        },
+        "turn_writer": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "agent_id": {
+                  "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "agent_id"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "model": {
+                  "pattern": "^\\S+\\/\\S+$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "model"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "yes": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "command",
+        "test_id",
+        "turn_writer"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "enum": [
             "test.rename"
           ],
           "type": "string"
@@ -5557,16 +5957,6 @@
             }
           ]
         },
-        "create_only": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
         "dataset_ids": {
           "anyOf": [
             {
@@ -5576,6 +5966,16 @@
               },
               "minItems": 1,
               "type": "array"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "first_turn_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
             {
               "not": {}
@@ -5760,16 +6160,6 @@
             }
           ]
         },
-        "create_only": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
         "dataset_ids": {
           "anyOf": [
             {
@@ -5779,6 +6169,16 @@
               },
               "minItems": 1,
               "type": "array"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "first_turn_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
             {
               "not": {}
@@ -5949,16 +6349,6 @@
             }
           ]
         },
-        "create_only": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
         "dataset_ids": {
           "anyOf": [
             {
@@ -5968,6 +6358,16 @@
               },
               "minItems": 1,
               "type": "array"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "first_turn_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
             {
               "not": {}
@@ -6143,16 +6543,6 @@
             }
           ]
         },
-        "create_only": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
         "dataset_ids": {
           "anyOf": [
             {
@@ -6162,6 +6552,16 @@
               },
               "minItems": 1,
               "type": "array"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "first_turn_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
             {
               "not": {}

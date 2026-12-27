@@ -6,17 +6,38 @@ import type { Trace } from '../trace/protocol.js';
 import { AGENT_PROTOCOL } from '../schema/identifiers.js';
 import { inlineArtifactSchema } from './artifact.js';
 
-const MULTI_TURN_FIELDS = ['messages', 'turn_index', 'conversation_id'] as const;
-
-const storyTurnSchema = Schema.Struct({
+const storyTurnIdentitySchema = Schema.Struct({
   turn_id: Schema.NonEmptyString,
   turn_index: nonnegativeIntegerSchema,
 });
 
-const conversationMessageSchema = Schema.Struct({
-  role: Schema.Literals(['user', 'assistant']),
-  content: Schema.String,
+const storyTranscriptSchema = Schema.Array(
+  Schema.Struct({
+    turn_id: Schema.NonEmptyString,
+    input: Schema.Json,
+    output: Schema.Json,
+  }),
+);
+
+const storyCorrectionSchema = Schema.Struct({
+  id: Schema.String.check(Schema.isPattern(/\S/u)),
+  instruction: Schema.String.check(Schema.isPattern(/\S/u)),
 });
+
+const storyTurnSchema = Schema.Struct({
+  ...storyTurnIdentitySchema.fields,
+  turns: storyTranscriptSchema,
+});
+
+const turnWriterInputSchema = Schema.Struct({
+  instructions: Schema.String,
+  turns: storyTranscriptSchema,
+  corrections: Schema.Array(storyCorrectionSchema),
+});
+
+type TurnWriterInput = typeof turnWriterInputSchema.Type;
+
+type StoryCorrection = typeof storyCorrectionSchema.Type;
 
 /** Where and how an async agent posts its `attest.agent-completion`; only callback runs send it. */
 const agentCallbackSchema = Schema.Struct({
@@ -35,35 +56,13 @@ const agentRequestSchema = looseStruct({
   input: Schema.Json,
   params: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
   story: Schema.optional(
-    Schema.Struct({ ...storyTurnSchema.fields, previous_output: Schema.optional(Schema.Json) }),
+    Schema.Struct({
+      ...storyTurnSchema.fields,
+      corrections: Schema.optional(Schema.Array(storyCorrectionSchema)),
+    }),
   ),
-  messages: Schema.optional(Schema.Array(conversationMessageSchema)),
-  turn_index: Schema.optional(nonnegativeIntegerSchema),
-  conversation_id: Schema.optional(Schema.String),
-  state: Schema.optional(Schema.Json),
   callback: Schema.optional(agentCallbackSchema),
-}).check(
-  Schema.makeFilter((request) => {
-    const context: Schema.FilterIssue[] = [];
-
-    if (MULTI_TURN_FIELDS.every((fieldName) => request[fieldName] === undefined)) {
-      return context;
-    }
-
-    for (const fieldName of MULTI_TURN_FIELDS) {
-      if (request[fieldName] !== undefined) {
-        continue;
-      }
-
-      context.push({
-        path: [fieldName],
-        issue: 'required for multi-turn requests',
-      });
-    }
-
-    return context;
-  }),
-);
+});
 
 /** Represents a validated invocation request sent to an agent transport. */
 type AgentRequest = typeof agentRequestSchema.Type;
@@ -80,7 +79,6 @@ const agentErrorSchema = Schema.Struct({
 const agentOutcomeFields = {
   output: Schema.optional(Schema.Json),
   error: Schema.optional(agentErrorSchema),
-  state: Schema.optional(Schema.Json),
   // Left unvalidated here so a malformed optional trace degrades to a warning in parseAgentResponse.
   trace: Schema.optional(Schema.Unknown),
 };
@@ -151,6 +149,11 @@ const isAgentErrorResponse = <Response extends object>(
 
 export {
   storyTurnSchema,
+  storyTurnIdentitySchema,
+  storyCorrectionSchema,
+  turnWriterInputSchema,
+  type StoryCorrection,
+  type TurnWriterInput,
   agentCallbackSchema,
   agentErrorSchema,
   agentOutcomeFields,

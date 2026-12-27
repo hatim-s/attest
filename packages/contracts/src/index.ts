@@ -55,6 +55,8 @@ export {
   agentCallbackSchema,
   agentErrorSchema,
   agentRequestSchema,
+  storyCorrectionSchema,
+  turnWriterInputSchema,
   isAgentErrorResponse,
 } from './agent/protocol.js';
 
@@ -62,6 +64,8 @@ export type {
   AgentCallback,
   AgentErrorResponse,
   AgentRequest,
+  StoryCorrection,
+  TurnWriterInput,
   AgentResponse,
 } from './agent/protocol.js';
 
@@ -173,9 +177,9 @@ export { metricResourceSchema } from './project/resources/metric.js';
 
 export type { MetricResource } from './project/resources/metric.js';
 
-export { testResourceSchema } from './project/resources/test.js';
+export { testResourceSchema, turnWriterSchema } from './project/resources/test.js';
 
-export type { TestResource } from './project/resources/test.js';
+export type { TestResource, TurnWriter } from './project/resources/test.js';
 
 export {
   cliFailureResultSchema,

@@ -7,6 +7,7 @@ import {
   StoreError,
   summarizeCaseRecord,
   type CaseRecord,
+  type RunRecord,
   type RunStore,
   type StoredMetricEvaluation,
 } from '@attest/core';
@@ -16,7 +17,7 @@ import type { LoadedProject } from '../../project/project-loader/index.js';
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
 import { missingRun, resolveRunId } from '../run-store/resolve-run-id.js';
 import { withRunNotFound } from '../run-store/run-not-found.js';
-import { storedExpectation } from './stored-expectation.js';
+import { expectedAtTurn, unchangedCase } from './unchanged-case.js';
 import { summarizeTrace } from './summarize-trace.js';
 
 type CaseQuery = { id: string; runId?: string; testId?: string };
@@ -124,6 +125,22 @@ const locateCase = Effect.fn('locateCase')(function* (store: RunStore, query: Ca
     );
 });
 
+/** Reads what the case expected. A story record holds its last turn, so that turn's value counts. */
+const readExpected = (
+  project: LoadedProject,
+  run: RunRecord,
+  record: CaseRecord,
+): Pick<CaseDetail, 'expected' | 'expected_state'> => {
+  const authored = unchangedCase(project, run, record);
+
+  if (authored === undefined) return { expected_state: 'unconfirmed' };
+  const expected = expectedAtTurn(authored, record.diagnostics.storyTurns?.at(-1)?.turn_index ?? 0);
+
+  return expected === undefined
+    ? { expected_state: 'none' }
+    : { expected_state: 'confirmed', expected };
+};
+
 const toMetricDetail = (metric: StoredMetricEvaluation): CaseDetail['metrics'][number] => {
   const identity = {
     name: metric.metricName,
@@ -179,7 +196,7 @@ const showCase = Effect.fn('showCase')(function* (project: LoadedProject, query:
             duration_ms: record.durationMs,
             attempt_count: record.attempts.length,
             input: record.request.input,
-            ...storedExpectation(project, run, record),
+            ...readExpected(project, run, record),
             ...toOutcome(record),
             lifecycle_error: record.diagnostics.lifecycleError,
             stderr_excerpt: record.diagnostics.stderrExcerpt,

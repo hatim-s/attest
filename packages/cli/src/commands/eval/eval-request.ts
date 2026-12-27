@@ -25,7 +25,7 @@ type EvalRunRequestFields = Partial<Pick<EvalRunRequest, 'tags' | 'folders' | 'o
   baseline?: EvalRunRequest['baseline_run_id'];
   caseIds?: EvalRunRequest['case_ids'];
   concurrency?: string;
-  createOnly?: EvalRunRequest['create_only'];
+  firstTurnOnly?: EvalRunRequest['first_turn_only'];
   datasetIds?: EvalRunRequest['dataset_ids'];
   junit?: EvalRunRequest['junit_path'];
   sample?: string;
@@ -200,7 +200,7 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
 
   if (fields.caseIds !== undefined) request = { ...request, case_ids: [...fields.caseIds] };
 
-  if (fields.createOnly) request = { ...request, create_only: true };
+  if (fields.firstTurnOnly) request = { ...request, first_turn_only: true };
 
   if (fields.tags !== undefined) request = { ...request, tags: [...fields.tags] };
 

@@ -79,6 +79,35 @@ type LeafCase = {
 
 const leafCases: LeafCase[] = [
   {
+    name: 'equals resolves expected',
+    check: { equals: { path: '$.output', value_from: '$.expected' } },
+    passed: true,
+    customDocument: { input: null, output: 'yes', expected: 'yes', trace: null },
+  },
+  {
+    name: 'equals fails when expected differs',
+    check: { equals: { path: '$.output.answer', value_from: '$.expected.answer' } },
+    passed: false,
+    reason: /did not equal/,
+  },
+  {
+    name: 'contains resolves expected',
+    check: { contains: { path: '$.output.answer', value_from: '$.expected.answer' } },
+    passed: true,
+  },
+  {
+    name: 'missing comparison path fails',
+    check: { equals: { path: '$.output', value_from: '$.expected.missing' } },
+    passed: false,
+    reason: /case has no value at \$\.expected\.missing/,
+  },
+  {
+    name: 'array expected is one array element',
+    check: { contains: { path: '$.output', value_from: '$.expected' } },
+    passed: true,
+    customDocument: { input: null, output: [[1, 2]], expected: [1, 2], trace: null },
+  },
+  {
     name: 'equals deep-compares JSON objects',
     check: { equals: { path: '$.output.metadata', value: { citations: 2 } } },
     passed: true,

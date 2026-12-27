@@ -2,7 +2,7 @@ import {
   EVAL_RUN_SCHEMA_ID,
   evalRunSchema,
   parseWithSchema,
-  type CaseDetail,
+  type JsonValue,
   type TestCase,
 } from '@attest/contracts';
 import type { CaseRecord, RunRecord } from '@attest/core';
@@ -10,7 +10,10 @@ import * as Schema from 'effect/Schema';
 
 import type { LoadedProject } from '../../project/project-loader/index.js';
 
-/** Finds the authored case, only when the file that holds it is byte for byte what the run used. */
+/**
+ * Finds the authored case, only when the content hashes prove its file has not changed since the
+ * run. A run stores no `expected`, so this is the only safe place to read one from.
+ */
 const unchangedCase = (
   project: LoadedProject,
   run: RunRecord,
@@ -48,27 +51,8 @@ const unchangedCase = (
     ?.cases.find(({ id }) => id === record.caseId);
 };
 
-/**
- * Reads what the case expected. A run stores no `expected`, so it comes from the project, and only
- * when the content hashes prove the case has not changed since the run.
- */
-const storedExpectation = (
-  project: LoadedProject,
-  run: RunRecord,
-  record: CaseRecord,
-): Pick<CaseDetail, 'expected' | 'expected_state'> => {
-  const authored = unchangedCase(project, run, record);
+/** Reads the expected value of one turn; a case without a story has only turn 0. */
+const expectedAtTurn = (authored: TestCase, turnIndex: number): JsonValue | undefined =>
+  turnIndex === 0 ? authored.expected : authored.story?.turns[turnIndex - 1]?.expected;
 
-  if (authored === undefined) return { expected_state: 'unconfirmed' };
-
-  // A story record holds its last turn, and each edit has its own expected value.
-  const lastTurn = record.diagnostics.storyTurns?.at(-1)?.turn_id;
-  const edit = authored.story?.edits.find(({ id }) => id === lastTurn);
-  const expected = edit === undefined ? authored.expected : edit.expected;
-
-  return expected === undefined
-    ? { expected_state: 'none' }
-    : { expected_state: 'confirmed', expected };
-};
-
-export { storedExpectation };
+export { expectedAtTurn, unchangedCase };

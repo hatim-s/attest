@@ -21,7 +21,9 @@ const runAgentRemoveCommand = Effect.fn('runAgentRemoveCommand')(function* (
   yield* findResource('agent', loaded.agents, request.agent_id);
 
   const dependentTests = loaded.tests.filter(
-    ({ agent_id: agentId }) => agentId === request.agent_id,
+    ({ agent_id, turn_writer }) =>
+      agent_id === request.agent_id ||
+      (turn_writer && 'agent_id' in turn_writer && turn_writer.agent_id === request.agent_id),
   );
 
   if (dependentTests.length > 0 && request.detach !== true) {
@@ -37,7 +39,7 @@ const runAgentRemoveCommand = Effect.fn('runAgentRemoveCommand')(function* (
   const candidate = {
     ...currentResources,
     agents: currentResources.agents.filter(({ id }) => id !== request.agent_id),
-    tests: currentResources.tests.filter(({ agent_id: agentId }) => agentId !== request.agent_id),
+    tests: loaded.tests.filter((test) => !dependentTests.includes(test)),
   };
 
   const warnings =
