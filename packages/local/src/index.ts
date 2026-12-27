@@ -17,6 +17,8 @@ export {
   type LocalInfrastructureFailure,
 } from './errors/index.js';
 
+export { SUGGESTION_LIMIT, didYouMean, findTypos } from './internal/find-typos.js';
+
 export { valueFromExit } from './internal/effect-exit.js';
 
 export { agentAddFlagConflicts } from './commands/agent/authoring/agent-add-flags.js';

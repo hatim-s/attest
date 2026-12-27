@@ -1,53 +1,9 @@
 import type { Command, CommanderError, Option } from 'commander';
 import type { CliError } from '@attest/contracts';
 
+import { didYouMean, findTypos, SUGGESTION_LIMIT } from '@attest/local';
+
 import { getCommandPath } from './command-help.js';
-
-const SUGGESTION_LIMIT = 3;
-
-/** Counts the single-character edits, swaps included, that turn one word into the other. */
-const editDistance = (left: string, right: string): number => {
-  const rows = Array.from({ length: left.length + 1 }, (_, row) =>
-    Array.from({ length: right.length + 1 }, (_, column) => (row === 0 ? column : row)),
-  );
-
-  const at = (row: number, column: number): number => rows[row]?.[column] ?? Infinity;
-
-  for (let row = 1; row <= left.length; row += 1) {
-    for (let column = 1; column <= right.length; column += 1) {
-      const same = left[row - 1] === right[column - 1];
-      const swapped = left[row - 1] === right[column - 2] && left[row - 2] === right[column - 1];
-
-      rows[row]![column] = Math.min(
-        at(row - 1, column) + 1,
-        at(row, column - 1) + 1,
-        at(row - 1, column - 1) + (same ? 0 : 1),
-        swapped ? at(row - 2, column - 2) + 1 : Infinity,
-      );
-    }
-  }
-
-  return at(left.length, right.length);
-};
-
-/** Keeps the candidates close enough to be a typo of `word`, closest first. */
-const findTypos = <Candidate>(
-  word: string,
-  candidates: readonly Candidate[],
-  nameOf: (candidate: Candidate) => string,
-): Candidate[] => {
-  // One edit in three characters still reads as the same word.
-  const allowed = Math.max(1, Math.floor(word.length / 3));
-
-  return candidates
-    .flatMap((candidate) => {
-      const distance = editDistance(word, nameOf(candidate));
-
-      return distance <= allowed ? [{ candidate, distance }] : [];
-    })
-    .sort((left, right) => left.distance - right.distance)
-    .map(({ candidate }) => candidate);
-};
 
 /** The words an option answers to: its name's parts and its value, as `url` in `--http <url>`. */
 const optionWords = (option: Option): string[] =>
@@ -82,15 +38,6 @@ const closestCommands = (name: string, parent: Command): string[] => {
   const nested = listDescendants(parent).filter((command) => command.name() === name);
 
   return (typos.length > 0 ? typos : nested).map(commandLine);
-};
-
-/** Lists names as `a`, `b` or `c`. */
-const joinNames = (names: readonly string[]): string => {
-  const quoted = names.map((name) => `\`${name}\``);
-
-  return quoted.length < 2
-    ? quoted.join('')
-    : `${quoted.slice(0, -1).join(', ')} or ${quoted.at(-1)}`;
 };
 
 type UsageExplanation = Pick<CliError, 'details' | 'message'> & { hint: string };
@@ -161,11 +108,10 @@ const explainUsageError = (error: CommanderError, command: Command): UsageExplan
 
   const { listed, unknown } = found;
   const suggestions = found.suggestions.slice(0, SUGGESTION_LIMIT);
-  const closest = suggestions.length === 0 ? '' : `Did you mean ${joinNames(suggestions)}? `;
 
   return {
     message,
-    hint: `${closest}Run \`${line} --help\` to list ${listed}.`,
+    hint: `${didYouMean(suggestions)}Run \`${line} --help\` to list ${listed}.`,
     details: { unknown, suggestions },
   };
 };

@@ -1,69 +1,88 @@
 import {
-  COMMAND_REQUEST_SCHEMA_ID,
   CONTRACT_JSON_SCHEMAS,
-  METRIC_PRESET_SCHEMA_ID,
-  METRIC_TEST_FIXTURE_SCHEMA_ID,
+  isJsonValue,
   serializeContractSchema,
   type JsonValue,
-  isJsonValue,
 } from '@attest/contracts';
+import { didYouMean, findTypos } from '@attest/local';
 
 import { AttestCliError } from '../../errors/cli-error.js';
 
 type SchemaListItem = {
-  file: string;
   id: string;
+  file: string;
+  /** The `schema` or `protocol` value in its documents, when several schemas share that value. */
+  document_id?: string;
 };
 
-type SchemaListResult = {
-  items: SchemaListItem[];
-};
+type SchemaListResult = { items: SchemaListItem[] };
 
-type SchemaPrintResult = SchemaListItem & {
-  schema: JsonValue;
-};
+type SchemaPrintResult = SchemaListItem & { schema: JsonValue };
 
-/** Public schema ids whose generated file name differs from the id. */
-const FILE_BY_SCHEMA_ID = new Map<string, string>(
-  Object.entries({
-    [COMMAND_REQUEST_SCHEMA_ID]: 'command-request.json',
-    [METRIC_PRESET_SCHEMA_ID]: 'metric-preset.json',
-    [METRIC_TEST_FIXTURE_SCHEMA_ID]: 'metric-test-fixture.json',
-  }),
-);
+const LIST_HINT = 'Run `attest schema list` to see every id.';
 
-const SCHEMA_ID_BY_FILE = new Map([...FILE_BY_SCHEMA_ID].map(([id, file]) => [file, id]));
+/** Every contract schema under the id `schema print` accepts, sorted by that id. */
+const listSchemas = (): SchemaListItem[] =>
+  [...CONTRACT_JSON_SCHEMAS]
+    .map(([file, { documentId }]) => {
+      const item: SchemaListItem = { id: `attest.${file.replace(/\.json$/u, '')}`, file };
 
-const schemaIdForFile = (file: string): string => SCHEMA_ID_BY_FILE.get(file) ?? file;
+      return documentId === undefined ? item : { ...item, document_id: documentId };
+    })
+    .sort((left, right) => left.id.localeCompare(right.id));
 
-/** Lists the generated schema registry sorted by public id. */
-const runSchemaListCommand = (): SchemaListResult => ({
-  items: [...CONTRACT_JSON_SCHEMAS.keys()]
-    .map((file) => ({ file, id: schemaIdForFile(file) }))
-    .sort((left, right) => left.id.localeCompare(right.id)),
-});
+const runSchemaListCommand = (): SchemaListResult => ({ items: listSchemas() });
 
-/** Reads one generated schema by its public id or its file name. */
-const runSchemaPrintCommand = (schemaId: string): SchemaPrintResult => {
-  const file = FILE_BY_SCHEMA_ID.get(schemaId) ?? schemaId;
+/**
+ * Finds one schema by `attest.agent`, `agent.json` or `agent`. An id that a document carries also
+ * works, unless several schemas share it.
+ */
+const findSchema = (name: string): SchemaListItem => {
+  const schemas = listSchemas();
+  const id = `attest.${name.replace(/^attest\./u, '').replace(/\.json$/u, '')}`;
+  const exact = schemas.find((schema) => schema.id === id);
 
-  if (!CONTRACT_JSON_SCHEMAS.has(file)) {
-    throw new AttestCliError('resource_not_found', `schema ${schemaId} was not found.`, {
-      path: schemaId,
-      hint: 'Run `attest schema list --output json` to inspect registered schema ids.',
+  if (exact !== undefined) return exact;
+  const [shared, ...others] = schemas.filter((schema) => schema.document_id === name);
+
+  if (shared !== undefined && others.length === 0) return shared;
+
+  if (shared !== undefined) {
+    const ids = [shared, ...others].map((schema) => schema.id);
+
+    throw new AttestCliError('cli_usage', `${name} documents have ${ids.length} schemas.`, {
+      path: name,
+      hint: `Print one of them: ${ids.join(', ')}.`,
+      details: { schema_ids: ids },
     });
   }
 
-  const schema: unknown = JSON.parse(serializeContractSchema(file));
+  const suggestions = findTypos(id, schemas, (schema) => schema.id).map((schema) => schema.id);
+
+  throw new AttestCliError('resource_not_found', `There is no schema ${name}.`, {
+    path: name,
+    hint: `${didYouMean(suggestions.slice(0, 1))}${LIST_HINT}`,
+  });
+};
+
+/** Reads one generated schema. */
+const runSchemaPrintCommand = (name: string): SchemaPrintResult => {
+  const item = findSchema(name);
+  const schema: unknown = JSON.parse(serializeContractSchema(item.file));
 
   if (!isJsonValue(schema)) throw new Error('Generated JSON Schema contains a non-JSON value.');
 
-  return { file, id: schemaIdForFile(file), schema };
+  return { ...item, schema };
 };
 
-/** Prints one id per line, with the file name when it differs from the id. */
-const renderSchemaList = (result: SchemaListResult): string =>
-  result.items.map(({ file, id }) => `  ${id}${id === file ? '' : `  (${file})`}`).join('\n');
+/** Prints one id per line, with the id its documents carry when that one differs. */
+const renderSchemaList = ({ items }: SchemaListResult): string =>
+  items
+    .map(
+      ({ document_id, id }) =>
+        `  ${id}${document_id === undefined ? '' : `  (documents say ${document_id})`}`,
+    )
+    .join('\n');
 
 /** Prints the schema document itself, indented for reading. */
 const renderSchemaPrint = (result: SchemaPrintResult): string =>

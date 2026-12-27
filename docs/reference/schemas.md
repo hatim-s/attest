@@ -1,6 +1,6 @@
 # Schema reference
 
-The JSON Schemas in `packages/schemas/generated` are generated from the Zod schemas the CLI
+The JSON Schemas in `packages/schemas/generated` are generated from the Effect schemas the CLI
 validates with. When this page and a schema disagree, the schema is right.
 
 ## Discover and print
@@ -8,16 +8,18 @@ validates with. When this page and a schema disagree, the schema is right.
 ```sh
 attest schema list --output json
 attest schema print attest.command-request --output json
-attest schema print agent.json --output json
+attest schema print attest.agent --output json
 ```
 
-`schema list` returns one `attest.cli-result` whose `result.items` entries contain the printable
-`id` and generated `file`. `schema print` accepts that id or filename and returns
-`result: { file, id, schema }`. In human mode, `schema print` writes the raw JSON Schema.
+`schema list` returns one `attest.cli-result` whose `result.items` entries contain the `id` and the
+generated `file`. The id is `attest.` and the file name, which is also the `schema` value that most
+documents carry. Some schemas share that value with others, so their entry adds it as `document_id`.
+`attest.agent-invocation` documents, for example, have the schemas `attest.agent-request` and
+`attest.agent-response`.
 
-Only `attest.command-request`, `attest.metric-preset`, and
-`attest.metric-test-fixture` currently have symbolic print aliases. Other documents are printed
-by generated filename even when their in-document `schema` discriminator is an `attest.*` value.
+`schema print` accepts `attest.agent`, `agent.json` or `agent`, and returns
+`result: { id, file, schema }`. A `document_id` that several schemas share fails and names them. In
+human mode, `schema print` writes the raw JSON Schema.
 
 ## Canonical authored resources
 
@@ -150,7 +152,7 @@ agent request/response semantics.
 
 ## Validation rules for agents
 
-Pick a schema with `schema list` instead of building a filename from a discriminator. Validating
+Read the `schema` value of a document and print the schema with that id. Validating
 before a call does not replace handling the CLI's failure, because project hashes and cross-resource
 checks depend on current files. See [Repair steps for agents](./errors.md#repair-steps-for-agents).
 

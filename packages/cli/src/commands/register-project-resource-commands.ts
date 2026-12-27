@@ -188,7 +188,7 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
   schema
     .command('print')
     .description('Print one registered contract JSON Schema.')
-    .argument('<schema-id>', 'schema id or generated filename')
+    .argument('<schema-id>', 'schema id such as attest.agent, or its short name agent')
     .addOption(commonOption(outputOption()))
     .action((schemaId: string, options: CommonCliOptions) => {
       context.io.output(
@@ -201,10 +201,7 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
       );
     });
   setCliCommandHelpMetadata(schema, {
-    examples: [
-      'attest schema list --output json',
-      `attest schema print ${COMMAND_REQUEST_SCHEMA_ID} --output json`,
-    ],
+    examples: ['attest schema list', 'attest schema print attest.agent --output json'],
   });
 };
 

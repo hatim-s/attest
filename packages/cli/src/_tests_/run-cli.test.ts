@@ -646,6 +646,20 @@ describe('runCli', () => {
         schema: { $schema: 'https://json-schema.org/draft/2020-12/schema' },
       },
     });
+
+    for (const name of ['attest.agent', 'agent.json', 'agent']) {
+      const agent = await runJson(process.cwd(), ['schema', 'print', name]);
+      expect(agent.document).toMatchObject({ result: { file: 'agent.json', id: 'attest.agent' } });
+    }
+
+    const shared = await runJson(process.cwd(), ['schema', 'print', 'attest.agent-invocation']);
+    expect(shared.document).toMatchObject({
+      error: {
+        code: 'cli_usage',
+        details: { schema_ids: ['attest.agent-request', 'attest.agent-response'] },
+      },
+    });
+
     const missing = await runJson(process.cwd(), ['schema', 'print', 'missing']);
     expect(missing.exitCode).toBe(1);
     expect(missing.document).toMatchObject({

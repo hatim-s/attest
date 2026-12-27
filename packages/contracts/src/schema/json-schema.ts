@@ -38,10 +38,19 @@ import {
   webSocketInvocationRequestSchema,
 } from '../agent/websocket-contract.js';
 import { webSocketAttemptEvidenceSchema } from '../agent/websocket-evidence.js';
+import {
+  AGENT_PROTOCOL,
+  CLI_EVENT_SCHEMA_ID,
+  CLI_RESULT_SCHEMA_ID,
+  COMMAND_REQUEST_SCHEMA_ID,
+  METRIC_PROTOCOL,
+} from './identifiers.js';
 
 type JsonSchemaFragment = JsonSchema.JsonSchema;
 
 type ContractJsonSchemaDefinition = {
+  /** The id its documents carry, when that differs from `attest.` and the file name. */
+  documentId?: string;
   schema: Schema.ConstraintDecoder<unknown>;
   /** Keywords overlaid on the generated schema, including a $comment for runtime-only rules. */
   invariants?: JsonSchemaFragment;
@@ -79,6 +88,7 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
   [
     'project-bundle.json',
     {
+      documentId: 'attest.project-bundle.v1',
       schema: portableProjectBundleSchema,
       invariants: {
         ...runtimeOnly(
@@ -91,10 +101,11 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
   ],
   ['cloud-run-request.json', { schema: cloudRunRequestSchema }],
   ['cloud-queue-message.json', { schema: cloudQueueMessageSchema }],
-  ['agent-request.json', { schema: agentRequestSchema }],
+  ['agent-request.json', { documentId: AGENT_PROTOCOL, schema: agentRequestSchema }],
   [
     'agent-response.json',
     {
+      documentId: AGENT_PROTOCOL,
       schema: agentResponseSchema,
       invariants: {
         additionalProperties: true,
@@ -113,7 +124,14 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
     },
   ],
   ['trace.json', { schema: traceSchema, invariants: runtimeOnly(traceRules) }],
-  ['metric-request.json', { schema: metricRequestSchema, invariants: runtimeOnly(traceRules) }],
+  [
+    'metric-request.json',
+    {
+      documentId: METRIC_PROTOCOL,
+      schema: metricRequestSchema,
+      invariants: runtimeOnly(traceRules),
+    },
+  ],
   ['metric-result.json', { schema: metricResultSchema }],
   [
     'project.json',
@@ -159,7 +177,10 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
       invariants: runtimeOnly(`${agentResourceRules}; ${assertionRules}`),
     },
   ],
-  ['eval-run-request.json', { schema: evalRunRequestSchema }],
+  [
+    'eval-run-request.json',
+    { documentId: COMMAND_REQUEST_SCHEMA_ID, schema: evalRunRequestSchema },
+  ],
   [
     'eval-run.json',
     {
@@ -172,14 +193,18 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
   [
     'eval-event.json',
     {
+      documentId: CLI_EVENT_SCHEMA_ID,
       schema: evalEventSchema,
       invariants: runtimeOnly(
         `${selectionRules}; sequencing across a stream is checked by the stream parser`,
       ),
     },
   ],
-  ['eval-cancel-request.json', { schema: evalCancelRequestSchema }],
-  ['eval-cancel-result.json', { schema: evalCancelResultSchema }],
+  [
+    'eval-cancel-request.json',
+    { documentId: COMMAND_REQUEST_SCHEMA_ID, schema: evalCancelRequestSchema },
+  ],
+  ['eval-cancel-result.json', { documentId: CLI_RESULT_SCHEMA_ID, schema: evalCancelResultSchema }],
   ['cli-result.json', { schema: cliResultSchema }],
   ['cli-event.json', { schema: cliEventSchema }],
   ['cli-help.json', { schema: cliHelpSchema, invariants: runtimeOnly(assertionRules) }],
