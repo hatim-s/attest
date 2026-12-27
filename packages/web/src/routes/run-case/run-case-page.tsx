@@ -20,7 +20,8 @@ import { formatDuration, shortRunId } from '../../lib/format.js';
 import { VERDICT_WORDS } from '../eval-run/run-case-list.js';
 import { CaseArtifacts } from './case-artifacts.js';
 import { CaseExchange, type Exchange } from './case-exchange.js';
-import { CaseFailure } from './case-failure.js';
+import { failedChecks } from './case-checks.js';
+import { agentFailure, CaseFailure } from './case-failure.js';
 import { CaseSteps } from './case-steps.js';
 import { caseOutput } from './case-output.js';
 import { caseWalk } from './case-walk.js';
@@ -59,10 +60,16 @@ const CaseEvidence = ({ record }: { record: CaseRecord }) => {
         )
       : [];
 
+  const exchange = caseExchange(record);
+  const { failing, missing } = failedChecks(exchange);
+
+  // A failed agent's stderr is the evidence, so it is open at the top. Otherwise it is a detail.
+  const stderr = agentFailure(record) === undefined ? record.diagnostics.stderrExcerpt : undefined;
+
   return (
     <>
-      <CaseFailure record={record} />
-      <CaseExchange {...caseExchange(record)} />
+      <CaseFailure record={record} checksListed={failing.length + missing.length > 0} />
+      <CaseExchange {...exchange} />
       <section className="attest-ev-sec" aria-labelledby="attest-steps-h">
         <h3 id="attest-steps-h">Steps</h3>
         {record.outcome === 'completed' && record.trace !== undefined ? (
@@ -81,6 +88,14 @@ const CaseEvidence = ({ record }: { record: CaseRecord }) => {
           </summary>
           <div className="attest-disc-b">
             <ValueBlock title="Fields" value={Object.fromEntries(extras)} />
+          </div>
+        </details>
+      )}
+      {stderr !== undefined && stderr.trim() !== '' && (
+        <details className="attest-disc">
+          <summary>Agent stderr</summary>
+          <div className="attest-disc-b">
+            <ValueBlock title="What the agent printed" value={stderr} format="log" />
           </div>
         </details>
       )}
