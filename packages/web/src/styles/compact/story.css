@@ -107,6 +107,9 @@
 }
 .attest-compact .attest-turn-b {
   padding: 0 16px;
+  /* Leaves a turn off the screen out of the layout, so a story with long values opens at once. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
 }
 .attest-compact .attest-turn-b > .attest-io {
   padding-top: 18px;

@@ -34,9 +34,11 @@ const FoldBox = ({ label, children }: { label: string; children: ReactNode }) =>
         setOpen(true);
     };
 
-    measure();
+    // Measuring a box in a closed disclosure or far off the screen makes the browser lay it out,
+    // and a long story has hundreds. The observer reports those once they are shown.
+    if (outer.checkVisibility({ contentVisibilityAuto: true })) measure();
 
-    // The width decides how text wraps, and a box inside a closed disclosure has no size yet.
+    // The width decides how text wraps, so a box is measured again whenever that changes.
     const observer = new ResizeObserver(measure);
     observer.observe(inner);
 

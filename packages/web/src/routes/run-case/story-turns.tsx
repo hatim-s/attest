@@ -89,6 +89,15 @@ const TurnCorrections = ({
   );
 };
 
+/**
+ * How far off the screen a turn gets ready. Its boxes can grow then, and the browser only keeps the
+ * reader's place when that happens outside the screen.
+ */
+const READY_MARGIN_PX = 800;
+
+/** How long a linked turn is held in place while the turns around it get their real height. */
+const SETTLE_MS = 1_000;
+
 type StoryTurnProps = {
   turn: StoredStoryTurn;
   next: StoredStoryTurn | undefined;
@@ -99,7 +108,25 @@ type StoryTurnProps = {
 
 /** One turn as a disclosure: open when it did not pass, closed when it did. */
 const StoryTurn = ({ turn, next, record, onOpen }: StoryTurnProps) => {
-  const [seen, setSeen] = useState(didNotPass(turn.verdict));
+  const body = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(false);
+
+  // Two long values with little in common take a while to compare, and a story can have a hundred
+  // of them open. So a turn compares its values when it is first about to be read: open, and near the screen.
+  useEffect(() => {
+    if (seen || body.current === null) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) setSeen(true);
+      },
+      { rootMargin: `${READY_MARGIN_PX}px 0px` },
+    );
+
+    observer.observe(body.current);
+
+    return () => observer.disconnect();
+  }, [seen]);
 
   // An error ends the story, so the stderr the case kept is from this turn.
   const stderr = turn.ended_by === 'output' ? undefined : record.diagnostics.stderrExcerpt;
@@ -109,9 +136,6 @@ const StoryTurn = ({ turn, next, record, onOpen }: StoryTurnProps) => {
       id={turnAnchor(turn.turn_id)}
       className="attest-disc attest-turn"
       open={didNotPass(turn.verdict)}
-      onToggle={({ currentTarget }) => {
-        if (currentTarget.open) setSeen(true);
-      }}
     >
       <summary
         onClick={({ currentTarget }) => {
@@ -128,7 +152,7 @@ const StoryTurn = ({ turn, next, record, onOpen }: StoryTurnProps) => {
         </span>
         <span className="attest-dim">{formatDuration(turn.duration_ms)}</span>
       </summary>
-      <div className="attest-turn-b">
+      <div ref={body} className="attest-turn-b">
         {turn.generated !== undefined && (
           <TurnWriter generated={turn.generated} failed={turn.ended_by === 'writer_error'} />
         )}
@@ -167,6 +191,7 @@ const StoryTurns = ({
 
   const navigate = useNavigate();
   const openedByHand = useRef<string>(undefined);
+  const release = useRef<() => void>(undefined);
   const failures = turns.filter(({ verdict }) => didNotPass(verdict)).length;
 
   /** Opens a turn, brings it to the top, and moves the keyboard there. */
@@ -176,6 +201,21 @@ const StoryTurns = ({
     if (!(turn instanceof HTMLDetailsElement)) return;
     turn.open = true;
     turn.scrollIntoView({ block: 'start' });
+
+    // The browser guesses the height of a turn it has not laid out, and corrects it once the turn
+    // is near the screen. The turns above this one then push it away, so it is held in place until
+    // they settle, the reader scrolls, or another turn is shown.
+    release.current?.();
+    const settling = new ResizeObserver(() => turn.scrollIntoView({ block: 'start' }));
+    const letGo = () => settling.disconnect();
+
+    release.current = letGo;
+    settling.observe(turn.parentElement ?? turn);
+    setTimeout(letGo, SETTLE_MS);
+    window.addEventListener('wheel', letGo, { once: true, passive: true });
+    window.addEventListener('touchmove', letGo, { once: true, passive: true });
+    window.addEventListener('keydown', letGo, { once: true });
+
     turn.querySelector('summary')?.focus({ preventScroll: true });
   };
 
