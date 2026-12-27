@@ -1,4 +1,8 @@
-export { parseJsonFlag } from '../commands/test/test-command-input.js';
+export {
+  parseJsonFlag,
+  plainTextWarnings,
+  readValueFlag,
+} from '../commands/shared/read-value-flag.js';
 
 export { confirmationRequired } from '../commands/shared/confirmation-required.js';
 

@@ -10,6 +10,7 @@ import * as Schema from 'effect/Schema';
 import { LocalError } from '../../../errors/index.js';
 import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
 import { parseJsonText, readSourceText } from '../../../internal/source-text.js';
+import { parseJsonFlag } from '../../shared/read-value-flag.js';
 import { parseSecretBindings } from '../../shared/secret-bindings.js';
 import type { MetricAddFields } from './types.js';
 
@@ -23,6 +24,25 @@ const parseFiniteNumber = Effect.fn('parseFiniteNumber')(function* (value: strin
   }
 
   return parsed;
+});
+
+/**
+ * Parses the score a judge must reach. Judges score from 0 to 1 unless the rubric says otherwise,
+ * so a percentage would fail every case without a word.
+ */
+const parseJudgeThreshold = Effect.fn('parseJudgeThreshold')(function* (value: string) {
+  const threshold = yield* parseFiniteNumber(value, '--threshold');
+
+  if (threshold < 0 || threshold > 1) {
+    const example = threshold > 1 && threshold <= 100 ? threshold / 100 : 0.8;
+
+    return yield* new LocalError('cli_usage', `--threshold ${value} is not between 0 and 1.`, {
+      path: '--threshold',
+      hint: `Judge scores go from 0 to 1. Write --threshold ${example}. For a rubric with another scale, pass the metric with --from-json.`,
+    });
+  }
+
+  return threshold;
 });
 
 /** Parses a flag limited to fixed values into its literal type, or rejects it as a usage error. */
@@ -56,10 +76,7 @@ const parseNonnegativeInteger = Effect.fn('parseNonnegativeInteger')(function* (
 });
 
 const parseJsonValue = Effect.fn('parseJsonValue')(function* (value: string, path: string) {
-  return yield* parseJsonText(value, {
-    path,
-    hint: 'Pass one JSON scalar, array, or object.',
-  });
+  return yield* parseJsonFlag(value, path);
 });
 
 /** Parses secret binding flags, returning undefined when none were passed so the field is omitted. */
@@ -211,6 +228,7 @@ export {
   parseChoice,
   parseFiniteNumber,
   parseJsonValue,
+  parseJudgeThreshold,
   parseNonnegativeInteger,
   parsePathValueMatchers,
   parseOptionalSecretBindings,

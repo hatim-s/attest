@@ -52,6 +52,10 @@ attest test dataset add smoke regression --name "Regression set"
 attest test dataset attach smoke shared --tag billing
 ```
 
+`--input` and `--expected` take JSON. Text that is not JSON and does not start with `{`, `[` or `"` is
+read as plain text, so `--input hello` and `--input '"hello"'` are the same. The result then has the
+warning `value_read_as_text`. `--input 42` stays a number.
+
 `test add --cases <file>` imports the cases in the same transaction, so a bad row leaves no
 half-made test behind. It takes the same `--format`, `--map`, `--parse-json` and
 `--records-pointer` flags as `test case import`. `--check output-equals` or

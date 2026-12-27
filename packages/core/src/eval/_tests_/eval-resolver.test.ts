@@ -507,7 +507,7 @@ describe('eval resolver', () => {
     );
 
     expect(tagError.code).toBe('resource_not_found');
-    expect(tagError.message).toContain('No cases matched');
+    expect(tagError.message).toContain('matches tag nonexistent');
   });
 
   it('is order-stable across non-semantic loaded collection reordering', () => {

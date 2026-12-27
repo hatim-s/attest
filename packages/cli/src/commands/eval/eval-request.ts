@@ -60,40 +60,40 @@ const issueDiagnostics = (issues: readonly SchemaDiagnostic[]): JsonValue =>
  * through the published schema.
  */
 const parseEvalRunRequest = Effect.fn('parseEvalRunRequest')(function* (
-  value: EvalRunRequestDraft | JsonValue,
+  document: EvalRunRequestDraft | JsonValue,
+  source?: string,
 ) {
-  const parsed = parseWithSchema(evalRunRequestSchema, value);
+  const parsed = parseWithSchema(evalRunRequestSchema, document);
 
-  if (!parsed.ok) {
-    return yield* new AttestCliError(
-      'cli_usage',
-      'The eval run request does not match its schema.',
-      {
-        hint: 'Run `attest help eval run --output json` and repair every diagnostic.',
-        details: { diagnostics: issueDiagnostics(parsed.error.issues) },
-      },
-    );
-  }
+  if (parsed.ok) return parsed.value;
+  const { invalidRequest } = yield* localEval;
+  const { issues } = parsed.error;
 
-  return parsed.value;
+  return yield* invalidRequest({ command: 'eval.run', document, issues, source });
 });
 
 /** Validates one eval cancel request from flags or `--from-json` through the published schema. */
-const parseEvalCancelRequest = Effect.fn('parseEvalCancelRequest')(function* (value: JsonValue) {
-  const parsed = parseWithSchema(evalCancelRequestSchema, value);
+const parseEvalCancelRequest = Effect.fn('parseEvalCancelRequest')(function* (
+  document: JsonValue,
+  source?: string,
+) {
+  const parsed = parseWithSchema(evalCancelRequestSchema, document);
 
-  if (!parsed.ok) {
-    return yield* new AttestCliError(
-      'cli_usage',
-      'The eval cancel request does not match its schema.',
-      {
-        hint: 'Run `attest help eval cancel --output json` and repair every diagnostic.',
-        details: { diagnostics: issueDiagnostics(parsed.error.issues) },
-      },
-    );
-  }
+  if (parsed.ok) return parsed.value;
+  const { invalidRequest } = yield* localEval;
+  const { issues } = parsed.error;
 
-  return parsed.value;
+  return yield* invalidRequest({ command: 'eval.cancel', document, issues, source });
+});
+
+/** Reads a flag that counts something. */
+const parseCount = Effect.fn('parseCount')(function* (value: string, path: string) {
+  if (/^[1-9]\d*$/u.test(value)) return Number(value);
+
+  return yield* new AttestCliError('cli_usage', `"${value}" is not a whole number above zero.`, {
+    path,
+    hint: `Write a number, such as ${path} 4.`,
+  });
 });
 
 /** Eval request documents own output too, including a root-position output option. */
@@ -220,14 +220,19 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
     request = { ...request, dataset_ids: [...fields.datasetIds] };
 
   if (fields.sample !== undefined) {
-    let sample: NonNullable<EvalRunRequest['sample']> = { count: Number(fields.sample) };
+    let sample: NonNullable<EvalRunRequest['sample']> = {
+      count: yield* parseCount(fields.sample, '--sample'),
+    };
 
     if (fields.seed !== undefined) sample = { ...sample, seed: fields.seed };
     request = { ...request, sample: sample };
   }
 
   if (fields.concurrency !== undefined)
-    request = { ...request, concurrency: Number(fields.concurrency) };
+    request = {
+      ...request,
+      concurrency: yield* parseCount(fields.concurrency, '--concurrency'),
+    };
 
   if (fields.timeout !== undefined)
     request = {
@@ -253,7 +258,7 @@ const createEvalCancelRequest = Effect.fn('createEvalCancelRequest')(function* (
   if (runId === undefined || runId.length === 0) {
     return yield* new AttestCliError('cli_missing_input', 'Eval cancellation requires a run id.', {
       path: '<run-id>',
-      hint: 'Pass the immutable eval run id or a complete --from-json request.',
+      hint: 'Pass the run id or `latest`, or a complete --from-json request.',
     });
   }
 

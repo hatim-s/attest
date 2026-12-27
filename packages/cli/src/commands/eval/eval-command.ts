@@ -87,7 +87,7 @@ const readRunRequest = (
       outputs: RUN_OUTPUT_MODES,
     });
 
-    return yield* parseEvalRunRequest(document);
+    return yield* parseEvalRunRequest(document, '--from-json');
   });
 
 /** Runs one eval, streaming progress or JSONL, and prints the final result in the chosen mode. */
@@ -224,7 +224,7 @@ const readCancelRequest = (
       outputs: CANCEL_OUTPUT_MODES,
     });
 
-    return yield* parseEvalCancelRequest(document);
+    return yield* parseEvalCancelRequest(document, '--from-json');
   });
 
 /** Registers `eval run` and `eval cancel`, which call the local eval runner directly. */
@@ -246,7 +246,10 @@ const registerEvalCommands = (context: CommandContext): void => {
     )
     .option('--concurrency <n>', 'override project and test concurrency')
     .option('--timeout <duration>', 'cap the complete eval run, such as 60s or 2m')
-    .option('--baseline <run-id>', 'include a persisted diff against a prior run')
+    .option(
+      '--baseline <run-id>',
+      'compare with a prior run; `latest` is the newest finished run of the same tests',
+    )
     .option('--junit <path>', 'write JUnit XML atomically')
     .option('--upload', 'upload the finished run to Attest Cloud')
     .option('--watch', 'render live human progress')
@@ -293,6 +296,7 @@ const registerEvalCommands = (context: CommandContext): void => {
     examples: [
       'attest eval run refund --case refund-basic --output human',
       'attest eval run shipping --case shipping-label --first-turn-only --output jsonl',
+      'attest eval run refund --baseline latest',
       'attest eval run --all --concurrency 4 --timeout 2m --output json',
       'attest eval run --from-json ./eval-run.json',
     ],
@@ -313,7 +317,7 @@ const registerEvalCommands = (context: CommandContext): void => {
   const cancel = evalCommand
     .command('cancel')
     .description('Request cancellation of one immutable eval run.')
-    .argument('[run-id]', 'eval run id')
+    .argument('[run-id]', 'eval run id, or latest')
     .option('--from-json <path|->', 'read one cancellation request from a file or stdin')
     .addOption(commonOption(projectOption()))
     .addOption(commonOption(outputOption('output format', CANCEL_OUTPUT_MODES)))
@@ -353,6 +357,7 @@ const registerEvalCommands = (context: CommandContext): void => {
   setCliCommandHelpMetadata(cancel, {
     request: { combinesWith: ['--project', '--non-interactive'] },
     examples: [
+      'attest eval cancel latest',
       'attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json',
       'attest eval cancel --from-json ./eval-cancel.json',
     ],

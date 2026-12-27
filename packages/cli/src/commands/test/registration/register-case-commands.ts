@@ -55,8 +55,8 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
   const caseAdd = addMutationOptions(testCase.command('add').description('Add one direct case.'))
     .argument('[test-id]', 'test id')
     .option('--id <case-id>', 'case id; generated from logical content when omitted')
-    .option('--input <json>', 'case input JSON')
-    .option('--expected <json>', 'optional expected JSON')
+    .option('--input <json>', 'case input; text that is not JSON is read as text')
+    .option('--expected <json>', 'expected value; text that is not JSON is read as text')
     .option('--params <json>', 'optional params object JSON')
     .option('--folder <folder>', 'logical case folder, such as billing/refunds')
     .option('--tag <tag>', 'case tag', collect)
@@ -65,21 +65,21 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
   registerTestMutationAction(caseAdd, context, {
     command: 'test.case.add',
     build: function* ([testId], options: CaseAddOptions, prompt) {
-      const { parseJsonFlag, validateCommandRequest } = yield* localTest;
+      const { parseJsonFlag, readValueFlag, validateCommandRequest } = yield* localTest;
 
       const inputText = yield* requiredInput(
         options.input,
-        { path: '--input', question: 'Case input JSON: ' },
+        { path: '--input', question: 'Case input, JSON or text: ' },
         prompt,
       );
 
-      const input = yield* parseJsonFlag(inputText, '--input');
+      const input = yield* readValueFlag(inputText, '--input');
       const authoredCase: AuthoredCaseDraft = { input };
 
       if (options.id !== undefined) authoredCase.id = options.id;
 
       if (options.expected !== undefined)
-        authoredCase.expected = yield* parseJsonFlag(options.expected, '--expected');
+        authoredCase.expected = yield* readValueFlag(options.expected, '--expected');
 
       if (options.params !== undefined)
         authoredCase.params = yield* parseJsonFlag(options.params, '--params');
@@ -100,10 +100,23 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
         case: authoredCase,
       });
     },
+    execute: function* ({ request, options }) {
+      const { plainTextWarnings } = yield* localTest;
+
+      const warnings = plainTextWarnings({
+        '--input': options.input,
+        '--expected': options.expected,
+      });
+
+      yield* runAndRenderTestMutation(request, options, context, warnings);
+    },
   });
 
   setMutationHelp(caseAdd, {
-    examples: ['attest test case add smoke --input \'{"question":"ping"}\''],
+    examples: [
+      'attest test case add smoke --input "refund policy" --expected "30 days"',
+      'attest test case add smoke --input \'{"question":"ping"}\'',
+    ],
   });
 
   const caseImport = addImportOptions(

@@ -1,8 +1,10 @@
 import {
+  datasetImportDestinationSchema,
   importConflictPolicySchema,
   importDedupePolicySchema,
   importFormatSchema,
   importSyncPolicySchema,
+  parseWithSchema,
   type CommandRequest,
   type DatasetImportMapping,
 } from '@attest/contracts';
@@ -69,7 +71,10 @@ const addImportOptions = (command: Command): Command =>
       ).choices(importSyncPolicySchema.literals),
     );
 
-/** Splits one `destination=source` mapping at its first equals sign. */
+const isDestination = (field: string): boolean =>
+  parseWithSchema(datasetImportDestinationSchema, field).ok;
+
+/** Splits one `destination=source` mapping at its first equals sign and checks the case field. */
 const parseMapping = (value: string): DatasetImportMapping => {
   const separator = value.indexOf('=');
 
@@ -80,7 +85,19 @@ const parseMapping = (value: string): DatasetImportMapping => {
     });
   }
 
-  return { destination: value.slice(0, separator), source: value.slice(separator + 1) };
+  const destination = value.slice(0, separator);
+  const source = value.slice(separator + 1);
+
+  if (!isDestination(destination)) {
+    throw new AttestCliError('cli_usage', `${destination} is not a case field.`, {
+      path: '--map',
+      hint: isDestination(source)
+        ? `The case field comes first. Write --map ${source}=${destination}.`
+        : 'Write --map <case field>=<source>. Case fields: id, input, expected, params.<name>, story, tags, folder, metric_overrides.',
+    });
+  }
+
+  return { destination, source };
 };
 
 /** Maps the import flags onto the request's `import` policy. */

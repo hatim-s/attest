@@ -3,7 +3,7 @@ import type { CliError } from '@attest/contracts';
 
 import { didYouMean, findTypos, SUGGESTION_LIMIT } from '@attest/local';
 
-import { closestCommands, commandLine } from './command-path.js';
+import { closestCommands, commandLine, commandsForResource } from './command-path.js';
 
 /** The words an option answers to: its name's parts and its value, as `url` in `--http <url>`. */
 const optionWords = (option: Option): string[] =>
@@ -55,9 +55,11 @@ const findSuggestions = (
       const unknown = (option === undefined ? quoted[0] : quoted[1]) ?? '';
       const choices = option?.argChoices ?? argument?.argChoices ?? [];
 
+      const typos = findTypos(unknown, choices, (choice) => choice);
+
       return {
         unknown,
-        suggestions: findTypos(unknown, choices, (choice) => choice),
+        suggestions: typos.length > 0 ? typos : commandsForResource(command, unknown),
         listed: 'the accepted values',
       };
     }
@@ -87,6 +89,13 @@ const explainUsageError = (error: CommanderError, command: Command): UsageExplan
 
   const message = error.message.replace(/^error: /u, '');
   const found = findSuggestions(error, command);
+
+  if (error.code === 'commander.excessArguments') {
+    return {
+      message,
+      hint: `Put quotes around a value that has spaces, and pass settings as options. Run \`${line} --help\` to list them.`,
+    };
+  }
 
   if (found === undefined) {
     return { message, hint: `Run \`${line} --help\` to see its arguments and options.` };

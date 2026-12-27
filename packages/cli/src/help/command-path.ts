@@ -13,12 +13,34 @@ const commandLine = (command: Command): string => ['attest', ...getCommandPath(c
 const listDescendants = (command: Command): Command[] =>
   command.commands.flatMap((child) => [child, ...listDescendants(child)]);
 
-/** Suggests typo fixes among the subcommands, or a deeper command with exactly that name. */
-const closestCommands = (name: string, parent: Command): string[] => {
-  const typos = findTypos(name, parent.commands, (command) => command.name());
+const findRoot = (command: Command): Command =>
+  command.parent === null ? command : findRoot(command.parent);
+
+/** Finds commands with exactly this name below a command, or anywhere when there are none. */
+const findNamedCommands = (name: string, parent: Command): Command[] => {
   const nested = listDescendants(parent).filter((command) => command.name() === name);
 
-  return (typos.length > 0 ? typos : nested).map(commandLine).slice(0, SUGGESTION_LIMIT);
+  return nested.length > 0 || parent.parent === null
+    ? nested
+    : findNamedCommands(name, findRoot(parent));
+};
+
+/** Suggests typo fixes among the subcommands, or a command elsewhere with exactly that name. */
+const closestCommands = (name: string, parent: Command): string[] => {
+  const typos = findTypos(name, parent.commands, (command) => command.name());
+
+  return (typos.length > 0 ? typos : findNamedCommands(name, parent))
+    .map(commandLine)
+    .slice(0, SUGGESTION_LIMIT);
+};
+
+/** Finds the command that does `verb` for a kind of thing, as `test case list` for `list cases`. */
+const commandsForResource = (verb: Command, resource: string): string[] => {
+  const singular = resource.replace(/s$/u, '');
+
+  return listDescendants(findRoot(verb))
+    .filter((command) => command.name() === verb.name() && command.parent?.name() === singular)
+    .map(commandLine);
 };
 
 /** Finds the command that `attest help` was asked about. */
@@ -46,4 +68,11 @@ const findCommand = (program: Command, path: readonly string[]): Command => {
   return current;
 };
 
-export { closestCommands, commandLine, findCommand, getCommandPath, listDescendants };
+export {
+  closestCommands,
+  commandLine,
+  commandsForResource,
+  findCommand,
+  getCommandPath,
+  listDescendants,
+};

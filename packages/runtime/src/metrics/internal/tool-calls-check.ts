@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { JsonValue, Span, ToolArgumentMatcher, Trace } from '@attest/contracts';
 
 import { resolveValuePath } from '../evaluation-document.js';
-import type { CheckEvaluation, LeafCheck } from './leaf-check.js';
+import { NO_TRACE_REASON, type CheckEvaluation, type LeafCheck } from './leaf-check.js';
 import { orderSpans } from './span-check.js';
 
 /** Uses the OTel semantic tool name when present and falls back to the human span name. */
@@ -66,7 +66,7 @@ const evaluateToolCallsCheck = (
   check: LeafCheck<'tool_calls'>,
   trace: Trace | null,
 ): CheckEvaluation => {
-  if (trace === null) return { passed: false, reason: 'no trace emitted' };
+  if (trace === null) return { passed: false, reason: NO_TRACE_REASON };
 
   const chronologicalTools = orderSpans(trace.spans.filter((span) => span.kind === 'tool'));
 

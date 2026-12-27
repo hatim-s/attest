@@ -1,4 +1,5 @@
 import {
+  LATEST_RUN,
   parseWithSchemaSync,
   evalRunEffectiveCommandSchema,
   evalRunSnapshotSchema,
@@ -121,6 +122,7 @@ const resolveEvalRun = (
       'resource_not_found',
       'No tests are defined for `--all` selection.',
       {
+        hint: 'Add one with `attest test add`.',
         details: { resource_type: 'test' },
       },
     );
@@ -131,7 +133,7 @@ const resolveEvalRun = (
   if (missingTestIds.length > 0) {
     throw new EvalResolutionError(
       'resource_not_found',
-      'One or more selected test ids do not exist.',
+      `Selected test ids do not exist: ${missingTestIds.join(', ')}.`,
       {
         details: { missing_ids: missingTestIds, resource_type: 'test' },
       },
@@ -245,7 +247,7 @@ const resolveEvalRun = (
     throw new EvalResolutionError(
       error.code === 'invalid_selection' ? 'cli_usage' : 'resource_not_found',
       error.message,
-      { details: error.details },
+      { details: error.details, hint: error.hint },
     );
   }
 
@@ -354,7 +356,8 @@ const resolveEvalRun = (
 
   if (execution !== undefined) resolved = { ...resolved, execution };
 
-  if (request.baseline_run_id !== undefined)
+  // The host turns `latest` into an id, because only it can read the stored runs.
+  if (request.baseline_run_id !== undefined && request.baseline_run_id !== LATEST_RUN)
     resolved = { ...resolved, baseline_run_id: request.baseline_run_id };
 
   if (request.junit_path !== undefined) resolved = { ...resolved, junit_path: request.junit_path };

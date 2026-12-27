@@ -20,6 +20,12 @@ const evalOutputModeSchema = Schema.Literals(['human', 'json', 'jsonl']);
 
 const evalRunIdSchema = ulidSchema;
 
+/** The word a command accepts in place of a run id. */
+const LATEST_RUN = 'latest';
+
+/** Names a run in a request; `latest` is resolved to an id before anything is stored. */
+const runReferenceSchema = Schema.Union([evalRunIdSchema, Schema.Literal(LATEST_RUN)]);
+
 const evalRunCommonRequestFields = {
   schema: Schema.Literal(COMMAND_REQUEST_SCHEMA_ID),
   command: Schema.Literal('eval.run'),
@@ -27,7 +33,7 @@ const evalRunCommonRequestFields = {
   first_turn_only: Schema.optional(Schema.Boolean),
   concurrency: Schema.optional(positiveIntegerSchema),
   timeout_ms: Schema.optional(durationMillisecondsSchema),
-  baseline_run_id: Schema.optional(evalRunIdSchema),
+  baseline_run_id: Schema.optional(runReferenceSchema),
   junit_path: Schema.optional(Schema.NonEmptyString),
 };
 
@@ -160,6 +166,7 @@ type EvalRunSelectedCase = typeof evalRunSelectedCaseSchema.Type;
 type EvalRunSnapshot = typeof evalRunSnapshotSchema.Type;
 
 export {
+  LATEST_RUN,
   evalOutputModeSchema,
   evalRunEffectiveCommandSchema,
   evalRunIdSchema,
@@ -167,6 +174,7 @@ export {
   evalRunSchema,
   evalRunSelectedCaseSchema,
   evalRunSnapshotSchema,
+  runReferenceSchema,
   type EvalOutputMode,
   type EvalRun,
   type EvalRunEffectiveCommand,

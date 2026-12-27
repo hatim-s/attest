@@ -49,6 +49,12 @@
                       "type": "string"
                     },
                     {
+                      "enum": [
+                        "latest"
+                      ],
+                      "type": "string"
+                    },
+                    {
                       "not": {}
                     }
                   ]
@@ -256,6 +262,12 @@
                       "type": "string"
                     },
                     {
+                      "enum": [
+                        "latest"
+                      ],
+                      "type": "string"
+                    },
+                    {
                       "not": {}
                     }
                   ]
@@ -445,6 +457,12 @@
                   "anyOf": [
                     {
                       "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
+                      "type": "string"
+                    },
+                    {
+                      "enum": [
+                        "latest"
+                      ],
                       "type": "string"
                     },
                     {
@@ -643,6 +661,12 @@
                   "anyOf": [
                     {
                       "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
+                      "type": "string"
+                    },
+                    {
+                      "enum": [
+                        "latest"
+                      ],
                       "type": "string"
                     },
                     {

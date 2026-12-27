@@ -420,6 +420,20 @@ describe('runCli', () => {
   });
 
   it.each([
+    [['test', 'run', 'smoke'], 'Did you mean `attest eval run`'],
+    [['list', 'cases'], 'Did you mean `attest test case list`'],
+    [
+      ['test', 'case', 'import', 'smoke', 'x.csv', '--map', 'Question=input'],
+      'Write --map input=Question.',
+    ],
+  ])('names the command or value meant by %j', async (argv, hint) => {
+    const result = await runCommand(process.cwd(), argv);
+
+    expect(result.exitCode).toBe(2);
+    expect(result.errors.join('')).toContain(hint);
+  });
+
+  it.each([
     ['unknown-command', '--output', 'json'],
     ['project', 'unknown-command', '--output', 'json'],
     ['agent', 'unknown-command', '--output=json'],

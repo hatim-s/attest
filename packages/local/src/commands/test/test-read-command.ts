@@ -8,7 +8,7 @@ import { runListCommand } from '../list/list-command.js';
 import { loadCommandProject } from '../project/load-command-project.js';
 import { runShowCommand } from '../show/show-command.js';
 
-import { findResource, missingResource } from '../shared/resource-lookup.js';
+import { findResource } from '../shared/resource-lookup.js';
 import { assertDatasetRemovable } from './test-resources.js';
 
 type TestReadCommandOptions = {
@@ -82,9 +82,7 @@ const runTestCaseShowCommand = Effect.fn('runTestCaseShowCommand')(function* (
   const loaded = yield* loadCommandProject(options);
 
   const test = yield* findResource('test', loaded.tests, options.testId);
-  const testCase = test.cases.find(({ id }) => id === options.caseId);
-
-  if (testCase === undefined) return yield* missingResource('case', options.caseId);
+  const testCase = yield* findResource('case', test.cases, options.caseId);
 
   return {
     operation: 'test-case-show' as const,

@@ -8,6 +8,7 @@ import * as Effect from 'effect/Effect';
 import {
   parseWithSchemaSync,
   EVAL_RUN_SCHEMA_ID,
+  LATEST_RUN,
   evalRunSchema,
   type EvalEvent,
   type EvalRunRequest,
@@ -37,6 +38,7 @@ import {
 import { resolveEvalRun } from '../commands/eval/eval-resolver.js';
 import { metricSandboxIsolation } from '../commands/eval/metric-sandbox.js';
 import { loadCommandProject } from '../commands/project/load-command-project.js';
+import { findBaselineRun } from './find-baseline-run.js';
 import { readGitMetadata } from './git-metadata.js';
 import { readStoredRun } from './read-stored-run.js';
 
@@ -69,6 +71,25 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
     { concurrency: 2 },
   );
 
+  const storePath = yield* prepareEvalProjectFile(project.root, PROJECT_STORE_PATH, {
+    errorCode: 'run_failed',
+    message: 'The eval run store is not a safe project file.',
+  });
+
+  let { effectiveCommand } = resolved;
+
+  // Confirm the baseline exists before any candidate side effect.
+  if (request.baseline_run_id === LATEST_RUN) {
+    const baseline_run_id = yield* findBaselineRun(storePath, resolved.snapshot.selected_test_ids);
+
+    effectiveCommand = {
+      ...effectiveCommand,
+      resolved: { ...effectiveCommand.resolved, baseline_run_id },
+    };
+  } else if (request.baseline_run_id !== undefined) {
+    yield* readStoredRun(storePath, request.baseline_run_id);
+  }
+
   const identity = createRunIdentity();
 
   let runCandidate: typeof evalRunSchema.Encoded = {
@@ -77,21 +98,11 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
     created_at: identity.createdAt,
     snapshot_hash: resolved.snapshotHash,
     snapshot: resolved.snapshot,
-    effective_command: resolved.effectiveCommand,
+    effective_command: effectiveCommand,
   };
 
   if (git !== undefined) runCandidate = { ...runCandidate, git: git };
   const run = parseWithSchemaSync(evalRunSchema, runCandidate);
-
-  const storePath = yield* prepareEvalProjectFile(project.root, PROJECT_STORE_PATH, {
-    errorCode: 'run_failed',
-    message: 'The eval run store is not a safe project file.',
-  });
-
-  // Confirm the baseline exists before any candidate side effect.
-  const baselineRunId = resolved.effectiveCommand.resolved.baseline_run_id;
-
-  if (baselineRunId !== undefined) yield* readStoredRun(storePath, baselineRunId);
 
   const application = yield* EvalApplication;
   const store = yield* applicationStore(project.root);

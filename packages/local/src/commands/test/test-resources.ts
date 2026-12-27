@@ -13,7 +13,11 @@ import { missingResource } from '../shared/resource-lookup.js';
 const findDataset = Effect.fn('findDataset')(function* (candidate: ProjectResources, id: string) {
   const dataset = candidate.datasets.find(({ metadata }) => metadata.id === id);
 
-  if (dataset === undefined) return yield* missingResource('dataset', id);
+  if (dataset === undefined) {
+    return yield* missingResource('dataset', id, {
+      available: candidate.datasets.map(({ metadata }) => metadata.id),
+    });
+  }
 
   return dataset;
 });

@@ -216,7 +216,11 @@ the JSON result:
 
 ```sh
 attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json
+attest eval cancel latest
 ```
+
+`latest` is the newest run that is still going. When none is, it is the newest finished run, and the
+status says so.
 
 The successful result status is `cancellation_requested`, `already_cancelled`, or
 `already_terminal`. Cross-process cancellation writes an authenticated, run-scoped request under
@@ -242,11 +246,15 @@ Cancellation requires a run id and supports human or JSON output, not JSONL.
 
 ## Baselines and artifacts
 
-Compare during execution by passing an existing run id:
+Compare during execution by passing an existing run id, or `latest`:
 
 ```sh
 attest eval run smoke --baseline 01ARZ3NDEKTSV4RRFFQ69G5FAA --output json
+attest eval run smoke --baseline latest
 ```
+
+`latest` is the newest completed run of exactly the same tests. Cancelled and failed runs do not
+count, because they stopped partway. The result names the run it chose in `baseline_run_id`.
 
 Human output prints the comparison above the `Result:` line:
 

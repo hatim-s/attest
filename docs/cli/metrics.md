@@ -68,6 +68,9 @@ attest metric add --from-json ./metric-add.json --output json
 attest metric import --from-json ./metric-import.json --output json
 ```
 
+Judge scores go from 0 to 1, so `--threshold` refuses any other number. For a rubric with another
+scale, write the metric as JSON and pass it with `--from-json`.
+
 ## Presets
 
 `attest help metric add --output json` returns the preset objects, including their version,
@@ -125,6 +128,7 @@ attest metric add remote-score \
 ```
 
 Only environment-variable names are persisted for `--env`, `--header-env`, and `--query-env`.
+`--env NAME` is short for `--env NAME=NAME`.
 Authoring never calls a judge or HTTP endpoint. `metric test` and `eval run` do.
 
 ## Import and local fixture tests

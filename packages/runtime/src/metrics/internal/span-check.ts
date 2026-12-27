@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import type { Span, SpanFilter, Trace } from '@attest/contracts';
 
-import type { CheckEvaluation, LeafCheck } from './leaf-check.js';
+import { NO_TRACE_REASON, type CheckEvaluation, type LeafCheck } from './leaf-check.js';
 
 /** Orders spans by start instant, keeping document order for equal or unparseable timestamps. */
 const orderSpans = (spans: readonly Span[]): Span[] =>
@@ -27,7 +27,7 @@ const spanMatchesFilter = (span: Span, filter: SpanFilter): boolean =>
 
 /** Evaluates a declarative span filter, exact count, and chronological name sequence. */
 const evaluateSpansCheck = (check: LeafCheck<'spans'>, trace: Trace | null): CheckEvaluation => {
-  if (trace === null) return { passed: false, reason: 'no trace emitted' };
+  if (trace === null) return { passed: false, reason: NO_TRACE_REASON };
 
   const candidates = orderSpans(trace.spans).filter(
     (span) => check.filter === undefined || spanMatchesFilter(span, check.filter),

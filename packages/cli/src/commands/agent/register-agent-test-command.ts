@@ -14,7 +14,7 @@ import {
 import type { CommandContext } from '../shared/command-context.js';
 import { readOrBuildRequest } from '../shared/command-request.js';
 import { renderCommandResult } from '../shared/command-result.js';
-import { localAgent } from '../shared/local-modules.js';
+import { localAgent, localTest } from '../shared/local-modules.js';
 import { requiredInput } from '../shared/required-input.js';
 
 type TestOptions = CommonCliOptions & {
@@ -35,7 +35,7 @@ const registerAgentTestCommand = (agent: Command, context: CommandContext): void
       )
       .argument('[agent-id]', 'agent id'),
   )
-    .option('--input <json>', 'test input as any JSON value')
+    .option('--input <json>', 'test input; text that is not JSON is sent as text')
     .option('--input-file <path|->', 'read test input JSON from a file or stdin')
     .option('--from-json <path|->', 'read one agent.test request')
     .option('--record', 'persist this probe as an eval run')
@@ -98,7 +98,13 @@ const registerAgentTestCommand = (agent: Command, context: CommandContext): void
             workingDirectory: context.workingDirectory,
           });
 
-          context.io.output(renderCommandResult('agent.test', outputFormat(options), result));
+          const { plainTextWarnings } = yield* localTest;
+
+          const warnings = plainTextWarnings({ '--input': options.input });
+
+          context.io.output(
+            renderCommandResult('agent.test', outputFormat(options), { ...result, warnings }),
+          );
         }),
         { cancellation: 'owned' },
       ),

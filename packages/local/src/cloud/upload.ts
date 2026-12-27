@@ -1,7 +1,8 @@
 import * as Effect from 'effect/Effect';
+import { LATEST_RUN } from '@attest/contracts';
 import { createBundle } from '@attest/core';
 import { withReadonlyRunStore } from '../commands/run-store/readonly-run-store.js';
-import { LATEST_RUN, resolveRunId } from '../commands/run-store/resolve-run-id.js';
+import { resolveRunId } from '../commands/run-store/resolve-run-id.js';
 import { LocalError } from '../errors/local-error.js';
 import { discoverProject } from '../project/discover-project.js';
 import { readCloudLink, resolveCloudProject, type CloudProjectOptions } from './link.js';

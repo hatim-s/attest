@@ -124,6 +124,7 @@ export {
   isBoolean,
   isJsonObject,
   rawExcerptSchema,
+  resourceIdSchema,
 } from './project/shared.js';
 
 export type { JsonValue, RawExcerpt, SecretReference } from './project/shared.js';
@@ -170,7 +171,10 @@ export { authoringTestCaseSchema, testCaseSchema } from './project/resources/cas
 
 export type { TestCase } from './project/resources/case.js';
 
-export { datasetResourceSchema } from './project/resources/dataset.js';
+export {
+  datasetImportDestinationSchema,
+  datasetResourceSchema,
+} from './project/resources/dataset.js';
 
 export type { DatasetImportMapping, DatasetResource } from './project/resources/dataset.js';
 
@@ -247,6 +251,7 @@ export { caseSelectionSchema, testIdListSchema } from './eval/selection.js';
 export type { CaseSelection, CaseSelectionSummary } from './eval/selection.js';
 
 export {
+  LATEST_RUN,
   evalOutputModeSchema,
   evalRunEffectiveCommandSchema,
   evalRunRequestSchema,

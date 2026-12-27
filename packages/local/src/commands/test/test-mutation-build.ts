@@ -89,6 +89,26 @@ const importWarnings = (
     : []),
 ];
 
+/** Rejects a case the test already has, and says which one to change. */
+const assertNewCase = Effect.fn('assertNewCase')(function* (
+  test: ProjectResources['tests'][number],
+  caseId: string,
+  generated: boolean,
+) {
+  if (!test.cases.some(({ id }) => id === caseId)) return;
+
+  return yield* new LocalError(
+    'project_invalid',
+    `Case ${caseId} already exists in test ${test.id}.`,
+    {
+      path: '--id',
+      hint: generated
+        ? 'The id comes from the content, so the same case is there already. Pass --id to keep both.'
+        : `Pass another --id, or remove the old case first with \`attest test case remove ${test.id} ${caseId} --yes\`.`,
+    },
+  );
+});
+
 /** Replaces an existing test after a command updates its cases or dataset attachments. */
 const replaceTest = (candidate: ProjectResources, test: ProjectResources['tests'][number]) => ({
   ...candidate,
@@ -106,6 +126,11 @@ const buildMutation = Effect.fn('buildMutation')(function* (
   switch (request.command) {
     case 'test.add': {
       yield* assertNewId('test', candidate.tests, request.test.id);
+      yield* findResource('agent', candidate.agents, request.test.agent_id, '--agent');
+
+      for (const { metric_id } of request.test.metrics) {
+        yield* findResource('metric', candidate.metrics, metric_id, '--metric');
+      }
 
       const { case_import: caseImport, check } = request;
       const resource = { id: request.test.id, type: 'test' as const };
@@ -184,6 +209,7 @@ const buildMutation = Effect.fn('buildMutation')(function* (
     case 'test.case.add': {
       let test = yield* findResource('test', candidate.tests, request.test_id);
       const testCase = caseWithGeneratedId(request.case);
+      yield* assertNewCase(test, testCase.id, request.case.id === undefined);
       test = { ...test, cases: [...test.cases, testCase] };
       candidate = replaceTest(candidate, test);
 
@@ -222,9 +248,8 @@ const buildMutation = Effect.fn('buildMutation')(function* (
 
     case 'test.case.rename': {
       let test = yield* findResource('test', candidate.tests, request.test_id);
-      let testCase = test.cases.find(({ id }) => id === request.case_id);
-
-      if (testCase === undefined) return yield* missingResource('case', request.case_id);
+      let testCase = yield* findResource('case', test.cases, request.case_id);
+      yield* assertNewId('case', test.cases, request.new_id);
       testCase = { ...testCase, id: request.new_id };
       test = {
         ...test,
@@ -240,10 +265,7 @@ const buildMutation = Effect.fn('buildMutation')(function* (
 
     case 'test.case.remove': {
       let test = yield* findResource('test', candidate.tests, request.test_id);
-
-      if (!test.cases.some(({ id }) => id === request.case_id)) {
-        return yield* missingResource('case', request.case_id);
-      }
+      yield* findResource('case', test.cases, request.case_id);
 
       test = { ...test, cases: test.cases.filter(({ id }) => id !== request.case_id) };
       candidate = replaceTest(candidate, test);
@@ -390,7 +412,9 @@ const buildMutation = Effect.fn('buildMutation')(function* (
       let test = yield* findResource('test', candidate.tests, request.test_id);
 
       if (!test.datasets.some(({ dataset_id }) => dataset_id === request.dataset_id)) {
-        return yield* missingResource('dataset', request.dataset_id);
+        return yield* missingResource('dataset', request.dataset_id, {
+          available: test.datasets.map(({ dataset_id }) => dataset_id),
+        });
       }
 
       test = {

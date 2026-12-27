@@ -247,6 +247,12 @@ const renderCommandResult = (
 ): string =>
   output === 'json'
     ? serializeCliResult(createCliSuccessResult(command, commandResult.result, commandResult))
-    : renderHumanCommandResult(command, commandResult);
+    : [
+        renderHumanCommandResult(command, commandResult),
+        // A mutation prints its warnings above the diff they are about.
+        ...(commandResult.operation === 'mutation' ? [] : (commandResult.warnings ?? [])).map(
+          ({ message }) => `Warning: ${message}`,
+        ),
+      ].join('\n');
 
 export { renderCommandResult, renderResult };

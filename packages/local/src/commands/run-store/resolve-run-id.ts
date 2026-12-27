@@ -1,11 +1,9 @@
 import * as Effect from 'effect/Effect';
-import type { RunStore } from '@attest/core';
+import { LATEST_RUN } from '@attest/contracts';
+import type { RunPage, RunStore, StoreError } from '@attest/core';
 
 import { LocalError } from '../../errors/index.js';
 import { missingResource } from '../shared/resource-lookup.js';
-
-/** The word a command accepts in place of a run id. */
-const LATEST_RUN = 'latest';
 
 const noFinishedRun = (): LocalError =>
   new LocalError('resource_not_found', 'This project has no finished runs.', {
@@ -13,19 +11,29 @@ const noFinishedRun = (): LocalError =>
     hint: 'Run `attest eval run --all` first, or pass the id of a run that is still running.',
   });
 
-/** Pages newest first past unfinished runs, which include any that a killed process left behind. */
-const newestFinishedRun = Effect.fn('newestFinishedRun')(function* (store: RunStore) {
+/** Pages newest first to the first run that matches. */
+const findNewestRun = Effect.fn('findNewestRun')(function* (
+  store: RunStore,
+  matches: (run: RunPage['items'][number]) => Effect.Effect<boolean, StoreError>,
+) {
   let cursor: string | undefined;
 
   do {
     const page = yield* store.listRuns({ cursor });
-    const run = page.items.find((item) => item.status !== 'running');
 
-    if (run !== undefined) return run.id;
+    for (const run of page.items) if (yield* matches(run)) return run.id;
+
     cursor = page.nextCursor;
   } while (cursor !== undefined);
 
-  return yield* noFinishedRun();
+  return undefined;
+});
+
+/** Unfinished runs include any that a killed process left behind. */
+const newestFinishedRun = Effect.fn('newestFinishedRun')(function* (store: RunStore) {
+  const id = yield* findNewestRun(store, ({ status }) => Effect.succeed(status !== 'running'));
+
+  return id ?? (yield* noFinishedRun());
 });
 
 /** Turns `latest` into the id of the newest finished run and passes any other id through. */
@@ -36,4 +44,4 @@ const resolveRunId = (store: RunStore, runId: string) =>
 const missingRun = (runId: string): LocalError =>
   runId === LATEST_RUN ? noFinishedRun() : missingResource('run', runId);
 
-export { LATEST_RUN, missingRun, resolveRunId };
+export { findNewestRun, missingRun, resolveRunId };

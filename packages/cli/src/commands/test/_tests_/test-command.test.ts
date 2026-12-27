@@ -262,7 +262,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       {
         ok: false,
         command: 'test.dataset.attach',
-        error: { hint: 'Run `attest list datasets` to inspect available ids.' },
+        error: { hint: 'Existing datasets: refunds.' },
       },
     );
   });

@@ -421,8 +421,27 @@ describe('runConfiguration', () => {
     expect(junit).toContain('<testsuite name="smoke" tests="1"');
     expect(junit).not.toMatch(/\n\n$/u);
 
-    const second = await runEval(root, { test_ids: ['smoke'], baseline_run_id: first.runId });
-    expect(second.final.exit_code).toBe(0);
+    const second = await runEval(root, { test_ids: ['smoke'], baseline_run_id: 'latest' });
+    expect(second.final).toMatchObject({
+      exit_code: 0,
+      result: { result: { baseline_run_id: first.runId } },
+    });
+
+    const cancelled = await Effect.runPromiseExit(
+      withEvalApplication(
+        cancelConfiguration(
+          {
+            schema: COMMAND_REQUEST_SCHEMA_ID,
+            command: 'eval.cancel',
+            run_id: 'latest',
+            output: 'json',
+          },
+          { workingDirectory: root },
+        ),
+      ),
+    ).then(valueFromExit);
+
+    expect(cancelled).toMatchObject({ runId: second.runId, status: 'already_terminal' });
 
     const store = await openStore(join(root, '.attest', 'runs.db'));
 
@@ -488,22 +507,25 @@ describe('runConfiguration', () => {
     });
   }, 15_000);
 
-  it('rejects a missing baseline before agent, run-store, or registry side effects', async () => {
-    const root = await temporaryDirectory('attest-run-configuration-marker-');
-    const markerPath = join(root, 'agent-invoked');
-    const project = await createEvalProject({ agentSource: markerAgent(markerPath) });
+  it.each(['01ARZ3NDEKTSV4RRFFQ69G5FAA', 'latest'])(
+    'rejects the missing baseline %s before agent, run-store, or registry side effects',
+    async (baseline) => {
+      const root = await temporaryDirectory('attest-run-configuration-marker-');
+      const markerPath = join(root, 'agent-invoked');
+      const project = await createEvalProject({ agentSource: markerAgent(markerPath) });
 
-    await expect(
-      startEval(project, { test_ids: ['smoke'], baseline_run_id: '01ARZ3NDEKTSV4RRFFQ69G5FAA' }),
-    ).rejects.toMatchObject({ code: 'resource_not_found' });
-    await expect(access(markerPath)).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(access(join(project, '.attest', 'runs.db'))).rejects.toMatchObject({
-      code: 'ENOENT',
-    });
-    await expect(access(join(project, '.attest', 'eval-runs'))).rejects.toMatchObject({
-      code: 'ENOENT',
-    });
-  });
+      await expect(
+        startEval(project, { test_ids: ['smoke'], baseline_run_id: baseline }),
+      ).rejects.toMatchObject({ code: 'resource_not_found' });
+      await expect(access(markerPath)).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(access(join(project, '.attest', 'runs.db'))).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
+      await expect(access(join(project, '.attest', 'eval-runs'))).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
+    },
+  );
 
   it('rejects a symlinked eval storage boundary before agent or outside-project writes', async () => {
     const outside = await temporaryDirectory('attest-eval-storage-outside-');

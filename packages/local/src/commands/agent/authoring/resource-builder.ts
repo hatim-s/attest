@@ -1,8 +1,14 @@
-import { AGENT_RESOURCE_SCHEMA_ID, type AgentResource } from '@attest/contracts';
+import {
+  AGENT_RESOURCE_SCHEMA_ID,
+  parseWithSchema,
+  resourceIdSchema,
+  type AgentResource,
+} from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError } from '../../../errors/index.js';
 import type { Mutable } from '../../shared/authored-object.js';
+import { invalidRequest } from '../../shared/invalid-request.js';
 import { parseArgvJson, parseDuration } from '../../shared/authoring-parsing.js';
 import {
   parseJsonValues,
@@ -368,6 +374,14 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
     resource.redaction = {
       headers: fields.headerEnv.map((binding) => binding.slice(0, binding.indexOf('='))),
     };
+  }
+
+  const id = parseWithSchema(resourceIdSchema, resource.id);
+
+  if (!id.ok) {
+    const issues = id.error.issues.map((issue) => ({ ...issue, path: ['id'] }));
+
+    return yield* invalidRequest({ command: 'agent.add', document: resource, issues });
   }
 
   return yield* validateAssembledAgent(resource, 'Agent values do not match the resource schema.');

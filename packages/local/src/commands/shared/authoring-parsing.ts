@@ -32,9 +32,17 @@ const parseDuration = Effect.fn('parseDuration')(function* (value: string, path:
   const milliseconds = amount * multiplier;
 
   if (!Number.isSafeInteger(milliseconds) || milliseconds <= 0) {
-    return yield* new LocalError('cli_usage', 'Duration must be a positive value.', {
+    const digits = /^\s*(\d+)/u.exec(value)?.[1];
+    const example = digits === undefined || Number(digits) === 0 ? '5' : digits;
+
+    const problem =
+      match === null
+        ? `"${value}" ${value === digits ? 'has no unit' : 'is not a duration'}.`
+        : `"${value}" is not a usable duration.`;
+
+    return yield* new LocalError('cli_usage', problem, {
       path,
-      hint: 'Use an integer followed by ms, s, or m, such as `60s`.',
+      hint: `Write a whole number above zero and its unit, such as ${path} ${example}s, 500ms or 2m.`,
     });
   }
 

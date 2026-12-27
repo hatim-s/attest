@@ -104,6 +104,7 @@ the trigger method, header and query flags.
 Use `attest help agent add --output json` for the current options, conflicts, implied flags, choices,
 examples, and request schema. Environment mappings such as `--env TARGET=SOURCE_ENV` and
 `--header-env Authorization=AGENT_TOKEN` persist only the source environment-variable name.
+`--env NAME` is short for `--env NAME=NAME`.
 
 ### Vercel Sandbox for native processes
 
@@ -167,10 +168,14 @@ Probe with an inline JSON value, a file, stdin, or a complete command request:
 
 ```sh
 attest agent test support --input '{"question":"ping"}' --output json
+attest agent test support --input hello
 attest agent test support --input-file ./input.json --output json
 attest agent test support --input-file - --output json
 attest agent test --from-json ./agent-test.json --output json
 ```
+
+`--input` takes JSON. Text that is not JSON and does not start with `{`, `[` or `"` is read as plain
+text, and the result has the warning `value_read_as_text`.
 
 `--watch` is human-only. `--record` stores the probe as a run in `.attest/runs.db`. A probe without
 it does not write to the run store. Configured sandbox artifact export can still write files. For rename and remove, see [Rename and remove](./index.md#rename-and-remove).

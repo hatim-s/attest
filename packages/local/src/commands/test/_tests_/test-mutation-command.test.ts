@@ -131,7 +131,11 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
           metrics: [],
         },
       }),
-    ).rejects.toMatchObject({ code: 'project_invalid' });
+    ).rejects.toMatchObject({
+      code: 'resource_not_found',
+      message: 'Agent missing was not found.',
+      path: '--agent',
+    });
     expect(await snapshotProject(root)).toEqual(before);
   });
 

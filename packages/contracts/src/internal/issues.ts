@@ -11,6 +11,25 @@ type SchemaDiagnostic = {
 
 type ContractIssue = { path: string; message: string };
 
+/** A failed check means the branch was right and a value was wrong; anything else is its shape. */
+const branchMismatches = (issues: readonly SchemaDiagnostic[]): number =>
+  issues.filter(({ code }) => code !== 'Filter').length;
+
+/**
+ * Keeps the issues of the union branches the input fits best. The other branches only complain
+ * that the input was not written for them.
+ */
+const closestBranches = (branches: readonly SchemaDiagnostic[][]): SchemaDiagnostic[] => {
+  const fewest = Math.min(...branches.map(branchMismatches));
+  const closest = branches.filter((issues) => branchMismatches(issues) === fewest).flat();
+
+  return [
+    ...new Map(
+      closest.map((issue) => [JSON.stringify([issue.path.map(String), issue.message]), issue]),
+    ).values(),
+  ];
+};
+
 /** Projects native issue trees without interpreting display text. */
 // BOUNDARY: Native Standard Schema paths admit property keys or key-bearing path segments.
 const projectIssues = (issue: SchemaIssue.Issue): SchemaDiagnostic[] => {
@@ -36,7 +55,8 @@ const projectIssues = (issue: SchemaIssue.Issue): SchemaDiagnostic[] => {
       case 'Composite':
         return node.issues.flatMap((child) => visit(child, path));
       case 'AnyOf':
-        if (node.issues.length) return node.issues.flatMap((child) => visit(child, path));
+        if (node.issues.length)
+          return closestBranches(node.issues.map((child) => visit(child, path)));
     }
 
     return formatter(node).issues.map((entry) => ({

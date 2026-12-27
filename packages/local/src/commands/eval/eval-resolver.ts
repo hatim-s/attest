@@ -8,6 +8,7 @@ import {
   type ResolvedEvalCaseInput,
 } from '@attest/core';
 import type { LoadedProject } from '../../project/project-loader/index.js';
+import { missingResources } from '../shared/resource-lookup.js';
 import { LocalError, type LocalErrorOptions } from '../../errors/index.js';
 
 /** Maps domain resolution failures into the local application's error contract. */
@@ -16,6 +17,13 @@ const resolveEvalRun = Effect.fn('resolveEvalRun')(function* (
   request: EvalRunRequest,
   options: EvalResolverOptions,
 ) {
+  if ('test_ids' in request) {
+    const available = project.tests.map(({ id }) => id);
+    const missing = request.test_ids.filter((id) => !available.includes(id));
+
+    if (missing.length > 0) return yield* missingResources('test', missing, { available });
+  }
+
   return yield* tryOwned(
     EvalResolutionError,
     () => resolve(project, request, options),

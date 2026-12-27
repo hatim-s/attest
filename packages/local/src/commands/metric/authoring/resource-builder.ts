@@ -13,6 +13,7 @@ import * as Schema from 'effect/Schema';
 
 import { LocalError } from '../../../errors/index.js';
 import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
+import { invalidRequest } from '../../shared/invalid-request.js';
 import { parseJsonText } from '../../../internal/source-text.js';
 import type { Mutable } from '../../shared/authored-object.js';
 import { parseArgvJson, parseDuration } from '../../shared/authoring-parsing.js';
@@ -22,6 +23,7 @@ import {
   parseChoice,
   parseFiniteNumber,
   parseJsonValue,
+  parseJudgeThreshold,
   parseNonnegativeInteger,
   parsePathValueMatchers,
   parseOptionalSecretBindings,
@@ -323,9 +325,7 @@ const createMetricResource = Effect.fn('createMetricResource')(function* (fields
         fields,
       ),
       threshold:
-        fields.threshold === undefined
-          ? 0.8
-          : yield* parseFiniteNumber(fields.threshold, '--threshold'),
+        fields.threshold === undefined ? 0.8 : yield* parseJudgeThreshold(fields.threshold),
     };
   } else if (fields.preset === 'command') {
     yield* assertOnlyFields(fields, allowedFields('argvJson', 'cwd', 'env', 'preset', 'timeout'));
@@ -449,16 +449,20 @@ const createMetricResource = Effect.fn('createMetricResource')(function* (fields
     }
   }
 
-  const parsed = parseWithSchema(metricResourceSchema, {
+  const document = {
     schema: METRIC_RESOURCE_SCHEMA_ID,
     id: fields.metricId,
     name: fields.name?.trim() || fields.metricId,
     definition,
-  });
+  };
+
+  const parsed = parseWithSchema(metricResourceSchema, document);
 
   if (!parsed.ok) {
-    return yield* new LocalError('cli_usage', 'Metric values do not match the resource schema.', {
-      details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
+    return yield* invalidRequest({
+      command: 'metric.add',
+      document,
+      issues: parsed.error.issues,
     });
   }
 

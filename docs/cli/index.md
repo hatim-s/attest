@@ -68,7 +68,8 @@ that flag prints the trace, and with `--output json` it returns the trace in `re
 
 A usage error exits 2. For an unknown option, command or value it names the closest matches, such
 as `--native-http` for `attest agent add x --url`, and the help command to run. JSON output lists
-them in `error.details.suggestions`. A flag never counts as the value of the option before it:
+them in `error.details.suggestions`. An unknown agent, test or metric id gets the same treatment, with
+up to ten ids that exist. A flag never counts as the value of the option before it:
 write `--name=--output` to pass text that is also a flag.
 
 ## Naming rules

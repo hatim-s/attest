@@ -75,7 +75,7 @@ describe('core case selection', () => {
   });
 
   it('rejects empty matches, missing ids, and duplicate identities', () => {
-    expect(() => selectCases(population, { tags: ['missing'] })).toThrow('No cases matched');
+    expect(() => selectCases(population, { tags: ['missing'] })).toThrow('matches tag missing');
     expect(() => selectCases(population, { case_ids: ['missing'] })).toThrow('do not exist');
     expect(() => selectCases([population[0]!, population[0]!])).toThrow(
       'Duplicate case identities',

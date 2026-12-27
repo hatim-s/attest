@@ -10,6 +10,7 @@ import type { JsonValue } from '@attest/contracts';
 import { projectStorePath } from '../../project/project-store-path.js';
 import { LocalError, classifyForeignFailure } from '../../errors/index.js';
 import { anchoredCall } from '../../internal/open-anchored.js';
+import { readValueFlag } from '../shared/read-value-flag.js';
 import { parseJsonText, readSourceText } from '../../internal/source-text.js';
 import { openStore, withStoreScope } from '../../store/index.js';
 import { loadCommandProject } from '../project/load-command-project.js';
@@ -36,8 +37,6 @@ const readAgentTestInput = Effect.fn('readAgentTestInput')(function* (
     });
   }
 
-  const hint = 'Pass any valid JSON scalar, array, or object.';
-
   if (options.inputFile !== undefined) {
     const text = yield* readSourceText(options.inputFile, {
       path: '--input-file',
@@ -45,12 +44,10 @@ const readAgentTestInput = Effect.fn('readAgentTestInput')(function* (
       workingDirectory: options.workingDirectory,
     });
 
-    return yield* parseJsonText(text, { path: '--input-file', hint });
+    return yield* parseJsonText(text, { path: '--input-file' });
   }
 
-  return options.input === undefined
-    ? {}
-    : yield* parseJsonText(options.input, { path: '--input', hint });
+  return options.input === undefined ? {} : yield* readValueFlag(options.input, '--input');
 });
 
 /** Probes one adapter, finalizing recorded evidence before the store owner closes. */
