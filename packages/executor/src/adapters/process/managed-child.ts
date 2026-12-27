@@ -1,3 +1,4 @@
+import { errnoCode } from '../../internal/errno-code.js';
 import * as Effect from 'effect/Effect';
 import * as Deferred from 'effect/Deferred';
 import * as Exit from 'effect/Exit';
@@ -74,6 +75,7 @@ class ManagedChild {
         reject(
           new AgentInvocationError('spawn_failed', 'Managed agent process failed to spawn.', {
             cause: error,
+            ...(errnoCode(error) === 'ENOENT' ? { retryable: false } : {}),
           }),
         );
       };

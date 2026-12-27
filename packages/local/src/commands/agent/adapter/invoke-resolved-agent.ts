@@ -209,6 +209,7 @@ const dispatch = Effect.fn('dispatch')(function* (
           new AgentInvocationError(
             'spawn_failed',
             `The CLI script ${JSON.stringify(script)} could not be found relative to the configured project directory.`,
+            { retryable: false },
           ),
           0,
         );
@@ -307,7 +308,13 @@ const startupFailure = (
     const error = new AgentInvocationError(
       completed.status === 'invocation_error' ? completed.error.code : cause.code,
       completed.status === 'invocation_error' ? completed.error.message : cause.message,
-      { cause, applicationStarted: true },
+      {
+        cause,
+        applicationStarted: true,
+        ...(completed.status === 'invocation_error' && completed.error.retryable === false
+          ? { retryable: false }
+          : {}),
+      },
     );
 
     const failed = {
@@ -364,7 +371,11 @@ const startupFailure = (
       error: new AgentInvocationError(
         primary?.code ?? 'network',
         primary === undefined ? message : `${primary.message} ${message}`,
-        { cause, applicationStarted: true },
+        {
+          cause,
+          applicationStarted: true,
+          ...(primary?.retryable === false ? { retryable: false } : {}),
+        },
       ),
       diagnostics: completed.diagnostics,
       durationMs: completed.durationMs,

@@ -93,18 +93,16 @@ const serializeCliFailure = (failure: CliFailure): SerializedCliFailure => {
   if (failure instanceof AttestCliError || failure instanceof LocalError) {
     const definition = getCliErrorDefinition(failure.code);
 
-    const missingCommand =
-      failure.code === 'invocation_failed' &&
-      isJsonObject(failure.details) &&
-      failure.details.invocation_code === 'spawn_failed';
-
     return {
       error: {
         code: failure.code,
         message: failure.message,
         path: failure.path,
         hint: failure.hint,
-        retryable: !missingCommand && definition.retryable,
+        retryable:
+          failure instanceof LocalError && failure.retryable === false
+            ? false
+            : definition.retryable,
         details: failure.details,
       },
       exitCode: definition.exit_code,

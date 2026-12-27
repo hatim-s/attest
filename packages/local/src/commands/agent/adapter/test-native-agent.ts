@@ -216,6 +216,7 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
           code === 'cancelled'
             ? 'Retry when cancellation is no longer required.'
             : redactTransportText(probeFailureHint(options.agent.transport), resolved.secrets),
+        ...(invocation.error.retryable === false ? { retryable: false } : {}),
         details: redactProbeValue(
           {
             attempt_count: invocation.attempts.length,

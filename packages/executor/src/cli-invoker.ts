@@ -1,3 +1,4 @@
+import { errnoCode } from './internal/errno-code.js';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Data from 'effect/Data';
@@ -474,7 +475,10 @@ const classifyAttempt = (
       new AgentInvocationError(
         'spawn_failed',
         `Failed to spawn CLI agent: ${terminal.error.message}`,
-        { cause: terminal.error },
+        {
+          cause: terminal.error,
+          ...(errnoCode(terminal.error) === 'ENOENT' ? { retryable: false } : {}),
+        },
       ),
       capture.readRawExcerpt(),
     );

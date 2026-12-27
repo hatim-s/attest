@@ -79,7 +79,7 @@ const isRetryableInvocationError = (
 
   if (error.applicationStarted === true) return false;
 
-  if (error.code === 'cancelled') return false;
+  if (error.retryable === false || error.code === 'cancelled') return false;
 
   if (error.code !== 'http_status') return true;
 
