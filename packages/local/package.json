@@ -67,7 +67,6 @@
     "@attest/api": "workspace:*",
     "effect": "4.1.2"
   },
-  "optionalDependencies": {},
   "scripts": {
     "build": "effect-tsgo tsc@7.0.2 --build tsconfig.build.json",
     "test": "vitest run --maxWorkers=1",
