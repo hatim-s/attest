@@ -93,6 +93,26 @@ describe('runReportCommand', () => {
     ).resolves.toMatchObject({ caseCount: 1 });
   });
 
+  it('writes to an explicitly requested path outside the project', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'attest-report-command-'));
+    const outside = await mkdtemp(join(tmpdir(), 'attest-report-outside-'));
+    directories.push(directory, outside);
+    const runId = await createRunFixture(directory);
+    const outputPath = join(outside, 'run.html');
+
+    const report = await executeB1(
+      runReportCommand({
+        outputPath,
+        allowExternalOutput: true,
+        runId,
+        workingDirectory: directory,
+      }),
+    );
+
+    expect(report.outputPath).toBe(outputPath);
+    expect(await readFile(outputPath, 'utf8')).toContain('window.__ATTEST_BOOTSTRAP__=');
+  });
+
   it('rejects a symlinked report output directory before outside-boundary writes', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-report-command-'));
     const outside = await mkdtemp(join(tmpdir(), 'attest-report-outside-'));

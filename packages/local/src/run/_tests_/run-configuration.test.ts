@@ -1,3 +1,4 @@
+import type { EvalTerminalFailureFactory } from '@attest/runtime';
 import * as Deferred from 'effect/Deferred';
 import * as Fiber from 'effect/Fiber';
 import * as Cause from 'effect/Cause';
@@ -103,7 +104,7 @@ const testResource = (id: string, metricId: string, cases: TestCase[]): TestReso
 });
 
 /** Builds the failure envelope the CLI would build, from contract schemas only. */
-const terminalFailure = (code: 'cancelled' | 'run_failed', message: string): EvalFinalResultData =>
+const terminalFailure: EvalTerminalFailureFactory = (code, message) =>
   parseWithSchemaSync(evalFinalResultDataSchema, {
     exit_code: code === 'cancelled' ? 130 : 4,
     result: {

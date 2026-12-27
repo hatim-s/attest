@@ -27,6 +27,7 @@ import {
   registerEvalRun,
   unregisterEvalRun,
 } from '../commands/eval/eval-cancellation.js';
+import { prepareOutputFile, preflightOutputFile } from '../internal/output-path.js';
 import { prepareEvalProjectFile } from '../commands/eval/eval-project-path.js';
 import { EvalEventQueue } from '../commands/eval/eval-event-source.js';
 import {
@@ -42,6 +43,7 @@ import { reconcileInterruptedRuns } from './reconcile-interrupted-runs.js';
 import { readStoredRun } from './read-stored-run.js';
 
 type RunConfigurationOptions = {
+  allowExternalJUnit?: boolean;
   argv: readonly string[];
   project?: string;
   signal: AbortSignal;
@@ -96,6 +98,14 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
 
   if (baselineRunId !== undefined) yield* readStoredRun(storePath, baselineRunId);
 
+  const junitPath = resolved.effectiveCommand.resolved.junit_path;
+  const allowExternalJUnit = options.allowExternalJUnit === true;
+
+  if (junitPath !== undefined) {
+    const destination = yield* prepareOutputFile(project.root, junitPath, allowExternalJUnit);
+    yield* preflightOutputFile(junitPath, destination);
+  }
+
   const application = yield* EvalApplication;
   const store = yield* applicationStore(project.root);
   // Only registration precedes readiness, so its failure is the only one the caller awaits.
@@ -134,7 +144,7 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
             runner,
             createEvalPersistenceAdapter(store, resolved.cases),
             {
-              artifacts: createEvalArtifactWriter(project.root),
+              artifacts: createEvalArtifactWriter(project.root, allowExternalJUnit),
               baseline: createEvalBaselineAdapter(store),
               isolation:
                 metricSandbox === undefined

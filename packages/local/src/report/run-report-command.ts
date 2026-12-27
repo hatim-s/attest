@@ -11,6 +11,7 @@ import { PROJECT_STORE_PATH } from '../project/project-store-path.js';
 import { withReadCleanup } from '../store/internal/read-cleanup.js';
 import { errnoCode } from '../internal/errno-code.js';
 import { LocalError } from '../errors/index.js';
+import { prepareOutputFile } from '../internal/output-path.js';
 import { prepareEvalProjectFile } from '../commands/eval/eval-project-path.js';
 import { withReadonlyRunStoreFile } from '../commands/run-store/readonly-run-store.js';
 import { resolveRunId } from '../commands/run-store/resolve-run-id.js';
@@ -22,6 +23,7 @@ import { readBoundedRunDetails } from '../store/bounded-run-details.js';
 const MAX_REPORT_CASES = 10_000;
 
 type RunReportCommandOptions = {
+  allowExternalOutput?: boolean;
   force?: boolean;
   outputPath?: string;
   runId: string;
@@ -75,15 +77,10 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
     truncated: truncated,
   };
 
-  const outputPath = yield* prepareEvalProjectFile(
+  const outputPath = yield* prepareOutputFile(
     options.workingDirectory,
     options.outputPath ?? `attest-report-${runWithCases.run.id}.html`,
-    {
-      allowAbsolute: true,
-      createDirectories: true,
-      errorCode: 'output_write_failed',
-      message: 'The report output path is not a safe project file.',
-    },
+    options.allowExternalOutput === true,
   );
 
   const temporaryPath = `${outputPath}.${randomUUID()}.tmp`;
@@ -97,6 +94,7 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
           { cause },
         )
       : new LocalError('output_write_failed', `Could not write report to ${outputPath}.`, {
+          path: outputPath,
           cause,
         });
 

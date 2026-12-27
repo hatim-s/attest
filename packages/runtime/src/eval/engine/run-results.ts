@@ -95,6 +95,7 @@ const completedResult = ({ run, summary, failingCases }: RunResultFacts): EvalFi
 type RunOutcome = {
   status: EvalRunStatus;
   expiredLimitMs?: number;
+  junitFailure?: string;
   stepFailures: readonly string[];
   finishedCases: number;
 };
@@ -141,6 +142,15 @@ const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFina
 
   const { run, summary, failingCases, terminalFailure } = facts;
   const details = { run_id: run.run_id, status, summary, ...sampledCasesOf(run), ...failingCases };
+
+  if (
+    status === 'failed' &&
+    outcome.junitFailure !== undefined &&
+    outcome.expiredLimitMs === undefined &&
+    summary.error_cases === 0 &&
+    outcome.stepFailures.length === 1
+  )
+    return terminalFailure('output_write_failed', outcome.junitFailure, details);
 
   return terminalFailure(
     status === 'cancelled' ? 'cancelled' : 'run_failed',

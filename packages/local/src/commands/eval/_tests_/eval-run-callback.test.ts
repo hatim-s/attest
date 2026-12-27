@@ -1,3 +1,4 @@
+import type { EvalTerminalFailureFactory } from '@attest/runtime';
 import { evalApplicationFixture } from '../../../run/_tests_/eval-application-fixture.js';
 import { valueFromExit } from '../../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
@@ -20,7 +21,6 @@ import {
   evalRunRequestSchema,
   type AgentResource,
   type EvalEvent,
-  type EvalFinalResultData,
 } from '@attest/contracts';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import * as Schema from 'effect/Schema';
@@ -124,7 +124,7 @@ const startMockAgent = async (): Promise<string> => {
   return `http://127.0.0.1:${port}`;
 };
 
-const terminalFailure = (code: 'cancelled' | 'run_failed', message: string): EvalFinalResultData =>
+const terminalFailure: EvalTerminalFailureFactory = (code, message) =>
   parseWithSchemaSync(evalFinalResultDataSchema, {
     exit_code: code === 'cancelled' ? 130 : 4,
     result: {

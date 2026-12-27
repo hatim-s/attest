@@ -24,6 +24,10 @@ attest eval run smoke --timeout 60s --output jsonl
 
 The first evaluation creates `.attest/runs.db` and may use SQLite `-wal` and `-shm` sidecars. The
 run stores its immutable snapshot, effective command, case attempts, metric results, and summary.
+Attest checks the JUnit destination before it starts any cases. `--junit` and
+`attest report --html` accept absolute paths and paths outside the project.
+A `junit_path` in a JSON request must stay inside the project.
+
 `--junit artifacts/smoke.xml` atomically writes that JUnit file for every run that recorded a case,
 including one that errored, timed out or was cancelled. Active runs temporarily register under
 `.attest/eval-runs/`; owned registry files are removed after termination.

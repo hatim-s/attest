@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { withCancellationOwner } from '@attest/executor/lifecycle';
 import { observe, ordinaryError, withEvidence } from '../lifecycle.js';
-import type { EvalEvent } from '@attest/contracts';
+import { AttestError, type EvalEvent } from '@attest/contracts';
 
 import { EvalEngineError, isCleanupUncertain, safeErrorMessage } from '../errors.js';
 import { withEvalHooks } from '../hooks.js';
@@ -248,6 +248,7 @@ const executeOwned = <Payload, BaselineDiff>(
 
     let baselineDiff: BaselineDiff | undefined;
     let junit: EvalJUnitPayload | undefined;
+    let junitFailure: string | undefined;
 
     const { baseline_run_id: baselineRunId, junit_path: junitPath } =
       run.effective_command.resolved;
@@ -290,6 +291,14 @@ const executeOwned = <Payload, BaselineDiff>(
         );
 
         if (Exit.isSuccess(published)) junit = published.value;
+        else {
+          const error = ordinaryError(published.cause);
+
+          if (error instanceof AttestError && error.code === 'output_write_failed') {
+            junitFailure = error.message;
+            stepFailures[stepFailures.length - 1] = junitFailure;
+          }
+        }
       }
     }
 
@@ -339,6 +348,7 @@ const executeOwned = <Payload, BaselineDiff>(
     let finalResult = terminalResultFor(facts, {
       status,
       expiredLimitMs: timedOut ? timeoutMs : undefined,
+      junitFailure,
       stepFailures,
       finishedCases: normalized.filter((c) => c.outcome !== 'cancelled').length,
     });

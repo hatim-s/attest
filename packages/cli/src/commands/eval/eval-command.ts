@@ -95,6 +95,7 @@ const readRunRequest = (
 const executeEvalRun = (
   request: EvalRunRequest,
   options: {
+    allowExternalJUnit: boolean;
     project: string | undefined;
     signal: AbortSignal;
     context: CommandContext;
@@ -119,6 +120,7 @@ const executeEvalRun = (
           });
 
     const source = yield* execute(request, {
+      allowExternalJUnit: options.allowExternalJUnit,
       argv: context.argv,
       project,
       signal,
@@ -277,6 +279,7 @@ const registerEvalCommands = (context: CommandContext): void => {
           }
 
           return yield* executeEvalRun(request, {
+            allowExternalJUnit: fields.junit !== undefined,
             project: options.project,
             signal,
             context,

@@ -14,7 +14,7 @@ import {
 } from '@attest/runtime';
 
 import { LocalError } from '../../errors/index.js';
-import { prepareEvalProjectFile } from './eval-project-path.js';
+import { prepareOutputFile } from '../../internal/output-path.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 
 /** Binds immutable eval records and raw runner evidence to the existing SQLite run-store schema. */
@@ -127,19 +127,16 @@ const verifyJUnitPayload = Effect.fn('verifyJUnitPayload')(function* (payload: E
 });
 
 /** Publishes JUnit through a synced sibling temporary file and one atomic rename. */
-const createEvalArtifactWriter = (projectRoot: string): EvalArtifactWriter => ({
+const createEvalArtifactWriter = (
+  projectRoot: string,
+  allowExternal = false,
+): EvalArtifactWriter => ({
   writeJUnitAtomically: (path, payload) =>
     Effect.uninterruptibleMask(() =>
       Effect.gen(function* () {
         yield* verifyJUnitPayload(payload);
 
-        const outputPath = yield* prepareEvalProjectFile(projectRoot, path, {
-          allowAbsolute: true,
-          createDirectories: true,
-          errorCode: 'output_write_failed',
-          message: 'The JUnit output path is not a safe project file.',
-        });
-
+        const outputPath = yield* prepareOutputFile(projectRoot, path, allowExternal);
         const temporaryPath = `${outputPath}.${randomUUID()}.tmp`;
 
         const io = <A>(operation: () => Promise<A>) =>
@@ -149,7 +146,7 @@ const createEvalArtifactWriter = (projectRoot: string): EvalArtifactWriter => ({
               new LocalError(
                 'output_write_failed',
                 `Could not write JUnit output to ${outputPath}.`,
-                { cause },
+                { path: outputPath, cause },
               ),
           });
 

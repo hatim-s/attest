@@ -128,6 +128,7 @@ const registerRootCommands = ({
           const { runReportCommand } = yield* localRuns;
 
           const result = yield* runReportCommand({
+            allowExternalOutput: options.html !== undefined,
             force: options.force,
             outputPath: options.html,
             runId,
