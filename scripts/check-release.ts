@@ -156,96 +156,16 @@ const checkCli = async (directory: string, version: string): Promise<void> => {
   assert.match(await readFile(join(projectDirectory, 'report.html'), 'utf8'), /<html/);
 };
 
-/** Checks installed public runtime and declaration entry points in an npm consumer. */
-const checkPublicPackages = async (directory: string): Promise<void> => {
-  // Resolve only installed packages. This catches workspace symlink and missing asset mistakes.
-  await writeFile(
-    join(directory, 'verify.mjs'),
-    `import { Effect } from 'effect';
-import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { cliResultSchema, parseWithSchema } from '@attest/contracts';
-import { openStore, withStoreScope } from '@attest/local/store';
-import { startViewServer } from '@attest/local/view-server';
-import { invokeAgent, justBashIsolation } from '@attest/executor';
-import { createAgentRunner } from '@attest/client';
-import { collectArtifacts, serveAgentRunner } from '@attest/client/node';
-import { createPiHandler } from '@attest/client/pi';
-import { executeResolvedEvalPlan } from '@attest/runtime';
-import { createSingleProjectCatalog, selectCases } from '@attest/core';
-import { dashboardHtml } from '@attest/web/embedded';
-import { runCli } from '@attest/cli';
-assert.equal(typeof runCli, 'function');
-assert.equal(typeof invokeAgent, 'function');
-// Acquiring the optional adapter in this install must fail with an actionable message.
-await assert.rejects(
-  Effect.runPromise(justBashIsolation()({ signal: new AbortController().signal })),
-  /Run npm install just-bash to use justBashIsolation/,
-);
-assert.equal(typeof collectArtifacts, 'function');
-assert.equal(typeof createPiHandler(), 'function');
-await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
-const runner = yield* createAgentRunner({ handler: () => Effect.succeed({ output: null }), triggerToken: 'release-check' });
-const served = yield* serveAgentRunner(runner, { port: 0 });
-yield* Effect.promise(async () => {
-  const trigger = await fetch(served.url, { method: 'POST', headers: { authorization: 'Bearer release-check', 'content-type': 'application/json' }, body: '{}' });
-  assert.equal(trigger.status, 400);
-});
-yield* runner.close();
-})));
-assert.equal(typeof executeResolvedEvalPlan, 'function');
-assert.equal(typeof selectCases, 'function');
-assert.equal(parseWithSchema(cliResultSchema, {}).ok, false);
-assert.ok(dashboardHtml.includes('<html'));
-const schema = JSON.parse(await readFile(new URL(import.meta.resolve('@attest/schemas/generated/project.json')), 'utf8'));
-assert.ok(schema.$schema);
-await Effect.runPromise(withStoreScope((owner) => Effect.scoped(Effect.gen(function* () {
-  const store = yield* openStore('release-check.db', owner);
-  assert.deepEqual(yield* store.runs.listRuns(), { items: [] });
-  const server = yield* startViewServer({
-    catalog: createSingleProjectCatalog({ key: 'release', name: 'Release' }, store.runs),
-    close: () => Effect.void,
-    indexHtml: dashboardHtml,
-    port: 0,
-  });
-  try {
-    const response = yield* Effect.promise(() => fetch(server.url));
-    assert.equal(response.status, 200);
-    assert.ok((yield* Effect.promise(() => response.text())).includes('window.__ATTEST_BOOTSTRAP__='));
-    const runs = yield* Effect.promise(() => fetch(new URL('/api/projects/release/runs', server.url)));
-    assert.deepEqual(yield* Effect.promise(() => runs.json()), { items: [] });
-  } finally {
-    yield* server.close();
-  }
-}))));
-`,
-  );
-  execFileSync('node', ['verify.mjs'], {
-    cwd: directory,
-    stdio: 'inherit',
-    timeout: 30_000,
-  });
-  await writeFile(
-    join(directory, 'verify.mts'),
-    `import { runCli } from '@attest/cli';
-import { createAgentRunner } from '@attest/client';
-import { serveAgentRunner } from '@attest/client/node';
-import { createPiHandler } from '@attest/client/pi';
-import { justBashIsolation } from '@attest/executor';
-import { createApiClient } from '@attest/api/client';
-export * as contracts from '@attest/contracts';
-export * as core from '@attest/core';
-export * as store from '@attest/local/store';
-export * as runtime from '@attest/runtime';
-export * as web from '@attest/web/embedded';
-export { runCli, createAgentRunner, serveAgentRunner, createPiHandler, justBashIsolation, createApiClient };
-`,
-  );
+/** Compiles and runs a fixture against declarations and dependencies from the installation. */
+const runConsumerFixture = async (directory: string, fixture: string): Promise<void> => {
+  const source = join(root, 'scripts/fixtures', `${fixture}.ts`);
+  await cp(source, join(directory, `${fixture}.ts`));
+  const options = { cwd: directory, stdio: 'inherit' as const, timeout: 60_000 };
+
   execFileSync(
     'node',
     [
       join(root, 'node_modules/typescript/bin/tsc'),
-      '--noEmit',
       '--strict',
       '--skipLibCheck',
       'false',
@@ -253,10 +173,16 @@ export { runCli, createAgentRunner, serveAgentRunner, createPiHandler, justBashI
       'es2023',
       '--module',
       'nodenext',
-      'verify.mts',
+      `${fixture}.ts`,
     ],
-    { cwd: directory, stdio: 'inherit', timeout: 60_000 },
+    options,
   );
+  execFileSync('node', [`${fixture}.js`], options);
+};
+
+/** Checks installed public runtime and declaration entry points in an npm consumer. */
+const checkPublicPackages = async (directory: string): Promise<void> => {
+  await runConsumerFixture(directory, 'verify-consumer');
 
   await writeFile(
     join(directory, 'verify.cjs'),

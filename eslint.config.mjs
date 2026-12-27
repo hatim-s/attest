@@ -51,6 +51,11 @@ const coreForbidden = [
 // Exact file paths only. New roots need a concrete lifecycle owner.
 const effectRoots = [
   {
+    files: ['scripts/fixtures/verify-consumer.ts'],
+    operations: ['Effect.runPromise'],
+    owner: 'packed SDK consumer process',
+  },
+  {
     files: ['packages/local/src/commands/project/_tests_/project-init-command.test.ts'],
     operations: ['Effect.runPromise', 'Effect.runPromiseExit'],
     owner: 'native command invariant test root',
