@@ -560,3 +560,56 @@ describe('eval resolver', () => {
     });
   });
 });
+
+it('lets a turn re-enable a case-disabled metric and keeps its inherited threshold in the snapshot', () => {
+  const initial = createProject();
+  const [alpha, beta] = initial.tests;
+
+  const project = refreshHashes({
+    ...initial,
+    tests: [
+      {
+        ...alpha!,
+        cases: [
+          {
+            id: 'story',
+            input: 'hello',
+            metric_overrides: [{ metric_id: 'quality', enabled: false, threshold: 0.92 }],
+            story: {
+              turns: [
+                {
+                  id: 'reply',
+                  input: 'yes',
+                  metric_overrides: [{ metric_id: 'quality', enabled: true }],
+                },
+              ],
+            },
+          },
+        ],
+      },
+      beta!,
+    ],
+  });
+
+  const resolved = resolveEvalRun(project, request({ case_ids: ['story'] }), options);
+  expect(resolved.cases[0]?.metrics).toEqual([]);
+  expect(resolved.cases[0]?.storyMetrics?.[0]).toMatchObject([
+    { metric: { id: 'quality' }, threshold: 0.92 },
+  ]);
+  expect(resolved.snapshot.resource_hashes.metrics.map(({ id }) => id)).toEqual(['quality']);
+});
+
+it('rejects an unknown writer resource during resolution', () => {
+  const initial = createProject();
+  const [alpha, beta] = initial.tests;
+
+  const project = refreshHashes({
+    ...initial,
+    tests: [{ ...alpha!, turn_writer: { agent_id: 'missing' } }, beta!],
+  });
+
+  expect(captureResolutionError(() => resolveEvalRun(project, request(), options))).toMatchObject({
+    code: 'project_invalid',
+    message: 'Test alpha references missing turn writer agent missing.',
+  });
+});

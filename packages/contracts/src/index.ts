@@ -235,6 +235,7 @@ export type {
 export {
   caseOutcomeSchema,
   invocationDiagnosticsSchema,
+  storyTurnReceiptsSchema,
   invocationErrorCodeSchema,
   warningCodeSchema,
 } from './eval/execution.js';

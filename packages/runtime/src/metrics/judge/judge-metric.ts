@@ -103,7 +103,7 @@ const evaluateJudgeMetric = (
         input: document.input,
         output: document.output,
         expected: document.expected,
-        turns: document.story?.turns,
+        history: document.story?.history,
         traceSummary: summarizeTraceForJudge(document.trace),
       },
     };

@@ -1,9 +1,14 @@
-import { isString, isNumber } from '@attest/contracts';
+import * as Schema from 'effect/Schema';
+import { isString, isNumber, parseWithSchema } from '@attest/contracts';
 import { isDeepStrictEqual } from 'node:util';
 
 import type { LeafAssertionCheck } from '@attest/contracts';
 
-import { resolveValuePath, type EvaluationDocument } from '../evaluation-document.js';
+import {
+  resolveValuePath,
+  type EvaluationDocument,
+  type PathResolution,
+} from '../evaluation-document.js';
 import { evaluateJsonSchemaCheck, type JsonSchemaCompiler } from './json-schema-check.js';
 import type { CheckEvaluation, LeafCheck } from './leaf-check.js';
 import { pathNotFound } from './path.js';
@@ -26,6 +31,25 @@ const resolveComparison = (
     : { passed: false, reason: `case has no value at ${check.value_from}` };
 };
 
+const comparisonValuesSchema = Schema.Struct({ actual: Schema.Json, expected: Schema.Json });
+
+/** Keeps comparison values separate until the persistence boundary has redacted them. */
+const comparisonFailure = (
+  operator: 'equals' | 'contains',
+  path: string,
+  actual: Extract<PathResolution, { found: true }>,
+  expected: { value: unknown },
+): CheckEvaluation => {
+  const values = parseWithSchema(comparisonValuesSchema, {
+    actual: actual.value,
+    expected: expected.value,
+  });
+
+  return values.ok
+    ? { passed: false, comparison: { operator, path, ...values.value } }
+    : { passed: false, reason: `Comparison at ${path} requires JSON values.` };
+};
+
 /** Evaluates structural JSON equality so object key order does not affect spec assertion results. */
 const evaluateEqualsCheck = (
   check: LeafCheck<'equals'>,
@@ -45,7 +69,7 @@ const evaluateEqualsCheck = (
     return { passed: true };
   }
 
-  return { passed: false, reason: `value at ${check.path} did not equal the expected value` };
+  return comparisonFailure('equals', check.path, resolution, expected);
 };
 
 /** Evaluates substring or array membership and rejects any other target type. */
@@ -70,13 +94,13 @@ const evaluateContainsCheck = (
 
     return resolution.value.includes(expected.value)
       ? { passed: true }
-      : { passed: false, reason: `string at ${check.path} did not contain the expected substring` };
+      : comparisonFailure('contains', check.path, resolution, expected);
   }
 
   if (Array.isArray(resolution.value)) {
     return resolution.value.some((value) => isDeepStrictEqual(value, expected.value))
       ? { passed: true }
-      : { passed: false, reason: `array at ${check.path} did not contain the expected value` };
+      : comparisonFailure('contains', check.path, resolution, expected);
   }
 
   return { passed: false, reason: `contains target at ${check.path} must be a string or array` };
@@ -108,7 +132,10 @@ const evaluateRegexCheck = (
     return { passed: true };
   }
 
-  return { passed: false, reason: `string at ${check.path} did not match the regular expression` };
+  return {
+    passed: false,
+    reason: `string at ${check.path} did not match /${check.pattern}/${check.flags ?? ''}`,
+  };
 };
 
 /** Requires a finite numeric target and applies every comparator present in the validated threshold. */
@@ -128,17 +155,18 @@ const evaluateThresholdCheck = (
 
   const value = resolution.value;
 
-  const comparisonsHold =
-    (check.lt === undefined || value < check.lt) &&
-    (check.lte === undefined || value <= check.lte) &&
-    (check.gt === undefined || value > check.gt) &&
-    (check.gte === undefined || value >= check.gte);
+  const missed = [
+    check.lt !== undefined && !(value < check.lt) && `< ${check.lt}`,
+    check.lte !== undefined && !(value <= check.lte) && `<= ${check.lte}`,
+    check.gt !== undefined && !(value > check.gt) && `> ${check.gt}`,
+    check.gte !== undefined && !(value >= check.gte) && `>= ${check.gte}`,
+  ].filter((comparator) => comparator !== false);
 
-  return comparisonsHold
+  return missed.length === 0
     ? { passed: true }
     : {
         passed: false,
-        reason: `value at ${check.path} did not satisfy every threshold comparator`,
+        reason: `expected ${check.path} ${missed.join(' and ')}, got ${value}`,
       };
 };
 

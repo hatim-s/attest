@@ -124,6 +124,8 @@ attest metric add remote-score \
   --dry-run
 ```
 
+Use `--corrections-pointer /corrections` to read story corrections from an HTTP result.
+
 Only environment-variable names are persisted for `--env`, `--header-env`, and `--query-env`.
 Authoring never calls a judge or HTTP endpoint. `metric test` and `eval run` do.
 

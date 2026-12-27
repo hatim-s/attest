@@ -90,9 +90,9 @@ Cleanup follows the owner's result policy:
    release, including defects, in an owner-local receipt. They attempt all cleanup
    steps and do not throw or call `orDie`.
 2. A primary typed failure stays primary. Interruption stays interruption. Both
-   retain cleanup Causes internally. After primary success, failed cleanup becomes
-   a typed error retaining the completed value or explicit completion flags. A
-   close failure never authorizes replay of a successful mutation.
+   retain cleanup Causes internally. When invocation cleanup cannot be confirmed,
+   attach a warning and retain the valid reply or the primary error. A close failure
+   never authorizes replay of a successful mutation.
 3. Primary defects stay defects. Public edges select the internal error code and
    retain redacted diagnostics. Capturing cleanup cannot turn a defect into success.
 

@@ -5,6 +5,7 @@ import {
   StoreError,
   runRecordSchema,
   caseRecordSchema,
+  rememberAlphaStoryReceipts,
   diffCaseSchema,
   storedMetricEvaluationSchema,
   type CaseRecord,
@@ -192,13 +193,23 @@ const toCaseRecord = (
     metrics,
   };
 
+  type CaseOutcomeFields =
+    | { outcome: 'completed'; response: JsonValue; trace: JsonValue | undefined }
+    | { outcome: string; errorCode: string; errorMessage: string };
+
+  const decode = (fields: CaseOutcomeFields) => {
+    const record = parseStored(caseRecordSchema, { ...shared, ...fields });
+    rememberAlphaStoryReceipts(record, shared.diagnostics);
+
+    return record;
+  };
+
   if (row.outcome === 'completed') {
     if (row.response_json === null || row.error_code !== null) {
       throw new StoreError('CORRUPT_DATA', 'Stored completed case violates its discriminant.');
     }
 
-    return parseStored(caseRecordSchema, {
-      ...shared,
+    return decode({
       outcome: 'completed',
       response: parseRequiredJson(row.response_json, 'response'),
       trace: parseJson(row.trace_json),
@@ -209,8 +220,7 @@ const toCaseRecord = (
     throw new StoreError('CORRUPT_DATA', 'Stored failed case violates its discriminant.');
   }
 
-  return parseStored(caseRecordSchema, {
-    ...shared,
+  return decode({
     outcome: row.outcome,
     errorCode: row.error_code,
     errorMessage: row.error_message,

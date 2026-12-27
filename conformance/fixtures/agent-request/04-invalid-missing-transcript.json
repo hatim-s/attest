@@ -2,7 +2,7 @@
   "description": "Requires the transcript when a request includes a story.",
   "expect": "invalid",
   "issue_paths": [
-    "story.turns"
+    "story.history"
   ],
   "input": {
     "protocol": "attest.agent-invocation",
@@ -11,7 +11,8 @@
     "input": {},
     "story": {
       "turn_id": "first",
-      "turn_index": 0
+      "turn_index": 0,
+      "corrections": []
     }
   }
 }

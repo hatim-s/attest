@@ -31,15 +31,8 @@ const clipTail = (text: string): string =>
 const renderValue = (value: JsonValue): string[] =>
   indent(clipHead(isString(value) ? value : JSON.stringify(value, undefined, 2)));
 
-const renderExpected = ({ expected, expected_state }: CaseDetail): string[] => {
-  if (expected !== undefined) return ['Expected:', ...renderValue(expected)];
-
-  return [
-    expected_state === 'none'
-      ? 'Expected: none authored'
-      : 'Expected: unknown. The project file that holds this case changed since the run.',
-  ];
-};
+const renderExpected = ({ expected }: CaseDetail): string[] =>
+  expected === undefined ? [] : ['Expected:', ...renderValue(expected)];
 
 const renderOutcome = ({ error, output }: Pick<CaseDetail, 'error' | 'output'>): string[] => {
   if (error !== undefined) {
@@ -71,6 +64,9 @@ const renderMetric = (metric: CaseDetail['metrics'][number]): string[] => {
   return [
     `  ${metric.pass ? 'PASS ' : 'FAIL '}  ${metric.name} (${metric.kind})  score ${formatScore(metric.score)}`,
     ...metric.failed_checks.flatMap((reason) => indent(`failed check: ${clipHead(reason)}`, 4)),
+    ...(metric.corrections ?? []).flatMap(({ id, instruction }) =>
+      indent(`correction ${id}: ${clipHead(instruction)}`, 4),
+    ),
     ...rationale,
   ];
 };
@@ -104,8 +100,9 @@ const renderTurn = (turn: CaseTurn): string[] => [
 const renderEvidence = (detail: CaseDetail): string[] =>
   detail.turns === undefined
     ? [
-        'Input:',
-        ...renderValue(detail.input),
+        ...(detail.input === undefined
+          ? ['Input: none']
+          : ['Input:', ...renderValue(detail.input)]),
         ...renderExpected(detail),
         ...renderOutcome(detail),
         ...renderMetrics(detail.metrics),
@@ -130,6 +127,7 @@ const renderCaseDetail = (detail: CaseDetail): string => {
     ...(reason === undefined ? [] : [`  reason: ${reason}`]),
     `  started: ${detail.started_at}`,
     `  duration: ${Math.round(detail.duration_ms)} ms, attempts: ${detail.attempt_count}`,
+    ...detail.warnings,
     ...renderEvidence(detail),
     ...(lifecycle_error === undefined
       ? []

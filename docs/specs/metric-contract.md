@@ -15,19 +15,20 @@ same way. The [metric guide](../cli/metrics.md) owns authoring commands and pres
 }
 ```
 
-| Field       | Type    | Required | Notes                                                    |
-| ----------- | ------- | -------- | -------------------------------------------------------- |
-| `score`     | number  | yes      | Usually 0 to 1. Any finite number is allowed.            |
-| `pass`      | boolean | yes      | The verdict used by diffs and exit codes.                |
-| `rationale` | string  | no       | Human-readable justification. Judges always set it.      |
-| `details`   | JSON    | no       | Structured evidence such as matched paths or sub-scores. |
+| Field         | Type    | Required | Notes                                                    |
+| ------------- | ------- | -------- | -------------------------------------------------------- |
+| `score`       | number  | yes      | Usually 0 to 1. Any finite number is allowed.            |
+| `pass`        | boolean | yes      | The verdict used by diffs and exit codes.                |
+| `rationale`   | string  | no       | Human-readable justification. Judges always set it.      |
+| `details`     | JSON    | no       | Structured evidence such as matched paths or sub-scores. |
+| `corrections` | array   | no       | Instructions to carry into the next story turn.          |
 
 For [stories](../cli/tests-and-datasets.md#stories), executable metrics receive the effective
 `case.input`, the current `case.expected` when supplied, and `case.story` with `turn_id`, `turn_index`
-and the prior `turns`. Each transcript entry contains `turn_id`, `input` and `output`.
+and the prior `history`. Each transcript entry contains `turn_id`, `input` and `output`.
 The output, trace and artifacts belong to that invocation. A metric can ask for corrections by
-returning `details.storyFeedback`, an array of objects with nonblank string fields `id` and
-`instruction`. Only include instructions safe to send to the agent or turn writer. Attest ignores malformed entries.
+returning `corrections`, an array of objects with nonblank string fields `id` and
+`instruction`. Only include instructions safe to send to the agent or turn writer. A malformed correction makes the metric result an error.
 Emit each unresolved requirement again until the agent satisfies it.
 
 ## Assertions (`kind: assertion`)
@@ -37,7 +38,7 @@ holds, and its score is the fraction of checks that passed.
 
 Paths start at `$`, the evaluation document `{ input, output, expected, trace }`. They support dot
 fields and `[n]` indexes only. Wildcards, filters, and recursive descent are rejected.
-Assertions can read earlier outputs at paths such as `$.story.turns[0].output`.
+Assertions can read earlier outputs at paths such as `$.story.history[0].output`.
 
 The checks are `equals`, `contains` (string or array containment), `regex`, `json_schema`
 (Draft 2020-12), `threshold` (`lt`, `lte`, `gt`, `gte` on numbers), `exists`, `tool_calls`,
@@ -131,6 +132,8 @@ attest metric add scorer --preset command --argv-json '["node","./score.mjs"]' -
 
 An HTTP metric (`kind: http`) sends the request as the JSON body. JSON pointers read `score` and
 `pass` from the response. `rationale_pointer` and `details_pointer` are optional.
+Set `corrections_pointer` to read story corrections from an array of `{id, instruction}` objects.
+Without this pointer, Attest ignores corrections in the HTTP response.
 Each case sends up to 4 judge and HTTP metric requests at once, so your endpoint can receive the
 run's concurrency limit times 4 requests at once. A rate-limit or other error response is a metric
 error.

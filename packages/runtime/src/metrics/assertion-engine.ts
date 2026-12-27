@@ -1,3 +1,5 @@
+import * as Schema from 'effect/Schema';
+import { parseWithSchemaSync } from '@attest/contracts';
 import type { AssertionCheck, JsonValue, MetricResult } from '@attest/contracts';
 
 import type { EvaluationDocument } from './evaluation-document.js';
@@ -7,18 +9,9 @@ import type { CheckEvaluation } from './internal/leaf-check.js';
 import type { AssertionMetricDefinition } from './metric-definitions.js';
 
 /** Retains the source check beside its verdict so callers can render precise assertion evidence. */
-type AssertionCheckOutcome = CheckEvaluation & { check: AssertionCheck };
-
-/** Lists each failed child by its one-based position so nested failures stay traceable. */
-const aggregateFailureReasons = (
-  combinator: 'all' | 'any',
-  outcomes: AssertionCheckOutcome[],
-): string => {
-  const reasons = outcomes.flatMap((outcome, index) =>
-    outcome.passed ? [] : [`${index + 1}: ${outcome.reason ?? 'failed'}`],
-  );
-
-  return `${combinator} failed (${reasons.join('; ')})`;
+type AssertionCheckOutcome = CheckEvaluation & {
+  check: AssertionCheck;
+  children?: AssertionCheckOutcome[];
 };
 
 /** True when any check in the tree is a `json_schema` check that needs the Ajv compiler. */
@@ -48,7 +41,12 @@ const evaluateAssertionCheck = (
 
     return passed
       ? { check, passed: true }
-      : { check, passed: false, reason: aggregateFailureReasons('all', outcomes) };
+      : {
+          check,
+          passed: false,
+
+          children: outcomes,
+        };
   }
 
   if ('any' in check) {
@@ -57,18 +55,50 @@ const evaluateAssertionCheck = (
 
     return passed
       ? { check, passed: true }
-      : { check, passed: false, reason: aggregateFailureReasons('any', outcomes) };
+      : {
+          check,
+          passed: false,
+
+          children: outcomes,
+        };
   }
 
   if ('not' in check) {
     const outcome = evaluateAssertionCheck(check.not, document, jsonSchema);
 
-    return outcome.passed
-      ? { check, passed: false, reason: 'not failed because its child passed' }
-      : { check, passed: true };
+    return outcome.passed ? { check, passed: false } : { check, passed: true };
   }
 
   return { check, ...evaluateLeafCheck(check, document, jsonSchema) };
+};
+
+type AssertionCheckDetails = {
+  passed: boolean;
+  reason?: string;
+  comparison?: CheckEvaluation['comparison'];
+  children?: JsonValue[];
+  match?: JsonValue;
+  combinator?: 'any' | 'all';
+};
+
+/** Projects only assertion evidence, without copying the authored check definition. */
+const checkDetails = (outcome: AssertionCheckOutcome): JsonValue => {
+  const details: AssertionCheckDetails = { passed: outcome.passed };
+
+  if (outcome.reason !== undefined) details.reason = outcome.reason;
+
+  if (outcome.comparison !== undefined) details.comparison = outcome.comparison;
+
+  if (outcome.children !== undefined) {
+    details.children = outcome.children.map(checkDetails);
+    details.combinator = 'any' in outcome.check ? 'any' : 'all';
+  }
+
+  if (!outcome.passed && 'not' in outcome.check) {
+    details.match = parseWithSchemaSync(Schema.Json, outcome.check.not);
+  }
+
+  return details;
 };
 
 /** Scores the fraction of passing top-level checks; the metric passes only when every check passes. */
@@ -83,11 +113,7 @@ const evaluateAssertionMetric = (
 
   const passedCount = outcomes.filter((outcome) => outcome.passed).length;
 
-  const checks = outcomes.map((outcome): JsonValue => {
-    if (outcome.reason !== undefined) return { passed: outcome.passed, reason: outcome.reason };
-
-    return { passed: outcome.passed };
-  });
+  const checks = outcomes.map(checkDetails);
 
   return {
     score: passedCount / outcomes.length,

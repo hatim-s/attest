@@ -282,7 +282,13 @@ class SqliteRunStore implements RunStore {
   // BOUNDARY: Untrusted execution and metric submissions are decoded with store owner schemas before persistence.
   recordCase = Effect.fn('SqliteRunStore.recordCase')(
     // BOUNDARY: Store submissions are decoded before opening the write transaction.
-    function* (this: SqliteRunStore, runId: string, execution: unknown, evaluations: unknown) {
+    function* (
+      this: SqliteRunStore,
+      runId: string,
+      execution: unknown,
+      evaluations: unknown,
+      effectiveInputHash?: string,
+    ) {
       const parsed = yield* storeDecode('Invalid case record.', () =>
         validateCaseRecordInput(execution, evaluations),
       );
@@ -291,7 +297,13 @@ class SqliteRunStore implements RunStore {
         this.#database
           .transaction()
           .execute((database) =>
-            recordCaseTransaction(database, runId, parsed.execution, parsed.evaluations),
+            recordCaseTransaction(
+              database,
+              runId,
+              parsed.execution,
+              parsed.evaluations,
+              effectiveInputHash,
+            ),
           ),
       ).pipe(Effect.uninterruptible);
     }.bind(this),

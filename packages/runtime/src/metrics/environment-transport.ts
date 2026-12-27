@@ -5,7 +5,7 @@ import { posix } from 'node:path';
 
 import { getEnvironmentCleanupCause, type CaseEnvironment } from '@attest/executor/invoke';
 
-import { abortReasonOf, composeAbortSignal } from './internal/abort-signal.js';
+import { abortReasonOf, composeAbortSignal } from '../internal/abort-signal.js';
 import {
   abortedMetricError,
   appendStderr,
