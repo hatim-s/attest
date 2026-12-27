@@ -66,4 +66,14 @@ function countsLabel(counts: VerdictCounts) {
   return `${counts.passed} passed, ${counts.failed} failed, ${counts.errored} errored, ${counts.skipped} skipped, ${counts.notRun === null ? 'unknown number' : counts.notRun} not run`;
 }
 
-export { allocateSlots, countsLabel, METER_SLOTS, type VerdictCounts };
+/** The results a run has, leaving out what did not happen: "13 passed, 7 failed, 4 errored". */
+function resultCounts(counts: VerdictCounts) {
+  return [
+    `${counts.passed} passed`,
+    ...(counts.failed > 0 ? [`${counts.failed} failed`] : []),
+    ...(counts.errored > 0 ? [`${counts.errored} errored`] : []),
+    ...(counts.skipped > 0 ? [`${counts.skipped} skipped`] : []),
+  ].join(', ');
+}
+
+export { allocateSlots, countsLabel, resultCounts, METER_SLOTS, type VerdictCounts };

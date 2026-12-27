@@ -148,7 +148,7 @@ it('offers every dense identity including rail slices with real links at unchang
   );
   expect(container.querySelectorAll('option')).toHaveLength(200);
   expect(container.querySelectorAll('svg a[tabindex="-1"]')).toHaveLength(200);
-  expect(container.querySelectorAll('option')[1]?.textContent).toContain('1970-01-01 00:00:00.100');
+  expect(container.querySelectorAll('option')[1]?.textContent).toContain('run 1, 80.0%');
   const select = container.querySelector('select')!;
   await settle(() => {
     select.value = '1';
@@ -386,7 +386,7 @@ it('updates equal daily maxima across mounted frames without duplicate keys or s
   expect(ticks()).toEqual(['3', '0', '4']);
   await settle(() => mounted.render(render(0, 0)));
   expect(ticks()).toEqual(['0']);
-  expect(container.querySelector('svg')?.textContent).toContain('No activity in this window');
+  expect(container.querySelector('svg')?.textContent).toContain('No runs in this period');
   expect(errors).not.toHaveBeenCalled();
   await settle(() => mounted.unmount());
 });
@@ -795,10 +795,10 @@ it('explains the missing current rate without denying an earlier complete slice'
     ),
   );
   expect(container.querySelector('.attest-chart-readout')?.textContent).toContain(
-    'No pass rate for this slice',
+    'No pass rate, because some cases have no result.',
   );
   expect(container.querySelector('.attest-chart-readout')?.textContent).not.toContain(
-    'No earlier complete slice',
+    'First run with a pass rate',
   );
   await settle(() => mounted.unmount());
 });

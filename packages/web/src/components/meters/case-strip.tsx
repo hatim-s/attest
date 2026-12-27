@@ -92,8 +92,7 @@ function CaseStrip({ records, label, total = records.length }: CaseStripProps) {
       })}
       {records.length > 0 && (
         <span className="attest-strip-key">
-          Solid: passed. Capped orange: failed. Outline: error. Striped: skipped result. Dotted: no
-          recorded result.
+          Solid: passed. Orange: failed. Orange outline: error. Striped: skipped. Dotted: no result.
         </span>
       )}
       {records.length === 0 && <span>No records</span>}
