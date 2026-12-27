@@ -280,12 +280,23 @@ describe('callback agent through the packed CLI and the @attest/client Pi runner
   it('records an agent error with no artifacts when Pi fails', async () => {
     const { evaluation, record, summary } = await runCallbackJourney(['--mock-fail']);
 
-    // An errored case fails the run as a whole; see docs/reference/exit-codes.md.
     expect(evaluation).toMatchObject({
-      exit_code: 4,
-      result: { ok: false, error: { code: 'run_failed' } },
+      exit_code: 1,
+      result: {
+        ok: true,
+        result: {
+          verdict: 'fail',
+          failing_cases: [
+            {
+              case_id: CASE_ID,
+              verdict: 'fail',
+              reason: 'pi_agent_failed: --mock-fail requested',
+            },
+          ],
+        },
+      },
     });
-    expect(summary).toMatchObject({ caseId: CASE_ID, verdict: 'error' });
+    expect(summary).toMatchObject({ caseId: CASE_ID, verdict: 'fail' });
 
     if (record.outcome !== 'completed') throw new Error(`Case ${record.outcome}, not completed.`);
     expect(record.response.error).toEqual({

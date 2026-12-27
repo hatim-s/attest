@@ -7,7 +7,7 @@ import {
   datasetImportMappingSchema,
   datasetResourceSchema,
 } from '../../project/resources/dataset.js';
-import { testResourceSchema, turnWriterSchema } from '../../project/resources/test.js';
+import { testPassGateSchema, testResourceSchema } from '../../project/resources/test.js';
 import { jsonPointerSchema, resourceIdSchema } from '../../project/shared.js';
 
 const importFormatSchema = Schema.Literals(['csv', 'json', 'jsonl']);
@@ -95,20 +95,15 @@ const testDatasetRemoveRequestSchema = mutationRequestSchema('test.dataset.remov
   dataset_id: resourceIdSchema,
 });
 
-const testMetricAttachRequestSchema = mutationRequestSchema('test.metric.attach', {
-  test_id: resourceIdSchema,
-  metric_id: resourceIdSchema,
-  threshold: Schema.optional(Schema.Finite.check(Schema.isFinite())),
-});
-
-const testMetricDetachRequestSchema = mutationRequestSchema('test.metric.detach', {
-  test_id: resourceIdSchema,
-  metric_id: resourceIdSchema,
-});
-
 const testEditRequestSchema = mutationRequestSchema('test.edit', {
   test_id: resourceIdSchema,
-  turn_writer: turnWriterSchema,
+  agent_id: Schema.optional(testResourceSchema.fields.agent_id),
+  name: Schema.optional(testResourceSchema.fields.name),
+  add_metrics: Schema.optional(Schema.Array(resourceIdSchema)),
+  remove_metrics: Schema.optional(Schema.Array(resourceIdSchema)),
+  defaults: testResourceSchema.fields.defaults,
+  pass_gate: Schema.optional(Schema.NullOr(testPassGateSchema)),
+  turn_writer: testResourceSchema.fields.turn_writer,
 });
 
 const testRenameRequestSchema = mutationRequestSchema('test.rename', {
@@ -147,8 +142,6 @@ export {
   testDatasetImportRequestSchema,
   testDatasetRemoveRequestSchema,
   testDatasetRenameRequestSchema,
-  testMetricAttachRequestSchema,
-  testMetricDetachRequestSchema,
   testEditRequestSchema,
   testRemoveRequestSchema,
   testRenameRequestSchema,

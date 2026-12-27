@@ -1,3 +1,4 @@
+import { testPassGateSchema } from '../project/resources/test.js';
 import {
   positiveIntegerSchema,
   nonnegativeIntegerSchema,
@@ -27,11 +28,23 @@ const evalRunSummarySchema = Schema.Struct({
   metric_error_count: nonnegativeIntegerSchema,
 });
 
+const evalPassGateResultSchema = Schema.Struct({
+  test_id: resourceIdSchema,
+  passed_cases: nonnegativeIntegerSchema,
+  total_cases: nonnegativeIntegerSchema,
+  recorded_cases: nonnegativeIntegerSchema,
+  gate: testPassGateSchema,
+  verdict: Schema.Literals(['pass', 'fail', 'not_evaluated']),
+});
+
+type EvalPassGateResult = typeof evalPassGateResultSchema.Type;
+
 /**
  * What `error.details` holds when an executed run ends in a failure envelope. A failure before the
  * run starts has other details, or none.
  */
 const evalRunFailureDetailsSchema = Schema.Struct({
+  pass_gates: Schema.optional(Schema.Array(evalPassGateResultSchema)),
   run_id: evalRunIdSchema,
   status: Schema.Literals(['failed', 'cancelled']),
   summary: evalRunSummarySchema,
@@ -102,6 +115,8 @@ const evalRunCompletedEventSchema = evalEventVariant(
 );
 
 const evalRunResultPayloadFields = {
+  pass_gates: Schema.optional(Schema.Array(evalPassGateResultSchema)),
+  agent_ids: Schema.optional(Schema.Array(resourceIdSchema)),
   run_id: evalRunIdSchema,
   snapshot_hash: sha256Schema,
   status: Schema.Literal('completed'),
@@ -175,6 +190,7 @@ export {
   evalRunStartedEventSchema,
   evalRunSummarySchema,
   type EvalEvent,
+  type EvalPassGateResult,
   type EvalFinalResultData,
   type EvalRunFailureDetails,
   type EvalRunSummary,

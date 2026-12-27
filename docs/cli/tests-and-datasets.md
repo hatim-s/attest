@@ -56,6 +56,36 @@ Case ids may be explicit. When omitted, Attest derives a stable id from logical 
 fingerprint excludes dataset identity, so moving a case between a direct test and a dataset or
 renaming a dataset does not change the generated id.
 
+## Edit a test
+
+Use `test edit` to change a test's agent, name, attached metrics, or turn writer. It
+keeps direct cases, dataset attachments, and settings you leave out. Repeat
+`--add-metric` or `--remove-metric` for multiple metrics. The command rejects
+duplicate additions, missing attachments, unknown ids, and requests with no edit fields. Reassigning a test to its current agent succeeds without changing the project.
+
+```sh
+attest test edit smoke --agent support-v2 --name "Support smoke" \
+  --add-metric accuracy --remove-metric old-check --dry-run
+```
+
+Use `--if-project-hash` to guard against intervening edits. To send a
+`test.edit` request with `--from-json`, use `test_id` and the fields you want to
+change, such as `agent_id`, `name`, `add_metrics`, or `remove_metrics`.
+You can also set individual fields under `defaults` and `pass_gate` in JSON.
+A metric with a case override must stay attached while the override exists.
+
+## Set a pass gate
+
+Use `--min-pass-rate 85%` or `--min-pass-rate 0.85` to set the required fraction
+of passing cases. Use `--max-failures 2` to limit cases that did not pass. You
+can set both limits with `test add` or `test edit`. Clear them with
+`test edit smoke --clear-pass-gate` or `pass_gate: null` in a JSON edit request.
+
+See [how eval results report pass gates](./eval-runs.md#pass-gates).
+
+Attest warns when a test cannot grade a case. Attach a metric before running
+the test. For a story, at least one of the turns in the run must have a metric.
+
 ## Stories
 
 A story runs and grades several turns as one case. Turn zero uses the case's authored `input`

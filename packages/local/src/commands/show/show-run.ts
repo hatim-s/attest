@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import type { CaseResult } from '@attest/contracts';
+import { evaluatePassGates } from '@attest/runtime';
 import {
   caseReason,
   MAX_PAGE_LIMIT,
@@ -76,10 +77,19 @@ const listRunCases = Effect.fn('listRunCases')(function* (
   filter: CaseFilter,
 ) {
   const matching: CaseSummary[] = [];
+  const config = recordedEvalRun(run);
+  const gates = config?.effective_command.resolved.pass_gates;
+  const verdicts: { test_id: string; verdict: CaseSummary['verdict'] }[] = [];
   let cursor: string | undefined;
 
   do {
     const page = yield* store.listCaseSummaries(run.id, { cursor, limit: MAX_PAGE_LIMIT });
+
+    if (gates !== undefined)
+      verdicts.push(
+        ...page.items.map(({ suiteName, verdict }) => ({ test_id: suiteName, verdict })),
+      );
+
     matching.push(...page.items.filter(({ verdict }) => filter === 'all' || verdict !== 'pass'));
     cursor = page.nextCursor;
   } while (cursor !== undefined);
@@ -95,7 +105,25 @@ const listRunCases = Effect.fn('listRunCases')(function* (
     omitted_cases: matching.length - records.length,
   };
 
-  return run.labels?.stories === 'true' ? { ...listed, stories: toStories(records) } : listed;
+  let result: Pick<
+    RunShowResource,
+    'case_filter' | 'cases' | 'omitted_cases' | 'stories' | 'pass_gates'
+  > = listed;
+
+  if (run.labels?.stories === 'true') result = { ...result, stories: toStories(records) };
+
+  if (config !== undefined && gates !== undefined)
+    result = {
+      ...result,
+      pass_gates: evaluatePassGates({
+        cases: verdicts,
+        gates,
+        selected: config.snapshot.selected_cases,
+        completed: run.status === 'completed',
+      }).passGates,
+    };
+
+  return result;
 });
 
 /** Reads one run with a bounded list of its cases. */

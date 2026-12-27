@@ -7,6 +7,7 @@ import {
   type EvalEvent,
   type EvalFinalResultData,
   type EvalRunFailureDetails,
+  type EvalPassGateResult,
   type EvalRunSummary,
   type FailingCaseList,
   type SampledCaseList,
@@ -22,6 +23,7 @@ type ExecutedRun = FailingCaseList &
     summary: EvalRunSummary;
     selection: CaseSelectionSummary | undefined;
     comparison: BaselineComparison | undefined;
+    pass_gates?: readonly EvalPassGateResult[];
   };
 
 /** Reads the run out of a final result, or nothing when the failure came before the run. */
@@ -49,6 +51,7 @@ const executedRun = (
       summary,
       selection,
       comparison: baseline_comparison,
+      pass_gates: result.result.pass_gates,
       sampled_cases,
       omitted_sampled_cases,
       failing_cases: failing.failing_cases,
@@ -67,6 +70,7 @@ const executedRun = (
     runId: run_id,
     summary,
     comparison: baseline_comparison,
+    pass_gates: lists.pass_gates,
     sampled_cases: lists.sampled_cases,
     omitted_sampled_cases: lists.omitted_sampled_cases,
     failing_cases: lists.failing_cases,
@@ -91,6 +95,7 @@ const withRunDetails = (
   const executed: EvalRunFailureDetails = {
     run_id: completed.data.run_id,
     status: 'failed',
+    pass_gates: run?.pass_gates?.map((gate) => ({ ...gate, verdict: 'not_evaluated' })),
     summary: completed.data.summary,
     baseline_comparison: run?.comparison,
     sampled_cases: run?.sampled_cases,

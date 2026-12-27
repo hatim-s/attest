@@ -197,6 +197,7 @@ const runRecordSchema = Schema.Union([
 ]);
 
 const caseRecordFields = {
+  verdict: Schema.optional(caseVerdictSchema),
   request: recordedAgentRequestSchema,
   rowId: nonemptyStringSchema,
   runId: nonemptyStringSchema,
