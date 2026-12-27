@@ -65,12 +65,20 @@ const unknownTemplateSlot = (value: JsonValue | undefined): string | undefined =
 const assertSafeHttpTemplate = Effect.fn('assertSafeHttpTemplate')(function* (
   request: Extract<AgentResource['transport'], { kind: 'http' }>['request'],
   path: string,
-  urlSlot?: string,
+  referenceSlot?: string,
 ) {
+  const omitReference = (text: string) =>
+    referenceSlot === undefined ? text : text.replaceAll(referenceSlot, 'reference');
+
+  const literalMappings = [request.headers, request.query].flatMap((entries) =>
+    Object.values(entries ?? {})
+      .filter(isString)
+      .map(omitReference),
+  );
+
   const unknown = unknownTemplateSlot([
-    urlSlot === undefined ? request.url : request.url.replaceAll(urlSlot, 'reference'),
-    request.headers ?? {},
-    request.query ?? {},
+    omitReference(request.url),
+    ...literalMappings,
     request.body ?? null,
   ]);
 

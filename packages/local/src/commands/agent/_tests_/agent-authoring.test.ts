@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalError } from '../../../errors/index.js';
 import { loadProject } from '../../../project/index.js';
 import { createAgentResource } from '../authoring/resource-builder.js';
+import { validateNativeAgentResource } from '../authoring/resource-validation.js';
 import { createCurlImportRequest, type CurlImportFields } from '../curl-import-request.js';
 import { runAgentImportCommand } from '../import.js';
 import { createAgentProject, snapshotFiles } from './support/agent-project.js';
@@ -97,6 +98,31 @@ const rejection = async (pending: Promise<unknown>): Promise<LocalError> => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+it('rejects unsupported placeholders in authored HTTP bodies', async () => {
+  const failure = await rejection(
+    Effect.runPromiseExit(
+      validateNativeAgentResource({
+        schema: 'attest.agent',
+        id: 'mapped',
+        name: 'Mapped',
+        transport: {
+          kind: 'http',
+          lifecycle: 'external',
+          response_mode: 'mapped',
+          request: {
+            method: 'POST',
+            url: 'https://example.test/invoke',
+            body: { messages: [{ content: '{{case/question}}' }] },
+          },
+          extraction: { result_pointer: '/answer' },
+        },
+      }),
+    ).then(valueFromExit),
+  );
+
+  expect(failure.message).toContain('unsupported placeholder {{case/question}}');
 });
 
 describe('agent import', () => {

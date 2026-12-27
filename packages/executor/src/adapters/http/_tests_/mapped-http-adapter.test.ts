@@ -104,6 +104,20 @@ describe('mapped HTTP adapter', () => {
     });
   });
 
+  it('names the authored slot when a request pointer has no value', async () => {
+    const result = await Effect.runPromise(
+      invokeMappedHttpAgent(directAgent('http://127.0.0.1:1'), { ...request, input: {} }),
+    );
+
+    expect(result).toMatchObject({
+      status: 'invocation_error',
+      error: {
+        code: 'invalid_envelope',
+        message: '{{input/question}} found nothing in the case input.',
+      },
+    });
+  });
+
   it('caps hostile response bodies before parsing', async () => {
     const fixture = await startServer((_incoming, response) => {
       response.setHeader('content-type', 'application/json');
