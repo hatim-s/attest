@@ -20,6 +20,7 @@ import type { StreamAgentResource } from './stream-adapter.js';
 type TerminalExtractor = {
   accept: (raw: JsonValue, eventName: string | undefined) => AgentResponseCandidate | undefined;
   partial: () => string;
+  truncated?: () => boolean;
   skip?: (source: string) => boolean;
 };
 
@@ -33,7 +34,11 @@ const invalid = (message: string): AgentInvocationError =>
 const createTerminalExtractor = (agent: StreamAgentResource): TerminalExtractor => {
   const { transport } = agent;
 
-  if ('format' in transport) return createFormatExtractor(transport.format);
+  if (transport.format !== 'custom')
+    return createFormatExtractor(
+      transport.format,
+      (agent.redaction?.event_pointers?.length ?? 0) === 0,
+    );
   let incrementalText = '';
   const incrementalArray: JsonValue[] = [];
 

@@ -50,6 +50,31 @@ describe('safe cURL parser', () => {
     expect(JSON.stringify(parsed.preview)).not.toContain(secret);
   });
 
+  it('imports JSON and cookie flags without retaining captured credentials', () => {
+    const source = `curl -N https://example.test -b "sid=discard-this" --json '{"stream":true}'`;
+
+    const parsed = parseCurlCommand(source, {
+      headerSecrets: { Cookie: 'ATTEST_COOKIE' },
+      bearerEnv: 'ATTEST_BEARER',
+    });
+
+    expect(parsed.request).toMatchObject({
+      headers: {
+        Cookie: { from_env: 'ATTEST_COOKIE' },
+        Authorization: { from_env: 'ATTEST_BEARER', scheme: 'Bearer' },
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: { stream: true },
+      body_encoding: 'json',
+    });
+    expect(JSON.stringify(parsed)).not.toContain('discard-this');
+    expect(importError(() => parseCurlCommand(source)).message).toContain('-b');
+    expect(
+      importError(() => parseCurlCommand('curl --user captured https://example.test')).message,
+    ).toContain('--user');
+  });
+
   it('rejects shell syntax and command substitution before parsing any flags', () => {
     expect(diagnostics(() => parseCurlCommand('curl https://example.test; touch /tmp/x'))).toEqual([
       'shell_control',
@@ -62,14 +87,14 @@ describe('safe cURL parser', () => {
     ]);
   });
 
-  it('reports all unsupported proxy, multipart, file, binary, redirect, and auth flags', () => {
+  it('reports all unsupported proxy, multipart, file, redirect, and auth flags', () => {
     expect(
       diagnostics(() =>
         parseCurlCommand(
           'curl --proxy http://proxy --form x=y --data-binary @body --upload-file file --location --user a:b https://example.test',
         ),
       ),
-    ).toEqual(['--proxy', '--form', '--data-binary', '--upload-file', '--location', '--user']);
+    ).toEqual(['--proxy', '--form', '--upload-file', '--location', '--user']);
   });
 
   it('rejects sensitive literals, duplicate headers/query values, methods, URLs, and bodies', () => {
@@ -265,7 +290,7 @@ describe('safe cURL parser', () => {
     });
   });
 
-  it('accepts a separately resolved file body and never treats binary upload flags as data', () => {
+  it('accepts safe data files and preserves raw --data-binary bytes', () => {
     expect(
       diagnostics(() => parseCurlCommand('curl https://example.test --data @request.json')),
     ).toEqual(['file_body:request.json']);
@@ -276,6 +301,11 @@ describe('safe cURL parser', () => {
     ).toMatchObject({ body: { prompt: 'hello' }, body_encoding: 'json' });
     expect(
       diagnostics(() => parseCurlCommand('curl https://example.test --data-binary @request.json')),
-    ).toEqual(['--data-binary']);
+    ).toEqual(['file_body:request.json']);
+    expect(
+      parseCurlCommand('curl https://example.test --data-binary @request.json', {
+        bodyFile: { path: 'request.json', text: '{"prompt":"hello"}\r\n' },
+      }).request,
+    ).toMatchObject({ body: '{"prompt":"hello"}\r\n', body_encoding: 'raw' });
   });
 });

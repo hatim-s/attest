@@ -1,7 +1,6 @@
 import {
   agentResourceSchema,
   parseWithSchema,
-  unsupportedInputPlaceholder,
   type AgentResource,
   type HttpRequestTemplate,
 } from '@attest/contracts';
@@ -14,6 +13,7 @@ import {
   SECRET_REFERENCE_HINT,
   assertSafeArgv,
   assertSafeEnvironment,
+  containsCredentialValue,
 } from '../../shared/process-credentials.js';
 import {
   assertSafeHttpTemplate,
@@ -145,22 +145,14 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
     const argv = transport.kind === 'background_cli' ? transport.start_argv : transport.argv;
 
     if (transport.kind === 'mapped_cli') {
-      const unsupported = unsupportedInputPlaceholder([...argv, transport.stdin ?? null]);
-
-      if (unsupported !== undefined)
-        return yield* new LocalError(
-          'project_invalid',
-          `Unsupported CLI placeholder ${unsupported}.`,
-        );
-
       const sensitive =
         transport.stdin === undefined ? undefined : findSensitiveBodyField(transport.stdin);
 
-      if (sensitive !== undefined)
+      if (sensitive !== undefined || containsCredentialValue(transport.stdin))
         return yield* new LocalError(
           'project_invalid',
           'CLI stdin templates cannot contain credential-like fields.',
-          { path: `/agent/transport/stdin${sensitive}` },
+          { path: `/agent/transport/stdin${sensitive ?? ''}` },
         );
     }
 
@@ -406,7 +398,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
 
   if (
     transport.kind === 'stream' &&
-    !('format' in transport) &&
+    transport.format === 'custom' &&
     transport.incremental_output_pointer !== undefined &&
     transport.incremental_output_mode === undefined
   ) {

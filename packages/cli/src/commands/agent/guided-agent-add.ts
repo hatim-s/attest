@@ -11,7 +11,8 @@ import {
 } from './agent-prompts.js';
 import { ask, type PromptContext } from '../shared/required-input.js';
 
-type GuidedTransport = 'background' | 'cli' | 'http' | 'jsonl' | 'stream' | 'websocket';
+type GuidedTransport =
+  'background' | 'cli' | 'text' | 'json' | 'http' | 'jsonl' | 'stream' | 'websocket';
 
 const TRANSPORT_FLAGS = [
   'argvJson',
@@ -24,7 +25,10 @@ const TRANSPORT_FLAGS = [
 ] as const satisfies readonly (keyof AgentAddFields)[];
 
 const readTransport = Effect.fn('readTransport')(function* (context: PromptContext) {
-  const answer = (yield* ask(context, 'Transport [cli/http/background/jsonl/stream/websocket]: '))
+  const answer = (yield* ask(
+    context,
+    'Transport [cli/text/json/http/background/jsonl/stream/websocket]: ',
+  ))
     .trim()
     .toLowerCase();
 
@@ -33,6 +37,8 @@ const readTransport = Effect.fn('readTransport')(function* (context: PromptConte
   const transports: readonly GuidedTransport[] = [
     'background',
     'cli',
+    'text',
+    'json',
     'http',
     'jsonl',
     'stream',
@@ -45,7 +51,7 @@ const readTransport = Effect.fn('readTransport')(function* (context: PromptConte
 
   return yield* new AttestCliError(
     'cli_usage',
-    'Transport must be cli, http, background, jsonl, stream, or websocket.',
+    'Transport must be cli, text, json, http, background, jsonl, stream, or websocket.',
     { path: 'transport' },
   );
 });
@@ -181,11 +187,22 @@ const promptTransportFields = Effect.fn('promptTransportFields')(function* (
     return fields;
   }
 
-  switch (yield* readTransport(context)) {
+  const transport = yield* readTransport(context);
+
+  switch (transport) {
+    case 'text':
+    case 'json':
     case 'cli':
       return {
         ...fields,
-        nativeCommand: yield* promptRequired(context, '--native-command', 'Native command'),
+        stdout: transport === 'cli' ? fields.stdout : transport,
+        nativeCommand: yield* promptRequired(
+          context,
+          '--native-command',
+          transport === 'cli'
+            ? 'Native command'
+            : 'Command (use {{input}} for an argument, or read stdin)',
+        ),
       };
     case 'http':
       return {

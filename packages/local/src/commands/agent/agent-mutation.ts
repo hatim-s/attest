@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { mapsCliInput, parseWithSchemaSync } from '@attest/contracts';
+import { mapsInput, parseWithSchemaSync } from '@attest/contracts';
 import type { AgentResource, JsonValue, ProjectResources } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import { REDACTED } from '@attest/executor/invoke';
@@ -200,8 +200,8 @@ const saveAgentResource = Effect.fn('saveAgentResource')(function* (
 
   if (
     transport.kind === 'mapped_cli' &&
-    !transport.argv.some(mapsCliInput) &&
-    !mapsCliInput(transport.stdin)
+    !transport.argv.some(mapsInput) &&
+    !mapsInput(transport.stdin)
   )
     startup.notes.push(
       'Case input goes to stdin as text for strings and as JSON for other values.',

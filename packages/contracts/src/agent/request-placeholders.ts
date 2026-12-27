@@ -53,13 +53,13 @@ const unsupportedInputPlaceholder = (value: JsonValue | undefined): string | und
   }
 };
 
-/** Checks whether a CLI argv or stdin template carries case input. */
-const mapsCliInput = (value: JsonValue | undefined): boolean => {
+/** Checks whether any template value carries case input. */
+const mapsInput = (value: JsonValue | undefined): boolean => {
   if (isString(value)) return hasCaseInputPlaceholder(value);
 
-  if (isJsonArray(value)) return value.some(mapsCliInput);
+  if (isJsonArray(value)) return value.some(mapsInput);
 
-  return isJsonObject(value) && Object.values(value).some(mapsCliInput);
+  return isJsonObject(value) && Object.values(value).some(mapsInput);
 };
 
 export {
@@ -68,5 +68,5 @@ export {
   hasUnknownRequestPlaceholder,
   type RequestPlaceholder,
   unsupportedInputPlaceholder,
-  mapsCliInput,
+  mapsInput,
 };

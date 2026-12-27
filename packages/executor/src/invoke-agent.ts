@@ -51,7 +51,11 @@ const invokeAgent = Effect.fn('invokeAgent')(function* (
 
   const { invokeHttpAgent } = yield* loadHttpInvoker;
 
-  return yield* invokeWithRetries(() => invokeHttpAgent(target, request, options), retries);
+  return yield* invokeWithRetries(
+    () => invokeHttpAgent(target, request, options),
+    retries,
+    '. This endpoint does not speak the Attest envelope. For an existing API use attest agent import --type curl or --stream-format.',
+  );
 });
 
 export { invokeAgent };

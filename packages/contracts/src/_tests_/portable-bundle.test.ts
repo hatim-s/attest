@@ -34,6 +34,7 @@ const transports: AgentTransport[] = [
   {
     kind: 'stream',
     lifecycle: 'external',
+    format: 'custom',
     framing: 'jsonl',
     request,
     terminal_pointer: '/done',

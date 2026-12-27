@@ -162,6 +162,7 @@ export {
   agentTransportSchema,
   jsonlBridgeTransportSchema,
   streamFormatSchema,
+  cliStdoutSchema,
   type StreamFormat,
   streamIncrementalOutputModeSchema,
   streamTransportSchema,
@@ -172,6 +173,7 @@ export type {
   Argv,
   MappedCliMapping,
   HttpRequestTemplate,
+  HttpHeaderValue,
   VercelSandbox,
 } from './project/resources/agent-transports.js';
 
@@ -337,7 +339,7 @@ export { formatPassGate } from './eval/format-pass-gate.js';
 export {
   requestPlaceholders,
   unsupportedInputPlaceholder,
-  mapsCliInput,
+  mapsInput,
   hasUnknownRequestPlaceholder,
   type RequestPlaceholder,
   hasCaseInputPlaceholder,

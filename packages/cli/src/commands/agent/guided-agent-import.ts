@@ -34,6 +34,7 @@ const promptCredentialBindings = Effect.fn('promptCredentialBindings')(function*
   for (let asked = 0; asked < MAX_CREDENTIAL_PROMPTS; asked += 1) {
     const credential = yield* findUnboundCurlCredential(curlSource, {
       allowLiteral: fields.allowLiteral,
+      bearerEnv: fields.bearerEnv,
       headerEnv,
       queryEnv,
     });
@@ -140,7 +141,7 @@ const promptCurlImportFields = Effect.fn('promptCurlImportFields')(function* (
   context: PromptContext,
 ): Effect.fn.Return<CurlImportFields, AttestCliError | LocalError> {
   if (!context.interactive) {
-    return { ...fields, responsePointer: fields.responsePointer ?? '/answer' };
+    return fields;
   }
 
   let guided = yield* promptCredentialBindings(fields, curlSource, context);
@@ -152,7 +153,7 @@ const promptCurlImportFields = Effect.fn('promptCurlImportFields')(function* (
     );
   }
 
-  if (fields.streamFormat !== undefined) return { ...guided, responsePointer: '' };
+  if (fields.streamFormat !== undefined) return guided;
 
   guided.errorPointer = yield* promptOptional(fields.errorPointer, 'Error JSON Pointer', context);
   guided.tracePointer = yield* promptOptional(fields.tracePointer, 'Trace JSON Pointer', context);

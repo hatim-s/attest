@@ -1,4 +1,4 @@
-import { tryOwned } from '@attest/contracts';
+import { foreignMessage, tryOwned } from '@attest/contracts';
 import { transportCleanupWarning } from './internal/transport-cleanup-warning.js';
 import { errnoCode } from './internal/errno-code.js';
 import * as Cause from 'effect/Cause';
@@ -9,7 +9,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import * as Option from 'effect/Option';
-import { materializeCli, parseCliOutput } from './internal/cli-mapping.js';
+import { decodeCliStdout, materializeCli, parseCliOutput } from './internal/cli-mapping.js';
 import type { AgentRequest, RawExcerpt } from '@attest/contracts';
 import type { ChildProcess } from 'node:child_process';
 import { createHash, type Hash } from 'node:crypto';
@@ -64,7 +64,7 @@ type InvocationCapture = {
   firstStdout: Deferred.Deferred<void>;
   readRawExcerpt: (forceTruncated?: boolean) => RawExcerpt;
   readStderrExcerpt: () => CutText | undefined;
-  readStdout: () => string;
+  readStdout: () => Buffer;
 };
 
 type CaptureOptions = {
@@ -80,13 +80,16 @@ const createStdoutExcerpt = (
   evidenceByteCount: number,
   payloadHash: Hash,
   forceTruncated: boolean,
+  secrets: readonly string[],
 ): RawExcerpt => {
   const bytes = Buffer.concat(evidenceChunks, evidenceByteCount);
   const cut = forceTruncated || payloadByteCount > evidenceByteCount;
   const evidence = cut ? decodeHead(bytes) : bytes.toString('utf8');
   const truncated = cut || evidence.length > RAW_EXCERPT_CHARACTERS;
 
-  const rawExcerpt = createRawExcerpt(evidence);
+  const rawExcerpt = createRawExcerpt(
+    redactCutText({ text: evidence, cut: cut ? 'end' : undefined }, secrets).text,
+  );
 
   if (!truncated) return rawExcerpt;
 
@@ -189,9 +192,16 @@ const captureInvocation = (child: ChildProcess, options: CaptureOptions): Invoca
     close,
     exited,
     firstStdout,
-    readStdout: () => Buffer.concat(stdoutChunks, stdoutBytes).toString('utf8'),
+    readStdout: () => Buffer.concat(stdoutChunks, stdoutBytes),
     readRawExcerpt: (forceTruncated = false) =>
-      createStdoutExcerpt(evidenceChunks, stdoutBytes, evidenceBytes, payloadHash, forceTruncated),
+      createStdoutExcerpt(
+        evidenceChunks,
+        stdoutBytes,
+        evidenceBytes,
+        payloadHash,
+        forceTruncated,
+        options.secrets,
+      ),
     readStderrExcerpt: () => {
       const tail = stderrTail.read();
 
@@ -228,12 +238,6 @@ class CliDirectoryCleanupDiagnostics extends Context.Service<
   CliDirectoryCleanupDiagnostics,
   Cause.Cause<CliInfrastructureError>
 >()('attest/executor/CliDirectoryCleanupDiagnostics') {}
-
-/** Owns removal of an attempt directory after the CLI process has settled. */
-const RemoveCliAttemptDirectory = Context.Reference<(directory: string) => Promise<void>>(
-  'attest/cli/RemoveAttemptDirectory',
-  { defaultValue: () => (directory) => rm(directory, { recursive: true, force: true }) },
-);
 
 /** Prepares a caller-owned workspace and creates a separate, disposable attempt directory. */
 const createAttemptDirectory = Effect.fn('cli.createAttemptDirectory')(function* (
@@ -287,6 +291,26 @@ const describeProcessExit = (
   return diagnostics;
 };
 
+/** Classifies both synchronous spawn failures and emitted child errors. */
+const spawnError = (cause: Error): AgentInvocationError => {
+  const code = errnoCode(cause);
+
+  if (code === 'E2BIG')
+    return new AgentInvocationError(
+      'spawn_failed',
+      "The input is too long for a command-line argument. Pass it with --stdin '{{input}}'.",
+      {
+        cause,
+        retryable: false,
+      },
+    );
+
+  return new AgentInvocationError('spawn_failed', `Failed to spawn CLI agent: ${cause.message}`, {
+    cause,
+    retryable: code === 'ENOENT' || code === 'ERR_INVALID_ARG_VALUE' ? false : undefined,
+  });
+};
+
 /**
  * Owns one child through terminal observation, snapshot joins, identity-checked termination and
  * close acknowledgement. Callbacks publish receipts; only the native owner starts observations.
@@ -301,7 +325,17 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
 ) {
   return yield* Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
-      const child = spawnInProcessGroup(target.command, { cwd: directory, env: environment });
+      const spawned = yield* Effect.result(
+        tryOwned(
+          Error,
+          () => spawnInProcessGroup(target.command, { cwd: directory, env: environment }),
+          spawnError,
+        ),
+      );
+
+      if (spawned._tag === 'Failure')
+        return createFailedAttempt(spawned.failure, { diagnostics: {}, durationMs: duration() });
+      const child = spawned.success;
 
       const capture = captureInvocation(child, {
         outputCapBytes: options.outputCapBytes,
@@ -518,17 +552,7 @@ const classifyAttempt = (
     createFailedAttempt(error, { diagnostics, durationMs: duration(), rawExcerpt });
 
   if (terminal.type === 'spawn_error') {
-    return fail(
-      new AgentInvocationError(
-        'spawn_failed',
-        `Failed to spawn CLI agent: ${terminal.error.message}`,
-        {
-          cause: terminal.error,
-          retryable: errnoCode(terminal.error) === 'ENOENT' ? false : undefined,
-        },
-      ),
-      capture.readRawExcerpt(),
-    );
+    return fail(spawnError(terminal.error), capture.readRawExcerpt());
   }
 
   if (terminal.type === 'abort' || terminal.type === 'timeout') {
@@ -560,7 +584,7 @@ const classifyAttempt = (
   try {
     return {
       status: 'ok',
-      raw: parseCliOutput(capture.readStdout(), mapping),
+      raw: parseCliOutput(decodeCliStdout(capture.readStdout()), mapping),
       diagnostics,
       durationMs: duration(),
       rawExcerpt,
@@ -616,11 +640,9 @@ const invokeCliAgent = Effect.fn('cli.invokeAgent')(function* (
         ),
       );
 
-      const remove = yield* RemoveCliAttemptDirectory;
-
       const cleanup = yield* Effect.exit(
         Effect.tryPromise({
-          try: () => remove(directory),
+          try: () => rm(directory, { recursive: true, force: true }),
           catch: (cause) => new CliInfrastructureError({ operation: 'remove_directory', cause }),
         }),
       );
@@ -644,7 +666,21 @@ const invokeCliAgent = Effect.fn('cli.invokeAgent')(function* (
             attempt.report?.ok === true ? attempt : validateResponseEnvelope(attempt);
 
           if (validated.status === 'ok') {
-            const warning = transportCleanupWarning('CLI attempt directory could not be removed.');
+            const [reason] = cleanup.cause.reasons;
+
+            const message =
+              reason !== undefined && Cause.isFailReason(reason)
+                ? foreignMessage(reason.error.cause, reason.error.message)
+                : 'Unknown system error.';
+
+            const evidence = redactCutText(
+              { text: `${directory}: ${message}`, cut: undefined },
+              options.secrets ?? [],
+            ).text;
+
+            const warning = transportCleanupWarning(
+              `The CLI reply was kept. Attest could not remove the attempt directory. ${evidence}`,
+            );
 
             return { ...validated, warnings: [...validated.warnings, warning] };
           }
@@ -660,4 +696,4 @@ const invokeCliAgent = Effect.fn('cli.invokeAgent')(function* (
   );
 });
 
-export { invokeCliAgent, CliCleanupError, RemoveCliAttemptDirectory };
+export { invokeCliAgent, CliCleanupError };

@@ -40,7 +40,8 @@ type StreamInvokeOptions = {
   signal?: AbortSignal;
 };
 
-const CLEANUP_WARNING = 'Streaming cleanup could not be confirmed.';
+const CLEANUP_WARNING =
+  'The streaming reply was kept. The connection could not be confirmed closed.';
 
 /** Invokes an SSE or JSONL agent; only failures before successful headers can permit retry. */
 const invokeStreamingAgent = Effect.fn('stream.invoke')(function* (
@@ -105,8 +106,12 @@ const invokeStreamingAgent = Effect.fn('stream.invoke')(function* (
                     redactTransportText(completed.evidence, options.secrets ?? []),
                   ),
                   warnings: completed.cleanupUnconfirmed
-                    ? [...report.warnings, transportCleanupWarning(CLEANUP_WARNING)]
-                    : report.warnings,
+                    ? [
+                        ...report.warnings,
+                        ...completed.warnings,
+                        transportCleanupWarning(CLEANUP_WARNING),
+                      ]
+                    : [...report.warnings, ...completed.warnings],
                 };
 
                 completedAttempt = attempt;

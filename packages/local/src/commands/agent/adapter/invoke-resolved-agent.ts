@@ -168,6 +168,8 @@ const dispatch = Effect.fn('dispatch')(function* (
       };
 
       if (resolved.cwd !== undefined) invocation.cwd = resolved.cwd;
+
+      if (resolved.secrets.length > 0) invocation.secrets = resolved.secrets;
       const execution: Parameters<typeof invokeSandbox>[3] = { projectRoot: options.projectRoot };
 
       if (artifactRoot !== undefined) execution.artifactRoot = artifactRoot;

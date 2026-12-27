@@ -13,7 +13,7 @@ const request: AgentRequest = {
 const argv = ['python3', 'bot.py'];
 
 const text: MappedCliMapping = {
-  output: { mode: 'text' },
+  stdout: 'text',
 };
 
 describe('mapped CLI', () => {
@@ -27,18 +27,38 @@ describe('mapped CLI', () => {
     });
     expect(materializeCli(argv, request, text).stdin).toBe('{"question":"a; b","object":{"id":5}}');
     expect(materializeCli(argv, { ...request, input: 'hello\n' }, text).stdin).toBe('hello\n');
+    expect(materializeCli(command, request, { ...text, stdin: 'fixed text' }).stdin).toBe(
+      'fixed text',
+    );
     expect(() => materializeCli(['cli', '{{input/missing}}'], request, text)).toThrow(
       '{{input/missing}}',
     );
-    expect(() => materializeCli(['cli', '{{elsewhere}}'], request, text)).toThrow('{{elsewhere}}');
+  });
+
+  it('prefers a trailing formatted document and ignores primitive log lines', () => {
+    const json: MappedCliMapping = { stdout: 'json' };
+    const document = { answer: 'real answer', tags: ['a', 'b'] };
+
+    expect(parseCliOutput(`loading\n${JSON.stringify(document, null, 2)}\n`, json)).toMatchObject({
+      output: document,
+    });
+    expect(parseCliOutput('loading\n{"result":1}\ntrue\n', json)).toMatchObject({
+      output: { result: 1 },
+    });
+    expect(parseCliOutput('true', json)).toMatchObject({ output: true });
+  });
+
+  it('accepts a native envelope after a startup banner', () => {
+    const reply = { protocol: AGENT_PROTOCOL, output: 'hello' };
+
+    expect(parseCliOutput(`[dotenv] loading\n${JSON.stringify(reply)}\nready`)).toEqual(reply);
+    expect(() => parseCliOutput('startup\n{"answer":"wrong"}')).toThrow('Expected one JSON');
   });
 
   it('extracts text, result, trace and remote errors from stdout', () => {
     const json: MappedCliMapping = {
-      ...text,
-      output: { mode: 'json', pointer: '/result' },
-      error_pointer: '/failure',
-      trace_pointer: '/trace',
+      stdout: 'json',
+      extraction: { result_pointer: '/result', error_pointer: '/failure', trace_pointer: '/trace' },
     };
 
     expect(parseCliOutput(' hi \n', text)).toEqual({ protocol: AGENT_PROTOCOL, output: 'hi' });

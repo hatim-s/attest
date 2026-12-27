@@ -48,6 +48,7 @@ const streaming = (framing: 'sse' | 'jsonl'): StreamAgentResource => ({
   transport: {
     kind: 'stream',
     lifecycle: 'external',
+    format: 'custom',
     framing,
     request: { method: 'POST', url: 'https://agent.example/run', body: '{{request}}' },
     terminal_pointer: '/type',

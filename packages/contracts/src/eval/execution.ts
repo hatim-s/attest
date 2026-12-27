@@ -42,6 +42,7 @@ const warningCodeSchema = Schema.Literals([
   'dropped_artifacts',
   'process_cleanup_unconfirmed',
   'transport_cleanup_unconfirmed',
+  'output_truncated',
   'process_observer_missing',
 ]);
 

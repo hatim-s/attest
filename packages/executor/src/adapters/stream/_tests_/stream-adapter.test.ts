@@ -44,17 +44,22 @@ const request: AgentRequest = {
   input: { prompt: 'ping' },
 };
 
+type CustomStreamAgent = StreamAgentResource & {
+  transport: Extract<StreamAgentResource['transport'], { format: 'custom' }>;
+};
+
 const agent = (
   origin: string,
   framing: 'sse' | 'jsonl',
-  overrides: Partial<StreamAgentResource> = {},
-): StreamAgentResource => ({
+  overrides: Partial<CustomStreamAgent> = {},
+): CustomStreamAgent => ({
   schema: AGENT_RESOURCE_SCHEMA_ID,
   id: 'stream',
   name: 'Stream',
   transport: {
     kind: 'stream',
     lifecycle: 'external',
+    format: 'custom',
     framing,
     request: { method: 'POST', url: `${origin}/stream`, body: '{{request}}' },
     terminal_pointer: '/type',
@@ -696,12 +701,13 @@ const chatFixtures: Record<StreamFormat, string> = {
   ].join('\n\n'),
 };
 
-const invokeChat = (format: StreamFormat, fixture: string) =>
+const invokeChat = (format: StreamFormat, fixture: string, pointers?: readonly string[]) =>
   invokeStreamingAgent(
     {
       schema: AGENT_RESOURCE_SCHEMA_ID,
       id: 'chat',
       name: 'Chat',
+      redaction: pointers === undefined ? undefined : { event_pointers: pointers },
       transport: {
         kind: 'stream',
         lifecycle: 'external',
@@ -731,6 +737,76 @@ it.each(['openai-chat', 'ai-sdk-ui', 'anthropic-messages'] as const)(
     });
   },
 );
+
+it('follows OpenAI choice zero even when a different choice ends first', async () => {
+  const events = [
+    {
+      choices: [
+        { index: 1, delta: { content: 'wrong' }, finish_reason: 'stop' },
+        { index: 0, delta: { content: 'correct' }, finish_reason: null },
+      ],
+    },
+    { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+  ];
+
+  const fixture = events.map((event) => `data: ${JSON.stringify(event)}`).join('\n\n');
+  const result = await Effect.runPromise(invokeChat('openai-chat', fixture));
+
+  expect(result).toMatchObject({ status: 'ok', raw: { output: 'correct' } });
+});
+
+it.each([
+  {
+    format: 'openai-chat' as const,
+    finish: '{"choices":[{"index":0,"finish_reason":"content_filter"}]}',
+    code: 'content_filter',
+  },
+  {
+    format: 'ai-sdk-ui' as const,
+    finish: '{"type":"finish","finishReason":"error"}',
+    code: 'error',
+  },
+  {
+    format: 'ai-sdk-ui' as const,
+    finish: '{"type":"abort","reason":"user cancelled"}',
+    code: 'abort',
+  },
+  {
+    format: 'anthropic-messages' as const,
+    finish:
+      '{"type":"message_delta","delta":{"stop_reason":"refusal"}}\n\ndata: {"type":"message_stop"}',
+    code: 'refusal',
+  },
+])('returns $code as a provider agent error', async ({ format, finish, code }) => {
+  const result = await Effect.runPromise(invokeChat(format, `data: ${finish}`));
+
+  expect(result).toMatchObject({ status: 'ok', raw: { error: { code } } });
+
+  if (code === 'abort') expect(JSON.stringify(result)).toContain('user cancelled');
+});
+
+it.each([
+  { format: 'openai-chat' as const, finish: '{"choices":[{"index":0,"finish_reason":"length"}]}' },
+  { format: 'ai-sdk-ui' as const, finish: '{"type":"finish","finishReason":"length"}' },
+  {
+    format: 'anthropic-messages' as const,
+    finish:
+      '{"type":"message_delta","delta":{"stop_reason":"max_tokens"}}\n\ndata: {"type":"message_stop"}',
+  },
+])('keeps truncated $format output with a warning', async ({ format, finish }) => {
+  const result = await Effect.runPromise(invokeChat(format, `data: ${finish}`));
+
+  expect(result).toMatchObject({ status: 'ok', warnings: [{ code: 'output_truncated' }] });
+});
+
+it('omits partial output from EOF messages when event redaction is configured', async () => {
+  const result = await Effect.runPromise(
+    invokeChat('ai-sdk-ui', 'data: {"type":"text-delta","delta":"private event text"}', ['/delta']),
+  );
+
+  expect(result.status).toBe('invocation_error');
+  expect(JSON.stringify(result)).not.toContain('private event text');
+});
 
 it('reports a provider error and the partial answer on an incomplete stream', async () => {
   expect(

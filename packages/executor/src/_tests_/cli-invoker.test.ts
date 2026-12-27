@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import type { AgentRequest } from '@attest/contracts';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, chmod, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
 import { invokeAgent } from '../invoke.js';
-import { invokeCliAgent, RemoveCliAttemptDirectory } from '../cli-invoker.js';
+import { invokeCliAgent } from '../cli-invoker.js';
 import { markCut } from '../internal/cut-text.js';
 import * as processTree from '../internal/process-tree.js';
 import type { NativeAgentTarget } from '../types.js';
@@ -193,35 +193,74 @@ const parseStderrProcessId = (stderrExcerpt: string | undefined): number => {
 };
 
 describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
-  it('keeps a valid answer if removing its temporary directory fails', async () => {
-    let directory: string | undefined;
+  it.skipIf(process.getuid?.() === 0 || process.platform === 'win32')(
+    'keeps a valid answer if removing its temporary directory fails',
+    async () => {
+      const fixture = await mkdtemp(join(tmpdir(), 'attest-cleanup-fixture-'));
+      const marker = join(fixture, 'attempt');
+      await writeFile(marker, '');
 
-    const remove = (path: string) => {
-      directory = path;
+      try {
+        const target = createInlineTarget(`
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const blocked = path.join(process.cwd(), 'blocked');
+          fs.mkdirSync(blocked);
+          fs.writeFileSync(path.join(blocked, 'file'), 'owned fixture');
+          fs.writeFileSync(${JSON.stringify(marker)}, blocked);
+          fs.chmodSync(blocked, 0);
+          console.log('{"protocol":"attest.agent-invocation","output":"done"}');
+        `);
 
-      return Promise.reject(new Error('fixture cleanup failure'));
-    };
+        const result = await Effect.runPromise(
+          invokeAgent(target, request, {
+            ...createOptions(),
+            retries: 2,
+          }),
+        );
 
-    try {
-      const target = createInlineTarget(
-        `console.log('{"protocol":"attest.agent-invocation","output":"done"}')`,
-      );
+        expect(result).toMatchObject({
+          status: 'ok',
+          raw: { output: 'done' },
+          attempts: [{ status: 'ok', warnings: [{ code: 'transport_cleanup_unconfirmed' }] }],
+        });
+        expect(JSON.stringify(result.warnings)).toContain('blocked');
+      } finally {
+        const blocked = await readFile(marker, 'utf8');
 
-      const result = await Effect.runPromise(
-        invokeAgent(target, request, {
-          ...createOptions(),
-          retries: 2,
-        }).pipe(Effect.provideService(RemoveCliAttemptDirectory, remove)),
-      );
+        if (blocked !== '') {
+          await chmod(blocked, 0o700);
+          await rm(join(blocked, '..'), { recursive: true, force: true });
+        }
 
-      expect(result).toMatchObject({
-        status: 'ok',
-        raw: { output: 'done' },
-        attempts: [{ status: 'ok', warnings: [{ code: 'transport_cleanup_unconfirmed' }] }],
-      });
-    } finally {
-      if (directory !== undefined) await rm(directory, { recursive: true, force: true });
-    }
+        await rm(fixture, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.each([
+    { input: 'one\0two', message: 'NUL byte' },
+    { input: 'a'.repeat(2 * 1024 * 1024), message: "Pass it with --stdin '{{input}}'." },
+  ])('rejects non-launchable mapped arguments without retrying', async ({ input, message }) => {
+    const result = await Effect.runPromise(
+      invokeAgent(
+        {
+          type: 'cli',
+          command: [process.execPath, '{{input}}'],
+          mapping: { stdout: 'text' },
+        },
+        { ...request, input },
+        { ...createOptions(), retries: 2 },
+      ),
+    );
+
+    expect(result).toMatchObject({
+      status: 'invocation_error',
+      error: { code: 'spawn_failed', retryable: false },
+      attempts: [{ status: 'invocation_error' }],
+    });
+
+    if (result.status === 'invocation_error') expect(result.error.message).toContain(message);
   });
 
   it('settles after a silent root exits while a helper holds the stdout pipe', async () => {

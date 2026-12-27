@@ -106,10 +106,11 @@ const probeResponse = (response: AgentResponse): ConnectionResponse => {
 };
 
 /** Explains the foreground working directory when a probe fails. */
-const probeFailureHint = (transport: AgentResource['transport']): string => {
+const probeFailureHint = (transport: AgentResource['transport'], code: string): string => {
   if (
     (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') &&
-    transport.sandbox === undefined
+    transport.sandbox === undefined &&
+    ['spawn_failed', 'nonzero_exit', 'timeout'].includes(code)
   ) {
     return transport.cwd === undefined
       ? 'The agent ran in a fresh temporary directory. If it reads project files, set --cwd . when adding the agent.'
@@ -165,7 +166,7 @@ const invokeRedacted = Effect.fn('invokeRedacted')(function* (
                 if (resolved.kind === 'callback') {
                   const completed = keepCompletedReply(
                     primary.value,
-                    'Callback receiver could not be closed.',
+                    'The callback reply was kept. The receiver may still be listening.',
                   );
 
                   if (completed !== undefined) return completed;
@@ -265,7 +266,7 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
       hint:
         localCode === 'cancelled'
           ? 'Retry when cancellation is no longer required.'
-          : redactTransportText(probeFailureHint(options.agent.transport), resolved.secrets),
+          : redactTransportText(probeFailureHint(options.agent.transport, code), resolved.secrets),
       retryable: invocation.error.retryable,
       details: toJson({
         attempt_count: invocation.attempts.length,

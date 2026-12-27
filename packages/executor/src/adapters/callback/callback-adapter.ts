@@ -589,7 +589,10 @@ const invokeCallbackAgent = Effect.fn('callback.invoke')(function* (
       ),
   ).pipe(
     Effect.catch((error) => {
-      const kept = keepCompletedReply(completedResult, 'Callback cleanup could not be confirmed.');
+      const kept = keepCompletedReply(
+        completedResult,
+        'The callback reply was kept. The registration may still be active.',
+      );
 
       if (kept !== undefined) return Effect.succeed(kept);
 

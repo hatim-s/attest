@@ -3,6 +3,7 @@ import type { Sandbox as SandboxSdk } from '@vercel/sandbox';
 
 type VercelSandboxInvocation = {
   mapping?: MappedCliMapping;
+  secrets?: readonly string[];
   argv: readonly [string, ...string[]];
   cwd?: string;
   env: Record<string, string>;

@@ -14,8 +14,8 @@ import type { AgentImportCommandOptions, AgentRequest } from './types.js';
 
 type ImportedCurlPreview = {
   request: CurlImportPreview;
-  extraction: Extract<AgentRequest<'agent.import'>, { source_type: 'curl' }>['extraction'];
-  polling?: Extract<AgentRequest<'agent.import'>, { source_type: 'curl' }>['polling'];
+  extraction?: Extract<AgentRequest<'agent.import'>, { extraction: object }>['extraction'];
+  polling?: Extract<AgentRequest<'agent.import'>, { polling: object }>['polling'];
 };
 
 type ImportedAgent = {
@@ -58,10 +58,11 @@ const importAgentResource = Effect.fn('importAgentResource')(function* (
 
   const preview: ImportedCurlPreview = {
     request: imported.preview,
-    extraction: request.extraction,
   };
 
-  if (request.polling !== undefined) {
+  if ('extraction' in request) preview.extraction = request.extraction;
+
+  if ('polling' in request) {
     preview.polling = request.polling;
   }
 

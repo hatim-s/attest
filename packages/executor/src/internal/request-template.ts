@@ -40,8 +40,7 @@ const placeholderValue = (
 const interpolateRequestText = (
   template: string,
   request: AgentRequest | undefined,
-  encode: boolean,
-  allowStructured = false,
+  { encode = false, allowStructured = false }: { encode?: boolean; allowStructured?: boolean } = {},
 ): string => {
   let result = '';
   let cursor = 0;
@@ -68,28 +67,23 @@ const interpolateRequestText = (
 const mapRequestBody = (
   value: JsonValue,
   request: AgentRequest | undefined,
-  requestId?: string,
-  allowStructured = false,
+  options: { requestId?: string; allowStructured?: boolean } = {},
 ): JsonValue => {
-  if (requestId !== undefined && value === '{{request_id}}') return requestId;
+  if (options.requestId !== undefined && value === '{{request_id}}') return options.requestId;
 
   if (isString(value)) {
     const [first] = requestPlaceholders(value);
 
     return first?.slot === value
       ? placeholderValue(request, first)
-      : interpolateRequestText(value, request, false, allowStructured);
+      : interpolateRequestText(value, request, options);
   }
 
-  if (isJsonArray(value))
-    return value.map((entry) => mapRequestBody(entry, request, requestId, allowStructured));
+  if (isJsonArray(value)) return value.map((entry) => mapRequestBody(entry, request, options));
 
   if (isJsonObject(value))
     return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [
-        key,
-        mapRequestBody(entry, request, requestId, allowStructured),
-      ]),
+      Object.entries(value).map(([key, entry]) => [key, mapRequestBody(entry, request, options)]),
     );
 
   return value;

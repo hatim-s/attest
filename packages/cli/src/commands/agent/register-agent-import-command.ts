@@ -1,3 +1,4 @@
+import { streamFormatSchema } from '@attest/contracts';
 import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
@@ -64,17 +65,16 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
       collect,
     )
     .addOption(
-      new Option('--stream-format <format>', 'import a streaming endpoint').choices([
-        'openai-chat',
-        'ai-sdk-ui',
-        'anthropic-messages',
-      ]),
+      new Option('--stream-format <format>', 'import a streaming endpoint').choices(
+        streamFormatSchema.literals,
+      ),
     )
     .option(
       '--allow-literal <name>',
       'keep a captured value that is not a secret although its name looks like one; repeatable',
       collect,
     )
+    .option('--bearer-env <source>', 'read the bearer token from an environment variable')
     .option('--response-pointer <pointer>', 'foreign response result JSON Pointer')
     .option('--error-pointer <pointer>', 'foreign response error JSON Pointer')
     .option('--trace-pointer <pointer>', 'foreign response trace JSON Pointer')

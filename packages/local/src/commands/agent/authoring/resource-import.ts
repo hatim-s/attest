@@ -308,6 +308,7 @@ const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResour
     parseCurlCommand(source, {
       allowLiterals: request.allow_literals,
       bodyFile,
+      bearerEnv: request.bearer_env,
       headerSecrets: request.header_env,
       querySecrets: request.query_env,
       placeholders: request.placeholders?.map((mapping) => ({
@@ -318,14 +319,14 @@ const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResour
   );
 
   const transport =
-    request.stream_format !== undefined
+    'stream_format' in request
       ? {
           kind: 'stream' as const,
           lifecycle: 'external' as const,
           format: request.stream_format,
           request: curl.request,
         }
-      : request.polling === undefined
+      : !('polling' in request)
         ? {
             kind: 'http' as const,
             lifecycle: 'external' as const,
@@ -355,12 +356,14 @@ const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResour
   if (request.limits !== undefined) candidate.limits = request.limits;
 
   const headerNames = Object.keys(request.header_env ?? {});
+
+  if (request.bearer_env !== undefined) headerNames.push('Authorization');
   const queryNames = Object.keys(request.query_env ?? {});
 
   if (headerNames.length + queryNames.length > 0) {
     const redaction: Mutable<NonNullable<AgentResource['redaction']>> = {};
 
-    if (request.header_env !== undefined) redaction.headers = headerNames;
+    if (headerNames.length > 0) redaction.headers = headerNames;
 
     if (request.query_env !== undefined) redaction.query = queryNames;
     candidate.redaction = redaction;

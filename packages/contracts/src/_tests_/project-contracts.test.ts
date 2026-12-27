@@ -363,6 +363,7 @@ describe('agent transport contract', () => {
     {
       kind: 'stream',
       lifecycle: 'external',
+      format: 'custom',
       framing: 'sse',
       request: { url: 'https://example.com/events', method: 'POST' },
       terminal_pointer: '/type',

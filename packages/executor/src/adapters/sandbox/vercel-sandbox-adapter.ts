@@ -10,6 +10,7 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import {
+  decodeCliStdout,
   materializeCli,
   NATIVE_CLI_JSON_HINT,
   parseCliOutput,
@@ -19,6 +20,8 @@ import type { AgentRequest, VercelSandbox } from '@attest/contracts';
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import { startTimer } from '../../internal/elapsed.js';
 import { createFailedAttempt } from '../../internal/failed-attempt.js';
+import { keepCompletedReply } from '../../internal/transport-cleanup-warning.js';
+import { redactCutText } from '../../internal/redaction.js';
 import { createRawExcerpt } from '../../internal/raw-excerpt.js';
 import { invokeWithRetries, retryBudgetSchema } from '../../internal/invocation-retry.js';
 import type { InvocationAttempt, InvocationDiagnostics, InvocationResult } from '../../types.js';
@@ -125,7 +128,9 @@ const invokeSandboxAttempt = Effect.fn('invokeSandboxAttempt')(function* (
             const stderrDiagnostics = (): InvocationDiagnostics => {
               const stderrExcerpt = stderr.read();
 
-              return stderrExcerpt === undefined ? {} : { stderrExcerpt };
+              return stderrExcerpt === undefined
+                ? {}
+                : { stderrExcerpt: redactCutText(stderrExcerpt, invocation.secrets ?? []) };
             };
 
             const fail = (
@@ -198,8 +203,15 @@ const invokeSandboxAttempt = Effect.fn('invokeSandboxAttempt')(function* (
                 catch: interruptedError,
               });
 
-              const raw = stdout.buffer().toString('utf8');
-              const excerpt = createRawExcerpt(raw);
+              const excerpt = createRawExcerpt(
+                redactCutText(
+                  {
+                    text: stdout.buffer().toString('utf8'),
+                    cut: stdout.exceeded ? 'end' : undefined,
+                  },
+                  invocation.secrets ?? [],
+                ).text,
+              );
 
               const rawExcerpt = stdout.exceeded
                 ? { ...excerpt, truncated: true, sha256: stdout.digest() }
@@ -249,7 +261,7 @@ const invokeSandboxAttempt = Effect.fn('invokeSandboxAttempt')(function* (
               }
 
               return yield* Effect.try({
-                try: () => parseCliOutput(raw, invocation.mapping),
+                try: () => parseCliOutput(decodeCliStdout(stdout.buffer()), invocation.mapping),
                 catch: (cause) =>
                   cause instanceof AgentInvocationError
                     ? cause
@@ -274,7 +286,15 @@ const invokeSandboxAttempt = Effect.fn('invokeSandboxAttempt')(function* (
             }).pipe(
               Effect.catch((error) =>
                 Effect.sync(() => {
-                  const rawExcerpt = createRawExcerpt(stdout.buffer().toString('utf8'));
+                  const rawExcerpt = createRawExcerpt(
+                    redactCutText(
+                      {
+                        text: stdout.buffer().toString('utf8'),
+                        cut: stdout.exceeded ? 'end' : undefined,
+                      },
+                      invocation.secrets ?? [],
+                    ).text,
+                  );
 
                   return fail(
                     error,
@@ -470,11 +490,6 @@ const invokeVercelSandboxAgent = Effect.fn('invokeVercelSandboxAgent')(function*
                 if (Exit.isFailure(stopped)) {
                   cleanupConfirmed = false;
                   cleanupCause = stopped.cause;
-                  postRunError ??= new AgentInvocationError(
-                    'network',
-                    'Vercel sandbox cleanup failed',
-                    { cause: stopped.cause },
-                  );
 
                   return yield* Effect.failCause(stopped.cause);
                 }
@@ -512,7 +527,32 @@ const invokeVercelSandboxAgent = Effect.fn('invokeVercelSandboxAgent')(function*
         }
       }
 
-      if (postRunError === undefined && result !== undefined) return result;
+      if (postRunError === undefined && result !== undefined) {
+        if (cleanupConfirmed) return result;
+        const kept = keepCompletedReply(
+          result,
+          'The sandbox reply was kept. The Vercel sandbox may still be running.',
+        );
+
+        if (kept !== undefined)
+          return {
+            ...kept,
+            diagnostics: { ...kept.diagnostics, sandboxCleanupConfirmed: false },
+            attempts: kept.attempts.map((attempt, index) =>
+              index === kept.attempts.length - 1
+                ? {
+                    ...attempt,
+                    diagnostics: { ...attempt.diagnostics, sandboxCleanupConfirmed: false },
+                  }
+                : attempt,
+            ),
+          };
+      }
+
+      if (!cleanupConfirmed && postRunError === undefined)
+        postRunError = new AgentInvocationError('network', 'Vercel sandbox cleanup failed', {
+          cause: cleanupCause,
+        });
       const cleanupDiagnostics = cleanupConfirmed ? {} : { sandboxCleanupConfirmed: false };
 
       if (result?.status === 'invocation_error') {

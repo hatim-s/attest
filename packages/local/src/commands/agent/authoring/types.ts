@@ -1,3 +1,4 @@
+import type { cliStdoutSchema } from '@attest/contracts';
 import type { StreamFormat } from '@attest/contracts';
 
 type ReadInput = () => Promise<string>;
@@ -32,7 +33,7 @@ type AgentAddFields = {
   incrementalOutputPointer?: string;
   idleTimeout?: string;
   invokeUrl?: string;
-  io?: 'native' | 'text' | 'json';
+  stdout?: typeof cliStdoutSchema.Type;
   jsonlCommand?: string;
   name?: string;
   nativeCommand?: string;
