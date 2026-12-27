@@ -497,8 +497,8 @@ type EvaluateCaseMetricsOptions = {
   payload: ResolvedEvalCaseInput;
   runId: string;
   /**
-   * Values the case evidence must not show: agent secrets plus values hidden by field-name
-   * redaction. Metric evidence and judge cache entries are redacted with them and each metric's
+   * Values the case evidence must not show: the secrets of the run plus values hidden by
+   * field-name redaction. Metric evidence and judge cache entries are redacted with them and each metric's
    * own secrets.
    */
   secrets: readonly string[];

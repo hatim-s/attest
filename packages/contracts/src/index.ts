@@ -141,7 +141,7 @@ export {
   toJsonPointer,
 } from './schema/json-pointer.js';
 
-export { REDACTED, looksLikeToken, redactTyped } from './project/token-text.js';
+export { REDACTED, looksLikeToken, redactTyped, redactTypedCaseId } from './project/token-text.js';
 
 export { projectManifestSchema } from './project/manifest.js';
 

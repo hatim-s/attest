@@ -92,6 +92,31 @@ describe('public schema decoding', () => {
     ]);
   });
 
+  it('finds the branch a wrong field belongs to, also in a union inside the union', () => {
+    const checks = Schema.Union([
+      Schema.Union([
+        Schema.Struct({ equals: Schema.Struct({ value: Schema.String }) }),
+        Schema.Struct({ contains: Schema.Struct({ path: Schema.String, value: Schema.String }) }),
+      ]),
+      Schema.Struct({ not: Schema.String }),
+    ]);
+
+    const issues = (value: Schema.Json) => {
+      const parsed = parseWithSchema(checks, value);
+
+      return parsed.ok ? [] : formatContractIssues(parsed.error.issues);
+    };
+
+    expect(issues({ contains: { path: 'x', val: 'y' } })).toEqual([
+      { path: 'contains.val', message: 'Unknown field. Known fields: path, value' },
+      { path: 'contains.value', message: 'Missing key' },
+    ]);
+    // The list already names the fields that could stand there, so none is reported as missing.
+    expect(issues({ contain: 'y' })).toEqual([
+      { path: 'contain', message: 'Unknown field. Known fields: equals, contains, not' },
+    ]);
+  });
+
   it('retains error identity, authored paths and synchronous throws', () => {
     const error = new YieldableContractError('example', 'wrapped');
 

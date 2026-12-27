@@ -28,13 +28,16 @@ const TOKEN_PREFIXES = [
   'xai-',
 ] as const;
 
+/** A known prefix with a token behind it. */
+const PREFIXED_TOKEN = `(?:${TOKEN_PREFIXES.join('|')})${TOKEN_BODY}`;
+
 /**
  * Text that is a token and neither a name nor an ordinary setting: a known prefix with a token
  * behind it, a long run that mixes letters and digits, or a long hex number. `npm_config_registry`
  * and `http_proxy` do not match, because a separator breaks the run behind the prefix.
  */
 const TOKEN_PATTERN = [
-  `(?:${TOKEN_PREFIXES.join('|')})${TOKEN_BODY}`,
+  PREFIXED_TOKEN,
   '(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$',
   '[0-9A-Fa-f]{32,}$',
 ].join('|');
@@ -60,4 +63,13 @@ const RUN_ID = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u;
 const redactTyped = (text: string): string =>
   !RUN_ID.test(text) && (looksLikeToken(text) || CREDENTIAL_CARRIER.test(text)) ? REDACTED : text;
 
-export { REDACTED, TOKEN_PATTERN, looksLikeToken, redactTyped };
+const CASE_ID_TOKEN = new RegExp(`^${PREFIXED_TOKEN}`, 'u');
+
+/**
+ * Returns a case id that a person typed, for an error that repeats it. Imported cases often have a
+ * hash as their id, which only a known prefix tells from a token.
+ */
+const redactTypedCaseId = (id: string): string =>
+  /^[a-z][a-z0-9-]*$/u.test(id) && !CASE_ID_TOKEN.test(id) ? id : redactTyped(id);
+
+export { REDACTED, TOKEN_PATTERN, looksLikeToken, redactTyped, redactTypedCaseId };

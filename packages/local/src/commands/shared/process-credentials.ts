@@ -71,9 +71,15 @@ const assertSafeArgv = Effect.fn('assertSafeArgv')(function* ({ argv, owner, pat
   );
 });
 
-/** Whether a variable must not be saved as plain text, judged by its name or by its value. */
+/**
+ * Whether a variable must not be saved as plain text, judged by its name or by its value. A pasted
+ * token that ends in `=` splits at that sign, so the token can also be in the place of the name.
+ */
 const holdsCredential = (name: string, value: string): boolean =>
-  isSensitiveFieldName(name) || AUTHORIZATION_VALUE.test(value) || looksLikeToken(value);
+  isSensitiveFieldName(name) ||
+  looksLikeToken(name) ||
+  AUTHORIZATION_VALUE.test(value) ||
+  looksLikeToken(value);
 
 /**
  * Refuses a plain text variable that holds a credential. Plain text is saved in the resource file,

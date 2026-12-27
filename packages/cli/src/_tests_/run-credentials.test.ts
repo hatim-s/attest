@@ -147,6 +147,37 @@ it.each([
   },
 );
 
+it('does not call a missing variable of a metric test worth another try', async () => {
+  const root = await createProject({
+    metrics: { grade: COMMAND.concat('--env', 'TOKEN=UNSET_GRADE_TOKEN') },
+  });
+
+  await writeFile(
+    join(root, 'fixture.json'),
+    JSON.stringify({
+      schema: 'attest.metric-test-fixture',
+      case: { id: 'one', input: 'hi' },
+      output: 'hello',
+      trace: null,
+      expected_pass: true,
+    }),
+  );
+
+  expect(
+    await runJson(root, ['metric', 'test', 'grade', '--fixture', 'fixture.json']),
+  ).toMatchObject({
+    exitCode: 4,
+    document: {
+      error: {
+        code: 'metric_infrastructure_failed',
+        message:
+          'Metric test failed: UNSET_GRADE_TOKEN is not set. Set it in the environment that runs Attest.',
+        retryable: false,
+      },
+    },
+  });
+});
+
 it('names the missing variable of an agent in a run and in a connection test', async () => {
   const root = await createProject({
     agentOptions: ['--env', 'TOKEN=UNSET_SHOP_TOKEN'],

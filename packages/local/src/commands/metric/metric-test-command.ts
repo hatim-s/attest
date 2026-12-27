@@ -92,12 +92,17 @@ const runMetricTestCommand = Effect.fn('runMetricTestCommand')(function* (
   const redacted = redactProbeValue(toEvidence(evaluation), secrets);
 
   if (evaluation.status === 'error') {
+    const isMissingCredential = evaluation.error.kind === 'missing_credentials';
+
     return yield* new LocalError(
       'metric_infrastructure_failed',
       `Metric test failed: ${redactTransportText(evaluation.error.message, secrets)}`,
       {
         path: '<metric-id>',
-        hint: `\`details.evaluation\` in the JSON output has the stderr. Repair the metric or its environment, then test it again.`,
+        hint: isMissingCredential
+          ? 'Then test the metric again.'
+          : '`details.evaluation` in the JSON output has the stderr. Repair the metric or its environment, then test it again.',
+        retryable: isMissingCredential ? false : undefined,
         details: { evaluation: redacted },
       },
     );

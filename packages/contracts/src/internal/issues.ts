@@ -16,28 +16,63 @@ type ContractIssue = { path: string; message: string };
 /** An issue whose text is not final yet: the branches of a union can each know other fields. */
 type FoundIssue = SchemaDiagnostic & { readonly knownFields?: readonly string[] };
 
-/** A failed check means the branch was right and a value was wrong; anything else is its shape. */
-const branchMismatches = (issues: readonly FoundIssue[]): number =>
-  issues.filter(({ code }) => code !== 'Filter' && code !== 'Limit').length;
+/**
+ * Counts what is wrong with the shape of a branch, as the problems with its own fields and then all
+ * of them. A failed check does not count: there the branch was right and a value was wrong. A
+ * problem further inside says more for a branch than against it, because the field around it fits.
+ */
+const branchMismatches = (issues: readonly FoundIssue[], depth: number): [number, number] => {
+  const mismatches = issues.filter(({ code }) => code !== 'Filter' && code !== 'Limit');
+
+  return [mismatches.filter(({ path }) => path.length <= depth + 1).length, mismatches.length];
+};
+
+const pathKey = (path: readonly PropertyKey[]): string => JSON.stringify(path.map(String));
 
 /**
  * Keeps the issues of the union branches the input fits best. The other branches only complain
  * that the input was not written for them. An unknown field is reported once, with the fields that
- * any of these branches knows.
+ * any of these branches knows. `depth` is the length of the path to the union.
  */
-const closestBranches = (branches: readonly FoundIssue[][]): FoundIssue[] => {
-  const fewest = Math.min(...branches.map(branchMismatches));
-  const closest = branches.filter((issues) => branchMismatches(issues) === fewest).flat();
-  const byProblem = new Map<string, FoundIssue>();
+const closestBranches = (branches: readonly FoundIssue[][], depth: number): FoundIssue[] => {
+  const ranked = branches.map((issues) => ({ issues, rank: branchMismatches(issues, depth) }));
 
-  for (const issue of closest) {
-    const key = JSON.stringify([issue.path.map(String), issue.message]);
-    const knownFields = [...(byProblem.get(key)?.knownFields ?? []), ...(issue.knownFields ?? [])];
+  const [best] = ranked
+    .map(({ rank }) => rank)
+    .toSorted(([own, all], [otherOwn, otherAll]) => own - otherOwn || all - otherAll);
 
-    byProblem.set(key, { ...issue, knownFields: [...new Set(knownFields)] });
+  const closest = ranked.filter(({ rank }) => rank[0] === best?.[0] && rank[1] === best[1]);
+  const byProblem = new Map<string, FoundIssue & { branches: number }>();
+
+  for (const issue of closest.flatMap(({ issues }) => issues)) {
+    const key = `${pathKey(issue.path)} ${issue.message}`;
+    const seen = byProblem.get(key);
+    const knownFields = [...(seen?.knownFields ?? []), ...(issue.knownFields ?? [])];
+
+    byProblem.set(key, {
+      ...issue,
+      branches: (seen?.branches ?? 0) + 1,
+      knownFields: [...new Set(knownFields)],
+    });
   }
 
-  return [...byProblem.values()];
+  const problems = [...byProblem.values()];
+
+  // An unknown field already lists what could stand there. A field that only some of the branches
+  // miss is one of those, so it would repeat the list one line at a time.
+  const listsAlternatives = (missing: FoundIssue): boolean =>
+    problems.some(
+      ({ knownFields, path }) =>
+        knownFields?.includes(String(missing.path.at(-1))) === true &&
+        pathKey(path.slice(0, -1)) === pathKey(missing.path.slice(0, -1)),
+    );
+
+  return problems.filter(
+    (problem) =>
+      problem.code !== 'MissingKey' ||
+      problem.branches === closest.length ||
+      !listsAlternatives(problem),
+  );
 };
 
 /** Lists the fields an object may have. An unknown array item has none. */
@@ -112,6 +147,10 @@ const describeLimit = (
   return Predicate.isNumber(bound) ? limit.describe(bound, context) : undefined;
 };
 
+/** Lists the branches of a union and of the unions directly inside it, which compete as one list. */
+const unionBranches = (node: SchemaIssue.Issue): readonly SchemaIssue.Issue[] =>
+  node._tag === 'AnyOf' && node.issues.length > 0 ? node.issues.flatMap(unionBranches) : [node];
+
 /** Projects native issue trees without interpreting display text. */
 // BOUNDARY: Native Standard Schema paths admit property keys or key-bearing path segments.
 const projectIssues = (issue: SchemaIssue.Issue): SchemaDiagnostic[] => {
@@ -148,7 +187,10 @@ const projectIssues = (issue: SchemaIssue.Issue): SchemaDiagnostic[] => {
         return node.issues.flatMap((child) => visit(child, path, SchemaAST.isArrays(node.ast)));
       case 'AnyOf':
         if (node.issues.length)
-          return closestBranches(node.issues.map((child) => visit(child, path)));
+          return closestBranches(
+            unionBranches(node).map((child) => visit(child, path)),
+            path.length,
+          );
     }
 
     return formatter(node).issues.map((entry) => ({

@@ -1,7 +1,8 @@
 /** Flattens text to one printable line, so stored output cannot move a terminal's cursor. */
 const toSingleLine = (text: string): string =>
   text
-    .replaceAll(/\p{Cc}\[[0-?]*[ -/]*[@-~]/gu, '')
+    // A line break is a control character too, but the `[` after it starts ordinary text.
+    .replaceAll(/[^\P{Cc}\s]\[[0-?]*[ -/]*[@-~]/gu, '')
     .replaceAll(/[\p{Cc}\p{Cf}\s]+/gu, ' ')
     .trim();
 

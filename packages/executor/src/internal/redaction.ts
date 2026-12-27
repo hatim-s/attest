@@ -4,14 +4,12 @@ import {
   isNumber,
   isString,
   readJsonPointer,
+  REDACTED,
   splitJsonPointer,
   type JsonValue,
 } from '@attest/contracts';
 
 import type { CutText } from './cut-text.js';
-
-/** Replaces every redacted value in evidence, previews, and shown resources. */
-const REDACTED = '[REDACTED]';
 
 /** Normalizes escape digits while preserving case-sensitive credential characters. */
 const lowercasePercentEscapes = (value: string): string =>

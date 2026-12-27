@@ -51,6 +51,13 @@ const symlinkError = (options: OutputPathOptions, path: string) =>
     'Pass the path of the real file.',
   );
 
+const notFolderError = (options: OutputPathOptions, path: string) =>
+  refusedPathError(
+    options,
+    `The ${options.label} path ${path} goes through a file as if it were a folder.`,
+    `Pass a path in a folder, such as ${containedExample(path)}.`,
+  );
+
 const notFileError = (options: OutputPathOptions, path: string) =>
   refusedPathError(
     options,
@@ -191,20 +198,26 @@ const resolveTypedOutputPath = Effect.fn('resolveTypedOutputPath')(function* (
 
   yield* assertNotProjectFile(requested, path, options);
   yield* assertNotInputFile(requested, path, options);
-  yield* call(async () => {
-    await mkdir(dirname(requested), { recursive: true });
-    await access(dirname(requested), constants.W_OK);
-  });
 
+  // What is there comes first, so a path that can never work is not reported as a failed write.
   const existing = yield* call(() => lstat(requested)).pipe(
-    Effect.catch((error) =>
-      errnoCode(error.cause) === 'ENOENT' ? Effect.succeed(undefined) : Effect.fail(error),
-    ),
+    Effect.catch((error) => {
+      const code = errnoCode(error.cause);
+
+      if (code === 'ENOENT') return Effect.succeed(undefined);
+
+      return Effect.fail(code === 'ENOTDIR' ? notFolderError(options, path) : error);
+    }),
   );
 
   if (existing?.isSymbolicLink() === true) return yield* symlinkError(options, path);
 
   if (existing !== undefined && !existing.isFile()) return yield* notFileError(options, path);
+
+  yield* call(async () => {
+    await mkdir(dirname(requested), { recursive: true });
+    await access(dirname(requested), constants.W_OK);
+  });
 
   return requested;
 });
@@ -221,8 +234,9 @@ const resolveProjectOutputPath = Effect.fn('resolveProjectOutputPath')(function*
   const problem = (kind: ContainedPathProblem): LocalError => {
     if (kind === 'symlink') return symlinkError(options, path);
 
-    if (kind === 'ancestor_not_directory' || kind === 'wrong_destination_type')
-      return notFileError(options, path);
+    if (kind === 'ancestor_not_directory') return notFolderError(options, path);
+
+    if (kind === 'wrong_destination_type') return notFileError(options, path);
 
     return refusedPathError(
       options,

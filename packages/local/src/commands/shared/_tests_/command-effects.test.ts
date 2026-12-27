@@ -280,6 +280,18 @@ describe('output paths', () => {
     },
   );
 
+  it('refuses a path that goes through a file, and one that is no regular file', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'attest-output-path-'));
+    onTestFinished(() => rm(root, { force: true, recursive: true }));
+    await writeFile(join(root, 'report.xml'), '');
+
+    for (const path of ['report.xml/junit.xml', '/dev/null']) {
+      await expect(
+        read(resolveTypedOutputPath(root, path, { label: 'JUnit', source: '--junit' })),
+      ).rejects.toMatchObject({ code: 'output_path_invalid', path: '--junit' });
+    }
+  });
+
   it('reports a folder that cannot be written as a failed write, not as a wrong path', async () => {
     const root = await mkdtemp(join(tmpdir(), 'attest-output-path-'));
     onTestFinished(() => rm(root, { force: true, recursive: true }));

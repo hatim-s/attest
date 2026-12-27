@@ -245,6 +245,20 @@ describe('agent import', () => {
     expect(repaired.result.next_command).toContain('attest agent test chat');
   });
 
+  // `--map-body` splits at the first `=`, and the second body has no field that looks like a text.
+  it.each(['{"a=b":{"message":"Hi"}}', '{"zz":"Hi"}'])(
+    'does not offer a command that cannot repair the body %s',
+    async (body) => {
+      const root = await createAgentProject();
+      await writeFile(join(root, 'chat.curl'), `curl https://agent.example/chat --json '${body}'`);
+
+      const { result, warnings } = await importCurl(root, { agentId: 'chat', source: 'chat.curl' });
+      expect(warnings?.at(-1)?.message).toContain('Write `{{input}}` in the request body or URL');
+      // The same import again would change nothing, so a script that follows it would never stop.
+      expect(result.next_command).toContain('attest agent test chat');
+    },
+  );
+
   it('repairs an import in JSON when no flags can repeat it', async () => {
     const root = await createAgentProject();
     await writeFile(

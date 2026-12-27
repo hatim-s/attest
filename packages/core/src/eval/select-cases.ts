@@ -4,7 +4,9 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import {
   AttestError,
-  redactTyped,
+  looksLikeToken,
+  REDACTED,
+  redactTypedCaseId,
   type CaseSelection,
   type CaseSelectionSummary,
   type EvalRunSelectedCase,
@@ -68,8 +70,10 @@ const noMatchingCases = (
     },
   ].flatMap(({ wanted, ...filter }) => (wanted === undefined ? [] : [{ ...filter, wanted }]));
 
+  // Tags and folders are free text, so `team=billing` is an ordinary one.
   const asked = filters.map(
-    ({ label, wanted }) => `${label} ${wanted.map(redactTyped).join(', ')}`,
+    ({ label, wanted }) =>
+      `${label} ${wanted.map((text) => (looksLikeToken(text) ? REDACTED : text)).join(', ')}`,
   );
 
   const offered = filters.map(({ existing, label }) =>
@@ -139,7 +143,7 @@ const selectCases = <T extends SelectableCase>(
   const missing = selection.case_ids?.filter((id) => !availableIds.has(id)) ?? [];
 
   if (missing.length > 0) {
-    const shown = missing.map(redactTyped);
+    const shown = missing.map(redactTypedCaseId);
 
     throw new CaseSelectionError(
       'case_not_found',

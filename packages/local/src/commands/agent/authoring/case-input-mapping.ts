@@ -127,15 +127,17 @@ const importedInputRepair = (
   importCommand: (mapBody: string | undefined) => string | undefined,
 ): { command: string | undefined; warning: string } | undefined => {
   if (!ignoresCaseInput(transport)) return undefined;
-  const field = findTextField(mappedRequest(transport)?.body, TEXT_FIELD);
-  const target = field === undefined ? undefined : toJsonPointer(field);
+  const pointer = toJsonPointer(findTextField(mappedRequest(transport)?.body, TEXT_FIELD) ?? []);
+  // `--map-body` splits at the first `=`, so it cannot name a field that holds one.
+  const target = pointer === '' || pointer.includes('=') ? undefined : pointer;
   const command = importCommand(target === undefined ? undefined : `${target}=`);
 
   if (target === undefined) {
     const again =
       command === undefined ? 'import it again with `replace` set to true' : `run \`${command}\``;
 
-    return { command, warning: `${SAME_REQUEST} ${WRITE_INPUT}, then ${again}.` };
+    // The file has to change first, so this command is no next step: it would only repeat itself.
+    return { command: undefined, warning: `${SAME_REQUEST} ${WRITE_INPUT}, then ${again}.` };
   }
 
   const repair =

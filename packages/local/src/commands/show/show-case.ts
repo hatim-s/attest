@@ -1,6 +1,12 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { parseWithSchemaSync, type CaseDetail, type CaseTurn } from '@attest/contracts';
+import {
+  parseWithSchemaSync,
+  redactTyped,
+  redactTypedCaseId,
+  type CaseDetail,
+  type CaseTurn,
+} from '@attest/contracts';
 import {
   caseReason,
   createMetricNamer,
@@ -23,16 +29,19 @@ import { summarizeTrace } from './summarize-trace.js';
 
 type CaseQuery = { id: string; runId?: string; testId?: string };
 
-const missingCase = ({ id, testId }: CaseQuery, runId: string | undefined): LocalError =>
-  new LocalError(
+const missingCase = ({ id, testId }: CaseQuery, runId: string | undefined): LocalError => {
+  const shown = redactTypedCaseId(id);
+
+  return new LocalError(
     'resource_not_found',
-    `Case ${testId === undefined ? id : `${testId}/${id}`} was not found in ${runId === undefined ? 'any run' : `run ${runId}`}.`,
+    `Case ${testId === undefined ? shown : `${redactTyped(testId)}/${shown}`} was not found in ${runId === undefined ? 'any run' : `run ${runId}`}.`,
     {
       path: '<id>',
-      details: { case_id: id },
+      details: { case_id: shown },
       hint: `Run \`attest show run ${shellWord(runId ?? 'latest')} --cases all\` to list the cases of a run.`,
     },
   );
+};
 
 /** Names every test of the project's eval runs. */
 const listTestIds = Effect.fn('listTestIds')(function* (store: RunStore) {
