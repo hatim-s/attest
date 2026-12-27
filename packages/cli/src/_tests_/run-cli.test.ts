@@ -533,6 +533,10 @@ describe('runCli', () => {
     ['list', 'runs', '--output', 'human', '--output', 'json'],
     ['list', 'runs', '--output', 'json', '--output', 'yaml'],
     ['web', '--output', 'json', '--port', 'x'],
+    ['eval', 'run', 'smoke', '--output', 'json', '--output', 'jsonl'],
+    ['eval', 'run', 'smoke', '--output', 'jsonl', '--output', 'json'],
+    ['--output=jsonl', 'eval', 'run', 'smoke', '--output', 'json'],
+    ['--output', 'jsonl', 'list', 'runs'],
     ['--output', 'json'],
   ])('answers the usage error of %j with one JSON envelope', async (...args) => {
     const output: string[] = [];
@@ -566,6 +570,33 @@ describe('runCli', () => {
       );
     },
   );
+
+  it('takes no value that starts with two dashes unless it is attached', async () => {
+    const directory = await temporaryDirectory('attest-cli-command-');
+    const run = (input: string[]) => runJson(directory, ['agent', 'test', 'support', ...input]);
+    const separate = await run(['--input', '--bogus']);
+
+    expect(separate.document).toMatchObject({ error: { code: 'cli_usage', path: '--input' } });
+    expect(separate.document).toHaveProperty(
+      'error.hint',
+      expect.stringContaining('write `--input=--bogus`'),
+    );
+    expect((await run(['--input=--bogus'])).document).toMatchObject({
+      error: { code: 'project_not_found' },
+    });
+  });
+
+  it('reads --output jsonl before the command too', async () => {
+    const root = await createFixtureProject();
+    const argv = ['--output', 'jsonl', 'eval', 'run', 'missing-test'];
+    const result = await runCommand(root, argv);
+
+    expect(result.output).toHaveLength(1);
+    expect(parseWithSchemaSync(evalEventSchema, JSON.parse(result.output[0]!))).toMatchObject({
+      event: 'result',
+      data: { result: { error: { code: 'resource_not_found' } } },
+    });
+  });
 
   it('wraps JSONL parser failures in one terminal event', async () => {
     const output: string[] = [];

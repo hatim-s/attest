@@ -47,7 +47,7 @@ const running = (pid: number): boolean => {
 it.each([
   { runtime: 'bun', output: 'jsonl', code: 130, status: 'cancelled' },
   { runtime: 'node', output: 'jsonl', code: 130, status: 'cancelled' },
-  { runtime: 'bun', output: 'json', code: 0, status: 'completed' },
+  { runtime: 'bun', output: 'json', code: 4, status: 'completed' },
 ])(
   'records $status when $runtime loses its $output output pipe',
   async ({ runtime, output, code, status }) => {

@@ -3,18 +3,22 @@
 Attest exits with `0`, `1`, `2`, `3`, `4`, or `130`. The exit code is a broad class. The error code
 or eval verdict says exactly what happened.
 
-| Exit | Class                                  | Examples                                                                                                                 | Retry rule                                                                 |
-| ---: | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-|    0 | Success                                | Mutation/read completed; eval verdict is `pass`; cancellation request accepted.                                          | No retry needed.                                                           |
-|    1 | User/project data or evaluated failure | Invalid project, missing resource, output collision, fixture mismatch, trace conversion failure, or eval verdict `fail`. | Repair data or accept the evaluated failure; do not retry unchanged.       |
-|    2 | CLI input or cloud authentication      | `cli_usage`, `cli_missing_input`, expired/revoked cloud authentication.                                                  | Repair the invocation/request or log in again.                             |
-|    3 | Local concurrency/recovery             | Project changed, locked, stale-locked, or needs recovery.                                                                | Reload/wait or follow the explicit recovery path; never steal a live lock. |
-|    4 | Infrastructure/internal                | Filesystem write, invocation, metric provider, run store, transaction, initialization, or internal failure.              | Verify side effects and repair the boundary before retrying.               |
-|  130 | Cancellation                           | SIGINT, SIGTERM, SIGHUP, a closed output pipe during run progress, or an active-run cancellation.                        | Retry only if cancellation is no longer desired.                           |
+| Exit | Class                                  | Examples                                                                                                                                                                  | Retry rule                                                                 |
+| ---: | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+|    0 | Success                                | Mutation/read completed; eval verdict is `pass`; cancellation request accepted.                                                                                           | No retry needed.                                                           |
+|    1 | User/project data or evaluated failure | Invalid project, missing resource, output collision, fixture mismatch, trace conversion failure, or eval verdict `fail`.                                                  | Repair data or accept the evaluated failure; do not retry unchanged.       |
+|    2 | CLI input or cloud authentication      | `cli_usage`, `cli_missing_input`, expired/revoked cloud authentication.                                                                                                   | Repair the invocation/request or log in again.                             |
+|    3 | Local concurrency/recovery             | Project changed, locked, stale-locked, or needs recovery.                                                                                                                 | Reload/wait or follow the explicit recovery path; never steal a live lock. |
+|    4 | Infrastructure/internal                | Filesystem write, invocation, metric provider, run store, transaction, initialization, or internal failure, or a stdout that closed before Attest wrote the whole answer. | Verify side effects and repair the boundary before retrying.               |
+|  130 | Cancellation                           | SIGINT, SIGTERM, SIGHUP, a closed output pipe during run progress, or an active-run cancellation.                                                                         | Retry only if cancellation is no longer desired.                           |
 
 `project_saved_cleanup_failed` exits with `4` and is not retryable. The change
 was saved. Run `attest project validate` in that project to finish cleanup, without repeating
 the mutation.
+
+A command that worked exits with `4` when its stdout closed before the whole answer was written, for
+example when `head` stops reading a long trace. Nothing is printed on stderr, and saved work stays saved.
+A command that already has another exit code keeps it.
 
 ## Eval exception at exit 1
 

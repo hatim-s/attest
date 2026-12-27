@@ -12,7 +12,8 @@ type ArgvReading = {
   leaf: Command;
   /**
    * The machine output mode asked for, wherever `--output` stands. It is kept when another
-   * `--output` disagrees, because the caller that wrote `json` can read nothing else.
+   * `--output` disagrees, because the caller that wrote `json` can read nothing else. `json` wins
+   * over `jsonl`: a line that asks for both is refused, and one document says so.
    */
   output: Exclude<EvalOutputMode, 'human'> | undefined;
   /** Every `--output` value in order. */
@@ -28,18 +29,18 @@ const findOption = (commands: readonly Command[], token: string): Option | undef
     .flatMap(({ options }) => options)
     .find(({ long, short }) => long === flagOf(token) || short === token);
 
-/** Commander registers `--help` outside `options`. */
-const isKnownFlag = (commands: readonly Command[], token: string): boolean =>
-  token === '--' || token === '--help' || findOption(commands, token) !== undefined;
+/** Anything with two dashes is a flag here, so a typo of one is not taken as a value either. */
+const looksLikeFlag = (commands: readonly Command[], token: string): boolean =>
+  token.startsWith('--') || findOption(commands, token) !== undefined;
 
-const isMachineOutput = (value: string): value is NonNullable<ArgvReading['output']> =>
-  value === 'json' || value === 'jsonl';
+/** Machine output modes, the one that wins first. */
+const MACHINE_OUTPUTS = ['json', 'jsonl'] as const;
 
 /**
  * Walks the command line with the registered grammar and runs nothing. Commander takes the token
  * after a value option as its value even when that token is a flag, so `--case --output json`
- * would run in human mode with a case named `--output`. Here a registered flag is never a value;
- * `--case=--output` still passes one on purpose.
+ * would run in human mode with a case named `--output`. Here a flag is never a value, registered
+ * or not; `--case=--output` still passes one on purpose.
  */
 const readArgv = (program: Command, argv: readonly string[]): ArgvReading => {
   let leaf = program;
@@ -73,7 +74,7 @@ const readArgv = (program: Command, argv: readonly string[]): ArgvReading => {
     // Commander reports a value missing at the end of the line itself.
     if (value === undefined) break;
 
-    if (isKnownFlag(known, value)) {
+    if (looksLikeFlag(known, value)) {
       missingValue ??= { option, followedBy: value };
       continue;
     }
@@ -82,7 +83,9 @@ const readArgv = (program: Command, argv: readonly string[]): ArgvReading => {
     index += 1;
   }
 
-  return { leaf, output: outputs.findLast(isMachineOutput), outputs, missingValue };
+  const output = MACHINE_OUTPUTS.find((format) => outputs.includes(format));
+
+  return { leaf, output, outputs, missingValue };
 };
 
 /** Rejects a line that asks for two formats, or where a flag stands in the place of a value. */

@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
-import { tryPromiseClassify, type CliExitCode } from '@attest/contracts';
+import { evalOutputModeSchema, tryPromiseClassify, type CliExitCode } from '@attest/contracts';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 
@@ -74,6 +74,9 @@ type RunCliOptions = {
   workingDirectory?: string;
 };
 
+/** Exit code of a command that worked but whose output the reader did not get. */
+const OUTPUT_LOST_EXIT: CliExitCode = 4;
+
 /** Every line of human output passes here, so no command can print a raw escape sequence. */
 const terminalSafeIo = (io: CliIo): CliIo => {
   const { progress } = io;
@@ -107,7 +110,12 @@ const createProgram = (
     .showSuggestionAfterError(false)
     .configureOutput({ writeOut: writeCommander, writeErr: writeCommander })
     .addOption(projectOption())
-    .addOption(outputOption())
+    .addOption(
+      outputOption(
+        'output format; json never prompts, and jsonl is for `attest eval run`',
+        evalOutputModeSchema.literals,
+      ),
+    )
     .addOption(nonInteractiveOption());
 
   const commandContext = { ...context, program };
@@ -169,6 +177,9 @@ const runCli = async (argv: string[], options: RunCliOptions = {}): Promise<numb
       ? output.signal
       : AbortSignal.any([output.signal, options.outputSignal]);
 
+  let exitCode: number;
+  let delivered = true;
+
   try {
     const exit = await Effect.runPromiseExit(
       withCommandSignals(
@@ -194,17 +205,17 @@ const runCli = async (argv: string[], options: RunCliOptions = {}): Promise<numb
     );
 
     if (Exit.isFailure(exit)) {
-      const failure = serializeCliError(Cause.squash(exit.cause));
-
-      return completion.publish(failure);
+      exitCode = completion.publish(serializeCliError(Cause.squash(exit.cause)));
+    } else {
+      completion.publish();
+      exitCode = exit.value;
     }
-
-    completion.publish();
-
-    return exit.value;
   } finally {
-    await writer?.close();
+    if (writer !== undefined) ({ delivered } = await writer.close());
   }
+
+  // The caller has no complete answer, so this is not a success, whatever the command did.
+  return exitCode === 0 && !delivered ? OUTPUT_LOST_EXIT : exitCode;
 };
 
 /**

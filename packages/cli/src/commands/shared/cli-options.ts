@@ -143,7 +143,21 @@ const inheritCommonOptions = (program: Command, leaf: Command): void => {
       );
     }
 
-    leaf.setOptionValueWithSource(name, program.getOptionValue(name), 'implied');
+    const value: unknown = program.getOptionValue(name);
+
+    // The root takes every format that any command writes, so the command checks its own.
+    if (option.argChoices !== undefined && !option.argChoices.includes(String(value))) {
+      throw new AttestCliError(
+        'cli_usage',
+        `${commandLine(leaf)} does not take ${optionFlag(option)} ${String(value)}.`,
+        {
+          path: optionFlag(option),
+          hint: `Use ${option.argChoices.join(' or ')}.`,
+        },
+      );
+    }
+
+    leaf.setOptionValueWithSource(name, value, 'implied');
   }
 };
 
