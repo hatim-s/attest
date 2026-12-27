@@ -18,7 +18,7 @@ import { PROJECT_STORE_PATH } from '../../project/project-store-path.js';
 import { storeProblemMessage } from '../../store/internal/store-diagnostics.js';
 import { redactAgentRequest, redactCaseDefinition } from '../agent/adapter/evidence-redaction.js';
 import { publishOutputFile } from '../shared/publish-output-file.js';
-import { resolveCaseSecrets } from './eval-case-secrets.js';
+import { resolveCaseSecrets } from './eval-secrets.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 
 /** Binds immutable eval records and raw runner evidence to the existing SQLite run-store schema. */

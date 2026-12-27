@@ -15,7 +15,7 @@ import { EvalCaseStageError, type CaseExecution, type EvalCaseRunnerResult } fro
 import { LocalError } from '../../errors/index.js';
 import { redactAgentRequest, redactCaseDefinition } from '../agent/adapter/evidence-redaction.js';
 import { recoverOrdinary } from '../agent/adapter/lifecycle-cause.js';
-import { resolveCaseSecrets } from './eval-case-secrets.js';
+import { resolveCaseSecrets } from './eval-secrets.js';
 import { recordStoryTurn } from './eval-story-evidence.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 import {

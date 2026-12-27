@@ -13,7 +13,7 @@ import {
   type MetricResource,
 } from '@attest/contracts';
 
-import { resolveRunSecrets } from '../eval-run-secrets.js';
+import { resolveRunSecrets } from '../eval-secrets.js';
 import { runHookCommand } from '../hook-command.js';
 
 const temporaryDirectories: string[] = [];
@@ -39,16 +39,10 @@ const isProcessRunning = (processId: number): boolean => {
   }
 };
 
-const agent = (id: string, variable: string): AgentResource => ({
+const agent = (id: string): Omit<AgentResource, 'transport'> => ({
   schema: AGENT_RESOURCE_SCHEMA_ID,
   id,
   name: id,
-  transport: {
-    kind: 'native_cli',
-    lifecycle: 'per_case',
-    argv: ['node', 'agent.mjs'],
-    env: { LOGIN: { from_env: variable } },
-  },
 });
 
 const metric = (id: string, definition: MetricResource['definition']) => ({
@@ -114,22 +108,62 @@ describe('eval hook commands', () => {
   });
 });
 
-/** Executes native test operations without converting production owners back to Promises. */
-test('lists the values of every agent, turn writer and metric, and skips a missing one', async () => {
+test('lists every value bound to a run, whatever else of its agents and metrics is broken', async () => {
   vi.stubEnv('SHOP_LOGIN', 'agent-value-1');
   vi.stubEnv('WRITER_LOGIN', 'writer-value-2');
   vi.stubEnv('CHECK_LOGIN', 'exec-value-3');
   vi.stubEnv('GRADE_LOGIN', 'http-value-4');
+  vi.stubEnv('START_LOGIN', 'start-value-5');
+
+  const missing = { from_env: 'NOT_SET_ANYWHERE' };
+
+  const shop: AgentResource = {
+    ...agent('shop'),
+    transport: {
+      kind: 'native_cli',
+      lifecycle: 'per_case',
+      argv: ['node', 'agent.mjs', 'marked-value-6'],
+      cwd: 'no-such-folder',
+      env: { FIRST: missing, LOGIN: { from_env: 'SHOP_LOGIN' } },
+    },
+    redaction: { argv_positions: [2] },
+  };
+
+  const customer: AgentResource = {
+    ...agent('customer'),
+    transport: {
+      kind: 'background_cli',
+      lifecycle: 'per_run',
+      stop_timeout_ms: 1_000,
+      start_argv: ['node', 'server.mjs'],
+      env: { FIRST: missing },
+      readiness: { kind: 'http', url: 'http://127.0.0.1:1/' },
+      invoke: {
+        url: 'http://127.0.0.1:1/',
+        method: 'POST',
+        headers: {
+          'X-First': missing,
+          Authorization: { from_env: 'WRITER_LOGIN', scheme: 'Bearer' },
+        },
+      },
+      shutdown: {
+        url: 'http://127.0.0.1:1/stop',
+        method: 'POST',
+        query: { key: { from_env: 'START_LOGIN' } },
+      },
+      extraction: { result_pointer: '/answer' },
+    },
+  };
 
   const cases = [
     {
-      agent: agent('shop', 'SHOP_LOGIN'),
-      turnWriter: { agent: agent('customer', 'WRITER_LOGIN') },
+      agent: shop,
+      turnWriter: { agent: customer },
       metrics: [
         metric('check', {
           kind: 'exec',
           argv: ['node', 'check.mjs'],
-          env: { LOGIN: { from_env: 'CHECK_LOGIN' } },
+          env: { FIRST: missing, LOGIN: { from_env: 'CHECK_LOGIN' } },
         }),
       ],
       storyMetrics: [
@@ -139,22 +173,29 @@ test('lists the values of every agent, turn writer and metric, and skips a missi
             request: {
               url: 'https://grade.test',
               method: 'POST',
-              headers: { 'X-Login': { from_env: 'GRADE_LOGIN' } },
+              headers: { 'X-First': missing, 'X-Login': { from_env: 'GRADE_LOGIN' } },
             },
             extraction: { score_pointer: '/score', pass_pointer: '/pass' },
           }),
         ],
       ],
     },
-    { agent: agent('broken', 'NOT_SET_ANYWHERE'), metrics: [] },
   ];
 
   const secrets = await runNative(resolveRunSecrets(cases, process.cwd()));
 
   expect(secrets).toEqual(
-    expect.arrayContaining(['agent-value-1', 'writer-value-2', 'exec-value-3', 'http-value-4']),
+    expect.arrayContaining([
+      'agent-value-1',
+      'writer-value-2',
+      'exec-value-3',
+      'http-value-4',
+      'start-value-5',
+      'marked-value-6',
+    ]),
   );
 });
 
+/** Executes native test operations without converting production owners back to Promises. */
 const runNative = async <A, E extends Error>(operation: Effect.Effect<A, E>) =>
   valueFromExit(await Effect.runPromiseExit(operation));
