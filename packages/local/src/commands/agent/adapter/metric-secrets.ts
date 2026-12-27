@@ -36,7 +36,7 @@ const readSecretReference = (
         return yield* Effect.fail(
           new LocalError('invocation_failed', 'A referenced environment secret is missing.', {
             details: { environment_variable: reference.from_env },
-            hint: 'Set the referenced environment variable and retry the connection test.',
+            hint: 'Set the referenced environment variable and retry the test.',
           }),
         );
       }
