@@ -150,7 +150,7 @@
     "packages/schemas": {
       "name": "@attest/schemas",
       "version": "0.1.0-alpha.0",
-      "dependencies": {
+      "devDependencies": {
         "@attest/contracts": "workspace:*",
       },
     },

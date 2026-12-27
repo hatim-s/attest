@@ -67,5 +67,14 @@
     "just-bash": {
       "optional": true
     }
+  },
+  "keywords": [
+    "ai-agents",
+    "agent-evaluation",
+    "agent-execution"
+  ],
+  "homepage": "https://github.com/hatim-s/attest#readme",
+  "bugs": {
+    "url": "https://github.com/hatim-s/attest/issues"
   }
 }

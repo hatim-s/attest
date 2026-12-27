@@ -67,8 +67,7 @@
     "@attest/api": "workspace:*",
     "effect": "4.1.2"
   },
-  "optionalDependencies": {
-  },
+  "optionalDependencies": {},
   "scripts": {
     "build": "effect-tsgo tsc@7.0.2 --build tsconfig.build.json",
     "test": "vitest run --maxWorkers=1",
@@ -97,5 +96,14 @@
     "url": "git+https://github.com/hatim-s/attest.git",
     "directory": "packages/local"
   },
-  "description": "Local projects, SQLite persistence, reports, and dashboard server."
+  "description": "Local projects, SQLite persistence, reports, and dashboard server.",
+  "keywords": [
+    "ai-agents",
+    "agent-evaluation",
+    "sqlite"
+  ],
+  "homepage": "https://github.com/hatim-s/attest#readme",
+  "bugs": {
+    "url": "https://github.com/hatim-s/attest/issues"
+  }
 }

@@ -46,5 +46,10 @@
   "engines": {
     "node": ">=22.15.0",
     "bun": ">=1.4"
-  }
+  },
+  "keywords": [
+    "ai-agents",
+    "agent-evaluation",
+    "protocol"
+  ]
 }

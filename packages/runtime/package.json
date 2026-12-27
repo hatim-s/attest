@@ -51,5 +51,14 @@
     "url": "git+https://github.com/hatim-s/attest.git",
     "directory": "packages/runtime"
   },
-  "description": "Evaluation scheduling, lifecycle hooks, and metrics."
+  "description": "Evaluation scheduling, lifecycle hooks, and metrics.",
+  "keywords": [
+    "ai-agents",
+    "agent-evaluation",
+    "metrics"
+  ],
+  "homepage": "https://github.com/hatim-s/attest#readme",
+  "bugs": {
+    "url": "https://github.com/hatim-s/attest/issues"
+  }
 }

@@ -50,5 +50,14 @@
     "url": "git+https://github.com/hatim-s/attest.git",
     "directory": "packages/client"
   },
-  "description": "Runner that accepts attest callback triggers, runs an agent and posts the completion."
+  "description": "Runner that accepts attest callback triggers, runs an agent and posts the completion.",
+  "keywords": [
+    "ai-agents",
+    "agent-evaluation",
+    "callbacks"
+  ],
+  "homepage": "https://github.com/hatim-s/attest#readme",
+  "bugs": {
+    "url": "https://github.com/hatim-s/attest/issues"
+  }
 }
