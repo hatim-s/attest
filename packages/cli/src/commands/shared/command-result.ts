@@ -3,9 +3,12 @@ import type {
   MutationImportResult,
   MutationResult,
   ResourceListResult,
+  ResourceShowResult,
 } from '@attest/local';
 
 import { createCliSuccessResult, serializeCliResult } from '../../output/cli-protocol.js';
+import { renderCaseDetail } from '../../output/render-case-detail.js';
+import { renderRun } from '../../output/render-run.js';
 
 type SemanticOperation = MutationResult['operations'][number];
 
@@ -126,6 +129,20 @@ const renderResourceList = (result: ResourceListResult): string => {
   }
 };
 
+const renderShownResource = (result: ResourceShowResult): string => {
+  switch (result.resource_type) {
+    case 'run':
+      return renderRun(result.resource);
+    case 'case':
+      return renderCaseDetail(result.resource);
+    case 'agent':
+    case 'dataset':
+    case 'metric':
+    case 'test':
+      return JSON.stringify(result.resource, undefined, 2);
+  }
+};
+
 const renderHumanCommandResult = (
   command: string,
   commandResult: ApplicationCommandResult,
@@ -169,7 +186,7 @@ const renderHumanCommandResult = (
     }
 
     case 'show':
-      return JSON.stringify(commandResult.result.resource, undefined, 2);
+      return renderShownResource(commandResult.result);
     case 'test-case-show':
       return JSON.stringify(commandResult.result.case, undefined, 2);
     case 'agent-test': {

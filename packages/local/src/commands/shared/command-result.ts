@@ -1,7 +1,10 @@
 import type {
   AgentResource,
+  CaseDetail,
+  CaseResult,
   CliWarning,
   DatasetResource,
+  InvocationDiagnostics,
   MetricResource,
   ProjectManifest,
   TestCase,
@@ -76,10 +79,25 @@ type ResourceListResult =
   | { items: readonly RunListItem[]; resource_type: 'runs' }
   | { items: readonly TestListItem[]; resource_type: 'tests' };
 
-type ResourceShowResult = {
-  resource: JsonValue;
-  resource_type: string;
+/** Which cases of a run to list; `failing` means every case that did not pass. */
+type CaseFilter = 'all' | 'failing';
+
+type RunShowResource = RunListItem & {
+  case_filter: CaseFilter;
+  cases: readonly CaseResult[];
+  /** Matching cases left out of `cases`. */
+  omitted_cases: number;
+  stories?: readonly {
+    test_id: string;
+    case_id: string;
+    story_turns: NonNullable<InvocationDiagnostics['storyTurns']>;
+  }[];
 };
+
+type ResourceShowResult =
+  | { resource: JsonValue; resource_type: 'agent' | 'dataset' | 'metric' | 'test' }
+  | { resource: RunShowResource; resource_type: 'run' }
+  | { resource: CaseDetail; resource_type: 'case' };
 
 type TestCaseListResult = {
   items: readonly Pick<TestCase, 'id' | 'tags'>[];
@@ -161,6 +179,7 @@ type ApplicationCommandResult =
 export {
   type AgentTestResult,
   type ApplicationCommandResult,
+  type CaseFilter,
   type CommandResult,
   type MetricTestResult,
   type MutationImportResult,
@@ -171,6 +190,7 @@ export {
   type ResourceListResult,
   type ResourceShowResult,
   type RunListItem,
+  type RunShowResource,
   type TestCaseListResult,
   type TestCaseShowResult,
 };
