@@ -1,3 +1,4 @@
+import { holdProjectLock } from './hold-project-lock.js';
 import { valueFromExit } from '../../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
@@ -6,7 +7,6 @@ import { join, relative } from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
-import { acquireProjectLock, releaseProjectLock } from '../project-lock.js';
 import { prepareTransaction, recoverProjectTransactions } from '../transaction-journal.js';
 
 const roots: string[] = [];
@@ -31,9 +31,7 @@ it.each(['backup', 'directory', 'identity', 'duplicate', 'write', 'remove'])(
     const empty = join(outside, 'empty');
     await mkdir(empty);
 
-    const lock = await Effect.runPromiseExit(acquireProjectLock(root)).then((exit) =>
-      valueFromExit(exit),
-    );
+    const lock = await holdProjectLock(root);
 
     try {
       const prepared = await Effect.runPromiseExit(
@@ -79,7 +77,7 @@ it.each(['backup', 'directory', 'identity', 'duplicate', 'write', 'remove'])(
       expect(await readFile(join(outside, 'attest.project.json'), 'utf8')).toBe('old');
       expect(await readdir(empty)).toEqual([]);
     } finally {
-      await Effect.runPromiseExit(releaseProjectLock(lock)).then((exit) => valueFromExit(exit));
+      await lock.release();
     }
   },
 );
@@ -89,9 +87,7 @@ it('rejects symlinked state at .attest', async () => {
   const outside = await createRoot();
   await symlink(outside, join(root, '.attest'));
 
-  await expect(
-    Effect.runPromiseExit(acquireProjectLock(root)).then((exit) => valueFromExit(exit)),
-  ).rejects.toMatchObject({ code: 'project_invalid' });
+  await expect(holdProjectLock(root)).rejects.toMatchObject({ code: 'project_invalid' });
   expect(await readdir(outside)).toEqual(['attest.project.json']);
 });
 
@@ -101,9 +97,7 @@ it('rejects symlinked state at .attest/transactions', async () => {
   await mkdir(join(root, '.attest'));
   await symlink(outside, join(root, '.attest/transactions'));
 
-  const lock = await Effect.runPromiseExit(acquireProjectLock(root)).then((exit) =>
-    valueFromExit(exit),
-  );
+  const lock = await holdProjectLock(root);
 
   try {
     await expect(
@@ -119,7 +113,7 @@ it('rejects symlinked state at .attest/transactions', async () => {
       code: 'project_invalid',
     });
   } finally {
-    await Effect.runPromiseExit(releaseProjectLock(lock)).then((exit) => valueFromExit(exit));
+    await lock.release();
   }
 
   expect(await readdir(outside)).toEqual(['attest.project.json']);

@@ -1,3 +1,4 @@
+import { holdProjectLock } from './hold-project-lock.js';
 import { valueFromExit } from '../../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -11,9 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   PROJECT_LOCK_FILE,
   PROJECT_LOCK_SCHEMA,
-  acquireProjectLock,
   waitUntilUnlocked,
-  releaseProjectLock,
   type ProjectLockMetadata,
 } from '../project-lock.js';
 
@@ -55,12 +54,12 @@ describe('project lock', () => {
     };
 
     await writeLock(root, stale);
-    const lock = valueFromExit(await Effect.runPromiseExit(acquireProjectLock(root)));
+    const lock = await holdProjectLock(root);
 
     try {
       expect(lock.metadata.owner_token).not.toBe(stale.owner_token);
     } finally {
-      valueFromExit(await Effect.runPromiseExit(releaseProjectLock(lock)));
+      await lock.release();
     }
   });
 

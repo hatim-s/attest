@@ -110,6 +110,7 @@ const loadCommandProject = Effect.fn('loadCommandProject')(function* (
         new ProjectTransactionError(
           'project_changed',
           'The project kept changing while it was read.',
+          { hint: 'Wait for the current project edit to finish, then retry the command.' },
         ),
       );
     }

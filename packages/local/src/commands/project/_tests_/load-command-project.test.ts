@@ -1,3 +1,4 @@
+import { holdProjectLock } from '../../../project/transaction/_tests_/hold-project-lock.js';
 import { valueFromExit } from '../../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
 import { open, mkdtemp, rm, type FileHandle } from 'node:fs/promises';
@@ -7,10 +8,6 @@ import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { writeFixtureProject } from '../../../_tests_/support/project-transaction.js';
-import {
-  acquireProjectLock,
-  releaseProjectLock,
-} from '../../../project/transaction/project-lock.js';
 import { AnchoredCleanupFailure } from '../../../internal/open-anchored.js';
 import { loadCommandProject } from '../load-command-project.js';
 
@@ -33,7 +30,7 @@ it('retains failed read cleanup when a writer acquires the post-read lock', asyn
   const read = prototype.readFile;
   const closeFailure = new Error('Close acknowledgement failed.');
   let intercepted = false;
-  let lock: Effect.Success<ReturnType<typeof acquireProjectLock>> | undefined;
+  let lock: Awaited<ReturnType<typeof holdProjectLock>> | undefined;
 
   const spy = vi.spyOn(prototype, 'readFile').mockImplementation(function (
     this: FileHandle,
@@ -44,7 +41,7 @@ it('retains failed read cleanup when a writer acquires the post-read lock', asyn
       const close = this.close.bind(this);
       this.close = async () => {
         await close();
-        lock = valueFromExit(await Effect.runPromiseExit(acquireProjectLock(root)));
+        lock = await holdProjectLock(root);
         throw closeFailure;
       };
     }
@@ -61,6 +58,6 @@ it('retains failed read cleanup when a writer acquires the post-read lock', asyn
   } finally {
     spy.mockRestore();
 
-    if (lock) valueFromExit(await Effect.runPromiseExit(releaseProjectLock(lock)));
+    if (lock) await lock.release();
   }
 });

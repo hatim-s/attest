@@ -237,6 +237,7 @@ const waitUntilUnlocked = Effect.fn('waitUntilUnlocked')(function* (
   const path = yield* projectLockPath(root);
   const deadline = until ?? (yield* Clock.currentTimeMillis) + LOCK_WAIT_MS;
   let waited = false;
+
   let prior:
     { token: string; state: Effect.Success<ReturnType<typeof inspectProcessOwner>> } | undefined;
 
@@ -456,9 +457,7 @@ const withProjectLock = Effect.fn('withProjectLock')(function* <A, E extends Err
 export {
   PROJECT_LOCK_FILE,
   PROJECT_LOCK_SCHEMA,
-  acquireProjectLock,
   confirmLockOwner,
-  releaseProjectLock,
   withProjectLock,
   ProjectLockCleanup,
   annotateProjectCleanup,

@@ -1,3 +1,4 @@
+import { holdProjectLock } from './hold-project-lock.js';
 import { valueFromExit } from '../../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
 import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
@@ -9,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { errnoCode } from '../../../internal/errno-code.js';
 import { loadProject } from '../../project-loader/index.js';
 import { prepareProjectCandidate } from '../candidate-project.js';
-import { acquireProjectLock, releaseProjectLock } from '../project-lock.js';
+
 import { candidateFromLoadedProject } from '../../../commands/project/load-command-project.js';
 import { executeProjectMutation } from '../../../commands/shared/project-mutation.js';
 import {
@@ -276,9 +277,7 @@ describe('transactional project writer', () => {
     };
     const changes = createFileChanges(loaded, prepareProjectCandidate(candidate));
 
-    const lock = await Effect.runPromiseExit(acquireProjectLock(root)).then((exit) =>
-      valueFromExit(exit),
-    );
+    const lock = await holdProjectLock(root);
 
     try {
       const prepared = await Effect.runPromiseExit(prepareTransaction(root, changes)).then((exit) =>
@@ -310,7 +309,7 @@ describe('transactional project writer', () => {
         ).projectHash,
       ).toBe(loaded.projectHash);
     } finally {
-      await Effect.runPromiseExit(releaseProjectLock(lock)).then((exit) => valueFromExit(exit));
+      await lock.release();
     }
   });
 
@@ -337,9 +336,7 @@ describe('transactional project writer', () => {
     const preparedCandidate = prepareProjectCandidate(candidate);
     const changes = createFileChanges(loaded, preparedCandidate);
 
-    const lock = await Effect.runPromiseExit(acquireProjectLock(root)).then((exit) =>
-      valueFromExit(exit),
-    );
+    const lock = await holdProjectLock(root);
 
     const prepared = await Effect.runPromiseExit(prepareTransaction(root, changes)).then((exit) =>
       valueFromExit(exit),
@@ -364,7 +361,7 @@ describe('transactional project writer', () => {
         ).projectHash,
       ).toBe(loaded.projectHash);
     } finally {
-      await Effect.runPromiseExit(releaseProjectLock(lock)).then((exit) => valueFromExit(exit));
+      await lock.release();
     }
   });
 
@@ -385,9 +382,7 @@ describe('transactional project writer', () => {
     const preparedCandidate = prepareProjectCandidate(candidate);
     const changes = createFileChanges(loaded, preparedCandidate);
 
-    const lock = await Effect.runPromiseExit(acquireProjectLock(root)).then((exit) =>
-      valueFromExit(exit),
-    );
+    const lock = await holdProjectLock(root);
 
     const prepared = await Effect.runPromiseExit(prepareTransaction(root, changes)).then((exit) =>
       valueFromExit(exit),
@@ -412,7 +407,7 @@ describe('transactional project writer', () => {
       ).toBe(preparedCandidate.projectHash);
       expect(await readdir(join(root, TRANSACTIONS_DIRECTORY))).toEqual([]);
     } finally {
-      await Effect.runPromiseExit(releaseProjectLock(lock)).then((exit) => valueFromExit(exit));
+      await lock.release();
     }
   });
 
@@ -439,9 +434,7 @@ describe('transactional project writer', () => {
     const preparedCandidate = prepareProjectCandidate(candidate);
     const changes = createFileChanges(loaded, preparedCandidate);
 
-    const lock = await Effect.runPromiseExit(acquireProjectLock(root)).then((exit) =>
-      valueFromExit(exit),
-    );
+    const lock = await holdProjectLock(root);
 
     const prepared = await Effect.runPromiseExit(prepareTransaction(root, changes)).then((exit) =>
       valueFromExit(exit),
@@ -469,7 +462,7 @@ describe('transactional project writer', () => {
         prepared.journal.transaction_id,
       );
     } finally {
-      await Effect.runPromiseExit(releaseProjectLock(lock)).then((exit) => valueFromExit(exit));
+      await lock.release();
     }
   });
 });
