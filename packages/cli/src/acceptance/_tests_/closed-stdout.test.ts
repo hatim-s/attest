@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
@@ -31,16 +33,37 @@ const runWithoutReader = async (runtime: string, argv: string[], leaves: 'first'
   return { code: await exited, errors };
 };
 
+/** Writes a trace export with one long answer, so the converted trace is longer than that too. */
+const writeLongTraceExport = async (length: number): Promise<string> => {
+  const file = join(await temporaryDirectory('attest-long-trace-'), 'export.json');
+
+  const span = {
+    traceId: '0'.repeat(31) + '1',
+    spanId: '0'.repeat(15) + '1',
+    name: 'answer',
+    startTimeUnixNano: '1767225600000000000',
+    endTimeUnixNano: '1767225601000000000',
+    attributes: [{ key: 'answer', value: { stringValue: 'x'.repeat(length) } }],
+  };
+
+  await writeFile(file, JSON.stringify({ resourceSpans: [{ scopeSpans: [{ spans: [span] }] }] }));
+
+  return file;
+};
+
 it.each(['bun', 'node'])(
   'exits 4 on %s when nobody read the whole answer',
   async (runtime) => {
     const read = (argv: string[], leaves: 'first' | 'midway') =>
       runWithoutReader(runtime, [...argv, '--output', 'json'], leaves);
 
-    // The schema is larger than a pipe holds, so the reader can leave in the middle of it.
+    // A pipe holds 64 KiB and the reader takes as much before it leaves. Any answer that fits in both
+    // could be written to the end, and then the CLI cannot know that nobody read it.
+    const longTrace = await writeLongTraceExport(1024 * 1024);
+
     const [small, large, misuse] = await Promise.all([
       read(['help'], 'first'),
-      read(['schema', 'print', 'attest.command-request'], 'midway'),
+      read(['trace', 'convert', longTrace], 'midway'),
       read(['help', 'unknown'], 'first'),
     ]);
 
