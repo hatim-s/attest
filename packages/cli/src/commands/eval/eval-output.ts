@@ -7,7 +7,9 @@ import {
 
 import type { SerializedCliFailure } from '../../errors/cli-error.js';
 import { createCliFailureResult } from '../../output/cli-protocol.js';
+import { renderCaseLine } from '../../output/render-case-line.js';
 import { evalEvent, serializeEvalEvent } from './eval-event-stream.js';
+import type { ExecutedRun } from './executed-run.js';
 
 /** Wraps a failure as the final data of a failed `eval.run`. */
 const failedRunResult = (failure: SerializedCliFailure): EvalFinalResultData =>
@@ -27,34 +29,61 @@ const renderEvalResultLine = (exitCode: CliExitCode, verdict?: string): string =
   return `Result: ${label} (exit ${exitCode})`;
 };
 
-/** Renders the finished run with the commands to inspect, view, and compare it. */
-const renderHumanFinalResult = (data: EvalFinalResultData): string => {
-  const result = data.result;
+/** Renders the cases that did not pass, one line each, and how many the list leaves out. */
+const renderFailingCases = (run: ExecutedRun): string[] => {
+  const { failing_cases, omitted_failing_cases } = run;
 
-  if (!result.ok) return renderEvalResultLine(data.exit_code);
-  const run = result.result;
-  const selection = run.selection;
+  if (failing_cases.length + omitted_failing_cases === 0) return [];
 
   return [
-    `Run ${run.run_id}`,
-    `  cases: ${run.summary.total_cases}`,
+    'Failing cases:',
+    ...failing_cases.map(renderCaseLine),
+    ...(omitted_failing_cases === 0
+      ? []
+      : [`  ${omitted_failing_cases} more not shown. attest show run ${run.runId} lists them.`]),
+  ];
+};
+
+/**
+ * Renders a run that executed: its id, counts, the cases that did not pass, and the commands to
+ * inspect, view and compare it. A failure before the run has only the result line.
+ */
+const renderHumanFinalResult = (
+  data: EvalFinalResultData,
+  run: ExecutedRun | undefined,
+): string => {
+  const verdict = data.result.ok ? data.result.result.verdict.toUpperCase() : undefined;
+  const resultLine = renderEvalResultLine(data.exit_code, verdict);
+
+  if (run === undefined) return resultLine;
+  const { runId, selection, summary } = run;
+  const [first] = run.failing_cases;
+
+  return [
+    `Run ${runId}`,
+    `  cases: ${summary.total_cases}`,
     ...(selection === undefined
       ? []
       : [
           `  selection: ${selection.selected_cases} of ${selection.total_cases} cases, ${selection.matched_cases} matched`,
           ...(selection.sample === undefined ? [] : [`  sample seed: ${selection.sample.seed}`]),
         ]),
-    `  passed: ${run.summary.passed_cases}`,
-    `  failed: ${run.summary.failed_cases}`,
-    `  errors: ${run.summary.error_cases}`,
-    `  metric errors: ${run.summary.metric_error_count}`,
+    `  passed: ${summary.passed_cases}`,
+    `  failed: ${summary.failed_cases}`,
+    `  errors: ${summary.error_cases}`,
+    `  metric errors: ${summary.metric_error_count}`,
+    ...renderFailingCases(run),
     'Next:',
-    `  attest report ${run.run_id}`,
+    ...(first === undefined
+      ? []
+      : [`  attest show case ${first.case_id} --test ${first.test_id} --run ${runId}`]),
+    `  attest show run ${runId}`,
+    `  attest report ${runId}`,
     '  attest web --no-open',
     'Compare with a baseline run:',
     // A finished eval knows only its own id, so the baseline stays a placeholder.
-    `  attest diff <base-run-id> ${run.run_id}`,
-    renderEvalResultLine(data.exit_code, run.verdict.toUpperCase()),
+    `  attest diff <base-run-id> ${runId}`,
+    resultLine,
   ].join('\n');
 };
 
