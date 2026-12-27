@@ -1,6 +1,12 @@
-import { useEffect } from 'react';
-import { Link, useLocation } from '@tanstack/react-router';
-import type { CaseRecord, StoredStoryTurn } from '@attest/core/records';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from '@tanstack/react-router';
+import {
+  askedCorrections,
+  correctionRoute,
+  storyStop,
+  type CaseRecord,
+  type StoredStoryTurn,
+} from '@attest/core/records';
 import { StatusMark } from '../../components/marks/status-mark.js';
 import { didNotPass, VERDICT_TONES, VERDICT_WORDS } from '../../components/marks/verdict-words.js';
 import { ValueBlock } from '../../components/values/value-block.js';
@@ -8,14 +14,7 @@ import { formatCount, formatDuration } from '../../lib/format.js';
 import { CaseArtifacts } from './case-artifacts.js';
 import { CaseExchange } from './case-exchange.js';
 import { turnExchange } from './exchange.js';
-import {
-  askedCorrections,
-  quotedTurn,
-  stoppingTurn,
-  turnAnchor,
-  turnAtHash,
-  type AskedCorrections,
-} from './story.js';
+import { turnAnchor, turnAtHash } from './story.js';
 
 type Generated = NonNullable<StoredStoryTurn['generated']>;
 
@@ -24,8 +23,11 @@ const usageWords = ({ usage }: Generated): string[] => [
   ...(usage?.output_tokens === undefined ? [] : [formatCount(usage.output_tokens, 'output token')]),
 ];
 
-/** Who wrote a generated input, with the instructions they got folded away. */
-const TurnWriter = ({ generated }: { generated: Generated }) => {
+/**
+ * Who wrote a generated input, with the instructions they got folded away. A writer that failed
+ * wrote nothing, so then it only says whose instructions these are.
+ */
+const TurnWriter = ({ generated, failed }: { generated: Generated; failed: boolean }) => {
   const { writer, instructions, duration_ms } = generated;
   const [kind, name] = 'model' in writer ? ['model', writer.model] : ['agent', writer.agent_id];
 
@@ -34,9 +36,11 @@ const TurnWriter = ({ generated }: { generated: Generated }) => {
       <details className="attest-disc attest-disc-sm">
         <summary>
           <span>
-            Written by {kind} <code>{name}</code> from instructions{' '}
+            {failed ? 'Instructions for' : 'Written by'} {kind} <code>{name}</code>
+            {!failed && ' from instructions'}{' '}
             <span className="attest-dim">
-              in {[formatDuration(duration_ms), ...usageWords(generated)].join(', ')}
+              {failed ? 'failed after' : 'in'}{' '}
+              {[formatDuration(duration_ms), ...usageWords(generated)].join(', ')}
             </span>
           </span>
         </summary>
@@ -46,54 +50,56 @@ const TurnWriter = ({ generated }: { generated: Generated }) => {
   );
 };
 
-/** One sentence on where a turn's corrections went. */
-const routeWords = (sent: AskedCorrections['sent']): string => {
-  if (sent === undefined) return 'Not sent, because no later turn ran.';
-  const turn = `turn ${quotedTurn(sent.to)}`;
+/** What a turn's checks asked the agent to correct, and where that went. */
+const TurnCorrections = ({
+  turn,
+  next,
+}: {
+  turn: StoredStoryTurn;
+  next: StoredStoryTurn | undefined;
+}) => {
+  const asked = askedCorrections(
+    turn.metrics.flatMap((metric) => (metric.status === 'evaluated' ? [metric] : [])),
+  );
 
-  switch (sent.by) {
-    case 'writer':
-      return `Sent to the writer of ${turn}.`;
-    case 'text':
-      return `Added to the input text of ${turn}.`;
-    case 'field':
-      return `Sent to ${turn} in story.corrections, with its input unchanged.`;
-    case 'unsaid':
-      return `Sent to ${turn}, which saved no input to show them in.`;
-  }
+  if (asked.length === 0) return null;
+
+  return (
+    <section className="attest-ev-sec" aria-label="Corrections">
+      <h3>
+        Corrections{' '}
+        <span className="attest-dim">
+          {correctionRoute(next && { ...next, written: next.generated !== undefined })}
+        </span>
+      </h3>
+      <ul className="attest-corrections">
+        {asked.map(({ id, instruction, metricName, repeated }, index) => (
+          <li key={index}>
+            <p>{instruction}</p>
+            <span className="attest-dim">
+              <code>{id}</code> asked by <code>{metricName}</code>
+              {repeated &&
+                next !== undefined &&
+                '. Not sent, because an earlier one has the same id.'}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 };
-
-/** What a turn's checks asked the agent to correct. */
-const TurnCorrections = ({ asked, sent }: AskedCorrections) => (
-  <section className="attest-ev-sec" aria-label="Corrections">
-    <h3>
-      Corrections <span className="attest-dim">{routeWords(sent)}</span>
-    </h3>
-    <ul className="attest-corrections">
-      {asked.map(({ id, instruction, metricName, repeated }, index) => (
-        <li key={index}>
-          <p>{instruction}</p>
-          <span className="attest-dim">
-            <code>{id}</code> asked by <code>{metricName}</code>
-            {repeated &&
-              sent !== undefined &&
-              '. Not sent, because an earlier one has the same id.'}
-          </span>
-        </li>
-      ))}
-    </ul>
-  </section>
-);
 
 type StoryTurnProps = {
   turn: StoredStoryTurn;
   next: StoredStoryTurn | undefined;
   record: CaseRecord;
+  /** Called when somebody opens the turn from its own heading. */
+  onOpen: () => void;
 };
 
 /** One turn as a disclosure: open when it did not pass, closed when it did. */
-const StoryTurn = ({ turn, next, record }: StoryTurnProps) => {
-  const corrections = askedCorrections(turn, next);
+const StoryTurn = ({ turn, next, record, onOpen }: StoryTurnProps) => {
+  const [seen, setSeen] = useState(didNotPass(turn.verdict));
 
   // An error ends the story, so the stderr the case kept is from this turn.
   const stderr = turn.ended_by === 'output' ? undefined : record.diagnostics.stderrExcerpt;
@@ -103,8 +109,16 @@ const StoryTurn = ({ turn, next, record }: StoryTurnProps) => {
       id={turnAnchor(turn.turn_id)}
       className="attest-disc attest-turn"
       open={didNotPass(turn.verdict)}
+      onToggle={({ currentTarget }) => {
+        if (currentTarget.open) setSeen(true);
+      }}
     >
-      <summary>
+      <summary
+        onClick={({ currentTarget }) => {
+          // The click has not toggled the turn yet.
+          if (!currentTarget.closest('details')?.open) onOpen();
+        }}
+      >
         <h2>
           Turn {turn.turn_index} <code>{turn.turn_id}</code>
         </h2>
@@ -115,9 +129,11 @@ const StoryTurn = ({ turn, next, record }: StoryTurnProps) => {
         <span className="attest-dim">{formatDuration(turn.duration_ms)}</span>
       </summary>
       <div className="attest-turn-b">
-        {turn.generated !== undefined && <TurnWriter generated={turn.generated} />}
-        <CaseExchange {...turnExchange(turn, record.expectedMetrics)} />
-        {corrections !== undefined && <TurnCorrections {...corrections} />}
+        {turn.generated !== undefined && (
+          <TurnWriter generated={turn.generated} failed={turn.ended_by === 'writer_error'} />
+        )}
+        <CaseExchange {...turnExchange(turn, record.expectedMetrics)} compared={seen} />
+        <TurnCorrections turn={turn} next={next} />
         {stderr !== undefined && stderr.trim() !== '' && (
           <div className="attest-ev-sec">
             <ValueBlock
@@ -146,7 +162,11 @@ const StoryTurns = ({
 }) => {
   const hash = useLocation({ select: (location) => location.hash });
   const linked = turnAtHash(turns, hash)?.turn_id;
-  const stopped = stoppingTurn(turns);
+
+  const stop = storyStop(turns, record.outcome === 'completed' ? undefined : record.errorMessage);
+
+  const navigate = useNavigate();
+  const openedByHand = useRef<string>(undefined);
   const failures = turns.filter(({ verdict }) => didNotPass(verdict)).length;
 
   /** Opens a turn, brings it to the top, and moves the keyboard there. */
@@ -161,8 +181,23 @@ const StoryTurns = ({
 
   // Covers a page opened at a turn, and Back and Forward between turns.
   useEffect(() => {
-    if (linked !== undefined) show(linked);
+    // A turn opened from its own heading is already where the reader is looking.
+    if (linked !== undefined && linked !== openedByHand.current) show(linked);
+    openedByHand.current = undefined;
   }, [linked]);
+
+  /** Names a turn opened from its heading in the address, so Back from another page opens it again. */
+  const remember = (turnId: string) => {
+    if (turnId === linked) return;
+    openedByHand.current = turnId;
+    void navigate({
+      to: '.',
+      hash: turnAnchor(turnId),
+      replace: true,
+      resetScroll: false,
+      hashScrollIntoView: false,
+    });
+  };
 
   return (
     <section aria-label="Turns">
@@ -171,11 +206,7 @@ const StoryTurns = ({
           {formatCount(turns.length, 'turn')}
           {failures > 0 && `, ${failures} did not pass`}
         </h2>
-        {stopped !== undefined && (
-          <p>
-            The story stopped at turn {quotedTurn(stopped)}. Any turns planned after it did not run.
-          </p>
-        )}
+        {stop !== undefined && <p>{stop}</p>}
         <nav aria-label="Turns">
           <ol className="attest-turns">
             {turns.map((turn) => (
@@ -204,7 +235,13 @@ const StoryTurns = ({
         </nav>
       </div>
       {turns.map((turn, index) => (
-        <StoryTurn key={turn.turn_index} turn={turn} next={turns[index + 1]} record={record} />
+        <StoryTurn
+          key={turn.turn_index}
+          turn={turn}
+          next={turns[index + 1]}
+          record={record}
+          onOpen={() => remember(turn.turn_id)}
+        />
       ))}
     </section>
   );

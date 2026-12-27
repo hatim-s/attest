@@ -16,8 +16,19 @@ const COMPARISON_WORDS = {
  * is one of them and a story is a list. With an expected value, the output and that value share
  * a row, and the parts that differ are marked.
  */
-const CaseExchange = ({ input, output, expected, metrics, expectedMetrics }: Exchange) => {
-  const answer = output.kind === 'value' ? output.value : undefined;
+const CaseExchange = ({
+  input,
+  output,
+  error,
+  expected,
+  metrics,
+  expectedMetrics,
+  compared = true,
+}: Exchange & {
+  /** False while the exchange is folded away, so a long story does not compare every turn at once. */
+  compared?: boolean;
+}) => {
+  const answer = compared && output?.kind === 'value' ? output.value : undefined;
 
   const comparison = useMemo(
     () =>
@@ -25,18 +36,19 @@ const CaseExchange = ({ input, output, expected, metrics, expectedMetrics }: Exc
     [answer, expected],
   );
 
-  const marked = comparison?.kind === 'same' ? undefined : comparison;
+  const marked = comparison !== undefined && 'left' in comparison ? comparison : undefined;
 
   return (
     <>
       <FailedChecks metrics={metrics} expectedMetrics={expectedMetrics} />
       <div className="attest-io" data-expected={expected !== undefined}>
         <OutputBlock title="Input" output={input} />
-        {output.kind === 'error' ? (
-          <div className="attest-error-value">
-            <ValueBlock title="Error" value={output.message} format="log" />
+        {error !== undefined && (
+          <div className={`attest-error-value${output === undefined ? '' : ' attest-io-row'}`}>
+            <ValueBlock title="Error" value={error} format="log" />
           </div>
-        ) : (
+        )}
+        {output !== undefined && (
           <OutputBlock title="Output" output={output} marked={marked?.left} />
         )}
         {expected !== undefined && (

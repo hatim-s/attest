@@ -27,6 +27,14 @@ export {
 
 export { formatScore } from '../records/format-score.js';
 
+export {
+  askedCorrections,
+  correctionRoute,
+  quotedTurn,
+  storyStop,
+  type AskedCorrection,
+} from '../records/story-flow.js';
+
 export { toFailingCaseList, toMetricOutcomes, toSampledCaseList } from './case-lists.js';
 
 export { type CacheKind, type CacheStore } from './cache.js';

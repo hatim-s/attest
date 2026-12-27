@@ -21,6 +21,10 @@
 .attest-compact .attest-error-value {
   min-width: 0;
 }
+/* The error of a hook that failed after the agent answered, above the answer. */
+.attest-compact .attest-error-value.attest-io-row {
+  grid-column: 1 / -1;
+}
 .attest-compact .attest-error-value .attest-fold {
   border-color: var(--fail-line);
   background: var(--fail-bg);

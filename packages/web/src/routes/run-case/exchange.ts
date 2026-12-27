@@ -8,7 +8,10 @@ import { expectedOnTurn } from './story.js';
 type Exchange = CheckEvidence & {
   /** A turn whose writer failed never sent an input. */
   input: CaseOutput;
-  output: CaseOutput | { kind: 'error'; message: string };
+  /** Absent on a turn whose error takes its place. */
+  output?: CaseOutput;
+  /** Next to an output when a hook failed after the agent had answered. */
+  error?: string;
   /** Absent when the test gave none, and in records from before Attest saved it. */
   expected: JsonValue | undefined;
 };
@@ -33,7 +36,7 @@ const caseExchange = (record: CaseRecord): Exchange => {
   };
 };
 
-/** One turn of a story as an exchange. Its error takes the place of its output. */
+/** One turn of a story as an exchange. */
 const turnExchange = (turn: StoredStoryTurn, expectedMetrics: readonly string[]): Exchange => {
   const shared = { expected: turn.expected, metrics: turn.metrics };
 
@@ -50,10 +53,14 @@ const turnExchange = (turn: StoredStoryTurn, expectedMetrics: readonly string[])
   return {
     ...shared,
     input:
-      turn.ended_by === 'agent_error' && turn.input === undefined
+      turn.ended_by !== 'writer_error' && turn.input === undefined
         ? { kind: 'none', why: 'No input was recorded.' }
         : recordedInput(turn.input),
-    output: { kind: 'error', message: code === undefined ? message : `${code}: ${message}` },
+    output:
+      turn.ended_by === 'hook_error' && turn.output !== undefined
+        ? { kind: 'value', value: turn.output }
+        : undefined,
+    error: code === undefined ? message : `${code}: ${message}`,
     expectedMetrics: [],
   };
 };

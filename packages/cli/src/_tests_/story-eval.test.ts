@@ -242,7 +242,7 @@ it('stores a writer error on its turn while a concurrent story passes', async ()
   expect(failed?.reason?.startsWith(reason)).toBe(true);
   const shown = await runCommand(root, ['show', 'case', 'writer-broken']);
   expect(shown.output.join('\n')).toMatch(
-    /Turn 2 "keep": error.*\n {2}Written by agent customer from:\n {4}Keep it/u,
+    /Turn 2 "keep": error.*\n {2}Instructions for agent customer:\n {4}Keep it/u,
   );
 });
 

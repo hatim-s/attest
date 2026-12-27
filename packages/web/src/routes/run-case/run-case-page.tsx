@@ -2,7 +2,7 @@ import { isJsonValue } from '@attest/contracts';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { CaseRecord, CaseSummary } from '@attest/core/records';
-import { caseRecordVerdict } from '@attest/core/records';
+import { caseRecordVerdict, quotedTurn } from '@attest/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { useLiveProjectOverview } from '../../api/live-updates.js';
 import {
@@ -26,7 +26,7 @@ import { agentFailure, CaseFailure } from './case-failure.js';
 import { CaseSteps } from './case-steps.js';
 import { caseWalk } from './case-walk.js';
 import { caseExchange } from './exchange.js';
-import { quotedTurn, storyTurns } from './story.js';
+import { storyTurns } from './story.js';
 import { StoryTurns } from './story-turns.js';
 import { useWalkKeys } from './use-walk-keys.js';
 import '../../styles/compact/pages.css';
@@ -79,7 +79,7 @@ const CaseEvidence = ({ record }: { record: CaseRecord }) => {
         <StoryTurns record={record} turns={turns} />
       )}
       <section className="attest-ev-sec" aria-labelledby="attest-steps-h">
-        <h3 id="attest-steps-h">Steps {trace !== undefined && ofLastTurn}</h3>
+        <h3 id="attest-steps-h">Steps {ofLastTurn}</h3>
         {trace !== undefined ? (
           <CaseSteps trace={trace} />
         ) : (
@@ -112,7 +112,7 @@ const CaseEvidence = ({ record }: { record: CaseRecord }) => {
       {record.warnings.length > 0 && (
         <details className="attest-disc">
           <summary>
-            Warnings <span className="attest-dim">{record.warnings.length}</span> {ofLastTurn}
+            Warnings <span className="attest-dim">{record.warnings.length}</span>
           </summary>
           <ul className="attest-disc-b attest-arts">
             {record.warnings.map((warning) => (
