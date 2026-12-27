@@ -174,15 +174,39 @@ const referencesForProject = (project: ProjectResources): ResourceReference[] =>
 
 const referenceKey = ({ id, path, type }: ResourceReference): string => `${type}:${id}:${path}`;
 
-const diffReferences = (before: ProjectResources, after: ProjectResources) => {
+/** Rewrites a reference as it reads after the renames, which attach and detach nothing. */
+const renameReference = (
+  reference: ResourceReference,
+  renames: readonly ProjectRenameHint[],
+): ResourceReference =>
+  renames.reduce((current, { from, to, type }) => {
+    const id = current.type === type && current.id === from ? to : current.id;
+    const owner = `/${type}s/${from}/`;
+
+    const path = current.path.startsWith(owner)
+      ? `/${type}s/${to}/${current.path.slice(owner.length)}`
+      : current.path;
+
+    return { ...current, id, path };
+  }, reference);
+
+/** Finds the references that a change added or removed. A renamed end is the same reference. */
+const diffReferences = (
+  before: ProjectResources,
+  after: ProjectResources,
+  renames: readonly ProjectRenameHint[],
+) => {
+  const newKeyOf = (reference: ResourceReference) =>
+    referenceKey(renameReference(reference, renames));
+
   const oldReferences = referencesForProject(before);
   const newReferences = referencesForProject(after);
-  const oldKeys = new Set(oldReferences.map(referenceKey));
+  const oldKeys = new Set(oldReferences.map(newKeyOf));
   const newKeys = new Set(newReferences.map(referenceKey));
 
   return {
     added: newReferences.filter((reference) => !oldKeys.has(referenceKey(reference))),
-    removed: oldReferences.filter((reference) => !newKeys.has(referenceKey(reference))),
+    removed: oldReferences.filter((reference) => !newKeys.has(newKeyOf(reference))),
   };
 };
 
@@ -276,7 +300,7 @@ const createSemanticProjectDiff = (
   after: ProjectResources,
   options: { renames?: readonly ProjectRenameHint[]; warnings?: readonly string[] } = {},
 ): SemanticProjectDiff => {
-  const references = diffReferences(before, after);
+  const references = diffReferences(before, after, options.renames ?? []);
   const operations: SemanticOperation[] = [];
   const renameKeys = new Set<string>();
 
