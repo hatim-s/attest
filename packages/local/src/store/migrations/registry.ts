@@ -278,6 +278,69 @@ END;
 `;
 
 /**
+ * Removes the list of error codes from `cases.error_code`. The record schema owns that list and
+ * checks it on every write and read, so a new code needs no migration. SQLite cannot alter a check,
+ * so this rebuilds the table with the same columns in the same order.
+ *
+ * `legacy_alter_table` keeps the rename from looking at the triggers of other tables, which name
+ * `cases` while it does not exist.
+ */
+const openErrorCodesSql = `
+PRAGMA legacy_alter_table=ON;
+CREATE TABLE cases_rebuilt (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  case_id TEXT NOT NULL,
+  suite_name TEXT NOT NULL,
+  outcome TEXT NOT NULL CHECK (outcome IN ('completed', 'invocation_error', 'timeout', 'cancelled')),
+  started_at TEXT NOT NULL,
+  duration_ms INTEGER NOT NULL CHECK (duration_ms >= 0),
+  input_hash TEXT NOT NULL,
+  request_json TEXT NOT NULL,
+  response_json TEXT,
+  error_code TEXT,
+  error_message TEXT,
+  warnings_json TEXT NOT NULL DEFAULT '[]',
+  diagnostics_json TEXT NOT NULL,
+  attempts_json TEXT NOT NULL,
+  expected_metrics_json TEXT NOT NULL,
+  trace_json TEXT,
+  run_created_at TEXT,
+  is_eval INTEGER,
+  verdict TEXT CHECK(verdict IN ('pass','fail','error')),
+  CHECK ((outcome = 'completed') = (response_json IS NOT NULL)),
+  CHECK ((outcome = 'completed') = (error_code IS NULL)),
+  CHECK ((error_code IS NULL) = (error_message IS NULL)),
+  UNIQUE (run_id, suite_name, case_id)
+);
+INSERT INTO cases_rebuilt SELECT * FROM cases;
+DROP TABLE cases;
+ALTER TABLE cases_rebuilt RENAME TO cases;
+CREATE INDEX idx_cases_run ON cases(run_id);
+CREATE INDEX idx_cases_history ON cases(suite_name, case_id, is_eval, run_created_at DESC, run_id DESC, verdict, outcome, duration_ms);
+CREATE INDEX idx_cases_window ON cases(run_id, suite_name, case_id, verdict, outcome);
+CREATE INDEX idx_cases_scoped ON cases(run_id, suite_name, id);
+CREATE TRIGGER cases_no_finalized_insert BEFORE INSERT ON cases
+WHEN (SELECT status FROM runs WHERE id = NEW.run_id) != 'running'
+BEGIN SELECT RAISE(ABORT, 'attest: finalized runs are immutable'); END;
+CREATE TRIGGER cases_no_finalized_update BEFORE UPDATE ON cases
+WHEN (SELECT status FROM runs WHERE id = OLD.run_id) != 'running'
+ OR (SELECT status FROM runs WHERE id = NEW.run_id) != 'running'
+BEGIN SELECT RAISE(ABORT, 'attest: finalized runs are immutable'); END;
+CREATE TRIGGER cases_no_finalized_delete BEFORE DELETE ON cases
+WHEN (SELECT status FROM runs WHERE id = OLD.run_id) != 'running'
+BEGIN SELECT RAISE(ABORT, 'attest: finalized runs are immutable'); END;
+CREATE TRIGGER cases_no_projection_update BEFORE UPDATE ON cases
+BEGIN SELECT RAISE(ABORT, 'attest: case projections are immutable'); END;
+CREATE TRIGGER cases_no_projection_delete BEFORE DELETE ON cases
+BEGIN SELECT RAISE(ABORT, 'attest: case projections are immutable'); END;
+CREATE TRIGGER cases_require_projection BEFORE INSERT ON cases
+WHEN NEW.verdict IS NULL OR NEW.run_created_at IS NULL OR NEW.is_eval IS NULL
+BEGIN SELECT RAISE(ABORT, 'attest: missing case projection'); END;
+PRAGMA legacy_alter_table=OFF;
+`;
+
+/**
  * Open connections keep prepared statements, and a schema change made by another process does not
  * drop them. A migration that drops or renames a column needs open readers reopened, or a reused
  * `SELECT *` can fail on Node or return values under the wrong column names on Bun.
@@ -290,6 +353,15 @@ const migrations = [
     sql: dashboardSchemaSql,
     backfill: backfillDashboardTotals,
     afterSql: dashboardTriggersSql,
+  },
+  {
+    version: 3,
+    name: 'open-error-codes',
+    sql: openErrorCodesSql,
+    // Dropping `cases` with foreign keys on would delete every metric result and span.
+    withoutForeignKeys: true,
+    // Only writes met the check, so a reader can open a store that still has it.
+    readersCanSkip: true,
   },
 ] as const;
 

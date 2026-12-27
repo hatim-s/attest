@@ -60,12 +60,9 @@ const validateReadableSchema = Effect.fn('store.validateReadableSchema')(functio
     );
   }
 
-  const knownVersions = migrations.map((migration) => migration.version);
+  const missing = migrations.filter(({ version }) => !appliedVersions.includes(version));
 
-  if (
-    appliedVersions.length !== knownVersions.length ||
-    appliedVersions.some((version, index) => version !== knownVersions[index])
-  ) {
+  if (missing.some((migration) => !('readersCanSkip' in migration))) {
     return yield* Effect.fail(
       new StoreError(
         'SCHEMA_OUTDATED',
@@ -94,6 +91,15 @@ const migrateToLatest = Effect.fn('store.migrateToLatest')(function* (handle: Sq
   }
 
   for (const migration of migrations) {
+    const suspendsForeignKeys =
+      'withoutForeignKeys' in migration && !appliedVersions.includes(migration.version);
+
+    // SQLite ignores this setting inside a transaction. A failed migration closes the connection.
+    if (suspendsForeignKeys)
+      yield* storeCall('WRITE_FAILED', 'Could not suspend foreign keys.', () =>
+        handle.exec('PRAGMA foreign_keys=OFF'),
+      );
+
     yield* storeCall('WRITE_FAILED', 'Could not begin the schema migration.', () => handle.begin());
 
     const primary = yield* Effect.exit(
@@ -142,6 +148,11 @@ const migrateToLatest = Effect.fn('store.migrateToLatest')(function* (handle: Sq
 
       yield* finishStoreCleanup(primary, rollback);
     }
+
+    if (suspendsForeignKeys)
+      yield* storeCall('WRITE_FAILED', 'Could not restore foreign keys.', () =>
+        handle.exec('PRAGMA foreign_keys=ON'),
+      );
   }
 }, Effect.uninterruptible);
 

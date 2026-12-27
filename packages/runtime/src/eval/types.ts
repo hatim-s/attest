@@ -98,7 +98,7 @@ type NormalizedEvalCaseResult = {
  * the one the store persists, so a live reason reads like a stored one.
  */
 type EvalCaseInfrastructureFailure = {
-  code: Extract<InvocationErrorCode, 'cancelled' | 'invalid_envelope'>;
+  code: Extract<InvocationErrorCode, 'cancelled' | 'case_runner_failed'>;
   message: string;
   /** What events and results may print. A foreign error's own text stays in `message`. */
   public_message: string;

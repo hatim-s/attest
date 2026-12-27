@@ -334,7 +334,7 @@ describe('executeResolvedEvalPlan', () => {
                 case_id: 'case-zero',
                 verdict: 'error',
                 reason:
-                  'invalid_envelope: The case runner failed. The stored case has its message.',
+                  'case_runner_failed: The case runner failed. The stored case has its message.',
               },
             ],
             omitted_failing_cases: 0,
