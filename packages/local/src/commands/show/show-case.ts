@@ -1,15 +1,20 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { parseWithSchemaSync, type CaseDetail } from '@attest/contracts';
+import {
+  parseWithSchemaSync,
+  type CaseDetail,
+  type CaseTurn,
+  type TestCase,
+} from '@attest/contracts';
 import {
   caseReason,
   failedCheckReasons,
   StoreError,
   summarizeCaseRecord,
   type CaseRecord,
-  type RunRecord,
   type RunStore,
   type StoredMetricEvaluation,
+  type StoredStoryTurn,
 } from '@attest/core';
 
 import { LocalError } from '../../errors/index.js';
@@ -125,22 +130,6 @@ const locateCase = Effect.fn('locateCase')(function* (store: RunStore, query: Ca
     );
 });
 
-/** Reads what the case expected. A story record holds its last turn, so that turn's value counts. */
-const readExpected = (
-  project: LoadedProject,
-  run: RunRecord,
-  record: CaseRecord,
-): Pick<CaseDetail, 'expected' | 'expected_state'> => {
-  const authored = unchangedCase(project, run, record);
-
-  if (authored === undefined) return { expected_state: 'unconfirmed' };
-  const expected = expectedAtTurn(authored, record.diagnostics.storyTurns?.at(-1)?.turn_index ?? 0);
-
-  return expected === undefined
-    ? { expected_state: 'none' }
-    : { expected_state: 'confirmed', expected };
-};
-
 const toMetricDetail = (metric: StoredMetricEvaluation): CaseDetail['metrics'][number] => {
   const identity = {
     name: metric.metricName,
@@ -157,6 +146,38 @@ const toMetricDetail = (metric: StoredMetricEvaluation): CaseDetail['metrics'][n
         failed_checks: failedCheckReasons(metric),
       }
     : { ...identity, status: metric.status, error: metric.error };
+};
+
+const toTurn = (turn: StoredStoryTurn, authored: TestCase | undefined): CaseTurn => ({
+  turn_id: turn.turn_id,
+  turn_index: turn.turn_index,
+  verdict: turn.verdict,
+  duration_ms: turn.durationMs,
+  generated_by:
+    turn.generated === undefined
+      ? undefined
+      : { writer: turn.generated.writer, instructions: turn.generated.instructions },
+  input: turn.input,
+  expected: authored === undefined ? undefined : expectedAtTurn(authored, turn.turn_index),
+  ...('error' in turn ? { error: turn.error } : { output: turn.output }),
+  metrics: turn.metrics.map(toMetricDetail),
+});
+
+/** Pairs the stored evidence with the authored case, when that case is still the one that ran. */
+const readAuthored = (
+  record: CaseRecord,
+  authored: TestCase | undefined,
+): Pick<CaseDetail, 'expected' | 'expected_state' | 'turns'> => {
+  const { storyEvidence, storyTurns } = record.diagnostics;
+  const lastTurn = storyTurns?.at(-1)?.turn_index ?? 0;
+  const expected = authored === undefined ? undefined : expectedAtTurn(authored, lastTurn);
+
+  return {
+    expected_state:
+      authored === undefined ? 'unconfirmed' : expected === undefined ? 'none' : 'confirmed',
+    expected,
+    turns: storyEvidence?.map((turn) => toTurn(turn, authored)),
+  };
 };
 
 /** Reads the agent's output or its error, whichever the case ended in. */
@@ -196,7 +217,7 @@ const showCase = Effect.fn('showCase')(function* (project: LoadedProject, query:
             duration_ms: record.durationMs,
             attempt_count: record.attempts.length,
             input: record.request.input,
-            ...readExpected(project, run, record),
+            ...readAuthored(record, unchangedCase(project, run, record)),
             ...toOutcome(record),
             lifecycle_error: record.diagnostics.lifecycleError,
             stderr_excerpt: record.diagnostics.stderrExcerpt,

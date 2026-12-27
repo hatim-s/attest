@@ -222,6 +222,68 @@
               "minimum": 0,
               "type": "integer"
             },
+            "metrics": {
+              "anyOf": [
+                {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "pass": {
+                            "type": "boolean"
+                          },
+                          "score": {
+                            "type": "number"
+                          },
+                          "status": {
+                            "enum": [
+                              "evaluated"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "status",
+                          "score",
+                          "pass"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "error"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "status"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
             "outcome": {
               "enum": [
                 "completed",
@@ -516,9 +578,49 @@
                             }
                           ]
                         },
+                        "omitted_sampled_cases": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
                         "run_id": {
                           "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
                           "type": "string"
+                        },
+                        "sampled_cases": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "case_id": {
+                                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                    "type": "string"
+                                  },
+                                  "test_id": {
+                                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "test_id",
+                                  "case_id"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
                         },
                         "selection": {
                           "anyOf": [
@@ -827,9 +929,49 @@
                           "minimum": 0,
                           "type": "integer"
                         },
+                        "omitted_sampled_cases": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
                         "run_id": {
                           "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
                           "type": "string"
+                        },
+                        "sampled_cases": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "case_id": {
+                                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                    "type": "string"
+                                  },
+                                  "test_id": {
+                                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "test_id",
+                                  "case_id"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
                         },
                         "selection": {
                           "anyOf": [

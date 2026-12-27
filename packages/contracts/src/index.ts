@@ -287,8 +287,11 @@ export {
 export type {
   CaseDetail,
   CaseResult,
+  CaseTurn,
   FailingCase,
   FailingCaseList,
+  MetricOutcomes,
+  SampledCaseList,
   TraceSummary,
 } from './eval/case-result.js';
 

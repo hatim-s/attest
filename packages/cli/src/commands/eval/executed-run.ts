@@ -8,17 +8,19 @@ import {
   type EvalRunFailureDetails,
   type EvalRunSummary,
   type FailingCaseList,
+  type SampledCaseList,
 } from '@attest/contracts';
 import { toFailingCaseList } from '@attest/core';
 
 import type { SerializedCliFailure } from '../../errors/cli-error.js';
 
 /** What human output says about a run that executed, whichever envelope it ended in. */
-type ExecutedRun = FailingCaseList & {
-  runId: string;
-  summary: EvalRunSummary;
-  selection: CaseSelectionSummary | undefined;
-};
+type ExecutedRun = FailingCaseList &
+  SampledCaseList & {
+    runId: string;
+    summary: EvalRunSummary;
+    selection: CaseSelectionSummary | undefined;
+  };
 
 /** Lists the cases that did not pass from their completion events, in configured order. */
 const failingCasesFromEvents = (events: readonly EvalEvent[]): FailingCaseList =>
@@ -39,7 +41,7 @@ const executedRun = (
   events: readonly EvalEvent[],
 ): ExecutedRun | undefined => {
   if (result.ok) {
-    const { run_id, summary, selection } = result.result;
+    const { run_id, summary, selection, sampled_cases, omitted_sampled_cases } = result.result;
 
     const failing =
       result.result.verdict === 'fail'
@@ -50,6 +52,8 @@ const executedRun = (
       runId: run_id,
       summary,
       selection,
+      sampled_cases,
+      omitted_sampled_cases,
       failing_cases: failing.failing_cases,
       omitted_failing_cases: failing.omitted_failing_cases,
     };
@@ -60,14 +64,16 @@ const executedRun = (
 
   if (!details.ok) return undefined;
 
-  const { run_id, summary, failing_cases, omitted_failing_cases } = details.value;
+  const { run_id, summary, ...lists } = details.value;
 
   return {
     runId: run_id,
     summary,
+    sampled_cases: lists.sampled_cases,
+    omitted_sampled_cases: lists.omitted_sampled_cases,
+    failing_cases: lists.failing_cases,
+    omitted_failing_cases: lists.omitted_failing_cases,
     selection: started?.event === 'run_started' ? started.data.selection : undefined,
-    failing_cases,
-    omitted_failing_cases,
   };
 };
 

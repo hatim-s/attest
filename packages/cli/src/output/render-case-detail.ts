@@ -1,4 +1,4 @@
-import { isString, type CaseDetail, type JsonValue } from '@attest/contracts';
+import { isString, type CaseDetail, type CaseTurn, type JsonValue } from '@attest/contracts';
 
 /** Longest value printed for a person. JSON output is never cut. */
 const HUMAN_VALUE_LIMIT = 4_000;
@@ -36,11 +36,11 @@ const renderExpected = ({ expected, expected_state }: CaseDetail): string[] => {
   return [
     expected_state === 'none'
       ? 'Expected: none authored'
-      : 'Expected: unknown. The project files for this case changed since the run.',
+      : 'Expected: unknown. The project file that holds this case changed since the run.',
   ];
 };
 
-const renderOutcome = ({ error, output }: CaseDetail): string[] => {
+const renderOutcome = ({ error, output }: Pick<CaseDetail, 'error' | 'output'>): string[] => {
   if (error !== undefined) {
     const code = error.code === undefined ? '' : `${error.code}: `;
 
@@ -68,6 +68,43 @@ const renderMetric = (metric: CaseDetail['metrics'][number]): string[] => {
   ];
 };
 
+const renderMetrics = (metrics: CaseDetail['metrics']): string[] => [
+  'Metrics:',
+  ...(metrics.length === 0 ? ['  none evaluated'] : metrics.flatMap(renderMetric)),
+];
+
+/** Says who wrote a turn, because a generated input differs between runs. */
+const renderWriter = ({ generated_by }: CaseTurn): string[] => {
+  if (generated_by === undefined) return [];
+  const { instructions, writer } = generated_by;
+  const name = 'model' in writer ? `model ${writer.model}` : `agent ${writer.agent_id}`;
+
+  return [`Written by ${name} from:`, ...indent(clipHead(instructions))];
+};
+
+const renderTurn = (turn: CaseTurn): string[] => [
+  `Turn ${turn.turn_index} "${turn.turn_id}": ${turn.verdict}, ${Math.round(turn.duration_ms)} ms`,
+  ...[
+    ...renderWriter(turn),
+    ...(turn.input === undefined ? ['Input: none'] : ['Input:', ...renderValue(turn.input)]),
+    ...(turn.expected === undefined ? [] : ['Expected:', ...renderValue(turn.expected)]),
+    ...renderOutcome(turn),
+    ...renderMetrics(turn.metrics),
+  ].map((line) => `  ${line}`),
+];
+
+/** Renders the evidence of a story turn by turn, and of any other case once. */
+const renderEvidence = (detail: CaseDetail): string[] =>
+  detail.turns === undefined
+    ? [
+        'Input:',
+        ...renderValue(detail.input),
+        ...renderExpected(detail),
+        ...renderOutcome(detail),
+        ...renderMetrics(detail.metrics),
+      ]
+    : detail.turns.flatMap(renderTurn);
+
 const renderTrace = ({ trace }: CaseDetail): string => {
   if (trace === undefined) return 'Trace: none';
   const kinds = Object.entries(trace.spans_by_kind).map(([kind, count]) => `${count} ${kind}`);
@@ -77,7 +114,7 @@ const renderTrace = ({ trace }: CaseDetail): string => {
 
 /** Renders one stored case so a person can see why it ended the way it did. */
 const renderCaseDetail = (detail: CaseDetail): string => {
-  const { case_id, lifecycle_error, metrics, reason, run_id, stderr_excerpt, test_id } = detail;
+  const { case_id, lifecycle_error, reason, run_id, stderr_excerpt, test_id } = detail;
 
   return [
     `Case ${test_id}/${case_id}`,
@@ -86,18 +123,13 @@ const renderCaseDetail = (detail: CaseDetail): string => {
     ...(reason === undefined ? [] : [`  reason: ${reason}`]),
     `  started: ${detail.started_at}`,
     `  duration: ${Math.round(detail.duration_ms)} ms, attempts: ${detail.attempt_count}`,
-    'Input:',
-    ...renderValue(detail.input),
-    ...renderExpected(detail),
-    ...renderOutcome(detail),
+    ...renderEvidence(detail),
     ...(lifecycle_error === undefined
       ? []
       : ['Lifecycle error:', ...indent(clipHead(lifecycle_error))]),
     ...(stderr_excerpt === undefined
       ? []
       : ['Stderr excerpt:', ...indent(clipTail(stderr_excerpt))]),
-    'Metrics:',
-    ...(metrics.length === 0 ? ['  none evaluated'] : metrics.flatMap(renderMetric)),
     renderTrace(detail),
     'Next:',
     `  attest show run ${run_id}`,

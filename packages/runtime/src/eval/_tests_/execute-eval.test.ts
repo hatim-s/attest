@@ -395,15 +395,15 @@ describe('executeResolvedEvalPlan', () => {
 
     expect(reasons).toEqual([
       ['passes', undefined],
-      ['fails-later', 'correct: expected mismatch'],
-      ['fails', 'correct: expected mismatch'],
+      ['fails-later', 'correct failed: expected mismatch'],
+      ['fails', 'correct failed: expected mismatch'],
     ]);
     expect(result.final_result).toMatchObject({
       exit_code: 1,
       result: {
         result: {
           failing_cases: [
-            { case_id: 'fails', verdict: 'fail', reason: 'correct: expected mismatch' },
+            { case_id: 'fails', verdict: 'fail', reason: 'correct failed: expected mismatch' },
             { case_id: 'fails-later' },
           ],
           omitted_failing_cases: 0,

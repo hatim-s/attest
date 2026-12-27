@@ -1,5 +1,6 @@
 import * as Schema from 'effect/Schema';
 
+import { turnWriterSchema } from '../project/resources/test.js';
 import { jsonValueSchema, resourceIdSchema } from '../project/shared.js';
 import { nonnegativeIntegerSchema, timestampSchema } from '../schema/scalars.js';
 import { caseOutcomeSchema } from './execution.js';
@@ -30,23 +31,34 @@ const failingCaseListSchema = Schema.Struct({
   omitted_failing_cases: nonnegativeIntegerSchema,
 });
 
+/** What each metric concluded, without its text; an errored metric has no score. */
+const metricOutcomesSchema = Schema.Array(
+  Schema.Union([
+    Schema.Struct({
+      name: Schema.NonEmptyString,
+      status: Schema.Literal('evaluated'),
+      score: Schema.Finite,
+      pass: Schema.Boolean,
+    }),
+    Schema.Struct({ name: Schema.NonEmptyString, status: Schema.Literal('error') }),
+  ]),
+);
+
+/** The cases a sampled run picked, bounded like the failing list. Absent without sampling. */
+const sampledCaseFields = {
+  sampled_cases: Schema.optional(
+    Schema.Array(Schema.Struct({ test_id: resourceIdSchema, case_id: resourceIdSchema })),
+  ),
+  omitted_sampled_cases: Schema.optional(nonnegativeIntegerSchema),
+};
+
 /** One case as `attest show run` lists it. */
 const caseResultSchema = Schema.Struct({
   test_id: Schema.NonEmptyString,
   case_id: Schema.NonEmptyString,
   verdict: caseResultVerdictSchema,
   duration_ms: durationSchema,
-  metrics: Schema.Array(
-    Schema.Union([
-      Schema.Struct({
-        name: Schema.NonEmptyString,
-        status: Schema.Literal('evaluated'),
-        score: Schema.Finite,
-        pass: Schema.Boolean,
-      }),
-      Schema.Struct({ name: Schema.NonEmptyString, status: Schema.Literal('error') }),
-    ]),
-  ),
+  metrics: metricOutcomesSchema,
   reason: Schema.optional(caseReasonSchema),
 });
 
@@ -71,6 +83,27 @@ const caseMetricDetailSchema = Schema.Union([
   }),
 ]);
 
+const caseErrorSchema = Schema.Struct({
+  code: Schema.optional(Schema.String),
+  message: Schema.String,
+});
+
+/** One turn of a story. `generated_by` names the writer of a turn that no author wrote. */
+const caseTurnSchema = Schema.Struct({
+  turn_id: Schema.NonEmptyString,
+  turn_index: nonnegativeIntegerSchema,
+  verdict: caseResultVerdictSchema,
+  duration_ms: durationSchema,
+  generated_by: Schema.optional(
+    Schema.Struct({ writer: turnWriterSchema, instructions: Schema.String }),
+  ),
+  input: Schema.optional(jsonValueSchema),
+  expected: Schema.optional(jsonValueSchema),
+  output: Schema.optional(jsonValueSchema),
+  error: Schema.optional(caseErrorSchema),
+  metrics: Schema.Array(caseMetricDetailSchema),
+});
+
 /** Sizes a trace without repeating its payloads. */
 const traceSummarySchema = Schema.Struct({
   trace_id: Schema.String,
@@ -84,6 +117,7 @@ const traceSummarySchema = Schema.Struct({
  * One case as `attest show case` prints it. A run does not store `expected`, so it comes from the
  * project: `confirmed` means the authored case is unchanged since the run, `none` means it has no
  * expected value, and `unconfirmed` means it changed or is gone, so no value is given.
+ * For a story, `turns` holds every turn, and the fields beside it describe the last one.
  */
 const caseDetailSchema = Schema.Struct({
   run_id: Schema.NonEmptyString,
@@ -99,12 +133,11 @@ const caseDetailSchema = Schema.Struct({
   expected_state: Schema.Literals(['confirmed', 'none', 'unconfirmed']),
   expected: Schema.optional(jsonValueSchema),
   output: Schema.optional(jsonValueSchema),
-  error: Schema.optional(
-    Schema.Struct({ code: Schema.optional(Schema.String), message: Schema.String }),
-  ),
+  error: Schema.optional(caseErrorSchema),
   lifecycle_error: Schema.optional(Schema.String),
   stderr_excerpt: Schema.optional(Schema.String),
   metrics: Schema.Array(caseMetricDetailSchema),
+  turns: Schema.optional(Schema.Array(caseTurnSchema)),
   trace: Schema.optional(traceSummarySchema),
 });
 
@@ -112,9 +145,15 @@ type CaseDetail = typeof caseDetailSchema.Type;
 
 type CaseResult = typeof caseResultSchema.Type;
 
+type CaseTurn = typeof caseTurnSchema.Type;
+
 type FailingCase = typeof failingCaseSchema.Type;
 
 type FailingCaseList = typeof failingCaseListSchema.Type;
+
+type MetricOutcomes = typeof metricOutcomesSchema.Type;
+
+type SampledCaseList = Schema.Struct.Type<typeof sampledCaseFields>;
 
 type TraceSummary = typeof traceSummarySchema.Type;
 
@@ -125,9 +164,14 @@ export {
   caseReasonSchema,
   caseResultSchema,
   failingCaseListSchema,
+  metricOutcomesSchema,
+  sampledCaseFields,
   type CaseDetail,
   type CaseResult,
+  type CaseTurn,
   type FailingCase,
   type FailingCaseList,
+  type MetricOutcomes,
+  type SampledCaseList,
   type TraceSummary,
 };

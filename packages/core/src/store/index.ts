@@ -19,7 +19,7 @@ export {
 
 export { caseReason, failedCheckReasons, type CaseReasonEvidence } from './case-reason.js';
 
-export { toFailingCaseList } from './failing-cases.js';
+export { toFailingCaseList, toMetricOutcomes, toSampledCaseList } from './case-lists.js';
 
 export { type CacheKind, type CacheStore } from './cache.js';
 

@@ -9,7 +9,10 @@ import {
   type EvalRun,
   type EvalRunSummary,
   type FailingCaseList,
+  type SampledCaseList,
 } from '@attest/contracts';
+
+import { toSampledCaseList } from '@attest/core';
 
 import { summarizeEvalCases } from '../normalization.js';
 import type {
@@ -38,6 +41,10 @@ type RunResultFacts = {
   terminalFailure: EvalTerminalFailureFactory;
 };
 
+/** Names the cases a sample picked, because its seed alone does not say which ones ran. */
+const sampledCasesOf = ({ snapshot }: Readonly<EvalRun>): SampledCaseList | undefined =>
+  snapshot.selection?.sample === undefined ? undefined : toSampledCaseList(snapshot.selected_cases);
+
 /** Builds the completed pass/fail envelope shared by JSON and the final JSONL event. */
 const completedResult = ({ run, summary, failingCases }: RunResultFacts): EvalFinalResultData => {
   const verdict = summary.failed_cases === 0 ? 'pass' : 'fail';
@@ -59,6 +66,7 @@ const completedResult = ({ run, summary, failingCases }: RunResultFacts): EvalFi
     snapshot_hash: run.snapshot_hash,
     status: 'completed' as const,
     summary,
+    ...sampledCasesOf(run),
   };
 
   if (run.snapshot.selection !== undefined)
@@ -104,7 +112,7 @@ const terminalResultFor = (
   if (status === 'completed') return completedResult(facts);
 
   const { run, summary, failingCases, terminalFailure } = facts;
-  const details = { run_id: run.run_id, status, summary, ...failingCases };
+  const details = { run_id: run.run_id, status, summary, ...sampledCasesOf(run), ...failingCases };
 
   if (status === 'cancelled')
     return terminalFailure('cancelled', 'Eval run was cancelled.', details);

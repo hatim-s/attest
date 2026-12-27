@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CASE_REASON_LIMIT } from '@attest/contracts';
 
 import { caseReason } from '../case-reason.js';
-import { toFailingCaseList } from '../failing-cases.js';
+import { toFailingCaseList } from '../case-lists.js';
 import type { StoredMetricEvaluation } from '../types.js';
 
 const completed = (
@@ -97,7 +97,7 @@ describe('caseReason', () => {
         { ...metric, metricName: 'bare' },
         { ...metric, metricName: 'fine', pass: true },
       ]),
-    ).toBe('checks: missing name; judge: too long; bare: scored 0.5');
+    ).toBe('checks failed: missing name; judge failed: too long; bare failed: scored 0.5');
   });
 
   it('puts metric errors and missing metrics before failed checks', () => {
@@ -114,7 +114,73 @@ describe('caseReason', () => {
         ],
         ['low', 'broken', 'absent'],
       ),
-    ).toBe('broken: nonzero_exit: exited with code 2; absent: did not evaluate; low: scored 0');
+    ).toBe(
+      'broken error: nonzero_exit: exited with code 2; absent did not evaluate; low failed: scored 0',
+    );
+  });
+});
+
+describe('caseReason of a story', () => {
+  const failed = {
+    metricName: 'exact',
+    kind: 'assertion',
+    status: 'evaluated',
+    score: 0,
+    pass: false,
+    rationale: 'not equal',
+  } as const;
+
+  const turn = (turn_index: number, turn_id: string) => ({
+    turn_id,
+    turn_index,
+    artifacts: [],
+    startedAt: '2026-01-01T00:00:00.000Z',
+    durationMs: 1,
+  });
+
+  const passedTurn = { ...turn(0, 'first'), verdict: 'pass', output: 'a', metrics: [] } as const;
+
+  it('names the turn whose metric failed', () => {
+    expect(
+      caseReason({
+        outcome: 'completed',
+        response: { output: 'b' },
+        diagnostics: {
+          storyEvidence: [
+            passedTurn,
+            { ...turn(1, 'reason'), verdict: 'fail', output: 'b', metrics: [failed] },
+          ],
+        },
+        expectedMetrics: ['1:exact'],
+        metrics: [{ ...failed, metricName: '1:exact' }],
+      }),
+    ).toBe('turn "reason": exact failed: not equal');
+  });
+
+  it('names the turn that errored before an earlier turn that only failed', () => {
+    expect(
+      caseReason({
+        outcome: 'invocation_error',
+        errorCode: 'nonzero_exit',
+        errorMessage: 'exited with code 1',
+        diagnostics: {
+          stderrExcerpt: 'Error: boom',
+          storyEvidence: [
+            { ...passedTurn, verdict: 'fail', metrics: [failed] },
+            {
+              ...turn(1, 'reason'),
+              verdict: 'error',
+              error: { code: 'nonzero_exit', message: 'exited with code 1' },
+              metrics: [],
+            },
+          ],
+        },
+        expectedMetrics: ['0:exact'],
+        metrics: [{ ...failed, metricName: '0:exact' }],
+      }),
+    ).toBe(
+      'turn "reason": nonzero_exit: exited with code 1 (stderr: Error: boom); turn "first": exact failed: not equal',
+    );
   });
 });
 

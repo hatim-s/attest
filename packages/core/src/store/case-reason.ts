@@ -1,4 +1,5 @@
 import { CASE_REASON_LIMIT, isJsonArray, isJsonObject, isString } from '@attest/contracts';
+import type { StoredStoryTurn } from './internal/record-schema.js';
 import type { CaseRecord, StoredMetricEvaluation } from './types.js';
 
 type CompletedCaseRecord = Extract<CaseRecord, { outcome: 'completed' }>;
@@ -76,46 +77,86 @@ const failedCheckReasons = (metric: Pick<StoredMetricEvaluation, 'details'>): st
 
 const describeMetric = (metric: StoredMetricEvaluation): string => {
   if (metric.status === 'error')
-    return `${metric.metricName}: ${metric.error.kind}: ${metric.error.message}`;
+    return `${metric.metricName} error: ${metric.error.kind}: ${metric.error.message}`;
 
   const checks = failedCheckReasons(metric);
   const why = checks.length > 0 ? checks.join(', ') : metric.rationale;
 
-  return `${metric.metricName}: ${why === undefined || why.trim() === '' ? `scored ${metric.score}` : why}`;
+  return `${metric.metricName} failed: ${why === undefined || why.trim() === '' ? `scored ${metric.score}` : why}`;
 };
 
 /** Lists what stopped the case from passing, with missing evidence ahead of failed checks. */
-const describeMetrics = ({ expectedMetrics, metrics }: CaseReasonEvidence): string[] => {
+const describeMetrics = (
+  expectedMetrics: readonly string[],
+  metrics: readonly StoredMetricEvaluation[],
+): string[] => {
   const names = metrics.map(({ metricName }) => metricName);
   const duplicates = new Set(names.filter((name, index) => names.indexOf(name) !== index));
   const expected = metrics.filter(({ metricName }) => expectedMetrics.includes(metricName));
 
   return [
-    ...expected.filter(({ status }) => status === 'error').map(describeMetric),
-    ...expectedMetrics
-      .filter((name) => !names.includes(name))
-      .map((name) => `${name}: did not evaluate`),
-    ...[...duplicates].map((name) => `${name}: evaluated more than once`),
-    ...expected
-      .filter((metric) => metric.status === 'evaluated' && !metric.pass)
-      .map(describeMetric),
+    ...expected.flatMap((metric) => (metric.status === 'error' ? [describeMetric(metric)] : [])),
+    ...expectedMetrics.flatMap((name) =>
+      names.includes(name) ? [] : [`${name} did not evaluate`],
+    ),
+    ...[...duplicates].map((name) => `${name} evaluated more than once`),
+    ...expected.flatMap((metric) =>
+      metric.status === 'evaluated' && !metric.pass ? [describeMetric(metric)] : [],
+    ),
   ];
 };
 
+/**
+ * Names each story turn that did not pass. An errored turn ends its story, so it is the last one,
+ * the stderr belongs to it, and it goes first.
+ */
+const describeTurns = (
+  turns: readonly StoredStoryTurn[],
+  { diagnostics, expectedMetrics }: CaseReasonEvidence,
+): string[] =>
+  turns
+    .filter(({ verdict }) => verdict !== 'pass')
+    .toSorted((left, right) => Number(right.verdict === 'error') - Number(left.verdict === 'error'))
+    .map((turn) => {
+      // The case names a turn's metrics `<turn index>:<metric>`.
+      const prefix = `${turn.turn_index}:`;
+
+      const why =
+        'error' in turn
+          ? describeError(
+              turn.error.code ?? 'agent_error',
+              turn.error.message,
+              diagnostics.stderrExcerpt,
+            )
+          : describeMetrics(
+              expectedMetrics.flatMap((name) =>
+                name.startsWith(prefix) ? [name.slice(prefix.length)] : [],
+              ),
+              turn.metrics,
+            ).join(', ');
+
+      return `turn "${turn.turn_id}": ${why || turn.verdict}`;
+    });
+
 const describeCase = (evidence: CaseReasonEvidence): string => {
-  const { stderrExcerpt, lifecycleError } = evidence.diagnostics;
+  const { stderrExcerpt, lifecycleError, storyEvidence } = evidence.diagnostics;
+
+  if (evidence.outcome === 'completed' && lifecycleError !== undefined)
+    return `lifecycle: ${lifecycleError}`;
+
+  const turns = storyEvidence === undefined ? [] : describeTurns(storyEvidence, evidence);
+
+  if (turns.length > 0) return turns.join('; ');
 
   if (evidence.outcome !== 'completed')
     return describeError(evidence.errorCode, evidence.errorMessage, stderrExcerpt);
-
-  if (lifecycleError !== undefined) return `lifecycle: ${lifecycleError}`;
 
   const { error } = evidence.response;
 
   if (error !== undefined)
     return describeError(error.code ?? 'agent_error', error.message, stderrExcerpt);
 
-  return describeMetrics(evidence).join('; ');
+  return describeMetrics(evidence.expectedMetrics, evidence.metrics).join('; ');
 };
 
 /**

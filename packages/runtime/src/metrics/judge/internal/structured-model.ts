@@ -76,6 +76,12 @@ const parseModel = (qualifiedModel: string): ParsedModel => {
   return { provider, model };
 };
 
+/** Names the variable to set. The SDK's own message goes through a generic wrapper and is lost. */
+const requireApiKey = (name: 'ANTHROPIC_API_KEY' | 'OPENAI_API_KEY'): void => {
+  if (process.env[name] === undefined || process.env[name] === '')
+    throw new AttestMetricError('judge_provider_error', `${name} is not set.`);
+};
+
 /**
  * Loads only the parsed provider's SDK and returns its adapter constructor, so load failures stay
  * apart from construction failures. API keys never reach prompts, records, errors, or logging.
@@ -91,10 +97,13 @@ const loadAdapterFactory = async (
     // SAFETY: The provider prefix was validated above; the SDK sends this model identifier to Anthropic, which resolves supported identifiers at request time.
     const model = parsedModel.model as AnthropicChatModel;
 
-    return () =>
-      options.anthropicApiKey === undefined
-        ? anthropicText(model)
-        : createAnthropicChat(model, options.anthropicApiKey);
+    return () => {
+      if (options.anthropicApiKey !== undefined)
+        return createAnthropicChat(model, options.anthropicApiKey);
+      requireApiKey('ANTHROPIC_API_KEY');
+
+      return anthropicText(model);
+    };
   }
 
   const { createOpenaiChat, openaiText } = await import('@tanstack/ai-openai');
@@ -102,10 +111,12 @@ const loadAdapterFactory = async (
   // SAFETY: The provider prefix was validated above; the SDK sends this model identifier to OpenAI, which resolves supported identifiers at request time.
   const model = parsedModel.model as OpenAIChatModel;
 
-  return () =>
-    options.openaiApiKey === undefined
-      ? openaiText(model)
-      : createOpenaiChat(model, options.openaiApiKey);
+  return () => {
+    if (options.openaiApiKey !== undefined) return createOpenaiChat(model, options.openaiApiKey);
+    requireApiKey('OPENAI_API_KEY');
+
+    return openaiText(model);
+  };
 };
 
 /** Sums token usage across attempts, staying undefined when no attempt reported any. */
@@ -293,7 +304,10 @@ const callStructuredModel = <S extends Schema.ConstraintDecoder<unknown> & Schem
 
     const adapter = yield* Effect.try({
       try: createAdapter,
-      catch: (cause) => new MetricOperationError({ reason: 'foreign', cause }),
+      catch: (cause) =>
+        cause instanceof AttestMetricError
+          ? cause
+          : new MetricOperationError({ reason: 'foreign', cause }),
     });
 
     return yield* callWithTanStack({

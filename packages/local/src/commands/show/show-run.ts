@@ -4,6 +4,7 @@ import {
   caseReason,
   MAX_PAGE_LIMIT,
   summarizeCaseRecord,
+  toMetricOutcomes,
   type CaseRecord,
   type CaseSummary,
   type RunStore,
@@ -28,11 +29,7 @@ const toCaseResult = (record: CaseRecord): CaseResult => {
     case_id: record.caseId,
     verdict,
     duration_ms: record.durationMs,
-    metrics: record.metrics.map((metric) =>
-      metric.status === 'evaluated'
-        ? { name: metric.metricName, status: metric.status, score: metric.score, pass: metric.pass }
-        : { name: metric.metricName, status: metric.status },
-    ),
+    metrics: toMetricOutcomes(record.metrics),
   };
 
   return verdict === 'pass' ? result : { ...result, reason: caseReason(record) };

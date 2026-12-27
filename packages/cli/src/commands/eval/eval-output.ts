@@ -44,6 +44,16 @@ const renderFailingCases = (run: ExecutedRun): string[] => {
   ];
 };
 
+/** Names the cases a sample picked, so a person can rerun one with `--case`. */
+const renderSampledCases = ({ sampled_cases, omitted_sampled_cases }: ExecutedRun): string[] => {
+  if (sampled_cases === undefined) return [];
+  const names = sampled_cases.map(({ test_id, case_id }) => `${test_id}/${case_id}`).join(', ');
+
+  return [
+    `  sampled: ${names}${omitted_sampled_cases ? `, and ${omitted_sampled_cases} more` : ''}`,
+  ];
+};
+
 /**
  * Renders a run that executed: its id, counts, the cases that did not pass, and the commands to
  * inspect, view and compare it. A failure before the run has only the result line.
@@ -67,6 +77,7 @@ const renderHumanFinalResult = (
       : [
           `  selection: ${selection.selected_cases} of ${selection.total_cases} cases, ${selection.matched_cases} matched`,
           ...(selection.sample === undefined ? [] : [`  sample seed: ${selection.sample.seed}`]),
+          ...renderSampledCases(run),
         ]),
     `  passed: ${summary.passed_cases}`,
     `  failed: ${summary.failed_cases}`,
