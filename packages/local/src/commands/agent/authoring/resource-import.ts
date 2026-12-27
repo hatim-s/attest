@@ -225,7 +225,10 @@ const readCurlBodyFile = Effect.fn('readCurlBodyFile')(function* (
       }
 
       return yield* Effect.try({
-        try: () => new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes)),
+        try: () =>
+          new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+            Buffer.concat(chunks, bytes),
+          ),
         catch: (cause) =>
           new LocalError('cli_usage', 'Could not safely read the cURL body file.', {
             path: '/source',
@@ -262,6 +265,16 @@ const parseCurlInput = <A>(parse: () => A) =>
       }),
   );
 
+/** Standard request headers that never carry a credential, so naming them would only be noise. */
+const ORDINARY_HEADERS: ReadonlySet<string> = new Set([
+  'accept',
+  'accept-encoding',
+  'accept-language',
+  'cache-control',
+  'content-type',
+  'user-agent',
+]);
+
 /**
  * Names the captured header and query values that the agent file keeps as plain text. No name list
  * knows every credential, so the user gets to check the rest. Values stay out of the warning.
@@ -275,7 +288,10 @@ const literalValueWarnings = (request: HttpRequestTemplate): CliWarning[] =>
   ).flatMap(([kind, values]) => {
     const names = Object.entries(values ?? {}).flatMap(([name, value]) =>
       // Quoted, because a query name can hold a line break that would forge a line of the preview.
-      isLiteralTemplateValue(value) ? [JSON.stringify(name)] : [],
+      isLiteralTemplateValue(value) &&
+      !(kind === 'header' && ORDINARY_HEADERS.has(name.toLowerCase()))
+        ? [JSON.stringify(name)]
+        : [],
     );
 
     return names.length === 0
@@ -313,6 +329,7 @@ const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResour
     parseCurlCommand(source, {
       allowLiterals: request.allow_literals,
       bodyFile,
+      bearerEnv: request.bearer_env,
       headerSecrets: request.header_env,
       querySecrets: request.query_env,
       placeholders: request.placeholders?.map((mapping) => ({
@@ -323,21 +340,28 @@ const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResour
   );
 
   const transport =
-    request.polling === undefined
+    'stream_format' in request
       ? {
-          kind: 'http' as const,
+          kind: 'stream' as const,
           lifecycle: 'external' as const,
-          response_mode: 'mapped' as const,
+          format: request.stream_format,
           request: curl.request,
-          extraction: request.extraction,
         }
-      : {
-          kind: 'polling' as const,
-          lifecycle: 'external' as const,
-          submit: curl.request,
-          extraction: request.extraction,
-          ...request.polling,
-        };
+      : !('polling' in request)
+        ? {
+            kind: 'http' as const,
+            lifecycle: 'external' as const,
+            response_mode: 'mapped' as const,
+            request: curl.request,
+            extraction: request.extraction,
+          }
+        : {
+            kind: 'polling' as const,
+            lifecycle: 'external' as const,
+            submit: curl.request,
+            extraction: request.extraction,
+            ...request.polling,
+          };
 
   const candidate: Mutable<AgentResource> = {
     schema: AGENT_RESOURCE_SCHEMA_ID,
@@ -353,12 +377,14 @@ const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResour
   if (request.limits !== undefined) candidate.limits = request.limits;
 
   const headerNames = Object.keys(request.header_env ?? {});
+
+  if (request.bearer_env !== undefined) headerNames.push('Authorization');
   const queryNames = Object.keys(request.query_env ?? {});
 
   if (headerNames.length + queryNames.length > 0) {
     const redaction: Mutable<NonNullable<AgentResource['redaction']>> = {};
 
-    if (request.header_env !== undefined) redaction.headers = headerNames;
+    if (headerNames.length > 0) redaction.headers = headerNames;
 
     if (request.query_env !== undefined) redaction.query = queryNames;
     candidate.redaction = redaction;

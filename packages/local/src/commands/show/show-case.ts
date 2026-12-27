@@ -176,6 +176,14 @@ const toTurn = (turn: StoredStoryTurn): CaseTurn => {
       return { ...shared, ended_by: turn.ended_by, output: turn.output, generated_by: generatedBy };
     case 'agent_error':
       return { ...shared, ended_by: turn.ended_by, error: turn.error, generated_by: generatedBy };
+    case 'hook_error':
+      return {
+        ...shared,
+        ended_by: turn.ended_by,
+        error: turn.error,
+        output: turn.output,
+        generated_by: generatedBy,
+      };
     case 'writer_error':
       return {
         ...shared,

@@ -93,12 +93,12 @@ cases. The output holds up to 100 cases, and `omitted_cases` counts the rest. A 
 skipped because the agent gave no output is left out of the printed scores. JSON lists it with
 `"kind": "skipped_no_output"`.
 
-`show case` prints the input, expected value, output or error, stderr excerpt, metrics with their
+`show case` prints the input, output or error, expected value, stderr excerpt, metrics with their
 rationale, failed checks and the stderr of a crashed metric command, and a trace summary. The summary names
 up to 20 tools in the order they were called: `tool_calls` in JSON, and `omitted_tool_calls` counts
 the rest. For a [story](./tests-and-datasets.md#stories) it
 prints every turn in order, with its own input, output and metrics, and names the writer of a
-generated turn. Without `--run` it reads the newest run that has the case. When several tests in that
+generated turn. It also says where corrections went, and at which turn the story stopped and why. Without `--run` it reads the newest run that has the case. When several tests in that
 run have the case id, it exits 2 and lists the test ids to pass to `--test`.
 
 Runs store redacted case definitions, including expected values. Older runs without a stored
@@ -424,11 +424,12 @@ returns `PROJECT_NOT_FOUND`. A file from `attest report` serves the same routes 
 snapshot without network access.
 
 The page of one case in one run shows the expected value next to the output and marks where they
-differ: word by word for two texts, line by line for two JSON values. Key order does not count. A
+differ: word by word for two texts, line by line for two JSON values. Key order does not count.
+Values with too little in common are not marked, and redacted values are never called the same. A
 story shows its turns in order. Turns that did not pass start open, and a list on top links to every
 turn. Each turn has its input, output or error, expected value and checks, plus who wrote a
-generated input and where any corrections went. Steps, stderr and warnings are from the last turn
-that ran. Runs from before Attest saved turns and expected values show the input, output and checks.
+generated input and where any corrections went. Steps and stderr are from the last turn that ran, and
+warnings belong to the whole case. Opening a turn puts it in the address. Runs from before Attest saved turns and expected values show the input, output and checks.
 
 On the Test cases tab, Failing means the case failed or errored in the newest run of the window
 that has a result for every planned case. Flaky means its result changed and changed back on the

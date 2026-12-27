@@ -1,9 +1,15 @@
 import * as Effect from 'effect/Effect';
+import { AgentInvocationError } from '../../../errors.js';
 // EFFECT-ROOT: owned stream fixture execution.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 
-import { AGENT_PROTOCOL, AGENT_RESOURCE_SCHEMA_ID, type AgentRequest } from '@attest/contracts';
+import {
+  AGENT_PROTOCOL,
+  AGENT_RESOURCE_SCHEMA_ID,
+  type AgentRequest,
+  type StreamFormat,
+} from '@attest/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -38,17 +44,22 @@ const request: AgentRequest = {
   input: { prompt: 'ping' },
 };
 
+type CustomStreamAgent = StreamAgentResource & {
+  transport: Extract<StreamAgentResource['transport'], { format: 'custom' }>;
+};
+
 const agent = (
   origin: string,
   framing: 'sse' | 'jsonl',
-  overrides: Partial<StreamAgentResource> = {},
-): StreamAgentResource => ({
+  overrides: Partial<CustomStreamAgent> = {},
+): CustomStreamAgent => ({
   schema: AGENT_RESOURCE_SCHEMA_ID,
   id: 'stream',
   name: 'Stream',
   transport: {
     kind: 'stream',
     lifecycle: 'external',
+    format: 'custom',
     framing,
     request: { method: 'POST', url: `${origin}/stream`, body: '{{request}}' },
     terminal_pointer: '/type',
@@ -60,6 +71,32 @@ const agent = (
 });
 
 describe('HTTP streaming adapter', () => {
+  it('keeps the terminal response when releasing the body fails', async () => {
+    const result = await Effect.runPromise(
+      invokeStreamingAgent(agent('http://127.0.0.1:1', 'jsonl'), request, {
+        requestStream: () =>
+          Effect.succeed({
+            status: 200,
+            headers: {},
+            read: Effect.succeed({
+              done: false,
+              value: new TextEncoder().encode('{"type":"result","output":"done"}\n'),
+            }),
+            close: Effect.fail(new AgentInvocationError('network', 'Release unconfirmed.')),
+          }),
+      }),
+    );
+
+    const warning = { code: 'transport_cleanup_unconfirmed' };
+
+    expect(result).toMatchObject({
+      status: 'ok',
+      raw: { output: 'done' },
+      warnings: [warning],
+      attempts: [{ status: 'ok', warnings: [warning] }],
+    });
+  });
+
   it.each([
     {
       name: 'the documented stream',
@@ -638,5 +675,161 @@ describe('accepted stream reads', () => {
     if (observed._tag === 'Failure')
       expect(observed.failure.message).toBe('Streaming body failed.');
     await Effect.runPromise(owner.awaitRead);
+  });
+});
+
+const chatFixtures: Record<StreamFormat, string> = {
+  'openai-chat': [
+    'data: {"choices":[],"usage":{"completion_tokens":2}}',
+    'data: {"choices":[{"index":0,"delta":{"content":"hello "},"finish_reason":null}]}',
+    'data: {"choices":[{"index":0,"delta":{"content":"there"},"finish_reason":null}]}',
+    'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}',
+    'data: [DONE]',
+  ].join('\n\n'),
+  'ai-sdk-ui': [
+    'data: {"type":"start","messageId":"test"}',
+    'data: {"type":"text-delta","id":"text","delta":"hello "}',
+    'data: {"type":"text-delta","id":"text","delta":"there"}',
+    'data: {"type":"finish","finishReason":"stop"}',
+    'data: [DONE]',
+  ].join('\n\n'),
+  'anthropic-messages': [
+    'event: ping\ndata: {"type":"ping"}',
+    'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"hello "}}',
+    'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"there"}}',
+    'event: message_stop\ndata: {"type":"message_stop"}',
+  ].join('\n\n'),
+};
+
+const invokeChat = (format: StreamFormat, fixture: string, pointers?: readonly string[]) =>
+  invokeStreamingAgent(
+    {
+      schema: AGENT_RESOURCE_SCHEMA_ID,
+      id: 'chat',
+      name: 'Chat',
+      redaction: pointers === undefined ? undefined : { event_pointers: pointers },
+      transport: {
+        kind: 'stream',
+        lifecycle: 'external',
+        format,
+        request: { url: 'https://example.test/chat', method: 'POST' },
+      },
+    },
+    {
+      protocol: AGENT_PROTOCOL,
+      run_id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+      case_id: 'chat',
+      input: 'hello',
+    },
+    createFetchHttpTransports(() =>
+      Promise.resolve(
+        new Response(`${fixture}\n\n`, { headers: { 'content-type': 'text/event-stream' } }),
+      ),
+    ),
+  );
+
+it.each(['openai-chat', 'ai-sdk-ui', 'anthropic-messages'] as const)(
+  'joins the %s event sequence',
+  async (format) => {
+    expect(await Effect.runPromise(invokeChat(format, chatFixtures[format]))).toMatchObject({
+      status: 'ok',
+      raw: { output: 'hello there' },
+    });
+  },
+);
+
+it('follows OpenAI choice zero even when a different choice ends first', async () => {
+  const events = [
+    {
+      choices: [
+        { index: 1, delta: { content: 'wrong' }, finish_reason: 'stop' },
+        { index: 0, delta: { content: 'correct' }, finish_reason: null },
+      ],
+    },
+    { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+  ];
+
+  const fixture = events.map((event) => `data: ${JSON.stringify(event)}`).join('\n\n');
+  const result = await Effect.runPromise(invokeChat('openai-chat', fixture));
+
+  expect(result).toMatchObject({ status: 'ok', raw: { output: 'correct' } });
+});
+
+it.each([
+  {
+    format: 'openai-chat' as const,
+    finish: '{"choices":[{"index":0,"finish_reason":"content_filter"}]}',
+    code: 'content_filter',
+  },
+  {
+    format: 'ai-sdk-ui' as const,
+    finish: '{"type":"finish","finishReason":"error"}',
+    code: 'error',
+  },
+  {
+    format: 'ai-sdk-ui' as const,
+    finish: '{"type":"finish","finishReason":"content-filter"}',
+    code: 'content-filter',
+  },
+  {
+    format: 'ai-sdk-ui' as const,
+    finish: '{"type":"abort","reason":"user cancelled"}',
+    code: 'abort',
+  },
+  {
+    format: 'anthropic-messages' as const,
+    finish:
+      '{"type":"message_delta","delta":{"stop_reason":"refusal"}}\n\ndata: {"type":"message_stop"}',
+    code: 'refusal',
+  },
+])('returns $code as a provider agent error', async ({ format, finish, code }) => {
+  const result = await Effect.runPromise(invokeChat(format, `data: ${finish}`));
+
+  expect(result).toMatchObject({ status: 'ok', raw: { error: { code } } });
+
+  if (code === 'abort') expect(JSON.stringify(result)).toContain('user cancelled');
+});
+
+it.each([
+  { format: 'openai-chat' as const, finish: '{"choices":[{"index":0,"finish_reason":"length"}]}' },
+  { format: 'ai-sdk-ui' as const, finish: '{"type":"finish","finishReason":"length"}' },
+  {
+    format: 'anthropic-messages' as const,
+    finish:
+      '{"type":"message_delta","delta":{"stop_reason":"max_tokens"}}\n\ndata: {"type":"message_stop"}',
+  },
+])('keeps truncated $format output with a warning', async ({ format, finish }) => {
+  const result = await Effect.runPromise(invokeChat(format, `data: ${finish}`));
+
+  expect(result).toMatchObject({ status: 'ok', warnings: [{ code: 'output_truncated' }] });
+});
+
+it('omits partial output from EOF messages when event redaction is configured', async () => {
+  const result = await Effect.runPromise(
+    invokeChat('ai-sdk-ui', 'data: {"type":"text-delta","delta":"private event text"}', ['/delta']),
+  );
+
+  expect(result.status).toBe('invocation_error');
+  expect(JSON.stringify(result)).not.toContain('private event text');
+});
+
+it('reports a provider error and the partial answer on an incomplete stream', async () => {
+  expect(
+    await Effect.runPromise(
+      invokeChat('ai-sdk-ui', 'data: {"type":"error","errorText":"unavailable"}'),
+    ),
+  ).toMatchObject({ status: 'ok', raw: { error: { message: 'unavailable' } } });
+  expect(
+    await Effect.runPromise(
+      invokeChat(
+        'anthropic-messages',
+        chatFixtures['anthropic-messages'].split('\n\nevent: message_stop')[0]!,
+      ),
+    ),
+  ).toMatchObject({
+    status: 'invocation_error',
+    error: {
+      message: 'Streaming response closed without a terminal result. Text so far: "hello there"',
+    },
   });
 });

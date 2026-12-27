@@ -129,7 +129,7 @@ const writeWebResponse = async (response: Response, outgoing: ServerResponse): P
  * Serves a runner over `node:http`. Bun and Workers do not need this: pass `runner.fetch` to
  * a host-owned Effect execution root. The host must keep the runner scope alive.
  */
-const serveAgentRunner = (
+const serveCallbackRunner = (
   runner: AgentRunner,
   { host = '127.0.0.1', port }: ServeAgentRunnerOptions,
 ): Effect.Effect<ServedAgentRunner, RunnerServerError, Scope.Scope> =>
@@ -218,7 +218,7 @@ const serveAgentRunner = (
   });
 
 export {
-  serveAgentRunner,
+  serveCallbackRunner,
   RunnerServerError,
   type ListenerCloseError,
   type ServeAgentRunnerOptions,

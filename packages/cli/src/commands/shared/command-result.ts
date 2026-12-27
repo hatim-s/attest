@@ -287,15 +287,19 @@ const renderHumanCommandResult = (
   }
 };
 
-/** Renders a result that carries no project hashes as one JSON document or human text. */
+/**
+ * Renders a result that carries no project hashes as one JSON document or human text. Warnings are
+ * only in the JSON document, so a command that has some prints them for a person itself.
+ */
 const renderResult = <TResult>(
   command: string,
   output: 'human' | 'json',
   result: TResult,
   renderHuman: (result: TResult) => string,
+  warnings?: CliWarning[],
 ): string =>
   output === 'json'
-    ? serializeCliResult(createCliSuccessResult(command, result))
+    ? serializeCliResult(createCliSuccessResult(command, result, { warnings }))
     : renderHuman(result);
 
 /** Renders a local command result, with its project hashes, as JSON or human text. */

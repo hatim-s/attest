@@ -86,7 +86,11 @@ const fixtureValue = <A, E>(result: Exit.Exit<A, E>): A => {
 };
 
 /** Builds a native project with two independent command metrics and three turns per case. */
-const createStoryProject = async (caseIds: string[], withWriter = true) => {
+const createStoryProject = async (
+  caseIds: string[],
+  withWriter = true,
+  execution?: NonNullable<ProjectResources['project']['defaults']>['eval'],
+) => {
   const root = await createEmptyProject();
   await writeFile(join(root, 'agent.mjs'), agent);
   await writeFile(join(root, 'metric.mjs'), metric);
@@ -119,7 +123,7 @@ const createStoryProject = async (caseIds: string[], withWriter = true) => {
   );
 
   const candidate: ProjectResources = {
-    project,
+    project: { ...project, defaults: { ...project.defaults, eval: execution } },
     agents: [
       {
         schema: AGENT_RESOURCE_SCHEMA_ID,

@@ -171,6 +171,12 @@ const caseTurnSchema = Schema.Union([
     generated_by: generatedTurnSchema,
     error: caseErrorSchema,
   }),
+  Schema.Struct({
+    ...caseTurnFields,
+    ended_by: Schema.Literal('hook_error'),
+    error: caseErrorSchema,
+    output: Schema.optional(jsonValueSchema),
+  }),
 ]);
 
 /** Something Attest noticed about a case that did not change its verdict by itself. */

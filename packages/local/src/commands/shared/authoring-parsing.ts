@@ -1,4 +1,4 @@
-import { argvSchema, parseWithSchema } from '@attest/contracts';
+import { argvSchema, isJsonArray, isString, parseWithSchema } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError, type CallerPath } from '../../errors/index.js';
@@ -14,6 +14,13 @@ const parseArgvJson = Effect.fn('parseArgvJson')(function* (value: string) {
   const argv = parseWithSchema(argvSchema, parsed);
 
   if (!argv.ok) {
+    // A list of strings can only break the rule about the program itself.
+    if (isJsonArray(parsed) && parsed.length > 0 && parsed.every(isString))
+      return yield* new LocalError('cli_usage', 'The program in `--argv-json` must be fixed.', {
+        path: '--argv-json',
+        hint: 'Put {{input}} in one of its arguments or in --stdin.',
+      });
+
     return yield* new LocalError('cli_usage', '`--argv-json` must be a non-empty string array.', {
       path: '--argv-json',
       hint: 'Pass a JSON array containing at least one string.',

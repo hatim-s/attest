@@ -23,7 +23,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   completeCallbackAgent,
   createLoopbackCompletionReceiver,
-  CallbackCleanupError,
   invokeCallbackAgent,
   type CallbackAgentResource,
   type CompletionReceiver,
@@ -438,39 +437,32 @@ describe('native callback ownership', () => {
     expect(calls).toBe(0);
   });
 
-  it('retains successful attempt evidence when foreign registration cleanup fails', async () => {
+  it('keeps the valid reply when foreign registration cleanup fails', async () => {
     const agent = await startAsyncAgent({});
 
     const result = await Effect.runPromise(
-      Effect.exit(
-        invokeCallbackAgent(callbackAgent(agent.origin), request, {
-          receiver: {
-            register: () =>
-              Effect.succeed({
-                url: 'http://127.0.0.1/completion',
-                token: 'private-token-value',
-                completion: Effect.succeed(completion()),
-                release: () =>
-                  Effect.fail(new AgentInvocationError('network', 'Release unconfirmed.')),
-              }),
-            close: () => Effect.void,
-          },
-        }),
-      ),
+      invokeCallbackAgent(callbackAgent(agent.origin), request, {
+        receiver: {
+          register: () =>
+            Effect.succeed({
+              url: 'http://127.0.0.1/completion',
+              token: 'private-token-value',
+              completion: Effect.succeed(completion()),
+              release: () =>
+                Effect.fail(new AgentInvocationError('network', 'Release unconfirmed.')),
+            }),
+          close: () => Effect.void,
+        },
+      }),
     );
 
-    expect(Exit.isFailure(result)).toBe(true);
+    const warning = { code: 'transport_cleanup_unconfirmed' };
 
-    if (Exit.isSuccess(result)) throw new Error('Expected cleanup failure.');
-    const failure = result.cause.reasons.find((reason) => reason._tag === 'Fail');
-    expect(failure?._tag === 'Fail' && failure.error.cause).toMatchObject({
-      success: { status: 'ok' },
+    expect(result).toMatchObject({
+      status: 'ok',
+      warnings: [warning],
+      attempts: [{ status: 'ok', warnings: [warning] }],
     });
-    expect(failure?._tag === 'Fail' && failure.error.applicationStarted).toBe(true);
-    expect(failure?._tag === 'Fail' && failure.error).toBeInstanceOf(CallbackCleanupError);
-
-    if (failure?._tag === 'Fail' && failure.error instanceof CallbackCleanupError)
-      expect(failure.error.result).toMatchObject({ status: 'ok', attempts: [{ status: 'ok' }] });
   });
 
   it('preserves a primary defect and still releases the registration', async () => {

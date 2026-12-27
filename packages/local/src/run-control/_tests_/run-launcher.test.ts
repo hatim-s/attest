@@ -423,16 +423,12 @@ describe('createRunLauncher', { timeout: 20_000 }, () => {
     const runId = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
     const registry = join(root, '.attest', 'eval-runs');
     await mkdir(registry, { recursive: true });
+    // This process stands in for a terminal `attest eval run`. The launcher holds no controller
+    // for the token, so it has to ask through the registry.
     const owner = await Effect.runPromiseExit(currentProcessOwner()).then(valueFromExit);
-
-    // This process stands in for a terminal `attest eval run`, because the launcher did not start it.
     await writeFile(
       join(registry, `${runId}.json`),
-      JSON.stringify({
-        ...owner,
-        run_id: runId,
-        token: 'terminal-run',
-      }),
+      JSON.stringify({ ...owner, run_id: runId, token: 'terminal-run' }),
     );
 
     expect(

@@ -61,6 +61,14 @@ export { caseReason, metricReasons, metricStderr } from '../store/case-reason.js
 
 export { formatScore } from './format-score.js';
 
+export {
+  askedCorrections,
+  correctionRoute,
+  quotedTurn,
+  storyStop,
+  type AskedCorrection,
+} from './story-flow.js';
+
 export type { InlineArtifact } from '@attest/contracts';
 
 export { StoreError } from '../store/store-error.js';

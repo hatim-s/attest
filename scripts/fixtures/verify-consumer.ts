@@ -7,7 +7,7 @@ import { openStore, withStoreScope } from '@attest/local/store';
 import { startViewServer } from '@attest/local/view-server';
 import { invokeAgent, justBashIsolation } from '@attest/executor';
 import { createAgentRunner } from '@attest/client';
-import { collectArtifacts, serveAgentRunner } from '@attest/client/node';
+import { collectArtifacts, serveCallbackRunner } from '@attest/client/node';
 import { createPiHandler } from '@attest/client/pi';
 import { executeResolvedEvalPlan } from '@attest/runtime';
 import { createSingleProjectCatalog, selectCases } from '@attest/core';
@@ -47,7 +47,7 @@ await Effect.runPromise(
         triggerToken: 'release-check',
       });
 
-      const served = yield* serveAgentRunner(runner, { port: 0 });
+      const served = yield* serveCallbackRunner(runner, { port: 0 });
       yield* Effect.promise(async () => {
         const trigger = await fetch(served.url, {
           method: 'POST',

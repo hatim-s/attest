@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { AgentInvocationError } from '../../errors.js';
+import { describeNetworkFailure } from '../../internal/network-failure.js';
 
 /** Keeps the accepted foreign read until close joins it, even if its observer was interrupted. */
 const makeStreamReader = (next: () => Promise<IteratorResult<Uint8Array>>) => {
@@ -12,7 +13,12 @@ const makeStreamReader = (next: () => Promise<IteratorResult<Uint8Array>>) => {
 
     return Effect.tryPromise({
       try: () => accepted,
-      catch: (cause) => new AgentInvocationError('network', 'Streaming body failed.', { cause }),
+      catch: (cause) =>
+        new AgentInvocationError(
+          'network',
+          describeNetworkFailure('Streaming body failed', cause),
+          { cause },
+        ),
     });
   });
 
@@ -24,7 +30,12 @@ const makeStreamReader = (next: () => Promise<IteratorResult<Uint8Array>>) => {
     // Either settlement confirms the read joined. A rejected read does not undo body release.
     return Effect.tryPromise({
       try: () => accepted,
-      catch: (cause) => new AgentInvocationError('network', 'Streaming body failed.', { cause }),
+      catch: (cause) =>
+        new AgentInvocationError(
+          'network',
+          describeNetworkFailure('Streaming body failed', cause),
+          { cause },
+        ),
     }).pipe(
       Effect.match({ onSuccess: () => undefined, onFailure: () => undefined }),
       Effect.interruptible,

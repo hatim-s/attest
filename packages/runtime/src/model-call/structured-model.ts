@@ -50,6 +50,7 @@ type ModelCall<S> = {
 type StructuredRequest<S> = ModelCall<S> & {
   adapter: AnyTextAdapter;
   executeChat: StructuredChatExecutor;
+  secrets: readonly string[];
 };
 
 /** Parses the spec's provider/model identifier and rejects unsupported prefixes with a stable error code. */
@@ -201,6 +202,7 @@ const callWithTanStack = <S extends Schema.ConstraintDecoder<unknown> & Schema.C
   responseSchema,
   callOptions,
   executeChat,
+  secrets,
 }: StructuredRequest<S>) =>
   withCancellationOwner(
     (cancelled) =>
@@ -240,6 +242,7 @@ const callWithTanStack = <S extends Schema.ConstraintDecoder<unknown> & Schema.C
               signal,
               observation,
               outputSchema,
+              secrets,
             }),
           );
 
@@ -347,6 +350,10 @@ const callStructuredModel = <S extends Schema.ConstraintDecoder<unknown> & Schem
       ...call,
       adapter,
       executeChat: options.executeChat ?? executeStructuredChat,
+      secrets: [
+        options.openaiApiKey ?? process.env.OPENAI_API_KEY,
+        options.anthropicApiKey ?? process.env.ANTHROPIC_API_KEY,
+      ].filter((value): value is string => value !== undefined && value.length > 0),
     });
   });
 

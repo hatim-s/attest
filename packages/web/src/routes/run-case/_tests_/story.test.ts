@@ -1,7 +1,7 @@
 import type { CaseRecord, StoredStoryTurn } from '@attest/core/records';
 import { expect, it } from 'vitest';
 import { caseExchange, turnExchange } from '../exchange.js';
-import { askedCorrections, stoppingTurn, storyTurns, turnAnchor, turnAtHash } from '../story.js';
+import { storyTurns, turnAnchor, turnAtHash } from '../story.js';
 
 type OutputTurn = Extract<StoredStoryTurn, { ended_by: 'output' }>;
 
@@ -22,15 +22,6 @@ const turn = (turn_index: number, fields: Partial<OutputTurn> = {}): StoredStory
   ended_by: 'output',
   output: 'Hi',
   ...fields,
-});
-
-const asks = (metricName: string, ...ids: string[]): OutputTurn['metrics'][number] => ({
-  metricName,
-  kind: 'exec',
-  status: 'evaluated',
-  score: 1,
-  pass: true,
-  corrections: ids.map((id) => ({ id, instruction: `Fix ${id}` })),
 });
 
 const RUN_ID = '01MAVRE9QMMEY0X1APKDWVRJA3';
@@ -66,10 +57,19 @@ it('reads a record without saved turns or an expected value as one plain exchang
   expect(caseExchange(old).expected).toBeUndefined();
 });
 
-it('gives each turn its own expected checks, and none to a turn without an output', () => {
+it('keeps the expected value of a single case', () => {
+  expect(caseExchange(record({ caseDefinition: { expected: '30 days' } })).expected).toBe(
+    '30 days',
+  );
+});
+
+it('gives each turn its own expected value and checks, and no checks without an output', () => {
   const { expectedMetrics } = record({});
 
-  expect(turnExchange(turn(1), expectedMetrics).expectedMetrics).toEqual(['exact', 'tone']);
+  expect(turnExchange(turn(1, { expected: '30 days' }), expectedMetrics)).toMatchObject({
+    expected: '30 days',
+    expectedMetrics: ['exact', 'tone'],
+  });
 
   const crashed: StoredStoryTurn = {
     ...turnFields,
@@ -77,39 +77,29 @@ it('gives each turn its own expected checks, and none to a turn without an outpu
     turn_index: 1,
     ended_by: 'agent_error',
     error: { message: 'Down' },
+    expected: '30 days',
   };
 
-  expect(turnExchange(crashed, expectedMetrics)).toMatchObject({
-    output: { kind: 'error', message: 'Down' },
-    expectedMetrics: [],
+  const exchange = turnExchange(crashed, expectedMetrics);
+
+  expect(exchange).toMatchObject({ error: 'Down', expected: '30 days', expectedMetrics: [] });
+  expect(exchange.output).toBeUndefined();
+});
+
+it('shows the output next to the error of a hook that failed after the agent answered', () => {
+  const broken = {
+    ...turnFields,
+    turn_id: 'broken',
+    turn_index: 1,
+    ended_by: 'hook_error',
+    error: { code: 'case_runner_failed', message: 'Hook exited with code 7.' },
+  } as const;
+
+  expect(turnExchange({ ...broken, output: 'Hi' }, [])).toMatchObject({
+    error: 'case_runner_failed: Hook exited with code 7.',
+    output: { kind: 'value', value: 'Hi' },
   });
-});
-
-it('says a story stopped only when its last turn had an error', () => {
-  expect(stoppingTurn([turn(0), turn(1, { verdict: 'fail' })])).toBeUndefined();
-  expect(stoppingTurn([turn(0), turn(1, { verdict: 'error' })])?.turn_id).toBe('t1');
-});
-
-it('follows corrections to the writer, the text or the JSON request of the next turn', () => {
-  const asking = turn(0, { metrics: [asks('tone', 'eta')] });
-  const generated = { writer: { model: 'openai/x' }, instructions: 'Ask.', duration_ms: 1 };
-  const routeTo = (next?: StoredStoryTurn) => askedCorrections(asking, next)?.sent?.by;
-
-  expect(routeTo(turn(1))).toBe('text');
-  expect(routeTo(turn(1, { input: { form: 'refund' } }))).toBe('field');
-  expect(routeTo(turn(1, { generated }))).toBe('writer');
-  expect(routeTo()).toBeUndefined();
-  expect(askedCorrections(turn(0), turn(1))).toBeUndefined();
-});
-
-it('sends only the first correction with an id, across every check of the turn', () => {
-  const asking = turn(0, { metrics: [asks('one', 'eta'), asks('two', 'eta', 'tone')] });
-
-  expect(askedCorrections(asking, turn(1))?.asked.map(({ repeated }) => repeated)).toEqual([
-    false,
-    true,
-    false,
-  ]);
+  expect(turnExchange(broken, []).output).toBeUndefined();
 });
 
 it('finds the linked turn whether or not the router decoded the address', () => {

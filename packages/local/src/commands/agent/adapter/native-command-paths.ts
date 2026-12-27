@@ -42,6 +42,8 @@ const inspectNativeCommand = Effect.fn('agent.inspectNativeCommand')(function* (
   cwd?: string,
 ) {
   const resolveArgument = Effect.fn('agent.resolveNativeArgument')(function* (argument: string) {
+    if (argument.includes('{{')) return argument;
+
     if (argument.startsWith('./') || argument.startsWith('../'))
       return resolve(projectRoot, argument);
 
@@ -63,7 +65,12 @@ const inspectNativeCommand = Effect.fn('agent.inspectNativeCommand')(function* (
   const first = argv[1];
   let missingScript: string | undefined;
 
-  if (SCRIPT_INTERPRETER.test(basename(command)) && first && !first.startsWith('-')) {
+  if (
+    SCRIPT_INTERPRETER.test(basename(command)) &&
+    first &&
+    !first.startsWith('-') &&
+    !first.includes('{{')
+  ) {
     const path = resolve(cwd ?? projectRoot, first);
 
     if (!(yield* Effect.promise(() => isFile(path)))) missingScript = path;

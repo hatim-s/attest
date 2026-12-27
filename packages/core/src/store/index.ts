@@ -31,6 +31,14 @@ export { caseInputExcerpt } from './case-input.js';
 
 export { createMetricNamer, type MetricName } from './metric-names.js';
 
+export {
+  askedCorrections,
+  correctionRoute,
+  quotedTurn,
+  storyStop,
+  type AskedCorrection,
+} from '../records/story-flow.js';
+
 export { toFailingCaseList, toMetricOutcomes, toSampledCaseList } from './case-lists.js';
 
 export { type CacheKind, type CacheStore } from './cache.js';

@@ -1,4 +1,11 @@
-import { looksLikeToken, type SecretReference } from '@attest/contracts';
+import {
+  isJsonArray,
+  isJsonObject,
+  isString,
+  looksLikeToken,
+  type JsonValue,
+  type SecretReference,
+} from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError, type RequestPointer } from '../../errors/index.js';
@@ -87,4 +94,13 @@ const assertSafeEnvironment = Effect.fn('assertSafeEnvironment')(function* (
   }
 });
 
-export { SECRET_REFERENCE_HINT, assertSafeArgv, assertSafeEnvironment };
+/** Finds a literal credential in the values of an authored stdin template. */
+const containsCredentialValue = (value: JsonValue | undefined): boolean => {
+  if (isString(value)) return AUTHORIZATION_VALUE.test(value) || looksLikeToken(value);
+
+  if (isJsonArray(value)) return value.some(containsCredentialValue);
+
+  return isJsonObject(value) && Object.values(value).some(containsCredentialValue);
+};
+
+export { SECRET_REFERENCE_HINT, assertSafeArgv, assertSafeEnvironment, containsCredentialValue };

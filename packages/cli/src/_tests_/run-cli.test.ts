@@ -360,8 +360,8 @@ describe('runCli', () => {
     expect(command).toEqual({
       path: ['trace', 'convert'],
       usage: 'attest trace convert [options] <input>',
-      summary: 'Convert an OTLP/HTTP JSON export to attest.trace JSON.',
-      arguments: [{ usage: '<input>', description: 'OTLP JSON input path' }],
+      summary: 'Convert OTLP JSON or JSONL exports to attest.trace JSON.',
+      arguments: [{ usage: '<input>', description: 'OTLP JSON or JSONL input path' }],
       options: [
         {
           flags: '--trace-id <trace-id>',
@@ -576,6 +576,7 @@ describe('runCli', () => {
                     startTimeUnixNano: '1786059000000000000',
                     endTimeUnixNano: '1786059001000000000',
                     status: { code: 1 },
+                    droppedAttributesCount: 2,
                   },
                 ],
               },
@@ -597,7 +598,14 @@ describe('runCli', () => {
     expect(JSON.parse(rootOutput.output.join(''))).toMatchObject({
       command: 'trace.convert',
       result: { trace_id: traceId, span_count: 1, trace: { trace_id: traceId } },
+      warnings: [
+        {
+          code: 'trace_attributes_skipped',
+          message: 'Span 0011223344556677: exporter dropped 2 attributes.',
+        },
+      ],
     });
+    expect(rootOutput.errors).toEqual([]);
     await expect(readFile(join(directory, 'json'), 'utf8')).rejects.toMatchObject({
       code: 'ENOENT',
     });
@@ -612,6 +620,7 @@ describe('runCli', () => {
 
     expect(fileOutput.exitCode).toBe(0);
     expect(fileOutput.output.join('')).toContain('converted.json');
+    expect(fileOutput.errors.join('')).toContain('Warning: Span 0011223344556677: exporter');
     expect(JSON.parse(await readFile(join(directory, 'converted.json'), 'utf8'))).toMatchObject({
       trace_id: traceId,
     });

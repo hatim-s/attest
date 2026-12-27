@@ -11,6 +11,7 @@ import { withHttpCleanup } from '../http/http-effects.js';
 import { STREAM_DRAIN_BYTES, STREAM_DRAIN_MS } from './stream-drain.js';
 import { makeStreamReader } from './stream-reader.js';
 import type { StreamHttpTransport } from './stream-transport.js';
+import { describeNetworkFailure } from '../../internal/network-failure.js';
 
 /** Opens the local DNS-pinned transport; stream parsing stays shared with other hosts. */
 const openNodeStream: StreamHttpTransport = Effect.fn('stream.nodeHeaders')(
@@ -47,7 +48,11 @@ const openNodeStream: StreamHttpTransport = Effect.fn('stream.nodeHeaders')(
         connectTimeout: () =>
           new AgentInvocationError('timeout', 'Streaming HTTP connection timed out.'),
         failed: (cause) =>
-          new AgentInvocationError('network', 'Streaming HTTP transport failed.', { cause }),
+          new AgentInvocationError(
+            'network',
+            describeNetworkFailure('Streaming HTTP transport failed', cause, resolved.url.host),
+            { cause },
+          ),
       },
     });
 

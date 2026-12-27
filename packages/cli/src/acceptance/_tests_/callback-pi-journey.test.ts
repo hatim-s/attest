@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { createAgentRunner } from '@attest/client';
-import { serveAgentRunner } from '@attest/client/node';
+import { serveCallbackRunner } from '@attest/client/node';
 import { createPiHandler } from '@attest/client/pi';
 import {
   parseWithSchemaSync,
@@ -153,7 +153,7 @@ const runCallbackJourney = async (mockPiFlags: readonly string[]): Promise<Journ
   );
 
   const served = await Effect.runPromise(
-    Effect.provideService(serveAgentRunner(runner, { port: 0 }), Scope.Scope, owner),
+    Effect.provideService(serveCallbackRunner(runner, { port: 0 }), Scope.Scope, owner),
   );
 
   let stopView: (() => Promise<void>) | undefined;

@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { mapsInput, parseWithSchemaSync } from '@attest/contracts';
 import type {
   AgentResource,
   ChangeResult,
@@ -135,7 +135,7 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
 
 /** Describes local native startup without reading runtime credentials or running the agent. */
 const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
-  transport: Extract<AgentResource['transport'], { kind: 'native_cli' }>,
+  transport: Extract<AgentResource['transport'], { kind: 'native_cli' | 'mapped_cli' }>,
   projectRoot: string,
   redactedPositions: readonly number[] = [],
 ) {
@@ -151,7 +151,7 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
 
   const warnings: CliWarning[] = [];
 
-  if (isAbsolute(argv[0]) || transport.env?.PATH === undefined) {
+  if (!argv[0].includes('{{') && (isAbsolute(argv[0]) || transport.env?.PATH === undefined)) {
     const found = yield* Effect.promise(() =>
       executableExists(
         argv[0].includes('/') ? resolve(cwd ?? projectRoot, argv[0]) : argv[0],
@@ -200,13 +200,24 @@ const saveAgentResource = Effect.fn('saveAgentResource')(function* (
 
   const startup =
     request.command === 'agent.add' &&
-    agent.transport.kind === 'native_cli' &&
+    (agent.transport.kind === 'native_cli' || agent.transport.kind === 'mapped_cli') &&
     agent.transport.sandbox === undefined
       ? yield* nativeStartupNotes(agent.transport, loaded.root, agent.redaction?.argv_positions)
       : { notes: [], warnings: [] };
 
+  const { transport } = agent;
+
+  if (
+    transport.kind === 'mapped_cli' &&
+    !transport.argv.some(mapsInput) &&
+    !mapsInput(transport.stdin)
+  )
+    startup.notes.push(
+      'Case input goes to stdin as text for strings and as JSON for other values.',
+    );
+
   const warnings = [...importWarnings, ...startup.warnings];
-  const mappingWarning = caseInputMappingWarning(agent.transport);
+  const mappingWarning = caseInputMappingWarning(transport);
 
   if (mappingWarning !== undefined)
     warnings.push({ code: 'case_input_not_mapped', message: mappingWarning });

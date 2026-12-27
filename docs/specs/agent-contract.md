@@ -6,6 +6,21 @@ This page defines the JSON envelopes attest exchanges with an agent. An agent is
 
 The runner invokes your agent once per ordinary case or once per turn in a [story](../cli/tests-and-datasets.md#stories). It sends a request envelope. Your agent returns a response envelope with its final output and, optionally, a [trace](./trace-schema.md) of its internal steps.
 
+## Mapped CLI
+
+`mapped_cli` runs a command for each case or story turn. Its project definition
+sets `lifecycle: per_case` and lists the command and arguments in `argv`.
+The `cwd`, `env`, `sandbox`, and `stdin` fields are optional. Use `stdout: text`
+for trimmed stdout or `stdout: json` for a complete JSON document or
+a trailing JSON object or array. JSON mode can use the optional `extraction` object
+with `result_pointer`, `error_pointer`, and `trace_pointer`. Empty stdout is an invocation error.
+
+Argv entries and stdin template values accept `{{input}}` and
+`{{input/<pointer>}}`. Missing fields and unknown placeholders produce errors.
+Argv interpolation serializes non-string values as JSON. The command receives
+the case input on stdin if neither argv nor the stdin template maps it. A
+story invocation supplies the current turn's input.
+
 ## Request envelope
 
 ```json
@@ -65,6 +80,10 @@ Exactly one of `output` and `error` must be present. A response with `output` is
 A malformed `trace` does not invalidate the response. The parser omits it from the normalized response
 and reports an `invalid_trace` warning. The runner still evaluates metrics. Assertions that require
 trace evidence fail because no valid trace is available; output assertions can still pass.
+
+When a CLI attempt directory, callback registration, or streaming connection
+cannot be cleaned up after a valid response, Attest keeps the response and
+records a `transport_cleanup_unconfirmed` warning with the cleanup operation that failed.
 
 ## Artifacts
 

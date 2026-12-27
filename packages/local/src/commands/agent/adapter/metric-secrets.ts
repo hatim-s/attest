@@ -2,7 +2,7 @@ import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, resolve } from 'node:path';
-import type { SecretReference } from '@attest/contracts';
+import type { HttpHeaderValue, SecretReference } from '@attest/contracts';
 import { boundSecretValues } from '@attest/executor/invoke';
 import { LocalError } from '../../../errors/index.js';
 import { anchoredCall, openAnchored } from '../../../internal/open-anchored.js';
@@ -142,14 +142,14 @@ type ResolvedRequestSecrets = {
 /** Resolves one request template's secret references without changing the authored resource. */
 const resolveHttpSecrets = (
   request: {
-    headers?: Record<string, string | SecretReference>;
+    headers?: Record<string, HttpHeaderValue>;
     query?: Record<string, string | SecretReference>;
   },
   projectRoot: string,
 ): Effect.Effect<ResolvedRequestSecrets, Error> =>
   Effect.gen(function* () {
     const resolveValues = (
-      values: Record<string, string | SecretReference> | undefined,
+      values: Record<string, HttpHeaderValue> | undefined,
       secrets: string[],
     ): Effect.Effect<Record<string, string>, Error> =>
       Effect.gen(function* () {
@@ -162,8 +162,8 @@ const resolveHttpSecrets = (
           }
 
           const secret = yield* readSecretReference(value, projectRoot);
-          resolved[name] = secret;
-          secrets.push(...boundSecretValues(secret));
+          resolved[name] = 'scheme' in value ? `Bearer ${secret}` : secret;
+          secrets.push(...boundSecretValues(resolved[name]), secret);
         }
 
         return resolved;

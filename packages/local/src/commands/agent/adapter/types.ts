@@ -1,3 +1,4 @@
+import type { MappedCliMapping } from '@attest/contracts';
 import type * as Effect from 'effect/Effect';
 import type { AgentResource, JsonValue } from '@attest/contracts';
 import type { StoredCaseExecution } from '@attest/core';
@@ -38,6 +39,7 @@ type ResolvedNativeAgent =
       cwd?: string;
       env: Record<string, string>;
       kind: 'vercel_sandbox';
+      mapping?: MappedCliMapping;
       sandbox: NonNullable<Extract<AgentResource['transport'], { kind: 'native_cli' }>['sandbox']>;
       secrets: string[];
     }

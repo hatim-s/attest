@@ -634,6 +634,567 @@
             {
               "additionalProperties": false,
               "properties": {
+                "argv": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "cwd": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "pattern": "^(?![\\\\/])(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$)).+$"
+                        }
+                      ],
+                      "minLength": 1,
+                      "pattern": "^(?![A-Za-z]:)",
+                      "type": "string"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "env": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "from_env": {
+                                "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "from_env"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "from_file": {
+                                "allOf": [
+                                  {
+                                    "pattern": "^(?![\\\\/])(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$)).+$"
+                                  }
+                                ],
+                                "minLength": 1,
+                                "pattern": "^(?![A-Za-z]:)",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "from_file"
+                            ],
+                            "type": "object"
+                          }
+                        ]
+                      },
+                      "type": "object"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "kind": {
+                  "enum": [
+                    "mapped_cli"
+                  ],
+                  "type": "string"
+                },
+                "lifecycle": {
+                  "enum": [
+                    "per_case"
+                  ],
+                  "type": "string"
+                },
+                "sandbox": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "artifact_directory": {
+                          "anyOf": [
+                            {
+                              "allOf": [
+                                {
+                                  "pattern": "^(?![\\\\/])(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$)).+$"
+                                }
+                              ],
+                              "minLength": 1,
+                              "pattern": "^(?![A-Za-z]:)",
+                              "type": "string"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
+                        "artifacts": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "destination": {
+                                    "allOf": [
+                                      {
+                                        "pattern": "^(?![\\\\/])(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$)).+$"
+                                      },
+                                      {
+                                        "pattern": "^[^*?\\[\\]{}]+$"
+                                      }
+                                    ],
+                                    "minLength": 1,
+                                    "pattern": "^(?![A-Za-z]:)",
+                                    "type": "string"
+                                  },
+                                  "source": {
+                                    "allOf": [
+                                      {
+                                        "pattern": "^(?![\\\\/])(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$)).+$"
+                                      },
+                                      {
+                                        "pattern": "^[^*?\\[\\]{}]+$"
+                                      }
+                                    ],
+                                    "minLength": 1,
+                                    "pattern": "^(?![A-Za-z]:)",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "source",
+                                  "destination"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
+                        "files": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "destination": {
+                                "allOf": [
+                                  {
+                                    "pattern": "^(?![\\\\/])(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$)).+$"
+                                  },
+                                  {
+                                    "pattern": "^[^*?\\[\\]{}]+$"
+                                  }
+                                ],
+                                "minLength": 1,
+                                "pattern": "^(?![A-Za-z]:)",
+                                "type": "string"
+                              },
+                              "mode": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 511,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "not": {}
+                                  }
+                                ]
+                              },
+                              "source": {
+                                "allOf": [
+                                  {
+                                    "pattern": "^(?![\\\\/])(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$)).+$"
+                                  },
+                                  {
+                                    "pattern": "^[^*?\\[\\]{}]+$"
+                                  }
+                                ],
+                                "minLength": 1,
+                                "pattern": "^(?![A-Za-z]:)",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "destination"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "image": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
+                        "kind": {
+                          "enum": [
+                            "vercel"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "files"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "stdin": {
+                  "anyOf": [
+                    {},
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "stdout": {
+                  "enum": [
+                    "text"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "lifecycle",
+                "argv",
+                "stdout"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "argv": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "cwd": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "pattern": "^(?![\\\\/])(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$)).+$"
+                        }
+                      ],
+                      "minLength": 1,
+                      "pattern": "^(?![A-Za-z]:)",
+                      "type": "string"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "env": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "from_env": {
+                                "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "from_env"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "from_file": {
+                                "allOf": [
+                                  {
+                                    "pattern": "^(?![\\\\/])(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$)).+$"
+                                  }
+                                ],
+                                "minLength": 1,
+                                "pattern": "^(?![A-Za-z]:)",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "from_file"
+                            ],
+                            "type": "object"
+                          }
+                        ]
+                      },
+                      "type": "object"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "extraction": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "error_pointer": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
+                        "result_pointer": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
+                        "trace_pointer": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        }
+                      },
+                      "type": "object"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "kind": {
+                  "enum": [
+                    "mapped_cli"
+                  ],
+                  "type": "string"
+                },
+                "lifecycle": {
+                  "enum": [
+                    "per_case"
+                  ],
+                  "type": "string"
+                },
+                "sandbox": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "artifact_directory": {
+                          "anyOf": [
+                            {
+                              "allOf": [
+                                {
+                                  "pattern": "^(?![\\\\/])(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$)).+$"
+                                }
+                              ],
+                              "minLength": 1,
+                              "pattern": "^(?![A-Za-z]:)",
+                              "type": "string"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
+                        "artifacts": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "destination": {
+                                    "allOf": [
+                                      {
+                                        "pattern": "^(?![\\\\/])(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$)).+$"
+                                      },
+                                      {
+                                        "pattern": "^[^*?\\[\\]{}]+$"
+                                      }
+                                    ],
+                                    "minLength": 1,
+                                    "pattern": "^(?![A-Za-z]:)",
+                                    "type": "string"
+                                  },
+                                  "source": {
+                                    "allOf": [
+                                      {
+                                        "pattern": "^(?![\\\\/])(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$)).+$"
+                                      },
+                                      {
+                                        "pattern": "^[^*?\\[\\]{}]+$"
+                                      }
+                                    ],
+                                    "minLength": 1,
+                                    "pattern": "^(?![A-Za-z]:)",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "source",
+                                  "destination"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
+                        "files": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "destination": {
+                                "allOf": [
+                                  {
+                                    "pattern": "^(?![\\\\/])(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$)).+$"
+                                  },
+                                  {
+                                    "pattern": "^[^*?\\[\\]{}]+$"
+                                  }
+                                ],
+                                "minLength": 1,
+                                "pattern": "^(?![A-Za-z]:)",
+                                "type": "string"
+                              },
+                              "mode": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 511,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "not": {}
+                                  }
+                                ]
+                              },
+                              "source": {
+                                "allOf": [
+                                  {
+                                    "pattern": "^(?![\\\\/])(?!(?:.*[\\\\/])?\\.\\.(?:[\\\\/]|$)).+$"
+                                  },
+                                  {
+                                    "pattern": "^[^*?\\[\\]{}]+$"
+                                  }
+                                ],
+                                "minLength": 1,
+                                "pattern": "^(?![A-Za-z]:)",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "destination"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "image": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
+                        "kind": {
+                          "enum": [
+                            "vercel"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "files"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "stdin": {
+                  "anyOf": [
+                    {},
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "stdout": {
+                  "enum": [
+                    "json"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "lifecycle",
+                "argv",
+                "stdout"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
                 "cwd": {
                   "anyOf": [
                     {
@@ -1097,6 +1658,12 @@
                     }
                   ]
                 },
+                "format": {
+                  "enum": [
+                    "custom"
+                  ],
+                  "type": "string"
+                },
                 "framing": {
                   "enum": [
                     "sse",
@@ -1177,11 +1744,57 @@
               "required": [
                 "kind",
                 "lifecycle",
-                "framing",
                 "request",
+                "format",
+                "framing",
                 "terminal_pointer",
                 "terminal_values",
                 "result_pointer"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "format": {
+                  "enum": [
+                    "openai-chat",
+                    "ai-sdk-ui",
+                    "anthropic-messages"
+                  ],
+                  "type": "string"
+                },
+                "heartbeat_resets_application_idle": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "kind": {
+                  "enum": [
+                    "stream"
+                  ],
+                  "type": "string"
+                },
+                "lifecycle": {
+                  "enum": [
+                    "external"
+                  ],
+                  "type": "string"
+                },
+                "request": {
+                  "$ref": "#/$defs/HttpRequestTemplate"
+                }
+              },
+              "required": [
+                "kind",
+                "lifecycle",
+                "request",
+                "format"
               ],
               "type": "object"
             },
@@ -1354,6 +1967,26 @@
             {
               "additionalProperties": {
                 "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "from_env": {
+                        "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
+                        "type": "string"
+                      },
+                      "scheme": {
+                        "enum": [
+                          "Bearer"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from_env",
+                      "scheme"
+                    ],
+                    "type": "object"
+                  },
                   {
                     "type": "string"
                   },
@@ -3403,6 +4036,17 @@
             }
           ]
         },
+        "bearer_env": {
+          "anyOf": [
+            {
+              "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "command": {
           "enum": [
             "agent.import"
@@ -3588,83 +4232,6 @@
                 "type": "object"
               },
               "type": "array"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "polling": {
-          "anyOf": [
-            {
-              "additionalProperties": false,
-              "properties": {
-                "failure_values": {
-                  "minItems": 1,
-                  "type": "array"
-                },
-                "idempotency_header": {
-                  "anyOf": [
-                    {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    {
-                      "not": {}
-                    }
-                  ]
-                },
-                "job_id_pointer": {
-                  "type": "string"
-                },
-                "maximum_interval_ms": {
-                  "exclusiveMinimum": 0,
-                  "maximum": 9007199254740991,
-                  "type": "integer"
-                },
-                "minimum_interval_ms": {
-                  "exclusiveMinimum": 0,
-                  "maximum": 9007199254740991,
-                  "type": "integer"
-                },
-                "status_pointer": {
-                  "type": "string"
-                },
-                "status_url_pointer": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "not": {}
-                    }
-                  ]
-                },
-                "status_url_template": {
-                  "anyOf": [
-                    {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    {
-                      "not": {}
-                    }
-                  ]
-                },
-                "success_values": {
-                  "minItems": 1,
-                  "type": "array"
-                }
-              },
-              "required": [
-                "job_id_pointer",
-                "status_pointer",
-                "success_values",
-                "failure_values",
-                "minimum_interval_ms",
-                "maximum_interval_ms"
-              ],
-              "type": "object"
             },
             {
               "not": {}
@@ -3897,6 +4464,988 @@
         "agent_id",
         "source_type",
         "extraction"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "agent_id": {
+          "maxLength": 200,
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+          "type": "string"
+        },
+        "allow_literals": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "bearer_env": {
+          "anyOf": [
+            {
+              "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "command": {
+          "enum": [
+            "agent.import"
+          ],
+          "type": "string"
+        },
+        "dry_run": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "extraction": {
+          "$ref": "#/$defs/ResponseExtraction"
+        },
+        "header_env": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "if_project_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "limits": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "artifact_bytes": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "artifact_count": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "event_bytes": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "event_count": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "request_bytes": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "response_bytes": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "total_artifact_bytes": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "total_evidence_bytes": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "placeholders": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "input_pointer": {
+                    "type": "string"
+                  },
+                  "target_pointer": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "target_pointer",
+                  "input_pointer"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "polling": {
+          "additionalProperties": false,
+          "properties": {
+            "failure_values": {
+              "minItems": 1,
+              "type": "array"
+            },
+            "idempotency_header": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
+            "job_id_pointer": {
+              "type": "string"
+            },
+            "maximum_interval_ms": {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            "minimum_interval_ms": {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer"
+            },
+            "status_pointer": {
+              "type": "string"
+            },
+            "status_url_pointer": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
+            "status_url_template": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
+            "success_values": {
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "job_id_pointer",
+            "status_pointer",
+            "success_values",
+            "failure_values",
+            "minimum_interval_ms",
+            "maximum_interval_ms"
+          ],
+          "type": "object"
+        },
+        "query_env": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "replace": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "retry": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "backoff": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "none"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "delay_ms": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "type": "integer"
+                        },
+                        "kind": {
+                          "enum": [
+                            "fixed"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "delay_ms"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "initial_delay_ms": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "type": "integer"
+                        },
+                        "jitter_seed": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "kind": {
+                          "enum": [
+                            "exponential"
+                          ],
+                          "type": "string"
+                        },
+                        "maximum_delay_ms": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "initial_delay_ms",
+                        "maximum_delay_ms",
+                        "jitter_seed"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "retries": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "retries",
+                "backoff"
+              ],
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "schema": {
+          "enum": [
+            "attest.command-request"
+          ],
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "source_type": {
+          "enum": [
+            "curl"
+          ],
+          "type": "string"
+        },
+        "timeouts": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "attempt_ms": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "connect_ms": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "first_byte_ms": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "idle_ms": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "run_ms": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "yes": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "command",
+        "source",
+        "agent_id",
+        "source_type",
+        "extraction",
+        "polling"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "agent_id": {
+          "maxLength": 200,
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+          "type": "string"
+        },
+        "allow_literals": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "bearer_env": {
+          "anyOf": [
+            {
+              "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "command": {
+          "enum": [
+            "agent.import"
+          ],
+          "type": "string"
+        },
+        "dry_run": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "header_env": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "if_project_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "limits": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "artifact_bytes": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "artifact_count": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "event_bytes": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "event_count": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "request_bytes": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "response_bytes": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "total_artifact_bytes": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "total_evidence_bytes": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "placeholders": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "input_pointer": {
+                    "type": "string"
+                  },
+                  "target_pointer": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "target_pointer",
+                  "input_pointer"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "query_env": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "replace": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "retry": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "backoff": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "none"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "delay_ms": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "type": "integer"
+                        },
+                        "kind": {
+                          "enum": [
+                            "fixed"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "delay_ms"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "initial_delay_ms": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "type": "integer"
+                        },
+                        "jitter_seed": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "kind": {
+                          "enum": [
+                            "exponential"
+                          ],
+                          "type": "string"
+                        },
+                        "maximum_delay_ms": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "initial_delay_ms",
+                        "maximum_delay_ms",
+                        "jitter_seed"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "retries": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "retries",
+                "backoff"
+              ],
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "schema": {
+          "enum": [
+            "attest.command-request"
+          ],
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "source_type": {
+          "enum": [
+            "curl"
+          ],
+          "type": "string"
+        },
+        "stream_format": {
+          "enum": [
+            "openai-chat",
+            "ai-sdk-ui",
+            "anthropic-messages"
+          ],
+          "type": "string"
+        },
+        "timeouts": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "attempt_ms": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "connect_ms": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "first_byte_ms": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "idle_ms": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "run_ms": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "yes": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "command",
+        "source",
+        "agent_id",
+        "source_type",
+        "stream_format"
       ],
       "type": "object"
     },

@@ -1,3 +1,5 @@
+import { isJsonObject, isJsonArray, isString, type JsonValue } from '../project/shared.js';
+
 /** Request placeholders accept an optional RFC 6901 pointer after the document name. */
 const REQUEST_PLACEHOLDER_SOURCE = String.raw`\{\{(?<root>input|request)(?<pointer>(?:/(?:(?!\}\})[^~/]|~[01])*)*)\}\}`;
 
@@ -28,9 +30,43 @@ const hasCaseInputPlaceholder = (template: string): boolean =>
 const hasUnknownRequestPlaceholder = (template: string): boolean =>
   template.replaceAll(new RegExp(REQUEST_PLACEHOLDER_SOURCE, 'gu'), '').includes('{{');
 
+/** Identifies unsupported CLI placeholders without accepting the full native request slot. */
+const unsupportedInputPlaceholder = (value: JsonValue | undefined): string | undefined => {
+  if (isString(value)) {
+    const request = requestPlaceholders(value).find(({ root }) => root !== 'input');
+
+    if (request !== undefined) return request.slot;
+    const unmatched = value.replaceAll(new RegExp(REQUEST_PLACEHOLDER_SOURCE, 'gu'), '');
+
+    return (
+      unmatched.match(/\{\{[^}\r\n]*(?:\}\}|$)/u)?.[0]?.slice(0, 120) ??
+      (unmatched.includes('{{') ? '{{' : undefined)
+    );
+  }
+
+  const entries = isJsonArray(value) ? value : isJsonObject(value) ? Object.values(value) : [];
+
+  for (const entry of entries) {
+    const unsupported = unsupportedInputPlaceholder(entry);
+
+    if (unsupported !== undefined) return unsupported;
+  }
+};
+
+/** Checks whether any template value carries case input. */
+const mapsInput = (value: JsonValue | undefined): boolean => {
+  if (isString(value)) return hasCaseInputPlaceholder(value);
+
+  if (isJsonArray(value)) return value.some(mapsInput);
+
+  return isJsonObject(value) && Object.values(value).some(mapsInput);
+};
+
 export {
   hasCaseInputPlaceholder,
   requestPlaceholders,
   hasUnknownRequestPlaceholder,
   type RequestPlaceholder,
+  unsupportedInputPlaceholder,
+  mapsInput,
 };

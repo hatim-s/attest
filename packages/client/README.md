@@ -16,7 +16,7 @@ The examples below import Effect directly. In a new runner project, run
 ```ts
 import { Effect } from 'effect';
 import { createAgentRunner } from '@attest/client';
-import { serveAgentRunner } from '@attest/client/node';
+import { serveCallbackRunner } from '@attest/client/node';
 import { createPiHandler } from '@attest/client/pi';
 
 /** Owns the listener and accepted invocations until an operator requests shutdown. */
@@ -36,7 +36,7 @@ const program = Effect.scoped(
       triggerToken,
     });
 
-    const served = yield* serveAgentRunner(runner, { port: 8790 });
+    const served = yield* serveCallbackRunner(runner, { port: 8790 });
     console.log(`Pi runner listening on ${served.url}`);
     yield* Effect.callback<void>((resume) => {
       const stop = () => resume(Effect.void);
@@ -57,7 +57,7 @@ await Effect.runPromise(program);
 ```
 
 - `@attest/client`: `createAgentRunner`, a scoped native runner with a Web-standard request operation for Node, Bun and Workers.
-- `@attest/client/node`: `serveAgentRunner` over `node:http` and `collectArtifacts` for a directory.
+- `@attest/client/node`: `serveCallbackRunner` over `node:http` and `collectArtifacts` for a directory.
 - `@attest/client/pi`: `createPiHandler`, which drives `pi --mode rpc` and returns the final text,
   an `attest.trace` and the files Pi changed.
 

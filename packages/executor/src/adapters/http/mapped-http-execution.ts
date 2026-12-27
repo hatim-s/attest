@@ -23,6 +23,7 @@ import type { MaterializedHttpRequest } from './request-template.js';
 import { redactSecretJson, redactTransportText } from '../../internal/redaction.js';
 import { parseRetryAfter } from './retry-after.js';
 import type { HttpAgentResource } from './mapped-http-adapter.js';
+import { describeNetworkFailure } from '../../internal/network-failure.js';
 
 /**
  * How a direct or polling exchange ended, with the timing of its last request. A failure carries
@@ -147,7 +148,11 @@ const normalizeFailure = (
     return abortedError(context.callerSignal, `${context.transport} invocation`, { cause });
   }
 
-  return new AgentInvocationError('network', `${context.transport} transport failed.`, { cause });
+  return new AgentInvocationError(
+    'network',
+    describeNetworkFailure(`${context.transport} transport failed`, cause),
+    { cause },
+  );
 };
 
 const statusError = (response: HttpJsonResponse): AgentInvocationError =>

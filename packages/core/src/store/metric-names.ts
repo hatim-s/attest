@@ -24,7 +24,7 @@ const createMetricNamer = (
     ),
   );
 
-  // A turn that failed after its grading has metrics, but was not stored as a turn.
+  // Older records left out a turn that a hook broke, but kept the metrics that graded it.
   const unstoredTurn = storyMetricPrefix(storyTurns.length);
 
   return (storedName) =>

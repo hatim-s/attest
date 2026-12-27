@@ -50,7 +50,12 @@ const assertLiteralAllowed = (
 
   if (isAllowed && !alwaysRefused) return;
   const binding = flagValue(`${name}=${environmentNameFor(name)}`);
-  const hints = [`Pass --${kind}-env ${binding} to read the value from that environment variable.`];
+
+  const hints = [
+    kind === 'header' && name.toLowerCase() === 'authorization' && /^bearer\s/iu.test(value)
+      ? 'Pass --bearer-env NAME to read the token from the environment variable NAME.'
+      : `Pass --${kind}-env ${binding} to read the value from that environment variable.`,
+  ];
 
   if (!alwaysRefused)
     hints.push(`If it is not a secret, pass --allow-literal ${flagValue(name)} to keep it.`);

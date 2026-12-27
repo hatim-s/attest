@@ -10,7 +10,7 @@ import {
 import * as Schema from 'effect/Schema';
 
 import { otlpExportSchema, type OtlpScopeSpans, type OtlpSpan } from './otlp-schema.js';
-import type { AttributeValue } from './otlp-value.js';
+import { decodeAttributes, type AttributeValue } from './otlp-value.js';
 import { TraceConversionError } from './trace-conversion-error.js';
 
 type Attributes = Record<string, AttributeValue>;
@@ -21,6 +21,17 @@ const GEN_AI_ALIASES: ReadonlyArray<[source: string, target: string]> = [
   ['tool.name', 'gen_ai.tool.name'],
   ['ai.toolCall.id', 'gen_ai.tool.call.id'],
   ['ai.toolCall.args', 'gen_ai.tool.call.arguments'],
+  ['tool.parameters', 'gen_ai.tool.call.arguments'],
+  ['tool.arguments', 'gen_ai.tool.call.arguments'],
+  ['tool.output', 'gen_ai.tool.call.result'],
+  ['ai.toolCall.result', 'gen_ai.tool.call.result'],
+  ['llm.model_name', 'gen_ai.request.model'],
+  ['llm.token_count.prompt', 'gen_ai.usage.input_tokens'],
+  ['llm.token_count.completion', 'gen_ai.usage.output_tokens'],
+  ['llm.input_messages', 'gen_ai.input.messages'],
+  ['llm.output_messages', 'gen_ai.output.messages'],
+  ['ai.usage.inputTokens', 'gen_ai.usage.input_tokens'],
+  ['ai.usage.outputTokens', 'gen_ai.usage.output_tokens'],
   ['tool_arguments', 'gen_ai.tool.call.arguments'],
   ['ai.model.id', 'gen_ai.request.model'],
   ['ai.usage.promptTokens', 'gen_ai.usage.input_tokens'],
@@ -30,12 +41,12 @@ const GEN_AI_ALIASES: ReadonlyArray<[source: string, target: string]> = [
 /** Attribute names holding span input and output, in priority order. */
 const INPUT_ATTRIBUTES = {
   tool: ['gen_ai.tool.call.arguments'],
-  other: ['input.value', 'inputs', 'ai.prompt'],
+  other: ['gen_ai.input.messages', 'input.value', 'inputs', 'ai.prompt'],
 };
 
 const OUTPUT_ATTRIBUTES = {
-  tool: ['ai.toolCall.result', 'output.value', 'outputs'],
-  other: ['output.value', 'outputs', 'ai.response.text'],
+  tool: ['gen_ai.tool.call.result', 'output.value', 'outputs'],
+  other: ['gen_ai.output.messages', 'output.value', 'outputs', 'ai.response.text'],
 };
 
 const formatIssues = (issues: SchemaDecodeError['issues']): string =>
@@ -89,7 +100,9 @@ const normalizeGenAiAttributes = (attributes: Attributes) => {
 
 /** Maps common GenAI framework signals into Attest's intentionally small span-kind vocabulary. */
 const inferSpanKind = (name: string, attributes: Attributes): SpanKind => {
-  const langSmithKind = String(attributes['langsmith.span.kind'] ?? '').toLowerCase();
+  const frameworkKind = String(
+    attributes['openinference.span.kind'] ?? attributes['langsmith.span.kind'] ?? '',
+  ).toLowerCase();
 
   const operation = String(
     attributes['gen_ai.operation.name'] ?? attributes['ai.operationId'] ?? '',
@@ -99,27 +112,28 @@ const inferSpanKind = (name: string, attributes: Attributes): SpanKind => {
 
   if (
     attributes['gen_ai.tool.name'] !== undefined ||
-    langSmithKind === 'tool' ||
+    frameworkKind === 'tool' ||
     operation.includes('toolcall') ||
     lowerName.includes('toolcall')
   ) {
     return 'tool';
   }
 
-  if (langSmithKind === 'retriever' || lowerName.includes('retriev')) return 'retrieval';
+  if (['retriever', 'retrieval'].includes(frameworkKind) || lowerName.includes('retriev'))
+    return 'retrieval';
 
   if (
-    langSmithKind === 'llm' ||
+    frameworkKind === 'llm' ||
     operation.includes('dogenerate') ||
     operation.includes('dostream') ||
-    ['chat', 'text_completion', 'generate_content'].includes(operation) ||
+    ['chat', 'text_completion', 'generate_content', 'completion'].includes(operation) ||
     lowerName.includes('llm')
   ) {
     return 'llm';
   }
 
   if (
-    ['agent', 'chain'].includes(langSmithKind) ||
+    ['agent', 'chain'].includes(frameworkKind) ||
     operation.includes('agent') ||
     operation === 'ai.generatetext' ||
     operation === 'ai.streamtext' ||
@@ -140,10 +154,41 @@ const mapStatus = (status: OtlpSpan['status']): Span['status'] => {
   return { code: 'error', message: status.message };
 };
 
-const convertEvents = (events: OtlpSpan['events']): Span['events'] => {
+type Warn = (message: string) => void;
+
+/** Reports dropped source attributes at the object that owned them. */
+const readAttributes = (
+  owner: { attributes?: unknown; droppedAttributesCount?: number } | undefined,
+  label: string,
+  warn: Warn,
+): Attributes => {
+  const dropped = owner?.droppedAttributesCount ?? 0;
+
+  if (dropped > 0) warn(`${label}: exporter dropped ${dropped} attributes.`);
+
+  return decodeAttributes(owner?.attributes, (key) => {
+    warn(
+      key === undefined
+        ? `${label}: skipped malformed attributes.`
+        : `${label}: skipped malformed attribute ${JSON.stringify(key)}.`,
+    );
+  });
+};
+
+const convertEvents = (span: OtlpSpan, warn: Warn): Span['events'] => {
+  const { events } = span;
+
   if (events === undefined || events.length === 0) return undefined;
 
-  return events.map(({ name, timeUnixNano, attributes }) => {
+  return events.map((source) => {
+    const { name, timeUnixNano } = source;
+
+    const attributes = readAttributes(
+      source,
+      `Span ${span.spanId} event ${JSON.stringify(name)}`,
+      warn,
+    );
+
     let event: NonNullable<Span['events']>[number] = {
       name,
       time: timeUnixNano,
@@ -156,9 +201,13 @@ const convertEvents = (events: OtlpSpan['events']): Span['events'] => {
 };
 
 /** Converts one OTLP span, layering span attributes over inherited resource and scope ones. */
-const convertSpan = (span: OtlpSpan, inheritedAttributes: Attributes): Span => {
-  const attributes = normalizeGenAiAttributes({ ...inheritedAttributes, ...span.attributes });
-  const events = convertEvents(span.events);
+const convertSpan = (span: OtlpSpan, inherited: Attributes, warn: Warn): Span => {
+  const attributes = normalizeGenAiAttributes({
+    ...inherited,
+    ...readAttributes(span, `Span ${span.spanId}`, warn),
+  });
+
+  const events = convertEvents(span, warn);
   const kind = inferSpanKind(span.name, attributes);
   const attributeGroup = kind === 'tool' ? 'tool' : 'other';
   const input = firstAttribute(attributes, INPUT_ATTRIBUTES[attributeGroup]);
@@ -185,8 +234,17 @@ const convertSpan = (span: OtlpSpan, inheritedAttributes: Attributes): Span => {
   return result;
 };
 
-const scopeAttributes = (scopeSpans: OtlpScopeSpans, resourceAttributes: Attributes) => {
-  const inherited = { ...resourceAttributes };
+const scopeAttributes = (
+  scopeSpans: OtlpScopeSpans,
+  resourceAttributes: Attributes,
+  warn: Warn,
+) => {
+  const scope = scopeSpans.scope;
+
+  const inherited = {
+    ...resourceAttributes,
+    ...readAttributes(scope, `Scope ${JSON.stringify(scope?.name ?? '')}`, warn),
+  };
 
   if (scopeSpans.scope?.name !== undefined) inherited['otel.scope.name'] = scopeSpans.scope.name;
 
@@ -210,36 +268,86 @@ const toTrace = (traceId: string, spans: Span[]): Trace => {
   return parsed.value;
 };
 
-/**
- * Converts an OTLP/HTTP JSON trace export into one Attest trace per OTLP trace id, so traces
- * captured by existing framework instrumentation can be attached to cases.
- */
-// BOUNDARY: External OTLP JSON is decoded by the OTLP schema and mapped into validated Attest trace fields.
-const convertOtlpJson = (candidate: unknown): Trace[] => {
-  const parsed = parseWithSchema(otlpExportSchema, candidate);
+/** Collects spans from each export before validation so JSONL fragments can share a trace ID. */
+// BOUNDARY: External OTLP JSON is decoded by the OTLP schema before its fields are read.
+const convertExports = (
+  documents: Iterable<{ document: unknown; line?: number }>,
+  warn: Warn,
+): Trace[] => {
+  const spansByTrace = new Map<string, Map<string, Span>>();
 
-  if (!parsed.ok) {
-    throw new TraceConversionError(
-      'invalid_otlp_json',
-      `OTLP JSON is invalid: ${formatIssues(parsed.error.issues)}`,
-    );
-  }
+  for (const { document, line } of documents) {
+    const parsed = parseWithSchema(otlpExportSchema, document);
 
-  const spansByTrace = new Map<string, Span[]>();
+    if (!parsed.ok) {
+      const label = line === undefined ? 'OTLP JSON' : `OTLP JSON on line ${line}`;
 
-  for (const resourceSpans of parsed.value.resourceSpans) {
-    for (const scopeSpans of resourceSpans.scopeSpans) {
-      const inherited = scopeAttributes(scopeSpans, resourceSpans.resource.attributes);
+      throw new TraceConversionError(
+        'invalid_otlp_json',
+        `${label} is invalid: ${formatIssues(parsed.error.issues)}`,
+      );
+    }
 
-      for (const span of scopeSpans.spans) {
-        const spans = spansByTrace.get(span.traceId) ?? [];
-        spans.push(convertSpan(span, inherited));
-        spansByTrace.set(span.traceId, spans);
+    for (const resource of parsed.value.resourceSpans) {
+      const resourceAttributes = readAttributes(resource.resource, 'Resource', warn);
+
+      for (const scope of resource.scopeSpans) {
+        const inherited = scopeAttributes(scope, resourceAttributes, warn);
+
+        for (const span of scope.spans) {
+          const spans = spansByTrace.get(span.traceId) ?? new Map<string, Span>();
+
+          if (spans.has(span.spanId))
+            throw new TraceConversionError(
+              'invalid_otlp_json',
+              `Duplicate span id ${span.spanId} in trace ${span.traceId}${line === undefined ? '' : ` on line ${line}`}.`,
+            );
+          spans.set(span.spanId, convertSpan(span, inherited, warn));
+          spansByTrace.set(span.traceId, spans);
+        }
       }
     }
   }
 
-  return [...spansByTrace].map(([traceId, spans]) => toTrace(traceId, spans));
+  return [...spansByTrace].map(([traceId, spans]) => toTrace(traceId, [...spans.values()]));
+};
+
+/** Converts one OTLP/HTTP export into Attest traces grouped by trace ID. */
+// BOUNDARY: The public converter accepts raw export JSON and validates it in convertExports.
+const convertOtlpJson = (document: unknown, warn: Warn = () => {}): Trace[] =>
+  convertExports([{ document }], warn);
+
+/** Reads one export document or a collector file with one export per nonblank line. */
+const convertOtlpText = (text: string, warn: Warn = () => {}): Trace[] => {
+  let document: unknown;
+
+  try {
+    document = JSON.parse(text);
+  } catch (cause) {
+    if (!(cause instanceof SyntaxError)) throw cause;
+
+    const documents = text.split(/\r?\n/u).flatMap((value, index) => {
+      if (value.trim() === '') return [];
+      const line = index + 1;
+
+      try {
+        const document: unknown = JSON.parse(value);
+
+        return [{ document, line }];
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+
+        throw new TraceConversionError(
+          'invalid_otlp_json',
+          `OTLP JSON is invalid on line ${line}: ${error.message}`,
+        );
+      }
+    });
+
+    return convertExports(documents, warn);
+  }
+
+  return convertOtlpJson(document, warn);
 };
 
 /**
@@ -260,14 +368,18 @@ const selectConvertedTrace = (traces: Trace[], traceId?: string): Trace => {
     return selected;
   }
 
-  if (traces.length !== 1) {
+  if (traces.length === 0) {
+    throw new TraceConversionError('trace_not_found', 'OTLP export contains no traces.');
+  }
+
+  if (traces.length > 1) {
     throw new TraceConversionError(
       'ambiguous_trace_export',
-      `OTLP export contains ${traces.length} traces; pass --trace-id to select one.`,
+      `OTLP export contains ${traces.length} traces (${traces.map(({ trace_id }) => trace_id).join(', ')}). Pass --trace-id to select one.`,
     );
   }
 
   return traces[0]!;
 };
 
-export { convertOtlpJson, selectConvertedTrace };
+export { convertOtlpJson, convertOtlpText, selectConvertedTrace };

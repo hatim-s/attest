@@ -1,7 +1,12 @@
 import type { Mutable } from '../shared/authored-object.js';
 import { parseWithSchemaSync } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
-import type { HttpRequestTemplate, JsonValue, SecretReference } from '@attest/contracts';
+import type {
+  HttpHeaderValue,
+  HttpRequestTemplate,
+  JsonValue,
+  SecretReference,
+} from '@attest/contracts';
 
 import { isSensitiveFieldName } from '../../internal/redaction.js';
 import { isLiteralTemplateValue } from '../../internal/template-value.js';
@@ -18,6 +23,7 @@ import { CurlImportError, optionValue, tokenizeCurl } from './curl-tokenizer.js'
 type CurlParserOptions = {
   /** Names the user keeps as literals although they look like credentials. */
   allowLiterals?: readonly string[];
+  bearerEnv?: string;
   bodyFile?: { path: string; text: string };
   headerSecrets?: Readonly<Record<string, string>>;
   placeholders?: readonly CurlPlaceholderMapping[];
@@ -49,9 +55,7 @@ const UNSUPPORTED_VALUE_FLAGS = new Set([
   '--cert-type',
   '--config',
   '--connect-to',
-  '--cookie',
   '--cookie-jar',
-  '--data-binary',
   '--form',
   '--form-string',
   '--ftp-account',
@@ -69,7 +73,6 @@ const UNSUPPORTED_VALUE_FLAGS = new Set([
   '--user',
   '-F',
   '-T',
-  '-b',
   '-c',
   '-u',
   '-x',
@@ -91,12 +94,18 @@ const UNSUPPORTED_BOOLEAN_FLAGS = new Set([
 
 const IGNORED_FLAGS = new Set([
   '--compressed',
+  '--no-buffer',
+  '-N',
   '--fail-with-body',
   '--show-error',
   '--silent',
   '-S',
   '-s',
 ]);
+
+const FILE_BODY_FLAGS = new Set(['-d', '--data', '--data-ascii', '--data-binary', '--json']);
+
+const COOKIE_FLAGS = new Set(['-b', '--cookie']);
 
 const normalizedSecretMap = (
   bindings: Readonly<Record<string, string>> | undefined,
@@ -109,9 +118,10 @@ const secretReference = (environment: string): SecretReference => ({ from_env: e
 
 const parseHeader = (
   raw: string,
-  headers: Record<string, string | SecretReference>,
+  headers: Record<string, HttpHeaderValue>,
   secretHeaders: Map<string, string>,
   allowed: AllowedLiterals,
+  bearerEnv?: string,
 ): void => {
   const separator = raw.indexOf(':');
   const name = raw.slice(0, separator).trim();
@@ -128,6 +138,12 @@ const parseHeader = (
     ]);
   }
 
+  if (normalized === 'authorization' && bearerEnv !== undefined) {
+    headers[name] = { from_env: bearerEnv, scheme: 'Bearer' };
+
+    return;
+  }
+
   const environment = secretHeaders.get(normalized);
 
   if (environment === undefined) assertLiteralAllowed('header', name, value, allowed);
@@ -142,7 +158,7 @@ const findCurlBodyFilePath = (source: string): string | undefined => {
   for (let index = 1; index < tokens.length; index += 1) {
     const token = tokens[index]!;
 
-    if (['-d', '--data', '--data-ascii'].includes(token)) {
+    if (FILE_BODY_FLAGS.has(token)) {
       const value = optionValue(tokens, index, token);
 
       if (value.startsWith('@')) return value.slice(1);
@@ -152,6 +168,7 @@ const findCurlBodyFilePath = (source: string): string | undefined => {
 
     if (
       UNSUPPORTED_VALUE_FLAGS.has(token) ||
+      COOKIE_FLAGS.has(token) ||
       ['-X', '--request', '-H', '--header', '--data-raw', '--url'].includes(token)
     ) {
       index += 1;
@@ -180,11 +197,18 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
   }
 
   const unsupported: string[] = [];
-  const headers: Record<string, string | SecretReference> = {};
+  const headers: Record<string, HttpHeaderValue> = {};
   const secretHeaders = normalizedSecretMap(options.headerSecrets);
   const allowed = allowedLiterals(options.allowLiterals);
+
+  if (options.bearerEnv !== undefined && secretHeaders.has('authorization'))
+    throw new CurlImportError('--bearer-env conflicts with --header-env Authorization.', [
+      'duplicate_authorization_binding',
+    ]);
+
   let method: HttpRequestTemplate['method'] | undefined;
   let rawBody: string | undefined;
+  let bodyFlag: string | undefined;
   let bodyFilePath: string | undefined;
   let rawUrl: string | undefined;
 
@@ -208,25 +232,56 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
       const value = optionValue(tokens, index, token).toUpperCase();
       index += 1;
 
-      if (!isHttpMethod(value)) unsupported.push(`${token}:${value}`);
+      if (!isHttpMethod(value)) unsupported.push(token);
       else if (method !== undefined && method !== value) unsupported.push('ambiguous_method');
       else method = value;
       continue;
     }
 
     if (['-H', '--header'].includes(token)) {
-      parseHeader(optionValue(tokens, index, token), headers, secretHeaders, allowed);
+      parseHeader(
+        optionValue(tokens, index, token),
+        headers,
+        secretHeaders,
+        allowed,
+        options.bearerEnv,
+      );
       index += 1;
       continue;
     }
 
-    if (['-d', '--data', '--data-raw', '--data-ascii'].includes(token)) {
+    if (COOKIE_FLAGS.has(token)) {
+      optionValue(tokens, index, token);
+      index += 1;
+
+      const binding = secretHeaders.get('cookie');
+
+      if (binding === undefined)
+        throw new CurlImportError(
+          `cURL option ${token} requires a Cookie environment binding.`,
+          ['unsafe_header:cookie'],
+          {
+            hint: 'Pass --header-env Cookie=VARIABLE_NAME.',
+            credential: { kind: 'header', name: 'Cookie', literalAllowed: false },
+          },
+        );
+
+      parseHeader('Cookie: placeholder', headers, secretHeaders, allowed);
+      continue;
+    }
+
+    if (FILE_BODY_FLAGS.has(token) || token === '--data-raw') {
       const value = optionValue(tokens, index, token);
       index += 1;
 
-      if (rawBody !== undefined) unsupported.push('ambiguous_body');
-      else if (bodyFilePath !== undefined) unsupported.push('ambiguous_body');
-      else if (token !== '--data-raw' && value.startsWith('@')) bodyFilePath = value.slice(1);
+      if (bodyFlag !== undefined) {
+        unsupported.push('ambiguous_body');
+        continue;
+      }
+
+      bodyFlag = token;
+
+      if (token !== '--data-raw' && value.startsWith('@')) bodyFilePath = value.slice(1);
       else rawBody = value;
       continue;
     }
@@ -241,7 +296,7 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
     }
 
     if (token.startsWith('-')) {
-      unsupported.push(token.split('=')[0]!);
+      unsupported.push(token.match(/^--[\w-]+|^-[A-Za-z]/u)?.[0] ?? 'unknown_option');
       continue;
     }
 
@@ -250,9 +305,12 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
   }
 
   if (unsupported.length > 0) {
-    throw new CurlImportError('The cURL input uses unsupported or ambiguous options.', [
-      ...new Set(unsupported),
-    ]);
+    const flags = [...new Set(unsupported)];
+
+    throw new CurlImportError(
+      `The cURL input uses unsupported or ambiguous options: ${flags.join(', ')}.`,
+      flags,
+    );
   }
 
   if (rawUrl === undefined)
@@ -297,6 +355,18 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
 
   url.search = '';
 
+  const hasHeader = (name: string): boolean =>
+    Object.keys(headers).some((header) => header.toLowerCase() === name);
+
+  if (options.bearerEnv !== undefined && !hasHeader('authorization'))
+    headers.Authorization = { from_env: options.bearerEnv, scheme: 'Bearer' };
+
+  if (bodyFlag === '--json') {
+    if (!hasHeader('content-type')) headers['Content-Type'] = 'application/json';
+
+    if (!hasHeader('accept')) headers.Accept = 'application/json';
+  }
+
   let body: JsonValue | undefined;
   let bodyEncoding: 'json' | 'raw' | undefined;
 
@@ -307,11 +377,14 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
 
     if (!formEncoded) {
       try {
-        parsedJson = parseWithSchemaSync(Schema.Json, JSON.parse(rawBody));
+        parsedJson = parseWithSchemaSync(Schema.Json, JSON.parse(rawBody.replace(/^\uFEFF/u, '')));
       } catch {
         parsedJson = undefined;
       }
     }
+
+    if (bodyFlag === '--json' && parsedJson === undefined)
+      throw new CurlImportError('cURL --json requires a valid JSON body.', ['invalid_json_body']);
 
     if (
       parsedJson !== undefined &&
@@ -321,7 +394,13 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
 
       for (const mapping of options.placeholders ?? []) body = applyPlaceholder(body, mapping);
       assertSafeJsonBody(body, allowed);
-      bodyEncoding = 'json';
+
+      if (bodyFlag === '--data-binary' && (options.placeholders?.length ?? 0) === 0) {
+        body = rawBody;
+        bodyEncoding = 'raw';
+      } else {
+        bodyEncoding = 'json';
+      }
     } else if (formEncoded) {
       body = mapFormBody(rawBody, options.placeholders ?? [], allowed);
       bodyEncoding = 'raw';

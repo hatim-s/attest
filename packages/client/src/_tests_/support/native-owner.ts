@@ -1,7 +1,7 @@
 import { Effect, Exit, Scope } from 'effect';
 import { afterEach } from 'vitest';
 import { createAgentRunner, type AgentRunnerOptions } from '../../index.js';
-import { serveAgentRunner } from '../../node.js';
+import { serveCallbackRunner } from '../../node.js';
 
 const owners: Scope.Closeable[] = [];
 
@@ -35,7 +35,7 @@ const serveRunner = async (
   runner: Awaited<ReturnType<typeof createRunner>>,
   options: { port: number },
 ) => {
-  const served = await acquire(serveAgentRunner(runner.native, options));
+  const served = await acquire(serveCallbackRunner(runner.native, options));
 
   return { url: served.url, close: () => Effect.runPromise(served.close()) };
 };

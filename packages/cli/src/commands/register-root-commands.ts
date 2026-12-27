@@ -204,9 +204,9 @@ const registerRootCommands = ({
   // It reads no project and asks nothing, so of the common options it takes only the format.
   const traceConvert = trace
     .command('convert')
-    .description('Convert an OTLP/HTTP JSON export to attest.trace JSON.')
+    .description('Convert OTLP JSON or JSONL exports to attest.trace JSON.')
     .addOption(commonOption(outputOption()))
-    .argument('<input>', 'OTLP JSON input path')
+    .argument('<input>', 'OTLP JSON or JSONL input path')
     .option('--trace-id <trace-id>', 'trace id to select from a multi-trace export')
     .option('--output-file <path>', 'trace file to write; without it the trace goes to stdout')
     .option('--force', 'replace an existing output file')
@@ -223,13 +223,18 @@ const registerRootCommands = ({
             workingDirectory,
           });
 
-          const { json, outputPath, trace } = result;
+          const { json, outputPath, trace, warnings } = result;
           const converted = { trace_id: trace.trace_id, span_count: trace.spans.length };
+          const format = outputFormat(options);
+
+          // The trace itself goes to stdout, so a warning there would break the document.
+          if (format === 'human')
+            for (const { message } of warnings) io.error(`Warning: ${message}`);
 
           io.output(
             renderResult(
               'trace.convert',
-              outputFormat(options),
+              format,
               outputPath === undefined
                 ? { ...converted, trace }
                 : { ...converted, output_path: outputPath },
@@ -237,6 +242,7 @@ const registerRootCommands = ({
                 outputPath === undefined
                   ? json
                   : `Wrote ${span_count}-span trace ${trace_id} to ${outputPath}`,
+              warnings,
             ),
           );
         }),

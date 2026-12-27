@@ -4,17 +4,21 @@ import type { AgentResource } from './resources/agent.js';
 const evalAgentCompatibility = (agent: AgentResource, workerCount: number | undefined) => {
   const { transport } = agent;
 
-  if (workerCount !== undefined && transport.kind !== 'native_cli') {
+  if (
+    workerCount !== undefined &&
+    transport.kind !== 'native_cli' &&
+    transport.kind !== 'mapped_cli'
+  ) {
     return {
-      message: 'Eval worker directories require native_cli agents.',
+      message: 'Eval worker directories require foreground CLI agents.',
       fields: ['transport', 'kind'],
-      hint: 'Use a native_cli agent or remove the project worker configuration.',
+      hint: 'Use a native_cli or mapped_cli agent or remove the project worker configuration.',
     };
   }
 
   if (
     workerCount === undefined &&
-    transport.kind === 'native_cli' &&
+    (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') &&
     transport.sandbox !== undefined &&
     (transport.sandbox.artifacts?.length ?? 0) > 0 &&
     transport.sandbox.artifact_directory === undefined

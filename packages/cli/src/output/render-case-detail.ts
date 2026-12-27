@@ -1,5 +1,5 @@
 import { isString, type CaseDetail, type CaseTurn, type JsonValue } from '@attest/contracts';
-import { formatScore } from '@attest/core';
+import { askedCorrections, correctionRoute, formatScore, storyStop } from '@attest/core';
 
 import { toTerminalLine, toTerminalText } from '../commands/shared/terminal-text.js';
 
@@ -26,17 +26,17 @@ const clipTail = (text: string): string =>
 const renderValue = (value: JsonValue): string[] =>
   indent(clipHead(isString(value) ? value : JSON.stringify(value, undefined, 2)));
 
-const renderExpected = ({ expected }: CaseDetail): string[] =>
+const renderExpected = ({ expected }: Pick<CaseDetail, 'expected'>): string[] =>
   expected === undefined ? [] : ['Expected:', ...renderValue(expected)];
 
+/** Prints the error, the output, or both when a hook failed after the agent had answered. */
 const renderOutcome = ({ error, output }: Pick<CaseDetail, 'error' | 'output'>): string[] => {
-  if (error !== undefined) {
-    const code = error.code === undefined ? '' : `${error.code}: `;
+  const answer = output === undefined ? [] : ['Output:', ...renderValue(output)];
 
-    return ['Error:', ...indent(clipHead(`${code}${error.message}`))];
-  }
+  if (error === undefined) return output === undefined ? ['Output: none'] : answer;
+  const code = error.code === undefined ? '' : `${error.code}: `;
 
-  return output === undefined ? ['Output: none'] : ['Output:', ...renderValue(output)];
+  return ['Error:', ...indent(clipHead(`${code}${error.message}`)), ...answer];
 };
 
 const renderMetric = (metric: CaseDetail['metrics'][number]): string[] => {
@@ -71,8 +71,11 @@ const renderMetrics = (metrics: CaseDetail['metrics']): string[] => [
   ...(metrics.length === 0 ? ['  none evaluated'] : metrics.flatMap(renderMetric)),
 ];
 
-/** Says who wrote a turn, because a generated input differs between runs. */
-const renderWriter = ({ generated_by }: CaseTurn): string[] => {
+/**
+ * Says who wrote a turn, because a generated input differs between runs. A writer that failed wrote
+ * nothing, so only its instructions are left to show.
+ */
+const renderWriter = ({ ended_by, generated_by }: CaseTurn): string[] => {
   if (generated_by === undefined) return [];
   const { instructions, writer } = generated_by;
 
@@ -81,32 +84,74 @@ const renderWriter = ({ generated_by }: CaseTurn): string[] => {
       ? `model ${toTerminalLine(writer.model)}`
       : `agent ${toTerminalLine(writer.agent_id)}`;
 
-  return [`Written by ${name} from:`, ...indent(clipHead(instructions))];
+  const title =
+    ended_by === 'writer_error' ? `Instructions for ${name}:` : `Written by ${name} from:`;
+
+  return [title, ...indent(clipHead(instructions))];
 };
 
-const renderTurn = (turn: CaseTurn): string[] => [
+/** Says where the corrections of a turn went. The metrics above it list them. */
+const renderCorrections = ({ metrics }: CaseTurn, next: CaseTurn | undefined): string[] => {
+  const asked = askedCorrections(
+    metrics.flatMap((metric) =>
+      metric.status === 'evaluated'
+        ? [{ metricName: metric.metric_id, corrections: metric.corrections }]
+        : [],
+    ),
+  );
+
+  if (asked.length === 0) return [];
+
+  const route = correctionRoute(next && { ...next, written: next.generated_by !== undefined });
+
+  const repeated = asked.flatMap(({ id, metricName, repeated }) =>
+    repeated && next !== undefined
+      ? indent(
+          `${toTerminalLine(id)} asked by ${toTerminalLine(metricName)} was not sent, because an earlier one has the same id.`,
+        )
+      : [],
+  );
+
+  return [`Corrections: ${toTerminalLine(route)}`, ...repeated];
+};
+
+const renderTurn = (turn: CaseTurn, next: CaseTurn | undefined): string[] => [
   `Turn ${turn.turn_index} "${toTerminalLine(turn.turn_id)}": ${turn.verdict}, ${Math.round(turn.duration_ms)} ms`,
   ...[
     ...renderWriter(turn),
     ...(turn.input === undefined ? ['Input: none'] : ['Input:', ...renderValue(turn.input)]),
-    ...(turn.expected === undefined ? [] : ['Expected:', ...renderValue(turn.expected)]),
     ...renderOutcome(turn),
+    ...renderExpected(turn),
     ...renderMetrics(turn.metrics),
+    ...renderCorrections(turn, next),
   ].map((line) => `  ${line}`),
 ];
 
-/** Renders the evidence of a story turn by turn, and of any other case once. */
+/** Renders a story turn by turn, after the turn it stopped at when it did not run to its end. */
+const renderStory = (turns: readonly CaseTurn[], detail: CaseDetail): string[] => {
+  const stop = storyStop(turns, detail.outcome === 'completed' ? undefined : detail.error?.message);
+
+  return [
+    ...(stop === undefined ? [] : [toTerminalLine(stop)]),
+    ...turns.flatMap((turn, index) => renderTurn(turn, turns[index + 1])),
+  ];
+};
+
+/**
+ * Renders the evidence of a story turn by turn, and of any other case once. A story recorded
+ * before Attest kept the turn a hook broke can have no turns, and then the case still has its input.
+ */
 const renderEvidence = (detail: CaseDetail): string[] =>
-  detail.turns === undefined
+  detail.turns === undefined || detail.turns.length === 0
     ? [
         ...(detail.input === undefined
           ? ['Input: none']
           : ['Input:', ...renderValue(detail.input)]),
-        ...renderExpected(detail),
         ...renderOutcome(detail),
+        ...renderExpected(detail),
         ...renderMetrics(detail.metrics),
       ]
-    : detail.turns.flatMap(renderTurn);
+    : renderStory(detail.turns, detail);
 
 const renderTrace = ({ trace }: CaseDetail): string[] => {
   if (trace === undefined) return ['Trace: none'];

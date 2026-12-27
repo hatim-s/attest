@@ -25,6 +25,17 @@ type HookCommand = { argv: readonly string[]; timeout_ms?: number };
 type HookPhase =
   'after_agent' | 'after_evaluation' | 'after_case' | 'after_run' | 'before_case' | 'before_run';
 
+type HookOptions = {
+  command: HookCommand;
+  cwd: string;
+  env: Record<string, string>;
+  phase: HookPhase;
+  /** Values bound to the run, read only when a failed hook has printed something. */
+  secrets: Effect.Effect<readonly string[]>;
+  signal?: AbortSignal;
+  timeoutMs: number;
+};
+
 class HookCommandError extends LocalError {
   readonly cleanupConfirmed: boolean;
 
@@ -42,29 +53,25 @@ class HookCommandError extends LocalError {
 const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
 
 /** Redacts the newest stderr bytes, including a secret cut at the start of the excerpt. */
-const hookStderr = (stderr: BoundedTail, env: Record<string, string>): string => {
+const hookStderr = Effect.fn('hookStderr')(function* (
+  stderr: BoundedTail,
+  { env, secrets }: Pick<HookOptions, 'env' | 'secrets'>,
+) {
   const excerpt = stderr.read();
 
   if (excerpt === undefined) return '';
 
-  const secrets = Object.entries({ ...process.env, ...env }).flatMap(([key, value]) =>
+  const named = Object.entries({ ...process.env, ...env }).flatMap(([key, value]) =>
     value !== undefined && isSensitiveFieldName(key) ? [value] : [],
   );
 
-  const safe = redactCutText(excerpt, secrets);
+  const safe = redactCutText(excerpt, [...named, ...(yield* secrets)]);
 
   return safe.text.trim() === '' ? '' : ` Stderr: ${markCut(safe).trim()}`;
-};
+});
 
 /** Runs one argv-only hook with identity-checked process-tree cleanup on every terminal path. */
-const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
-  command: HookCommand;
-  cwd: string;
-  env: Record<string, string>;
-  phase: HookPhase;
-  signal?: AbortSignal;
-  timeoutMs: number;
-}) {
+const runHookCommand = Effect.fn('runHookCommand')(function* (options: HookOptions) {
   return yield* Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
       const [file, ...argumentsList] = options.command.argv;
@@ -184,7 +191,7 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
         );
 
       if (result.exitCode !== 0) {
-        const diagnostic = hookStderr(stderr, options.env);
+        const diagnostic = yield* hookStderr(stderr, options);
 
         return yield* Effect.fail(
           new HookCommandError(

@@ -88,7 +88,7 @@ const redactedArgvValues = Effect.fn('redactedArgvValues')(function* (
 
 type ProcessTransport = Extract<
   AgentResource['transport'],
-  { kind: 'background_cli' | 'jsonl_bridge' | 'native_cli' }
+  { kind: 'background_cli' | 'jsonl_bridge' | 'native_cli' | 'mapped_cli' }
 >;
 
 /** Resolves a process-based transport: environment, cwd, argv, and redacted argv values. */
@@ -99,9 +99,13 @@ const resolveProcessAgent = Effect.fn('resolveProcessAgent')(function* (
 ): Effect.fn.Return<ResolvedNativeAgent, Error> {
   const { env, variables, secrets } = yield* resolveProcessEnvironment(transport.env, projectRoot);
 
-  if (transport.kind === 'native_cli' && transport.sandbox !== undefined) {
+  if (
+    (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') &&
+    transport.sandbox !== undefined
+  ) {
     return {
       argv: transport.argv,
+      mapping: transport.kind === 'mapped_cli' ? transport : undefined,
       cwd: transport.cwd,
       env: variables,
       kind: 'vercel_sandbox',
@@ -112,7 +116,7 @@ const resolveProcessAgent = Effect.fn('resolveProcessAgent')(function* (
 
   const cwd = yield* resolveProcessCwd(projectRoot, transport.cwd);
 
-  if (transport.kind === 'native_cli') {
+  if (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') {
     const authoredCwd = transport.cwd === undefined ? undefined : cwd;
 
     const { argv, missingScript } = yield* inspectNativeCommand(
@@ -126,7 +130,12 @@ const resolveProcessAgent = Effect.fn('resolveProcessAgent')(function* (
       kind: 'direct',
       missingScriptPosition: missingScript === undefined ? undefined : 1,
       secrets: [...secrets, ...(yield* redactedArgvValues(agent, argv))],
-      target: { type: 'cli', command: argv, cwd: authoredCwd },
+      target: {
+        type: 'cli',
+        command: argv,
+        cwd: authoredCwd,
+        mapping: transport.kind === 'mapped_cli' ? transport : undefined,
+      },
     };
   }
 
@@ -172,6 +181,7 @@ const resolveNativeAgent = Effect.fn('resolveNativeAgent')(function* (
   const transport = agent.transport;
 
   switch (transport.kind) {
+    case 'mapped_cli':
     case 'native_cli':
     case 'background_cli':
     case 'jsonl_bridge':

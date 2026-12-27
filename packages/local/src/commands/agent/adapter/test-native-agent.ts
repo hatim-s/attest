@@ -13,6 +13,7 @@ import {
 } from '@attest/contracts';
 import {
   AgentInvocationError,
+  keepCompletedReply,
   resolveTimeouts,
   redactTransportText,
   toStoredDiagnostics,
@@ -119,8 +120,12 @@ const probeResponse = (response: AgentResponse): ConnectionResponse => {
 };
 
 /** Explains the foreground working directory when a probe fails. */
-const probeFailureHint = (transport: AgentResource['transport']): string => {
-  if (transport.kind === 'native_cli' && transport.sandbox === undefined) {
+const probeFailureHint = (transport: AgentResource['transport'], code: string): string => {
+  if (
+    (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') &&
+    transport.sandbox === undefined &&
+    ['spawn_failed', 'nonzero_exit', 'timeout'].includes(code)
+  ) {
     return transport.cwd === undefined
       ? 'The agent ran in a fresh temporary directory. If it reads project files, set --cwd . when adding the agent.'
       : `The agent's working directory was project directory ${JSON.stringify(transport.cwd)}.`;
@@ -172,6 +177,15 @@ const invokeRedacted = Effect.fn('invokeRedacted')(function* (
                 reason !== undefined &&
                 Cause.isFailReason(reason)
               ) {
+                if (resolved.kind === 'callback') {
+                  const completed = keepCompletedReply(
+                    primary.value,
+                    'The callback reply was kept. The receiver may still be listening.',
+                  );
+
+                  if (completed !== undefined) return completed;
+                }
+
                 const recovered = recoverCompletedProcessInvocation(reason.error);
 
                 if (recovered !== undefined) return recovered.result;
@@ -266,7 +280,7 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
       hint:
         localCode === 'cancelled'
           ? 'Retry when cancellation is no longer required.'
-          : redactTransportText(probeFailureHint(options.agent.transport), resolved.secrets),
+          : redactTransportText(probeFailureHint(options.agent.transport, code), resolved.secrets),
       retryable: invocation.error.retryable,
       details: toJson({
         attempt_count: invocation.attempts.length,
