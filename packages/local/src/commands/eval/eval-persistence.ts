@@ -16,7 +16,7 @@ import {
 import { redactTransportText } from '@attest/executor/invoke';
 
 import { LocalError } from '../../errors/index.js';
-import { redactAgentRequest } from '../agent/adapter/evidence-redaction.js';
+import { redactAgentRequest, redactCaseDefinition } from '../agent/adapter/evidence-redaction.js';
 import { resolveCaseSecrets } from './eval-case-secrets.js';
 import { prepareEvalProjectFile } from './eval-project-path.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
@@ -88,7 +88,7 @@ const createEvalPersistenceAdapter = (
       const skippedExecution: StoredCaseExecution = {
         attempts: [],
         caseId: payload.case_id,
-        diagnostics: {},
+        diagnostics: { caseDefinition: redactCaseDefinition(payload.case, secrets) },
         durationMs: record.normalized.duration_ms,
         errorCode: record.error.code,
         errorMessage: redactTransportText(record.error.message, secrets),

@@ -5,6 +5,7 @@ import {
   evalRunSchema,
   isJsonObject,
   isJsonArray,
+  type JsonValue,
   parseWithSchema,
   looseStruct,
   storyCorrectionSchema,
@@ -12,8 +13,8 @@ import {
   type AgentRequest,
 } from '@attest/contracts';
 
-// Read side only. Old story requests stored the previous output but did not record a
-// transcript in SQLite. Preserve their identity and existing diagnostics file receipts.
+// Read side only. Remove this module once pre-release story databases have been retired.
+// The first alpha format stored a previous output instead of a full history.
 const oldStoryRequest = looseStruct({
   ...agentRequestSchema.schema.fields,
   story: Schema.Struct({
@@ -82,11 +83,10 @@ const readRecordedEvalRun = (configJson: string) => {
 };
 
 /** Remove once pre-release story databases have been retired. */
-const normalizeAlphaStoryDiagnostics = (value: unknown): unknown => {
-  const json = parseWithSchema(Schema.Json, value);
+const normalizeAlphaStoryDiagnostics = (value: JsonValue): JsonValue => {
+  if (!isJsonObject(value)) return value;
 
-  if (!json.ok || !isJsonObject(json.value)) return value;
-  const { storyEvidence, storyTurns, ...fields } = json.value;
+  const { storyEvidence, storyTurns, ...fields } = value;
 
   if (isJsonArray(storyEvidence)) {
     const receipts = isJsonArray(storyTurns) ? storyTurns : [];
@@ -97,17 +97,18 @@ const normalizeAlphaStoryDiagnostics = (value: unknown): unknown => {
         if (!isJsonObject(entry)) return entry;
         const { generated, ...turn } = entry;
         const receipt = receipts[index];
-        const path = isJsonObject(receipt) ? receipt.path : undefined;
+        const path = isJsonObject(receipt) ? (receipt.path ?? null) : null;
         const generation = isJsonObject(generated) ? generated : undefined;
         const { status, ...writer } = generation ?? {};
 
-        return {
+        const normalized = {
           ...turn,
           path,
-          generated: generation === undefined ? undefined : writer,
           outcome:
             status === 'failed' ? 'writer_failed' : 'error' in turn ? 'agent_failed' : 'completed',
         };
+
+        return generation === undefined ? normalized : { ...normalized, generated: writer };
       }),
     };
   }
@@ -118,4 +119,11 @@ const normalizeAlphaStoryDiagnostics = (value: unknown): unknown => {
     : value;
 };
 
-export { normalizeAlphaStoryDiagnostics, recordedAgentRequestSchema, readRecordedEvalRun };
+/** Normalizes JSON rows before decoding them with the current diagnostics schema. */
+const recordedStoryDiagnostics = SchemaGetter.transform((value) => {
+  const json = parseWithSchema(Schema.Json, value);
+
+  return json.ok ? normalizeAlphaStoryDiagnostics(json.value) : value;
+});
+
+export { recordedStoryDiagnostics, recordedAgentRequestSchema, readRecordedEvalRun };

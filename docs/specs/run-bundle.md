@@ -40,8 +40,10 @@ to a temporary sibling file and renames it into place. A missing run fails befor
 file exists. A stream gets lines as they are written, so a reader can see partial data if the
 stream later fails.
 
-Story cases carry full turn evidence in `case.diagnostics.storyTurns`. Each evidence entry includes the turn id and index, verdict,
-effective input when available, output or error, artifacts, metric evaluations, start time and
-duration. Generated turns add the writer configuration, instructions, generation status, duration
-and token usage when reported. A bundle retains this evidence without the local crash receipt files.
-Older bundles may carry only the turn index.
+Story cases carry full turn evidence in `case.diagnostics.storyTurns`. Each entry includes the
+turn id and index, verdict, effective input when available, output or error, artifacts, metric
+evaluations, start time and duration. The turn outcome is `completed`, `agent_failed`, or
+`writer_failed`. Generated turns add the writer configuration, instructions, duration and token
+usage when reported. The case's recorded expectation, tags and folder are in
+`case.diagnostics.caseDefinition` when available. A bundle retains this evidence without the
+local crash receipt files. Older bundles may carry only the turn index.

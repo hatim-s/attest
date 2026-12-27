@@ -1,9 +1,14 @@
-import { isString, isNumber } from '@attest/contracts';
+import * as Schema from 'effect/Schema';
+import { isString, isNumber, parseWithSchema } from '@attest/contracts';
 import { isDeepStrictEqual } from 'node:util';
 
 import type { LeafAssertionCheck } from '@attest/contracts';
 
-import { resolveValuePath, type EvaluationDocument } from '../evaluation-document.js';
+import {
+  resolveValuePath,
+  type EvaluationDocument,
+  type PathResolution,
+} from '../evaluation-document.js';
 import { evaluateJsonSchemaCheck, type JsonSchemaCompiler } from './json-schema-check.js';
 import type { CheckEvaluation, LeafCheck } from './leaf-check.js';
 import { pathNotFound } from './path.js';
@@ -26,6 +31,26 @@ const resolveComparison = (
     : { passed: false, reason: `case has no value at ${check.value_from}` };
 };
 
+const comparisonValuesSchema = Schema.Struct({ actual: Schema.Json, expected: Schema.Json });
+
+/** Keeps comparison values separate until the persistence boundary has redacted them. */
+const comparisonFailure = (
+  operator: 'equals' | 'contains',
+  path: string,
+  actual: Extract<PathResolution, { found: true }>,
+  expected: { value: unknown },
+  reason: string,
+): CheckEvaluation => {
+  const values = parseWithSchema(comparisonValuesSchema, {
+    actual: actual.value,
+    expected: expected.value,
+  });
+
+  return values.ok
+    ? { passed: false, reason, comparison: { operator, path, ...values.value } }
+    : { passed: false, reason };
+};
+
 /** Evaluates structural JSON equality so object key order does not affect spec assertion results. */
 const evaluateEqualsCheck = (
   check: LeafCheck<'equals'>,
@@ -45,7 +70,13 @@ const evaluateEqualsCheck = (
     return { passed: true };
   }
 
-  return { passed: false, reason: `value at ${check.path} did not equal the expected value` };
+  return comparisonFailure(
+    'equals',
+    check.path,
+    resolution,
+    expected,
+    `value at ${check.path} did not equal the expected value`,
+  );
 };
 
 /** Evaluates substring or array membership and rejects any other target type. */
@@ -70,13 +101,25 @@ const evaluateContainsCheck = (
 
     return resolution.value.includes(expected.value)
       ? { passed: true }
-      : { passed: false, reason: `string at ${check.path} did not contain the expected substring` };
+      : comparisonFailure(
+          'contains',
+          check.path,
+          resolution,
+          expected,
+          `string at ${check.path} did not contain the expected substring`,
+        );
   }
 
   if (Array.isArray(resolution.value)) {
     return resolution.value.some((value) => isDeepStrictEqual(value, expected.value))
       ? { passed: true }
-      : { passed: false, reason: `array at ${check.path} did not contain the expected value` };
+      : comparisonFailure(
+          'contains',
+          check.path,
+          resolution,
+          expected,
+          `array at ${check.path} did not contain the expected value`,
+        );
   }
 
   return { passed: false, reason: `contains target at ${check.path} must be a string or array` };

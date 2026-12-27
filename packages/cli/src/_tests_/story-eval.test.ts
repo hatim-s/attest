@@ -206,15 +206,20 @@ it('stores a writer error on its turn while a concurrent story passes', async ()
   const finalTurn = failed?.story_turns?.at(-1);
 
   expect(finalTurn).toMatchObject({ turn_id: 'keep', turn_index: 2, verdict: 'error' });
-  expect(JSON.parse(await readFile(join(root, finalTurn!.path), 'utf8'))).toMatchObject({
+
+  const receipt: unknown = JSON.parse(await readFile(join(root, finalTurn!.path), 'utf8'));
+
+  expect(receipt).toMatchObject({
     outcome: 'writer_failed',
     generated: { writer: { agent_id: 'customer' } },
     error: {
       code: 'invalid_envelope',
       message: 'Turn writer customer failed for turn keep: Scripted writer outage',
     },
-    execution: { diagnostics: { stderrExcerpt: 'customer model is offline\n' } },
+    diagnostics: { stderrExcerpt: 'customer model is offline\n' },
   });
+
+  expect(receipt).not.toHaveProperty('execution.request');
 
   const reason =
     'turn "keep": invalid_envelope: Turn writer customer failed for turn keep: Scripted writer outage (stderr: customer model is offline)';
@@ -246,6 +251,18 @@ it('rejects a missing writer before dispatch and accepts the repair as a command
 
   await expect(readFile(join(root, 'repair.log'))).rejects.toHaveProperty('code', 'ENOENT');
 
+  const firstOnly = await runCommand(root, [
+    'eval',
+    'run',
+    'refund',
+    '--first-turn-only',
+    '--output',
+    'jsonl',
+  ]);
+
+  expect(firstOnly.exitCode).toBe(1);
+  expect(completedCases(firstOnly.output)[0]?.data.story_turns).toHaveLength(1);
+
   const edited = await runJson(root, ['test', 'edit', '--from-json', '-'], {
     stdin: JSON.stringify({
       schema: 'attest.command-request',
@@ -257,6 +274,14 @@ it('rejects a missing writer before dispatch and accepts the repair as a command
 
   expect(edited.exitCode).toBe(0);
   expect((await runJson(root, ['project', 'validate'])).exitCode).toBe(0);
+
+  expect((await runJson(root, ['agent', 'rename', 'customer', 'shopper'])).exitCode).toBe(0);
+  expect((await runJson(root, ['test', 'show', 'refund'])).document).toMatchObject({
+    result: { resource: { turn_writer: { agent_id: 'shopper' } } },
+  });
+  expect((await runJson(root, ['agent', 'remove', 'shopper', '--yes'])).document).toMatchObject({
+    error: { code: 'project_invalid', details: { dependent_test_ids: ['refund'] } },
+  });
 });
 
 it('hides a value bound to the turn writer from turns recorded before the writer runs', async () => {

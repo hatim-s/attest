@@ -15,12 +15,13 @@ same way. The [metric guide](../cli/metrics.md) owns authoring commands and pres
 }
 ```
 
-| Field       | Type    | Required | Notes                                                    |
-| ----------- | ------- | -------- | -------------------------------------------------------- |
-| `score`     | number  | yes      | Usually 0 to 1. Any finite number is allowed.            |
-| `pass`      | boolean | yes      | The verdict used by diffs and exit codes.                |
-| `rationale` | string  | no       | Human-readable justification. Judges always set it.      |
-| `details`   | JSON    | no       | Structured evidence such as matched paths or sub-scores. |
+| Field         | Type    | Required | Notes                                                    |
+| ------------- | ------- | -------- | -------------------------------------------------------- |
+| `score`       | number  | yes      | Usually 0 to 1. Any finite number is allowed.            |
+| `pass`        | boolean | yes      | The verdict used by diffs and exit codes.                |
+| `rationale`   | string  | no       | Human-readable justification. Judges always set it.      |
+| `details`     | JSON    | no       | Structured evidence such as matched paths or sub-scores. |
+| `corrections` | array   | no       | Instructions to carry into the next story turn.          |
 
 For [stories](../cli/tests-and-datasets.md#stories), executable metrics receive the effective
 `case.input`, the current `case.expected` when supplied, and `case.story` with `turn_id`, `turn_index`

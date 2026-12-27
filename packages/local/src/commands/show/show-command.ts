@@ -55,11 +55,8 @@ const showAuthored = Effect.fn('showAuthored')(function* (
 
 const showResource = Effect.fn('showResource')(function* (
   project: LoadedProject,
-  target: Exclude<ShowTarget, { resourceType: 'run' }>,
+  target: Exclude<ShowTarget, { resourceType: 'run' | 'case' }>,
 ) {
-  if (target.resourceType === 'case')
-    return { resource_type: target.resourceType, resource: yield* showCase(project, target) };
-
   return {
     resource_type: target.resourceType,
     resource: yield* showAuthored(project, target.resourceType, target.id),
@@ -74,6 +71,15 @@ const runShowCommand = Effect.fn('runShowCommand')(function* (options: ShowComma
     return {
       operation: 'show' as const,
       result: { resource_type: 'run' as const, resource: yield* showRun(root, options) },
+    } satisfies CommandResult<'show', ResourceShowResult>;
+  }
+
+  if (options.resourceType === 'case') {
+    const { root } = yield* discoverProject(options);
+
+    return {
+      operation: 'show' as const,
+      result: { resource_type: 'case' as const, resource: yield* showCase(root, options) },
     } satisfies CommandResult<'show', ResourceShowResult>;
   }
 

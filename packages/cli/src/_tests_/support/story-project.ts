@@ -1,7 +1,19 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect } from 'vitest';
-import { createEmptyProject, runJson } from './cli-test-support.js';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Cause from 'effect/Cause';
+import {
+  AGENT_RESOURCE_SCHEMA_ID,
+  CASE_SCHEMA_ID,
+  DATASET_SCHEMA_ID,
+  METRIC_RESOURCE_SCHEMA_ID,
+  TEST_RESOURCE_SCHEMA_ID,
+  type ProjectResources,
+  type TestCase,
+} from '@attest/contracts';
+import { applyProjectMutation, loadProject } from '@attest/local/project';
+import { createEmptyProject } from './cli-test-support.js';
 
 const readRequest = `
 import {appendFileSync, readFileSync} from 'node:fs';
@@ -66,6 +78,13 @@ console.log(JSON.stringify({score:Number(pass),pass,details,corrections}));`;
 
 const ids = ['first', 'second'];
 
+/** Unwraps a fixture setup result before the CLI test runs. */
+const fixtureValue = <A, E>(result: Exit.Exit<A, E>): A => {
+  if (Exit.isFailure(result)) throw Cause.squash(result.cause);
+
+  return result.value;
+};
+
 /** Builds a native project with two independent command metrics and three turns per case. */
 const createStoryProject = async (caseIds: string[], withWriter = true) => {
   const root = await createEmptyProject();
@@ -73,7 +92,7 @@ const createStoryProject = async (caseIds: string[], withWriter = true) => {
   await writeFile(join(root, 'metric.mjs'), metric);
   await writeFile(join(root, 'writer.mjs'), writer);
 
-  const cases = caseIds.map((id) => ({
+  const cases = caseIds.map((id): TestCase => ({
     id,
     input: id === 'repair' ? 'Create' : `Create ${id}`,
     expected: 'private-0',
@@ -95,41 +114,73 @@ const createStoryProject = async (caseIds: string[], withWriter = true) => {
     },
   }));
 
-  await writeFile(join(root, 'stories.json'), JSON.stringify(cases));
-  const argv = (...args: string[]) => JSON.stringify([process.execPath, ...args]);
+  const { project, projectHash } = await Effect.runPromiseExit(loadProject({ project: root })).then(
+    fixtureValue,
+  );
 
-  for (const args of [
-    ['agent', 'add', 'support', '--argv-json', argv('./agent.mjs')],
-    ['agent', 'add', 'customer', '--argv-json', argv('./writer.mjs')],
-    ...ids.map((id) => [
-      'metric',
-      'add',
-      id,
-      '--preset',
-      'command',
-      '--argv-json',
-      argv('./metric.mjs', id),
-      '--yes',
-    ]),
-    [
-      'test',
-      'add',
-      'refund',
-      '--agent',
-      'support',
-      '--metric',
-      'first',
-      '--metric',
-      'second',
-      ...(withWriter ? ['--turn-writer-agent', 'customer'] : []),
+  const candidate: ProjectResources = {
+    project,
+    agents: [
+      {
+        schema: AGENT_RESOURCE_SCHEMA_ID,
+        id: 'support',
+        name: 'Support',
+        transport: {
+          kind: 'native_cli',
+          lifecycle: 'per_case',
+          argv: [process.execPath, './agent.mjs'],
+        },
+      },
+      {
+        schema: AGENT_RESOURCE_SCHEMA_ID,
+        id: 'customer',
+        name: 'Customer',
+        transport: {
+          kind: 'native_cli',
+          lifecycle: 'per_case',
+          argv: [process.execPath, './writer.mjs'],
+        },
+      },
     ],
+    metrics: ids.map((id) => ({
+      schema: METRIC_RESOURCE_SCHEMA_ID,
+      id,
+      name: id,
+      definition: { kind: 'exec', argv: [process.execPath, './metric.mjs', id] },
+    })),
+    tests: [
+      {
+        schema: TEST_RESOURCE_SCHEMA_ID,
+        id: 'refund',
+        name: 'Refund',
+        agent_id: 'support',
+        turn_writer: withWriter ? { agent_id: 'customer' } : undefined,
+        cases: [],
+        datasets: [{ dataset_id: 'stories' }],
+        metrics: ids.map((metric_id) => ({ metric_id })),
+      },
+    ],
+    datasets: [
+      {
+        metadata: {
+          schema: DATASET_SCHEMA_ID,
+          case_schema: CASE_SCHEMA_ID,
+          id: 'stories',
+          name: 'Stories',
+          case_count: cases.length,
+        },
+        cases,
+      },
+    ],
+  };
 
-    ['test', 'dataset', 'import', 'refund', './stories.json', '--as', 'stories'],
-    ...(withWriter ? [['project', 'validate']] : []),
-  ]) {
-    const setup = await runJson(root, args);
-    expect(setup.exitCode, JSON.stringify(setup.document)).toBe(0);
-  }
+  await Effect.runPromiseExit(
+    applyProjectMutation({
+      candidate,
+      expectedProjectHash: projectHash,
+      projectRoot: root,
+    }),
+  ).then(fixtureValue);
 
   return root;
 };

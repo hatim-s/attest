@@ -26,6 +26,7 @@ import { finishWithRelease } from '../../internal/lifecycle-cause.js';
 import { LocalError } from '../../errors/index.js';
 import {
   redactAgentRequest,
+  redactCaseDefinition,
   redactInvocation,
   sensitiveFieldValues,
 } from '../agent/adapter/evidence-redaction.js';
@@ -160,6 +161,13 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
         request: redactAgentRequest(request, secrets),
       });
 
+      execution = {
+        ...execution,
+        diagnostics: {
+          ...execution.diagnostics,
+          caseDefinition: redactCaseDefinition(payload.case, secrets),
+        },
+      };
       outcome = execution.outcome;
 
       if (execution.diagnostics.sandboxCleanupConfirmed === false) {

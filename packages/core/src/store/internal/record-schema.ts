@@ -9,16 +9,13 @@ import {
   inlineArtifactSchema,
   rawExcerptSchema,
   traceSchema,
-  turnWriterSchema,
+  turnWriterReferenceSchema,
   warningCodeSchema,
   type RawExcerpt,
 } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import * as SchemaGetter from 'effect/SchemaGetter';
-import {
-  recordedAgentRequestSchema,
-  normalizeAlphaStoryDiagnostics,
-} from './recorded-alpha-runs.js';
+import { recordedAgentRequestSchema, recordedStoryDiagnostics } from './recorded-alpha-runs.js';
 import { indexedTimestampSchema } from '../../records/dashboard-schemas.js';
 import { caseVerdictSchema } from '../../records/projection-schemas.js';
 
@@ -98,6 +95,7 @@ const storedStoryTurnFields = {
   turn_index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   verdict: caseVerdictSchema,
   path: Schema.NonEmptyString,
+  expected: Schema.optional(Schema.Json),
   input: Schema.optional(Schema.Json),
   artifacts: Schema.Array(inlineArtifactSchema),
   metrics: Schema.Array(storedMetricEvaluationSchema),
@@ -105,7 +103,7 @@ const storedStoryTurnFields = {
   durationMs: durationSchema,
   generated: Schema.optional(
     Schema.Struct({
-      writer: turnWriterSchema,
+      writer: turnWriterReferenceSchema,
       instructions: Schema.String,
       durationMs: durationSchema,
       usage: Schema.optional(
@@ -141,19 +139,26 @@ const storedStoryTurnSchema = Schema.Union([
 const caseDiagnosticsSchema = stripStruct({
   ...invocationDiagnosticsSchema.from.schema.fields,
   storyTurns: Schema.optional(Schema.Array(storedStoryTurnSchema)),
+  caseDefinition: Schema.optional(
+    Schema.Struct({
+      expected: Schema.optional(Schema.Json),
+      tags: Schema.optional(Schema.Array(Schema.String)),
+      folder: Schema.optional(Schema.String),
+    }),
+  ),
+});
+
+const caseDiagnosticsWithAlphaReceiptsSchema = stripStruct({
+  ...caseDiagnosticsSchema.from.schema.fields,
+  alphaStoryReceipts: storyTurnsSchema,
 });
 
 const recordedCaseDiagnosticsSchema = Schema.Unknown.pipe(
   Schema.decodeTo(Schema.Unknown, {
-    decode: SchemaGetter.transform(normalizeAlphaStoryDiagnostics),
+    decode: recordedStoryDiagnostics,
     encode: SchemaGetter.passthrough(),
   }),
-  Schema.decodeTo(
-    stripStruct({
-      ...caseDiagnosticsSchema.from.schema.fields,
-      alphaStoryReceipts: storyTurnsSchema,
-    }),
-  ),
+  Schema.decodeTo(caseDiagnosticsWithAlphaReceiptsSchema),
 );
 
 const executionBase = {

@@ -58,92 +58,100 @@ renaming a dataset does not change the generated id.
 
 ## Stories
 
-A story runs and grades several turns as one case. Turn zero uses the case's authored `input`
-and has the reserved id `first`. Add at least one entry in `story.turns` with a unique, nonblank
-id. Each entry provides either an authored `input` of any JSON type or nonblank `generate`
-instructions. The case and each turn may supply `expected` for that turn's graders. A turn's
-`metric_overrides` apply on top of the case's overrides for that turn.
+A story runs and grades several turns as one case. The case's `input` is turn zero, with id
+`first`. Put at least one follow-up in `story.turns`. Each follow-up has a unique nonblank
+`id` and either a JSON `input` or a nonblank `generate` instruction. A turn can supply its own
+`expected` and `metric_overrides`. Direct cases and dataset rows have the same shape. Rename
+`story.edits` to `story.turns` in projects written with the first alpha draft.
 
-Save an array like this as `stories.json`.
+### Run a two-turn story
 
-```json
-[
-  {
-    "id": "shipping-label",
-    "input": "Create a shipping label for Paris.",
-    "expected": { "city": "Paris" },
-    "story": {
-      "turns": [
-        {
-          "id": "add-weight",
-          "input": { "kg": 2 },
-          "expected": { "city": "Paris", "kg": 2 }
-        },
-        {
-          "id": "confirm",
-          "generate": "As the customer, ask the agent to confirm the label."
-        }
-      ]
-    }
-  }
-]
-```
-
-Configure a writer on the test before running generated turns. An agent writer uses an existing
-agent resource. A model writer takes a provider/model name and uses the same provider credentials
-as [judges](../specs/metric-contract.md#judges-kind-judge).
+In a scratch directory, save the agent below. It answers the refund request and reads the
+current turn id and any repair instructions. The assertion compares each answer with that
+turn's expected value.
 
 ```sh
-attest test edit shipping --turn-writer-agent customer
-attest test dataset import shipping ./stories.json --as labels
+cat > agent.mjs <<'JS'
+import { readFileSync } from 'node:fs';
+const { protocol, story } = JSON.parse(readFileSync(0, 'utf8'));
+const output = {
+  first: 'What happened?',
+  reason: 'Refund approved.',
+  deadline: 'two weeks',
+  repair: story.corrections.some(({ id }) => id === 'eta') ? '30 days' : 'unknown',
+  final: 'two weeks',
+}[story.turn_id];
+console.log(JSON.stringify({ protocol, output }));
+JS
+attest project init .
+attest agent add support --argv-json '["node","./agent.mjs"]'
+attest metric add exact --assert-json '{"equals":{"path":"$.output","value_from":"$.expected"}}'
+attest test add refunds --agent support --metric exact
+attest test case add refunds --id basic --input '"I want a refund."' \
+  --expected '"What happened?"' \
+  --turn '{"id":"reason","input":{"reason":"broken"},"expected":"Refund approved."}'
+attest eval run refunds --case basic --output jsonl
+```
+
+### Generate a turn and ask for a correction
+
+The test chooses one writer. To use an agent resource, pass `--turn-writer-agent <id>` to
+`test add` or `test edit`. To use a model, pass `--turn-writer-model <provider/model>`.
+The model provider must be `anthropic` or `openai`. The matching JSON command request field
+is `turn_writer`, with either `{ "agent_id": "customer" }` or
+`{ "model": "openai/gpt-4o-mini" }`. Place it inside `test` for `test.add` and alongside
+`test_id` for `test.edit`.
+
+This example uses a script writer and an executable metric that asks the agent to correct a
+wrong refund deadline. The final turn disables the feedback metric for that turn only. The
+exact metric still runs.
+
+```sh
+cat > writer.mjs <<'JS'
+import { readFileSync } from 'node:fs';
+const { protocol, input } = JSON.parse(readFileSync(0, 'utf8'));
+const last = input.history.at(-1);
+const output = last ? 'How long will the refund take?' : input.instructions;
+console.log(JSON.stringify({ protocol, output }));
+JS
+cat > feedback.mjs <<'JS'
+import { readFileSync } from 'node:fs';
+const { case: row, output } = JSON.parse(readFileSync(0, 'utf8'));
+const corrections = row.story.turn_id === 'deadline' && output !== row.expected
+  ? [{ id: 'eta', instruction: 'Give the refund deadline in days.' }]
+  : [];
+console.log(JSON.stringify({ score: 1, pass: true, corrections }));
+JS
+attest agent add customer --argv-json '["node","./writer.mjs"]'
+attest metric add feedback --preset command --argv-json '["node","./feedback.mjs"]' --yes
+attest test add refunds-with-writer --agent support --metric exact --metric feedback
+attest test edit refunds-with-writer --turn-writer-agent customer
+attest test case add refunds-with-writer --id follow-up --input '"I want a refund."' \
+  --expected '"What happened?"' \
+  --turn '{"id":"deadline","generate":"Ask for the refund deadline.","expected":"30 days"}' \
+  --turn '{"id":"repair","input":"Please check that again.","expected":"30 days"}' \
+  --turn '{"id":"final","input":"Confirm the deadline.","expected":"30 days","metric_overrides":[{"metric_id":"feedback","enabled":false}]}'
 attest project validate
-attest eval run shipping --case shipping-label --output jsonl
-attest show case shipping-label
+attest eval run refunds-with-writer --case follow-up --output jsonl > run.jsonl || test "$?" -eq 1
+attest show case follow-up --output json
 ```
 
-`test add` and `test edit` accept `--turn-writer-agent <id>` or
-`--turn-writer-model <provider/model>`. Use one flag. The corresponding JSON request
-sets `turn_writer` to `{"agent_id":"customer"}` or `{"model":"anthropic/claude-sonnet-5"}`.
-For `test.add` it belongs inside `test`. For `test.edit` it belongs alongside `test_id`.
-For direct authoring, repeat `--turn` in display order.
+Only the preceding turn's corrections carry forward. Attest takes the first instruction per id,
+in metric order. It appends corrections to authored strings and includes them in
+`story.corrections`. Authored objects and other JSON values stay intact. Generated turns send
+corrections to the writer, then pass the writer's output to the tested agent. Attest delivers
+messages as written and redacts the stored evidence. Graders see the current expectation and
+the earlier inputs and outputs. The agent and writer see the history of actual messages.
 
-```sh
-attest test case add shipping --id label --input '"Create a label for Paris."' \
-  --turn '{"id":"weight","input":{"kg":2}}' \
-  --turn '{"id":"confirm","generate":"Ask the agent to confirm the label."}'
-```
+The story above fails on `deadline` and `final`, so the run exits 1 even though `repair` passes.
+A writer, agent, or required metric error stops its story and the run exits 4. Other cases
+continue. Use `--first-turn-only` to grade just `first`.
 
-Direct cases and JSONL dataset rows use the same shape. Rename `story.edits` to `story.turns`
-in existing project files. Writers live on tests so different tests can reuse the same dataset
-with different writers.
-
-A grader can return `corrections` with instructions for the next turn.
-
-```json
-{
-  "score": 0,
-  "pass": false,
-  "corrections": [{ "id": "city", "instruction": "Restore Paris as the destination." }]
-}
-```
-
-Attest uses the first instruction per id in metric order. It appends those instructions to authored
-strings. For authored JSON objects, arrays, numbers, booleans and null, it sends them separately
-as `story.corrections`. For generated turns it sends them only to the writer. The writer sees its
-instructions, the previous inputs and outputs, and the corrections. The tested agent sees the
-effective input and the same history. Expected values and grades stay with the graders.
-
-Every turn must pass for the story to pass. A failed check allows the story to continue and still
-counts as a failure after a repair. If an agent, writer or required metric errors, Attest saves that
-turn, stops that story and continues the other cases. These runs exit 4.
-
-The JSONL event `case_completed.data.story_turns` lists verdicts and receipt paths. The same
-index appears at `result.resource.stories[].story_turns` in `show run --output json`, for the stories
-among the listed cases. Add `--cases all` for the stories that passed.
-`attest show case <case-id>` prints each turn's effective input, output or error, writer and
-metrics, and the case reason names the turn that failed. The database holds this evidence. Attest
-also saves each turn, with its inline artifacts, under
-`.attest/stories/<run-id>/<test-id>/<case-id>/` before sending the next request.
+`show case` reports the stored input, expectation, output or error, and metrics for each turn.
+For older runs it identifies any expectation read from the current project. The JSONL event
+`case_completed.data.story_turns` and `show run --output json` list verdicts and receipt paths.
+Attest writes each receipt before dispatching the next turn. The database keeps full evidence
+under `diagnostics.storyTurns`.
 
 ## Interactive import
 

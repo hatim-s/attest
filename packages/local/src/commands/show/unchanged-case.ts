@@ -6,7 +6,7 @@ import { recordedEvalRun } from './recorded-eval-run.js';
 
 /**
  * Finds the authored case, only when the content hashes prove its file has not changed since the
- * run. A run stores no `expected`, so this is the only safe place to read one from.
+ * run. Only older cases without stored expectations use this fallback.
  */
 const unchangedCase = (
   project: LoadedProject,

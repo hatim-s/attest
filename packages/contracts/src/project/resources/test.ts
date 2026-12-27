@@ -26,10 +26,24 @@ const testPassGateSchema = Schema.Struct({
   require_all_metrics: Schema.optional(Schema.Boolean),
 });
 
+const writerAgentSchema = Schema.Struct({ agent_id: resourceIdSchema });
+
+/** Describes a writer identity in evidence, including an alpha run's unsupported provider. */
+const turnWriterReferenceSchema = Schema.Union([
+  writerAgentSchema,
+  Schema.Struct({ model: Schema.NonEmptyString }),
+]);
+
 /** Selects a writer resource or a provider-qualified model for generated turns. */
 const turnWriterSchema = Schema.Union([
-  Schema.Struct({ agent_id: resourceIdSchema }),
-  Schema.Struct({ model: Schema.String.check(Schema.isPattern(/^\S+\/\S+$/u)) }),
+  writerAgentSchema,
+  Schema.Struct({
+    model: Schema.String.check(
+      Schema.isPattern(/^(?:anthropic|openai)\/\S+$/u, {
+        message: 'use anthropic/<model> or openai/<model>',
+      }),
+    ),
+  }),
 ]);
 
 type TurnWriter = typeof turnWriterSchema.Type;
@@ -56,6 +70,7 @@ export {
   testPassGateSchema,
   testResourceSchema,
   turnWriterSchema,
+  turnWriterReferenceSchema,
   type TurnWriter,
   type TestResource,
 };

@@ -30,12 +30,15 @@ const clipTail = (text: string): string =>
 const renderValue = (value: JsonValue): string[] =>
   indent(clipHead(isString(value) ? value : JSON.stringify(value, undefined, 2)));
 
-const renderExpected = ({ expected, expected_state }: CaseDetail): string[] => {
-  if (expected !== undefined) return ['Expected:', ...renderValue(expected)];
+const renderExpected = ({ expected, expected_state, expected_source }: CaseDetail): string[] => {
+  const heading =
+    expected_source === 'project' ? 'Expected from project (older run):' : 'Expected:';
+
+  if (expected !== undefined) return [heading, ...renderValue(expected)];
 
   return [
     expected_state === 'none'
-      ? 'Expected: none authored'
+      ? `${heading} none authored`
       : 'Expected: unknown. The project file that holds this case changed since the run.',
   ];
 };
@@ -109,7 +112,12 @@ const renderEvidence = (detail: CaseDetail): string[] =>
         ...renderOutcome(detail),
         ...renderMetrics(detail.metrics),
       ]
-    : detail.turns.flatMap(renderTurn);
+    : [
+        ...(detail.expected_source === 'project'
+          ? ['Story expectations read from the project for this older run.']
+          : []),
+        ...detail.turns.flatMap(renderTurn),
+      ];
 
 const renderTrace = ({ trace }: CaseDetail): string => {
   if (trace === undefined) return 'Trace: none';

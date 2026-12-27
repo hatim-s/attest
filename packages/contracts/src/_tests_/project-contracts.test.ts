@@ -1,5 +1,5 @@
 import { assertionCheckSchema } from '../metric/protocol.js';
-import { parseWithSchema } from '../schema/parse.js';
+import { parseMetricResult, parseWithSchema } from '../schema/parse.js';
 import { describe, expect, it } from 'vitest';
 
 import { agentResourceSchema, type AgentResource } from '../project/resources/agent.js';
@@ -740,8 +740,21 @@ it('accepts JSON story inputs and requires exactly one input source per unique t
 
   if (old.ok) throw new Error('Expected the legacy story to fail validation.');
   expect(old.error.issues.map(({ message }) => message).join(' ')).toContain(
-    'Rename story.edits to story.turns',
+    'Provide story.turns with at least one turn',
   );
+});
+
+it('rejects malformed corrections in metric results', () => {
+  expect(
+    parseMetricResult({ score: 0, pass: false, corrections: [{ id: 'eta', instruction: ' ' }] }).ok,
+  ).toBe(false);
+  expect(
+    parseMetricResult({
+      score: 0,
+      pass: false,
+      corrections: [{ id: 'eta', instruction: 'Ask for a date.' }],
+    }).ok,
+  ).toBe(true);
 });
 
 describe('comparison sources', () => {

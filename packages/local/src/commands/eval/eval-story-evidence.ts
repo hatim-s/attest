@@ -38,6 +38,7 @@ const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
     verdict,
     path,
     input: execution.request.input,
+    expected: execution.diagnostics.caseDefinition?.expected,
     artifacts: response?.artifacts ?? [],
     metrics,
     startedAt: execution.startedAt,

@@ -130,6 +130,7 @@ const createEvalAgentInvocation: (
         }
 
         const running = fiber;
+
         if (role === 'tested') testedRuntimes.add(running);
 
         return yield* restore(

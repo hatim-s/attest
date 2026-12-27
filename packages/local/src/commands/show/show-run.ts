@@ -40,6 +40,7 @@ const toCaseResult = (record: CaseRecord): CaseResult => {
 const toStories = (records: readonly CaseRecord[]): NonNullable<RunShowResource['stories']> =>
   records.flatMap(({ suiteName, caseId, diagnostics }) => {
     const turns = diagnostics.storyTurns ?? diagnostics.alphaStoryReceipts;
+
     if (turns === undefined) return [];
 
     return [

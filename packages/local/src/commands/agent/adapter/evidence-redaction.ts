@@ -9,8 +9,9 @@ import {
   type RawExcerpt,
   type Span,
   type Trace,
+  type TestCase,
 } from '@attest/contracts';
-import type { StoredAttempt, StoredMetricEvaluation } from '@attest/core';
+import { failedCheckReasons, type StoredAttempt, type StoredMetricEvaluation } from '@attest/core';
 import {
   AgentInvocationError,
   redactTransportText,
@@ -213,6 +214,16 @@ const redactAgentRequest = (request: AgentRequest, secrets: readonly string[]): 
 
   return redacted;
 };
+
+/** Retains authored grading evidence under the same redaction as the input. */
+const redactCaseDefinition = (
+  { expected, tags, folder }: TestCase,
+  secrets: readonly string[],
+) => ({
+  expected: expected === undefined ? undefined : redactProbeValue(expected, secrets),
+  tags: tags?.map((tag) => redactTransportText(tag, secrets)),
+  folder: folder === undefined ? undefined : redactTransportText(folder, secrets),
+});
 
 /** Redacts response payloads while preserving protocol, error codes, and valid traces. */
 const redactAgentResponse = (
@@ -468,11 +479,20 @@ const redactMetricEvaluation = (
     };
   }
 
-  return { ...evaluation, ...evidence };
+  const redacted = { ...evaluation, ...evidence };
+
+  if (redacted.kind === 'assertion' && !redacted.pass) {
+    const reasons = failedCheckReasons(redacted);
+
+    if (reasons.length > 0) return { ...redacted, rationale: reasons.join('; ') };
+  }
+
+  return redacted;
 };
 
 export {
   redactAgentRequest,
+  redactCaseDefinition,
   redactAgentResponse,
   redactInvocation,
   redactInvocationDiagnostics,

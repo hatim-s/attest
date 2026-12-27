@@ -90,6 +90,11 @@ describe('runMetricMutationCommand', () => {
                 {
                   id: 'direct',
                   input: {},
+                  story: {
+                    turns: [
+                      { id: 'more', input: 'more', metric_overrides: [{ metric_id: 'correct' }] },
+                    ],
+                  },
                   metric_overrides: [{ metric_id: 'correct', threshold: 0.75 }],
                 },
               ],
@@ -131,6 +136,7 @@ describe('runMetricMutationCommand', () => {
         reference_paths: [
           '/datasets/refunds/cases/0/metric_overrides/0',
           '/tests/refund/cases/0/metric_overrides/0',
+          '/tests/refund/cases/0/story/turns/0/metric_overrides/0',
           '/tests/refund/metrics/0',
         ],
       },
@@ -150,6 +156,9 @@ describe('runMetricMutationCommand', () => {
     expect(renamed.tests[0]?.metrics[0]?.metric_id).toBe('correctness');
     expect(renamed.tests[0]?.cases[0]?.metric_overrides?.[0]?.metric_id).toBe('correctness');
     expect(renamed.datasets[0]?.cases[0]?.metric_overrides?.[0]?.metric_id).toBe('correctness');
+    expect(renamed.tests[0]?.cases[0]?.story?.turns[0]?.metric_overrides?.[0]?.metric_id).toBe(
+      'correctness',
+    );
 
     const removed = await mutate(root, {
       schema,
@@ -162,7 +171,7 @@ describe('runMetricMutationCommand', () => {
     expect(removed.warnings).toEqual([
       {
         code: 'metric_references_detached',
-        message: 'Detached 3 metric references before removal.',
+        message: 'Detached 4 metric references before removal.',
       },
     ]);
 

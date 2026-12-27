@@ -142,3 +142,43 @@ it('reads a legacy story receipt and request without admitting that request on w
   });
   expect(parseRecord(storedCaseExecutionSchema, historical, 'execution').ok).toBe(false);
 });
+
+it('converts alpha writer failure evidence and its receipt into one recorded turn', () => {
+  const base = executionWithExcerpt({ text: 'Paris', truncated: false });
+  const identity = { turn_id: 'retry', turn_index: 1, verdict: 'error' };
+  const error = { code: 'invalid_envelope', message: 'Writer returned no prompt.' };
+  const writer = { agent_id: 'customer' };
+  const path = '.attest/stories/1.json';
+
+  const historical = {
+    ...base,
+    rowId: 'row',
+    runId: 'run',
+    inputHash: 'hash',
+    metrics: [],
+    request: { ...base.request, story: { turn_id: 'retry', turn_index: 1, turns: [] } },
+    diagnostics: {
+      storyTurns: [{ ...identity, path }],
+      storyEvidence: [
+        {
+          ...identity,
+          artifacts: [],
+          metrics: [],
+          startedAt: base.startedAt,
+          durationMs: 1,
+          error,
+          generated: { writer, instructions: 'Try again', durationMs: 1, status: 'failed' },
+        },
+      ],
+    },
+  };
+
+  expect(parseRecord(caseRecordSchema, historical, 'case')).toMatchObject({
+    ok: true,
+    value: {
+      diagnostics: {
+        storyTurns: [{ ...identity, path, outcome: 'writer_failed', error, generated: { writer } }],
+      },
+    },
+  });
+});

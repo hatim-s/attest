@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 
-import { turnWriterSchema } from '../project/resources/test.js';
+import { turnWriterReferenceSchema } from '../project/resources/test.js';
 import { jsonValueSchema, resourceIdSchema } from '../project/shared.js';
 import { nonnegativeIntegerSchema, timestampSchema } from '../schema/scalars.js';
 import { caseOutcomeSchema } from './execution.js';
@@ -122,12 +122,13 @@ const caseErrorSchema = Schema.Struct({
 
 /** One turn of a story. `generated_by` names the writer of a turn that no author wrote. */
 const caseTurnSchema = Schema.Struct({
+  outcome: Schema.Literals(['completed', 'agent_failed', 'writer_failed']),
   turn_id: Schema.NonEmptyString,
   turn_index: nonnegativeIntegerSchema,
   verdict: caseResultVerdictSchema,
   duration_ms: durationSchema,
   generated_by: Schema.optional(
-    Schema.Struct({ writer: turnWriterSchema, instructions: Schema.String }),
+    Schema.Struct({ writer: turnWriterReferenceSchema, instructions: Schema.String }),
   ),
   input: Schema.optional(jsonValueSchema),
   expected: Schema.optional(jsonValueSchema),
@@ -146,9 +147,8 @@ const traceSummarySchema = Schema.Struct({
 });
 
 /**
- * One case as `attest show case` prints it. A run does not store `expected`, so it comes from the
- * project: `confirmed` means the authored case is unchanged since the run, `none` means it has no
- * expected value, and `unconfirmed` means it changed or is gone, so no value is given.
+ * One stored case as `attest show case` prints it. An older case can fall back to the authored
+ * expectation when the resource hash matches.
  * For a story, `turns` holds every turn, and the fields beside it describe the last one.
  */
 const caseDetailSchema = Schema.Struct({
@@ -163,6 +163,9 @@ const caseDetailSchema = Schema.Struct({
   attempt_count: nonnegativeIntegerSchema,
   input: jsonValueSchema,
   expected_state: Schema.Literals(['confirmed', 'none', 'unconfirmed']),
+  expected_source: Schema.optional(Schema.Literals(['record', 'project'])),
+  tags: Schema.optional(Schema.Array(Schema.String)),
+  folder: Schema.optional(Schema.String),
   expected: Schema.optional(jsonValueSchema),
   output: Schema.optional(jsonValueSchema),
   error: Schema.optional(caseErrorSchema),

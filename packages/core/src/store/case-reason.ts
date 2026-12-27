@@ -1,4 +1,10 @@
-import { CASE_REASON_LIMIT, isJsonArray, isJsonObject, isString } from '@attest/contracts';
+import {
+  CASE_REASON_LIMIT,
+  isJsonArray,
+  isJsonObject,
+  isString,
+  type JsonValue,
+} from '@attest/contracts';
 import type { StoredStoryTurn } from './internal/record-schema.js';
 import type { CaseRecord, StoredMetricEvaluation } from './types.js';
 
@@ -64,17 +70,50 @@ const describeError = (code: string, message: string, stderr: string | undefined
     : `${clip(error, ERROR_MESSAGE_LIMIT)} (stderr: ${line})`;
 };
 
+/** Keeps a shortened string quoted so it still reads as a value. */
+const displayComparisonValue = (value: JsonValue): string => {
+  const json = JSON.stringify(value);
+
+  if (json.length <= 60) return json;
+
+  return isString(value) ? `${clip(json.slice(0, -1), 59)}"` : clip(json, 60);
+};
+
+/** Formats only stored, already redacted comparison values. */
+const checkReason = (check: JsonValue): string[] => {
+  if (!isJsonObject(check) || check.passed !== false) return [];
+  const { comparison } = check;
+
+  if (
+    isJsonObject(comparison) &&
+    isString(comparison.path) &&
+    comparison.actual !== undefined &&
+    comparison.expected !== undefined
+  ) {
+    const actual = displayComparisonValue(comparison.actual);
+    const expected = displayComparisonValue(comparison.expected);
+    const location = comparison.path === '$.output' ? '' : `at ${comparison.path}: `;
+
+    const message =
+      comparison.operator === 'contains'
+        ? `${actual} does not contain ${expected}`
+        : `expected ${expected}, got ${actual}`;
+
+    return [location + message];
+  }
+
+  if (isJsonArray(check.children)) return check.children.flatMap(checkReason);
+
+  return [isString(check.reason) ? check.reason : 'failed'];
+};
+
 /** Lists why each failed check of an assertion metric failed, in check order. */
 const failedCheckReasons = (metric: Pick<StoredMetricEvaluation, 'details'>): string[] => {
   const { details } = metric;
 
   if (!isJsonObject(details) || !isJsonArray(details.checks)) return [];
 
-  return details.checks.flatMap((check) =>
-    isJsonObject(check) && check.passed === false
-      ? [isString(check.reason) ? check.reason : 'failed']
-      : [],
-  );
+  return details.checks.flatMap(checkReason);
 };
 
 /** Reads what a metric command that failed printed. The runner keeps it already redacted. */

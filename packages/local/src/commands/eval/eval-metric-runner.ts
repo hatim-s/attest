@@ -549,6 +549,7 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
           }
 
           const scored = applyAttachedThreshold(run.evaluation, threshold);
+
           if (scored.status === 'error')
             return {
               metric: redactMetricEvaluation(scored, [...agentSecrets, ...run.secrets]),

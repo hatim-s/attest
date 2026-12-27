@@ -504,3 +504,22 @@ describe('tool-call ordering', () => {
     ).toMatchObject({ passed: true });
   });
 });
+
+it('allows an assertion to read a prior story output', () => {
+  const check: AssertionCheck = {
+    equals: { path: '$.story.history[0].output', value: 'approved' },
+  };
+
+  expect(
+    evaluateAssertionCheck(check, {
+      input: 'How long?',
+      output: 'A week',
+      trace: null,
+      story: {
+        turn_id: 'eta',
+        turn_index: 1,
+        history: [{ turn_id: 'first', input: 'Refund?', output: 'approved' }],
+      },
+    }).passed,
+  ).toBe(true);
+});

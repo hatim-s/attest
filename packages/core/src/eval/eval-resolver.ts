@@ -215,7 +215,7 @@ const resolveEvalRun = (
 
     let turnWriter: ResolvedEvalCaseInput['turnWriter'];
 
-    if (!request.first_turn_only && test.turn_writer && 'agent_id' in test.turn_writer) {
+    if (test.turn_writer && 'agent_id' in test.turn_writer) {
       const writer = agentsById.get(test.turn_writer.agent_id);
 
       if (writer === undefined)
@@ -224,7 +224,7 @@ const resolveEvalRun = (
           `Test ${test.id} references missing turn writer agent ${test.turn_writer.agent_id}.`,
         );
       turnWriter = { agent: writer };
-    } else if (test.turn_writer && 'model' in test.turn_writer && !request.first_turn_only) {
+    } else {
       turnWriter = test.turn_writer;
     }
 
