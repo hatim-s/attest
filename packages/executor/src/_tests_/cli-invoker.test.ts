@@ -73,6 +73,20 @@ const createOptions = (overrides: Partial<InvokeOptions> = {}): InvokeOptions =>
   ...overrides,
 });
 
+/** Runs the deadline check with a process table for fixtures that spawn no children. */
+const withEmptyProcessTable = (check: () => Promise<void>) => async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'attest-cli-deadline-'));
+
+  try {
+    await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    vi.stubEnv('PATH', directory);
+    await check();
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(directory, { recursive: true, force: true });
+  }
+};
+
 const requireInvocationError = (
   attempt: InvocationAttempt,
 ): Extract<InvocationAttempt, { status: 'invocation_error' }> => {
@@ -282,23 +296,26 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
     }
   });
 
-  it('times out the canonical hanging agent within the grace allowance', async () => {
-    const timeoutMs = 100;
-    const startedAt = performance.now();
+  it(
+    'times out the canonical hanging agent within the grace allowance',
+    withEmptyProcessTable(async () => {
+      const timeoutMs = 100;
+      const startedAt = performance.now();
 
-    const attempt = requireInvocationError(
-      await runCliAgent(
-        createCanonicalTarget('hang'),
-        request,
-        createOptions({ timeoutMs, terminationGraceMs: 500 }),
-      ),
-    );
+      const attempt = requireInvocationError(
+        await runCliAgent(
+          createCanonicalTarget('hang'),
+          request,
+          createOptions({ timeoutMs, terminationGraceMs: 500 }),
+        ),
+      );
 
-    expect(attempt.error.code).toBe('timeout');
-    expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
-    expect(performance.now() - startedAt).toBeLessThan(timeoutMs + 2_500);
-    expect(attempt.durationMs).toBeGreaterThanOrEqual(timeoutMs);
-  });
+      expect(attempt.error.code).toBe('timeout');
+      expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
+      expect(performance.now() - startedAt).toBeLessThan(timeoutMs + 2_500);
+      expect(attempt.durationMs).toBeGreaterThanOrEqual(timeoutMs);
+    }),
+  );
 
   it('kills a grandchild that escaped into a new session', async () => {
     await withHeartbeatFile(async (heartbeatFile) => {
@@ -344,58 +361,64 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
     });
   });
 
-  it('uses SIGKILL after the configured SIGTERM grace period', async () => {
-    await withHeartbeatFile(async (heartbeatFile) => {
-      const timeoutMs = 100;
-      const terminationGraceMs = 500;
+  it(
+    'uses SIGKILL after the configured SIGTERM grace period',
+    withEmptyProcessTable(async () => {
+      await withHeartbeatFile(async (heartbeatFile) => {
+        const timeoutMs = 100;
+        const terminationGraceMs = 500;
+        const startedAt = performance.now();
+
+        const attempt = requireInvocationError(
+          await runCliAgent(
+            createPrivateFixtureTarget('ignore-sigterm-agent.cjs'),
+            request,
+            createOptions({
+              timeoutMs,
+              terminationGraceMs,
+              env: createEnvironment({ ORPHAN_HEARTBEAT_FILE: heartbeatFile }),
+            }),
+          ),
+        );
+
+        const elapsedMs = performance.now() - startedAt;
+        const processId = parseStderrProcessId(attempt.diagnostics.stderrExcerpt);
+
+        expect(attempt.error.code).toBe('timeout');
+        expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
+        expect(elapsedMs).toBeGreaterThanOrEqual(timeoutMs + terminationGraceMs - 75);
+        expect(elapsedMs).toBeLessThan(timeoutMs + terminationGraceMs + 2_000);
+        expect(await waitForMissingProcessError(processId)).toMatchObject({ code: 'ESRCH' });
+      });
+    }),
+  );
+
+  it(
+    'kills the canonical agent promptly when stdout exceeds the cap',
+    withEmptyProcessTable(async () => {
       const startedAt = performance.now();
 
       const attempt = requireInvocationError(
         await runCliAgent(
-          createPrivateFixtureTarget('ignore-sigterm-agent.cjs'),
+          createCanonicalTarget('huge-output'),
           request,
           createOptions({
-            timeoutMs,
-            terminationGraceMs,
-            env: createEnvironment({ ORPHAN_HEARTBEAT_FILE: heartbeatFile }),
+            outputCapBytes: 128 * 1024,
+            timeoutMs: 10_000,
+            terminationGraceMs: 500,
+            env: createEnvironment({ AGENT_HUGE_BYTES: String(512 * 1024) }),
           }),
         ),
       );
 
-      const elapsedMs = performance.now() - startedAt;
-      const processId = parseStderrProcessId(attempt.diagnostics.stderrExcerpt);
-
-      expect(attempt.error.code).toBe('timeout');
+      expect(attempt.error.code).toBe('output_cap_exceeded');
       expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
-      expect(elapsedMs).toBeGreaterThanOrEqual(timeoutMs + terminationGraceMs - 75);
-      expect(elapsedMs).toBeLessThan(timeoutMs + terminationGraceMs + 2_000);
-      expect(await waitForMissingProcessError(processId)).toMatchObject({ code: 'ESRCH' });
-    });
-  });
-
-  it('kills the canonical agent promptly when stdout exceeds the cap', async () => {
-    const startedAt = performance.now();
-
-    const attempt = requireInvocationError(
-      await runCliAgent(
-        createCanonicalTarget('huge-output'),
-        request,
-        createOptions({
-          outputCapBytes: 128 * 1024,
-          timeoutMs: 10_000,
-          terminationGraceMs: 500,
-          env: createEnvironment({ AGENT_HUGE_BYTES: String(512 * 1024) }),
-        }),
-      ),
-    );
-
-    expect(attempt.error.code).toBe('output_cap_exceeded');
-    expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
-    expect(attempt.rawExcerpt).toMatchObject({ truncated: true });
-    expect(attempt.rawExcerpt?.text.length).toBeLessThanOrEqual(4096);
-    expect(attempt.rawExcerpt?.sha256).toMatch(/^[a-f0-9]{64}$/);
-    expect(performance.now() - startedAt).toBeLessThan(3_000);
-  });
+      expect(attempt.rawExcerpt).toMatchObject({ truncated: true });
+      expect(attempt.rawExcerpt?.text.length).toBeLessThanOrEqual(4096);
+      expect(attempt.rawExcerpt?.sha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(performance.now() - startedAt).toBeLessThan(3_000);
+    }),
+  );
 
   it('gives caller cancellation precedence when timeout also expires', async () => {
     const abortController = new AbortController();
