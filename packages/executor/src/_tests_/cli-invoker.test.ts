@@ -562,15 +562,21 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
     }
   }, 45_000);
 
-  it('returns spawn_failed when the executable does not exist', async () => {
+  it('makes one attempt when the executable does not exist even with a retry budget', async () => {
     const target: Extract<NativeAgentTarget, { type: 'cli' }> = {
       type: 'cli',
       command: [join(PRIVATE_FIXTURE_DIRECTORY, 'missing-agent.cjs')],
     };
 
-    const attempt = requireInvocationError(await runCliAgent(target, request, createOptions()));
+    const result = await Effect.runPromise(
+      invokeAgent(target, request, { ...createOptions(), retries: 2 }),
+    );
 
-    expect(attempt.error.code).toBe('spawn_failed');
+    expect(requireInvocationError(result).error).toMatchObject({
+      code: 'spawn_failed',
+      retryable: false,
+    });
+    expect(result.attempts).toHaveLength(1);
   });
 
   it('decodes a 4096-byte stderr tail on a UTF-8 code-point boundary', async () => {
