@@ -1,17 +1,20 @@
+import { once } from 'node:events';
+import { createServer } from 'node:net';
 import * as Effect from 'effect/Effect';
 import { AttestCliError } from '../errors/cli-error.js';
-import { cliResultSchema, parseWithSchemaSync } from '@attest/contracts';
+import { cliResultSchema, isString, parseWithSchemaSync } from '@attest/contracts';
 import { describe, expect, it } from 'vitest';
 import { runCli } from '../run-cli.js';
 import { createFixtureProject, nonInteractive } from './support/cli-test-support.js';
 
 describe('native command cancellation', () => {
-  it.each(['SIGINT', 'SIGTERM'] as const)(
+  it.each(['SIGINT', 'SIGTERM', 'SIGHUP'] as const)(
     'preserves web failures after %s while joining shutdown',
     async (signal) => {
       const directory = await createFixtureProject();
       const lines: string[] = [];
       const errors: string[] = [];
+      let handled = false;
 
       const exitCode = await runCli(['web', '--no-open', '--port', '0'], {
         workingDirectory: directory,
@@ -20,7 +23,7 @@ describe('native command cancellation', () => {
           error: (line) => errors.push(line),
           output: (line) => {
             if (line.startsWith('Attest web:')) {
-              process.emit(signal);
+              handled = process.emit(signal);
               throw new AttestCliError('cli_usage', 'Readiness failed after signal.');
             }
 
@@ -29,16 +32,22 @@ describe('native command cancellation', () => {
         },
       });
 
+      expect(handled).toBe(true);
       expect(exitCode).toBe(2);
       expect(lines).toEqual([]);
       expect(errors).toEqual([expect.stringContaining('Readiness failed after signal.')]);
     },
   );
 
-  it.each(['SIGINT', 'SIGTERM'] as const)(
+  it.each(['SIGINT', 'SIGTERM', 'SIGHUP'] as const)(
     'joins resources before publishing %s cancellation',
     async (signal) => {
-      const listeners = { int: process.listeners('SIGINT'), term: process.listeners('SIGTERM') };
+      const listeners = {
+        int: process.listeners('SIGINT'),
+        term: process.listeners('SIGTERM'),
+        hup: process.listeners('SIGHUP'),
+      };
+
       const lines: string[] = [];
       let released = false;
       let publishedBeforeRelease = false;
@@ -88,6 +97,32 @@ describe('native command cancellation', () => {
       });
       expect(process.listeners('SIGINT')).toEqual(listeners.int);
       expect(process.listeners('SIGTERM')).toEqual(listeners.term);
+      expect(process.listeners('SIGHUP')).toEqual(listeners.hup);
     },
   );
+});
+
+it('names an explicitly requested busy web port and suggests a free port', async () => {
+  const directory = await createFixtureProject();
+  const listener = createServer().listen(0, '127.0.0.1');
+  const errors: string[] = [];
+
+  try {
+    await once(listener, 'listening');
+    const address = listener.address();
+
+    if (address === null || isString(address)) throw new Error('Expected a TCP port.');
+
+    const code = await runCli(['web', '--no-open', '--port', String(address.port)], {
+      workingDirectory: directory,
+      interaction: nonInteractive(),
+      io: { error: (line) => errors.push(line), output: () => {} },
+    });
+
+    expect(code).toBe(4);
+    expect(errors.join(' ')).toContain(`Port ${address.port} is already in use.`);
+    expect(errors.join(' ')).toContain('--port 0');
+  } finally {
+    listener.close();
+  }
 });

@@ -26,6 +26,7 @@ const selectedTestIds = ({ configJson, schemaId }: RunRecord): readonly string[]
 const toStoredRun = (run: RunRecord): StoredRun => ({
   run_id: run.id,
   status: run.status,
+  reason: run.status === 'running' ? undefined : run.reason,
   created_at: run.createdAt,
   finished_at: run.finishedAt,
   snapshot_hash: run.configHash,

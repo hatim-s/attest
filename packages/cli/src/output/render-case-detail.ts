@@ -1,18 +1,13 @@
 import { isString, type CaseDetail, type CaseTurn, type JsonValue } from '@attest/contracts';
 import { formatScore } from '@attest/core';
 
+import { toTerminalLine, toTerminalText } from '../commands/shared/terminal-text.js';
+
 /** Longest value printed for a person. JSON output is never cut. */
 const HUMAN_VALUE_LIMIT = 4_000;
 
-/** Removes terminal control sequences from stored agent text, and keeps its lines and tabs. */
-const toPrintable = (text: string): string =>
-  text
-    .replaceAll(/\p{Cc}\[[0-?]*[ -/]*[@-~]/gu, '')
-    .replaceAll('\r\n', '\n')
-    .replaceAll(/[^\P{Cc}\n\t]/gu, '');
-
 const indent = (text: string, spaces = 2): string[] =>
-  toPrintable(text)
+  toTerminalText(text)
     .trimEnd()
     .split('\n')
     .map((line) => `${' '.repeat(spaces)}${line}`);
@@ -80,13 +75,17 @@ const renderMetrics = (metrics: CaseDetail['metrics']): string[] => [
 const renderWriter = ({ generated_by }: CaseTurn): string[] => {
   if (generated_by === undefined) return [];
   const { instructions, writer } = generated_by;
-  const name = 'model' in writer ? `model ${writer.model}` : `agent ${writer.agent_id}`;
+
+  const name =
+    'model' in writer
+      ? `model ${toTerminalLine(writer.model)}`
+      : `agent ${toTerminalLine(writer.agent_id)}`;
 
   return [`Written by ${name} from:`, ...indent(clipHead(instructions))];
 };
 
 const renderTurn = (turn: CaseTurn): string[] => [
-  `Turn ${turn.turn_index} "${turn.turn_id}": ${turn.verdict}, ${Math.round(turn.duration_ms)} ms`,
+  `Turn ${turn.turn_index} "${toTerminalLine(turn.turn_id)}": ${turn.verdict}, ${Math.round(turn.duration_ms)} ms`,
   ...[
     ...renderWriter(turn),
     ...(turn.input === undefined ? ['Input: none'] : ['Input:', ...renderValue(turn.input)]),
@@ -118,7 +117,9 @@ const renderTrace = ({ trace }: CaseDetail): string[] => {
     `Trace: ${trace.span_count} spans, ${trace.error_span_count} failed, ${Math.round(trace.duration_ms)} ms (${kinds.join(', ')})`,
     ...(tools.length === 0
       ? []
-      : [`  tools: ${tools.join(', ')}${omitted > 0 ? `, and ${omitted} more` : ''}`]),
+      : [
+          `  tools: ${toTerminalLine(tools.join(', '))}${omitted > 0 ? `, and ${omitted} more` : ''}`,
+        ]),
   ];
 };
 
@@ -127,13 +128,13 @@ const renderCaseDetail = (detail: CaseDetail): string => {
   const { case_id, lifecycle_error, reason, run_id, stderr_excerpt, test_id } = detail;
 
   return [
-    `Case ${test_id}/${case_id}`,
+    `Case ${toTerminalLine(`${test_id}/${case_id}`)}`,
     `  run: ${run_id}`,
     `  verdict: ${detail.verdict}`,
-    ...(reason === undefined ? [] : [`  reason: ${reason}`]),
+    ...(reason === undefined ? [] : [`  reason: ${toTerminalLine(reason)}`]),
     `  started: ${detail.started_at}`,
     `  duration: ${Math.round(detail.duration_ms)} ms, attempts: ${detail.attempt_count}`,
-    ...detail.warnings,
+    ...detail.warnings.map(({ message }) => `  warning: ${toTerminalLine(message)}`),
     ...renderEvidence(detail),
     ...(lifecycle_error === undefined
       ? []

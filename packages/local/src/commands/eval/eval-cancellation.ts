@@ -2,26 +2,28 @@ import { finishWithRelease } from '../../internal/lifecycle-cause.js';
 import * as Fiber from 'effect/Fiber';
 import type * as Scope from 'effect/Scope';
 import * as Effect from 'effect/Effect';
-import { stripStruct } from '@attest/contracts';
-import { parseWithSchema } from '@attest/contracts';
+import * as Option from 'effect/Option';
+import { evalRunIdSchema, parseWithSchema, stripStruct } from '@attest/contracts';
 import { randomUUID } from 'node:crypto';
-import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import * as Schema from 'effect/Schema';
 
 import { errnoCode } from '../../internal/errno-code.js';
-import { isProcessPresent, type ProcessPresenceFailure } from '../../internal/process-presence.js';
+import {
+  currentProcessOwner,
+  inspectProcessOwner,
+  processOwnerSchema,
+} from '../../internal/process-presence.js';
+import { prepareProjectFile, resolveContainedPath } from '../../project/project-path.js';
 import { LocalError } from '../../errors/index.js';
 import { CancellationRegistry } from './eval-cancellation-registry.js';
-import { prepareEvalProjectFile } from './eval-project-path.js';
+import { STATE_DIRECTORY } from '../../project/state-directory.js';
 
-const EVAL_REGISTRY_DIRECTORY = join('.attest', 'eval-runs');
+const EVAL_REGISTRY_DIRECTORY = join(STATE_DIRECTORY, 'eval-runs');
 
 const evalRegistryRecordSchema = stripStruct({
-  pid: Schema.Finite.check(
-    Schema.isInt(),
-    Schema.isBetween({ minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }),
-  ).check(Schema.isGreaterThan(0)),
+  ...processOwnerSchema.fields,
   run_id: Schema.String,
   token: Schema.String.check(Schema.isMinLength(1)),
 });
@@ -77,16 +79,19 @@ const publishRegistryFile = (temporaryPath: string, path: string, contents: stri
     }),
   );
 
+const acknowledgementPath = (root: string, runId: string) => join(root, `${runId}.cancel-ack.json`);
+
 const registryKey = (projectRoot: string, runId: string): string => `${projectRoot}\0${runId}`;
 
 /** Publishes one atomic active-run record that can be safely addressed by a separate CLI process. */
 const registerEvalRun = Effect.fn('registerEvalRun')(function* (
   projectRoot: string,
   runId: string,
-): Effect.fn.Return<EvalRegistryHandle, LocalError, CancellationRegistry | Scope.Scope> {
-  const localControllers = yield* CancellationRegistry;
+): Effect.fn.Return<EvalRegistryHandle, LocalError, Scope.Scope> {
+  const service = yield* Effect.serviceOption(CancellationRegistry);
+  const localControllers = Option.getOrUndefined(service);
 
-  const path = yield* prepareEvalProjectFile(
+  const path = yield* prepareProjectFile(
     projectRoot,
     join(EVAL_REGISTRY_DIRECTORY, `${runId}.json`),
     {
@@ -99,7 +104,7 @@ const registerEvalRun = Effect.fn('registerEvalRun')(function* (
   const directory = dirname(path);
 
   const record: EvalRegistryRecord = {
-    pid: process.pid,
+    ...(yield* currentProcessOwner()),
     run_id: runId,
     token: randomUUID(),
   };
@@ -119,7 +124,7 @@ const registerEvalRun = Effect.fn('registerEvalRun')(function* (
 
   const controller = new AbortController();
   const key = registryKey(projectRoot, runId);
-  localControllers.set(key, { controller, token: record.token });
+  localControllers?.set(key, { controller, token: record.token });
 
   const poll = Effect.gen(function* () {
     while (!controller.signal.aborted) {
@@ -135,8 +140,13 @@ const registerEvalRun = Effect.fn('registerEvalRun')(function* (
         parseWithSchema(evalCancellationRequestSchema, JSON.parse(contents)),
       ).pipe(Effect.orElseSucceed(() => undefined));
 
-      if (parsed?.ok && parsed.value.run_id === runId && parsed.value.token === record.token)
+      if (parsed?.ok && parsed.value.run_id === runId && parsed.value.token === record.token) {
+        const receipt = acknowledgementPath(directory, runId);
+        yield* publishRegistryFile(`${receipt}.${record.token}.tmp`, receipt, record.token).pipe(
+          Effect.orElseSucceed(() => undefined),
+        );
         controller.abort(new Error(`Eval run ${runId} was cancelled.`));
+      }
     }
   });
 
@@ -149,18 +159,19 @@ const registerEvalRun = Effect.fn('registerEvalRun')(function* (
     signal: controller.signal,
     stopPolling: Effect.gen(function* () {
       yield* Fiber.interrupt(fiber);
-      const local = localControllers.get(key);
+      const local = localControllers?.get(key);
 
-      if (local?.token === record.token) localControllers.delete(key);
+      if (local?.token === record.token) localControllers?.delete(key);
     }),
   };
 }, Effect.uninterruptible);
 
-/** Removes only the registry generation owned by this run, tolerating an already-cleaned record. */
-const unregisterEvalRun = Effect.fn('unregisterEvalRun')(function* (handle: EvalRegistryHandle) {
-  yield* handle.stopPolling;
-
-  const contents = yield* registryIO(() => readFile(handle.path, 'utf8')).pipe(
+/** Removes only the registry generation observed by the caller. */
+const removeEvalRegistryRecord = Effect.fn('removeEvalRegistryRecord')(function* (
+  path: string,
+  token: string,
+) {
+  const contents = yield* registryIO(() => readFile(path, 'utf8')).pipe(
     Effect.catchIf(
       (error) => errnoCode(error.cause) === 'ENOENT',
       () => Effect.succeed(undefined),
@@ -175,15 +186,25 @@ const unregisterEvalRun = Effect.fn('unregisterEvalRun')(function* (handle: Eval
       new LocalError('run_failed', 'Could not read eval registry ownership.', { cause }),
   });
 
-  if (!current.ok || current.value.token !== handle.record.token) return;
-  yield* registryIO(() => unlink(handle.path));
-  yield* registryIO(() => unlink(handle.requestPath)).pipe(
-    Effect.catchIf(
-      (error) => errnoCode(error.cause) === 'ENOENT',
-      () => Effect.void,
-    ),
-  );
+  if (!current.ok || current.value.token !== token) return;
+
+  const directory = dirname(path);
+  const runId = basename(path, '.json');
+  const requestPath = join(directory, `${runId}.cancel.json`);
+
+  for (const entry of [path, requestPath, acknowledgementPath(directory, runId)]) {
+    yield* registryIO(() => unlink(entry)).pipe(
+      Effect.catchIf(
+        (error) => errnoCode(error.cause) === 'ENOENT',
+        () => Effect.void,
+      ),
+    );
+  }
 }, Effect.uninterruptible);
+
+/** Stops polling and releases the durable registry once the run is terminal. */
+const unregisterEvalRun = (handle: EvalRegistryHandle) =>
+  Effect.andThen(handle.stopPolling, removeEvalRegistryRecord(handle.path, handle.record.token));
 
 /** Releases in-process cancellation resources while retaining uncertain durable ownership. */
 const detachEvalRun = (handle: EvalRegistryHandle): Effect.Effect<void> => handle.stopPolling;
@@ -195,18 +216,12 @@ const parseRegistryRecord = (value: unknown, runId: string): EvalRegistryRecord 
   return parsed.ok && parsed.value.run_id === runId ? parsed.value : undefined;
 };
 
-/** Publishes one authenticated run-scoped request without signalling unrelated process work. */
-const signalRegisteredEvalRun = Effect.fn('signalRegisteredEvalRun')(function* (
+/** Resolves and validates one registry record without creating files. */
+const readRegistryRecord = Effect.fn('readRegistryRecord')(function* (
   projectRoot: string,
   runId: string,
-): Effect.fn.Return<
-  'cancellation_requested' | 'not_active',
-  LocalError | ProcessPresenceFailure,
-  CancellationRegistry
-> {
-  const localControllers = yield* CancellationRegistry;
-
-  const path = yield* prepareEvalProjectFile(
+) {
+  const path = yield* prepareProjectFile(
     projectRoot,
     join(EVAL_REGISTRY_DIRECTORY, `${runId}.json`),
     {
@@ -215,39 +230,96 @@ const signalRegisteredEvalRun = Effect.fn('signalRegisteredEvalRun')(function* (
     },
   );
 
-  const contents = yield* registryIO(() => readFile(path, 'utf8')).pipe(
+  const record = yield* registryIO(() => readFile(path, 'utf8')).pipe(
+    Effect.flatMap((contents) =>
+      Effect.try(() => parseRegistryRecord(JSON.parse(contents), runId)),
+    ),
     Effect.orElseSucceed(() => undefined),
   );
 
-  if (contents === undefined) return 'not_active';
+  return record === undefined ? undefined : { path, record };
+});
 
-  const record = yield* Effect.try(() => parseRegistryRecord(JSON.parse(contents), runId)).pipe(
-    Effect.orElseSucceed(() => undefined),
-  );
+/** Finds only registrations whose local process is known to have exited. */
+const interruptedEvalRegistrations = Effect.fn('interruptedEvalRegistrations')(function* (
+  projectRoot: string,
+  runId?: string,
+  force = false,
+) {
+  let runIds: string[];
 
-  if (record === undefined) return 'not_active';
+  if (runId !== undefined) runIds = [runId];
+  else {
+    const directory = yield* resolveContainedPath(projectRoot, EVAL_REGISTRY_DIRECTORY, {
+      expect: 'directory',
+      problem: () =>
+        new LocalError('run_failed', 'The eval cancellation registry is unsafe.', {
+          file: EVAL_REGISTRY_DIRECTORY,
+        }),
+    });
 
-  if (!(yield* isProcessPresent(record.pid))) {
-    // Reconcile only the generation observed above, never a newly published replacement.
-    const current = yield* registryIO(() => readFile(path, 'utf8')).pipe(
-      Effect.flatMap((contents) =>
-        Effect.try(() => parseRegistryRecord(JSON.parse(contents), runId)),
+    const entries = yield* registryIO(() => readdir(directory)).pipe(
+      Effect.catchIf(
+        (error) => errnoCode(error.cause) === 'ENOENT',
+        () => Effect.succeed([]),
       ),
-      Effect.orElseSucceed(() => undefined),
     );
 
-    if (current?.token === record.token)
-      yield* registryIO(() => unlink(path)).pipe(Effect.orElseSucceed(() => undefined));
+    runIds = entries.flatMap((entry) => {
+      if (!entry.endsWith('.json')) return [];
 
-    return 'not_active';
+      const parsed = parseWithSchema(evalRunIdSchema, basename(entry, '.json'));
+
+      return parsed.ok ? [parsed.value] : [];
+    });
   }
 
+  const dead = [];
+
+  for (const id of runIds) {
+    const registration = yield* readRegistryRecord(projectRoot, id);
+
+    if (registration === undefined) continue;
+
+    const state = yield* inspectProcessOwner(registration.record);
+
+    if (state === 'gone' || (force && runId !== undefined && state === 'unknown'))
+      dead.push(registration);
+  }
+
+  return dead;
+});
+
+/** Publishes one authenticated run-scoped request without signalling unrelated process work. */
+const signalRegisteredEvalRun = Effect.fn('signalRegisteredEvalRun')(function* (
+  projectRoot: string,
+  runId: string,
+  force = false,
+) {
+  const localControllers = yield* CancellationRegistry;
+  const registration = yield* readRegistryRecord(projectRoot, runId);
+
+  if (registration === undefined) return 'not_active' as const;
+  const { path, record } = registration;
+  const state = yield* inspectProcessOwner(record);
   const local = localControllers.get(registryKey(projectRoot, runId));
 
-  if (record.pid === process.pid && local?.token === record.token) {
+  if (force && (state === 'live' || local?.token === record.token))
+    return yield* new LocalError(
+      'run_failed',
+      `Run ${runId} is owned by live PID ${record.pid} on ${record.hostname}.`,
+      {
+        file: path,
+        hint: `Run attest eval cancel ${runId} to ask the owner to stop.`,
+      },
+    );
+
+  if (state === 'gone' || force) return 'owner_gone' as const;
+
+  if (local?.token === record.token) {
     local.controller.abort(new Error(`Eval run ${runId} was cancelled.`));
 
-    return 'cancellation_requested';
+    return 'cancellation_requested' as const;
   }
 
   const requestPath = join(dirname(path), `${runId}.cancel.json`);
@@ -259,7 +331,42 @@ const signalRegisteredEvalRun = Effect.fn('signalRegisteredEvalRun')(function* (
     `${JSON.stringify({ run_id: runId, token: record.token } satisfies EvalCancellationRequest)}\n`,
   );
 
-  return 'cancellation_requested';
+  if (state === 'unknown') {
+    const acknowledgement = acknowledgementPath(dirname(path), runId);
+
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const token = yield* registryIO(() => readFile(acknowledgement, 'utf8')).pipe(
+        Effect.orElseSucceed(() => undefined),
+      );
+
+      if (token === record.token) return 'cancellation_requested' as const;
+
+      const current = yield* readRegistryRecord(projectRoot, runId);
+
+      if (current === undefined || current.record.token !== record.token)
+        return 'cancellation_requested' as const;
+
+      yield* Effect.sleep(100);
+    }
+
+    return yield* new LocalError(
+      'run_failed',
+      `PID ${record.pid} on ${record.hostname} did not acknowledge cancellation of run ${runId}.`,
+      {
+        file: path,
+        hint: `If you know the owner is gone, run attest eval cancel ${runId} --force.`,
+      },
+    );
+  }
+
+  return 'cancellation_requested' as const;
 }, Effect.uninterruptible);
 
-export { detachEvalRun, registerEvalRun, signalRegisteredEvalRun, unregisterEvalRun };
+export {
+  detachEvalRun,
+  interruptedEvalRegistrations,
+  registerEvalRun,
+  removeEvalRegistryRecord,
+  signalRegisteredEvalRun,
+  unregisterEvalRun,
+};

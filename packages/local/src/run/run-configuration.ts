@@ -1,3 +1,4 @@
+import { controlRunProcessGroups } from '@attest/executor/invoke';
 import * as Deferred from 'effect/Deferred';
 import { PROJECT_STORE_PATH } from '../project/project-store-path.js';
 import { CancellationRegistry } from '../commands/eval/eval-cancellation-registry.js';
@@ -29,7 +30,7 @@ import {
   registerEvalRun,
   unregisterEvalRun,
 } from '../commands/eval/eval-cancellation.js';
-import { prepareEvalProjectFile } from '../commands/eval/eval-project-path.js';
+import { prepareProjectFile } from '../project/project-path.js';
 import { EvalEventQueue } from '../commands/eval/eval-event-source.js';
 import {
   createEvalArtifactWriter,
@@ -38,6 +39,7 @@ import {
 } from '../commands/eval/eval-persistence.js';
 import { resolveEvalRun } from '../commands/eval/eval-resolver.js';
 import {
+  preflightOutputFile,
   resolveProjectOutputPath,
   resolveTypedOutputPath,
 } from '../commands/shared/output-path.js';
@@ -45,9 +47,12 @@ import { metricSandboxIsolation } from '../commands/eval/metric-sandbox.js';
 import { loadCommandProject } from '../commands/project/load-command-project.js';
 import { findBaselineRun } from './find-baseline-run.js';
 import { readGitMetadata } from './git-metadata.js';
+import { reportRunHistory, type RunHistoryNotice } from './reconcile-interrupted-runs.js';
 import { readStoredRun } from './read-stored-run.js';
 
 type RunConfigurationOptions = {
+  onRepair?: RunHistoryNotice;
+  onProgress?: (event: EvalEvent) => Effect.Effect<void>;
   argv: readonly string[];
   /**
    * Where the request's JUnit path came from. A path typed as a flag may leave the project; one from
@@ -61,6 +66,27 @@ type RunConfigurationOptions = {
   terminalFailure: EvalTerminalFailureFactory;
   workingDirectory: string;
 };
+
+/** Resolves the JUnit path by the rules of its origin and proves that its folder takes a new file. */
+const prepareJUnitFile = Effect.fn('prepareJUnitFile')(function* (
+  path: string,
+  projectRoot: string,
+  { junitPathOrigin, workingDirectory }: RunConfigurationOptions,
+) {
+  const file = {
+    label: 'JUnit',
+    source: junitPathOrigin === 'flag' ? '--junit' : '/junit_path',
+  } as const;
+
+  const destination =
+    junitPathOrigin === 'flag'
+      ? yield* resolveTypedOutputPath(workingDirectory, path, file)
+      : yield* resolveProjectOutputPath(projectRoot, path, { ...file, flag: '--junit' });
+
+  yield* preflightOutputFile(destination, file);
+
+  return destination;
+});
 
 /** Runs one immutable snapshot through resolver, engine, adapters, store, artifacts, and events. */
 const runConfiguration = Effect.fn('runConfiguration')(function* (
@@ -86,10 +112,12 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
     { concurrency: 2 },
   );
 
-  const storePath = yield* prepareEvalProjectFile(project.root, PROJECT_STORE_PATH, {
+  const storePath = yield* prepareProjectFile(project.root, PROJECT_STORE_PATH, {
     errorCode: 'run_failed',
     message: 'The eval run store is not a safe project file.',
   });
+
+  yield* reportRunHistory(project.root, options.onRepair);
 
   let { effectiveCommand } = resolved;
 
@@ -105,20 +133,11 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
     yield* readStoredRun(storePath, request.baseline_run_id, '/baseline_run_id');
   }
 
-  const resolveJUnitPath = (path: string) =>
-    options.junitPathOrigin === 'flag'
-      ? resolveTypedOutputPath(options.workingDirectory, path, {
-          label: 'JUnit',
-          source: '--junit',
-        })
-      : resolveProjectOutputPath(project.root, path, {
-          flag: '--junit',
-          label: 'JUnit',
-          source: '/junit_path',
-        });
-
   // The file is written after the last case, so a wrong path must fail before any case is paid for.
-  if (request.junit_path !== undefined) yield* resolveJUnitPath(request.junit_path);
+  const destination =
+    request.junit_path === undefined
+      ? undefined
+      : yield* prepareJUnitFile(request.junit_path, project.root, options);
 
   const identity = createRunIdentity();
 
@@ -157,6 +176,10 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
 
   const task = Effect.scoped(
     Effect.gen(function* () {
+      yield* Effect.acquireRelease(controlRunProcessGroups(run.run_id, 'acquire'), () =>
+        controlRunProcessGroups(run.run_id, 'release'),
+      );
+
       const registry = yield* registerEvalRun(project.root, run.run_id).pipe(
         Effect.onError((cause) => Deferred.failCause(ready, cause)),
       );
@@ -172,10 +195,12 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
             runner,
             createEvalPersistenceAdapter(store, {
               cases: resolved.cases,
+              storePath,
               projectRoot: project.root,
             }),
             {
-              artifacts: createEvalArtifactWriter(resolveJUnitPath),
+              artifacts:
+                destination === undefined ? undefined : createEvalArtifactWriter(destination),
               baseline: createEvalBaselineAdapter(store),
               isolation:
                 metricSandbox === undefined
@@ -183,7 +208,8 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
                   : metricSandboxIsolation(project.root, resolved.cases, {
                       image: metricSandbox.image,
                     }),
-              onEvent: (event) => queue.offer(event),
+              onEvent: (event) =>
+                queue.offer(event).pipe(Effect.andThen(options.onProgress?.(event) ?? Effect.void)),
               signal: AbortSignal.any([options.signal, registry.signal, controller.signal]),
               terminalFailure: options.terminalFailure,
             },

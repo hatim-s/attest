@@ -1,0 +1,47 @@
+/** Letters and digits that follow a prefix below in every token its issuer hands out. */
+const TOKEN_BODY = '[A-Za-z0-9]{16}';
+
+/** Prefixes that issuers put on their tokens so that a scanner can recognise a leaked one. */
+const TOKEN_PREFIXES = [
+  'gh[oprsu]_',
+  'github_pat_',
+  'gl(?:pat|dt|ptt|rt|soat)[-_]?',
+  '[rs]k_(?:live|test)_',
+  'whsec_',
+  'sk[-_](?:[a-z0-9]+-)*',
+  'A[KS]IA',
+  'AIza',
+  'xox[a-z]-(?:[0-9]+-)*',
+  'npm_',
+  'pypi-',
+  'hf_',
+  'gsk_',
+  'r8_',
+  'ntn_',
+  'glsa_',
+  'lin_api_',
+  'dop_v1_',
+  'dckr_pat_',
+  'figd_',
+  'sbp_',
+  'shp(?:at|ca|pa|ss)_',
+  'xai-',
+] as const;
+
+/**
+ * Text that is a token and neither a name nor an ordinary setting: a known prefix with a token
+ * behind it, a long run that mixes letters and digits, or a long hex number. `npm_config_registry`
+ * and `http_proxy` do not match, because a separator breaks the run behind the prefix.
+ */
+const TOKEN_PATTERN = [
+  `(?:${TOKEN_PREFIXES.join('|')})${TOKEN_BODY}`,
+  '(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$',
+  '[0-9A-Fa-f]{32,}$',
+].join('|');
+
+const TOKEN_TEXT = new RegExp(`^(?:${TOKEN_PATTERN})`, 'u');
+
+/** Decides whether a value a user typed as plain text looks like a credential. */
+const looksLikeToken = (value: string): boolean => TOKEN_TEXT.test(value.trim());
+
+export { TOKEN_PATTERN, looksLikeToken };

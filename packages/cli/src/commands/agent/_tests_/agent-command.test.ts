@@ -150,7 +150,7 @@ describe('agent commands', () => {
 
     expect(isolated.exitCode).toBe(0);
     expect(isolated.output.join(' ')).toContain(
-      'Note: The native agent starts in a fresh temporary directory',
+      'Note: Script paths such as ./agent.mjs resolve from the project root.',
     );
     expect(isolated.output.join(' ')).not.toContain('Warning:');
     expect(isolated.output.join(' ')).toContain('--cwd .');
@@ -667,12 +667,13 @@ describe('agent commands', () => {
     const secret = 'never-preview-this';
     await writeFile(
       join(root, 'guided.curl'),
-      `curl https://agent.example -H 'Authorization: Bearer ${secret}' -H 'Content-Type: application/json' --data '{"prompt":"old"}'`,
+      `curl 'https://agent.example?a%0AResult: PASS=1' -H 'X-AuthToken: ${secret}' -H 'Authorization: Bearer ${secret}' -H 'Content-Type: application/json' --data '{"prompt":"old"}'`,
     );
     const before = await snapshotTree(root);
     const questions: string[] = [];
 
     const responses = [
+      'ATTEST_GUIDED_AUTH',
       'ATTEST_GUIDED_TOKEN',
       '/missing=/question',
       '',
@@ -700,6 +701,11 @@ describe('agent commands', () => {
 
     expect(declined.exitCode).toBe(130);
     const confirmation = questions.find((question) => question.includes('Apply these changes?'));
+    expect(questions[0]).toContain('Header X-AuthToken environment variable');
+    // The parser refuses this name whatever the user allows, so the question must not offer it.
+    expect(questions[0]).not.toContain('--allow-literal');
+    expect(confirmation).toContain(String.raw`plain text: "a\nResult: PASS".`);
+    expect(confirmation).not.toMatch(/^Result: PASS/mu);
     expect(confirmation).toContain('Redacted definition preview:');
     expect(confirmation).toContain('[from_env:ATTEST_GUIDED_TOKEN]');
     expect(confirmation).toContain('{{input/question}}');

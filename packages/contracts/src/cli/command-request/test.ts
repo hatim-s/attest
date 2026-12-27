@@ -9,7 +9,7 @@ import {
   datasetResourceSchema,
 } from '../../project/resources/dataset.js';
 import { testPassGateSchema, testResourceSchema } from '../../project/resources/test.js';
-import { jsonPointerSchema, resourceIdSchema } from '../../project/shared.js';
+import { displayNameSchema, jsonPointerSchema, resourceIdSchema } from '../../project/shared.js';
 
 const importFormatSchema = Schema.Literals(['csv', 'json', 'jsonl']);
 
@@ -79,7 +79,7 @@ const testDatasetImportRequestSchema = mutationRequestSchema('test.dataset.impor
   test_id: resourceIdSchema,
   source: Schema.NonEmptyString,
   dataset_id: resourceIdSchema,
-  name: Schema.optional(Schema.NonEmptyString),
+  name: Schema.optional(displayNameSchema),
   import: caseImportOptionsSchema,
 });
 

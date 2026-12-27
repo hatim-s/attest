@@ -1,6 +1,16 @@
 import * as Effect from 'effect/Effect';
 import { withStoreScope } from '../../../store/index.js';
-import { lstat, mkdir, mkdtemp, readdir, readlink, rename, rm, symlink } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -50,15 +60,18 @@ describe('openEvalProjectStore', () => {
 
     await expect(withEvalStore(projectRoot, async () => {})).rejects.toMatchObject({
       code: 'run_failed',
-      details: { file: '.attest/runs.db' },
+      details: { file: join(projectRoot, '.attest', 'runs.db') },
     });
     expect(await readdir(outside)).toEqual([]);
   });
 
-  it('restores the canonical directory around an opened compatible SQLite store', async () => {
+  it('keeps the canonical directory in place while SQLite is open', async () => {
     const projectRoot = await createTemporaryDirectory('attest-store-boundary-');
 
     const runId = await withEvalStore(projectRoot, async (store) => {
+      expect(await readdir(projectRoot)).toEqual(['.attest']);
+      expect(await readFile(join(projectRoot, '.attest', '.gitignore'), 'utf8')).toBe('*\n');
+
       const run = await executeB2(
         store.runs.createRun({
           configHash: 'sha256:boundary',
@@ -89,26 +102,16 @@ describe('openEvalProjectStore', () => {
       await reopened.close();
     }
   });
-  it('retains a replacement reverse alias even when its target matches the owned alias', async () => {
-    const root = await createTemporaryDirectory('attest-alias-replacement-');
-    await expect(
-      withEvalStore(root, async () => {
-        const alias = (await readdir(root)).find((name) => name.endsWith('.opening'));
+  it('names the damaged store and a repair in the run error', async () => {
+    const root = await realpath(await createTemporaryDirectory('attest-damaged-store-'));
+    const path = join(root, '.attest', 'runs.db');
+    await mkdir(join(root, '.attest'));
+    await writeFile(path, 'This file is not a SQLite database.');
 
-        if (alias === undefined) throw new Error('Expected captured store alias.');
-        const path = join(root, alias);
-        // Rename keeps the original inode alive so the replacement cannot reuse it.
-        const original = `${path}.original`;
-        await rename(path, original);
-        await symlink('.attest', path);
-      }),
-    ).rejects.toMatchObject({ code: 'WRITE_FAILED' });
-
-    const path = join(
-      root,
-      (await readdir(root)).find((name) => name.endsWith('.opening'))!,
-    );
-
-    expect(await readlink(path)).toBe('.attest');
+    await expect(withEvalStore(root, async () => {})).rejects.toMatchObject({
+      code: 'run_failed',
+      details: { file: path },
+      message: `The run store at ${path} is damaged, so restore it from a backup or move it aside.`,
+    });
   });
 });

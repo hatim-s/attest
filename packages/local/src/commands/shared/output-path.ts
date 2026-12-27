@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
-import { access, constants, lstat, mkdir, realpath } from 'node:fs/promises';
-import { basename, dirname, normalize, relative, resolve, sep } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { access, constants, lstat, mkdir, realpath, unlink, writeFile } from 'node:fs/promises';
+import { basename, dirname, join, normalize, relative, resolve, sep } from 'node:path';
 
 import { LocalError, type CallerPath } from '../../errors/index.js';
 import { errnoCode } from '../../internal/errno-code.js';
@@ -161,4 +162,24 @@ const resolveProjectOutputPath = Effect.fn('resolveProjectOutputPath')(function*
   return outputPath;
 });
 
-export { resolveProjectOutputPath, resolveTypedOutputPath };
+/**
+ * Creates and removes a file beside the destination, which is what writing it will do. A full disk
+ * or a read-only folder then fails here, and the destination stays as it is.
+ */
+const preflightOutputFile = (outputPath: string, options: OutputPathOptions) =>
+  Effect.tryPromise({
+    try: async () => {
+      const probe = join(dirname(outputPath), `.attest-output-${randomUUID()}.tmp`);
+      await writeFile(probe, '', { flag: 'wx', mode: 0o600 });
+      await unlink(probe);
+    },
+    catch: (cause) =>
+      outputPathError(
+        options,
+        `Could not write the ${options.label} file to ${outputPath}.`,
+        `Check free space and directory permissions, or pass another path to ${options.source}.`,
+        cause,
+      ),
+  }).pipe(Effect.uninterruptible);
+
+export { preflightOutputFile, resolveProjectOutputPath, resolveTypedOutputPath };

@@ -17,7 +17,7 @@ import {
 import type { InvocationDiagnostics, InvocationResult } from '../../types.js';
 import { invokeMappedHttpAgent, type HttpAgentResource } from '../http/mapped-http-adapter.js';
 import { materializeStaticRequest, resolveRequestTemplate } from '../http/request-template.js';
-import { redactTransportText } from '../http/redaction.js';
+import { redactCutText } from '../../internal/redaction.js';
 import { waitForReadiness } from './background-readiness.js';
 import { assertLoopbackUrl, loopbackHost } from './loopback-url.js';
 import { ManagedChild } from './managed-child.js';
@@ -149,7 +149,7 @@ class BackgroundAgentSession {
     if (this.process.exitCode !== null) diagnostics.exitCode = this.process.exitCode;
 
     if (stderr !== undefined)
-      diagnostics.stderrExcerpt = redactTransportText(stderr, this.options.secrets ?? []);
+      diagnostics.stderrExcerpt = redactCutText(stderr, this.options.secrets ?? []);
 
     return diagnostics;
   }
@@ -211,7 +211,7 @@ class BackgroundAgentSession {
     const diagnostics = { ...result.diagnostics };
 
     if (stderr !== undefined)
-      diagnostics.stderrExcerpt = redactTransportText(stderr, this.options.secrets ?? []);
+      diagnostics.stderrExcerpt = redactCutText(stderr, this.options.secrets ?? []);
 
     if (this.process.exitCode !== null) diagnostics.exitCode = this.process.exitCode;
 

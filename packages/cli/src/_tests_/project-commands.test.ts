@@ -1,7 +1,8 @@
 import { valueFromExit } from '@attest/local';
 import * as Effect from 'effect/Effect';
-import { access, mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, readlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { hostname } from 'node:os';
 
 import { isJsonObject, isJsonValue, type JsonValue } from '@attest/contracts';
 import { DEFAULT_PAGE_LIMIT } from '@attest/core/records';
@@ -412,6 +413,80 @@ describe('project commands', () => {
       ok: true,
       result: { resource_type: 'run', items: [...ids].reverse().map((id) => ({ run_id: id })) },
     });
+  });
+
+  it('repairs a run with a dead owner when listing run history', async () => {
+    const root = await createFixtureProject();
+    const registry = join(root, '.attest', 'eval-runs');
+    await mkdir(registry, { recursive: true });
+
+    const run = valueFromExit(
+      await Effect.runPromiseExit(
+        withStoreScope((owner) =>
+          Effect.gen(function* () {
+            const store = yield* openStore(join(root, '.attest', 'runs.db'), owner);
+
+            return yield* store.runs.createRun({
+              schemaId: 'attest.project',
+              configHash: 'hash',
+              configJson: '{}',
+            });
+          }),
+        ),
+      ),
+    );
+
+    const namespace =
+      process.platform === 'linux'
+        ? {
+            boot_id: (await readFile('/proc/sys/kernel/random/boot_id', 'utf8')).trim(),
+            pid_namespace: await readlink('/proc/self/ns/pid'),
+          }
+        : {};
+
+    await writeFile(
+      join(registry, `${run.id}.json`),
+      JSON.stringify({
+        ...namespace,
+        run_id: run.id,
+        token: 'dead-owner-test',
+        hostname: hostname(),
+        pid: 2_147_483_647,
+      }),
+    );
+
+    const result = await runCommand(root, ['list', 'runs', '--output', 'json']);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.errors.join('\n')).toContain(run.id);
+    expect(JSON.parse(result.output[0] ?? '')).toMatchObject({
+      ok: true,
+      result: { items: [{ run_id: run.id, status: 'failed', reason: { code: 'interrupted' } }] },
+    });
+    const shown = await runJson(root, ['show', 'run', run.id]);
+    expect(shown.document).toMatchObject({
+      ok: true,
+      result: { resource: { status: 'failed', reason: { code: 'interrupted' } } },
+    });
+  });
+
+  it('writes JUnit outside the project for an explicit CLI path', async () => {
+    const root = await createFixtureProject();
+    await mkdir(join(root, 'src'));
+    await writeFile(
+      join(root, 'src', 'agent.mjs'),
+      `
+      for await (const chunk of process.stdin) {}
+      process.stdout.write(JSON.stringify({protocol: 'attest.agent-invocation', output: 'expected'}));
+    `,
+    );
+    const external = await temporaryDirectory('attest-junit-output-');
+    const path = join(external, 'report.xml');
+
+    const result = await runJson(root, ['eval', 'run', 'refund', '--junit', path]);
+
+    expect(result.exitCode).toBe(0);
+    expect(await readFile(path, 'utf8')).toContain('<testsuite');
   });
 
   it('inspects runs without creating or changing project-local store files', async () => {

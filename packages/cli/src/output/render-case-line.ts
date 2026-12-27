@@ -1,6 +1,8 @@
 import type { CaseResult, MetricOutcomes } from '@attest/contracts';
 import { formatScore } from '@attest/core';
 
+import { toTerminalLine } from '../commands/shared/terminal-text.js';
+
 type CaseLine = {
   test_id: string;
   case_id: string;
@@ -36,14 +38,14 @@ const renderCaseLine = ({
 
   const line = [
     `  ${verdict.toUpperCase().padEnd(5)}`,
-    `${test_id}/${case_id}`,
+    toTerminalLine(`${test_id}/${case_id}`),
     ...(scores.length === 0 ? [] : [`[${scores.join(', ')}]`]),
-    ...(reason === undefined ? [] : [reason]),
+    ...(reason === undefined ? [] : [toTerminalLine(reason)]),
   ].join('  ');
 
   return verdict === 'pass' || input_excerpt === undefined
     ? line
-    : `${line}\n         input: ${input_excerpt}`;
+    : `${line}\n         input: ${toTerminalLine(input_excerpt)}`;
 };
 
 export { renderCaseLine, type CaseLine };

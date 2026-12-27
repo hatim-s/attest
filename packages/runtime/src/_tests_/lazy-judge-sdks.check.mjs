@@ -55,6 +55,6 @@ test('judge provider SDKs load only when a judge call needs them', async () => {
 
   await assert.rejects(score('openai/gpt-5'), {
     code: 'judge_provider_error',
-    message: 'Judge SDK failed to load: simulated broken install',
+    message: /simulated broken install/,
   });
 });

@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import {
   COMMAND_REQUEST_SCHEMA_ID,
   IDENTIFIER_LIMIT,
+  MAX_EVAL_CONCURRENCY,
   type EvalCancelRequest,
   type EvalRunRequest,
 } from '@attest/contracts';
@@ -124,11 +125,20 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
     request = { ...request, sample: sample };
   }
 
-  if (fields.concurrency !== undefined)
-    request = {
-      ...request,
-      concurrency: yield* parseCount(fields.concurrency, '--concurrency'),
-    };
+  if (fields.concurrency !== undefined) {
+    const concurrency = yield* parseCount(fields.concurrency, '--concurrency');
+
+    // As for the seed, the schema's own error cannot name the option.
+    if (concurrency > MAX_EVAL_CONCURRENCY) {
+      return yield* new AttestCliError(
+        'cli_usage',
+        `\`--concurrency\` takes at most ${MAX_EVAL_CONCURRENCY}.`,
+        { path: '--concurrency' },
+      );
+    }
+
+    request = { ...request, concurrency };
+  }
 
   if (fields.timeout !== undefined)
     request = {
@@ -148,6 +158,7 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
 /** Builds the cancel request for the run id argument. */
 const createEvalCancelRequest = Effect.fn('createEvalCancelRequest')(function* (
   runId: string | undefined,
+  force?: boolean,
 ): Effect.fn.Return<EvalCancelRequest, AttestCliError> {
   const id = runId?.trim();
 
@@ -158,7 +169,13 @@ const createEvalCancelRequest = Effect.fn('createEvalCancelRequest')(function* (
     });
   }
 
-  return { schema: COMMAND_REQUEST_SCHEMA_ID, command: 'eval.cancel', run_id: id };
+  const request: EvalCancelRequest = {
+    schema: COMMAND_REQUEST_SCHEMA_ID,
+    command: 'eval.cancel',
+    run_id: id,
+  };
+
+  return force === true ? { ...request, force: true } : request;
 });
 
 export { createEvalCancelRequest, createEvalRunRequest, type EvalRunRequestFields };

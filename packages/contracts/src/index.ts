@@ -118,6 +118,7 @@ export {
   IDENTIFIER_LIMIT,
   caseFolderSchema,
   durationMillisecondsSchema,
+  environmentNameSchema,
   isJsonArray,
   isJsonValue,
   isString,
@@ -139,6 +140,8 @@ export {
   splitJsonPointer,
   toJsonPointer,
 } from './schema/json-pointer.js';
+
+export { looksLikeToken } from './project/token-text.js';
 
 export { projectManifestSchema } from './project/manifest.js';
 
@@ -257,6 +260,7 @@ export {
   LATEST_RUN,
   evalOutputModeSchema,
   evalRunEffectiveCommandSchema,
+  evalRunIdSchema,
   evalRunRequestSchema,
   evalRunSchema,
   evalRunSnapshotSchema,
@@ -326,9 +330,9 @@ export { runComparisonSchema } from './eval/run-comparison.js';
 
 export type { RunComparison } from './eval/run-comparison.js';
 
-export { runDetailSchema, storedRunSchema } from './eval/stored-run.js';
+export { runDetailSchema, runFailureReasonSchema, storedRunSchema } from './eval/stored-run.js';
 
-export type { CaseFilter, RunDetail, StoredRun } from './eval/stored-run.js';
+export type { CaseFilter, RunDetail, RunFailureReason, StoredRun } from './eval/stored-run.js';
 
 export { evalEventStreamSchema } from './eval/event-stream.js';
 
@@ -354,6 +358,8 @@ export type { SchemaDiagnostic } from './internal/issues.js';
 export { DEFAULT_REQUEST_BYTES } from './agent/request-limits.js';
 
 export { formatPassGate } from './eval/format-pass-gate.js';
+
+export { MAX_EVAL_CONCURRENCY } from './schema/scalars.js';
 
 export {
   requestPlaceholders,

@@ -87,6 +87,15 @@ Only one transport selector may be supplied to `agent add`:
 | WebSocket | `--websocket-url` | Plain `ws://` or `wss://` text JSON; per-case or per-run lifecycle. |
 | Callback | `--callback-trigger-url` | External POST or PUT trigger; callback receiver accepts a later completion. |
 
+If a JSONL bridge emits a line over its byte limit, Attest fails the affected
+requests and closes that process. Later cases start a fresh bridge once cleanup
+is confirmed. If cleanup is uncertain, later cases report why the bridge
+could not restart. A multiplexed bridge can have several requests in flight when
+this happens. Attest fails those requests because it cannot safely match the
+oversized line to a request or replay work the process may have performed. If the
+replacement also overflows before accepting a request, Attest stops restarting
+the bridge for that run.
+
 The callback flags also set the fetch templates and the receiver:
 
 ```sh
@@ -101,10 +110,44 @@ attest agent add async-coder \
 See [callback integrations](../integrations/callbacks.md#author-a-callback-agent-from-flags) for
 the trigger method, header and query flags.
 
+To retry eligible invocation failures, set `retry` in the agent JSON.
+For example, `"retry": { "retries": 2, "backoff": { "kind": "none" } }`
+allows two retries with no delay. `attest show case` displays the recorded
+attempt count.
+
 Use `attest help agent add --output json` for the current options, conflicts, implied flags, choices,
-examples, and request schema. Environment mappings such as `--env TARGET=SOURCE_ENV` and
-`--header-env Authorization=AGENT_TOKEN` persist only the source environment-variable name.
-`--env NAME` is short for `--env NAME=NAME`.
+examples, and request schema.
+
+### Variables, secrets and settings
+
+`--env NAME=VARIABLE_NAME` gives the agent process a variable `NAME`. Attest saves only
+`VARIABLE_NAME` and reads its value when the agent runs. `--header-env Authorization=AGENT_TOKEN`
+does the same for an HTTP header. `--env NAME` is short for `--env NAME=NAME`. The part after `=` must be the name of a variable. Attest refuses a
+value there, such as `ghp_` and 36 letters, without printing it, so a secret pasted there is not
+saved. The same check covers `from_env` in a file you edit by hand.
+
+Attest hides every value it reads through `--env` in stored runs, reports and judge prompts. A
+setting such as `DEBUG=1` is not a secret, and hiding every `1` would damage those texts. Pass it with
+`--env-literal` instead:
+
+```sh
+attest agent add support \
+  --native-command 'node ./agent.mjs' \
+  --env API_KEY=SUPPORT_API_KEY \
+  --env-literal LOG_LEVEL=debug
+```
+
+The agent file then holds both forms:
+
+```json
+"env": { "API_KEY": { "from_env": "SUPPORT_API_KEY" }, "LOG_LEVEL": "debug" }
+```
+
+A literal is saved as plain text and never redacted. Attest refuses one whose name looks like a
+credential or whose value looks like a token, and points to `--env`.
+
+Attest also refuses a credential in the command itself, such as `--token VALUE` or `password=VALUE`,
+in agents, metrics and hooks. A path like `./credentials/agent.mjs` is fine.
 
 ### Vercel Sandbox for native processes
 
@@ -148,8 +191,33 @@ The interactive cURL flow discovers header and query credential names without ec
 values, asks for environment bindings, body mappings, response/error/trace pointers, and either a
 direct or polling transport. Polling requires a job-id pointer, exactly one status-URL pointer or
 same-origin `{{job_id}}` template, a status pointer, terminal success/failure values, and bounded
-intervals. Unsupported cURL flags, embedded URL credentials, redirects, unsafe file bodies, and
-unmapped secret literals fail before any project write.
+intervals. Unsupported cURL flags, embedded URL credentials, redirects and unsafe file bodies fail
+before any project write.
+
+Import also refuses a captured value whose name looks like a credential, in headers, query values and
+body fields. It compares whole parts of a name, so `monkey` is not a key. There are two groups:
+
+| Names with a part such as | In a header or query value | In a body field |
+| --- | --- | --- |
+| `authorization`, `cookie`, `credential`, `passwd`, `password`, `secret`, `token`, `api_key` | Pass `--header-env` or `--query-env` | Delete the field and send the credential with `--header-env` |
+| `auth`, `jwt`, `pwd`, `sig`, `signature`, or a last part `key` | The same, or keep it with `--allow-literal` | Delete it, fill it from the case input with `--map-body`, or keep it with `--allow-literal` |
+
+A header whose value starts with `Bearer` or `Basic` belongs to the first group, whatever its name. A
+field called just `key` is allowed in a JSON body. The error names the exact flag for a header or
+query value.
+
+A body field cannot read an environment variable, and `--map-body` does not make a name from the first
+group acceptable, because every later run refuses these names in a body too.
+
+`--allow-literal` is repeatable and ignores case:
+
+```sh
+attest agent import ./request.curl --type curl --as support-http --allow-literal sort_key --dry-run
+```
+
+No list of names is complete. The preview shows every header and query value that stays in the agent
+file, and `warnings` lists their names. Check them before you commit the file. Attest cannot tell
+whether part of a URL path is a secret.
 
 Useful cURL entry points are:
 
@@ -159,8 +227,8 @@ attest agent import ./request.curl --type curl --as support-http --dry-run
 attest agent import ./request.curl --type curl --as support-http --yes --output json
 ```
 
-Review the redacted dry run before the final command. A JSON result can expose normalized mapping
-metadata, never the captured secret value or raw request source.
+Review the dry run before the final command. Its preview never contains a value you mapped to an
+environment variable or the raw request source.
 
 ## Replace a definition
 

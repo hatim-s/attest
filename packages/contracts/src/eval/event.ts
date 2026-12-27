@@ -1,5 +1,6 @@
 import { testPassGateSchema } from '../project/resources/test.js';
 import {
+  evalConcurrencySchema,
   positiveIntegerSchema,
   nonnegativeIntegerSchema,
   timestampSchema,
@@ -72,8 +73,8 @@ const evalRunStartedEventSchema = evalEventVariant(
     snapshot_hash: sha256Schema,
     selection: Schema.optional(selectionResultSchema),
     total_cases: nonnegativeIntegerSchema,
-    concurrency: positiveIntegerSchema,
-    timeout_ms: positiveIntegerSchema,
+    concurrency: evalConcurrencySchema,
+    timeout_ms: Schema.optional(positiveIntegerSchema),
   }),
 );
 
@@ -94,6 +95,7 @@ const evalCaseCompletedEventSchema = evalEventVariant(
     test_id: resourceIdSchema,
     case_id: resourceIdSchema,
     configured_index: nonnegativeIntegerSchema,
+    recorded: Schema.optional(Schema.Literal(false)),
     completion_index: nonnegativeIntegerSchema,
     turn_receipts: Schema.optional(storyTurnReceiptsSchema),
     outcome: caseOutcomeSchema,
@@ -131,7 +133,12 @@ const evalRunResultPayloadFields = {
 const passingEvalRunResultSchema = Schema.Struct({
   ...cliSuccessResultSchema.fields,
   command: Schema.Literal('eval.run'),
-  result: Schema.Struct({ ...evalRunResultPayloadFields, verdict: Schema.Literal('pass') }),
+  result: Schema.Struct({
+    ...evalRunResultPayloadFields,
+    failing_cases: Schema.optional(failingCaseListSchema.fields.failing_cases),
+    omitted_failing_cases: Schema.optional(failingCaseListSchema.fields.omitted_failing_cases),
+    verdict: Schema.Literal('pass'),
+  }),
 });
 
 const failingEvalRunResultSchema = Schema.Struct({

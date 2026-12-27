@@ -1,3 +1,4 @@
+import { reportRunHistory, type RunHistoryNotice } from '../run/reconcile-interrupted-runs.js';
 import * as Effect from 'effect/Effect';
 import { LATEST_RUN } from '@attest/contracts';
 import { createBundle } from '@attest/core';
@@ -41,13 +42,16 @@ const resolveCloudUploadProject = Effect.fn('resolveCloudUploadProject')(functio
   return { client: options.client, signal: options.signal, root, projectId: token.project_id };
 });
 
-/** Exports a read-only snapshot so uploading never migrates or modifies the project store. */
+/** Exports a snapshot after repairing interrupted run ownership. */
 const uploadCloudRun = Effect.fn('uploadCloudRun')(function* (
   options: Effect.Success<ReturnType<typeof resolveCloudUploadProject>> & {
     runId?: string;
+    onRepair?: RunHistoryNotice;
   },
 ) {
   const { root, projectId, runId: requested = LATEST_RUN } = options;
+
+  yield* reportRunHistory(root, options.onRepair);
 
   const snapshot = yield* withReadonlyRunStore(root, (store) =>
     Effect.gen(function* () {

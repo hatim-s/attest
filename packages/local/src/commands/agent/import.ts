@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import type { AgentResource, JsonValue } from '@attest/contracts';
+import type { AgentResource, CliWarning, JsonValue } from '@attest/contracts';
 
 import { discoverProject } from '../../project/discover-project.js';
 import { redactAgentResource } from '../show/redact-resource.js';
@@ -16,6 +16,12 @@ type ImportedCurlPreview = {
   request: CurlImportPreview;
   extraction: Extract<AgentRequest<'agent.import'>, { source_type: 'curl' }>['extraction'];
   polling?: Extract<AgentRequest<'agent.import'>, { source_type: 'curl' }>['polling'];
+};
+
+type ImportedAgent = {
+  agent: AgentResource;
+  preview?: JsonValue;
+  warnings: readonly CliWarning[];
 };
 
 /** Builds the imported agent and the redacted preview shown before confirmation. */
@@ -35,7 +41,8 @@ const importAgentResource = Effect.fn('importAgentResource')(function* (
     return {
       agent,
       preview: agent.transport.kind === 'websocket' ? redactAgentResource(agent) : undefined,
-    } satisfies { agent: AgentResource; preview?: JsonValue };
+      warnings: [],
+    } satisfies ImportedAgent;
   }
 
   const curlSource =
@@ -61,7 +68,8 @@ const importAgentResource = Effect.fn('importAgentResource')(function* (
   return {
     agent: imported.agent,
     preview,
-  } satisfies { agent: AgentResource; preview?: JsonValue };
+    warnings: imported.warnings,
+  } satisfies ImportedAgent;
 });
 
 /** Imports one canonical JSON resource or inert cURL mapping without retaining source contents. */
@@ -69,9 +77,9 @@ const runAgentImportCommand = Effect.fn('runAgentImportCommand')(function* (
   options: AgentImportCommandOptions,
 ) {
   const { request } = options;
-  const { agent, preview } = yield* importAgentResource(request, options);
+  const { agent, preview, warnings } = yield* importAgentResource(request, options);
 
-  return yield* saveAgentResource(options, agent, preview);
+  return yield* saveAgentResource(options, agent, preview, warnings);
 });
 
 export { runAgentImportCommand };

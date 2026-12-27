@@ -1,3 +1,4 @@
+import type { RunHistoryNotice } from './reconcile-interrupted-runs.js';
 import * as Effect from 'effect/Effect';
 
 import {
@@ -22,6 +23,7 @@ import {
 import { missingRun, resolveRun } from '../commands/run-store/resolve-run.js';
 
 type CompareLocalRunsOptions = RunStoreLocation & {
+  onRepair?: RunHistoryNotice;
   baseRunId: string;
   candidateRunId: string;
 };
@@ -96,7 +98,7 @@ const toRunComparison = (
   })),
 });
 
-/** Compares a consistent store snapshot without creating or migrating the source database. */
+/** Compares a consistent store snapshot after repairing interrupted run ownership. */
 const compareLocalRuns = Effect.fn('compareLocalRuns')(function* (
   options: CompareLocalRunsOptions,
 ) {

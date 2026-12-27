@@ -13,7 +13,7 @@ import { createServer, type AddressInfo } from 'node:net';
 import { Kysely } from 'kysely';
 
 import { projectListSchema } from '@attest/api/contract';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { LocalError } from '../../errors/index.js';
 import { writeProjectManifest } from '../../project/_tests_/write-project-manifest.js';
@@ -197,6 +197,38 @@ describe('runViewCommand', () => {
     );
 
     expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(primary);
+  });
+
+  it('chooses a free port when the default is busy', async () => {
+    const directory = await projectDirectory('attest-view-fallback-');
+    const blocker = createServer();
+    await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));
+    onTestFinished(() => new Promise<void>((resolve) => blocker.close(() => resolve())));
+    // SAFETY: The blocker has already bound its loopback TCP socket.
+    const { port } = blocker.address() as AddressInfo;
+    const controller = new AbortController();
+    let origin: string | undefined;
+
+    const server = await Effect.runPromiseExit(
+      runViewCommand({
+        scope: { kind: 'store' },
+        workingDirectory: directory,
+        port,
+        allowPortFallback: true,
+        signal: controller.signal,
+        onReady: async (ready) => {
+          origin = ready.origin;
+          const response = await fetch(origin);
+          expect(response.ok).toBe(true);
+          await response.text();
+          controller.abort();
+        },
+      }),
+    ).then(valueFromExit);
+
+    expect(origin).toBeDefined();
+    expect(Number(new URL(server.origin).port)).not.toBe(port);
+    await Effect.runPromiseExit(server.closed).then(valueFromExit);
   });
 
   it('preserves a listen failure and its store release diagnostic', async () => {

@@ -2,6 +2,7 @@ import { errnoCode } from '../../internal/errno-code.js';
 import * as Effect from 'effect/Effect';
 import * as Deferred from 'effect/Deferred';
 import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
 import * as Option from 'effect/Option';
 import { ProcessCleanupError, ProcessConfirmationError } from './process-cleanup.js';
 import type { AgentRequest } from '@attest/contracts';
@@ -16,6 +17,8 @@ import {
   spawnInProcessGroup,
   type ProcessIdentity,
 } from '../../internal/process-tree.js';
+import { BoundedHead } from '../../internal/bounded-text.js';
+import type { CutText } from '../../internal/cut-text.js';
 
 type ManagedChildOptions = {
   argv: readonly [string, ...string[]];
@@ -30,27 +33,18 @@ type ProcessExit = { code: number | null; signal: NodeJS.Signals | null };
 class ManagedChild {
   private readonly child: ChildProcessWithoutNullStreams;
   readonly exit = Deferred.makeUnsafe<ProcessExit>();
-  private readonly stderrChunks: Buffer[] = [];
-  private stderrBytes = 0;
-  private stderrTruncated = false;
+  private readonly stderrHead: BoundedHead;
   private descendants: ProcessIdentity[] = [];
   private observationsAvailable = true;
+  private readonly terminationRequested = Deferred.makeUnsafe<void>();
+  private initialObservation?: Fiber.Fiber<void>;
 
   private constructor(child: ChildProcessWithoutNullStreams, stderrCapBytes: number) {
     this.child = child;
     // A late EPIPE after an interrupted drain wait must not escape as an uncaught event.
     child.stdin.on('error', () => undefined);
-    this.child.stderr.on('data', (chunk: Buffer) => {
-      const remaining = Math.max(0, stderrCapBytes - this.stderrBytes);
-
-      if (remaining > 0) {
-        const retained = chunk.subarray(0, remaining);
-        this.stderrChunks.push(retained);
-        this.stderrBytes += retained.byteLength;
-      }
-
-      if (chunk.byteLength > remaining) this.stderrTruncated = true;
-    });
+    this.stderrHead = new BoundedHead(stderrCapBytes);
+    this.child.stderr.on('data', (chunk: Buffer) => this.stderrHead.append(chunk));
     child.once('close', (code, signal) =>
       Deferred.doneUnsafe(this.exit, Effect.succeed({ code, signal })),
     );
@@ -85,6 +79,10 @@ class ManagedChild {
     });
     // Later process errors are represented by stream/exit state and must not become uncaught events.
     child.on('error', () => undefined);
+    managed.initialObservation = yield* Effect.forkDetach(
+      managed.observeDescendants(managed.terminationRequested),
+      { uninterruptible: true },
+    );
 
     return managed;
   }, Effect.uninterruptible);
@@ -183,16 +181,18 @@ class ManagedChild {
     });
   });
 
-  /** Captures descendants before a graceful stop so daemonized children remain cleanup targets. */
-  snapshotDescendants = Effect.fn('ManagedChild.snapshotDescendants')(function* (
+  /** Records both identities and the reliability of their observation for the final sweep. */
+  private observeDescendants = Effect.fn('ManagedChild.observeDescendants')(function* (
     this: ManagedChild,
+    terminationRequested?: Deferred.Deferred<void>,
   ) {
     const processId = this.child.pid;
 
     if (processId === undefined) return;
     const running = this.running;
-    const discovered = yield* listDescendantProcesses(processId);
-    this.observationsAvailable = this.observationsAvailable && discovered.available;
+    const discovered = yield* listDescendantProcesses(processId, terminationRequested);
+    this.observationsAvailable =
+      this.observationsAvailable && (discovered.available || discovered.stopped === true);
 
     // A reaped PID no longer establishes parentage. The sweep checks the owned group separately.
     if (!running) return;
@@ -203,17 +203,31 @@ class ManagedChild {
     this.descendants = [...retained.values()];
   });
 
-  /** Returns bounded stderr text; callers redact runtime secrets before persistence. */
-  stderrExcerpt(): string | undefined {
-    if (this.stderrBytes === 0) return undefined;
-    const suffix = this.stderrTruncated ? '\n[stderr truncated]' : '';
+  /** Joins startup observation early when the child needs to stop. */
+  private joinInitialObservation(stopping: boolean) {
+    if (stopping) Deferred.doneUnsafe(this.terminationRequested, Effect.void);
 
-    return `${Buffer.concat(this.stderrChunks, this.stderrBytes).toString('utf8')}${suffix}`;
+    return this.initialObservation === undefined
+      ? Effect.void
+      : Fiber.join(this.initialObservation);
+  }
+
+  /** Captures recently spawned descendants before a graceful shutdown can reparent them. */
+  snapshotDescendants = Effect.fn('ManagedChild.snapshotDescendants')(function* (
+    this: ManagedChild,
+  ) {
+    yield* this.joinInitialObservation(true);
+    yield* this.observeDescendants();
+  });
+
+  /** Returns the first stderr text; callers redact runtime secrets before persistence. */
+  stderrExcerpt(): CutText | undefined {
+    return this.stderrHead.read();
   }
 
   /** Applies TERM/grace/KILL to the owned group and verifies known descendants. */
   terminate = Effect.fn('ManagedChild.terminate')(function* (this: ManagedChild, graceMs: number) {
-    const snapshot = yield* Effect.exit(this.snapshotDescendants());
+    const snapshot = yield* Effect.exit(this.joinInitialObservation(this.running));
 
     const swept = yield* Effect.exit(
       killProcessTree(this.child, {

@@ -12,6 +12,7 @@ import type {
 } from '@attest/local';
 
 import { createCliSuccessResult, serializeCliResult } from '../../output/cli-protocol.js';
+import { toTerminalBlock, toTerminalLine } from './terminal-text.js';
 import { renderCaseDetail } from '../../output/render-case-detail.js';
 import { renderRun } from '../../output/render-run.js';
 
@@ -42,8 +43,10 @@ const renderImport = (result: ImportSummary, includePreview: boolean): string[] 
 };
 
 /** One warning, and the way to repair it when there is one. */
-const renderWarning = ({ hint, message }: CliWarning): string[] =>
-  hint === undefined ? [`Warning: ${message}`] : [`Warning: ${message}`, `Hint: ${hint}`];
+const renderWarning = ({ hint, message }: CliWarning): string[] => [
+  `Warning: ${toTerminalBlock(message)}`,
+  ...(hint === undefined ? [] : [`Hint: ${toTerminalBlock(hint)}`]),
+];
 
 /** What each authoring verb does to the resource it names, before and after the change. */
 const MUTATION_VERBS = new Map([
@@ -85,7 +88,7 @@ const renderMutation = (
 
   const lines = [
     mutationHeader(command, result),
-    ...(result.notes ?? []).map((note) => `Note: ${note}`),
+    ...(result.notes ?? []).map((note) => `Note: ${toTerminalBlock(note)}`),
     ...warnings.flatMap(renderWarning),
     ...(result.sync_preview === undefined
       ? []
@@ -144,12 +147,17 @@ const renderMutationResult = (
 /** Most tests a line of the run list names. */
 const LISTED_TEST_LIMIT = 5;
 
-/** One stored run with the tests it covered. */
-const renderRunLine = ({ run_id: id, test_ids: tests = [] }: StoredRun): string => {
+/** One stored run: how it ended, when it started and the tests it covered. */
+const renderRunLine = ({
+  created_at,
+  run_id: id,
+  status,
+  test_ids: tests = [],
+}: StoredRun): string => {
   const omitted = tests.length - LISTED_TEST_LIMIT;
   const names = tests.slice(0, LISTED_TEST_LIMIT).join(', ');
 
-  return `  ${id}  ${names}${omitted > 0 ? `, and ${omitted} more` : ''}`.trimEnd();
+  return `  ${id}  ${status}  ${created_at}  ${names}${omitted > 0 ? `, and ${omitted} more` : ''}`.trimEnd();
 };
 
 /** Lists ids and names only; JSON output keeps every list field. */
@@ -161,7 +169,7 @@ const renderResourceList = (result: ResourceListResult): string => {
     case 'dataset':
     case 'metric':
     case 'test':
-      return result.items.map(({ id, name }) => `  ${id}  ${name}`).join('\n');
+      return result.items.map(({ id, name }) => `  ${id}  ${toTerminalLine(name)}`).join('\n');
     case 'run':
       return result.items.map(renderRunLine).join('\n');
     default: {
@@ -222,16 +230,16 @@ const renderHumanCommandResult = (
     case 'project-init': {
       const { dry_run: dryRun, next_command: next, project } = commandResult.result;
 
-      return `${dryRun ? 'Dry run: would initialize' : 'Initialized'} Attest project "${project.name}" in ${project.root}.\nProject hash: ${commandResult.projectHashAfter ?? ''}${next === undefined ? '' : `\nNext: ${next}`}`;
+      return `${dryRun ? 'Dry run: would initialize' : 'Initialized'} Attest project "${toTerminalLine(project.name)}" in ${toTerminalLine(project.root)}.\nProject hash: ${commandResult.projectHashAfter ?? ''}${next === undefined ? '' : `\nNext: ${next}`}`;
     }
 
     case 'project-show': {
       const { project, project_hash: projectHash, root } = commandResult.result;
 
       return [
-        `Project ${project.name}`,
+        `Project ${toTerminalLine(project.name)}`,
         `  id: ${project.project_id}`,
-        `  root: ${root}`,
+        `  root: ${toTerminalLine(root)}`,
         `  hash: ${projectHash}`,
         `  agents: ${project.resources.agents.length}`,
         `  tests: ${project.resources.tests.length}`,

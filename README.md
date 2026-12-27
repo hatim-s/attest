@@ -88,11 +88,12 @@ failing score returns `ok: true`, `verdict: "fail"`, and exit code `1`.
 ## Local files and execution
 
 Commit `attest.project.json` and the authored resources under `attest/` with your
-tests. Runs live in `.attest/runs.db`; keep `.attest/` out of version control. Reports
+tests. Runs live in `.attest/runs.db`. Attest makes git ignore `.attest/`, because reports
 and run data can contain agent inputs, outputs, and traces.
 
-Attest runs the processes and requests configured in your project. Use projects and
-agent commands you trust. Local evaluation data stays in the local store. Use
+Attest runs the processes and requests configured in your project. Read
+[SECURITY.md](SECURITY.md) before you run a project you did not write, open the dashboard on a
+shared machine or send someone a report. Local evaluation data stays in the local store. Use
 [`attest cloud upload RUN_ID` or `attest eval run --all --upload`](docs/cli/cloud.md)
 to upload finished local results to the hosted dashboard. Explicit cloud project
 pushes send project resources to the configured cloud service. Configured
@@ -103,7 +104,8 @@ telemetry. See the [telemetry policy](docs/TELEMETRY.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workspace layout, development commands,
 and required checks. Report alpha failures with the Attest version, OS, command,
-exit code, and a minimal redacted input that reproduces the issue.
+exit code, and a minimal redacted input that reproduces the issue. Report a vulnerability
+[privately](SECURITY.md#report-a-vulnerability).
 
 Licensed under [Apache-2.0](LICENSE).
 

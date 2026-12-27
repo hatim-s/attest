@@ -5,6 +5,7 @@ import { canonicalStringify } from '@attest/core';
 import { AgentInvocationError } from '@attest/executor/invoke';
 import type { ModelCallCode } from '../model-call/model-call-error.js';
 import type { ModelCallOptions } from '../model-call/model-call-policy.js';
+import { redactPromptDocument, type RedactPromptValue } from '../model-call/redact-prompt.js';
 import {
   callStructuredModel,
   type StructuredModelOptions,
@@ -32,7 +33,11 @@ const WRITER_FAILURE_CODES = {
 
 /** Calls the configured model once per generated turn, without consulting the judge cache. */
 const writeModelTurn = (
-  options: { model: string; input: TurnWriterInput } & ModelCallOptions,
+  options: {
+    model: string;
+    input: TurnWriterInput;
+    redact?: RedactPromptValue;
+  } & ModelCallOptions,
   providerOptions?: StructuredModelOptions,
 ) =>
   callStructuredModel(
@@ -40,7 +45,7 @@ const writeModelTurn = (
       prompt: {
         model: options.model,
         system: WRITER_SYSTEM_PROMPT,
-        user: canonicalStringify(options.input),
+        user: canonicalStringify(redactPromptDocument(options.input, options.redact)),
       },
       responseSchema,
       callOptions: options,

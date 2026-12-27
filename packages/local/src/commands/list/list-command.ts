@@ -6,12 +6,14 @@ import { discoverProject } from '../../project/discover-project.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
 import type { CommandResult, ResourceListResult } from '../shared/command-result.js';
 import { loadCommandProject } from '../project/load-command-project.js';
+import { reportRunHistory, type RunHistoryNotice } from '../../run/reconcile-interrupted-runs.js';
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
 import { toStoredRun } from '../run-store/to-stored-run.js';
 
 type ListResourceType = 'agents' | 'datasets' | 'metrics' | 'runs' | 'tests';
 
 type ListCommandOptions = {
+  onRepair?: RunHistoryNotice;
   project?: string;
   resourceType: ListResourceType;
   workingDirectory: string;
@@ -90,6 +92,7 @@ const listResourceSummaries = Effect.fn('listResourceSummaries')(function* (
 const runListCommand = Effect.fn('runListCommand')(function* (options: ListCommandOptions) {
   if (options.resourceType === 'runs') {
     const { root } = yield* discoverProject(options);
+    yield* reportRunHistory(root, options.onRepair);
 
     return {
       operation: 'list' as const,

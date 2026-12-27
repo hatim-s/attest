@@ -42,11 +42,34 @@ const parseGitStatus = (output: string): GitMetadata | undefined => {
   return gitMetadata(commit, branch, dirty);
 };
 
+/**
+ * Settings that keep a project's own git configuration from starting a program. Attest reads git
+ * for a project the user may not trust yet, and git runs what the repository configures.
+ *
+ * - `core.fsmonitor` names a command that `status` runs.
+ * - A hook in `core.hooksPath` runs when `status` refreshes the index.
+ * - A cloned folder that looks like a bare repository brings its own `config`, unlike a clone.
+ *
+ * `filter.<name>.clean` can still run. It has no general off switch, and git reads it only from a
+ * `.git/config`, which a clone does not carry.
+ */
+const SAFE_GIT_OPTIONS = [
+  '--no-optional-locks',
+  '-c',
+  'core.fsmonitor=false',
+  '-c',
+  'core.hooksPath=/dev/null',
+  '-c',
+  'safe.bareRepository=explicit',
+] as const;
+
 /** Runs one bounded git command in the project, yielding nothing when it fails for any reason. */
 const runGit = (projectRoot: string, arguments_: readonly string[]) =>
   Effect.tryPromise((signal) =>
-    execFileAsync('git', ['-C', projectRoot, ...arguments_], {
+    execFileAsync('git', ['-C', projectRoot, ...SAFE_GIT_OPTIONS, ...arguments_], {
       encoding: 'utf8',
+      // A partial clone would otherwise fetch a missing object through its configured transport.
+      env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
       // Status lists every changed path. Overflowing the 1 MiB default would hide a dirty tree.
       maxBuffer: 64 * 1024 * 1024,
       signal,
@@ -71,7 +94,7 @@ const readGitMetadata = Effect.fn('readGitMetadata')(function* (projectRoot: str
   if (status !== undefined) return parseGitStatus(status);
 
   // Status can fail where HEAD is still readable, such as a timeout on a large work tree or a
-  // bare repository. Those runs still record the commit and branch, as not dirty.
+  // damaged index. Those runs still record the commit and branch, as not dirty.
   const commit = yield* runGit(projectRoot, ['rev-parse', '--verify', 'HEAD']);
 
   if (commit === undefined) return undefined;

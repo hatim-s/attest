@@ -130,8 +130,26 @@ attest metric add remote-score \
 Use `--corrections-pointer /corrections` to read story corrections from an HTTP result.
 
 Only environment-variable names are persisted for `--env`, `--header-env`, and `--query-env`.
-`--env NAME` is short for `--env NAME=NAME`.
+`--env NAME` is short for `--env NAME=NAME`. For an executable metric,
+`--env-literal LOG_LEVEL=debug` saves a setting as plain text that is never redacted. See
+[variables, secrets and settings](agents.md#variables-secrets-and-settings).
 Authoring never calls a judge or HTTP endpoint. `metric test` and `eval run` do.
+
+## Which metrics see secrets
+
+Assertion, command and HTTP metrics score the agent's original output. If the agent repeats a value
+bound with `--env`, `--header-env` or `--query-env`, these metrics see it. A command runs on your
+machine and an HTTP metric calls the endpoint you chose.
+
+A judge prompt goes to a model provider, so Attest replaces each value bound to the agent with
+`[REDACTED]` in the input, output, expected value, conversation and span names. The same applies to
+the prompt of a model that writes story turns. A bound value shorter than 8 characters, such as `1`,
+is replaced wherever it stands as a whole word and can make the prompt hard to judge. Bind only
+secrets with `--env`, and pass ordinary settings with `--env-literal`.
+
+Fields that only have a sensitive name, such as `token`, still reach the judge and the turn writer
+with their value. Attest hides them, the bound values and the provider's own key in stored results and
+in the judge cache.
 
 ## Import and local fixture tests
 

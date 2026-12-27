@@ -3,6 +3,8 @@ import { loadNodeSqlite } from './load-node-sqlite.js';
 import type { SqliteHandle } from './sqlite-handle.js';
 import { createStatementCache } from './statement-cache.js';
 
+type NodeTransactionObservation = { readonly isTransaction?: boolean };
+
 interface NodeSqliteHandleOptions {
   readOnly?: boolean;
 }
@@ -16,6 +18,7 @@ const openNodeSqliteHandle = async (
 
   const { DatabaseSync } = loadNodeSqlite();
   const database = new DatabaseSync(path, { readOnly: options.readOnly });
+  const transactionState: NodeTransactionObservation = database;
   // StatementSync has no finalize method. database.close() finalizes every live statement, and
   // garbage collection finalizes the ones the cache evicts.
   const statements = createStatementCache({ prepare: (sql) => database.prepare(sql) });
@@ -37,7 +40,22 @@ const openNodeSqliteHandle = async (
     begin: (mode) =>
       Promise.resolve().then(() => database.exec(mode === 'read' ? 'BEGIN' : 'BEGIN IMMEDIATE')),
     commit: () => Promise.resolve().then(() => database.exec('COMMIT')),
-    rollback: () => Promise.resolve().then(() => database.exec('ROLLBACK')),
+    rollback: () =>
+      Promise.resolve().then(() => {
+        if (transactionState.isTransaction === false) return;
+
+        try {
+          database.exec('ROLLBACK');
+        } catch (error) {
+          // Node 22.15 has no transaction-state getter. ROLLBACK reports SQLITE_ERROR
+          // when SQLite has already ended the transaction after the primary failure.
+          if (
+            transactionState.isTransaction !== undefined ||
+            !(error instanceof Error && 'errcode' in error && error.errcode === 1)
+          )
+            throw error;
+        }
+      }),
     close: () =>
       Promise.resolve().then(() => {
         statements.clear();

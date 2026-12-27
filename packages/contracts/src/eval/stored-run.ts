@@ -5,9 +5,17 @@ import { caseResultSchema } from './case-result.js';
 import { evalPassGateResultSchema, evalRunSummarySchema } from './event.js';
 import { storyTurnReceiptsSchema } from './execution.js';
 
+/** Why a run failed before it could finish its cases. */
+const runFailureReasonSchema = Schema.Union([
+  Schema.Struct({ code: Schema.Literal('interrupted') }),
+  Schema.Struct({ code: Schema.Literal('hook_failed'), message: Schema.NonEmptyString }),
+]);
+
 const storedRunFields = {
   run_id: Schema.NonEmptyString,
   status: Schema.Literals(['running', 'completed', 'failed', 'cancelled']),
+  // Absent unless something other than its cases ended the run.
+  reason: Schema.optional(runFailureReasonSchema),
   created_at: timestampSchema,
   // Absent while the run is still going.
   finished_at: Schema.optional(timestampSchema),
@@ -48,10 +56,20 @@ const runDetailSchema = Schema.Struct({
   ),
 });
 
+type RunFailureReason = typeof runFailureReasonSchema.Type;
+
 type CaseFilter = typeof caseFilterSchema.Type;
 
 type RunDetail = typeof runDetailSchema.Type;
 
 type StoredRun = typeof storedRunSchema.Type;
 
-export { runDetailSchema, storedRunSchema, type CaseFilter, type RunDetail, type StoredRun };
+export {
+  runDetailSchema,
+  runFailureReasonSchema,
+  storedRunSchema,
+  type CaseFilter,
+  type RunDetail,
+  type RunFailureReason,
+  type StoredRun,
+};

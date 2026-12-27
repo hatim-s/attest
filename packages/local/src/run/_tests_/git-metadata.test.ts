@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -48,6 +48,17 @@ const temporaryRepository = async () => {
     ).trim();
 
   return { root, git };
+};
+
+/** A program that records that it ran, kept outside the work tree so it never makes it dirty. */
+const markerProgram = async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'attest-git-program-'));
+  temporaryDirectories.push(directory);
+  const marker = join(directory, 'ran');
+  const program = join(directory, 'program');
+  await writeFile(program, `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
+
+  return { marker, program };
 };
 
 const read = (root: string) => Effect.runPromiseExit(readGitMetadata(root)).then(valueFromExit);
@@ -105,12 +116,54 @@ describe('readGitMetadata', () => {
   });
 
   it('keeps the commit and branch when status itself fails', async () => {
-    // A bare repository has a HEAD commit but no work tree for `git status` to read.
     const { root, git } = await temporaryRepository();
-    git('init', '--quiet', '--bare', '--initial-branch=main');
-    const commit = git('commit-tree', git('mktree'), '-m', 'initial');
-    git('update-ref', 'refs/heads/main', commit);
+    git('init', '--quiet', '--initial-branch=main');
+    git('commit', '--quiet', '--allow-empty', '-m', 'initial');
+    const commit = git('rev-parse', 'HEAD');
+    await writeFile(join(root, '.git', 'index'), 'not an index');
 
     await expect(read(root)).resolves.toEqual({ commit, branch: 'main', dirty: false });
+  });
+
+  it('does not run a command from a repository that a clone carries as plain files', async () => {
+    const { root, git } = await temporaryRepository();
+    const { marker, program } = await markerProgram();
+    git('init', '--quiet', '--bare', '--initial-branch=main');
+    git('update-ref', 'refs/heads/main', git('commit-tree', git('mktree'), '-m', 'initial'));
+    git('config', 'core.bare', 'false');
+    git('config', 'core.worktree', '.');
+    git('config', 'core.fsmonitor', program);
+
+    await expect(read(root)).resolves.toBeUndefined();
+    await expect(access(marker)).rejects.toThrow('ENOENT');
+  });
+
+  it('does not run a file monitor, a hook or a fetch that the project configures', async () => {
+    const { root, git } = await temporaryRepository();
+    const { marker, program } = await markerProgram();
+    await writeFile(join(root, 'a.txt'), 'a');
+    git('init', '--quiet', '--initial-branch=main');
+    git('add', 'a.txt');
+    git('commit', '--quiet', '-m', 'initial');
+    const tree = git('rev-parse', 'HEAD^{tree}');
+    const hooks = join(root, '.git', 'hooks');
+    await mkdir(hooks, { recursive: true });
+    await copyFile(program, join(hooks, 'post-index-change'));
+    // A changed timestamp makes `status` refresh the index, which is what triggers the hook.
+    await utimes(join(root, 'a.txt'), new Date(0), new Date(0));
+
+    for (const [name, value] of [
+      ['core.fsmonitor', program],
+      ['core.repositoryformatversion', '1'],
+      ['extensions.partialClone', 'origin'],
+      ['remote.origin.promisor', 'true'],
+      ['remote.origin.url', 'ssh://host.invalid/repository'],
+      ['core.sshCommand', program],
+    ] as const)
+      git('config', name, value);
+    await rm(join(root, '.git', 'objects', tree.slice(0, 2), tree.slice(2)));
+
+    await read(root);
+    await expect(access(marker)).rejects.toThrow('ENOENT');
   });
 });

@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
 import {
+  MAX_EVAL_CONCURRENCY,
   evalOutputModeSchema,
   type EvalEvent,
   type EvalOutputMode,
@@ -31,7 +32,7 @@ import {
   evalSelectionFields,
   type EvalSelectionOptions,
 } from './eval-selection-options.js';
-import { collectEvalEvents } from './eval-event-stream.js';
+import { collectEvalEvents, renderHumanProgress, serializeEvalEvent } from './eval-event-stream.js';
 import { executedRun, withRunDetails } from './executed-run.js';
 import { failedRunResult, renderHumanFinalResult } from './eval-output.js';
 import {
@@ -50,7 +51,7 @@ type EvalRunCliOptions = CommonEvalOptions &
   Omit<EvalRunRequestFields, 'caseIds' | 'datasetIds' | 'folders' | 'tags' | 'testIds'> &
   EvalSelectionOptions & { output?: EvalOutputMode; upload?: boolean };
 
-type EvalCancelCliOptions = CommonEvalOptions & { output?: 'human' | 'json' };
+type EvalCancelCliOptions = CommonEvalOptions & { force?: boolean; output?: 'human' | 'json' };
 
 /** Builds the run request from flags, or reads it from `--from-json`. */
 const readRunRequest = (
@@ -111,7 +112,31 @@ const executeEvalRun = (
             signal,
           });
 
+    const writeProgress = context.io.progress;
+
+    const showingProgress = output === 'jsonl' || request.watch === true;
+
+    const onProgress =
+      overrides?.eval?.runConfiguration === undefined &&
+      showingProgress &&
+      writeProgress !== undefined
+        ? (event: EvalEvent) =>
+            Effect.promise(() => {
+              if (event.event === 'run_started') context.setActiveRun(event.data.run_id);
+
+              if (event.event === 'run_completed' || event.event === 'result')
+                return Promise.resolve();
+
+              const line =
+                output === 'jsonl' ? serializeEvalEvent(event) : renderHumanProgress(event);
+
+              return line === undefined ? Promise.resolve() : writeProgress(line);
+            })
+        : undefined;
+
     const source = yield* execute(request, {
+      onProgress,
+      onRepair: context.io.error,
       argv: context.argv,
       junitPathOrigin: fromJson === undefined ? 'flag' : 'file',
       output,
@@ -131,9 +156,11 @@ const executeEvalRun = (
       },
       io: context.io,
       now: () => new Date(),
+      onRunStarted: context.setActiveRun,
+      progressWrittenByProducer: onProgress !== undefined,
       streamJsonl: output === 'jsonl',
       watch: request.watch === true,
-    });
+    }).pipe(Effect.ensuring(Effect.sync(() => context.setActiveRun(undefined))));
 
     const final = events.at(-1);
 
@@ -216,8 +243,11 @@ const registerEvalCommands = (context: CommandContext): void => {
       '--seed <seed>',
       'reproduce sample membership for an unchanged population; requires --sample',
     )
-    .option('--concurrency <n>', 'override project and test concurrency')
-    .option('--timeout <duration>', 'cap the complete eval run, such as 60s or 2m')
+    .option(
+      '--concurrency <n>',
+      `override project and test concurrency (maximum ${MAX_EVAL_CONCURRENCY})`,
+    )
+    .option('--timeout <duration>', 'set a whole-run limit, such as 60s or 2m (no built-in limit)')
     .option(
       '--baseline <run-id>',
       'compare with a prior run; `latest` is the newest completed run of the same tests',
@@ -290,6 +320,7 @@ const registerEvalCommands = (context: CommandContext): void => {
     .command('cancel')
     .description('Request cancellation of one immutable eval run.')
     .argument('[run-id]', 'eval run id, or latest')
+    .option('--force', 'mark a run interrupted when you know its unverified owner is gone')
     .option('--from-json <path|->', 'read one cancellation request from a file or stdin')
     .addOption(commonOption(projectOption()))
     .addOption(commonOption(outputOption('output format')))
@@ -304,7 +335,7 @@ const registerEvalCommands = (context: CommandContext): void => {
             context,
             leaf: command,
             options,
-            build: () => createEvalCancelRequest(runId),
+            build: () => createEvalCancelRequest(runId, options.force),
           });
 
           const cancel =
@@ -327,7 +358,12 @@ const registerEvalCommands = (context: CommandContext): void => {
             return;
           }
 
-          context.io.output(`Run ${result.runId}: ${result.status.replaceAll('_', ' ')}.`);
+          const status =
+            result.status === 'interrupted'
+              ? 'the owner exited. Marked the run failed (interrupted).'
+              : `${result.status.replaceAll('_', ' ')}.`;
+
+          context.io.output(`Run ${result.runId}: ${status}`);
         }),
       ),
     );
@@ -337,6 +373,7 @@ const registerEvalCommands = (context: CommandContext): void => {
     examples: [
       'attest eval cancel latest',
       'attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json',
+      'attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --force',
       'attest eval cancel --from-json ./eval-cancel.json',
     ],
     constraints: ['Provide one run id argument or one complete --from-json request.'],

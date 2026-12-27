@@ -41,11 +41,6 @@ const executedRun = (
       baseline_comparison,
     } = result.result;
 
-    const failing =
-      result.result.verdict === 'fail'
-        ? result.result
-        : { failing_cases: [], omitted_failing_cases: 0 };
-
     return {
       runId: run_id,
       summary,
@@ -54,8 +49,8 @@ const executedRun = (
       pass_gates: result.result.pass_gates,
       sampled_cases,
       omitted_sampled_cases,
-      failing_cases: failing.failing_cases,
-      omitted_failing_cases: failing.omitted_failing_cases,
+      failing_cases: result.result.failing_cases ?? [],
+      omitted_failing_cases: result.result.omitted_failing_cases ?? 0,
     };
   }
 

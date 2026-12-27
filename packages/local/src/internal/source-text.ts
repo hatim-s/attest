@@ -68,7 +68,10 @@ const readSourceText = Effect.fn('readSourceText')(function* (
       source === '-'
         ? options.readStdin()
         : readFile(resolve(options.workingDirectory, source), 'utf8'),
-    catch: (cause) => unreadableSource(source, options.path, cause),
+    catch: (cause) =>
+      source === '-' && cause instanceof Error && cause.name === 'AbortError'
+        ? new LocalError('cancelled', 'Command cancelled.', { cause })
+        : unreadableSource(source, options.path, cause),
   });
 });
 

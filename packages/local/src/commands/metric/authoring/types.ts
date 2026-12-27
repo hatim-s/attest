@@ -15,6 +15,7 @@ type MetricAddFields = {
   detailsPointer?: string;
   correctionsPointer?: string;
   env?: readonly string[];
+  envLiteral?: readonly string[];
   flags?: string;
   gte?: string;
   gt?: string;

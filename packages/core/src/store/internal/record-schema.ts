@@ -8,6 +8,7 @@ import {
   invocationErrorCodeSchema,
   inlineArtifactSchema,
   rawExcerptSchema,
+  runFailureReasonSchema,
   traceSchema,
   warningCodeSchema,
   type RawExcerpt,
@@ -238,6 +239,7 @@ const runRecordSchema = Schema.Union([
     ...runRecordBaseSchema.from.schema.fields,
     status: Schema.Literals(['completed', 'failed', 'cancelled']),
     finishedAt: isoTimestampSchema,
+    reason: Schema.optional(runFailureReasonSchema),
   }),
 ]);
 
@@ -315,6 +317,7 @@ export {
   diffCaseSchema,
   runRecordSchema,
   storedCaseExecutionSchema,
+  storedStoryTurnSchema,
   type StoredStoryTurn,
   storedMetricEvaluationSchema,
   type CaseRecord,

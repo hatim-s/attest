@@ -10,6 +10,7 @@ export {
 
 export {
   computeCaseVerdict,
+  isMetricError,
   summarizeCaseRecord,
   summarizeVerdicts,
   toDiffCase,
@@ -69,6 +70,7 @@ export {
   diffCaseSchema,
   runRecordSchema,
   storedCaseExecutionSchema,
+  storedStoryTurnSchema,
   storedMetricEvaluationSchema,
   type StoredStoryTurn,
 } from './internal/record-schema.js';

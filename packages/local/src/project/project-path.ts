@@ -1,4 +1,6 @@
 import * as Effect from 'effect/Effect';
+import { ensureStateDirectoryFor } from './state-directory.js';
+import { LocalError, type LocalErrorCode } from '../errors/index.js';
 import { anchoredCall } from '../internal/open-anchored.js';
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
@@ -137,4 +139,48 @@ const resolveContainedPath = Effect.fn('resolveContainedPath')(function* <E exte
   return candidate;
 });
 
-export { isProjectPath, resolveContainedPath, type ContainedPathProblem };
+type PrepareProjectFileOptions = {
+  allowAbsolute?: boolean;
+  createDirectories?: boolean;
+  errorCode: LocalErrorCode;
+  message: string;
+};
+
+/**
+ * Resolves one project-controlled file for eval state or output, creating missing parent
+ * directories when asked. Every failure, including filesystem errors, becomes the caller's
+ * error so no path detail beyond the configured value reaches the user.
+ */
+const prepareProjectFile = Effect.fn('prepareProjectFile')(function* (
+  projectRoot: string,
+  configuredPath: string,
+  options: PrepareProjectFileOptions,
+) {
+  const unsafe = (): LocalError =>
+    new LocalError(options.errorCode, options.message, { file: configuredPath });
+
+  const prepare = options.createDirectories
+    ? ensureStateDirectoryFor(projectRoot, configuredPath)
+    : Effect.void;
+
+  return yield* prepare.pipe(
+    Effect.andThen(
+      resolveContainedPath(projectRoot, configuredPath, {
+        allowAbsolute: options.allowAbsolute,
+        createDirectories: options.createDirectories,
+        expect: 'file',
+        problem: unsafe,
+      }),
+    ),
+    Effect.mapError((error) =>
+      error instanceof LocalError
+        ? error
+        : new LocalError(options.errorCode, options.message, {
+            file: configuredPath,
+            cause: error,
+          }),
+    ),
+  );
+});
+
+export { prepareProjectFile, isProjectPath, resolveContainedPath, type ContainedPathProblem };

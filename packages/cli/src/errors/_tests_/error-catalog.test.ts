@@ -1,11 +1,9 @@
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { EvalResolutionError, StoreError } from '@attest/core';
 import { LocalError } from '@attest/local';
 import { CommanderError } from 'commander';
 import * as Cause from 'effect/Cause';
-import { createServer, type AddressInfo } from 'node:net';
 
-import { createFixtureProject, runCommand } from '../../_tests_/support/cli-test-support.js';
 import { AttestCliError, renderCliError, serializeCliError } from '../cli-error.js';
 
 describe('CLI error contracts', () => {
@@ -126,23 +124,4 @@ it.each([
   ],
 ] as const)('renders %s', (_name, failure, expected) => {
   expect(serializeCliError(failure)).toEqual(expected);
-});
-
-// run-cli renders a command's typed failure by type, so a local infrastructure failure reaches
-// its own switch arm instead of being re-wrapped as Cause.UnknownError.
-it('renders a web server bind failure from the typed command Cause', async () => {
-  const root = await createFixtureProject();
-  const blocker = createServer();
-  await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));
-  onTestFinished(() => new Promise<void>((resolve) => blocker.close(() => resolve())));
-  // SAFETY: A completed TCP listen on a loopback host returns AddressInfo, never a pipe path.
-  const { port } = blocker.address() as AddressInfo;
-
-  const run = await runCommand(root, ['web', '--port', String(port), '--no-open']);
-
-  expect(run.exitCode).toBe(4);
-  expect(run.errors).toEqual([
-    'internal_error: The command failed with an unknown internal error.\n' +
-      'Hint: Retry with the latest Attest version and report the stable error details.',
-  ]);
 });

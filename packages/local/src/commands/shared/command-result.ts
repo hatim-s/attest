@@ -86,6 +86,7 @@ type TestCaseShowResult = {
 };
 
 type AgentTestResult = NativeAgentConnectionResult & {
+  /** Run ID for the saved probe when the caller passed --record. */
   recorded_run_id?: string;
 };
 

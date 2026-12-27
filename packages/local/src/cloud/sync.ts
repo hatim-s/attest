@@ -12,6 +12,7 @@ import { EvalResolutionError, resolvePortableProject } from '@attest/core';
 import { LocalError } from '../errors/index.js';
 import { schemaIssueDiagnostics } from '../internal/schema-issue-diagnostics.js';
 import { discoverProject } from '../project/discover-project.js';
+import { CLOUD_LINK_PATH } from '../project/state-directory.js';
 import { loadProject, type LoadedProject } from '../project/project-loader/index.js';
 import { withProjectLock } from '../project/transaction/project-lock.js';
 import { resolveSafeProjectPath } from '../project/transaction/project-path.js';
@@ -23,7 +24,6 @@ import {
 } from '../project/transaction/transaction-journal.js';
 import { runPreparedTransaction } from '../project/transaction/transactional-writer.js';
 import {
-  CLOUD_LINK_PATH,
   resolveCloudProjectAtRoot,
   writeCloudLink,
   serializeCloudLink,

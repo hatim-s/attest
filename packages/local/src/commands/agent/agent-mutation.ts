@@ -8,6 +8,7 @@ import type {
   ProjectResources,
 } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
+import { REDACTED } from '@attest/executor/invoke';
 import { dirname, isAbsolute, resolve } from 'node:path';
 
 import { LocalError } from '../../errors/index.js';
@@ -144,7 +145,7 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
   const notes =
     transport.cwd === undefined
       ? [
-          'The native agent starts in a fresh temporary directory. Use --cwd . to run in the project root.',
+          'Script paths such as ./agent.mjs resolve from the project root. The agent itself starts in an empty temporary folder; add --cwd . only if it reads other files by relative path.',
         ]
       : [];
 
@@ -167,7 +168,7 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
 
   if (missingScript !== undefined) {
     const redacted = redactedPositions.includes(1);
-    const script = redacted ? '[REDACTED]' : transport.argv[1];
+    const script = redacted ? REDACTED : transport.argv[1];
     const directory = redacted ? (cwd ?? projectRoot) : dirname(missingScript);
 
     warnings.push({
@@ -184,6 +185,7 @@ const saveAgentResource = Effect.fn('saveAgentResource')(function* (
   options: AgentMutationCommandOptions<AgentRequest<'agent.add' | 'agent.import'>>,
   agent: AgentResource,
   definitionPreview: JsonValue | undefined,
+  importWarnings: readonly CliWarning[] = [],
 ) {
   const { request } = options;
 
@@ -196,13 +198,14 @@ const saveAgentResource = Effect.fn('saveAgentResource')(function* (
   const candidate = candidateFromLoadedProject(loaded);
   const agents = yield* upsertDefinition('agent', candidate.agents, agent, request.replace);
 
-  const { notes, warnings } =
+  const startup =
     request.command === 'agent.add' &&
     agent.transport.kind === 'native_cli' &&
     agent.transport.sandbox === undefined
       ? yield* nativeStartupNotes(agent.transport, loaded.root, agent.redaction?.argv_positions)
       : { notes: [], warnings: [] };
 
+  const warnings = [...importWarnings, ...startup.warnings];
   const mappingWarning = caseInputMappingWarning(agent.transport);
 
   if (mappingWarning !== undefined)
@@ -214,7 +217,7 @@ const saveAgentResource = Effect.fn('saveAgentResource')(function* (
     candidate: { ...candidate, agents },
     request,
     warnings,
-    notes,
+    notes: startup.notes,
     confirmation: {
       definitionPreview,
       interactive: options.interactive,

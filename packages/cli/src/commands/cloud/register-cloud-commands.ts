@@ -145,7 +145,9 @@ const registerCloudCommands = ({
             cloud.resolveCloudUploadProject({ ...context, signal: commandSignal }),
           );
 
-          return yield* withAdapter((cloud) => cloud.uploadCloudRun({ ...project, runId }));
+          return yield* withAdapter((cloud) =>
+            cloud.uploadCloudRun({ ...project, runId, onRepair: io.error }),
+          );
         }),
         ({ url }) => url,
       ),

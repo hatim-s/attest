@@ -5,6 +5,7 @@ import * as Effect from 'effect/Effect';
 import { LocalError, type RequestPointer } from '../../../errors/index.js';
 import { isSensitiveFieldName } from '../../../internal/redaction.js';
 import { isLiteralTemplateValue } from '../../../internal/template-value.js';
+import { SECRET_REFERENCE_HINT } from '../../shared/process-credentials.js';
 
 const isJsonObject = (value: JsonValue): value is { [key: string]: JsonValue } =>
   value !== null && typeof value === 'object' && !isJsonArray(value);
@@ -129,6 +130,7 @@ const assertSafeHttpTemplate = Effect.fn('assertSafeHttpTemplate')(function* (
   if (literalHeader !== undefined) {
     return yield* new LocalError('project_invalid', 'Sensitive HTTP headers must use references.', {
       path: `${path}/headers/${literalHeader}`,
+      hint: SECRET_REFERENCE_HINT,
     });
   }
 
@@ -138,7 +140,7 @@ const assertSafeHttpTemplate = Effect.fn('assertSafeHttpTemplate')(function* (
     return yield* new LocalError(
       'project_invalid',
       'Sensitive HTTP query values must use references.',
-      { path: `${path}/query/${literalQuery}` },
+      { path: `${path}/query/${literalQuery}`, hint: SECRET_REFERENCE_HINT },
     );
   }
 

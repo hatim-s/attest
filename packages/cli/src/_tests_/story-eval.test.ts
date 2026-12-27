@@ -1,8 +1,15 @@
+import { spawn } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { evalEventSchema, evalEventStreamSchema, parseWithSchemaSync } from '@attest/contracts';
-import { createEmptyProject, runCommand, runJson } from './support/cli-test-support.js';
+import {
+  createEmptyProject,
+  runCommand,
+  runJson,
+  temporaryDirectory,
+} from './support/cli-test-support.js';
 import { createStoryProject, ids } from './support/story-project.js';
 
 /** Validate the complete event stream before inspecting individual stories. */
@@ -461,3 +468,102 @@ console.log(JSON.stringify({ score: 1, pass: true,
     expect(evidence).not.toContain(secret);
   }
 });
+
+it.each(['SIGINT', 'SIGKILL'] as const)(
+  'keeps a finished story turn after %s',
+  async (signal) => {
+    const root = await createStoryProject(['passing']);
+    const home = await temporaryDirectory('attest-story-recovery-home-');
+    const ready = join(root, 'waiting-for-second-turn');
+    const source = join(root, 'agent.mjs');
+    const agent = await readFile(source, 'utf8');
+    await writeFile(
+      source,
+      agent.replace(
+        'const turn = story.turn_index;',
+        `
+    const turn = story.turn_index;
+    if (turn === 1) {
+      appendFileSync(${JSON.stringify(ready)}, String(process.pid));
+      setInterval(() => {}, 100);
+      await new Promise(() => {});
+    }
+  `,
+      ),
+    );
+
+    const cli = fileURLToPath(new URL('../../dist/cli.js', import.meta.url));
+
+    const child = spawn(process.execPath, [cli, 'eval', 'run', 'refund', '--output', 'jsonl'], {
+      cwd: root,
+      env: { ...process.env, ATTEST_HOME: home },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    const finished = new Promise<number | null>((resolve, reject) => {
+      child.once('close', resolve);
+      child.once('error', reject);
+    });
+
+    let text = '';
+    child.stdout.on('data', (chunk: Buffer) => {
+      text += chunk.toString();
+    });
+    child.stderr.resume();
+    let fixturePid: number | undefined;
+
+    try {
+      fixturePid = await vi.waitFor(
+        async () => {
+          const pid = Number(await readFile(ready, 'utf8'));
+
+          if (!Number.isSafeInteger(pid) || pid < 1) throw new Error('Expected a fixture PID.');
+
+          return pid;
+        },
+        { timeout: 15_000 },
+      );
+      const start = parseWithSchemaSync(evalEventSchema, JSON.parse(text.split('\n')[0] ?? ''));
+
+      if (start.event !== 'run_started') throw new Error('Expected a started eval.');
+
+      child.kill(signal);
+
+      if (signal === 'SIGINT') expect(await finished).toBe(130);
+      else await finished;
+
+      const shown = await runCommand(root, ['show', 'run', start.data.run_id, '--output', 'json']);
+
+      expect(shown.exitCode).toBe(0);
+      expect(JSON.parse(shown.output[0] ?? '')).toMatchObject({
+        result: {
+          resource: {
+            status: signal === 'SIGINT' ? 'cancelled' : 'failed',
+            stories: [
+              {
+                case_id: 'passing',
+                turn_receipts: [
+                  { turn_index: 0, verdict: 'pass' },
+                  ...(signal === 'SIGINT' ? [{ turn_index: 1, verdict: 'error' }] : []),
+                ],
+              },
+            ],
+          },
+        },
+      });
+    } finally {
+      child.kill('SIGKILL');
+
+      if (fixturePid !== undefined && Number.isSafeInteger(fixturePid) && fixturePid > 0) {
+        try {
+          process.kill(fixturePid, 'SIGKILL');
+        } catch {
+          // The CLI may have reaped the child during graceful cancellation.
+        }
+      }
+
+      await finished;
+    }
+  },
+  35_000,
+);

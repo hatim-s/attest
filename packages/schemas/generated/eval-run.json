@@ -97,7 +97,7 @@
                   "anyOf": [
                     {
                       "exclusiveMinimum": 0,
-                      "maximum": 9007199254740991,
+                      "maximum": 256,
                       "type": "integer"
                     },
                     {
@@ -315,7 +315,7 @@
                   "anyOf": [
                     {
                       "exclusiveMinimum": 0,
-                      "maximum": 9007199254740991,
+                      "maximum": 256,
                       "type": "integer"
                     },
                     {
@@ -493,7 +493,7 @@
             },
             "concurrency": {
               "exclusiveMinimum": 0,
-              "maximum": 9007199254740991,
+              "maximum": 256,
               "type": "integer"
             },
             "execution": {
@@ -770,7 +770,7 @@
                           "properties": {
                             "count": {
                               "exclusiveMinimum": 0,
-                              "maximum": 9007199254740991,
+                              "maximum": 256,
                               "type": "integer"
                             },
                             "directory": {
@@ -881,9 +881,16 @@
               ]
             },
             "timeout_ms": {
-              "exclusiveMinimum": 0,
-              "maximum": 9007199254740991,
-              "type": "integer"
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "type": "integer"
+                },
+                {
+                  "not": {}
+                }
+              ]
             },
             "watch": {
               "type": "boolean"
@@ -891,7 +898,6 @@
           },
           "required": [
             "concurrency",
-            "timeout_ms",
             "output",
             "watch"
           ],

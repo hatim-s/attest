@@ -64,6 +64,29 @@ describe('project registry commands', () => {
     ]);
   });
 
+  it('prints a hostile folder name without its escape sequences', async () => {
+    await useAttestHome();
+    const parent = await realpath(await temporaryDirectory('attest-projects-'));
+    const hostile = 'x\u001b]0;PWNED\u0007\nResult: PASS';
+    const shown = String.raw`x\u001b]0;PWNED\u0007\u000aResult: PASS`;
+    await mkdir(join(parent, hostile));
+
+    const added = await runCommand(parent, ['project', 'register', hostile]);
+    expect(added.output.join('\n')).toContain(`Registered ${shown} as `);
+
+    const listed = await runCommand(parent, ['project', 'list']);
+    expect(listed.output).toHaveLength(1);
+    expect(listed.output[0]).toMatch(/PASS$/u);
+    expect(listed.output[0]).toContain(shown);
+
+    // Errors take another path to the terminal than results do.
+    const failed = await runCommand(parent, ['project', 'register', `${hostile}-missing`]);
+    expect(failed.exitCode).not.toBe(0);
+
+    expect(failed.errors.join('\n')).toContain(String.raw`\u001b]0;PWNED\u0007`);
+    expect(failed.errors.join('\n')).not.toContain('\u001b');
+  });
+
   it('follows symbolic links in an ATTEST_HOME that does not exist yet', async () => {
     const real = await realpath(await temporaryDirectory('attest-home-'));
     const linked = join(await temporaryDirectory('attest-link-'), 'home');

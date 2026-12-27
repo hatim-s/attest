@@ -1,3 +1,4 @@
+import type { RunHistoryNotice } from '../run/reconcile-interrupted-runs.js';
 import * as Effect from 'effect/Effect';
 
 import { createDashboardHtml } from '@attest/api';
@@ -20,6 +21,7 @@ import { readBoundedRunDetails } from '../store/bounded-run-details.js';
 const MAX_REPORT_CASES = 10_000;
 
 type RunReportCommandOptions = RunStoreLocation & {
+  onRepair?: RunHistoryNotice;
   force?: boolean;
   outputPath?: string;
   runId: string;

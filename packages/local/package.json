@@ -69,6 +69,7 @@
   "scripts": {
     "build": "effect-tsgo tsc@7.0.2 --build tsconfig.build.json",
     "test": "vitest run --maxWorkers=1",
+    "test:bun": "bun --bun vitest run src/store/_tests_/bun-sqlite-handle.test.ts --testTimeout=30000",
     "typecheck": "effect-tsgo tsc@7.0.2 --noEmit -p tsconfig.json",
     "prepublishOnly": "node ../../scripts/block-source-publish.mjs"
   },

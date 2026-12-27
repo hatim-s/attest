@@ -6,6 +6,11 @@ import type { RunStore } from '@attest/core';
 import { LocalError } from '../../errors/index.js';
 import { discoverProject } from '../../project/discover-project.js';
 import { projectStorePath } from '../../project/project-store-path.js';
+import {
+  reportRunHistory,
+  reportRunStoreHistory,
+  type RunHistoryNotice,
+} from '../../run/reconcile-interrupted-runs.js';
 import { withReadonlyRunStore, withReadonlyRunStoreFile } from './readonly-run-store.js';
 
 /** Where a command reads runs: an explicit store file, or the store of the discovered project. */
@@ -34,20 +39,22 @@ const locateRunStore = Effect.fn('locateRunStore')(function* ({
 });
 
 /**
- * Reads the located store without creating it. A project that has no store yet yields undefined,
+ * Repairs interrupted runs, then reads the located store without creating it. A project that has no store yet yields undefined,
  * which every caller reports as a missing run; a missing explicit file is its own mistake.
  */
 const withProjectRunStore = Effect.fn('withProjectRunStore')(function* <T, E, R>(
-  location: RunStoreLocation,
+  { onRepair, ...location }: RunStoreLocation & { onRepair?: RunHistoryNotice },
   operation: (store: RunStore) => Effect.Effect<T, E, R>,
 ) {
   if (location.storePath === undefined) {
     const { root } = yield* discoverProject(location);
+    yield* reportRunHistory(root, onRepair);
 
     return yield* withReadonlyRunStore(root, operation);
   }
 
   const path = yield* locateRunStore(location);
+  yield* reportRunStoreHistory(path, onRepair);
   const result = yield* withReadonlyRunStoreFile(path, operation);
 
   if (result === undefined) return yield* missingStore(location.storePath);

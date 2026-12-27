@@ -253,18 +253,22 @@ describe('killProcessTree', () => {
     );
 
     const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+    let exitedAt: number | undefined;
+    child.once('exit', () => {
+      exitedAt = performance.now();
+    });
 
     try {
       await new Promise<void>((resolve) => child.stdout?.once('data', () => resolve()));
       vi.stubEnv('PATH', directory);
-      const started = Date.now();
 
       const cleanup = await Effect.runPromise(
         killProcessTree(child, { graceMs: 4000, signalProcessGroup: true }),
       );
 
-      // The child dies on SIGTERM, so the sweep returns long before the 4 s grace ends.
-      expect(Date.now() - started).toBeLessThan(2000);
+      // Count from the child's exit, because launching ps precedes the grace period.
+      expect(exitedAt).toBeDefined();
+      expect(performance.now() - (exitedAt ?? 0)).toBeLessThan(2000);
       expect(cleanup).toEqual({ unreapedProcessIds: [], cleanupConfirmed: false });
       await closed;
       expect(child.signalCode).toBe('SIGTERM');

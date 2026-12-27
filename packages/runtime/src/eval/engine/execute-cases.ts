@@ -16,6 +16,7 @@ import type {
 } from '../types.js';
 import { createCaseScheduler } from './case-scheduler.js';
 import type { EventCollector } from './event-collector.js';
+import { createRunFailureRecorder } from './run-failures.js';
 
 type SettledCase<Payload> = {
   resolvedCase: ResolvedEvalCase<Payload>;
@@ -28,10 +29,8 @@ type SettledCase<Payload> = {
 
 type CaseExecutionState<Payload> = {
   records: EvalCaseRecord<Payload>[];
-  /** Fixed text for each step around the cases that failed. Case failures are in `records`. */
-  stepFailures: string[];
+  durableRecords: EvalCaseRecord<Payload>[];
   persistenceConfirmed: boolean;
-  causes: Cause.Cause<Error>[];
 };
 
 /** Everything one case task needs; the worker identity stays stable for the whole case. */
@@ -40,8 +39,6 @@ type CaseTask<Payload> = {
   runner: EvalCaseRunner<Payload>;
   signal: AbortSignal;
 };
-
-const EVENT_EMISSION_FAILED = 'Eval case event emission failed.';
 
 /** Publishes exactly one completion after the runner's entire lifecycle settles. */
 const startCase = <Payload>(
@@ -125,22 +122,29 @@ const recordSettledCase = <Payload>(
   persistence: EvalPersistenceAdapter<Payload>,
   emit: EventCollector['emit'],
   state: CaseExecutionState<Payload>,
+  recorder: ReturnType<typeof createRunFailureRecorder>,
 ) =>
   Effect.gen(function* () {
     const record = toCaseRecord(run, settled, state.records.length);
     state.records.push(record);
 
-    if (settled.cause) state.causes.push(settled.cause);
+    if (settled.cause) recorder.record('case_evidence', settled.cause);
 
-    if (settled.result.status === 'fulfilled')
-      state.causes.push(...retainedCauses(settled.result.value));
+    if (settled.result.status === 'fulfilled') {
+      for (const cause of retainedCauses(settled.result.value))
+        recorder.record('case_evidence', cause);
+    }
+
     const stored = yield* observe(() => persistence.recordCase(run.run_id, record));
 
     if (Exit.isFailure(stored)) {
       state.persistenceConfirmed = false;
-      state.causes.push(stored.cause);
-      state.stepFailures.push('Eval case persistence failed.');
-    }
+      recorder.record(
+        'case_storage',
+        stored.cause,
+        `${record.normalized.test_id}/${record.normalized.case_id}`,
+      );
+    } else state.durableRecords.push(record);
 
     const emitted = yield* observe(() =>
       emit({
@@ -151,6 +155,7 @@ const recordSettledCase = <Payload>(
           case_id: record.normalized.case_id,
           configured_index: record.normalized.configured_index,
           completion_index: record.normalized.completion_index,
+          recorded: Exit.isFailure(stored) ? false : undefined,
           outcome: record.normalized.outcome,
           verdict: record.normalized.verdict,
           metrics: record.normalized.metrics,
@@ -170,10 +175,7 @@ const recordSettledCase = <Payload>(
       }),
     );
 
-    if (Exit.isFailure(emitted)) {
-      state.causes.push(emitted.cause);
-      state.stepFailures.push(EVENT_EMISSION_FAILED);
-    }
+    if (Exit.isFailure(emitted)) recorder.record('case_event', emitted.cause);
   });
 
 /**
@@ -191,6 +193,7 @@ const executeCases = <Payload>(
   persistence: EvalPersistenceAdapter<Payload>,
   signal: AbortSignal,
   emit: EventCollector['emit'],
+  recorder = createRunFailureRecorder(),
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -204,9 +207,8 @@ const executeCases = <Payload>(
 
       const state: CaseExecutionState<Payload> = {
         records: [],
-        stepFailures: [],
+        durableRecords: [],
         persistenceConfirmed: true,
-        causes: [],
       };
 
       const schedule = () =>
@@ -229,10 +231,7 @@ const executeCases = <Payload>(
               }),
             );
 
-            if (Exit.isFailure(emitted)) {
-              state.causes.push(emitted.cause);
-              state.stepFailures.push(EVENT_EMISSION_FAILED);
-            }
+            if (Exit.isFailure(emitted)) recorder.record('case_event', emitted.cause);
 
             pending.add(workerIndex);
 
@@ -268,10 +267,10 @@ const executeCases = <Payload>(
         if (workerCount !== undefined && isWorkerUnusable(settled))
           failedWorkers.add(settled.workerIndex);
         yield* schedule();
-        yield* recordSettledCase(run, settled, persistence, emit, state);
+        yield* recordSettledCase(run, settled, persistence, emit, state, recorder);
       }
 
-      return state;
+      return { ...state, failures: recorder.failures };
     }),
   );
 

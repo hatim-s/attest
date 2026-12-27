@@ -1,3 +1,4 @@
+import { holdProjectLock } from '../../../_tests_/support/project-transaction.js';
 import { valueFromExit } from '../../../internal/effect-exit.js';
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
@@ -10,12 +11,7 @@ import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { LocalError } from '../../../errors/index.js';
-import {
-  acquireProjectLock,
-  releaseProjectLock,
-  withProjectLock,
-  ProjectLockCleanup,
-} from '../project-lock.js';
+import { withProjectLock, ProjectLockCleanup } from '../project-lock.js';
 import { prepareTransaction, recoverProjectTransactions } from '../transaction-journal.js';
 import { runPreparedTransaction } from '../transactional-writer.js';
 
@@ -36,9 +32,7 @@ afterEach(async () => {
 it.each(['preparing', 'cleanup'])('removes interrupted %s residue under the lock', async (kind) => {
   const root = await createRoot();
 
-  const lock = await Effect.runPromiseExit(acquireProjectLock(root)).then((exit) =>
-    valueFromExit(exit),
-  );
+  const lock = await holdProjectLock(root);
 
   try {
     const interrupted = join(
@@ -66,16 +60,14 @@ it.each(['preparing', 'cleanup'])('removes interrupted %s residue under the lock
     ).toEqual([{ action: 'rolled_back', transactionId: prepared.journal.transaction_id }]);
     expect(await readFile(join(root, 'attest.project.json'), 'utf8')).toBe('old');
   } finally {
-    await Effect.runPromiseExit(releaseProjectLock(lock)).then((exit) => valueFromExit(exit));
+    await lock.release();
   }
 });
 
 it('cleans a failed preparation without publishing a recoverable directory', async () => {
   const root = await createRoot();
 
-  const lock = await Effect.runPromiseExit(acquireProjectLock(root)).then((exit) =>
-    valueFromExit(exit),
-  );
+  const lock = await holdProjectLock(root);
 
   try {
     await mkdir(join(root, 'attest'));
@@ -92,16 +84,14 @@ it('cleans a failed preparation without publishing a recoverable directory', asy
       ),
     ).toEqual([]);
   } finally {
-    await Effect.runPromiseExit(releaseProjectLock(lock)).then((exit) => valueFromExit(exit));
+    await lock.release();
   }
 });
 
 it('retains committed bytes and recovery evidence when cleanup fails', async () => {
   const root = await createRoot();
 
-  const lock = await Effect.runPromiseExit(acquireProjectLock(root)).then((exit) =>
-    valueFromExit(exit),
-  );
+  const lock = await holdProjectLock(root);
 
   const transactionsRoot = join(root, '.attest/transactions');
   let collision: string | undefined;
@@ -133,7 +123,7 @@ it('retains committed bytes and recovery evidence when cleanup fails', async () 
     expect(await readdir(transactionsRoot)).toEqual([]);
   } finally {
     if (collision !== undefined) await rm(collision, { recursive: true, force: true });
-    await Effect.runPromiseExit(releaseProjectLock(lock)).then((exit) => valueFromExit(exit));
+    await lock.release();
   }
 });
 
@@ -219,7 +209,7 @@ it('joins pending journal fsync before releasing an interrupted transaction lock
     controller.abort();
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(settled).toBe(false);
-    expect(await readFile(join(root, '.attest/project.lock'), 'utf8')).toContain('owner_token');
+    expect(await readCurrentLock(root)).toContain('owner_token');
     unblock();
     await running;
     await expect(readFile(join(root, '.attest/project.lock'))).rejects.toMatchObject({
@@ -231,6 +221,16 @@ it('joins pending journal fsync before releasing an interrupted transaction lock
     spy.mockRestore();
   }
 });
+
+/** Reads the owner metadata from the published generation directory. */
+const readCurrentLock = async (root: string) => {
+  const directory = join(root, '.attest/project.lock');
+  const [owner] = await readdir(directory);
+
+  if (owner === undefined) throw new Error('Expected a published lock owner.');
+
+  return readFile(join(directory, owner), 'utf8');
+};
 
 it.each(['failure', 'defect', 'success'] as const)(
   'preserves %s with failed lock release evidence',
@@ -282,7 +282,7 @@ it.each(['failure', 'defect', 'success'] as const)(
         ).toBeGreaterThan(0);
     }
 
-    expect(await readFile(join(root, '.attest/project.lock'), 'utf8')).toContain('replacement');
+    expect(await readCurrentLock(root)).toContain('replacement');
   },
 );
 

@@ -17,7 +17,11 @@ import {
   parseTcpReadiness,
   tokenizeCommand,
 } from './input-parsers.js';
-import { parseNameValuePairs, parseSecretBindings } from '../../shared/secret-bindings.js';
+import {
+  parseNameValuePairs,
+  parseProcessEnvironment,
+  parseSecretBindings,
+} from '../../shared/secret-bindings.js';
 import { validateAssembledAgent } from './resource-validation.js';
 import type { AgentAddFields } from './types.js';
 import {
@@ -123,10 +127,8 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
 
   const name = fields.name?.trim() || fields.agentId;
 
-  const processEnvironment =
-    fields.env === undefined || fields.env.length === 0
-      ? {}
-      : { env: yield* parseSecretBindings(fields.env, '--env') };
+  const env = yield* parseProcessEnvironment(fields);
+  const processEnvironment = env === undefined ? {} : { env };
 
   const headers =
     fields.headerEnv === undefined || fields.headerEnv.length === 0
@@ -152,19 +154,17 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
     const listenPort = port === undefined ? undefined : Number(port);
 
     const triggerHeaders = {
-      ...(yield* parseNameValuePairs(
-        fields.header ?? [],
-        '--header',
-        'Use NAME=VALUE for a trigger header.',
-      )),
+      ...(yield* parseNameValuePairs(fields.header ?? [], {
+        path: '--header',
+        expected: 'NAME=VALUE for a trigger header',
+      })),
       ...headers.headers,
     };
 
-    const triggerQuery = yield* parseNameValuePairs(
-      fields.query ?? [],
-      '--query',
-      'Use NAME=VALUE for a trigger query value.',
-    );
+    const triggerQuery = yield* parseNameValuePairs(fields.query ?? [], {
+      path: '--query',
+      expected: 'NAME=VALUE for a trigger query value',
+    });
 
     type CallbackTransport = Extract<AgentResource['transport'], { kind: 'callback' }>;
 

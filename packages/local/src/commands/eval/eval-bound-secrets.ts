@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { recoverOrdinary } from '../agent/adapter/lifecycle-cause.js';
+import { providerCredentials } from '../agent/adapter/provider-credentials.js';
 import { resolveNativeAgent } from '../agent/adapter/resolve-native-agent.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 
@@ -10,11 +11,7 @@ import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 const resolveBoundSecrets = (writer: ResolvedEvalCaseInput['turnWriter'], projectRoot: string) => {
   if (writer === undefined) return Effect.succeed<readonly string[]>([]);
 
-  if ('model' in writer) {
-    const keys = [process.env.ANTHROPIC_API_KEY, process.env.OPENAI_API_KEY];
-
-    return Effect.succeed<readonly string[]>(keys.flatMap((key) => key || []));
-  }
+  if ('model' in writer) return Effect.succeed<readonly string[]>(providerCredentials());
 
   return recoverOrdinary(
     Effect.map(

@@ -66,6 +66,10 @@ that flag prints the trace, and with `--output json` it returns the trace in `re
 
 `--help` and `--version` print text, or one envelope with `--output json`.
 
+Except line breaks and tabs, Attest never sends a control character from a project, an agent or an
+error message to the terminal. It drops colour codes and prints any other control character as
+`\u001b`. Resource and project names cannot contain control characters at all.
+
 A usage error exits 2. For an unknown option, command or value it names the closest matches, such
 as `--native-http` for `attest agent add x --url`, and the help command to run. JSON output lists
 them in `error.details.suggestions`. An unknown agent, test or metric id gets the same treatment, with
@@ -103,6 +107,14 @@ against them, so add a new command there.
 - `add` takes the new id as an argument. `import` takes it as `--as`, because its argument is the
   source. Only a case can go without an id: `test case add <test-id> [case-id]` makes one from the
   content.
+- `--force` goes ahead where the command would stop to protect something. `report` and
+  `trace convert` replace an existing file, and `eval cancel` marks a run interrupted whose owner
+  Attest cannot check. `import --replace` is for a resource that already exists.
+- A command that reads run history first marks runs whose owner is gone as failed, and says so on
+  stderr. Pass `onRepair` to its local function. A run that something other than its cases ended has a
+  `reason` with a `code`.
+- A name, path or message from a file or an agent goes through `toTerminalLine` or
+  `toTerminalText` before a person sees it.
 - A change that needs `--yes` fails with `cli_missing_input` and the path `--yes`.
 - `error.path` names what the caller typed: a flag such as `--agent`, an argument such as
   `<test-id>`, or a JSON pointer such as `/test/agent_id` when `--from-json` supplied the request.

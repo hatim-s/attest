@@ -6,6 +6,7 @@ import {
   parseWithSchemaSync,
   cliHelpSchema,
   cliResultSchema,
+  type AgentResource,
   type CliHelp,
   type CliResult,
 } from '@attest/contracts';
@@ -150,9 +151,9 @@ const createEmptyProject = async (): Promise<string> => {
 };
 
 /** Writes the shared agent, test, dataset, and metric fixture project and returns its root. */
-const createFixtureProject = async (): Promise<string> => {
+const createFixtureProject = async (transport?: AgentResource['transport']): Promise<string> => {
   const root = await temporaryDirectory('attest-cli-fixture-');
-  await writeFixtureProject(root);
+  await writeFixtureProject(root, transport);
 
   return root;
 };

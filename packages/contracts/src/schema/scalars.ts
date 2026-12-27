@@ -51,9 +51,17 @@ const safeIntegerSchema = Schema.Finite.check(
 
 const positiveIntegerSchema = safeIntegerSchema.check(Schema.isGreaterThan(0));
 
+const MAX_EVAL_CONCURRENCY = 256;
+
+const evalConcurrencySchema = positiveIntegerSchema.check(
+  Schema.isLessThanOrEqualTo(MAX_EVAL_CONCURRENCY),
+);
+
 const nonnegativeIntegerSchema = safeIntegerSchema.check(Schema.isGreaterThanOrEqualTo(0));
 
 export {
+  MAX_EVAL_CONCURRENCY,
+  evalConcurrencySchema,
   timestampSchema,
   httpUrlSchema,
   ulidSchema,

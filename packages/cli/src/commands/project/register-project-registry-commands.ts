@@ -7,6 +7,7 @@ import type { CommonCliOptions } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
 import { renderResult } from '../shared/command-result.js';
 import { localRegistry } from '../shared/local-modules.js';
+import { toTerminalLine } from '../shared/terminal-text.js';
 
 type ProjectRegisterOptions = CommonCliOptions & {
   name?: string;
@@ -28,7 +29,9 @@ type RegisteredProject = ReturnType<typeof toRegisteredProject>;
 const renderProjectList = ({ items }: { items: readonly RegisteredProject[] }): string =>
   items.length === 0
     ? 'No registered projects. Run `attest project register <dir>` to register one.'
-    : items.map(({ id, name, root }) => `  ${id}  ${name}  ${root}`).join('\n');
+    : items
+        .map(({ id, name, root }) => `  ${id}  ${toTerminalLine(name)}  ${toTerminalLine(root)}`)
+        .join('\n');
 
 /** Adds `list`, `register` and `unregister` to `attest project`, over the global registry. */
 const registerProjectRegistryCommands = (
@@ -80,7 +83,8 @@ const registerProjectRegistryCommands = (
               'project.register',
               outputFormat(options),
               toRegisteredProject(entry),
-              ({ id, name, root }) => `Registered ${name} as ${id} (${root}).`,
+              ({ id, name, root }) =>
+                `Registered ${toTerminalLine(name)} as ${id} (${toTerminalLine(root)}).`,
             ),
           );
         }),
@@ -103,7 +107,7 @@ const registerProjectRegistryCommands = (
               'project.unregister',
               outputFormat(options),
               toRegisteredProject(entry),
-              ({ id: removed, root }) => `Unregistered ${removed} (${root}).`,
+              ({ id: removed, root }) => `Unregistered ${removed} (${toTerminalLine(root)}).`,
             ),
           );
         }),

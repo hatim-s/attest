@@ -1,4 +1,5 @@
 import type * as Effect from 'effect/Effect';
+import type { RunFailureReason } from '@attest/contracts';
 import type { StoreError } from './store-error.js';
 import type {
   EvalPage,
@@ -130,6 +131,7 @@ interface RunStore extends RunSource {
   finalizeRun(
     runId: string,
     status: Exclude<RunStatus, 'running'>,
+    reason?: RunFailureReason,
   ): Effect.Effect<RunRecord, StoreError>;
 }
 

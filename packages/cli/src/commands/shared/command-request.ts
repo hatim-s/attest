@@ -141,8 +141,13 @@ const registerMutationAction = <
           build: () => Effect.gen(() => build(leaf.args, options, prompt)),
         });
 
+        if (context.signal.aborted)
+          return yield* new AttestCliError('cancelled', 'Command cancelled.');
+
         yield* Effect.gen(() => execute({ request, options, prompt }));
       }),
+      // Once execution starts, report the transaction's outcome after it settles.
+      { cancellation: 'shutdown' },
     );
   });
 };

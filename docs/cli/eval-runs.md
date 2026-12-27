@@ -25,6 +25,8 @@ attest eval run smoke --timeout 60s --output jsonl
 
 The first evaluation creates `.attest/runs.db` and may use SQLite `-wal` and `-shm` sidecars. The
 run stores its immutable snapshot, effective command, case attempts, metric results, and summary.
+Attest checks that it can write the JUnit file before it starts any cases.
+
 `--junit artifacts/smoke.xml` atomically writes that JUnit file for every run that recorded a case,
 including one that errored, timed out or was cancelled. It replaces an existing file without asking.
 The path may be outside the project, and a relative one starts from the current folder. A
@@ -41,7 +43,7 @@ JUnit fields, and a `verdict` of `pass` or `fail`. A failing verdict is still `o
 A sampled run also lists the cases it picked in `sampled_cases`. The list holds up to 100 cases or
 2.5 KiB, and `omitted_sampled_cases` counts the rest.
 
-A run with a failing verdict has `failing_cases` in its `result`. A run that executed and then ended
+A run with cases that did not pass has `failing_cases` in its `result`, even when the pass gates pass. A run that executed and then ended
 in an error has the same list in `error.details`, next to `run_id`, `status` and `summary`:
 
 ```json
@@ -64,7 +66,9 @@ case out, the list leaves out `metrics` first. Human output prints the same case
 `sequence` values. It begins with `run_started`, emits ordered case starts and observed-order case
 completions, then exactly one `run_completed` and exactly one final `result`. A failure before
 orchestration is a single `result` event. Each `case_completed` carries the score of every metric and,
-when the case did not pass, its `reason`.
+when the case did not pass, its `reason`. A case that could not be saved has `recorded: false` and is
+excluded from the final summary. If the output pipe closes during progress, Attest cancels the run.
+If it closes while writing only terminal output, the exit code still follows the saved result.
 
 ## Inspect a run and its cases
 
@@ -76,7 +80,10 @@ attest show case refund-basic
 attest show case refund-basic --test refund --run 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json
 ```
 
-`list runs` prints each stored run, newest first, with the tests it covered: `test_ids` in JSON.
+`list runs` prints each stored run, newest first: its id, status, UTC creation time and the tests it
+covered. JSON calls them `run_id`, `status`, `created_at` and `test_ids`. A run that something other
+than its cases ended also has a `reason`: `{ "code": "interrupted" }` when its process is gone, or
+`hook_failed` with a `message`.
 
 `show run` prints the counts and the cases that did not pass, each with its verdict, scores, reason
 and input, in the order the run selected them. JSON adds the duration. The input is one line of the
@@ -114,7 +121,7 @@ See [cloud commands](cloud.md) for session setup, CI credentials, token scope, a
 ## Cleanup
 
 ```sh
-rm -f artifacts/smoke.xml .attest/runs.db .attest/runs.db-shm .attest/runs.db-wal
+rm -f artifacts/smoke.xml .attest/.gitignore .attest/runs.db .attest/runs.db-shm .attest/runs.db-wal
 rmdir artifacts .attest/eval-runs .attest 2>/dev/null || true
 ```
 
@@ -133,7 +140,20 @@ Repeat `--case <case-id>` to select exact case ids. `--case` is a filter, so it 
 every selected test. To run one case of one test, use `attest eval run <test-id> --case <case-id>`. Repeat `--tag <tag>` to require every selected
 tag. The resolver freezes selected tests and cases, resource hashes, project hash, configured
 order, effective concurrency/timeout/output, and optional Git metadata before execution.
+Concurrency and explicit worker counts accept values from 1 to 256, including project and test defaults.
 Detecting a dirty work tree needs Git 2.17 or later. With an older Git, the run records it as not dirty.
+
+A run has no built-in deadline. Pass `--timeout` to set one, or set
+`defaults.eval_timeout_ms` in the project manifest or a test. The command-line
+limit takes precedence. Otherwise, each selected test uses its own limit or
+inherits the project limit, and the shortest applicable limit governs the run.
+Completed cases remain in the run store if the deadline expires. Agent attempt
+timeouts still apply. In a test, `defaults.timeout_ms` controls the attempt.
+
+Press Ctrl+C to cancel an active run and keep its completed cases. A second
+Ctrl+C sends SIGKILL to the running agent process groups. SIGTERM, SIGHUP
+and closing a piped output stream request normal cancellation. A cancelled
+run exits 130.
 
 ### Run only the first turn of each story
 
@@ -205,8 +225,7 @@ attest diff <first-run-id> <second-run-id>
 Use the run ids printed by the two commands. The override applies to every
 selected test for that run. The test definitions stay as saved. The run result
 and `attest show run <run-id>` identify the agent tested. JSON output lists tested
-agents in `agent_ids`, excluding story turn writers. Stored run labels hold the
-same ids as comma-separated text. To compare against the
+agents in `agent_ids`, excluding story turn writers. To compare against the
 first run while running the second, pass `--baseline <first-run-id>`.
 Both comparisons match cases by test id and case id.
 
@@ -265,15 +284,25 @@ the JSON result:
 ```sh
 attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json
 attest eval cancel latest
+attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --force
 ```
 
 `latest` is the newest run that is still going. When none is, it is the newest finished run, and the
 status says so.
 
 The successful result status is `cancellation_requested`, `already_cancelled`, or
-`already_terminal`. Cross-process cancellation writes an authenticated, run-scoped request under
-`.attest/eval-runs`; it does not send a process-wide signal. The active runner converts the request
-to adapter cancellation, records terminal case/run state, and cleans its registry ownership.
+`already_terminal`. If the owner exited while a run was active, `eval cancel` marks
+the run failed with reason `interrupted` and returns status `interrupted`. The
+next `eval run`, or any command that reads run history, also finalizes runs whose owners
+are proven gone. Completed cases stay readable. If a story was in progress, Attest
+recovers its finished turns from their saved receipts. Cross-process cancellation
+writes a run-scoped request under `.attest/eval-runs`. The active runner
+acknowledges the request, cancels its agents, records terminal state, and removes its registration.
+
+For an owner Attest cannot inspect, such as one in another PID namespace, the
+command waits a few seconds for acknowledgement. If you have confirmed the
+owner is gone, use `attest eval cancel <run-id> --force` to record the interruption.
+Attest refuses `--force` when it can prove the owner is live.
 
 The strict request is:
 
@@ -284,6 +313,8 @@ The strict request is:
   "run_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 }
 ```
+
+Add `"force": true` for what `--force` does.
 
 ```sh
 attest eval cancel --from-json ./eval-cancel.json --output json
@@ -363,7 +394,9 @@ before a CI run that may stop that early.
 ## Read surfaces and routes
 
 `attest web` serves one project. `attest web --all` serves every project in the global
-registry on the same port, and cannot be combined with `--store`. See
+registry on the same port, and cannot be combined with `--store`. The default
+is port 4412. If it is busy, Attest chooses a free port and prints the address.
+If you explicitly requested the busy port, pass `--port 0` to choose a free one. See
 [project registry and dashboard](./index.md#project-registry-and-dashboard).
 
 The dashboard and its read API are project scoped. Dashboard routes come after `#` in the address,
@@ -384,10 +417,18 @@ the right page. Dashboard routes:
 - `/projects/<key>/evals/<eval>/runs/<run-id>`: one run of the eval. `q` searches its case ids
   and `compare=<run-id>` opens the comparison with that run.
 - `/projects/<key>/evals/<eval>/runs/<run-id>/cases/<case-id>`: one case in one run.
+  For a story, `#turn-<turn-id>` at the end opens one turn and scrolls to it.
 
 The read API mirrors them under `/api/projects` and `/api/projects/<key>/runs`. An unknown key
 returns `PROJECT_NOT_FOUND`. A file from `attest report` serves the same routes from its one-run
 snapshot without network access.
+
+The page of one case in one run shows the expected value next to the output and marks where they
+differ: word by word for two texts, line by line for two JSON values. Key order does not count. A
+story shows its turns in order. Turns that did not pass start open, and a list on top links to every
+turn. Each turn has its input, output or error, expected value and checks, plus who wrote a
+generated input and where any corrections went. Steps, stderr and warnings are from the last turn
+that ran. Runs from before Attest saved turns and expected values show the input, output and checks.
 
 On the Test cases tab, Failing means the case failed or errored in the newest run of the window
 that has a result for every planned case. Flaky means its result changed and changed back on the

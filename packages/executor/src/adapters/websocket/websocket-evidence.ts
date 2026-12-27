@@ -18,7 +18,7 @@ import { startTimer } from '../../internal/elapsed.js';
 import { createFailedAttempt } from '../../internal/failed-attempt.js';
 import { createRawExcerpt } from '../../internal/raw-excerpt.js';
 import type { InvocationAttempt, InvocationResult } from '../../types.js';
-import { redactEventEvidence, redactTransportText } from '../http/redaction.js';
+import { redactEventEvidence, redactTransportText } from '../../internal/redaction.js';
 import type { WebSocketClose, WebSocketConnection } from './websocket-connection.js';
 import type { WebSocketAgentResource } from './websocket-protocol.js';
 

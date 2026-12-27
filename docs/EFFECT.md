@@ -232,8 +232,8 @@ preserving any failure's original error code, including failures after a signal.
 The CLI propagates command failure to the eval application before joining runs.
 Signal listeners cover that join and store release. Terminal eval output waits
 for application release. An earlier command or infrastructure error keeps its
-catalog identity and exit code if release fails. Otherwise release failure replaces
-a successful, failed-verdict or cancelled outcome with a catalogued CLI failure.
+catalog identity and exit code if release fails. A release failure is reported
+as a warning and leaves a successful, failed-verdict or cancelled outcome intact.
 Completed eval upload failure remains advisory.
 
 API owns contracts, fetch routing, typed client and dashboard bootstrap, without

@@ -318,4 +318,19 @@ describe('SQLite store database', () => {
     const path = await temporaryDatabasePath();
     await expectMutationReturning(await openNodeSqliteHandle(path));
   });
+
+  it('accepts cleanup after SQLite has already rolled back the transaction', async () => {
+    const handle = await openNodeSqliteHandle(await temporaryDatabasePath());
+
+    try {
+      await handle.exec('CREATE TABLE items (id INTEGER PRIMARY KEY)');
+      await handle.begin();
+      await handle.exec('INSERT INTO items VALUES (1)');
+      await expect(handle.exec('INSERT OR ROLLBACK INTO items VALUES (1)')).rejects.toThrow();
+      await expect(handle.rollback()).resolves.toBeUndefined();
+      expect(await handle.prepare('SELECT id FROM items').all()).toEqual([]);
+    } finally {
+      await handle.close();
+    }
+  });
 });

@@ -1,6 +1,6 @@
 import { createLock } from './internal/promise-lock.js';
 import { canonicalTime } from '@attest/core/records';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchemaSync, type RunFailureReason } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -22,6 +22,7 @@ import {
   canonicalStringify,
   plannedCaseSelection,
   parsePageLimit,
+  isMetricError,
   type PageQuery,
   StoreError,
   type AttestStore,
@@ -311,26 +312,30 @@ class SqliteRunStore implements RunStore {
 
   /** Finalizes once; same-status calls return the stored record for retry-safe acknowledgement. */
   finalizeRun = Effect.fn('SqliteRunStore.finalizeRun')(
-    function* (this: SqliteRunStore, runId: string, status: Exclude<RunStatus, 'running'>) {
-      yield* storeCall('WRITE_FAILED', 'Could not finalize the run.', async () =>
+    function* (
+      this: SqliteRunStore,
+      runId: string,
+      status: Exclude<RunStatus, 'running'>,
+      reason?: RunFailureReason,
+    ) {
+      return yield* storeCall('WRITE_FAILED', 'Could not finalize the run.', async () =>
         this.#database.transaction().execute(async (database) => {
-          const run = await database
-            .selectFrom('runs')
-            .select('status')
-            .where('id', '=', runId)
-            .executeTakeFirst();
+          const row = await selectRunRow(database, runId).executeTakeFirst();
 
-          if (!run) throw new StoreError('RUN_NOT_FOUND', `Run ${runId} was not found.`);
+          if (!row) throw new StoreError('RUN_NOT_FOUND', `Run ${runId} was not found.`);
 
-          if (run.status !== 'running') {
-            if (run.status === status) return;
+          if (row.status !== 'running') {
+            if (row.status === status) {
+              const summaryOf = await summarizeRuns(database, [runId]);
+
+              return toRunRecord(row, summaryOf(runId));
+            }
+
             throw new StoreError(
               'RUN_FINALIZED',
-              `Run ${runId} is already finalized as ${run.status}.`,
+              `Run ${runId} is already finalized as ${row.status}.`,
             );
           }
-
-          const row = await selectRunRow(database, runId).executeTakeFirstOrThrow();
 
           const finishedAt = new Date().toISOString();
           await finalizeSuiteTotals(database, {
@@ -339,20 +344,22 @@ class SqliteRunStore implements RunStore {
             finishedAt,
           });
           const totalsOf = await summarizeRuns(database, [runId]);
+          const totals = totalsOf(runId);
+          const stored = reason === undefined ? totals.summary : { ...totals.summary, reason };
 
-          await database
-            .updateTable('runs')
-            .set({
-              status,
-              finished_at: finishedAt,
-              summary_json: canonicalStringify(totalsOf(runId).summary),
-            })
-            .where('id', '=', runId)
-            .execute();
+          const finalized = {
+            status,
+            finished_at: finishedAt,
+            summary_json: canonicalStringify(stored),
+          };
+
+          // Decode inside the transaction, so a committed finalization needs no extra read-back.
+          const record = toRunRecord({ ...row, ...finalized }, totals);
+          await database.updateTable('runs').set(finalized).where('id', '=', runId).execute();
+
+          return record;
         }),
       ).pipe(Effect.uninterruptible);
-
-      return yield* this.getRun(runId);
     }.bind(this),
   );
 
@@ -630,7 +637,8 @@ class SqliteRunStore implements RunStore {
               passed: caseMetrics.filter(
                 (metric) => metric.status === 'evaluated' && metric.pass === 1,
               ).length,
-              errors: caseMetrics.filter((metric) => metric.status === 'error').length,
+              errors: caseMetrics.filter((metric) => isMetricError(toMetricEvaluation(metric)))
+                .length,
             },
           };
 
