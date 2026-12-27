@@ -7,12 +7,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { openTestStore as openStore, run as executeB1 } from '../../store/_tests_/b1-fixture.js';
 
+import { writeProjectManifest } from '../../project/_tests_/write-project-manifest.js';
 import { runReportCommand } from '../run-report-command.js';
 
 const directories: string[] = [];
 
 /** Creates one persisted run whose payload exercises inline-script escaping. */
 const createRunFixture = async (directory: string): Promise<string> => {
+  await writeProjectManifest(directory);
   await mkdir(join(directory, '.attest'), { recursive: true });
   const store = await openStore(join(directory, '.attest', 'runs.db'));
 

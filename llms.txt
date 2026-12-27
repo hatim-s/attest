@@ -63,6 +63,6 @@ Machine output:
 - An eval that did not pass lists `failing_cases` with a one-line `reason`, in `result` at exit 1 and in `error.details` at exit 4.
 - `show run latest` lists the cases of a run; `show case <case-id>` prints one case in full.
 - `latest` works in place of a run id in `show`, `report`, `diff` and `cloud upload`.
-- `report --html` selects the report file. `trace convert --output` selects a file, not a format, and prints a raw trace without one.
+- `--output` is always the format. `report` and `trace convert` write a file to `--output-file`.
 - Mutation requests use `attest.command-request`.
 - Prefer `error.code`, schema ids, and project hashes over prose parsing.

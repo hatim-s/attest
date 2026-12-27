@@ -127,13 +127,20 @@ const discoverProject = Effect.fn('discoverProject')(function* (
     const manifestPath = join(requestedRoot, PROJECT_MANIFEST_FILE);
 
     if (!(yield* pathExists(manifestPath, PROJECT_MANIFEST_FILE))) {
-      return yield* Effect.fail(
-        new ProjectLoadError('project_not_found', 'No Attest project was found.', [
+      return yield* new ProjectLoadError(
+        'project_not_found',
+        `There is no Attest project in ${requestedRoot}.`,
+        [
           missingDiagnostic(
             PROJECT_MANIFEST_FILE,
             'manifest does not exist in the explicit project',
           ),
-        ]),
+        ],
+        {
+          hint: `Pass the folder that holds ${PROJECT_MANIFEST_FILE}, or create one there with \`attest init --name <name>\`.`,
+          path: '--project',
+          summaryOnly: true,
+        },
       );
     }
 
@@ -167,13 +174,19 @@ const discoverProject = Effect.fn('discoverProject')(function* (
     current = parent;
   }
 
-  return yield* Effect.fail(
-    new ProjectLoadError('project_not_found', 'No Attest project was found.', [
+  return yield* new ProjectLoadError(
+    'project_not_found',
+    `There is no Attest project in ${workingDirectory} or the folders above it.`,
+    [
       missingDiagnostic(
         PROJECT_MANIFEST_FILE,
         `manifest was not found from ${basename(workingDirectory)} to the discovery boundary`,
       ),
-    ]),
+    ],
+    {
+      hint: 'Run `attest init --name <name>` to create one here, or pass `--project <dir>`.',
+      summaryOnly: true,
+    },
   );
 });
 

@@ -328,8 +328,11 @@ describe('runCli', () => {
         repeatable,
       })),
     ).toEqual([
+      { name: 'project', value_name: 'dir', required: false, repeatable: false },
+      { name: 'output', value_name: 'format', required: false, repeatable: false },
+      { name: 'non-interactive', value_name: null, required: false, repeatable: false },
       { name: 'trace-id', value_name: 'trace-id', required: false, repeatable: false },
-      { name: 'output', value_name: 'path', required: false, repeatable: false },
+      { name: 'output-file', value_name: 'path', required: false, repeatable: false },
       { name: 'force', value_name: null, required: false, repeatable: false },
     ]);
   });
@@ -461,7 +464,7 @@ describe('runCli', () => {
     expect(run.errors.join('\n')).toContain('project_not_found');
   });
 
-  it('keeps trace, report, and diff output flags off the root --output', async () => {
+  it('reads the format from --output and the file from --output-file in trace, report, and diff', async () => {
     const directory = await temporaryDirectory('attest-cli-output-');
     const traceId = '00112233445566778899aabbccddeeff';
     await writeFile(
@@ -498,7 +501,10 @@ describe('runCli', () => {
     ]);
 
     expect(rootOutput.exitCode).toBe(0);
-    expect(JSON.parse(rootOutput.output.at(-1) ?? '')).toMatchObject({ trace_id: traceId });
+    expect(JSON.parse(rootOutput.output.join(''))).toMatchObject({
+      command: 'trace.convert',
+      result: { trace_id: traceId, span_count: 1, trace: { trace_id: traceId } },
+    });
     await expect(readFile(join(directory, 'json'), 'utf8')).rejects.toMatchObject({
       code: 'ENOENT',
     });
@@ -507,7 +513,7 @@ describe('runCli', () => {
       'trace',
       'convert',
       'trace.json',
-      '--output',
+      '--output-file',
       'converted.json',
     ]);
 
@@ -575,7 +581,7 @@ describe('runCli', () => {
       first.id,
       '--store',
       storePath,
-      '--html',
+      '--output-file',
       absoluteReportPath,
     ]);
 
@@ -598,6 +604,23 @@ describe('runCli', () => {
       command: 'diff',
       result: { summary: { baseRunId: first.id, candidateRunId: second.id } },
     });
+  });
+
+  it.each([
+    ['show', 'run', 'latest'],
+    ['report', 'latest'],
+    ['diff', 'latest', 'latest'],
+  ])('finds the project from a subfolder and names the first run for %j', async (...argv) => {
+    const root = await createFixtureProject();
+    const subfolder = join(root, 'src');
+    await mkdir(subfolder);
+    const run = await runJson(subfolder, argv);
+
+    expect(run.document).toMatchObject({
+      error: { code: 'resource_not_found', path: 'latest' },
+    });
+    expect(run.output.join('')).toContain('attest eval run --all');
+    expect(await readdir(subfolder)).toEqual([]);
   });
 
   it('retrieves the schema id advertised by JSON help from the generated registry', async () => {

@@ -55,14 +55,18 @@ Structured output implies non-interactive operation. Missing required input retu
 stable `cli_missing_input` error instead of prompting. For explicit non-interactive human
 output, add `--non-interactive`.
 
-`report --html <path>` chooses the HTML file, and `report --output json` prints where it wrote it.
-`trace convert` differs: its `--output <path>` selects a file, and without a path it prints the
-raw trace document. `web` prints its local URL and stays running. The root `--output json` flag
-does not change `trace convert` or `web`.
+Every command finds the project from a subfolder and accepts `--project`, `--output` and
+`--non-interactive`, before or after the command name. `--output` is always the format.
+`report` and `trace convert` write their file to `--output-file <path>`. `trace convert` without
+that flag prints the trace, and with `--output json` it returns the trace in `result.trace`.
+`web --output json` prints one document with the dashboard `url`, then stays running.
+
 `--help` and `--version` retain terminal text; use `attest help --output json` for discovery.
 
-An unknown option or command exits 2 and names the closest matches, such as `--native-http` for
-`attest agent add x --url`. JSON output lists them in `error.details.suggestions`.
+A usage error exits 2. For an unknown option, command or value it names the closest matches, such
+as `--native-http` for `attest agent add x --url`, and the help command to run. JSON output lists
+them in `error.details.suggestions`. A flag never counts as the value of the option before it:
+write `--name=--output` to pass text that is also a flag.
 
 ## Prompts and non-interactive runs
 

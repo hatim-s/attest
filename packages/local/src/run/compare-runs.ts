@@ -1,48 +1,48 @@
 import * as Effect from 'effect/Effect';
-import { resolve } from 'node:path';
 
-import { diffRuns } from '@attest/core';
+import { diffRuns, type RunStore } from '@attest/core';
 
-import { PROJECT_STORE_PATH } from '../project/project-store-path.js';
-import { withReadonlyRunStoreFile } from '../commands/run-store/readonly-run-store.js';
-import { resolveRunId } from '../commands/run-store/resolve-run-id.js';
+import {
+  withProjectRunStore,
+  type RunStoreLocation,
+} from '../commands/run-store/project-run-store.js';
+import { missingRun, resolveRunId } from '../commands/run-store/resolve-run-id.js';
 import { withRunNotFound } from '../commands/run-store/run-not-found.js';
-import { LocalError } from '../errors/index.js';
 
-type CompareLocalRunsOptions = {
+type CompareLocalRunsOptions = RunStoreLocation & {
   baseRunId: string;
   candidateRunId: string;
-  storePath?: string;
-  workingDirectory: string;
 };
+
+/** Resolves one side of the comparison, so a missing run names the id that was asked for. */
+const findRunId = (store: RunStore, requested: string) =>
+  withRunNotFound(
+    () =>
+      resolveRunId(store, requested).pipe(
+        Effect.flatMap((id) => store.getRun(id)),
+        Effect.map(({ id }) => id),
+      ),
+    () => missingRun(requested),
+  );
 
 /** Compares a consistent store snapshot without creating or migrating the source database. */
 const compareLocalRuns = Effect.fn('compareLocalRuns')(function* (
   options: CompareLocalRunsOptions,
 ) {
-  const configuredStorePath = options.storePath ?? PROJECT_STORE_PATH;
-  const storePath = resolve(options.workingDirectory, configuredStorePath);
-
   const diff = yield* withRunNotFound(
     () =>
-      withReadonlyRunStoreFile(storePath, (store) =>
+      withProjectRunStore(options, (store) =>
         Effect.gen(function* () {
-          const baseRunId = yield* resolveRunId(store, options.baseRunId);
-          const candidateRunId = yield* resolveRunId(store, options.candidateRunId);
+          const baseRunId = yield* findRunId(store, options.baseRunId);
+          const candidateRunId = yield* findRunId(store, options.candidateRunId);
 
           return yield* diffRuns(store, baseRunId, candidateRunId);
         }),
       ),
-    (error) => new LocalError('resource_not_found', error.message, { cause: error }),
+    () => missingRun(options.baseRunId),
   );
 
-  if (diff === undefined) {
-    return yield* Effect.fail(
-      new LocalError('resource_not_found', 'The run store does not exist.', {
-        path: storePath,
-      }),
-    );
-  }
+  if (diff === undefined) return yield* missingRun(options.baseRunId);
 
   return diff;
 });

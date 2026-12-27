@@ -16,37 +16,59 @@ type RunTraceConvertCommandOptions = {
   workingDirectory: string;
 };
 
+const EXPORT_HINT =
+  'Pass one OTLP/HTTP JSON export, an object with `resourceSpans`. JSONL and protobuf do not work.';
+
+/** Keeps the hint one short line for an export with many traces. */
+const LISTED_TRACE_LIMIT = 5;
+
 /** Reads OTLP JSON, selects one trace, and optionally writes without clobbering. */
 const runTraceConvertCommand = Effect.fn('runTraceConvertCommand')(function* (
   options: RunTraceConvertCommandOptions,
 ) {
   const inputPath = resolve(options.workingDirectory, options.inputPath);
 
-  const readError = (cause: unknown) =>
-    new LocalError('trace_convert_failed', `Could not read OTLP JSON from ${inputPath}.`, {
-      cause,
-    });
+  const convertError = (message: string, hint: string, cause?: unknown) =>
+    new LocalError('trace_convert_failed', message, { path: options.inputPath, hint, cause });
 
   const text = yield* Effect.tryPromise({
     try: () => readFile(inputPath, 'utf8'),
-    catch: readError,
+    catch: (cause) =>
+      convertError(`Could not read ${inputPath}.`, 'Check that the file exists.', cause),
   });
 
-  // Converter AttestErrors keep their code and malformed JSON is a read failure; any other
-  // throw is a defect.
-  const trace = yield* tryClassify(
-    () => selectConvertedTrace(convertOtlpJson(JSON.parse(text)), options.traceId),
+  // The converter throws AttestErrors with a safe message; any other throw is a defect.
+  const traces = yield* tryClassify(
+    () => convertOtlpJson(JSON.parse(text)),
     (cause) => {
-      if (cause instanceof AttestError) return cause;
+      if (cause instanceof AttestError) return convertError(cause.message, EXPORT_HINT, cause);
 
-      return cause instanceof SyntaxError ? readError(cause) : undefined;
+      return cause instanceof SyntaxError
+        ? convertError(`${options.inputPath} is not one JSON document.`, EXPORT_HINT, cause)
+        : undefined;
     },
+  );
+
+  const traceIds = traces.map(({ trace_id }) => trace_id);
+
+  if (traces.length === 0)
+    return yield* convertError(`${options.inputPath} contains no spans.`, EXPORT_HINT);
+
+  const trace = yield* tryClassify(
+    () => selectConvertedTrace(traces, options.traceId),
+    (cause) =>
+      cause instanceof AttestError
+        ? convertError(
+            cause.message,
+            `Pass --trace-id with one of: ${traceIds.slice(0, LISTED_TRACE_LIMIT).join(', ')}.`,
+            cause,
+          )
+        : undefined,
   );
 
   const json = `${JSON.stringify(trace, null, 2)}\n`;
 
-  if (options.outputPath === undefined)
-    return { json, spanCount: trace.spans.length, traceId: trace.trace_id };
+  if (options.outputPath === undefined) return { json, trace };
   const outputPath = resolve(options.workingDirectory, options.outputPath);
 
   const outputError = (cause: unknown) =>
@@ -70,7 +92,7 @@ const runTraceConvertCommand = Effect.fn('runTraceConvertCommand')(function* (
     catch: outputError,
   });
 
-  return { json, outputPath, spanCount: trace.spans.length, traceId: trace.trace_id };
+  return { json, outputPath, trace };
 });
 
 export { runTraceConvertCommand, type RunTraceConvertCommandOptions };

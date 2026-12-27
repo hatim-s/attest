@@ -18,10 +18,7 @@ type MutationCliOptions = CommonCliOptions & {
   yes?: boolean;
 };
 
-/**
- * Leaf options that may also be written before the command path. Tracking the Option objects
- * keeps `trace convert -o <path>` out of the root `--output` inheritance.
- */
+/** Leaf options that may also be written before the command path. */
 const commonOptions = new WeakSet<Option>();
 
 /** Marks a leaf option as one the root `--project`, `--output`, or `--non-interactive` feeds. */

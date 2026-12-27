@@ -93,7 +93,7 @@ it('does not create a missing absolute store outside the working directory', asy
           workingDirectory,
         }),
       ),
-    ).rejects.toMatchObject({ code: 'resource_not_found' });
+    ).rejects.toMatchObject({ code: 'resource_not_found', path: '--store' });
     expect(await readdir(storeDirectory)).toEqual([]);
   } finally {
     await rm(directory, { recursive: true, force: true });

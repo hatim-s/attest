@@ -319,7 +319,7 @@ const quickstartJourneys: Journeys = {
         },
         {
           id: 'write-report',
-          argv: ['report', '$RUN_ID', '--html', 'artifacts/agent-run.html'],
+          argv: ['report', '$RUN_ID', '--output-file', 'artifacts/agent-run.html'],
           exit_code: 0,
           output: 'human',
           required_stdout: ['2-case report', 'artifacts/agent-run.html'],

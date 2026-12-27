@@ -1,12 +1,17 @@
 import { tryPromiseClassify } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 import { mkdir, stat } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { dirname } from 'node:path';
 
 import { createSingleProjectCatalog, type RunControl, type ProjectCatalog } from '@attest/core';
 import { dashboardHtml } from '@attest/web/embedded';
 
-import { PROJECT_STORE_PATH, projectStorePath } from '../project/project-store-path.js';
+import {
+  locateRunStore,
+  missingStore,
+  type RunStoreLocation,
+} from '../commands/run-store/project-run-store.js';
+import { projectStorePath } from '../project/project-store-path.js';
 import { describeStoreProject } from '../project/describe-store-project.js';
 import { createRegistryCatalog, readRegistry } from '../registry/index.js';
 import { createRunLauncher, type CliCommand } from '../run-control/index.js';
@@ -19,7 +24,9 @@ import { classifyForeignFailure } from '../errors/index.js';
 import { startViewServer, type ViewServerHandle } from '../view-server/index.js';
 
 /** What the dashboard serves: one project's store, or every project in the registry. */
-type ViewScope = { kind: 'store'; storePath?: string } | { kind: 'registry'; registryPath: string };
+type ViewScope =
+  | ({ kind: 'store' } & Omit<RunStoreLocation, 'workingDirectory'>)
+  | { kind: 'registry'; registryPath: string };
 
 type RunViewCommandOptions = {
   onReady?: (server: ViewServerHandle) => void | Promise<void>;
@@ -32,9 +39,16 @@ type RunViewCommandOptions = {
 /** The served catalog, and the run control for it when dashboard runs land in what it serves. */
 type ViewCatalog = { catalog: ProjectCatalog; control: RunControl | undefined };
 
+/** Reports whether a path is a file; one that cannot be inspected is not. */
+const isFile = (path: string) =>
+  Effect.tryPromise({ try: () => stat(path), catch: () => false as const }).pipe(
+    Effect.map((entry) => entry.isFile()),
+    Effect.catch(() => Effect.succeed(false)),
+  );
+
 /**
- * Opens the catalog for one view scope. A store scope creates the store when it is missing, as
- * the dashboard always has. A registry scope creates nothing and opens stores on first read; it
+ * Opens the catalog for one view scope. A project without a store gets one, because the dashboard
+ * can start its first run; an explicit store must exist. A registry scope creates nothing and opens stores on first read; it
  * reads the registry once here so an unreadable file fails in the terminal before the server
  * starts, not later as a generic API error in the browser.
  */
@@ -51,7 +65,11 @@ const openViewCatalog = Effect.fn('openViewCatalog')(function* (
     return { catalog, control: yield* createRunLauncher({ catalog, command }) };
   }
 
-  const storePath = resolve(workingDirectory, scope.storePath ?? PROJECT_STORE_PATH);
+  const storePath = yield* locateRunStore({ ...scope, workingDirectory });
+
+  if (scope.storePath !== undefined && !(yield* isFile(storePath)))
+    return yield* missingStore(scope.storePath);
+
   const project = yield* describeStoreProject(storePath);
   yield* anchoredCall('mkdir', dirname(storePath), () =>
     mkdir(dirname(storePath), { recursive: true }),
@@ -77,14 +95,7 @@ const openViewCatalog = Effect.fn('openViewCatalog')(function* (
 const resolveCliCommand = Effect.fn('resolveCliCommand')(function* () {
   const script = process.argv[1];
 
-  const isFile =
-    script !== undefined &&
-    (yield* Effect.tryPromise({ try: () => stat(script), catch: () => false as const }).pipe(
-      Effect.map((entry) => entry.isFile()),
-      Effect.catch(() => Effect.succeed(false)),
-    ));
-
-  return isFile
+  return script !== undefined && (yield* isFile(script))
     ? { command: process.execPath, args: [...process.execArgv, script] }
     : { command: 'attest', args: [] };
 });

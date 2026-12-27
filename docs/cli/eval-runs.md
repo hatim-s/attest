@@ -250,12 +250,14 @@ errored does not prevent the diff. A cancelled run has no diff. For later inspec
 
 ```sh
 attest diff 01ARZ3NDEKTSV4RRFFQ69G5FAA 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json
-attest report 01ARZ3NDEKTSV4RRFFQ69G5FAV --html artifacts/run.html
+attest report 01ARZ3NDEKTSV4RRFFQ69G5FAV --output-file artifacts/run.html
 attest web --no-open --port 0
 ```
 
-`diff`, `report`, and `web` default to `.attest/runs.db`; pass `--store <path>` to select another
-store. `report` writes `attest-report-<run-id>.html` unless `--html` names another path, and refuses
+`diff`, `report`, and `web` read the run store of the project, from any of its subfolders. Pass
+`--store <path>` to read another store file, which must exist. `web` creates the store of a project
+that has none, and nothing outside a project. `report` writes `attest-report-<run-id>.html` into the
+current folder unless `--output-file` names another path, and refuses
 to replace an existing file unless `--force` is explicit. JUnit is written through a verified,
 atomically renamed temporary file.
 

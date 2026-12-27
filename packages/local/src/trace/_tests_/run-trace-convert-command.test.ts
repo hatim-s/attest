@@ -77,4 +77,17 @@ describe('runTraceConvertCommand', () => {
       ),
     ).rejects.toMatchObject({ code: 'output_exists' });
   });
+
+  it.each([
+    ['no spans', { resourceSpans: [] }],
+    ['no export', {}],
+  ])('reports a file with %s as a failed conversion', async (_, document) => {
+    const directory = await mkdtemp(join(tmpdir(), 'attest-trace-empty-'));
+    directories.push(directory);
+    await writeFile(join(directory, 'trace.json'), JSON.stringify(document));
+
+    await expect(
+      executeB1(runTraceConvertCommand({ inputPath: 'trace.json', workingDirectory: directory })),
+    ).rejects.toMatchObject({ code: 'trace_convert_failed', path: 'trace.json' });
+  });
 });

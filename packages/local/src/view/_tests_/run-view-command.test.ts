@@ -6,9 +6,9 @@ import { StoreCleanup } from '../../store/internal/store-effect.js';
 import { valueFromExit } from '../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
 import { parseWithSchemaSync } from '@attest/contracts';
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createServer, type AddressInfo } from 'node:net';
 import { Kysely } from 'kysely';
 
@@ -16,6 +16,8 @@ import { projectListSchema } from '@attest/api/contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LocalError } from '../../errors/index.js';
+import { writeProjectManifest } from '../../project/_tests_/write-project-manifest.js';
+import { openTestStore } from '../../store/_tests_/b1-fixture.js';
 import { runViewCommand } from '../run-view-command.js';
 
 const directories: string[] = [];
@@ -23,6 +25,13 @@ const directories: string[] = [];
 const temporaryDirectory = async (prefix: string): Promise<string> => {
   const directory = await mkdtemp(join(await realpath(tmpdir()), prefix));
   directories.push(directory);
+
+  return directory;
+};
+
+const projectDirectory = async (prefix: string): Promise<string> => {
+  const directory = await temporaryDirectory(prefix);
+  await writeProjectManifest(directory);
 
   return directory;
 };
@@ -35,7 +44,7 @@ afterEach(async () => {
 
 describe('runViewCommand', () => {
   it('serves the working directory as one project and closes gracefully when aborted', async () => {
-    const directory = await temporaryDirectory('attest-view-command-');
+    const directory = await projectDirectory('attest-view-command-');
     const abortController = new AbortController();
 
     const server = await Effect.runPromiseExit(
@@ -67,7 +76,7 @@ describe('runViewCommand', () => {
   });
 
   it('closes the listener when aborted during a pending readiness callback', async () => {
-    const directory = await temporaryDirectory('attest-view-ready-abort-');
+    const directory = await projectDirectory('attest-view-ready-abort-');
     const controller = new AbortController();
     let origin = '';
 
@@ -95,9 +104,15 @@ describe('runViewCommand', () => {
     ['.attest/runs.db', true],
     ['elsewhere/runs.db', false],
   ])('with --store %s, offers run control: %s', async (storePath, control) => {
-    const directory = await temporaryDirectory('attest-view-control-');
+    const directory = await projectDirectory('attest-view-control-');
     const abortController = new AbortController();
     let dashboard = '';
+
+    if (storePath !== undefined) {
+      const path = join(directory, storePath);
+      await mkdir(dirname(path), { recursive: true });
+      await (await openTestStore(path)).close();
+    }
 
     await Effect.runPromiseExit(
       runViewCommand({
@@ -113,6 +128,19 @@ describe('runViewCommand', () => {
 
     // Runs the CLI starts are recorded in `.attest/runs.db`, so only that store can show them.
     expect(/"capabilities":\{"control":(true|false)\}/.exec(dashboard)?.[1]).toBe(String(control));
+  });
+
+  it('creates no store outside a project or at a missing explicit path', async () => {
+    const directory = await temporaryDirectory('attest-view-no-project-');
+
+    const open = (storePath?: string) =>
+      Effect.runPromiseExit(
+        runViewCommand({ scope: { kind: 'store', storePath }, workingDirectory: directory }),
+      ).then(valueFromExit);
+
+    await expect(open()).rejects.toMatchObject({ code: 'project_not_found' });
+    await expect(open('missing/runs.db')).rejects.toMatchObject({ code: 'resource_not_found' });
+    expect(await readdir(directory)).toEqual([]);
   });
 
   it('rejects a malformed registry before the server starts', async () => {
@@ -138,7 +166,7 @@ describe('runViewCommand', () => {
     expect(started).toBe(false);
   });
   it('closes the listener and preserves an onReady failure', async () => {
-    const directory = await temporaryDirectory('attest-view-onready-');
+    const directory = await projectDirectory('attest-view-onready-');
     const primary = new Error('onReady failed');
     let origin = '';
     await expect(
@@ -157,7 +185,7 @@ describe('runViewCommand', () => {
   });
 
   it('keeps an embedder LocalError from onReady as the typed failure', async () => {
-    const directory = await temporaryDirectory('attest-view-onready-local-');
+    const directory = await projectDirectory('attest-view-onready-local-');
     const primary = new LocalError('project_changed', 'Embedder refused the dashboard.');
 
     const exit = await Effect.runPromiseExit(
@@ -172,7 +200,7 @@ describe('runViewCommand', () => {
   });
 
   it('preserves a listen failure and its store release diagnostic', async () => {
-    const directory = await temporaryDirectory('attest-view-listen-');
+    const directory = await projectDirectory('attest-view-listen-');
     const blocker = createServer();
     await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));
     // SAFETY: A completed TCP listen on a loopback host returns AddressInfo, never a pipe path.
@@ -222,7 +250,7 @@ describe('runViewCommand', () => {
 });
 
 it('native interruption closes the listener before the view owner returns', async () => {
-  const directory = await temporaryDirectory('attest-view-interrupt-');
+  const directory = await projectDirectory('attest-view-interrupt-');
   let origin = '';
   let enter = () => {};
 
@@ -251,7 +279,7 @@ it('native interruption closes the listener before the view owner returns', asyn
 });
 
 it('retains readiness failure even when the callback already closed the server', async () => {
-  const directory = await temporaryDirectory('attest-view-closed-ready-');
+  const directory = await projectDirectory('attest-view-closed-ready-');
   const primary = new Error('readiness failed after close');
   await expect(
     Effect.runPromiseExit(
