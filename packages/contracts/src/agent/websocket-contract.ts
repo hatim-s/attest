@@ -1,7 +1,7 @@
 import { isJsonArray, isJsonObject, isString, type JsonValue } from '../project/shared.js';
 import * as Schema from 'effect/Schema';
 
-import { hasUnknownRequestPlaceholder } from './request-placeholders.js';
+import { unknownRequestPlaceholder } from './request-placeholders.js';
 import { agentRequestSchema } from './protocol.js';
 import {
   durationMillisecondsSchema,
@@ -62,11 +62,12 @@ const validateRequestTemplate = (template: JsonValue): Schema.FilterIssue[] => {
       return;
     }
 
-    if (isString(value) && hasUnknownRequestPlaceholder(value)) {
+    const unknown = isString(value) ? unknownRequestPlaceholder(value) : undefined;
+
+    if (unknown !== undefined) {
       issues.push({
         path,
-        issue:
-          'contains an unsupported placeholder. Use {{input}}, {{input/pointer}}, {{request}}, or the exact {{request_id}} slot',
+        issue: `contains an unsupported placeholder ${unknown}`,
       });
     }
 

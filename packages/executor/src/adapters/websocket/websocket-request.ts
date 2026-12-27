@@ -1,7 +1,7 @@
 import { isString, WEBSOCKET_REQUEST_PROTOCOL, type AgentRequest } from '@attest/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
-import { mapRequestBody } from '../http/request-template.js';
+import { mapRequestBody } from '../../internal/request-template.js';
 import { DEFAULT_REQUEST_BYTES } from '../../internal/agent-defaults.js';
 import type { WebSocketAgentResource } from './websocket-protocol.js';
 

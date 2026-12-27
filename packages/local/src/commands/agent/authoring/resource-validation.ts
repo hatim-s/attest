@@ -301,7 +301,13 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
     ).flatMap(([field, request]) => (request === undefined ? [] : [{ field, request }]));
 
     for (const { field, request } of templates) {
-      yield* assertSafeHttpTemplate(request, `/agent/transport/${field}`);
+      const urlSlot =
+        field === 'artifact_fetch'
+          ? '{{artifact_id}}'
+          : field === 'trace_fetch'
+            ? '{{trace_ref}}'
+            : undefined;
+      yield* assertSafeHttpTemplate(request, `/agent/transport/${field}`, urlSlot);
     }
 
     const publicUrl = transport.receiver?.public_url;
@@ -359,8 +365,9 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
 
   if (transport.kind === 'polling' && transport.status_url_template !== undefined) {
     const status = yield* assertSafeHttpTemplate(
-      { url: transport.status_url_template.replaceAll('{{job_id}}', 'job'), method: 'GET' },
+      { url: transport.status_url_template, method: 'GET' },
       '/agent/transport/status_url_template',
+      '{{job_id}}',
     );
 
     if (status.origin !== origin.origin) {
