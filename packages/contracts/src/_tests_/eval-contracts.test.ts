@@ -296,9 +296,11 @@ describe('eval event conformance and sequencing', () => {
 
     if (!failingSuccess.ok) throw new Error('Golden evaluated-failure result drifted.');
 
+    const { run_id, snapshot_hash, status, summary } = failingSuccess.result;
+
     const passingSuccess = {
       ...failingSuccess,
-      result: { ...failingSuccess.result, verdict: 'pass' },
+      result: { run_id, snapshot_hash, status, summary, verdict: 'pass' },
     };
 
     expect(

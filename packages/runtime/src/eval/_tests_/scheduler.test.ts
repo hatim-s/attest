@@ -198,7 +198,10 @@ describe('case scheduling', () => {
     const skipped = result.cases.find(({ resolved_case }) => resolved_case.case_id === 'b');
     expect(skipped).toMatchObject({
       kind: 'infrastructure_error',
-      error: { message: 'worker directory corrupted' },
+      error: {
+        code: 'case_runner_failed',
+        message: 'An earlier case on this worker failed, so this case did not run.',
+      },
     });
   });
   it('admits the earliest eligible test queue while another test is at its cap', async () => {
@@ -259,7 +262,7 @@ describe('case scheduling', () => {
     );
 
     expect(result.records).toHaveLength(3);
-    expect(result.infrastructureErrors).toEqual(Array(3).fill('event is too large'));
+    expect(result.stepFailures).toEqual(Array(3).fill('Eval case event emission failed.'));
     expect(persistence.recordCase).toHaveBeenCalledTimes(3);
   });
   it('classifies rejection from settlement time and does not invoke queued work after abort', async () => {

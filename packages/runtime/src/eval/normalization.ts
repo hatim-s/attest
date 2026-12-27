@@ -1,12 +1,21 @@
-import { isAgentErrorResponse, type EvalRunSummary } from '@attest/contracts';
+import { isAgentErrorResponse, type EvalRunSummary, type FailingCaseList } from '@attest/contracts';
 import {
+  caseReason,
   computeCaseVerdict,
   summarizeVerdicts,
+  toFailingCaseList,
+  toMetricOutcomes,
   type CaseVerdict,
   type StoredMetricEvaluation,
 } from '@attest/core';
 
-import type { CaseExecution, NormalizedEvalCaseResult, ResolvedEvalCase } from './types.js';
+import { toStoredCaseExecution } from './store-recording.js';
+import type {
+  CaseExecution,
+  EvalCaseInfrastructureFailure,
+  NormalizedEvalCaseResult,
+  ResolvedEvalCase,
+} from './types.js';
 
 /** Reads the verdict evidence from a live execution and applies core's rule. */
 const classifyCaseVerdict = (
@@ -29,33 +38,64 @@ const normalizeCaseResult = (
   execution: CaseExecution,
   metrics: readonly StoredMetricEvaluation[],
   completionIndex: number,
-): NormalizedEvalCaseResult => ({
-  test_id: resolvedCase.test_id,
-  case_id: resolvedCase.case_id,
-  configured_index: resolvedCase.configured_index,
-  completion_index: completionIndex,
-  outcome: execution.outcome,
-  verdict: classifyCaseVerdict(execution, metrics),
-  started_at: execution.startedAt,
-  duration_ms: execution.durationMs,
-  metric_results: metrics,
-});
+): NormalizedEvalCaseResult => {
+  const verdict = classifyCaseVerdict(execution, metrics);
+
+  return {
+    test_id: resolvedCase.test_id,
+    case_id: resolvedCase.case_id,
+    configured_index: resolvedCase.configured_index,
+    completion_index: completionIndex,
+    outcome: execution.outcome,
+    verdict,
+    started_at: execution.startedAt,
+    duration_ms: execution.durationMs,
+    metric_results: metrics,
+    // Read from the stored projection, so a live reason matches the one read back later.
+    reason:
+      verdict === 'pass'
+        ? undefined
+        : caseReason({ ...toStoredCaseExecution(execution), metrics: [...metrics] }),
+  };
+};
 
 /** Builds the record for a case whose runner failed, so it still counts as an error verdict. */
 const normalizeInfrastructureFailure = (
   resolvedCase: ResolvedEvalCase,
-  failure: { completionIndex: number; cancelled: boolean; startedAt: string },
-): NormalizedEvalCaseResult => ({
-  test_id: resolvedCase.test_id,
-  case_id: resolvedCase.case_id,
-  configured_index: resolvedCase.configured_index,
-  completion_index: failure.completionIndex,
-  outcome: failure.cancelled ? 'cancelled' : 'invocation_error',
-  verdict: 'error',
-  started_at: failure.startedAt,
-  duration_ms: 0,
-  metric_results: [],
-});
+  failure: {
+    completionIndex: number;
+    startedAt: string;
+    error: EvalCaseInfrastructureFailure;
+  },
+): NormalizedEvalCaseResult => {
+  const outcome = failure.error.code === 'cancelled' ? 'cancelled' : 'invocation_error';
+
+  return {
+    test_id: resolvedCase.test_id,
+    case_id: resolvedCase.case_id,
+    configured_index: resolvedCase.configured_index,
+    completion_index: failure.completionIndex,
+    outcome,
+    verdict: 'error',
+    started_at: failure.startedAt,
+    duration_ms: 0,
+    metric_results: [],
+    reason: caseReason({
+      outcome,
+      errorCode: failure.error.code,
+      errorMessage: failure.error.public_message,
+      diagnostics: {},
+      expectedMetrics: [],
+      metrics: [],
+    }),
+  };
+};
+
+/** Lists the cases of a live run that did not pass. */
+const failingCasesOf = (cases: readonly NormalizedEvalCaseResult[]): FailingCaseList =>
+  toFailingCaseList(
+    cases.map((entry) => ({ ...entry, metrics: toMetricOutcomes(entry.metric_results) })),
+  );
 
 /** Projects core's run totals onto the snake_case event summary. */
 const summarizeEvalCases = (
@@ -76,6 +116,7 @@ const summarizeEvalCases = (
 
 export {
   classifyCaseVerdict,
+  failingCasesOf,
   normalizeCaseResult,
   normalizeInfrastructureFailure,
   summarizeEvalCases,

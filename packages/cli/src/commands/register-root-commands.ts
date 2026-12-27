@@ -1,12 +1,10 @@
 import * as Effect from 'effect/Effect';
-import { diffToJson } from '@attest/core';
 import type {
   RunViewCommandOptions,
   ViewScope,
   RunReportCommandOptions,
   RunTraceConvertCommandOptions,
 } from '@attest/local/runs';
-import { Option } from 'commander';
 
 import { AttestCliError } from '../errors/cli-error.js';
 import { createCliErrorCatalog, renderCliErrorCatalog } from '../errors/error-catalog.js';
@@ -19,7 +17,7 @@ import { renderResult } from './shared/command-result.js';
 import { localRuns } from './shared/local-modules.js';
 
 type DiffCommandOptions = {
-  format: 'human' | 'json';
+  output: 'human' | 'json';
   store?: string;
 };
 
@@ -30,7 +28,8 @@ type ViewCommandOptions = Required<Pick<RunViewCommandOptions, 'port'>> & {
 };
 
 type ReportCommandOptions = Pick<RunReportCommandOptions, 'force'> & {
-  output?: RunReportCommandOptions['outputPath'];
+  html?: RunReportCommandOptions['outputPath'];
+  output: 'human' | 'json';
   store: string;
 };
 
@@ -115,13 +114,14 @@ const registerRootCommands = ({
       ),
     );
 
-  program
+  const report = program
     .command('report')
     .description('Write a self-contained HTML report for one persisted run.')
-    .argument('<run-id>', 'run id to export')
+    .argument('<run-id>', 'run id to export, or `latest`')
     .option('--store <path>', 'SQLite run store path', '.attest/runs.db')
-    .option('-o, --output <path>', 'HTML output path')
+    .option('--html <path>', 'HTML file to write (default: attest-report-<run-id>.html)')
     .option('--force', 'replace an existing report')
+    .addOption(commonOption(outputOption().default('human')))
     .action((runId: string, options: ReportCommandOptions) =>
       submit(
         Effect.gen(function* () {
@@ -129,13 +129,25 @@ const registerRootCommands = ({
 
           const result = yield* runReportCommand({
             force: options.force,
-            outputPath: options.output,
+            outputPath: options.html,
             runId,
             storePath: options.store,
             workingDirectory,
           });
 
-          io.output(`Wrote ${result.caseCount}-case report to ${result.outputPath}`);
+          io.output(
+            renderResult(
+              'report',
+              options.output,
+              {
+                run_id: result.runId,
+                html_path: result.outputPath,
+                case_count: result.caseCount,
+                total_case_count: result.totalCaseCount,
+              },
+              ({ case_count, html_path }) => `Wrote ${case_count}-case report to ${html_path}`,
+            ),
+          );
 
           if (result.truncated) {
             io.error(
@@ -145,6 +157,11 @@ const registerRootCommands = ({
         }),
       ),
     );
+
+  setCliCommandHelpMetadata(report, {
+    examples: ['attest report latest --html artifacts/run.html --output json'],
+    options: { output: { implies: ['non-interactive'] } },
+  });
 
   program
     .command('trace')
@@ -177,17 +194,13 @@ const registerRootCommands = ({
       ),
     );
 
-  program
+  const diffCommand = program
     .command('diff')
     .description('Compare two persisted runs.')
-    .argument('<base-run-id>', 'baseline run id')
-    .argument('<candidate-run-id>', 'candidate run id')
+    .argument('<base-run-id>', 'baseline run id, or `latest`')
+    .argument('<candidate-run-id>', 'candidate run id, or `latest`')
     .option('--store <path>', 'SQLite run store path', '.attest/runs.db')
-    .addOption(
-      new Option('--format <format>', 'terminal or machine-readable output')
-        .choices(['human', 'json'])
-        .default('human'),
-    )
+    .addOption(commonOption(outputOption().default('human')))
     .action((baseRunId: string, candidateRunId: string, options: DiffCommandOptions) =>
       submit(
         Effect.gen(function* () {
@@ -200,10 +213,15 @@ const registerRootCommands = ({
             workingDirectory,
           });
 
-          io.output(options.format === 'json' ? diffToJson(diff) : renderDiffSummary(diff));
+          io.output(renderResult('diff', options.output, diff, renderDiffSummary));
         }),
       ),
     );
+
+  setCliCommandHelpMetadata(diffCommand, {
+    examples: ['attest diff <base-run-id> latest --output json'],
+    options: { output: { implies: ['non-interactive'] } },
+  });
 
   const help = program
     .command('help [command...]')

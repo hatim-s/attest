@@ -2,68 +2,33 @@ import * as Effect from 'effect/Effect';
 import type { JsonValue } from '@attest/contracts';
 
 import type { LoadedProject } from '../../project/project-loader/index.js';
-import type { CommandResult, ResourceShowResult } from '../shared/command-result.js';
-import { toSafeRunSummary } from '../list/list-command.js';
+import type { CaseFilter, CommandResult, ResourceShowResult } from '../shared/command-result.js';
 import { loadCommandProject } from '../project/load-command-project.js';
 import { missingResource } from '../shared/resource-lookup.js';
-import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
-import { withRunNotFound } from '../run-store/run-not-found.js';
 import { redactAgentResource, redactMetricResource } from './redact-resource.js';
+import { showCase, type CaseQuery } from './show-case.js';
+import { showRun } from './show-run.js';
 
-type ShowResourceType = 'agent' | 'dataset' | 'metric' | 'run' | 'test';
+type AuthoredResourceType = 'agent' | 'dataset' | 'metric' | 'test';
 
-type ShowCommandOptions = {
-  id: string;
+/** Names what to show. Runs and cases come from the run store, the rest from the project. */
+type ShowTarget =
+  | { resourceType: AuthoredResourceType; id: string }
+  | { resourceType: 'run'; id: string; cases: CaseFilter }
+  | ({ resourceType: 'case' } & CaseQuery);
+
+type ShowResourceType = ShowTarget['resourceType'];
+
+type ShowCommandOptions = ShowTarget & {
   project?: string;
-  resourceType: ShowResourceType;
   workingDirectory: string;
 };
 
-const showRun = Effect.fn('showRun')(function* (project: LoadedProject, id: string) {
-  const run = yield* withRunNotFound(
-    () =>
-      withReadonlyRunStore(project.root, (store) =>
-        Effect.gen(function* () {
-          const summary = toSafeRunSummary(yield* store.getRun(id));
-
-          // Load case evidence only for runs that recorded stories.
-          if (summary.labels?.stories !== 'true') return summary;
-          const { cases } = yield* store.getRunWithCases(id);
-
-          const stories = cases.flatMap(({ suiteName, caseId, diagnostics }) => {
-            if (diagnostics.storyTurns === undefined) return [];
-
-            const index = {
-              test_id: suiteName,
-              case_id: caseId,
-              story_turns: diagnostics.storyTurns,
-            };
-
-            return diagnostics.storyEvidence === undefined
-              ? [index]
-              : [{ ...index, story_evidence: diagnostics.storyEvidence }];
-          });
-
-          return { ...summary, stories };
-        }),
-      ),
-    () => missingResource('run', id),
-  );
-
-  if (run === undefined) return yield* missingResource('run', id);
-
-  return run;
-});
-
-const showResource = Effect.fn('showResource')(function* (
+const showAuthored = Effect.fn('showAuthored')(function* (
   project: LoadedProject,
-  type: ShowResourceType,
+  type: AuthoredResourceType,
   id: string,
 ) {
-  if (type === 'run') {
-    return yield* showRun(project, id);
-  }
-
   if (type === 'agent') {
     const resource = project.agents.find((candidate) => candidate.id === id);
 
@@ -87,6 +52,22 @@ const showResource = Effect.fn('showResource')(function* (
   return yield* missingResource(type, id);
 });
 
+const showResource = Effect.fn('showResource')(function* (
+  project: LoadedProject,
+  target: ShowTarget,
+) {
+  if (target.resourceType === 'run')
+    return { resource_type: target.resourceType, resource: yield* showRun(project, target) };
+
+  if (target.resourceType === 'case')
+    return { resource_type: target.resourceType, resource: yield* showCase(project, target) };
+
+  return {
+    resource_type: target.resourceType,
+    resource: yield* showAuthored(project, target.resourceType, target.id),
+  };
+});
+
 /** Shows one validated canonical resource through the shared output envelope. */
 const runShowCommand = Effect.fn('runShowCommand')(function* (options: ShowCommandOptions) {
   const project = yield* loadCommandProject({
@@ -94,14 +75,12 @@ const runShowCommand = Effect.fn('runShowCommand')(function* (options: ShowComma
     workingDirectory: options.workingDirectory,
   });
 
-  const resource = yield* showResource(project, options.resourceType, options.id);
-
   return {
     operation: 'show' as const,
     projectHashBefore: project.projectHash,
     projectHashAfter: project.projectHash,
-    result: { resource_type: options.resourceType, resource },
+    result: yield* showResource(project, options),
   } satisfies CommandResult<'show', ResourceShowResult>;
 });
 
-export { runShowCommand, type ShowCommandOptions, type ShowResourceType };
+export { runShowCommand, type ShowCommandOptions, type ShowResourceType, type ShowTarget };

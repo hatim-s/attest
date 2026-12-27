@@ -24,6 +24,7 @@
           ]
         },
         "id": {
+          "maxLength": 200,
           "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
           "type": "string"
         },
@@ -1328,6 +1329,7 @@
           "type": "string"
         },
         "id": {
+          "maxLength": 200,
           "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
           "type": "string"
         },
@@ -1933,6 +1935,7 @@
           ]
         },
         "id": {
+          "maxLength": 200,
           "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
           "type": "string"
         },
@@ -2492,6 +2495,7 @@
           ]
         },
         "id": {
+          "maxLength": 200,
           "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
           "type": "string"
         },
@@ -2513,6 +2517,7 @@
                     ]
                   },
                   "metric_id": {
+                    "maxLength": 200,
                     "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                     "type": "string"
                   },
@@ -2590,6 +2595,7 @@
                                       ]
                                     },
                                     "metric_id": {
+                                      "maxLength": 200,
                                       "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                       "type": "string"
                                     },
@@ -2659,6 +2665,7 @@
                                       ]
                                     },
                                     "metric_id": {
+                                      "maxLength": 200,
                                       "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                       "type": "string"
                                     },
@@ -2733,6 +2740,7 @@
       "additionalProperties": false,
       "properties": {
         "agent_id": {
+          "maxLength": 200,
           "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
           "type": "string"
         },
@@ -2747,6 +2755,7 @@
             "additionalProperties": false,
             "properties": {
               "dataset_id": {
+                "maxLength": 200,
                 "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                 "type": "string"
               },
@@ -2834,6 +2843,7 @@
           ]
         },
         "id": {
+          "maxLength": 200,
           "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
           "type": "string"
         },
@@ -2842,6 +2852,7 @@
             "additionalProperties": false,
             "properties": {
               "metric_id": {
+                "maxLength": 200,
                 "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                 "type": "string"
               },
@@ -2926,6 +2937,7 @@
               "additionalProperties": false,
               "properties": {
                 "agent_id": {
+                  "maxLength": 200,
                   "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                   "type": "string"
                 }
@@ -3649,6 +3661,7 @@
                         "type": "string"
                       },
                       "id": {
+                        "maxLength": 200,
                         "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                         "type": "string"
                       },
@@ -3698,6 +3711,7 @@
                         "type": "string"
                       },
                       "id": {
+                        "maxLength": 200,
                         "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                         "type": "string"
                       },
@@ -3743,6 +3757,7 @@
                         "type": "string"
                       },
                       "id": {
+                        "maxLength": 200,
                         "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                         "type": "string"
                       },
@@ -3782,6 +3797,7 @@
                         "type": "string"
                       },
                       "id": {
+                        "maxLength": 200,
                         "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                         "type": "string"
                       },

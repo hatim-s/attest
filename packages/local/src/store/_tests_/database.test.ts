@@ -170,6 +170,7 @@ describe('SQLite store database', () => {
     expect(rows).toEqual([
       { version: 1, name: 'initial' },
       { version: 2, name: 'dashboard-totals' },
+      { version: 3, name: 'open-error-codes' },
     ]);
   });
 
@@ -181,7 +182,7 @@ describe('SQLite store database', () => {
     const handle = valueFromExit(await Effect.runPromiseExit(openSqliteHandle(path)));
     const rows = await handle.prepare('SELECT version FROM schema_migrations').all();
     await handle.close();
-    expect(rows).toEqual([{ version: 1 }, { version: 2 }]);
+    expect(rows).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }]);
   });
 
   it('rejects a schema version newer than this attest build', async () => {

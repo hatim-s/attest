@@ -175,7 +175,7 @@ See [CLI guide](../cli/index.md#project-registry-and-dashboard) for the commands
 Artifacts selected by a caller are outside the fixed authored tree:
 
 - `attest eval run --junit <path>` writes JUnit XML atomically.
-- `attest report <run-id> --output <path>` writes a self-contained HTML report and refuses to
+- `attest report <run-id> --html <path>` writes a self-contained HTML report and refuses to
   replace it without `--force`.
 - `attest trace convert <input> --output <path>` writes normalized `attest.trace` JSON and
   also refuses replacement without `--force`.

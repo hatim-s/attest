@@ -9,6 +9,8 @@ import {
   type CliWarning,
 } from '@attest/contracts';
 
+import { omitUndefined } from './omit-undefined.js';
+
 type CliResultOptions = {
   projectHashBefore?: string | null;
   projectHashAfter?: string | null;
@@ -22,24 +24,25 @@ const createCliSuccessResult = (
   result: unknown,
   options: CliResultOptions = {},
 ): CliSuccessResult =>
-  parseWithSchemaSync(cliSuccessResultSchema, {
-    schema: CLI_RESULT_SCHEMA_ID,
-    ok: true,
-    command,
-    project_hash_before: options.projectHashBefore ?? null,
-    project_hash_after: options.projectHashAfter ?? null,
-    result,
-    warnings: options.warnings ?? [],
-  });
+  parseWithSchemaSync(
+    cliSuccessResultSchema,
+    omitUndefined({
+      schema: CLI_RESULT_SCHEMA_ID,
+      ok: true,
+      command,
+      project_hash_before: options.projectHashBefore ?? null,
+      project_hash_after: options.projectHashAfter ?? null,
+      result,
+      warnings: options.warnings ?? [],
+    }),
+  );
 
 /** Builds a validated failure document from an already sanitized CLI error. */
 const createCliFailureResult = (command: string, error: CliError): CliFailureResult =>
-  parseWithSchemaSync(cliFailureResultSchema, {
-    schema: CLI_RESULT_SCHEMA_ID,
-    ok: false,
-    command,
-    error,
-  });
+  parseWithSchemaSync(
+    cliFailureResultSchema,
+    omitUndefined({ schema: CLI_RESULT_SCHEMA_ID, ok: false, command, error }),
+  );
 
 /** Serializes one result document as a single line with no terminal decoration. */
 const serializeCliResult = (result: CliSuccessResult | CliFailureResult): string =>

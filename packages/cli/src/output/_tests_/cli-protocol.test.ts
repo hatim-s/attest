@@ -7,6 +7,18 @@ import {
 } from '../cli-protocol.js';
 
 describe('CLI protocol serialization', () => {
+  it('drops undefined keys and still rejects a value JSON would change silently', () => {
+    const { result } = createCliSuccessResult('show.case', {
+      kept: null,
+      unset: undefined,
+      list: [{ unset: undefined }],
+    });
+
+    expect(result).toStrictEqual({ kept: null, list: [{}] });
+    expect(() => createCliSuccessResult('show.case', { score: Number.NaN })).toThrow();
+    expect(() => createCliSuccessResult('show.case', { at: new Date(0) })).toThrow();
+  });
+
   it('serializes success and failure as single-line JSON envelopes', () => {
     const success = createCliSuccessResult('project.show', { project_id: 'project-1' });
 

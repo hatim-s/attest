@@ -22,6 +22,7 @@ import {
 import { createCliFailureResult } from '../../output/cli-protocol.js';
 import type { CliIo } from '../shared/command-context.js';
 import { issueDiagnostics } from './eval-request.js';
+import { withRunDetails } from './executed-run.js';
 
 type EvalEventSource = AsyncIterable<EvalEvent> | Iterable<EvalEvent>;
 
@@ -138,6 +139,7 @@ const recoverFailedJsonlStream = (
       completion_index: summary.total_cases,
       outcome: 'invocation_error',
       verdict: 'error',
+      reason: 'run_failed: The eval stopped before this case finished.',
     };
 
     recovered.push(evalEvent(recovered.length, 'case_completed', data, now));
@@ -153,10 +155,13 @@ const recoverFailedJsonlStream = (
 
   recovered.push(evalEvent(recovered.length, 'run_completed', completion, now));
 
-  const failure = serializeCliError(
-    new AttestCliError('run_failed', 'Eval event source failed after orchestration started.', {
-      cause: cause,
-    }),
+  const failure = withRunDetails(
+    serializeCliError(
+      new AttestCliError('run_failed', 'Eval event source failed after orchestration started.', {
+        cause: cause,
+      }),
+    ),
+    recovered,
   );
 
   const result = parseWithSchemaSync(evalFinalResultDataSchema, {

@@ -40,6 +40,9 @@ npx attest --help
 Use `npx attest` for each [quickstart](docs/quickstart.md) command in that directory.
 For a one-off run outside a project, use `npx @attest/cli@alpha`.
 
+After a run, `attest show run latest` lists the cases that did not pass and why, and
+`attest show case <case-id>` prints one case in full.
+
 Run `attest web` from a project to open its local dashboard. Use `attest web --all`
 to serve every registered project, or `attest web --no-open` to print the URL without
 launching a browser.

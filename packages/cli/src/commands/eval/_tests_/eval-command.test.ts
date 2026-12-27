@@ -91,6 +91,12 @@ const completedEvents = (verdict: 'fail' | 'pass' = 'pass'): readonly EvalEvent[
   };
 
   const exitCode = verdict === 'pass' ? 0 : 1;
+  const reason = 'exact failed: output does not equal expected';
+
+  const failing = {
+    failing_cases: [{ test_id: 'refund', case_id: 'basic', verdict: 'fail', reason }],
+    omitted_failing_cases: 0,
+  };
 
   return parseWithSchemaSync(evalEventStreamSchema, [
     {
@@ -176,6 +182,7 @@ const completedEvents = (verdict: 'fail' | 'pass' = 'pass'): readonly EvalEvent[
             status: 'completed',
             summary,
             verdict,
+            ...(verdict === 'pass' ? undefined : failing),
           },
           warnings: [],
         },
@@ -479,7 +486,7 @@ describe('eval output and sequencing', () => {
       '[2] refund/delayed started.',
     ]);
     expect(harness.output.at(-1)).toContain(
-      `Next:\n  attest report ${RUN_ID}\n  attest web --no-open\nCompare with a baseline run:\n  attest diff <base-run-id> ${RUN_ID}`,
+      `Next:\n  attest show run ${RUN_ID}\n  attest report ${RUN_ID}\n  attest web --no-open\nCompare with a baseline run:\n  attest diff <base-run-id> ${RUN_ID}`,
     );
     expect(harness.output.at(-1)).not.toContain('\n  attest diff\n');
     expect(harness.output.at(-1)?.split('\n').at(-1)).toBe('Result: PASS (exit 0)');

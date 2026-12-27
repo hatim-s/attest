@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { caseReason } from '@attest/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { caseRecordQueryOptions } from '../../api/queries/runs.js';
 import type { CaseIdentity } from '../../api/query-keys.js';
-import { failureReason } from './failure-reason.js';
 
 /**
  * A failed case's reason. Summaries carry no reason, so the row reads its own record, and only
@@ -47,7 +47,7 @@ const FailureReasonCell = ({
       ? record.error === null
         ? ''
         : 'The reason could not be loaded.'
-      : failureReason(record.data);
+      : caseReason(record.data);
 
   return (
     <span ref={cell} className="attest-why" title={reason}>

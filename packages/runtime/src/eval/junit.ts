@@ -28,27 +28,7 @@ const escapeXml = (value: string): string =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&apos;');
 
-/** Produces the actionable failure/error message for one normalized case. */
-const caseMessage = (evalCase: NormalizedEvalCaseResult): string => {
-  if (evalCase.verdict === 'fail') {
-    const failedMetrics = evalCase.metric_results
-      .filter((metric) => metric.status === 'evaluated' && !metric.pass)
-      .map((metric) => metric.metricName)
-      .sort();
-
-    return `failing metrics: ${failedMetrics.join(', ')}`;
-  }
-
-  const metricErrors = evalCase.metric_results
-    .flatMap((metric) =>
-      metric.status === 'error' ? [`${metric.metricName}: ${metric.error.message}`] : [],
-    )
-    .sort();
-
-  return metricErrors.length > 0 ? metricErrors.join('; ') : `case ended with ${evalCase.outcome}`;
-};
-
-/** Serializes one case without exposing raw invocation evidence. */
+/** Serializes one case. Its reason is already bounded, redacted and free of raw errors. */
 const serializeCase = (evalCase: NormalizedEvalCaseResult): string => {
   const attributes =
     `name="${escapeXml(evalCase.case_id)}" classname="${escapeXml(evalCase.test_id)}" ` +
@@ -56,7 +36,7 @@ const serializeCase = (evalCase: NormalizedEvalCaseResult): string => {
 
   if (evalCase.verdict === 'pass') return `    <testcase ${attributes}/>`;
   const tag = evalCase.verdict === 'fail' ? 'failure' : 'error';
-  const message = caseMessage(evalCase);
+  const message = evalCase.reason ?? `case ended with ${evalCase.outcome}`;
 
   return `    <testcase ${attributes}><${tag} message="${escapeXml(message)}">${escapeXml(message)}</${tag}></testcase>`;
 };

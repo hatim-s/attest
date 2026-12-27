@@ -81,8 +81,8 @@ and [evaluation lifecycle](./concepts/eval-lifecycle.md) for those boundaries.
 
 ## Next steps
 
-- Run `attest list runs --output json` and inspect a returned id with
-  `attest show run <run-id> --output json`.
+- See the cases of the run with `attest show run latest --cases all`, and one case in full with
+  `attest show case <case-id>`.
 - Open the local dashboard with `attest web --no-open`, then open its printed URL
   in your browser. Stop the server with Ctrl+C.
 - [Connect other agent transports](./cli/agents.md).
