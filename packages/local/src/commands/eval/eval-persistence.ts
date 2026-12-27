@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { open, rename, unlink } from 'node:fs/promises';
 
 import { AGENT_PROTOCOL, EVAL_RUN_SCHEMA_ID, type AgentRequest } from '@attest/contracts';
-import { diffRuns, type AttestStore, type RunDiff, type StoredCaseExecution } from '@attest/core';
+import { diffRuns, type AttestStore, type StoredCaseExecution } from '@attest/core';
 import {
   toStoredCaseExecution,
   type EvalArtifactWriter,
@@ -109,7 +109,7 @@ const createEvalPersistenceAdapter = (
 });
 
 /** Uses the existing run-store diff engine after the candidate run has been fully recorded. */
-const createEvalBaselineAdapter = (store: AttestStore): EvalBaselineAdapter<RunDiff> => ({
+const createEvalBaselineAdapter = (store: AttestStore): EvalBaselineAdapter => ({
   diffRuns: ({ baselineRunId, candidateRunId }) =>
     Effect.gen(function* () {
       return yield* diffRuns(store.runs, baselineRunId, candidateRunId);

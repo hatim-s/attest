@@ -280,11 +280,13 @@ export type {
 export {
   CASE_REASON_LIMIT,
   FAILING_CASE_LIMIT,
+  REGRESSED_CASE_LIMIT,
   caseDetailSchema,
   caseResultSchema,
 } from './eval/case-result.js';
 
 export type {
+  BaselineComparison,
   CaseDetail,
   CaseResult,
   CaseTurn,

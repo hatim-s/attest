@@ -1,5 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { parseWithSchemaSync, stripStruct } from '@attest/contracts';
+import * as Schema from 'effect/Schema';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { createEmptyProject, runCommand, runJson } from './support/cli-test-support.js';
@@ -178,14 +180,15 @@ it('explains every case that did not pass, in the run and when it is read back',
   expect(shown).not.toContain(SECRET);
 }, 120_000);
 
-it('does not print a new expected value beside the result of the old one', async () => {
+const addAnswer = (expected: string) => [
+  ...['test', 'case', 'add', 'first', '--id', 'answer', '--input', '"yes"'],
+  ...['--expected', JSON.stringify(expected)],
+];
+
+/** One test with one direct case, which passes. */
+const createAnswerProject = async (): Promise<string> => {
   const root = await createEmptyProject();
   await writeFile(join(root, 'agent.mjs'), agent);
-
-  const addCase = (expected: string) => [
-    ...['test', 'case', 'add', 'first', '--id', 'answer', '--input', '"yes"'],
-    ...['--expected', JSON.stringify(expected)],
-  ];
 
   const argv = JSON.stringify([process.execPath, './agent.mjs']);
 
@@ -193,8 +196,7 @@ it('does not print a new expected value beside the result of the old one', async
     ['agent', 'add', 'support', '--argv-json', argv],
     ['metric', 'add', 'exact', '--assert-json', '{"equals":{"path":"$.output","value":"yes"}}'],
     ['test', 'add', 'first', '--agent', 'support', '--metric', 'exact'],
-    addCase('authored-before'),
-    ['eval', 'run', 'first'],
+    addAnswer('authored-before'),
   ];
 
   for (const step of steps) {
@@ -202,18 +204,65 @@ it('does not print a new expected value beside the result of the old one', async
     expect(result.exitCode, JSON.stringify(result.document)).toBe(0);
   }
 
+  return root;
+};
+
+it('does not print a new expected value beside the result of the old one', async () => {
+  const root = await createAnswerProject();
+  await runJson(root, ['eval', 'run', 'first']);
+
   expect((await runJson(root, ['show', 'case', 'answer'])).document).toMatchObject({
     result: { resource: { expected_state: 'confirmed', expected: 'authored-before' } },
   });
 
   await runJson(root, ['test', 'case', 'remove', 'first', 'answer', '--yes']);
-  await runJson(root, addCase('authored-after'));
+  await runJson(root, addAnswer('authored-after'));
 
   const changed = await runJson(root, ['show', 'case', 'answer']);
   expect(changed.document).toMatchObject({
     result: { resource: { input: 'yes', expected_state: 'unconfirmed' } },
   });
   expect(changed.output.join('')).not.toContain('authored-');
+}, 60_000);
+
+it('compares a run with the baseline it was given', async () => {
+  const root = await createAnswerProject();
+  await runJson(root, ['eval', 'run', 'first']);
+
+  const latest = await runJson(root, ['show', 'run', 'latest']);
+
+  const { result } = parseWithSchemaSync(
+    stripStruct({
+      result: stripStruct({ resource: stripStruct({ id: Schema.String }) }),
+    }),
+    latest.document,
+  );
+
+  const baseline = result.resource.id;
+  await writeFile(join(root, 'agent.mjs'), agent.replace('output: input', "output: 'changed'"));
+
+  const run = await runCommand(root, ['eval', 'run', 'first', '--baseline', baseline]);
+  const printed = run.output.join('\n');
+  expect(run.exitCode).toBe(1);
+  expect(printed).toContain(
+    `Compared with ${baseline}: 1 regressed, 0 fixed\n  regressed: first/answer\n`,
+  );
+  expect(printed).not.toContain('Compare with a baseline run');
+
+  await writeFile(join(root, 'agent.mjs'), 'process.exit(1);');
+  const errored = await runJson(root, ['eval', 'run', 'first', '--baseline', baseline]);
+  expect(errored.document).toMatchObject({
+    error: {
+      details: {
+        baseline_comparison: {
+          baseline_run_id: baseline,
+          counts: { regressed: 1 },
+          newly_errored: 1,
+          regressed_cases: [{ test_id: 'first', case_id: 'answer' }],
+        },
+      },
+    },
+  });
 }, 60_000);
 
 it('names the option or command a usage error was probably after', async () => {

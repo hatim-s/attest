@@ -4,6 +4,7 @@ import * as Exit from 'effect/Exit';
 import { withCancellationOwner } from '@attest/executor/lifecycle';
 import { observe, ordinaryError, withEvidence } from '../lifecycle.js';
 import type { EvalEvent } from '@attest/contracts';
+import { toBaselineComparison, type RunDiff } from '@attest/core';
 
 import { EvalEngineError, isCleanupUncertain, safeErrorMessage } from '../errors.js';
 import { withEvalHooks } from '../hooks.js';
@@ -61,12 +62,12 @@ const classifyRunStatus = (inputs: RunStatusInputs): EvalRunStatus => {
 };
 
 /** Requests business abort on interruption and joins the evidence owner before returning its Cause. */
-const executeResolvedEvalPlan = <Payload, BaselineDiff = unknown>(
+const executeResolvedEvalPlan = <Payload>(
   plan: ResolvedEvalPlan<Payload>,
   runner: EvalCaseRunner<Payload>,
   persistence: EvalPersistenceAdapter<Payload>,
-  options: ExecuteEvalOptions<BaselineDiff, Payload> = {},
-): Effect.Effect<EvalExecutionResult<Payload, BaselineDiff>, Error> =>
+  options: ExecuteEvalOptions<Payload> = {},
+): Effect.Effect<EvalExecutionResult<Payload>, Error> =>
   withCancellationOwner(
     (ownerSignal) => {
       const signal = options.signal ? AbortSignal.any([options.signal, ownerSignal]) : ownerSignal;
@@ -79,11 +80,11 @@ const executeResolvedEvalPlan = <Payload, BaselineDiff = unknown>(
   );
 
 /** Runs callbacks once and records their full Causes until all persistence and release work settles. */
-const executeOwned = <Payload, BaselineDiff>(
+const executeOwned = <Payload>(
   plan: ResolvedEvalPlan<Payload>,
   caseRunner: EvalCaseRunner<Payload>,
   persistence: EvalPersistenceAdapter<Payload>,
-  options: ExecuteEvalOptions<BaselineDiff, Payload>,
+  options: ExecuteEvalOptions<Payload>,
 ) =>
   Effect.gen(function* () {
     const run = plan.run;
@@ -92,7 +93,7 @@ const executeOwned = <Payload, BaselineDiff>(
     const terminalFailure = options.terminalFailure ?? defaultTerminalFailure;
 
     const early = (status: 'failed' | 'cancelled', message: string) =>
-      preOrchestrationFailure<Payload, BaselineDiff>(run, {
+      preOrchestrationFailure<Payload>(run, {
         time: now(),
         status,
         finalResult: terminalFailure(status === 'cancelled' ? 'cancelled' : 'run_failed', message),
@@ -240,7 +241,7 @@ const executeOwned = <Payload, BaselineDiff>(
       stepFailureCount: stepFailures.length,
     });
 
-    let baselineDiff: BaselineDiff | undefined;
+    let baselineDiff: RunDiff | undefined;
     let junit: EvalJUnitPayload | undefined;
 
     const { baseline_run_id: baselineRunId, junit_path: junitPath } =
@@ -327,6 +328,10 @@ const executeOwned = <Payload, BaselineDiff>(
       run,
       summary,
       failingCases: failingCasesOf(normalized),
+      comparison:
+        baselineDiff === undefined
+          ? undefined
+          : { baseline_comparison: toBaselineComparison(baselineDiff) },
       terminalFailure,
     };
 
@@ -351,7 +356,7 @@ const executeOwned = <Payload, BaselineDiff>(
       yield* attempt(terminal, 'Eval terminal event emission failed.');
     }
 
-    const result: EvalExecutionResult<Payload, BaselineDiff> = {
+    const result: EvalExecutionResult<Payload> = {
       run,
       status,
       exit_code: finalResult.exit_code,

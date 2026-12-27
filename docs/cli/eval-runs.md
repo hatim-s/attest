@@ -33,7 +33,8 @@ including one that errored, timed out or was cancelled. Active runs temporarily 
 `--output json` prints one [`attest.cli-result`](../reference/schemas.md#attestcli-result) when
 the run ends. Its `result` holds the run and snapshot ids, status, summary, optional baseline and
 JUnit fields, and a `verdict` of `pass` or `fail`. A failing verdict is still `ok: true` but exits 1.
-A sampled run also lists the cases it picked in `sampled_cases`.
+A sampled run also lists the cases it picked in `sampled_cases`. The list holds up to 100 cases or
+2.5 KiB, and `omitted_sampled_cases` counts the rest.
 
 A run with a failing verdict has `failing_cases` in its `result`. A run that executed and then ended
 in an error has the same list in `error.details`, next to `run_id`, `status` and `summary`:
@@ -246,6 +247,41 @@ Compare during execution by passing an existing run id:
 ```sh
 attest eval run smoke --baseline 01ARZ3NDEKTSV4RRFFQ69G5FAA --output json
 ```
+
+Human output prints the comparison above the `Result:` line:
+
+```text
+Compared with 01ARZ3NDEKTSV4RRFFQ69G5FAA: 2 regressed, 1 fixed
+  regressed: smoke/refund
+  regressed: smoke/returns
+```
+
+JSON has it in `result.baseline_comparison`, or in `error.details.baseline_comparison` when the run
+ended in an error:
+
+```json
+{
+  "baseline_run_id": "01ARZ3NDEKTSV4RRFFQ69G5FAA",
+  "counts": {
+    "added": 0,
+    "removed": 0,
+    "fixed": 1,
+    "regressed": 2,
+    "still_passing": 7,
+    "still_failing": 0
+  },
+  "newly_errored": 1,
+  "regressed_cases": [
+    { "test_id": "smoke", "case_id": "refund" },
+    { "test_id": "smoke", "case_id": "returns" }
+  ],
+  "omitted_regressed_cases": 0
+}
+```
+
+`counts` has the names `attest diff` uses, and a case that passed before and now fails or errors is
+`regressed`. `newly_errored` counts the cases that error now and did not in the baseline, so a case
+can be in both. The list holds up to 20 cases or 1.5 KiB.
 
 The candidate is fully recorded before the stored baseline diff is calculated, and a case that
 errored does not prevent the diff. A cancelled run has no diff. For later inspection:

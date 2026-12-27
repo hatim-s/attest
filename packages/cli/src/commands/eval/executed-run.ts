@@ -2,6 +2,7 @@ import {
   evalRunFailureDetailsSchema,
   isJsonObject,
   parseWithSchema,
+  type BaselineComparison,
   type CaseSelectionSummary,
   type EvalEvent,
   type EvalFinalResultData,
@@ -20,6 +21,7 @@ type ExecutedRun = FailingCaseList &
     runId: string;
     summary: EvalRunSummary;
     selection: CaseSelectionSummary | undefined;
+    comparison: BaselineComparison | undefined;
   };
 
 /** Reads the run out of a final result, or nothing when the failure came before the run. */
@@ -28,7 +30,14 @@ const executedRun = (
   events: readonly EvalEvent[],
 ): ExecutedRun | undefined => {
   if (result.ok) {
-    const { run_id, summary, selection, sampled_cases, omitted_sampled_cases } = result.result;
+    const {
+      run_id,
+      summary,
+      selection,
+      sampled_cases,
+      omitted_sampled_cases,
+      baseline_comparison,
+    } = result.result;
 
     const failing =
       result.result.verdict === 'fail'
@@ -39,6 +48,7 @@ const executedRun = (
       runId: run_id,
       summary,
       selection,
+      comparison: baseline_comparison,
       sampled_cases,
       omitted_sampled_cases,
       failing_cases: failing.failing_cases,
@@ -51,11 +61,12 @@ const executedRun = (
 
   if (!details.ok) return undefined;
 
-  const { run_id, summary, ...lists } = details.value;
+  const { run_id, summary, baseline_comparison, ...lists } = details.value;
 
   return {
     runId: run_id,
     summary,
+    comparison: baseline_comparison,
     sampled_cases: lists.sampled_cases,
     omitted_sampled_cases: lists.omitted_sampled_cases,
     failing_cases: lists.failing_cases,
@@ -73,7 +84,7 @@ const withRunDetails = (
 
   if (completed?.event !== 'run_completed') return failure;
 
-  // The replaced result is the only place that names the sampled cases.
+  // The replaced result is the only place that has the sampled cases and the comparison.
   const replaced = events.findLast((event) => event.event === 'result');
   const run = replaced?.event === 'result' ? executedRun(replaced.data, events) : undefined;
 
@@ -81,6 +92,7 @@ const withRunDetails = (
     run_id: completed.data.run_id,
     status: 'failed',
     summary: completed.data.summary,
+    baseline_comparison: run?.comparison,
     sampled_cases: run?.sampled_cases,
     omitted_sampled_cases: run?.omitted_sampled_cases,
     ...toFailingCaseList(

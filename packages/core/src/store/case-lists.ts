@@ -1,5 +1,7 @@
 import {
   FAILING_CASE_LIMIT,
+  REGRESSED_CASE_LIMIT,
+  type BaselineComparison,
   type FailingCase,
   type FailingCaseList,
   type MetricOutcomes,
@@ -8,10 +10,12 @@ import {
 
 import type { StoredMetricEvaluation } from './types.js';
 
-/** Together the two lists take 12 of the 16 KiB one event may hold, so the final result fits. */
+/** Together the lists take 12 of the 16 KiB one event may hold, so the final result fits. */
 const FAILING_CASE_BYTES = 8 * 1024;
 
-const SAMPLED_CASE_BYTES = 4 * 1024;
+const SAMPLED_CASE_BYTES = 2.5 * 1024;
+
+const REGRESSED_CASE_BYTES = 1.5 * 1024;
 
 const SAMPLED_CASE_LIMIT = 100;
 
@@ -92,6 +96,15 @@ const toSampledCaseList = (
   return { sampled_cases: listed, omitted_sampled_cases: cases.length - listed.length };
 };
 
+/** Bounds the case ids that regressed since a baseline in the same way. */
+const takeRegressedCases = (
+  cases: BaselineComparison['regressed_cases'],
+): Pick<BaselineComparison, 'omitted_regressed_cases' | 'regressed_cases'> => {
+  const listed = takeWithin(cases, { count: REGRESSED_CASE_LIMIT, bytes: REGRESSED_CASE_BYTES });
+
+  return { regressed_cases: listed, omitted_regressed_cases: cases.length - listed.length };
+};
+
 /** Keeps the score and verdict of each metric, or the kind of its error, and drops its text. */
 const toMetricOutcomes = (metrics: readonly StoredMetricEvaluation[]): MetricOutcomes =>
   metrics.map((metric) =>
@@ -100,4 +113,4 @@ const toMetricOutcomes = (metrics: readonly StoredMetricEvaluation[]): MetricOut
       : { name: metric.metricName, status: metric.status, kind: metric.error.kind },
   );
 
-export { toFailingCaseList, toMetricOutcomes, toSampledCaseList };
+export { takeRegressedCases, toFailingCaseList, toMetricOutcomes, toSampledCaseList };
