@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Deferred from 'effect/Deferred';
@@ -434,23 +434,115 @@ const signalIdentities = (identities: readonly ProcessIdentity[], signal: NodeJS
   for (const identity of identities) sendSignal(identity.processId, signal);
 };
 
+type OwnedGroup = { child: ChildProcess; exitedAt?: number };
+
+const runGroups = new Map<string, Set<OwnedGroup>>();
+
+/** Tracks only process groups spawned with the active run's immutable ID. */
+const retainRunGroup = (runId: string | undefined, child: ChildProcess): void => {
+  const groups = runId === undefined ? undefined : runGroups.get(runId);
+
+  if (groups === undefined || child.pid === undefined) return;
+
+  const pid = child.pid;
+  const entry: OwnedGroup = { child };
+  groups.add(entry);
+  child.once('exit', () => {
+    entry.exitedAt = Date.now();
+  });
+  child.once('close', () => {
+    try {
+      if (!isProcessGroupAlive(pid)) groups.delete(entry);
+    } catch {
+      // Preserve uncertain ownership for a later forced stop.
+    }
+  });
+};
+
+/** Uses the exited leader's receipt to identify surviving members, fencing a reused group ID. */
+const exitedRunGroupExists = Effect.fn('process.exitedRunGroupExists')(function* (
+  group: number,
+  exitedAt: number,
+) {
+  const listing = yield* readProcessListing(['-Ao', 'pgid=,stat=,pid=,lstart=,comm=']);
+
+  if (listing === undefined) return false;
+
+  let survivor = false;
+
+  for (const line of listing.split('\n')) {
+    const match = /^\s*(\d+)\s+(\S+)\s+(.*)$/u.exec(line);
+
+    if (Number(match?.[1]) !== group || match?.[3] === undefined) continue;
+
+    const [identity] = parseIdentitySnapshot(match[3]);
+
+    if (identity === undefined) continue;
+
+    if (identity.processId === group) return false;
+
+    if (!match[2]?.startsWith('Z') && Date.parse(identity.startedAt) <= exitedAt) survivor = true;
+  }
+
+  return survivor;
+});
+
+/** Opens, force-stops, or releases one run's process group registry. */
+const controlRunProcessGroups = Effect.fn('process.controlRunProcessGroups')(function* (
+  runId: string,
+  action: 'acquire' | 'force' | 'release',
+) {
+  if (action === 'acquire') {
+    runGroups.set(runId, new Set());
+
+    return;
+  }
+
+  if (action === 'release') {
+    runGroups.delete(runId);
+
+    return;
+  }
+
+  const groups = runGroups.get(runId);
+
+  if (groups === undefined) return;
+
+  for (const { child, exitedAt } of groups) {
+    const pid = child.pid;
+
+    if (pid === undefined || !isProcessGroupAlive(pid)) continue;
+
+    const owned =
+      exitedAt === undefined
+        ? isDirectChildAlive(child)
+        : yield* exitedRunGroupExists(pid, exitedAt);
+
+    if (owned) sendSignal(-pid, 'SIGKILL');
+  }
+});
+
 /** Starts a CLI agent in its own process group for best-effort macOS/Linux tree containment. */
 const spawnInProcessGroup = (
   command: readonly string[],
   options: { cwd: string; env: Record<string, string> },
-): ChildProcess => {
+): ChildProcessWithoutNullStreams => {
   const [executable, ...argumentsList] = command;
 
   if (executable === undefined) {
     throw new TypeError('CLI agent command must contain an executable');
   }
 
-  return spawn(executable, argumentsList, {
+  const child = spawn(executable, argumentsList, {
     cwd: options.cwd,
     env: options.env,
     detached: true,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
+
+  retainRunGroup(options.env.ATTEST_RUN_ID, child);
+
+  return child;
 };
 
 /**
@@ -558,6 +650,7 @@ const killProcessTree = Effect.fn('process.killProcessTree')(function* (
 }, Effect.uninterruptible);
 
 export {
+  controlRunProcessGroups,
   identityKey,
   killProcessTree,
   listDescendantProcesses,

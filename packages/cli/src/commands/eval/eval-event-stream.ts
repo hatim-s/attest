@@ -34,6 +34,7 @@ type CollectEvalEventsOptions = {
   io: CliIo;
   now: Clock;
   onRunStarted?: (runId: string) => void;
+  progressWrittenByProducer?: boolean;
   /** Print each event as a JSONL line as soon as it arrives. */
   streamJsonl: boolean;
   /** Print human progress lines as events arrive. */
@@ -246,10 +247,21 @@ const collectEvalEvents = (source: EvalEventSource, options: CollectEvalEventsOp
 
             if (event.event === 'run_started') options.onRunStarted?.(event.data.run_id);
 
-            if (options.streamJsonl && event.event !== 'run_completed' && event.event !== 'result')
-              print(event);
+            if (
+              options.streamJsonl &&
+              event.event !== 'run_completed' &&
+              event.event !== 'result'
+            ) {
+              if (options.progressWrittenByProducer) printed += 1;
+              else print(event);
+            }
 
-            if (options.watch && event.event !== 'run_completed' && event.event !== 'result') {
+            if (
+              options.watch &&
+              !options.progressWrittenByProducer &&
+              event.event !== 'run_completed' &&
+              event.event !== 'result'
+            ) {
               const rendered = renderHumanProgress(event);
 
               if (rendered !== undefined) options.io.output(rendered);
@@ -297,4 +309,4 @@ const collectEvalEvents = (source: EvalEventSource, options: CollectEvalEventsOp
     return recovered;
   });
 
-export { collectEvalEvents, evalEvent, serializeEvalEvent };
+export { collectEvalEvents, evalEvent, renderHumanProgress, serializeEvalEvent };

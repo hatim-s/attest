@@ -1,60 +1,57 @@
 import * as Effect from 'effect/Effect';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const readProcessTable = promisify(execFile);
 
 type CommandSignals = {
-  onInterrupt: () => void;
-  onForce: () => Promise<void> | undefined;
+  onInterrupt: (runId: string) => void;
+  onForce: (runId: string) => Promise<void>;
   outputSignal?: AbortSignal;
 };
 
-/** Kills detached groups whose leaders are still direct children of this CLI. */
-const forceStopProcessGroups = async (): Promise<void> => {
-  const { stdout } = await readProcessTable('/bin/ps', ['-Ao', 'pid=,ppid=,pgid='], {
-    encoding: 'utf8',
-    timeout: 5_000,
-  });
+type CommandSignalState =
+  | { state: 'running'; runId?: string }
+  | { state: 'cancelling'; runId?: string; announced: boolean }
+  | { state: 'forcing'; runId?: string; pending: Promise<void> };
 
-  let failure: unknown;
-
-  for (const row of stdout.trim().split('\n')) {
-    const [pid, parent, group] = row.trim().split(/\s+/u).map(Number);
-
-    if (pid === undefined || pid < 1 || pid !== group || parent !== process.pid) continue;
-
-    try {
-      process.kill(-pid, 'SIGKILL');
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) failure = error;
-    }
-  }
-
-  if (failure !== undefined)
-    throw new Error('Could not signal every agent process group.', { cause: failure });
+type CommandSignalControl = {
+  signal: AbortSignal;
+  setActiveRun: (id: string | undefined) => void;
 };
 
-/** Owns command signal listeners until the command and any forced stop have settled. */
+/** Owns signals and run identity until cancellation and forced stops settle. */
 const withCommandSignals = <A, E, R>(
-  run: (signal: AbortSignal) => Effect.Effect<A, E, R>,
+  run: (control: CommandSignalControl) => Effect.Effect<A, E, R>,
   { onInterrupt, onForce, outputSignal }: CommandSignals,
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
       const controller = new AbortController();
-      let forced: Promise<void> | undefined;
-      const abort = () => controller.abort();
+      let state: CommandSignalState = { state: 'running' };
+
+      const abort = () => {
+        if (state.state === 'running')
+          state = { state: 'cancelling', runId: state.runId, announced: false };
+
+        controller.abort();
+      };
 
       const interrupt = () => {
-        if (controller.signal.aborted) {
-          forced ??= onForce();
+        const { runId } = state;
+
+        if (state.state === 'running' || (state.state === 'cancelling' && !state.announced)) {
+          if (runId !== undefined) onInterrupt(runId);
+          state = { state: 'cancelling', runId, announced: true };
+          controller.abort();
 
           return;
         }
 
-        onInterrupt();
-        abort();
+        if (runId === undefined) return;
+
+        const pending =
+          state.state === 'forcing'
+            ? Promise.all([state.pending, onForce(runId)]).then(() => undefined)
+            : onForce(runId);
+
+        state = { state: 'forcing', runId, pending };
       };
 
       yield* Effect.acquireRelease(
@@ -68,17 +65,27 @@ const withCommandSignals = <A, E, R>(
         }),
         () =>
           Effect.gen(function* () {
-            yield* Effect.promise(() => forced ?? Promise.resolve());
             process.off('SIGINT', interrupt);
             process.off('SIGTERM', abort);
             process.off('SIGHUP', abort);
             outputSignal?.removeEventListener('abort', abort);
+
+            if (state.state === 'forcing')
+              yield* Effect.promise(() =>
+                state.state === 'forcing' ? state.pending : Promise.resolve(),
+              );
+
             abort();
           }),
       );
 
-      return yield* run(controller.signal);
+      return yield* run({
+        signal: controller.signal,
+        setActiveRun: (runId) => {
+          state = { ...state, runId };
+        },
+      });
     }),
   );
 
-export { forceStopProcessGroups, withCommandSignals };
+export { withCommandSignals };

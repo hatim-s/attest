@@ -5,6 +5,7 @@ export { invokeAgent } from './invoke-agent.js';
 export { CliCleanupError } from './cli-invoker.js';
 
 export {
+  controlRunProcessGroups,
   killProcessTree,
   listDescendantProcesses,
   spawnInProcessGroup,

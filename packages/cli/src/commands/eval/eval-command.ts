@@ -31,7 +31,7 @@ import {
   evalSelectionFields,
   type EvalSelectionOptions,
 } from './eval-selection-options.js';
-import { collectEvalEvents } from './eval-event-stream.js';
+import { collectEvalEvents, renderHumanProgress, serializeEvalEvent } from './eval-event-stream.js';
 import { executedRun, withRunDetails } from './executed-run.js';
 import { failedRunResult, renderHumanFinalResult } from './eval-output.js';
 import {
@@ -120,7 +120,30 @@ const executeEvalRun = (
             signal,
           });
 
+    const writeProgress = context.io.progress;
+    const showingProgress =
+      request.output === 'jsonl' || (request.output === 'human' && request.watch === true);
+
+    const onProgress =
+      overrides?.eval?.runConfiguration === undefined &&
+      showingProgress &&
+      writeProgress !== undefined
+        ? (event: EvalEvent) =>
+            Effect.promise(() => {
+              if (event.event === 'run_started') context.setActiveRun(event.data.run_id);
+
+              if (event.event === 'run_completed' || event.event === 'result')
+                return Promise.resolve();
+
+              const line =
+                request.output === 'jsonl' ? serializeEvalEvent(event) : renderHumanProgress(event);
+
+              return line === undefined ? Promise.resolve() : writeProgress(line);
+            })
+        : undefined;
+
     const source = yield* execute(request, {
+      onProgress,
       onRepair: context.io.error,
       allowExternalJUnit: options.allowExternalJUnit,
       argv: context.argv,
@@ -141,6 +164,7 @@ const executeEvalRun = (
       io: context.io,
       now: () => new Date(),
       onRunStarted: context.setActiveRun,
+      progressWrittenByProducer: onProgress !== undefined,
       streamJsonl: request.output === 'jsonl',
       watch: request.output === 'human' && request.watch === true,
     }).pipe(Effect.ensuring(Effect.sync(() => context.setActiveRun(undefined))));

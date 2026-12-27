@@ -1,3 +1,4 @@
+import { controlRunProcessGroups } from '@attest/executor/invoke';
 import * as Deferred from 'effect/Deferred';
 import { PROJECT_STORE_PATH } from '../project/project-store-path.js';
 import { CancellationRegistry } from '../commands/eval/eval-cancellation-registry.js';
@@ -44,6 +45,7 @@ import { readStoredRun } from './read-stored-run.js';
 
 type RunConfigurationOptions = {
   onRepair?: RunHistoryNotice;
+  onProgress?: (event: EvalEvent) => Effect.Effect<void>;
   allowExternalJUnit?: boolean;
   argv: readonly string[];
   project?: string;
@@ -130,6 +132,10 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
 
   const task = Effect.scoped(
     Effect.gen(function* () {
+      yield* Effect.acquireRelease(controlRunProcessGroups(run.run_id, 'acquire'), () =>
+        controlRunProcessGroups(run.run_id, 'release'),
+      );
+
       const registry = yield* registerEvalRun(project.root, run.run_id).pipe(
         Effect.onError((cause) => Deferred.failCause(ready, cause)),
       );
@@ -157,7 +163,8 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
                   : metricSandboxIsolation(project.root, resolved.cases, {
                       image: metricSandbox.image,
                     }),
-              onEvent: (event) => queue.offer(event),
+              onEvent: (event) =>
+                queue.offer(event).pipe(Effect.andThen(options.onProgress?.(event) ?? Effect.void)),
               signal: AbortSignal.any([options.signal, registry.signal, controller.signal]),
               terminalFailure: options.terminalFailure,
             },

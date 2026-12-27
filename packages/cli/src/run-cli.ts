@@ -7,8 +7,9 @@ import { homedir } from 'node:os';
 
 import { Command, CommanderError } from 'commander';
 
-import { localApplication } from './commands/shared/local-modules.js';
-import { forceStopProcessGroups, withCommandSignals } from './commands/shared/process-signals.js';
+import { localApplication, localEval } from './commands/shared/local-modules.js';
+import { withCommandSignals } from './commands/shared/process-signals.js';
+import { createCommandOutput } from './commands/shared/command-output.js';
 import { registerAgentCommands } from './commands/agent/register-agent-commands.js';
 import { registerCloudCommands } from './commands/cloud/register-cloud-commands.js';
 import { registerEvalCommands } from './commands/eval/eval-command.js';
@@ -62,13 +63,6 @@ type RunCliOptions = {
   io?: CliIo;
   outputSignal?: AbortSignal;
   workingDirectory?: string;
-};
-
-const defaultIo: CliIo = {
-  error: (message) => console.error(message),
-  output: (message) => {
-    if (!process.stdout.destroyed) console.log(message);
-  },
 };
 
 type CliProgram = { failingCommand: () => Command; program: Command };
@@ -136,50 +130,61 @@ const createProgram = (
 
 /** Parses one CLI invocation and returns an exit code without terminating embedders or tests. */
 const runCli = async (argv: string[], options: RunCliOptions = {}): Promise<number> => {
+  const output = new AbortController();
+  const writer = options.io === undefined ? createCommandOutput(() => output.abort()) : undefined;
+  const io = options.io ?? writer?.io;
+
+  if (io === undefined) throw new Error('No CLI output writer is available.');
+
   const completion: CliCompletion = {
     publish: (failure) => {
-      if (failure !== undefined) (options.io ?? defaultIo).error(renderCliError(failure.error));
+      if (failure !== undefined) io.error(renderCliError(failure.error));
 
       return failure?.exitCode ?? 0;
     },
   };
 
-  const io = options.io ?? defaultIo;
-  let activeRunId: string | undefined;
+  const outputSignal =
+    options.outputSignal === undefined
+      ? output.signal
+      : AbortSignal.any([output.signal, options.outputSignal]);
 
-  const setActiveRun = (id: string | undefined) => {
-    activeRunId = id;
-  };
-
-  const exit = await Effect.runPromiseExit(
-    withCommandSignals(
-      (signal) => runCliApplication(argv, options, completion, signal, setActiveRun),
-      {
-        outputSignal: options.outputSignal,
-        onInterrupt: () => {
-          if (activeRunId !== undefined)
-            io.error(`Cancelling run ${activeRunId}. Press Ctrl+C again to stop now.`);
+  try {
+    const exit = await Effect.runPromiseExit(
+      withCommandSignals(
+        ({ signal, setActiveRun }) =>
+          runCliApplication(argv, { ...options, io }, completion, signal, setActiveRun),
+        {
+          outputSignal,
+          onInterrupt: (id) => {
+            io.error(`Cancelling run ${id}. Press Ctrl+C again to stop now.`);
+            io.error('The after_run hook runs during cancellation cleanup.');
+          },
+          onForce: (id) =>
+            Effect.runPromiseExit(
+              Effect.flatMap(localEval, ({ controlRunProcessGroups }) =>
+                controlRunProcessGroups(id, 'force'),
+              ),
+            ).then((exit) => {
+              if (Exit.isFailure(exit))
+                io.error('Could not force-stop the run process groups. Waiting for cancellation.');
+            }),
         },
-        onForce: () => {
-          if (activeRunId === undefined) return undefined;
+      ),
+    );
 
-          return forceStopProcessGroups().catch(() =>
-            io.error('Could not force-stop the agent process groups. Waiting for cancellation.'),
-          );
-        },
-      },
-    ),
-  );
+    if (Exit.isFailure(exit)) {
+      const failure = serializeCliError(Cause.squash(exit.cause));
 
-  if (Exit.isFailure(exit)) {
-    const failure = serializeCliError(Cause.squash(exit.cause));
+      return completion.publish(failure);
+    }
 
-    return completion.publish(failure);
+    completion.publish();
+
+    return exit.value;
+  } finally {
+    await writer?.close();
   }
-
-  completion.publish();
-
-  return exit.value;
 };
 
 /**
@@ -188,7 +193,7 @@ const runCli = async (argv: string[], options: RunCliOptions = {}): Promise<numb
  */
 const runCliApplication = (
   argv: string[],
-  options: RunCliOptions,
+  options: RunCliOptions & { io: CliIo },
   completion: CliCompletion,
   signal: AbortSignal,
   setActiveRun: CommandContext['setActiveRun'],
@@ -203,7 +208,7 @@ const runCliApplication = (
     const prompt: CliInteraction['prompt'] = (question, options) =>
       interaction.prompt(question, { ...options, signal: options?.signal ?? signal });
 
-    const io = options.io ?? defaultIo;
+    const { io } = options;
     const workingDirectory = options.workingDirectory ?? process.cwd();
     // Commander's own usage errors wait until the failing command's output mode is known.
     const commanderErrors: string[] = [];

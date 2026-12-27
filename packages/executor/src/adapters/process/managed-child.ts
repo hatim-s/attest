@@ -1,10 +1,11 @@
+import { spawnInProcessGroup } from '../../internal/process-tree.js';
 import * as Effect from 'effect/Effect';
 import * as Deferred from 'effect/Deferred';
 import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
 import { ProcessCleanupError } from './process-cleanup.js';
 import type { AgentRequest } from '@attest/contracts';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { Readable } from 'node:stream';
 
 import { AgentInvocationError } from '../../errors.js';
@@ -56,15 +57,7 @@ class ManagedChild {
 
   /** Spawns argv directly, never through a shell, and waits for the OS spawn boundary. */
   static start = Effect.fn('ManagedChild.start')(function* (options: ManagedChildOptions) {
-    const [executable, ...argumentsList] = options.argv;
-
-    const child = spawn(executable, argumentsList, {
-      cwd: options.cwd,
-      detached: true,
-      env: options.env,
-      shell: false,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
+    const child = spawnInProcessGroup(options.argv, options);
 
     const managed = new ManagedChild(child, options.stderrCapBytes);
     yield* Effect.callback<void, AgentInvocationError>((resume) => {

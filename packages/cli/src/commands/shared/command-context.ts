@@ -14,6 +14,7 @@ import type { CliCommandFailure, SerializedCliFailure } from '../../errors/cli-e
 type CliIo = {
   error: (message: string) => void;
   output: (message: string) => void;
+  progress?: (message: string) => Promise<void>;
 };
 
 /** Host-owned service overrides retain the local adapters' real contracts. */
