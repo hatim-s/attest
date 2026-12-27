@@ -37,7 +37,7 @@ import {
 import { assertOptionValues, readArgv } from './commands/shared/read-argv.js';
 import { toTerminalText } from './commands/shared/terminal-text.js';
 import { registerTestCommands } from './commands/test/registration/register-test-commands.js';
-import { toCallerPath } from './errors/caller-path.js';
+import { nameTypedInput } from './errors/caller-path.js';
 import {
   AttestCliError,
   renderCliError,
@@ -284,7 +284,7 @@ const runCliApplication = (
         ...reported,
         error:
           usageError === undefined
-            ? { ...reported.error, path: toCallerPath(reported.error.path, leaf) }
+            ? nameTypedInput(reported.error, leaf)
             : { ...reported.error, ...explainUsageError(usageError, leaf) },
       };
 

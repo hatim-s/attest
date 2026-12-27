@@ -1,4 +1,6 @@
 import type { CallerPath } from '@attest/local';
+import { parseWithSchema, type CliError } from '@attest/contracts';
+import * as Schema from 'effect/Schema';
 import type { Command, Option } from 'commander';
 
 /** Request fields whose flag or argument has another name. */
@@ -16,6 +18,7 @@ const FIELD_ALIASES = new Map([
   ['request_bytes', 'request-cap-bytes'],
   ['response_bytes', 'response-cap-bytes'],
   ['result_pointer', 'response-pointer'],
+  ['story', 'turn'],
   ['success_values', 'poll-success'],
 ]);
 
@@ -102,4 +105,37 @@ const toCallerPath = (path: string | undefined, command: Command): string | unde
   return undefined;
 };
 
-export { optionFlag, optionWords, toCallerPath };
+/** The list of problems with a request or with a file, which have the same shape. */
+const problemDetailsSchema = Schema.Struct({
+  diagnostics: Schema.Array(Schema.Struct({ message: Schema.String, path: Schema.String })),
+});
+
+/**
+ * Says what the caller typed in every place where the error points into a request that they never
+ * saw: its path, its message and the list of problems.
+ */
+const nameTypedInput = (error: CliError, command: Command): CliError => {
+  const { details, message, path: pointer } = error;
+  const path = toCallerPath(pointer, command);
+
+  if (pointer === undefined || path === pointer) return error;
+  const listed = parseWithSchema(problemDetailsSchema, details);
+  // An error about a request points at its first problem. The problems of a file have paths in it.
+  const isRequest = listed.ok && listed.value.diagnostics[0]?.path === pointer;
+
+  return {
+    ...error,
+    path,
+    message: path === undefined ? message : message.replace(pointer, path),
+    details: isRequest
+      ? {
+          diagnostics: listed.value.diagnostics.map((entry) => ({
+            ...entry,
+            path: toCallerPath(entry.path, command) ?? entry.path,
+          })),
+        }
+      : details,
+  };
+};
+
+export { nameTypedInput, optionFlag, optionWords, toCallerPath };

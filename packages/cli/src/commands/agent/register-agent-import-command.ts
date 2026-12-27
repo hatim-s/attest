@@ -6,11 +6,14 @@ import type { CommandRequest } from '@attest/contracts';
 import type { CurlImportFields } from '@attest/local/agent';
 import { Option, type Command } from 'commander';
 
+import { AttestCliError } from '../../errors/cli-error.js';
+import { optionFlag } from '../../errors/caller-path.js';
 import { setMutationHelp } from '../../help/command-help.js';
 import {
   addMutationOptions,
   collect,
   HELP_OPTION,
+  isSharedOption,
   mutationRequestFields,
   outputFormat,
   type MutationCliOptions,
@@ -34,6 +37,32 @@ type ImportOptions = MutationCliOptions &
     replace?: boolean;
     type?: 'curl' | 'json';
   };
+
+/** What a JSON import reads besides the options every command has. */
+const JSON_IMPORT_OPTIONS: ReadonlySet<string> = new Set(['type', 'as', 'name', 'replace']);
+
+/** Refuses the options that describe a cURL request, which a JSON agent file would ignore. */
+const assertJsonImportOptions = Effect.fn('assertJsonImportOptions')(function* (command: Command) {
+  const flags = command.options
+    .filter(
+      (option) =>
+        command.getOptionValueSource(option.attributeName()) === 'cli' &&
+        !isSharedOption(option) &&
+        !JSON_IMPORT_OPTIONS.has(option.name()),
+    )
+    .map(optionFlag);
+
+  if (flags.length === 0) return;
+
+  return yield* new AttestCliError(
+    'cli_usage',
+    `This source is read as JSON, which does not take ${flags.join(', ')}.`,
+    {
+      path: flags[0],
+      hint: 'Pass --type curl if the source holds a cURL command. A JSON agent file holds these settings itself.',
+    },
+  );
+});
 
 /** Guided imports re-ask for body mappings this many times before failing. */
 const MAX_IMPORT_ATTEMPTS = 3;
@@ -170,6 +199,8 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
           );
 
           if ((options.type ?? (/\.curl$/iu.test(importSource) ? 'curl' : 'json')) === 'json') {
+            yield* assertJsonImportOptions(command);
+
             let request: Extract<CommandRequest, { command: 'agent.import' }> = {
               ...mutationRequestFields('agent.import', options),
               replace: options.replace,

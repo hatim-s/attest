@@ -459,9 +459,10 @@ describe('runCli', () => {
     [['list', 'cases'], '`attest test case list`'],
     [['list', 'projects'], '`attest project list`'],
     [['agent', 'list'], '`attest list agents`'],
-    [['test', 'show', 'smoke'], '`attest show test`'],
+    [['test', 'show', 'smoke'], '`attest show test smoke`'],
+    [['help', 'test', 'show', 'it is'], "`attest show test 'it is'`"],
     [['dataset', 'list'], '`attest list datasets`'],
-    [['run', 'show', 'latest'], '`attest show run`'],
+    [['run', 'show', 'latest', '--cases', 'all'], '`attest show run latest`'],
     [['eval', 'run', '--out', 'json'], '`--output <format>`'],
     [['report', 'latest', '--html', 'x.html'], '`--output-file <path>`'],
     [['report', 'latest', '--output', 'x.html'], '`--output-file <path>`'],
@@ -570,6 +571,17 @@ describe('runCli', () => {
       );
     },
   );
+
+  it.each([
+    [['report', 'latest', '--html', 'x.html'], '--html'],
+    [['list', 'agents', '--output', 'yaml'], '--output'],
+    [['show', 'agnt', 'x'], '<resource>'],
+    [['eval', 'rnu'], '<command>'],
+  ])('points at the wrong word of %j', async (argv, path) => {
+    const { document } = await runJson(process.cwd(), argv);
+
+    expect(document).toMatchObject({ error: { code: 'cli_usage', path } });
+  });
 
   it('takes no value that starts with two dashes unless it is attached', async () => {
     const directory = await temporaryDirectory('attest-cli-command-');

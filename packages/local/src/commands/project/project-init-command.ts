@@ -7,6 +7,7 @@ import { PROJECT_SCHEMA_ID, type ProjectResources } from '@attest/contracts';
 import { hashCanonicalContent } from '@attest/core';
 import { ulid } from 'ulid';
 import { anchoredCall } from '../../internal/open-anchored.js';
+import { shellWord } from '../shared/shell-word.js';
 import { LocalError } from '../../errors/index.js';
 import { loadProject } from '../../project/project-loader/index.js';
 import { STATE_DIRECTORY } from '../../project/state-directory.js';
@@ -319,7 +320,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
                   'The project was initialized but not registered.',
                   {
                     file: options.registryPath,
-                    hint: `Run \`attest project register ${inspected.root}\` to register it.`,
+                    hint: `Run \`attest project register ${shellWord(inspected.root)}\` to register it.`,
                     cause,
                   },
                 ),

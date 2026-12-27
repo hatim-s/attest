@@ -18,6 +18,7 @@ import {
 import { LocalError } from '../../errors/index.js';
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
 import { missingRun, resolveRun } from '../run-store/resolve-run.js';
+import { shellWord } from '../shared/shell-word.js';
 import { summarizeTrace } from './summarize-trace.js';
 
 type CaseQuery = { id: string; runId?: string; testId?: string };
@@ -29,7 +30,7 @@ const missingCase = ({ id, testId }: CaseQuery, runId: string | undefined): Loca
     {
       path: '<id>',
       details: { case_id: id },
-      hint: `Run \`attest show run ${runId ?? 'latest'} --cases all\` to list the cases of a run.`,
+      hint: `Run \`attest show run ${shellWord(runId ?? 'latest')} --cases all\` to list the cases of a run.`,
     },
   );
 

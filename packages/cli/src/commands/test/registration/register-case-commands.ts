@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
-import type { JsonValue } from '@attest/contracts';
+import * as Option from 'effect/Option';
+import { isJsonObject, isString, type JsonValue } from '@attest/contracts';
 import type { Command } from 'commander';
 
 import { setCliCommandHelpMetadata, setMutationHelp } from '../../../help/command-help.js';
@@ -47,6 +48,29 @@ type AuthoredCaseDraft = {
   story?: { turns: JsonValue[] };
 };
 
+/** Reads the --turn values. The example in an error has an id that no other turn uses. */
+const readTurns = Effect.fn('readTurns')(function* (turns: readonly string[]) {
+  const { parseJsonFlag } = yield* localTest;
+
+  const readable = yield* Effect.forEach(turns, (turn) =>
+    Effect.option(parseJsonFlag(turn, '--turn', '{}')),
+  );
+
+  const usedIds = readable.flatMap((turn) =>
+    Option.isSome(turn) && isJsonObject(turn.value) && isString(turn.value.id)
+      ? [turn.value.id]
+      : [],
+  );
+
+  let number = 1;
+
+  while (usedIds.includes(`follow-up-${number}`)) number += 1;
+
+  return yield* Effect.forEach(turns, (turn) =>
+    parseJsonFlag(turn, '--turn', `{"id":"follow-up-${number}","input":"your text"}`),
+  );
+});
+
 /** Registers direct case authoring, import, and inspection commands. */
 const registerTestCaseCommands = (test: Command, context: CommandContext): void => {
   const testCase = test.command('case').description('Author direct test cases.');
@@ -92,12 +116,7 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
       if (options.folder !== undefined) authoredCase.folder = options.folder;
 
       if (options.turn !== undefined) {
-        authoredCase.story = {
-          // Turn ids are unique in a story, so each example has the number of its flag.
-          turns: yield* Effect.forEach(options.turn, (turn, index) =>
-            parseJsonFlag(turn, '--turn', `{"id":"follow-up-${index + 1}","input":"your text"}`),
-          ),
-        };
+        authoredCase.story = { turns: yield* readTurns(options.turn) };
       }
 
       return yield* validateCommandRequest('test.case.add', {

@@ -133,6 +133,30 @@ it('leads from a URL to the import, and says which field each option names', asy
   });
 });
 
+it('refuses options for a cURL request on a JSON import', async () => {
+  const root = await createEmptyProject();
+  await writeFile(join(root, 'agent.json'), '{}');
+  const argv = ['agent', 'import', 'agent.json', '--as', 'probe', '--replace', '--name', 'Probe'];
+
+  expect(
+    (await runJson(root, [...argv, '--stream-format', 'openai-chat', '--retries', '2'])).document,
+  ).toMatchObject({
+    error: {
+      code: 'cli_usage',
+      message: 'This source is read as JSON, which does not take --stream-format, --retries.',
+      path: '--stream-format',
+    },
+  });
+  // The other options reach the file, which is empty here.
+  // Its problems are places in that file, not options.
+  expect((await runJson(root, argv)).document).toMatchObject({
+    error: {
+      path: '<source>',
+      details: { diagnostics: ['/schema', '/id', '/name', '/transport'].map((path) => ({ path })) },
+    },
+  });
+});
+
 it('names the field to send when a test input lacks it', async () => {
   const root = await createEmptyProject();
   const argv = JSON.stringify([process.execPath, '-e', 'console.log(1)', '{{input/question}}']);

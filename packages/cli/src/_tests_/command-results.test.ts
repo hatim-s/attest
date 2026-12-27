@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { cp, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -268,12 +269,17 @@ const createProject = async (): Promise<string> => {
   return root;
 };
 
+/** Lets a real shell read a suggested command and returns the words that `attest` would get. */
+const readByShell = (command: string): string[] =>
+  execFileSync('sh', ['-c', `attest() { printf '%s\\0' "$@"; }\n${command}`], { encoding: 'utf8' })
+    .split('\0')
+    .slice(0, -1);
+
 /** Runs a suggested command as printed, on a copy of the project, so it changes nothing here. */
 const followSuggestion = async (root: string, suggestion: string): Promise<string[]> => {
-  const [program, ...argv] = words(fillIn(suggestion));
+  if (!suggestion.startsWith('attest ')) return [`${suggestion}: does not start with attest`];
 
-  if (program !== 'attest') return [`${suggestion}: does not start with attest`];
-
+  const argv = readByShell(fillIn(suggestion));
   const copy = join(await temporaryDirectory('attest-next-command-'), 'demo');
   await cp(root, copy, { recursive: true });
   const { document, exitCode } = await runJson(copy, argv);
