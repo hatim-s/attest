@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import {
   parseWithSchemaSync,
   AGENT_COMPLETION_PROTOCOL,
+  AGENT_PROTOCOL,
   AGENT_RESOURCE_SCHEMA_ID,
   CLI_RESULT_SCHEMA_ID,
   COMMAND_REQUEST_SCHEMA_ID,
@@ -304,6 +305,147 @@ test('runs a callback agent, persists inline artifacts only, and scores them as 
       response: { output: 'Wrote answer.ts' },
     },
   });
+}, 30_000);
+
+test('completes two hooked cases and prints and stores the missing ps warning once', async () => {
+  vi.stubEnv('ATTEST_HOME', await temporaryDirectory('attest-home-'));
+  const root = await temporaryDirectory('attest-eval-hooks-');
+
+  await Effect.runPromiseExit(
+    runProjectInitCommand({
+      directory: '.',
+      interactive: false,
+      name: 'Process cleanup',
+      readStdin: () => Promise.resolve(''),
+      registryPath: join(root, 'registry.json'),
+      workingDirectory: root,
+    }),
+  ).then(valueFromExit);
+
+  await writeFile(
+    join(root, 'agent.mjs'),
+    `
+    import { readFile } from 'node:fs/promises';
+    for await (const chunk of process.stdin) {}
+    const output = await readFile('ready.txt', 'utf8');
+    console.log(JSON.stringify({ protocol: '${AGENT_PROTOCOL}', output }));
+  `,
+  );
+  await writeFile(
+    join(root, 'hook.mjs'),
+    `
+    import { writeFile } from 'node:fs/promises';
+    await writeFile('ready.txt', process.env.ATTEST_CASE_ID);
+  `,
+  );
+
+  const loaded = await Effect.runPromiseExit(loadProject({ project: root })).then(valueFromExit);
+  const candidate = candidateFromLoadedProject(loaded);
+  await Effect.runPromiseExit(
+    applyProjectMutation({
+      projectRoot: root,
+      candidate: {
+        ...candidate,
+        project: {
+          ...candidate.project,
+          defaults: {
+            ...candidate.project.defaults,
+            eval: {
+              workers: { count: 1, directory: 'workers/{worker_index}' },
+              hooks: { before_case: { argv: [process.execPath, './hook.mjs'] } },
+            },
+          },
+        },
+        agents: [
+          {
+            schema: AGENT_RESOURCE_SCHEMA_ID,
+            id: 'probe',
+            name: 'Probe',
+            transport: {
+              kind: 'native_cli',
+              lifecycle: 'per_case',
+              argv: [process.execPath, 'agent.mjs'],
+            },
+          },
+        ],
+        metrics: [
+          {
+            schema: METRIC_RESOURCE_SCHEMA_ID,
+            id: 'marker',
+            name: 'marker',
+            definition: {
+              kind: 'assertion',
+              assertions: [{ equals: { path: '$.output', value_from: '$.expected' } }],
+            },
+          },
+        ],
+        tests: [
+          {
+            schema: TEST_RESOURCE_SCHEMA_ID,
+            id: 'smoke',
+            name: 'smoke',
+            agent_id: 'probe',
+            cases: ['first', 'second'].map((id) => ({ id, input: id, expected: id })),
+            datasets: [],
+            metrics: [{ metric_id: 'marker' }],
+          },
+        ],
+      },
+    }),
+  ).then(valueFromExit);
+
+  vi.stubEnv('PATH', await temporaryDirectory('attest-no-ps-'));
+  const emitted = vi.spyOn(process, 'emitWarning');
+  onTestFinished(() => emitted.mockRestore());
+
+  const stream = await evalApplicationFixture(
+    runConfiguration(
+      parseWithSchemaSync(evalRunRequestSchema, {
+        schema: COMMAND_REQUEST_SCHEMA_ID,
+        command: 'eval.run',
+        output: 'json',
+        test_ids: ['smoke'],
+      }),
+      {
+        argv: ['eval', 'run'],
+        signal: new AbortController().signal,
+        terminalFailure,
+        workingDirectory: root,
+      },
+    ),
+  );
+
+  const events: EvalEvent[] = [];
+
+  for await (const event of stream) events.push(event);
+  const started = events[0];
+
+  if (started?.event !== 'run_started') throw new Error('Expected run_started first.');
+  expect(events.at(-1)).toMatchObject({ event: 'result', data: { result: { ok: true } } });
+  expect(
+    emitted.mock.calls.filter(([message]) => String(message).includes('could not find ps on PATH')),
+  ).toHaveLength(1);
+
+  const store = await openStore(join(root, '.attest', 'runs.db'));
+
+  try {
+    const { cases } = await executeB2(store.runs.getRunWithCases(started.data.run_id));
+    expect(cases).toHaveLength(2);
+    expect(cases).toMatchObject(
+      ['first', 'second'].map((output) => ({
+        outcome: 'completed',
+        response: { output },
+        metrics: [{ pass: true }],
+      })),
+    );
+    expect(
+      cases
+        .flatMap((item) => item.warnings)
+        .filter((warning) => warning.code === 'process_observer_missing'),
+    ).toHaveLength(1);
+  } finally {
+    await store.close();
+  }
 }, 30_000);
 
 test('refuses a clear-text public callback URL because the agent sends the token there', async () => {

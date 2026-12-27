@@ -1,3 +1,4 @@
+import * as Predicate from 'effect/Predicate';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Cause from 'effect/Cause';
@@ -96,9 +97,25 @@ const reportUnknownAgentResponseFields = (candidate: unknown): ContractWarning[]
     }));
 };
 
+/** Reports the dropped trace warning shared by native and mapped response parsing. */
+// BOUNDARY: A trace attached to a foreign response may not have reached the native trace schema.
+const droppedOtlpTraceWarning = (candidate: unknown): ContractWarning | undefined => {
+  if (
+    !Predicate.isObject(candidate) ||
+    (!Object.hasOwn(candidate, 'resourceSpans') && !Object.hasOwn(candidate, 'resource_spans'))
+  )
+    return undefined;
+
+  return {
+    path: 'trace',
+    message: 'Dropped an OTLP trace. Expected an attest.trace document.',
+    code: 'invalid_trace',
+  };
+};
+
 const reportInvalidTrace = (issues: ContractIssue[]): ContractWarning => ({
   path: 'trace',
-  message: `invalid trace: ${issues.map((issue) => `${issue.path}: ${issue.message}`).join('; ')}`,
+  message: `Dropped an invalid trace. ${issues.map((issue) => `${issue.path}: ${issue.message}`).join('; ')}`,
   code: 'invalid_trace',
 });
 
@@ -134,10 +151,12 @@ const parseAgentResponse = (candidate: unknown): ParseReport<AgentResponse> => {
   const parsedTrace = parseTrace(trace);
 
   if (!parsedTrace.ok) {
+    const otlpWarning = droppedOtlpTraceWarning(trace);
+
     return {
       ok: true,
       value: response,
-      warnings: [...warnings, reportInvalidTrace(parsedTrace.error)],
+      warnings: [...warnings, otlpWarning ?? reportInvalidTrace(parsedTrace.error)],
     };
   }
 
@@ -191,6 +210,7 @@ export {
   parseMetricRequest,
   parseMetricResult,
   parseTrace,
+  droppedOtlpTraceWarning,
   type ContractIssue,
   type ContractWarning,
   type ParseReport,

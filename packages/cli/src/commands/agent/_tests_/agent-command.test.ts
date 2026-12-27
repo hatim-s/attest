@@ -1,6 +1,6 @@
 import { valueFromExit } from '@attest/local';
 import * as Effect from 'effect/Effect';
-import { access, writeFile } from 'node:fs/promises';
+import { access, mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -121,6 +121,96 @@ describe('agent commands', () => {
     expect(loaded.agents).toMatchObject([{ id: 'support', transport: { kind: 'http' } }]);
     expect(loaded.agents[0]?.capabilities).toBeUndefined();
   });
+
+  it('runs bare project script arguments with isolated defaults and honors an explicit cwd', async () => {
+    const root = await realpath(await createEmptyProject());
+    const workspace = join(root, 'support');
+    await mkdir(workspace);
+    await writeFile(join(workspace, 'policy.txt'), 'ships to Canada');
+
+    const script = `
+      const fs = require('node:fs');
+      let policy = null;
+      if (fs.existsSync('policy.txt')) policy = fs.readFileSync('policy.txt', 'utf8');
+      process.stdin.resume();
+      console.log(JSON.stringify({
+        protocol: 'attest.agent-invocation',
+        output: { cwd: process.cwd(), home: process.env.HOME, tmp: process.env.TMPDIR, policy }
+      }));
+    `;
+
+    await writeFile(join(workspace, 'bot.cjs'), script);
+
+    const isolated = await runCommand(root, [
+      'agent',
+      'add',
+      'isolated',
+      '--argv-json',
+      JSON.stringify([process.execPath, 'support/bot.cjs']),
+    ]);
+
+    expect(isolated.exitCode).toBe(0);
+    expect(isolated.output.join(' ')).toContain(
+      'Note: The native agent starts in a fresh temporary directory',
+    );
+    expect(isolated.output.join(' ')).not.toContain('Warning:');
+    expect(isolated.output.join(' ')).toContain('--cwd .');
+
+    const configured = await runCommand(root, [
+      'agent',
+      'add',
+      'configured',
+      '--argv-json',
+      JSON.stringify([process.execPath, 'bot.cjs']),
+      '--cwd',
+      'support',
+    ]);
+
+    expect(configured.exitCode).toBe(0);
+    expect(configured.output.join(' ')).not.toContain('Note:');
+
+    const defaultProbe = await runJson(root, ['agent', 'test', 'isolated']);
+    expect(defaultProbe.exitCode).toBe(0);
+    expect(defaultProbe.document).toMatchObject({
+      result: { response: { output: { policy: null } } },
+    });
+    expect(JSON.stringify(defaultProbe.document)).not.toContain(root);
+
+    const cwdProbe = await runJson(root, ['agent', 'test', 'configured']);
+    expect(cwdProbe.exitCode).toBe(0);
+    expect(cwdProbe.document).toMatchObject({
+      result: { response: { output: { cwd: workspace, policy: 'ships to Canada' } } },
+    });
+    expect(JSON.stringify(cwdProbe.document)).not.toContain(join(workspace, 'home'));
+    expect(JSON.stringify(cwdProbe.document)).not.toContain(join(workspace, 'tmp'));
+
+    const executable = await runCommand(root, [
+      'agent',
+      'add',
+      'missing-command',
+      '--argv-json',
+      '["attest-missing-executable","literal.py"]',
+    ]);
+
+    expect(executable.exitCode).toBe(0);
+    expect(executable.output.join(' ')).toMatch(/executable.*could not be found/i);
+    expect(executable.output.join(' ')).not.toContain('literal.py');
+
+    const missingScript = await runCommand(root, [
+      'agent',
+      'add',
+      'missing-script',
+      '--argv-json',
+      JSON.stringify([process.execPath, 'missing.py']),
+    ]);
+
+    expect(missingScript.exitCode).toBe(0);
+    expect(missingScript.output).toContainEqual(
+      expect.stringContaining(
+        `The script "missing.py" could not be found from ${JSON.stringify(root)}`,
+      ),
+    );
+  }, 45_000);
 
   it('builds the callback guide resource from flags', async () => {
     const root = await createEmptyProject();
@@ -276,6 +366,38 @@ describe('agent commands', () => {
       },
     });
   });
+
+  it('keeps literal filename-like arguments and interpreter option values unchanged', async () => {
+    const root = await createEmptyProject();
+    await writeFile(join(root, 'report'), '');
+    await writeFile(join(root, 'existing.js'), '');
+
+    const program =
+      'process.stdin.resume(); process.stdin.on("end", () => console.log(JSON.stringify({ protocol: "attest.agent-invocation", output: process.argv[1] })));';
+
+    for (const [id, argument] of [
+      ['literal', 'report'],
+      ['filename', 'existing.js'],
+    ] as const) {
+      const added = await runJson(root, [
+        'agent',
+        'add',
+        id,
+        '--cwd',
+        '.',
+        '--argv-json',
+        JSON.stringify([process.execPath, '--conditions', 'fixture.js', '-e', program, argument]),
+      ]);
+
+      expect(added.exitCode).toBe(0);
+
+      const tested = await runJson(root, ['agent', 'test', id]);
+      expect(tested.document).toMatchObject({
+        ok: true,
+        result: { response: { output: argument } },
+      });
+    }
+  }, 20_000);
 
   it('passes --argv-json elements literally without shell semantics', async () => {
     const root = await createEmptyProject();
@@ -934,6 +1056,31 @@ describe('WebSocket agent commands', () => {
       expect(agent.capabilities).toEqual({ trace: true });
     }
   }, 10_000);
+
+  it('rejects unknown WebSocket placeholders before saving the agent', async () => {
+    const root = await createEmptyProject();
+    const configured = canonicalWebSocketAgent('bad-template');
+
+    const request = {
+      schema: 'attest.command-request',
+      command: 'agent.add',
+      agent: {
+        ...configured,
+        transport: {
+          ...canonicalTransport(),
+          request_template: { request_id: '{{request_id}}', text: '{{case/question}}' },
+        },
+      },
+    };
+
+    const result = await runJson(root, ['agent', 'add', '--from-json', '-'], {
+      stdin: JSON.stringify(request),
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(JSON.stringify(result.document)).toContain('unsupported placeholder');
+    await expect(access(join(root, 'attest', 'agents', 'bad-template.json'))).rejects.toThrow();
+  }, 15_000);
 
   it('derives a serial connection for per-case flags when the mode is omitted', async () => {
     const root = await createEmptyProject();

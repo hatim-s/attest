@@ -1,9 +1,9 @@
+import { stripVTControlCharacters } from 'node:util';
 import {
-  isJsonObject,
+  AttestError,
+  isString,
   parseWithSchema,
   stripStruct,
-  isJsonArray,
-  AttestError,
   type CliError,
   type CliExitCode,
   type JsonValue,
@@ -100,7 +100,10 @@ const serializeCliFailure = (failure: CliFailure): SerializedCliFailure => {
         message: failure.message,
         path: failure.path,
         hint: failure.hint,
-        retryable: definition.retryable,
+        retryable:
+          failure instanceof LocalError && failure.retryable === false
+            ? false
+            : definition.retryable,
         details: failure.details,
       },
       exitCode: definition.exit_code,
@@ -152,34 +155,87 @@ const serializeCliCause = (cause: Cause.Cause<CliFailure>): SerializedCliFailure
     : serializeCliError(Cause.squash(cause));
 };
 
-const shownDiagnosticSchema = stripStruct({
-  message: Schema.String,
-  path: Schema.optional(Schema.String),
-  source: Schema.optional(Schema.String),
+/** Formats an already redacted excerpt for human terminals. */
+const excerptLines = (label: string, excerpt: string): string[] => [
+  `${label}:`,
+  ...stripVTControlCharacters(excerpt)
+    .replaceAll('\r', '')
+    .trim()
+    .split('\n')
+    .map((line) => `  ${line}`),
+];
+
+const invocationEvidenceSchema = stripStruct({
+  diagnostics: Schema.optional(stripStruct({ stderrExcerpt: Schema.optional(Schema.String) })),
+  raw_excerpt: Schema.optional(stripStruct({ text: Schema.String })),
 });
 
-/** Renders an error for stderr as code, message, path, and hint lines, never a stack. */
+const diagnosticListSchema = stripStruct({
+  diagnostics: Schema.Array(Schema.Unknown),
+});
+
+const diagnosticSchema = Schema.Union([
+  Schema.String,
+  stripStruct({
+    message: Schema.String,
+    path: Schema.optional(Schema.String),
+    source: Schema.optional(Schema.String),
+  }),
+]);
+
+const MAXIMUM_DIAGNOSTIC_LINES = 10;
+
+/** Reads optional invocation excerpts and validation diagnostics from CLI error details. */
+const renderDiagnosticLines = ({ code, message: summary, details }: CliError): string[] => {
+  if (code === 'invocation_failed') {
+    const evidence = parseWithSchema(invocationEvidenceSchema, details);
+
+    if (evidence.ok) {
+      const { diagnostics, raw_excerpt: rawExcerpt } = evidence.value;
+      const stderr = diagnostics?.stderrExcerpt;
+      const lines = stderr?.trim() ? excerptLines('Agent stderr', stderr) : [];
+
+      if (rawExcerpt?.text.trim()) lines.push(...excerptLines('Response excerpt', rawExcerpt.text));
+
+      return lines;
+    }
+  }
+
+  const list = parseWithSchema(diagnosticListSchema, details);
+
+  if (!list.ok) return [];
+
+  const lines = new Set(
+    list.value.diagnostics.flatMap((entry) => {
+      const item = parseWithSchema(diagnosticSchema, entry);
+
+      if (!item.ok) return [];
+
+      if (isString(item.value)) return [`  ${item.value}`];
+      const { source, path, message } = item.value;
+
+      // A single issue often repeats the summary line above it.
+      if (message === summary) return [];
+      const address = [source, path].filter(Boolean).join(':');
+
+      return [address.length === 0 ? `  ${message}` : `  ${address}: ${message}`];
+    }),
+  );
+
+  const omitted = lines.size - MAXIMUM_DIAGNOSTIC_LINES;
+
+  return [
+    ...[...lines].slice(0, MAXIMUM_DIAGNOSTIC_LINES),
+    ...(omitted > 0 ? [`  ${omitted} more diagnostics.`] : []),
+  ];
+};
+
+/** Renders the error message, path, available evidence, and hint for stderr. */
 const renderCliError = (error: CliError): string => {
   const lines = [`${error.code}: ${error.message}`];
 
   if (error.path !== undefined) lines.push(`Path: ${error.path}`);
-
-  if (isJsonObject(error.details) && isJsonArray(error.details.diagnostics)) {
-    const diagnosticLines = error.details.diagnostics.flatMap((entry) => {
-      const parsed = parseWithSchema(shownDiagnosticSchema, entry);
-
-      if (!parsed.ok || parsed.value.message === error.message) return [];
-      const { source, path, message } = parsed.value;
-      const address = [source, path].filter(Boolean).join(':');
-
-      return [address.length === 0 ? message : `${address}: ${message}`];
-    });
-
-    const diagnostics = [...new Set(diagnosticLines)];
-    lines.push(...diagnostics.slice(0, 10));
-
-    if (diagnostics.length > 10) lines.push(`${diagnostics.length - 10} more diagnostics.`);
-  }
+  lines.push(...renderDiagnosticLines(error));
 
   if (error.hint !== undefined) lines.push(`Hint: ${error.hint}`);
 

@@ -1,3 +1,4 @@
+import { errnoCode } from './internal/errno-code.js';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Data from 'effect/Data';
@@ -15,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { AgentInvocationError, abortedError } from './errors.js';
+import { redactTransportText } from './adapters/http/redaction.js';
 import { DEFAULT_TERMINATION_GRACE_MS } from './internal/agent-defaults.js';
 import { BoundedTail } from './internal/bounded-tail.js';
 import { startTimer } from './internal/elapsed.js';
@@ -27,9 +29,11 @@ import {
 import {
   killProcessTree,
   observeProcessSnapshot,
+  processCleanupWarnings,
   spawnInProcessGroup,
   type ProcessIdentity,
 } from './internal/process-tree.js';
+import { validateResponseEnvelope } from './internal/invocation-retry.js';
 import { resolveInvocationEnv } from './invocation-env.js';
 import type {
   InvocationAttempt,
@@ -43,6 +47,7 @@ const STDERR_EXCERPT_BYTES = 4096;
 type TerminalEvent =
   | { type: 'abort' }
   | { type: 'close'; exitCode: number | null }
+  | { type: 'exited'; exitCode: number | null }
   | { type: 'output_cap' }
   | { type: 'spawn_error'; error: Error }
   | { type: 'timeout' };
@@ -51,6 +56,7 @@ type InvocationCapture = {
   cleanup: () => void;
   expire: () => void;
   close: Deferred.Deferred<void>;
+  exited: Deferred.Deferred<TerminalEvent>;
   terminal: Deferred.Deferred<TerminalEvent>;
   firstStdout: Deferred.Deferred<void>;
   readRawExcerpt: (forceTruncated?: boolean) => RawExcerpt;
@@ -58,11 +64,10 @@ type InvocationCapture = {
   readStdout: () => string;
 };
 
-type AttemptDirectory = { path: string; remove: boolean };
-
 type CaptureOptions = {
   outputCapBytes: number;
   signal: AbortSignal | undefined;
+  secrets: readonly string[];
 };
 
 /** Builds stdout evidence; a hash of every received byte accompanies any truncated excerpt. */
@@ -87,6 +92,34 @@ const createStdoutExcerpt = (
   return { ...rawExcerpt, truncated: true, sha256: payloadHash.digest('hex') };
 };
 
+/** Retains overlap for secrets that start just before the visible stderr tail. */
+const captureStderr = (secrets: readonly string[]) => {
+  const longestSecret = secrets.reduce(
+    (length, secret) => Math.max(length, Buffer.byteLength(secret)),
+    0,
+  );
+
+  // JSON escaping can use six characters per byte. Allow room for redaction markers in the overlap.
+  const overlap = longestSecret * 6 * '[REDACTED]'.length;
+  const incoming = new BoundedTail(STDERR_EXCERPT_BYTES + overlap);
+
+  return {
+    append: (chunk: Buffer) => incoming.append(chunk),
+    text: (): string | undefined => {
+      const text = incoming.text();
+
+      if (text === undefined || overlap === 0) return text;
+      const redacted = redactTransportText(text, secrets);
+      const visible = new BoundedTail(STDERR_EXCERPT_BYTES);
+
+      // Discard the overlap if the window itself began partway through a credential.
+      visible.append(Buffer.from(incoming.truncated ? redacted.slice(overlap) : redacted));
+
+      return visible.text();
+    },
+  };
+};
+
 /** Captures bounded bytes and publishes one-time receipts without starting native operations. */
 const captureInvocation = (child: ChildProcess, options: CaptureOptions): InvocationCapture => {
   const { outputCapBytes, signal } = options;
@@ -95,11 +128,12 @@ const captureInvocation = (child: ChildProcess, options: CaptureOptions): Invoca
   const payloadHash = createHash('sha256');
   let stdoutBytes = 0;
   let evidenceBytes = 0;
-  const stderrTail = new BoundedTail(STDERR_EXCERPT_BYTES);
+  const stderrTail = captureStderr(options.secrets);
   let terminalResolved = false;
   let stdoutStarted = false;
   const terminal = Deferred.makeUnsafe<TerminalEvent>();
   const close = Deferred.makeUnsafe<void>();
+  const exited = Deferred.makeUnsafe<TerminalEvent>();
   const firstStdout = Deferred.makeUnsafe<void>();
 
   const resolveOnce = (event: TerminalEvent): void => {
@@ -149,6 +183,12 @@ const captureInvocation = (child: ChildProcess, options: CaptureOptions): Invoca
   child.stderr?.on('data', stderr);
   child.once('error', error);
   child.once('close', closed);
+
+  const exit = (exitCode: number | null): void => {
+    Deferred.doneUnsafe(exited, Effect.succeed({ type: 'exited', exitCode }));
+  };
+
+  child.once('exit', exit);
   child.stdin?.on('error', stdinError);
 
   const abort = (): void => resolveOnce({ type: 'abort' });
@@ -165,6 +205,7 @@ const captureInvocation = (child: ChildProcess, options: CaptureOptions): Invoca
       child.stderr?.off('data', stderr);
       child.off('close', acknowledgeClose);
       child.off('close', closed);
+      child.off('exit', exit);
       // Keep error sinks until destroyed streams settle, including a missing close acknowledgement.
       child.stdin?.destroy();
       child.stdout?.destroy();
@@ -173,6 +214,7 @@ const captureInvocation = (child: ChildProcess, options: CaptureOptions): Invoca
     expire: () => resolveOnce({ type: 'timeout' }),
     terminal,
     close,
+    exited,
     firstStdout,
     readStdout: () => Buffer.concat(stdoutChunks, stdoutBytes).toString('utf8'),
     readRawExcerpt: (forceTruncated = false) =>
@@ -210,25 +252,21 @@ class CliDirectoryCleanupDiagnostics extends Context.Service<
   Cause.Cause<CliInfrastructureError>
 >()('attest/executor/CliDirectoryCleanupDiagnostics') {}
 
-/** Acquires a fresh attempt cwd, or creates the caller-owned shared cwd without owning its removal. */
+/** Prepares a caller-owned workspace and creates a separate, disposable attempt directory. */
 const createAttemptDirectory = Effect.fn('cli.createAttemptDirectory')(function* (
   shared: string | undefined,
 ) {
-  if (shared === undefined) {
-    const path = yield* Effect.tryPromise({
-      try: () => mkdtemp(join(tmpdir(), 'attest-')),
+  if (shared !== undefined) {
+    yield* Effect.tryPromise({
+      try: () => mkdir(shared, { recursive: true }),
       catch: (cause) => new CliInfrastructureError({ operation: 'create_directory', cause }),
     });
-
-    return { path, remove: true };
   }
 
-  yield* Effect.tryPromise({
-    try: () => mkdir(shared, { recursive: true }),
+  return yield* Effect.tryPromise({
+    try: () => mkdtemp(join(tmpdir(), 'attest-')),
     catch: (cause) => new CliInfrastructureError({ operation: 'create_directory', cause }),
   });
-
-  return { path: shared, remove: false };
 });
 
 /** Creates both isolated environment directories before resolving the synchronous environment policy. */
@@ -285,6 +323,7 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
       const capture = captureInvocation(child, {
         outputCapBytes: options.outputCapBytes,
         signal: options.signal,
+        secrets: options.secrets ?? [],
       });
 
       const snapshots: ProcessIdentity[] = [];
@@ -305,7 +344,10 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
           // Racing observations does not discard an attempt. A requested snapshot is joined below.
           const requested = yield* Effect.raceFirst(
             Deferred.await(capture.firstStdout).pipe(Effect.as(true), Effect.interruptible),
-            Deferred.await(capture.terminal).pipe(Effect.as(false), Effect.interruptible),
+            Effect.raceFirst(Deferred.await(capture.terminal), Deferred.await(capture.exited)).pipe(
+              Effect.as(false),
+              Effect.interruptible,
+            ),
           );
 
           if (requested || Deferred.isDoneUnsafe(capture.firstStdout)) yield* snapshot;
@@ -326,12 +368,18 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
           Effect.gen(function* () {
             child.stdin?.end(JSON.stringify(request));
 
-            return yield* Deferred.await(capture.terminal);
+            // A helper can inherit stdout and hold it open after the agent exits.
+            return yield* Effect.raceFirst(
+              Deferred.await(capture.terminal),
+              Deferred.await(capture.exited),
+            );
           }),
         ),
       );
 
-      const signalProcessGroup = Exit.isFailure(primary) || primary.value.type !== 'close';
+      const signalProcessGroup =
+        Exit.isFailure(primary) ||
+        (primary.value.type !== 'close' && primary.value.type !== 'exited');
 
       if (signalProcessGroup) Deferred.doneUnsafe(terminationRequested, Effect.void);
 
@@ -357,16 +405,6 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
       );
 
       if (Exit.isFailure(swept)) causes.push(swept.cause);
-      else if (!swept.value.cleanupConfirmed) {
-        causes.push(
-          Cause.fail(
-            new CliInfrastructureError({
-              operation: 'verify_process_cleanup',
-              cause: swept.value,
-            }),
-          ),
-        );
-      }
 
       const closed = yield* Effect.exit(
         Effect.timeoutOption(Effect.interruptible(Deferred.await(capture.close)), 1000),
@@ -389,18 +427,78 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
       if (Exit.isFailure(detached)) causes.push(detached.cause);
 
       if (Exit.isFailure(primary)) {
+        if (Exit.isSuccess(swept) && !swept.value.cleanupConfirmed)
+          causes.push(
+            Cause.fail(
+              new CliInfrastructureError({
+                operation: 'verify_process_cleanup',
+                cause: swept.value,
+              }),
+            ),
+          );
+
         return yield* Effect.failCause(
           Cause.annotate(primary.cause, Context.make(CliCleanupDiagnostics, { causes })),
         );
       }
 
-      const terminal = primary.value;
+      const terminal =
+        primary.value.type === 'exited' && Deferred.isDoneUnsafe(capture.terminal)
+          ? yield* Deferred.await(capture.terminal)
+          : primary.value;
 
       const unreapedProcessIds = Exit.isSuccess(swept)
         ? swept.value.unreapedProcessIds
         : snapshots.map((item) => item.processId);
 
       const attempt = classifyAttempt(terminal, capture, options, unreapedProcessIds, duration);
+
+      const closeUnconfirmed = Exit.isSuccess(closed) && Option.isNone(closed.value);
+      const processUnconfirmed = Exit.isSuccess(swept) && !swept.value.cleanupConfirmed;
+
+      if (
+        attempt.status === 'ok' &&
+        Exit.isSuccess(swept) &&
+        (closeUnconfirmed || processUnconfirmed) &&
+        causes.every((cause) =>
+          cause.reasons.every(
+            (reason) => Cause.isFailReason(reason) && reason.error.operation === 'await_close',
+          ),
+        )
+      ) {
+        const validated = validateResponseEnvelope(attempt);
+
+        if (validated.status === 'ok') {
+          const warnings = processUnconfirmed
+            ? processCleanupWarnings(swept.value, 'CLI agent')
+            : [];
+
+          if (
+            closeUnconfirmed &&
+            !warnings.some((warning) => warning.code === 'process_cleanup_unconfirmed')
+          ) {
+            warnings.push({
+              code: 'process_cleanup_unconfirmed',
+              path: '/transport',
+              message:
+                'CLI agent process cleanup could not be confirmed. An inherited pipe stayed open.',
+            });
+          }
+
+          return { ...validated, warnings: [...validated.warnings, ...warnings] };
+        }
+      }
+
+      if (Exit.isSuccess(swept) && processUnconfirmed) {
+        causes.push(
+          Cause.fail(
+            new CliInfrastructureError({
+              operation: 'verify_process_cleanup',
+              cause: swept.value,
+            }),
+          ),
+        );
+      }
 
       if (causes.length > 0) return yield* Effect.fail(new CliCleanupError({ causes, attempt }));
 
@@ -420,7 +518,9 @@ const classifyAttempt = (
   const diagnostics = describeProcessExit(
     capture.readStderrExcerpt(),
     unreapedProcessIds,
-    terminal.type === 'close' ? (terminal.exitCode ?? undefined) : undefined,
+    terminal.type === 'close' || terminal.type === 'exited'
+      ? (terminal.exitCode ?? undefined)
+      : undefined,
   );
 
   const fail = (error: AgentInvocationError, rawExcerpt: RawExcerpt): InvocationAttempt =>
@@ -431,7 +531,10 @@ const classifyAttempt = (
       new AgentInvocationError(
         'spawn_failed',
         `Failed to spawn CLI agent: ${terminal.error.message}`,
-        { cause: terminal.error },
+        {
+          cause: terminal.error,
+          retryable: errnoCode(terminal.error) === 'ENOENT' ? false : undefined,
+        },
       ),
       capture.readRawExcerpt(),
     );
@@ -474,9 +577,11 @@ const classifyAttempt = (
     };
   } catch (error) {
     return fail(
-      new AgentInvocationError('invalid_envelope', 'CLI agent stdout was not valid JSON', {
-        cause: error,
-      }),
+      new AgentInvocationError(
+        'invalid_envelope',
+        'Expected stdout to contain one JSON attest.agent-invocation response with output or error.',
+        { cause: error },
+      ),
       rawExcerpt,
     );
   }
@@ -491,20 +596,20 @@ const invokeCliAgent = Effect.fn('cli.invokeAgent')(function* (
   return yield* Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
       const duration = startTimer();
-      const directory: AttemptDirectory = yield* createAttemptDirectory(options.workingDirectory);
+      const directory = yield* createAttemptDirectory(options.workingDirectory);
 
       const primary = yield* Effect.exit(
         restore(
           Effect.gen(function* () {
             const environment = yield* Effect.uninterruptible(
-              resolveCliEnvironment(request, directory.path, options),
+              resolveCliEnvironment(request, directory, options),
             );
 
             return yield* runCliChild(
               target,
               request,
               options,
-              directory.path,
+              options.workingDirectory ?? target.cwd ?? directory,
               environment,
               duration,
             );
@@ -513,13 +618,10 @@ const invokeCliAgent = Effect.fn('cli.invokeAgent')(function* (
       );
 
       const cleanup = yield* Effect.exit(
-        directory.remove
-          ? Effect.tryPromise({
-              try: () => rm(directory.path, { recursive: true, force: true }),
-              catch: (cause) =>
-                new CliInfrastructureError({ operation: 'remove_directory', cause }),
-            })
-          : Effect.void,
+        Effect.tryPromise({
+          try: () => rm(directory, { recursive: true, force: true }),
+          catch: (cause) => new CliInfrastructureError({ operation: 'remove_directory', cause }),
+        }),
       );
 
       if (Exit.isFailure(primary)) {

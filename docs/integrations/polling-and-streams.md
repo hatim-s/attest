@@ -84,6 +84,10 @@ The status URL must retain the exact submission origin. Polls are `GET` requests
 
 The attempt timeout spans submission, every wait, all polls, and terminal extraction. `Retry-After` is honored within the configured minimum/maximum interval; otherwise the poll interval doubles up to the maximum.
 
+The HTTP connect timeout covers TCP connection and the TLS handshake. For mapped HTTP, polling,
+streaming, background, and callback requests, the first-byte and idle limits each default to the
+attempt timeout unless configured separately.
+
 Submission retries are allowed only when `--idempotency-header` is configured and before a job id is observed. Attest generates a stable per-case header value. Safe polling transport failures and retryable HTTP statuses may use the configured retry budget. Cancellation stops local polling; remote cancellation is not implemented.
 
 Replay permission is subject to transport evidence. A timeout or reset after possible dispatch, a failed body observation, or unconfirmed cleanup prevents another request, including polling GETs and submissions with an idempotency header. Only known pre-dispatch failures and fully observed retryable responses remain eligible. A local timeout does not confirm remote cancellation.
@@ -103,7 +107,7 @@ data: {"type":"result","output":"hello"}
 
 For a newline-delimited server stream, use `--stream-framing jsonl` and send the same JSON objects one per nonblank line. `--event-name` filters SSE application events and is not used for JSONL framing.
 
-`agent add` defaults terminal detection to `/type` equal to the JSON string `"result"`; the example makes the pointer explicit. The canonical resource stores the accepted values in `terminal_values`. `--response-pointer`, optional `--error-pointer`, and optional `--trace-pointer` read the terminal event. Incremental output is evidence: `text` concatenates string deltas; `array` appends JSON values. It does not replace the required terminal result.
+`agent add` defaults terminal detection to `/type` equal to the JSON string `"result"`; the example makes the pointer explicit. The canonical resource stores the accepted values in `terminal_values`. `--response-pointer`, optional `--error-pointer`, and optional `--trace-pointer` read the terminal event. When the terminal event has no value at the result pointer, Attest uses the accumulated output. In `text` mode, Attest joins string deltas and skips missing or null values. In `array` mode, it collects the selected JSON values.
 
 SSE comment lines are heartbeats. They reset transport idle time; they reset application idle time only when a complete imported resource sets `heartbeat_resets_application_idle: true`.
 

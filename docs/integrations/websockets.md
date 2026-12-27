@@ -63,7 +63,9 @@ rm -rf ./attest-websocket-guide
 
 ## Messages and correlation
 
-Attest renders the one `{{request_id}}` slot, then supplies the normalized protocol, request id, and native request. With the example template, the server receives:
+Attest fills the one `{{request_id}}` slot and supplies the normalized protocol, request id, and native request. Use `{{input}}` for the full case input or `{{input/question}}` for a field selected by a JSON Pointer. A placeholder used as the entire value preserves its JSON type. The server must echo the request id on each acknowledgement and result. An existing chat socket needs this correlation field to work with Attest.
+
+With the example template, the server receives the following message.
 
 ```json
 {
