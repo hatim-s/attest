@@ -86,7 +86,7 @@ The dashboard uses this API. In it, `suite` and `eval` both mean a test. Lists h
 | `GET /api/projects/<key>/evals/<eval>/runs`                    | The runs of the test, newest first. Cursor paged; `since` and `until` bound a trend window.                             |
 | `GET /api/projects/<key>/evals/<eval>/cases`                   | The test's newest 10 runs and each case's cell in them (`pass`, `fail`, `error`, `skipped` or absent). Cursor paged.    |
 | `GET /api/projects/<key>/evals/<eval>/cases/<case-id>/history` | One case's outcomes, newest first. Cursor paged.                                                                        |
-| `GET /api/projects/<key>/activity?from=&to=`                   | Cases per UTC day across evals, for at most 92 days.                                                                    |
+| `GET /api/projects/<key>/activity?from=&to=`                   | Cases per UTC day, for at most 92 days. Both are UTC times such as `2026-12-01T00:00:00.000Z`.                          |
 | `GET /api/projects/<key>/runs/<run-id>/suites`                 | The totals of the run for each test.                                                                                    |
 | `GET /api/projects/<key>/runs/<run-id>/cases?suiteName=`       | The run's case summaries, optionally for one test.                                                                      |
 | `GET /api/projects/<key>/tests`                                | Each test's id, name, case count and tags.                                                                              |
