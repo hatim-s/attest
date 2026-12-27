@@ -40,13 +40,13 @@ const findSuggestions = (
     case 'commander.unknownOption': {
       const unknown = quoted[0] ?? '';
 
-      return { unknown, suggestions: closestOptions(unknown, command), listed: 'every option' };
+      return { unknown, suggestions: closestOptions(unknown, command), listed: 'all options' };
     }
 
     case 'commander.unknownCommand': {
       const unknown = quoted[0] ?? '';
 
-      return { unknown, suggestions: closestCommands(unknown, command), listed: 'every command' };
+      return { unknown, suggestions: closestCommands(unknown, command), listed: 'all commands' };
     }
 
     case 'commander.invalidArgument': {
@@ -67,6 +67,14 @@ const findSuggestions = (
     default:
       return undefined;
   }
+};
+
+/** Ends a usage hint with one line on how to call the command and one on where the rest is. */
+const pointToHelp = (command: Command, listed: string): string => {
+  const usage =
+    command.commands.length > 0 ? '' : `Usage: ${command.createHelp().commandUsage(command)}\n`;
+
+  return `${usage}Run \`${commandLine(command)} --help\` for ${listed}.`;
 };
 
 /**
@@ -93,20 +101,21 @@ const explainUsageError = (error: CommanderError, command: Command): UsageExplan
   if (error.code === 'commander.excessArguments') {
     return {
       message,
-      hint: `Put quotes around a value that has spaces, and pass settings as options. Run \`${line} --help\` to list them.`,
+      hint: `Put quotes around a value that has spaces, and pass settings as options.\n${pointToHelp(command, 'all options')}`,
     };
   }
 
   if (found === undefined) {
-    return { message, hint: `Run \`${line} --help\` to see its arguments and options.` };
+    return { message, hint: pointToHelp(command, 'all options') };
   }
 
   const { listed, unknown } = found;
   const suggestions = found.suggestions.slice(0, SUGGESTION_LIMIT);
+  const closest = didYouMean(suggestions).trimEnd();
 
   return {
     message,
-    hint: `${didYouMean(suggestions)}Run \`${line} --help\` to list ${listed}.`,
+    hint: [...(closest === '' ? [] : [closest]), pointToHelp(command, listed)].join('\n'),
     details: { unknown, suggestions },
   };
 };
