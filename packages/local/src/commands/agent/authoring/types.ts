@@ -19,6 +19,7 @@ type AgentAddFields = {
   connectionMode?: 'serial' | 'multiplexed';
   cwd?: string;
   env?: readonly string[];
+  envLiteral?: readonly string[];
   errorPointer?: string;
   eventName?: string;
   headerEnv?: readonly string[];

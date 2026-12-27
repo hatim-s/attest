@@ -2,6 +2,7 @@ import { ulidSchema, positiveIntegerSchema, nonnegativeIntegerSchema } from '../
 import * as Schema from 'effect/Schema';
 
 import { canonicalJson } from '../internal/canonical-json.js';
+import { TOKEN_PATTERN } from './token-text.js';
 
 /** Longest id or sample seed, so one eval event always has room for the ones it names. */
 const IDENTIFIER_LIMIT = 200;
@@ -74,11 +75,12 @@ const rawExcerptSchema = Schema.Struct({
 );
 
 /**
- * The name of an environment variable. The strict pattern refuses a pasted secret such as
- * `sk-secret-123`, which would otherwise be saved in a file users commit.
+ * The name of an environment variable. The pattern refuses a pasted secret such as `sk-secret-123`,
+ * and one that is spelled like a name, such as `ghp_` and 36 letters. Either would otherwise be
+ * saved in a file users commit.
  */
 const environmentNameSchema = Schema.String.check(
-  Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_]*$/u, {
+  Schema.isPattern(new RegExp(`^(?!${TOKEN_PATTERN})[A-Za-z_][A-Za-z0-9_]*$`, 'u'), {
     message: 'must be the NAME of an environment variable, not its value',
   }),
 );
@@ -98,6 +100,12 @@ const secretReferenceSchema = Schema.Union([
   Schema.Struct({ from_env: environmentNameSchema }),
   Schema.Struct({ from_file: relativePathSchema }),
 ]);
+
+/** One header, query or environment value: plain text, or a reference to a secret. */
+const templateValueSchema = Schema.Union([Schema.String, secretReferenceSchema]);
+
+/** The variables of a child process. Plain text is a setting: it is saved, shown and not redacted. */
+const processEnvironmentSchema = Schema.Record(Schema.String, templateValueSchema);
 
 /** Describes deterministic retry behavior shared by agent and metric transports. */
 const retryPolicySchema = Schema.Struct({
@@ -228,7 +236,9 @@ export {
   identifierLengthCheck,
   resourceIdSchema,
   retryPolicySchema,
+  processEnvironmentSchema,
   secretReferenceSchema,
+  templateValueSchema,
   sha256Schema,
   type JsonValue,
   type RawExcerpt,

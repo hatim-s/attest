@@ -139,6 +139,8 @@ export {
   toJsonPointer,
 } from './schema/json-pointer.js';
 
+export { looksLikeToken } from './project/token-text.js';
+
 export { projectManifestSchema } from './project/manifest.js';
 
 export type { ProjectManifest } from './project/manifest.js';

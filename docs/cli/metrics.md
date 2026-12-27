@@ -124,7 +124,9 @@ attest metric add remote-score \
   --dry-run
 ```
 
-Only environment-variable names are persisted for `--env`, `--header-env`, and `--query-env`.
+Only environment-variable names are persisted for `--env`, `--header-env`, and `--query-env`. For an
+executable metric, `--env-literal LOG_LEVEL=debug` saves a setting as plain text that is never
+redacted. See [variables, secrets and settings](agents.md#variables-secrets-and-settings).
 Authoring never calls a judge or HTTP endpoint. `metric test` and `eval run` do.
 
 ## Which metrics see secrets

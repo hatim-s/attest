@@ -9,7 +9,7 @@ import {
   relativePathSchema,
   resourceIdSchema,
   retryPolicySchema,
-  secretReferenceSchema,
+  processEnvironmentSchema,
 } from '../shared.js';
 import { METRIC_RESOURCE_SCHEMA_ID } from '../../schema/identifiers.js';
 
@@ -29,7 +29,7 @@ const executableMetricSchema = Schema.Struct({
   kind: Schema.Literal('exec'),
   argv: Schema.Array(Schema.String).check(Schema.isMinLength(1)),
   cwd: Schema.optional(relativePathSchema),
-  env: Schema.optional(Schema.Record(Schema.String, secretReferenceSchema)),
+  env: Schema.optional(processEnvironmentSchema),
   timeout_ms: Schema.optional(durationMillisecondsSchema),
 });
 

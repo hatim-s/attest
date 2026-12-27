@@ -77,7 +77,12 @@ const registerMetricAddCommand = (metric: Command, context: CommandContext): voi
     .option('--threshold <number>', 'judge pass threshold; defaults to 0.8')
     .option('--argv-json <json>', 'trusted executable argv JSON array')
     .option('--cwd <path>', 'project-relative executable working directory')
-    .option('--env <target=source-env>', 'executable environment secret reference', collect)
+    .option('--env <name=variable>', 'executable environment secret reference', collect)
+    .option(
+      '--env-literal <name=value>',
+      'executable environment setting saved as plain text',
+      collect,
+    )
     .option('--timeout <duration>', 'executable or HTTP timeout such as 30s')
     .option('--url <url>', 'HTTP metric URL')
     .addOption(

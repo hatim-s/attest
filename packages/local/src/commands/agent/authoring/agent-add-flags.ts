@@ -25,6 +25,7 @@ const AGENT_ADD_FLAGS: Readonly<Record<keyof AgentAddFields, string>> = {
   connectionMode: 'connection-mode',
   cwd: 'cwd',
   env: 'env',
+  envLiteral: 'env-literal',
   errorPointer: 'error-pointer',
   eventName: 'event-name',
   headerEnv: 'header-env',
@@ -81,7 +82,15 @@ const TRANSPORT_SELECTORS: readonly (readonly [keyof AgentAddFields, TransportSe
 
 const TRANSPORT_AUTHORING_FIELDS: Readonly<Record<TransportSelection, Set<keyof AgentAddFields>>> =
   {
-    native_cli: new Set(['argvJson', 'nativeCommand', 'cwd', 'env', 'sandboxJson', 'timeout']),
+    native_cli: new Set([
+      'argvJson',
+      'nativeCommand',
+      'cwd',
+      'env',
+      'envLiteral',
+      'sandboxJson',
+      'timeout',
+    ]),
     native_http: new Set(['nativeHttp', 'headerEnv', 'timeout']),
     callback: new Set([
       'callbackArtifactUrl',
@@ -100,6 +109,7 @@ const TRANSPORT_AUTHORING_FIELDS: Readonly<Record<TransportSelection, Set<keyof 
       'backgroundCommand',
       'cwd',
       'env',
+      'envLiteral',
       'errorPointer',
       'headerEnv',
       'invokeUrl',
@@ -116,6 +126,7 @@ const TRANSPORT_AUTHORING_FIELDS: Readonly<Record<TransportSelection, Set<keyof 
       'jsonlCommand',
       'cwd',
       'env',
+      'envLiteral',
       'bridgeConcurrency',
       'cancellationGrace',
       'timeout',
