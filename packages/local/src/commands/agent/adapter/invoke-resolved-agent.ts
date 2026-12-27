@@ -273,6 +273,21 @@ const startupFailure = (
   if (cause instanceof ProcessCleanupError && cause.completed !== undefined) {
     const completed = cause.completed;
 
+    const confirmation = cause.confirmationWarnings();
+
+    if (completed.status === 'ok' && completed.report?.ok === true && confirmation !== undefined) {
+      const warnings = [...completed.warnings, ...confirmation];
+      const attempt = { ...completed, warnings };
+
+      return {
+        ...attempt,
+        attempts: [
+          ...completed.attempts.slice(0, -1),
+          { ...(completed.attempts.at(-1) ?? completed), warnings },
+        ],
+      };
+    }
+
     const error = new AgentInvocationError(
       completed.status === 'invocation_error' ? completed.error.code : cause.code,
       completed.status === 'invocation_error' ? completed.error.message : cause.message,

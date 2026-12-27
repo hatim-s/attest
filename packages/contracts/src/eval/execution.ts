@@ -31,7 +31,12 @@ const invocationErrorCodeSchema = Schema.Literals([
 ]);
 
 /** Recoverable problems reported alongside a successfully parsed agent response. */
-const warningCodeSchema = Schema.Literals(['unknown_field', 'invalid_trace']);
+const warningCodeSchema = Schema.Literals([
+  'unknown_field',
+  'invalid_trace',
+  'process_cleanup_unconfirmed',
+  'process_observer_missing',
+]);
 
 const storyTurnsSchema = Schema.optional(
   Schema.Array(

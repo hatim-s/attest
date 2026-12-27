@@ -1,4 +1,5 @@
 import * as Cause from 'effect/Cause';
+import * as Exit from 'effect/Exit';
 import * as Effect from 'effect/Effect';
 import { finishWithRelease } from '../../../internal/lifecycle-cause.js';
 import {
@@ -9,6 +10,7 @@ import {
 } from '@attest/contracts';
 import {
   AgentInvocationError,
+  ProcessCleanupError,
   redactTransportText,
   type InvocationResult,
 } from '@attest/executor/invoke';
@@ -128,6 +130,25 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
               runtime.kind === 'session' ? runtime.session.close() : Effect.void,
             );
 
+            if (
+              Exit.isSuccess(primary) &&
+              primary.value.status === 'ok' &&
+              Exit.isFailure(release)
+            ) {
+              const [reason] = release.cause.reasons;
+
+              if (
+                release.cause.reasons.length === 1 &&
+                reason !== undefined &&
+                Cause.isFailReason(reason) &&
+                reason.error instanceof ProcessCleanupError
+              ) {
+                const retained = startupFailure(reason.error, primary.value.durationMs);
+
+                if (retained.status === 'ok') return retained;
+              }
+            }
+
             return yield* finishWithRelease(primary, [release]);
           }),
         );
@@ -225,7 +246,7 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
     attempts: redactProbeValue(invocationAttempts(invocation.attempts), resolved.secrets),
     response: redactProbeValue(invocation.report.value, resolved.secrets),
     transport: options.agent.transport.kind,
-    warnings: redactProbeValue(invocation.report.warnings, resolved.secrets),
+    warnings: redactProbeValue(invocation.warnings, resolved.secrets),
   };
 
   options.onProgress?.(`Agent ${options.agent.id} completed.`);

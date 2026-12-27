@@ -1,4 +1,5 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as Effect from 'effect/Effect';
@@ -88,25 +89,35 @@ describe('killProcessTree', () => {
       available: false,
     };
 
-    await vi.waitFor(async () => {
-      descendants = await Effect.runPromise(listDescendantProcesses(child.pid ?? -1));
-      expect(descendants.identities).toHaveLength(1);
-      expect(descendants.available).toBe(true);
-    });
+    try {
+      await vi.waitFor(
+        async () => {
+          descendants = await Effect.runPromise(listDescendantProcesses(child.pid ?? -1));
+          expect(descendants.identities).toHaveLength(1);
+          expect(descendants.available).toBe(true);
+        },
+        { timeout: 8_000 },
+      );
 
-    const survivors = await Effect.runPromise(
-      killProcessTree(child, {
-        graceMs: 200,
-        initialDescendants: descendants.identities,
-        initialObservationAvailable: descendants.available,
-        signalProcessGroup: true,
-      }),
-    );
+      const survivors = await Effect.runPromise(
+        killProcessTree(child, {
+          graceMs: 200,
+          initialDescendants: descendants.identities,
+          initialObservationAvailable: descendants.available,
+          signalProcessGroup: true,
+        }),
+      );
 
-    await closed;
+      await closed;
 
-    expect(survivors).toEqual({ unreapedProcessIds: [], cleanupConfirmed: true });
-  });
+      expect(survivors).toEqual({ unreapedProcessIds: [], cleanupConfirmed: true });
+    } finally {
+      if (child.exitCode === null && child.signalCode === null)
+        await Effect.runPromise(killProcessTree(child, { graceMs: 0, signalProcessGroup: true }));
+
+      await closed;
+    }
+  }, 15_000);
   it('escalates an owned child that ignores TERM and confirms close', async () => {
     const child = spawnInProcessGroup(
       [
@@ -238,15 +249,11 @@ describe('killProcessTree', () => {
 
   it('bounds an unresponsive ps observation inside a masked cleanup sweep', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-stalled-ps-'));
-    const pidFile = join(directory, 'ps-pid');
-    await writeFile(
-      join(directory, 'ps'),
-      `#!/bin/sh
- echo $$ > "${pidFile}"
- exec /bin/sleep 30
-`,
-      { mode: 0o755 },
-    );
+    const command = join(directory, 'ps');
+    const pendingRead = join(directory, 'pending-read');
+    // A FIFO keeps the observer blocked and gives ps a unique argument to check after cleanup.
+    execFileSync('/usr/bin/mkfifo', [pendingRead], { timeout: 10_000 });
+    await writeFile(command, `#!/bin/sh\nexec /bin/cat "${pendingRead}"\n`, { mode: 0o755 });
 
     const child = spawnInProcessGroup([process.execPath, '-e', 'setInterval(() => {}, 1000)'], {
       cwd: process.cwd(),
@@ -266,10 +273,16 @@ describe('killProcessTree', () => {
         }),
       );
 
-      const snapshotPid = Number((await readFile(pidFile, 'utf8')).trim());
       expect(Date.now() - started).toBeLessThan(4000);
       expect(survivors).toEqual({ unreapedProcessIds: [], cleanupConfirmed: false });
-      expect(() => process.kill(snapshotPid, 0)).toThrow();
+
+      const processes = execFileSync('/bin/ps', ['-Aww', '-o', 'command='], {
+        encoding: 'utf8',
+        timeout: 10_000,
+      });
+
+      expect(processes.includes(command)).toBe(false);
+      expect(processes.includes(pendingRead)).toBe(false);
       await closed;
     } finally {
       vi.unstubAllEnvs();
@@ -277,7 +290,7 @@ describe('killProcessTree', () => {
       await closed;
       await rm(directory, { recursive: true, force: true });
     }
-  }, 7000);
+  }, 30_000);
 });
 
 it('retains verified survivors without confirming cleanup', async () => {

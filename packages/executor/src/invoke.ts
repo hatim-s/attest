@@ -7,6 +7,7 @@ export { CliCleanupError } from './cli-invoker.js';
 export {
   killProcessTree,
   listDescendantProcesses,
+  processCleanupWarnings,
   spawnInProcessGroup,
   type ProcessIdentity,
   type ProcessSnapshot,

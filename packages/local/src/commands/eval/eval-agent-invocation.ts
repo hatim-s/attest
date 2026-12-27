@@ -4,9 +4,15 @@ import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { parseWithSchemaSync, type AgentResource, type AgentRequest } from '@attest/contracts';
+import {
+  parseWithSchemaSync,
+  type AgentResource,
+  type AgentRequest,
+  type ContractWarning,
+} from '@attest/contracts';
 import {
   CliCleanupError,
+  ProcessCleanupError,
   isSandboxAttemptCleanupError,
   type InvocationResult,
 } from '@attest/executor/invoke';
@@ -81,7 +87,7 @@ const caseExecutionFrom = Effect.fn('caseExecutionFrom')(function* (
     outcome: 'completed',
     response: invocation.report.value,
     trace: invocation.report.value.trace,
-    warnings: invocation.report.warnings,
+    warnings: invocation.warnings,
   };
 });
 
@@ -99,12 +105,14 @@ const startRuntime = Effect.fn('startRuntime')(function* (
 /** Owns the tested agent and writer transports for the lifetime of a run. */
 const createEvalAgentInvocation: (
   projectRoot: string,
-  invokeSandbox?: typeof invokeVercelSandboxAgent,
+  invokeSandbox: typeof invokeVercelSandboxAgent | undefined,
+  retainWarning: (warning: ContractWarning) => boolean,
 ) => Effect.Effect<EvalAgentInvocation, never, Scope.Scope> = Effect.fn(
   'createEvalAgentInvocation',
 )(function* (
   projectRoot: string,
-  invokeSandbox?: typeof invokeVercelSandboxAgent,
+  invokeSandbox: typeof invokeVercelSandboxAgent | undefined,
+  retainWarning: (warning: ContractWarning) => boolean,
 ): Effect.fn.Return<EvalAgentInvocation, never, Scope.Scope> {
   const scope = yield* Effect.scope;
   const runtimes = new Map<string, Fiber.Fiber<AgentRuntime, Error>>();
@@ -168,6 +176,15 @@ const createEvalAgentInvocation: (
       },
     );
 
+    const warnings = invocation.warnings.filter(retainWarning);
+
+    if (warnings.length !== invocation.warnings.length) {
+      invocation.warnings = warnings;
+      const lastAttempt = invocation.attempts.at(-1);
+
+      if (lastAttempt !== undefined) lastAttempt.warnings = warnings;
+    }
+
     const cleanupSecrets: string[] = [];
 
     if (invocation.status === 'invocation_error') {
@@ -215,7 +232,24 @@ const createEvalAgentInvocation: (
 
         const releases = yield* Effect.forEach(acquired, ({ exit }) =>
           Exit.isSuccess(exit) && exit.value.kind === 'session'
-            ? Effect.exit(exit.value.session.close())
+            ? Effect.exit(
+                recoverOrdinary(exit.value.session.close(), (error) => {
+                  if (error instanceof ProcessCleanupError && error.completed?.status === 'ok') {
+                    const warnings = error.confirmationWarnings();
+
+                    if (warnings !== undefined) {
+                      for (const warning of warnings.filter(retainWarning)) {
+                        if (warning.code !== 'process_observer_missing')
+                          process.emitWarning(warning.message);
+                      }
+
+                      return Effect.void;
+                    }
+                  }
+
+                  return Effect.fail(error);
+                }),
+              )
             : Effect.succeed(Exit.void),
         );
 

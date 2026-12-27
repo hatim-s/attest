@@ -5,7 +5,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Deferred from 'effect/Deferred';
 import * as Scope from 'effect/Scope';
 import { createServer, type Socket } from 'node:net';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -52,9 +52,11 @@ describe('native process ownership', () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-readiness-cleanup-'));
     await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
 
-    // The probe answers once stderr has had time to arrive; its body refuses cancellation.
+    const stderrWritten = join(directory, 'stderr-written');
+
+    // The probe's body refuses cancellation after the child flushes its startup diagnostics.
     const probe = vi.fn(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await vi.waitFor(() => access(stderrWritten), { timeout: 7_000 });
 
       return new Response(
         new ReadableStream({
@@ -75,14 +77,14 @@ describe('native process ownership', () => {
         start_argv: [
           process.execPath,
           '-e',
-          "process.stderr.write('boom\\n'); setInterval(() => {}, 1000)",
+          `process.stderr.write('boom\\n', () => require('node:fs').writeFileSync(${JSON.stringify(stderrWritten)}, 'ready')); setInterval(() => {}, 1000)`,
         ],
         readiness: { kind: 'http', url: 'http://127.0.0.1:9/ready' },
         invoke: { method: 'POST', url: 'http://127.0.0.1:9/invoke', body: '{{request}}' },
         extraction: { result_pointer: '/output' },
         stop_timeout_ms: 500,
       },
-      timeouts: { connect_ms: 2000 },
+      timeouts: { connect_ms: 10_000 },
     };
 
     try {
@@ -109,7 +111,7 @@ describe('native process ownership', () => {
       vi.unstubAllEnvs();
       await rm(directory, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it('retains background cleanup after its first close observer is interrupted', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-background-close-'));

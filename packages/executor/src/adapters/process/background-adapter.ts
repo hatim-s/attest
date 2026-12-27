@@ -339,7 +339,10 @@ class BackgroundAgentSession {
       ),
     );
 
-    const snapshot = yield* Effect.exit(this.process.snapshotDescendants());
+    const snapshot = yield* Effect.exit(
+      this.process.running ? this.process.snapshotDescendants() : Effect.void,
+    );
+
     const shutdown = yield* Effect.exit(this.requestShutdown());
 
     const terminated = yield* Effect.exit(

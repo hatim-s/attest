@@ -218,9 +218,9 @@ reports each one as a warning.
 
 ### Process cleanup confirmation
 
-A CLI attempt cannot be retried when descendant observations or final verification are unavailable, or known descendants remain alive. The completed attempt is retained in a typed cleanup failure. An empty PID list alone does not confirm cleanup: an unavailable `ps` observation can produce no identities while an escaped descendant still runs. Identity checks remain mandatory before signalling; uncertainty never authorizes killing an arbitrary PID or a group whose direct child is no longer owned.
+A CLI attempt cannot be retried when descendant observation or final verification is unavailable, or known descendants remain alive. When the command exited zero and returned a valid envelope, Attest keeps the response and records a cleanup warning. The warning includes the PIDs of any unreaped or unverified descendants. An empty PID list does not confirm cleanup when process observation was unavailable.
 
-CLI execution requires a `ps` implementation supporting the requested process identity fields, including `lstart` (macOS `ps` or a compatible Linux procps installation). Hosts without it fail CLI cleanup verification; an empty observation is not substituted for the missing tool.
+Attest uses `ps` with the process start time and command fields on macOS and compatible Linux installations. If `ps` is missing, Attest prints a warning once per eval run. It still signals a live process group it owns. After the leader exits, Attest checks group membership and process identity before signaling. The sweep reserves time after the grace period to verify survivors and send SIGKILL.
 
 On macOS, simultaneous CLI launches can slow down `ps` even when the agent exits successfully. The snapshots taken at launch and first output can each use up to five seconds, including time reserved to reap the observer. A request to terminate the agent cancels any wait beyond the usual two seconds. Attest waits for the original snapshot because a later query could miss a child whose parent already exited.
 

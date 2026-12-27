@@ -2,9 +2,9 @@ import * as Effect from 'effect/Effect';
 import * as Deferred from 'effect/Deferred';
 import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
-import { ProcessCleanupError } from './process-cleanup.js';
+import { ProcessCleanupError, ProcessConfirmationError } from './process-cleanup.js';
 import type { AgentRequest } from '@attest/contracts';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { Readable } from 'node:stream';
 
 import { AgentInvocationError } from '../../errors.js';
@@ -12,6 +12,7 @@ import {
   identityKey,
   killProcessTree,
   listDescendantProcesses,
+  spawnInProcessGroup,
   type ProcessIdentity,
 } from '../../internal/process-tree.js';
 
@@ -56,15 +57,7 @@ class ManagedChild {
 
   /** Spawns argv directly, never through a shell, and waits for the OS spawn boundary. */
   static start = Effect.fn('ManagedChild.start')(function* (options: ManagedChildOptions) {
-    const [executable, ...argumentsList] = options.argv;
-
-    const child = spawn(executable, argumentsList, {
-      cwd: options.cwd,
-      detached: true,
-      env: options.env,
-      shell: false,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
+    const child = spawnInProcessGroup(options.argv, { cwd: options.cwd, env: options.env });
 
     const managed = new ManagedChild(child, options.stderrCapBytes);
     yield* Effect.callback<void, AgentInvocationError>((resume) => {
@@ -195,10 +188,13 @@ class ManagedChild {
     const processId = this.child.pid;
 
     if (processId === undefined) return;
+    const running = this.running;
     const discovered = yield* listDescendantProcesses(processId);
-    const retained = new Map(this.descendants.map((identity) => [identityKey(identity), identity]));
-
     this.observationsAvailable = this.observationsAvailable && discovered.available;
+
+    // A reaped PID no longer establishes parentage. The sweep checks the owned group separately.
+    if (!running) return;
+    const retained = new Map(this.descendants.map((identity) => [identityKey(identity), identity]));
 
     for (const identity of discovered.identities) retained.set(identityKey(identity), identity);
     // Graceful shutdown can reparent descendants; never discard the pre-shutdown snapshot.
@@ -234,13 +230,16 @@ class ManagedChild {
     if (Exit.isFailure(snapshot) || Exit.isFailure(swept) || Exit.isFailure(closed))
       return yield* Effect.fail(new ProcessCleanupError([snapshot, swept, closed]));
 
-    if (!swept.value.cleanupConfirmed || Option.isNone(closed.value))
+    if (Option.isNone(closed.value))
       return yield* Effect.fail(
-        new AgentInvocationError('network', 'Managed process cleanup could not be confirmed.', {
+        new AgentInvocationError('network', 'Managed process did not confirm close.', {
           applicationStarted: true,
           cause: { cleanup: swept.value, closed: closed.value },
         }),
       );
+
+    if (!swept.value.cleanupConfirmed)
+      return yield* Effect.fail(new ProcessConfirmationError(swept.value));
 
     return swept.value.unreapedProcessIds;
   }, Effect.uninterruptible);

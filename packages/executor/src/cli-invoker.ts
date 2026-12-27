@@ -27,9 +27,11 @@ import {
 import {
   killProcessTree,
   observeProcessSnapshot,
+  processCleanupWarnings,
   spawnInProcessGroup,
   type ProcessIdentity,
 } from './internal/process-tree.js';
+import { validateResponseEnvelope } from './internal/invocation-retry.js';
 import { resolveInvocationEnv } from './invocation-env.js';
 import type {
   InvocationAttempt,
@@ -43,6 +45,7 @@ const STDERR_EXCERPT_BYTES = 4096;
 type TerminalEvent =
   | { type: 'abort' }
   | { type: 'close'; exitCode: number | null }
+  | { type: 'exited'; exitCode: number | null }
   | { type: 'output_cap' }
   | { type: 'spawn_error'; error: Error }
   | { type: 'timeout' };
@@ -51,6 +54,7 @@ type InvocationCapture = {
   cleanup: () => void;
   expire: () => void;
   close: Deferred.Deferred<void>;
+  exited: Deferred.Deferred<TerminalEvent>;
   terminal: Deferred.Deferred<TerminalEvent>;
   firstStdout: Deferred.Deferred<void>;
   readRawExcerpt: (forceTruncated?: boolean) => RawExcerpt;
@@ -100,6 +104,7 @@ const captureInvocation = (child: ChildProcess, options: CaptureOptions): Invoca
   let stdoutStarted = false;
   const terminal = Deferred.makeUnsafe<TerminalEvent>();
   const close = Deferred.makeUnsafe<void>();
+  const exited = Deferred.makeUnsafe<TerminalEvent>();
   const firstStdout = Deferred.makeUnsafe<void>();
 
   const resolveOnce = (event: TerminalEvent): void => {
@@ -149,6 +154,12 @@ const captureInvocation = (child: ChildProcess, options: CaptureOptions): Invoca
   child.stderr?.on('data', stderr);
   child.once('error', error);
   child.once('close', closed);
+
+  const exit = (exitCode: number | null): void => {
+    Deferred.doneUnsafe(exited, Effect.succeed({ type: 'exited', exitCode }));
+  };
+
+  child.once('exit', exit);
   child.stdin?.on('error', stdinError);
 
   const abort = (): void => resolveOnce({ type: 'abort' });
@@ -165,6 +176,7 @@ const captureInvocation = (child: ChildProcess, options: CaptureOptions): Invoca
       child.stderr?.off('data', stderr);
       child.off('close', acknowledgeClose);
       child.off('close', closed);
+      child.off('exit', exit);
       // Keep error sinks until destroyed streams settle, including a missing close acknowledgement.
       child.stdin?.destroy();
       child.stdout?.destroy();
@@ -173,6 +185,7 @@ const captureInvocation = (child: ChildProcess, options: CaptureOptions): Invoca
     expire: () => resolveOnce({ type: 'timeout' }),
     terminal,
     close,
+    exited,
     firstStdout,
     readStdout: () => Buffer.concat(stdoutChunks, stdoutBytes).toString('utf8'),
     readRawExcerpt: (forceTruncated = false) =>
@@ -326,12 +339,18 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
           Effect.gen(function* () {
             child.stdin?.end(JSON.stringify(request));
 
-            return yield* Deferred.await(capture.terminal);
+            // A helper can inherit stdout and hold it open after the agent exits.
+            return yield* Effect.raceFirst(
+              Deferred.await(capture.terminal),
+              Deferred.await(capture.exited),
+            );
           }),
         ),
       );
 
-      const signalProcessGroup = Exit.isFailure(primary) || primary.value.type !== 'close';
+      const signalProcessGroup =
+        Exit.isFailure(primary) ||
+        (primary.value.type !== 'close' && primary.value.type !== 'exited');
 
       if (signalProcessGroup) Deferred.doneUnsafe(terminationRequested, Effect.void);
 
@@ -357,16 +376,6 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
       );
 
       if (Exit.isFailure(swept)) causes.push(swept.cause);
-      else if (!swept.value.cleanupConfirmed) {
-        causes.push(
-          Cause.fail(
-            new CliInfrastructureError({
-              operation: 'verify_process_cleanup',
-              cause: swept.value,
-            }),
-          ),
-        );
-      }
 
       const closed = yield* Effect.exit(
         Effect.timeoutOption(Effect.interruptible(Deferred.await(capture.close)), 1000),
@@ -389,18 +398,56 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
       if (Exit.isFailure(detached)) causes.push(detached.cause);
 
       if (Exit.isFailure(primary)) {
+        if (Exit.isSuccess(swept) && !swept.value.cleanupConfirmed)
+          causes.push(
+            Cause.fail(
+              new CliInfrastructureError({
+                operation: 'verify_process_cleanup',
+                cause: swept.value,
+              }),
+            ),
+          );
+
         return yield* Effect.failCause(
           Cause.annotate(primary.cause, Context.make(CliCleanupDiagnostics, { causes })),
         );
       }
 
-      const terminal = primary.value;
+      const terminal =
+        primary.value.type === 'exited' && Deferred.isDoneUnsafe(capture.terminal)
+          ? yield* Deferred.await(capture.terminal)
+          : primary.value;
 
       const unreapedProcessIds = Exit.isSuccess(swept)
         ? swept.value.unreapedProcessIds
         : snapshots.map((item) => item.processId);
 
       const attempt = classifyAttempt(terminal, capture, options, unreapedProcessIds, duration);
+
+      if (Exit.isSuccess(swept) && !swept.value.cleanupConfirmed) {
+        if (causes.length === 0 && attempt.status === 'ok') {
+          const validated = validateResponseEnvelope(attempt);
+
+          if (validated.status === 'ok') {
+            return {
+              ...validated,
+              warnings: [
+                ...validated.warnings,
+                ...processCleanupWarnings(swept.value, 'CLI agent'),
+              ],
+            };
+          }
+        }
+
+        causes.push(
+          Cause.fail(
+            new CliInfrastructureError({
+              operation: 'verify_process_cleanup',
+              cause: swept.value,
+            }),
+          ),
+        );
+      }
 
       if (causes.length > 0) return yield* Effect.fail(new CliCleanupError({ causes, attempt }));
 
@@ -420,7 +467,9 @@ const classifyAttempt = (
   const diagnostics = describeProcessExit(
     capture.readStderrExcerpt(),
     unreapedProcessIds,
-    terminal.type === 'close' ? (terminal.exitCode ?? undefined) : undefined,
+    terminal.type === 'close' || terminal.type === 'exited'
+      ? (terminal.exitCode ?? undefined)
+      : undefined,
   );
 
   const fail = (error: AgentInvocationError, rawExcerpt: RawExcerpt): InvocationAttempt =>

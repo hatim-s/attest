@@ -205,7 +205,7 @@ describe('agent test command', () => {
   });
 });
 
-it('records CLI cleanup failure with completed attempt evidence', async () => {
+it('records completed CLI evidence and a warning when cleanup is unconfirmed', async () => {
   const root = await realpath(await createAgentProject());
   const directory = await mkdtemp(join(tmpdir(), 'attest-recorded-cleanup-'));
   const pidFile = join(directory, 'owned-pids');
@@ -242,19 +242,18 @@ it('records CLI cleanup failure with completed attempt evidence', async () => {
             }),
         }),
       ).then(valueFromExit),
-    ).rejects.toMatchObject({
-      code: 'invocation_failed',
-      message: 'Agent connection test failed: CLI cleanup could not be confirmed.',
+    ).resolves.toMatchObject({
+      response: { output: 'completed' },
+      warnings: [{ code: 'process_cleanup_unconfirmed' }],
     });
     expect(recorded).toHaveLength(1);
     expect(recorded[0]).toMatchObject({
-      outcome: 'invocation_error',
-      errorCode: 'network',
-      errorMessage: 'CLI cleanup could not be confirmed.',
+      outcome: 'completed',
+      warnings: [{ code: 'process_cleanup_unconfirmed' }],
       diagnostics: { exitCode: 0 },
       attempts: [
         {
-          status: 'invocation_error',
+          status: 'ok',
           diagnostics: { exitCode: 0 },
         },
       ],
@@ -274,7 +273,7 @@ it('records CLI cleanup failure with completed attempt evidence', async () => {
 
     await rm(directory, { recursive: true, force: true });
   }
-});
+}, 15_000);
 
 it.each(['ok', 'invocation_error'] as const)(
   'preserves survivor evidence when projecting %s CLI cleanup failure',

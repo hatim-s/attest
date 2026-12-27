@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { invokeAgent } from '../invoke.js';
 import { invokeCliAgent } from '../cli-invoker.js';
+import * as processTree from '../internal/process-tree.js';
 import type { NativeAgentTarget } from '../types.js';
 import type { InvocationAttempt, InvokeOptions } from '../types.js';
 
@@ -403,6 +404,89 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(attempt.diagnostics.exitCode).toBe(23);
   });
 
+  it(
+    'keeps a validated reply when a delayed process observation cannot confirm cleanup',
+    async () => {
+      const observe = vi
+        .spyOn(processTree, 'observeProcessSnapshot')
+        .mockImplementation(() =>
+          Effect.sleep(60).pipe(Effect.as({ identities: [], available: false })),
+        );
+
+      try {
+        const result = await Effect.runPromise(
+          invokeAgent(createCanonicalTarget('happy'), request, { ...createOptions(), retries: 2 }),
+        );
+
+        expect(result).toMatchObject({
+          status: 'ok',
+          diagnostics: { exitCode: 0 },
+          warnings: [{ code: 'process_cleanup_unconfirmed' }],
+        });
+        expect(result.attempts).toHaveLength(1);
+        expect(observe).toHaveBeenCalled();
+      } finally {
+        observe.mockRestore();
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it('cleans up a helper in the agent group after its parent exits normally', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'attest-agent-group-'));
+    const ready = join(directory, 'pid');
+    let helper: number | undefined;
+
+    try {
+      const result = await Effect.runPromise(
+        invokeAgent(
+          createInlineTarget(`
+            const fs = require('node:fs');
+            const { spawn } = require('node:child_process');
+            const code = "process.on('SIGTERM', () => {}); require('node:fs').writeFileSync(process.argv[1], String(process.pid)); setInterval(() => {}, 1000);";
+            const helper = spawn(process.execPath, ['-e', code, process.env.HELPER_READY], { stdio: ['ignore', 'inherit', 'ignore'] });
+            helper.unref();
+            const wait = setInterval(() => {
+              if (!fs.existsSync(process.env.HELPER_READY)) return;
+              clearInterval(wait);
+              console.log(JSON.stringify({ protocol: 'attest.agent-invocation', output: helper.pid }));
+            }, 10);
+            process.stdin.resume();
+          `),
+          request,
+          {
+            ...createOptions({
+              env: createEnvironment({ HELPER_READY: ready }),
+              terminationGraceMs: 100,
+            }),
+            retries: 0,
+          },
+        ),
+      );
+
+      helper = Number(await readFile(ready, 'utf8'));
+
+      expect(result.status).toBe('ok');
+      await waitForMissingProcessError(helper);
+    } finally {
+      if (helper === undefined) {
+        const receipt = await readFile(ready, 'utf8').catch(() => undefined);
+
+        if (receipt !== undefined) helper = Number(receipt);
+      }
+
+      if (helper !== undefined) {
+        try {
+          process.kill(helper, 'SIGKILL');
+        } catch (error) {
+          if (!isMissingProcessError(error)) throw error;
+        }
+      }
+
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 45_000);
+
   it('returns spawn_failed when the executable does not exist', async () => {
     const target: Extract<NativeAgentTarget, { type: 'cli' }> = {
       type: 'cli',
@@ -476,30 +560,62 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
 
   it('joins the first-output snapshot and sweeps an escaped descendant after normal root close', async () => {
     await withHeartbeatFile(async (heartbeatFile) => {
+      const snapshotFile = `${heartbeatFile}.snapshot`;
+      const observe = processTree.observeProcessSnapshot;
+
+      const observation = vi
+        .spyOn(processTree, 'observeProcessSnapshot')
+        .mockImplementation((processId, termination) =>
+          observe(processId, termination).pipe(
+            Effect.tap(() => Effect.promise(() => writeFile(snapshotFile, 'observed'))),
+          ),
+        )
+        .mockImplementationOnce(() => Effect.succeed({ identities: [], available: true }));
+
       const program = `
+        const fs = require('node:fs');
         const { spawn } = require('node:child_process');
+        const file = process.env.ORPHAN_HEARTBEAT_FILE;
         const code = "const fs = require('node:fs'); const file = process.argv[1]; fs.appendFileSync(file, 'PID ' + process.pid + ' '); setInterval(() => fs.appendFileSync(file, 'tick '), 30);";
-        const child = spawn(process.execPath, ['-e', code, process.env.ORPHAN_HEARTBEAT_FILE], { detached: true, stdio: 'ignore' });
+        const child = spawn(process.execPath, ['-e', code, file], { detached: true, stdio: 'ignore' });
         child.unref();
-        setTimeout(() => { process.stdout.write(JSON.stringify({ output: 'normal' })); setTimeout(() => process.exit(0), 250); }, 100);
+        const heartbeat = setInterval(() => {
+          if (!fs.existsSync(file)) return;
+          clearInterval(heartbeat);
+          process.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output: 'normal' }));
+          const snapshot = setInterval(() => {
+            if (!fs.existsSync(process.env.SNAPSHOT_FILE)) return;
+            clearInterval(snapshot);
+          }, 25);
+        }, 25);
+        process.stdin.resume();
       `;
 
-      const attempt = await runCliAgent(
-        createInlineTarget(program),
-        request,
-        createOptions({
-          terminationGraceMs: 100,
-          env: createEnvironment({ ORPHAN_HEARTBEAT_FILE: heartbeatFile }),
-        }),
-      );
+      try {
+        const attempt = await runCliAgent(
+          createInlineTarget(program),
+          request,
+          createOptions({
+            timeoutMs: 15_000,
+            terminationGraceMs: 100,
+            env: createEnvironment({
+              ORPHAN_HEARTBEAT_FILE: heartbeatFile,
+              SNAPSHOT_FILE: snapshotFile,
+            }),
+          }),
+        );
 
-      expect(attempt).toMatchObject({ status: 'ok', raw: { output: 'normal' } });
-      expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
-      await expectHeartbeatStopped(heartbeatFile);
-      const processId = parseHeartbeatProcessId(await readHeartbeat(heartbeatFile));
-      expect(await waitForMissingProcessError(processId)).toMatchObject({ code: 'ESRCH' });
+        expect(attempt).toMatchObject({ status: 'ok', raw: { output: 'normal' } });
+        expect(observation).toHaveBeenCalledTimes(2);
+        expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
+        await expectHeartbeatStopped(heartbeatFile);
+        const processId = parseHeartbeatProcessId(await readHeartbeat(heartbeatFile));
+        expect(await waitForMissingProcessError(processId)).toMatchObject({ code: 'ESRCH' });
+      } finally {
+        observation.mockRestore();
+      }
     });
-  });
+  }, 30_000);
 
   it.runIf(process.platform === 'darwin')(
     'joins slow macOS snapshots after CLI close without repeating either observation',
