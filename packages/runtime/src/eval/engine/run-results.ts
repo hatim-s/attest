@@ -17,6 +17,7 @@ import {
 import { toSampledCaseList } from '@attest/core';
 
 import { summarizeEvalCases } from '../normalization.js';
+import type { RunFailure } from './run-failures.js';
 import type {
   EvalExecutionResult,
   EvalRunStatus,
@@ -109,8 +110,7 @@ const completedResult = ({
 type RunOutcome = {
   status: EvalRunStatus;
   expiredLimitMs?: number;
-  junitFailure?: string;
-  stepFailures: readonly string[];
+  failures: readonly RunFailure[];
   finishedCases: number;
 };
 
@@ -133,7 +133,7 @@ const deadlineMessage = (run: Readonly<EvalRun>, limit: number, finishedCases: n
  */
 const failureMessage = (
   { error_cases, total_cases }: EvalRunSummary,
-  { status, expiredLimitMs, stepFailures, finishedCases }: RunOutcome,
+  { status, expiredLimitMs, failures, finishedCases }: RunOutcome,
   run: Readonly<EvalRun>,
 ): string => {
   const errored = error_cases === 0 ? [] : [`${error_cases} of ${total_cases} cases errored.`];
@@ -145,7 +145,11 @@ const failureMessage = (
         ? [deadlineMessage(run, expiredLimitMs, finishedCases)]
         : errored;
 
-  return [...own, ...new Set(stepFailures)].join(' ') || 'Eval run failed.';
+  const messages = failures.flatMap(({ code, message }) =>
+    code === 'case_evidence' ? [] : [message],
+  );
+
+  return [...own, ...new Set(messages)].join(' ') || 'Eval run failed.';
 };
 
 /** Picks the terminal result envelope for a finished run. */
@@ -169,14 +173,16 @@ const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFina
     ...failingCases,
   };
 
+  const outputFailure = outcome.failures.find(({ code }) => code === 'output_write_failed');
+
   if (
     status === 'failed' &&
-    outcome.junitFailure !== undefined &&
+    outputFailure !== undefined &&
     outcome.expiredLimitMs === undefined &&
     summary.error_cases === 0 &&
-    outcome.stepFailures.length === 1
+    outcome.failures.every(({ code }) => code !== 'run_failed')
   )
-    return terminalFailure('output_write_failed', outcome.junitFailure, details);
+    return terminalFailure('output_write_failed', outputFailure.message, details);
 
   return terminalFailure(
     status === 'cancelled' ? 'cancelled' : 'run_failed',

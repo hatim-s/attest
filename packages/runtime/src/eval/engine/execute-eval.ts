@@ -1,12 +1,11 @@
-import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { withCancellationOwner } from '@attest/executor/lifecycle';
 import { observe, ordinaryError, withEvidence } from '../lifecycle.js';
-import { AttestError, type EvalEvent } from '@attest/contracts';
-import { StoreError, toBaselineComparison, type RunDiff } from '@attest/core';
+import type { EvalEvent } from '@attest/contracts';
+import { toBaselineComparison, type RunDiff } from '@attest/core';
 
-import { EvalEngineError, isCleanupUncertain, safeErrorMessage } from '../errors.js';
+import { EvalEngineError, isCleanupUncertain } from '../errors.js';
 import { withEvalHooks } from '../hooks.js';
 import { evaluatePassGates } from '../pass-gates.js';
 import { createEvalJUnitPayload } from '../junit.js';
@@ -24,6 +23,12 @@ import type {
 import { createEventCollector, MAXIMUM_EVENTS } from './event-collector.js';
 import { executeCases } from './execute-cases.js';
 import { expectedEventCount, validateResolvedPlan } from './plan-validation.js';
+import {
+  createRunFailureRecorder,
+  describeRunFailure,
+  storedReasonFor,
+  type RunFailure,
+} from './run-failures.js';
 import {
   defaultTerminalFailure,
   preOrchestrationFailure,
@@ -43,7 +48,7 @@ type RunStatusInputs = {
   hasCaseError: boolean;
   casePersistenceConfirmed: boolean;
   cleanupConfirmed: boolean;
-  stepFailureCount: number;
+  failures: readonly RunFailure[];
 };
 
 /**
@@ -55,23 +60,15 @@ const classifyRunStatus = (inputs: RunStatusInputs): EvalRunStatus => {
 
   if (inputs.callerCancelled || (!inputs.timedOut && inputs.hasCancelledCase)) return 'cancelled';
 
-  if (inputs.timedOut || inputs.hasCaseError || inputs.stepFailureCount > 0) {
+  if (
+    inputs.timedOut ||
+    inputs.hasCaseError ||
+    inputs.failures.some(({ code }) => code !== 'case_evidence')
+  ) {
     return 'failed';
   }
 
   return 'completed';
-};
-
-/** Reads messages declared safe by a hook adapter, including an aggregated after-run failure. */
-const declaredHookMessage = (error: Error | undefined): string | undefined => {
-  if (error instanceof AttestError && error.code === 'run_failed') return error.message;
-
-  if (error instanceof AggregateError) {
-    return error.errors.find(
-      (member): member is AttestError =>
-        member instanceof AttestError && member.code === 'run_failed',
-    )?.message;
-  }
 };
 
 /** Requests business abort on interruption and joins the evidence owner before returning its Cause. */
@@ -128,47 +125,17 @@ const executeOwned = <Payload>(
     if (Exit.isFailure(created)) {
       if (!ordinaryError(created.cause)) return yield* Effect.failCause(created.cause);
 
-      return yield* early(
-        'failed',
-        safeErrorMessage(ordinaryError(created.cause), 'Eval run creation failed.'),
-      );
+      return yield* early('failed', describeRunFailure('create', created.cause).message);
     }
 
-    const collector = createEventCollector(now, options.onEvent);
-    const causes: Cause.Cause<Error>[] = [];
-    const stepFailures: string[] = [];
+    const recorder = createRunFailureRecorder();
+    const { failures, record, attempt } = recorder;
+    const collector = createEventCollector(now, options.onEvent, (cause) =>
+      record('delivery', cause),
+    );
 
-    const attempt = <A>(operation: () => Effect.Effect<A, Error>, failure: string) =>
-      Effect.gen(function* () {
-        const exit = yield* observe(operation);
-
-        if (Exit.isFailure(exit)) {
-          causes.push(exit.cause);
-          const error = ordinaryError(exit.cause);
-          stepFailures.push(error instanceof StoreError ? error.message : failure);
-        }
-
-        return exit;
-      });
-
-    const hookFailures: string[] = [];
-
-    const attemptRunHook = (
-      phase: 'before_run' | 'after_run',
-      operation: () => Effect.Effect<void, Error>,
-    ) =>
-      Effect.gen(function* () {
-        const fallback = `The ${phase} hook failed.`;
-        const exit = yield* attempt(operation, fallback);
-
-        if (Exit.isFailure(exit)) {
-          const message = declaredHookMessage(ordinaryError(exit.cause)) ?? fallback;
-          stepFailures[stepFailures.length - 1] = message;
-          hookFailures.push(message);
-        }
-
-        return exit;
-      });
+    const gatherCauses = () =>
+      failures.flatMap(({ cause }) => (cause === undefined ? [] : [cause]));
 
     const timeoutMs = run.effective_command.resolved.timeout_ms;
 
@@ -183,16 +150,10 @@ const executeOwned = <Payload>(
 
     if (run.snapshot.selection) data = { ...data, selection: run.snapshot.selection };
 
-    const started = yield* attempt(
-      () => collector.emit({ event: 'run_started', data }),
-      'Eval start event emission failed.',
-    );
+    const started = yield* attempt('start', () => collector.emit({ event: 'run_started', data }));
 
     if (Exit.isFailure(started)) {
-      const failed = yield* early(
-        'failed',
-        safeErrorMessage(ordinaryError(started.cause), 'Eval start event emission failed.'),
-      );
+      const failed = yield* early('failed', describeRunFailure('start', started.cause).message);
 
       const finalized = yield* observe(() =>
         persistence.finalizeRun(run.run_id, 'failed', failed.summary),
@@ -200,11 +161,7 @@ const executeOwned = <Payload>(
 
       failed.can_release_cancellation_ownership = Exit.isSuccess(finalized);
 
-      const all = [
-        ...causes,
-        ...collector.causes,
-        ...(Exit.isFailure(finalized) ? [finalized.cause] : []),
-      ];
+      const all = [...gatherCauses(), ...(Exit.isFailure(finalized) ? [finalized.cause] : [])];
 
       const fatal = all.find((c) => ordinaryError(c) === undefined);
 
@@ -221,12 +178,12 @@ const executeOwned = <Payload>(
 
     let records: EvalCaseRecord<Payload>[] = [];
     let casePersistenceConfirmed = true;
-    yield* attempt(
-      () =>
+
+    const runCasesPhase = () =>
+      attempt('orchestration', () =>
         Effect.scoped(
           Effect.gen(function* () {
-            // The Effect clock supports delays beyond the native timer limit. The scope stops the
-            // deadline before runner cleanup even if admission or scheduling fails.
+            // Stop the deadline before cleanup, even when admission or scheduling fails.
             if (timeoutMs !== undefined) {
               yield* Effect.forkScoped(
                 Effect.sleep(timeoutMs).pipe(
@@ -240,7 +197,7 @@ const executeOwned = <Payload>(
               );
             }
 
-            const before = yield* attemptRunHook(
+            const before = yield* attempt(
               'before_run',
               () => runner.beforeRun?.(run.run_id, signal) ?? Effect.void,
             );
@@ -254,23 +211,21 @@ const executeOwned = <Payload>(
               persistence,
               signal,
               collector.emit,
+              recorder,
             );
 
             records = state.records;
-            causes.push(...state.causes);
-            stepFailures.push(...state.stepFailures);
             casePersistenceConfirmed = state.persistenceConfirmed;
           }),
         ),
-      'Eval orchestration failed.',
-    );
+      );
+
+    const cleanupPhase = () =>
+      attempt('cleanup', () => runner.cleanup?.(run.run_id) ?? Effect.void);
+
+    yield* runCasesPhase();
     const timedOut = deadline.signal.aborted;
-
-    const cleanup = yield* attempt(
-      () => runner.cleanup?.(run.run_id) ?? Effect.void,
-      'Eval runner cleanup failed.',
-    );
-
+    const cleanup = yield* cleanupPhase();
     let cleanupConfirmed = Exit.isSuccess(cleanup);
     const normalized = records.map((r) => r.normalized);
     const summary = summarizeEvalCases(normalized);
@@ -282,7 +237,7 @@ const executeOwned = <Payload>(
       hasCaseError: normalized.some((c) => c.verdict === 'error'),
       casePersistenceConfirmed,
       cleanupConfirmed,
-      stepFailureCount: stepFailures.length,
+      failures,
     });
 
     const grade = (status: EvalRunStatus) =>
@@ -295,32 +250,33 @@ const executeOwned = <Payload>(
 
     let baselineDiff: RunDiff | undefined;
     let junit: EvalJUnitPayload | undefined;
-    let junitFailure: string | undefined;
 
     const { baseline_run_id: baselineRunId, junit_path: junitPath } =
       run.effective_command.resolved;
 
     // The diff reads the stored run, so it needs every case on disk. A cancelled run ends without it.
-    if (
-      baselineRunId !== undefined &&
-      casePersistenceConfirmed &&
-      normalized.length > 0 &&
-      classifyRunStatus(statusInputs()) !== 'cancelled'
-    ) {
-      const baseline = options.baseline;
+    const compareBaselinePhase = () =>
+      Effect.gen(function* () {
+        if (
+          baselineRunId !== undefined &&
+          casePersistenceConfirmed &&
+          normalized.length > 0 &&
+          classifyRunStatus(statusInputs()) !== 'cancelled'
+        ) {
+          const baseline = options.baseline;
 
-      if (!baseline) stepFailures.push('Baseline adapter is not configured.');
-      else {
-        const diff = yield* attempt(
-          () => baseline.diffRuns({ baselineRunId, candidateRunId: run.run_id }),
-          'Baseline diff failed.',
-        );
+          if (!baseline) record('baseline_missing');
+          else {
+            const diff = yield* attempt('baseline', () =>
+              baseline.diffRuns({ baselineRunId, candidateRunId: run.run_id }),
+            );
 
-        if (Exit.isSuccess(diff)) baselineDiff = diff.value;
-      }
-    }
+            if (Exit.isSuccess(diff)) baselineDiff = diff.value;
+          }
+        }
+      });
 
-    const publishJUnit = (status: EvalRunStatus) =>
+    const writeJUnitPhase = (status: EvalRunStatus) =>
       Effect.gen(function* () {
         if (
           junitPath === undefined ||
@@ -330,59 +286,52 @@ const executeOwned = <Payload>(
         const artifacts = options.artifacts;
 
         if (!artifacts) {
-          stepFailures.push('JUnit artifact writer is not configured.');
+          record('junit_missing');
 
           return;
         }
 
-        const published = yield* attempt(
-          () =>
-            Effect.gen(function* () {
-              const payload = createEvalJUnitPayload(
-                run.run_id,
-                normalized,
-                grade(status).passGates,
-              );
+        const published = yield* attempt('junit', () =>
+          Effect.gen(function* () {
+            const payload = createEvalJUnitPayload(run.run_id, normalized, grade(status).passGates);
+            yield* artifacts.writeJUnitAtomically(junitPath, payload);
 
-              yield* artifacts.writeJUnitAtomically(junitPath, payload);
-
-              return payload;
-            }),
-          'JUnit publication failed.',
+            return payload;
+          }),
         );
 
         if (Exit.isSuccess(published)) junit = published.value;
-        else {
-          const error = ordinaryError(published.cause);
-
-          if (error instanceof AttestError && error.code === 'output_write_failed') {
-            junitFailure = error.message;
-            stepFailures[stepFailures.length - 1] = junitFailure;
-          }
-        }
       });
 
+    const afterRunPhase = () =>
+      Effect.gen(function* () {
+        const proposedStatus = classifyRunStatus(statusInputs());
+
+        const after = yield* attempt(
+          'after_run',
+          () => runner.afterRun?.(run.run_id, proposedStatus, summary) ?? Effect.void,
+        );
+
+        if (Exit.isFailure(after) && isCleanupUncertain(ordinaryError(after.cause)))
+          cleanupConfirmed = false;
+      });
+
+    yield* compareBaselinePhase();
     const artifactStatus = classifyRunStatus(statusInputs());
-    yield* publishJUnit(artifactStatus);
+    yield* writeJUnitPhase(artifactStatus);
 
-    if (collector.sinkFailure()) stepFailures.push('Eval event delivery failed.');
-    const proposedStatus = classifyRunStatus(statusInputs());
-
-    const after = yield* attemptRunHook(
-      'after_run',
-      () => runner.afterRun?.(run.run_id, proposedStatus, summary) ?? Effect.void,
-    );
-
-    if (Exit.isFailure(after) && isCleanupUncertain(ordinaryError(after.cause)))
-      cleanupConfirmed = false;
+    yield* afterRunPhase();
 
     let status = classifyRunStatus(statusInputs());
 
     // Commit the terminal row once the last hook has reported its outcome.
-    const finalize = () =>
-      hookFailures.length === 0
+    const finalize = () => {
+      const reason = storedReasonFor(failures);
+
+      return reason === undefined
         ? persistence.finalizeRun(run.run_id, status, summary)
-        : persistence.finalizeRun(run.run_id, status, summary, hookFailures.join(' '));
+        : persistence.finalizeRun(run.run_id, status, summary, reason);
+    };
 
     let finalizationConfirmed = true;
 
@@ -390,17 +339,22 @@ const executeOwned = <Payload>(
       Effect.gen(function* () {
         status = 'failed';
 
-        const exit = yield* attempt(finalize, 'Eval run failure reconciliation failed.');
+        const exit = yield* attempt('reconcile', finalize);
 
         if (Exit.isFailure(exit)) finalizationConfirmed = false;
       });
 
-    const finalized = yield* attempt(finalize, 'Eval run finalization failed.');
+    const finalizePhase = () =>
+      Effect.gen(function* () {
+        const finalized = yield* attempt('finalize', finalize);
 
-    if (Exit.isFailure(finalized)) {
-      finalizationConfirmed = false;
-      yield* reconcile();
-    }
+        if (Exit.isFailure(finalized)) {
+          finalizationConfirmed = false;
+          yield* reconcile();
+        }
+      });
+
+    yield* finalizePhase();
 
     // Run hooks and finalization may fail after the first JUnit write. Refresh its gates
     // with the terminal status while retaining the same case evidence.
@@ -409,7 +363,7 @@ const executeOwned = <Payload>(
       status !== artifactStatus &&
       run.effective_command.resolved.pass_gates?.length
     )
-      yield* publishJUnit(status);
+      yield* writeJUnitPhase(status);
 
     const facts: RunResultFacts = {
       run,
@@ -426,12 +380,11 @@ const executeOwned = <Payload>(
     let finalResult = terminalResultFor(facts, {
       status,
       expiredLimitMs: timedOut ? timeoutMs : undefined,
-      junitFailure,
-      stepFailures,
+      failures,
       finishedCases: normalized.filter((c) => c.outcome !== 'cancelled').length,
     });
 
-    const terminal = () =>
+    const publishPhase = () =>
       Effect.gen(function* () {
         yield* collector.emit({
           event: 'run_completed',
@@ -440,14 +393,14 @@ const executeOwned = <Payload>(
         yield* collector.emit({ event: 'result', data: finalResult });
       });
 
-    const emitted = yield* attempt(terminal, 'Eval terminal event emission failed.');
+    const emitted = yield* attempt('publish', publishPhase);
 
     if (Exit.isFailure(emitted)) {
       yield* reconcile();
       finalResult = undeliveredResult(facts);
 
       if (collector.events.at(-1)?.event === 'run_completed') collector.events.pop();
-      yield* attempt(terminal, 'Eval terminal event emission failed.');
+      yield* attempt('publish', publishPhase);
     }
 
     const result: EvalExecutionResult<Payload> = {
@@ -464,7 +417,7 @@ const executeOwned = <Payload>(
       junit,
     };
 
-    causes.push(...collector.causes);
+    const causes = gatherCauses();
     const fatal = causes.find((c) => ordinaryError(c) === undefined);
 
     if (fatal) return yield* Effect.failCause(withEvidence(causes[0] ?? fatal, causes, result));
