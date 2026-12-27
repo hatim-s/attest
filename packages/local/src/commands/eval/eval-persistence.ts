@@ -111,9 +111,9 @@ const createEvalPersistenceAdapter = (
 
         yield* store.runs.recordCase(runId, skippedExecution, []);
       }).pipe(Effect.mapError(describeFailure)),
-    finalizeRun: (runId, status) =>
+    finalizeRun: (runId, status, _summary, reason) =>
       Effect.gen(function* () {
-        yield* store.runs.finalizeRun(runId, status).pipe(Effect.mapError(describeFailure));
+        yield* store.runs.finalizeRun(runId, status, reason).pipe(Effect.mapError(describeFailure));
       }),
   };
 };

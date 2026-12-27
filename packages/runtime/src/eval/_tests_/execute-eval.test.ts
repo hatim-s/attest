@@ -194,7 +194,11 @@ describe('executeResolvedEvalPlan', () => {
       exit_code: 4,
       can_release_cancellation_ownership: false,
     });
-    expect(persistence.finalizeRun).toHaveBeenLastCalledWith(RUN_ID, 'failed', result.summary);
+    const finalization = persistence.finalizeRun.mock.calls.at(-1);
+    expect(finalization?.slice(0, 3)).toEqual([RUN_ID, 'failed', result.summary]);
+
+    if (scenario.failure === 'after_run reports uncertain cleanup')
+      expect(finalization?.[3]).toBe('The after_run hook failed.');
     expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
   });
   it('fails and retains cancellation ownership when any case record is not durable', async () => {

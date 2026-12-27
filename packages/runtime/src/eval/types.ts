@@ -194,6 +194,7 @@ type EvalPersistenceAdapter<Payload = unknown> = {
     runId: string,
     status: EvalRunStatus,
     summary: EvalRunSummary,
+    reason?: string,
   ): Effect.Effect<void, Error>;
 };
 

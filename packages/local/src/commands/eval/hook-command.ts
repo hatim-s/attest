@@ -4,13 +4,17 @@ import { finishWithRelease } from '../../internal/lifecycle-cause.js';
 import {
   killProcessTree,
   listDescendantProcesses,
+  redactTransportText,
   spawnInProcessGroup,
   type ProcessSnapshot,
 } from '@attest/executor/invoke';
 
+import { isSensitiveFieldName } from '../../internal/redaction.js';
 import { LocalError } from '../../errors/index.js';
 
 const HOOK_TERMINATION_GRACE_MS = 1_000;
+
+const RUN_HOOK_STDERR_BYTES = 4_096;
 
 type HookCommand = { argv: readonly string[]; timeout_ms?: number };
 
@@ -59,7 +63,15 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
 
       child.stdin?.end();
       child.stdout?.resume();
-      child.stderr?.resume();
+      const captureStderr = options.phase === 'before_run' || options.phase === 'after_run';
+      const stderr = Buffer.alloc(captureStderr ? RUN_HOOK_STDERR_BYTES : 0);
+      let stderrLength = 0;
+
+      if (captureStderr) {
+        child.stderr?.on('data', (chunk: Buffer) => {
+          stderrLength += chunk.copy(stderr, stderrLength);
+        });
+      } else child.stderr?.resume();
 
       const descendantSnapshots: ProcessSnapshot[] = [];
 
@@ -152,9 +164,20 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
         );
 
       if (result.exitCode !== 0) {
+        const secrets = Object.entries({ ...process.env, ...options.env }).flatMap(
+          ([key, value]) => (value !== undefined && isSensitiveFieldName(key) ? [value] : []),
+        );
+
+        const excerpt = redactTransportText(
+          stderr.toString('utf8', 0, stderrLength).trim(),
+          secrets,
+        );
+
+        const diagnostic = excerpt.length === 0 ? '' : ` Stderr: ${excerpt}`;
+
         return yield* Effect.fail(
           new HookCommandError(
-            `Eval ${options.phase} hook exited with code ${String(result.exitCode)}.${cleanupSuffix}`,
+            `Eval ${options.phase} hook exited with code ${String(result.exitCode)}.${diagnostic}${cleanupSuffix}`,
             cleanupConfirmed,
           ),
         );

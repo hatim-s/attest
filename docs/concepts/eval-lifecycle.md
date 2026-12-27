@@ -218,8 +218,10 @@ Every hook receives `ATTEST_PROJECT_ROOT` and
 `ATTEST_CASE_ID`. `ATTEST_WORKER_DIRECTORY` is present only when explicit workers are configured;
 file cleanup hooks should require it before changing files. Completion hooks receive `ATTEST_CASE_OUTCOME` or
 `ATTEST_RUN_STATUS` and `ATTEST_RUN_SUMMARY`. A hook spawn, timeout, exit, or cleanup failure fails
-the run. Attest still invokes `after_case` after a case failure and invokes `after_run` after durable
-finalization is attempted.
+the run. Attest still invokes `after_case` after a case failure. It invokes
+`after_run` after runner cleanup and before making the run terminal. A failed
+`before_run` or `after_run` command records the hook, exit code, and redacted
+stderr in the run's failure reason.
 Runs without `defaults.eval.workers` retain the existing per-attempt temporary-directory behavior.
 Worker directories currently require `native_cli` agents. Lifecycle hooks without workers remain
 available to other transports.
@@ -228,14 +230,14 @@ available to other transports.
 
 The runtime SDK accepts an ordered `hooks` array on `executeResolvedEvalPlan`. Each callback is awaited. Hooks within one stage run in registration order; separate cases can run concurrently. Callback code is trusted application code and must honor its `signal` for cancellation. Hooks can read and modify agent evidence before evaluation; later hooks observe those changes. Cleanup hooks still run after a failure and receive the aborted signal when the run was cancelled.
 
-| Stage              | Context and timing                                                                                                     |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `before_run`       | Immutable run metadata, run state, and cancellation signal, after run creation.                                        |
-| `before_case`      | Resolved case, worker index, case state, and prepared environment, before agent execution.                             |
-| `after_agent`      | Agent execution evidence, before metric evaluation.                                                                    |
-| `after_evaluation` | Execution and metric results, before case persistence.                                                                 |
-| `after_case`       | Result or error, before environment disposal and persistence. All registered final hooks are attempted.                |
-| `after_run`        | Status and summary after runner cleanup and initial finalization. Hook failure reconciles the stored status to failed. |
+| Stage              | Context and timing                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------- |
+| `before_run`       | Immutable run metadata, run state, and cancellation signal, after run creation.                         |
+| `before_case`      | Resolved case, worker index, case state, and prepared environment, before agent execution.              |
+| `after_agent`      | Agent execution evidence, before metric evaluation.                                                     |
+| `after_evaluation` | Execution and metric results, before case persistence.                                                  |
+| `after_case`       | Result or error, before environment disposal and persistence. All registered final hooks are attempted. |
+| `after_run`        | Proposed status and summary after runner cleanup. A failed hook can make the terminal status failed.    |
 
 An `EvalCaseRunner` calls `context.afterAgent(execution)` and
 `context.afterEvaluation(execution, metrics)` at those boundaries. Its fourth `executeCase`

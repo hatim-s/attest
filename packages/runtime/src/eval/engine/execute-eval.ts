@@ -61,6 +61,18 @@ const classifyRunStatus = (inputs: RunStatusInputs): EvalRunStatus => {
   return 'completed';
 };
 
+/** Reads messages declared safe by a hook adapter, including an aggregated after-run failure. */
+const declaredHookMessage = (error: Error | undefined): string | undefined => {
+  if (error instanceof AttestError && error.code === 'run_failed') return error.message;
+
+  if (error instanceof AggregateError) {
+    return error.errors.find(
+      (member): member is AttestError =>
+        member instanceof AttestError && member.code === 'run_failed',
+    )?.message;
+  }
+};
+
 /** Requests business abort on interruption and joins the evidence owner before returning its Cause. */
 const executeResolvedEvalPlan = <Payload, BaselineDiff = unknown>(
   plan: ResolvedEvalPlan<Payload>,
@@ -138,6 +150,25 @@ const executeOwned = <Payload, BaselineDiff>(
         return exit;
       });
 
+    const hookFailures: string[] = [];
+
+    const attemptRunHook = (
+      phase: 'before_run' | 'after_run',
+      operation: () => Effect.Effect<void, Error>,
+    ) =>
+      Effect.gen(function* () {
+        const fallback = `The ${phase} hook failed.`;
+        const exit = yield* attempt(operation, fallback);
+
+        if (Exit.isFailure(exit)) {
+          const message = declaredHookMessage(ordinaryError(exit.cause)) ?? fallback;
+          stepFailures[stepFailures.length - 1] = message;
+          hookFailures.push(message);
+        }
+
+        return exit;
+      });
+
     const timeoutMs = run.effective_command.resolved.timeout_ms;
 
     let data: Extract<EvalEvent, { event: 'run_started' }>['data'] = {
@@ -208,7 +239,12 @@ const executeOwned = <Payload, BaselineDiff>(
               );
             }
 
-            yield* Effect.suspend(() => runner.beforeRun?.(run.run_id, signal) ?? Effect.void);
+            const before = yield* attemptRunHook(
+              'before_run',
+              () => runner.beforeRun?.(run.run_id, signal) ?? Effect.void,
+            );
+
+            if (Exit.isFailure(before)) return;
 
             const state = yield* executeCases(
               run,
@@ -305,38 +341,39 @@ const executeOwned = <Payload, BaselineDiff>(
     }
 
     if (collector.sinkFailure()) stepFailures.push('Eval event delivery failed.');
+    const proposedStatus = classifyRunStatus(statusInputs());
+
+    const after = yield* attemptRunHook(
+      'after_run',
+      () => runner.afterRun?.(run.run_id, proposedStatus, summary) ?? Effect.void,
+    );
+
+    if (Exit.isFailure(after) && isCleanupUncertain(ordinaryError(after.cause)))
+      cleanupConfirmed = false;
+
     let status = classifyRunStatus(statusInputs());
+
+    // Commit the terminal row once the last hook has reported its outcome.
+    const finalize = () =>
+      hookFailures.length === 0
+        ? persistence.finalizeRun(run.run_id, status, summary)
+        : persistence.finalizeRun(run.run_id, status, summary, hookFailures.join(' '));
+
     let finalizationConfirmed = true;
 
     const reconcile = () =>
       Effect.gen(function* () {
         status = 'failed';
 
-        const exit = yield* attempt(
-          () => persistence.finalizeRun(run.run_id, status, summary),
-          'Eval run failure reconciliation failed.',
-        );
+        const exit = yield* attempt(finalize, 'Eval run failure reconciliation failed.');
 
         if (Exit.isFailure(exit)) finalizationConfirmed = false;
       });
 
-    const finalized = yield* attempt(
-      () => persistence.finalizeRun(run.run_id, status, summary),
-      'Eval run finalization failed.',
-    );
+    const finalized = yield* attempt(finalize, 'Eval run finalization failed.');
 
     if (Exit.isFailure(finalized)) {
       finalizationConfirmed = false;
-      yield* reconcile();
-    }
-
-    const after = yield* attempt(
-      () => runner.afterRun?.(run.run_id, status, summary) ?? Effect.void,
-      'The after_run hook failed.',
-    );
-
-    if (Exit.isFailure(after)) {
-      if (isCleanupUncertain(ordinaryError(after.cause))) cleanupConfirmed = false;
       yield* reconcile();
     }
 
