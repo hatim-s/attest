@@ -288,31 +288,52 @@ const runJourney = async (actorId: string): Promise<void> => {
 };
 
 describe('quickstart journeys through the packed CLI', () => {
-  it.each([
-    { command: 'web', scope: 'store' },
-    { command: 'web', scope: 'all' },
-  ])(
-    'serves the dashboard with $command/$scope and stops on SIGINT',
-    async ({ command, scope }) => {
-      const root = await mkdtemp(join(tmpdir(), 'attest-web-'));
-      onTestFinished(() => rm(root, { force: true, recursive: true }));
-      const flags = scope === 'all' ? ['--all'] : ['--store', 'custom.db'];
+  const serveDashboard = async (root: string, flags: string[]): Promise<void> => {
+    const result = await runWebReadinessProbe(
+      inject('packedCli'),
+      ['web', ...flags, '--port', '0', '--no-open'],
+      root,
+      30_000,
+    );
 
-      const result = await runWebReadinessProbe(
-        inject('packedCli'),
-        [command, ...flags, '--port', '0', '--no-open'],
-        root,
-        30_000,
-      );
+    expect(result.stderr).toBe('');
+    expect(result.readiness?.status).toBe(200);
+    expect(result.readiness?.body).toContain('<!doctype html>');
+  };
 
-      expect(result.stderr).toBe('');
-      expect(result.readiness?.status).toBe(200);
-      expect(result.readiness?.body).toContain('<!doctype html>');
+  it('serves every project outside a project and stops on SIGINT', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'attest-web-'));
+    onTestFinished(() => rm(root, { force: true, recursive: true }));
+    await serveDashboard(root, ['--all']);
+    await expect(access(join(root, '.attest'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
 
-      if (scope === 'store') await expect(access(join(root, 'custom.db'))).resolves.not.toThrow();
-      await expect(access(join(root, '.attest'))).rejects.toMatchObject({ code: 'ENOENT' });
-    },
-  );
+  it('serves a named store file and refuses one that does not exist', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'attest-web-'));
+    onTestFinished(() => rm(root, { force: true, recursive: true }));
+
+    const missing = await runPackedCommand(
+      inject('packedCli'),
+      ['web', '--store', 'custom.db', '--no-open'],
+      root,
+      30_000,
+    );
+
+    expect(missing.exitCode).toBe(1);
+    expect(missing.stderr).toContain('custom.db');
+    await expect(access(join(root, 'custom.db'))).rejects.toMatchObject({ code: 'ENOENT' });
+
+    await runPackedCommand(
+      inject('packedCli'),
+      ['init', '--name', 'web', '--non-interactive'],
+      root,
+      30_000,
+    );
+    // The dashboard creates the store of its own project, which then has a path to name.
+    await serveDashboard(root, []);
+    await cp(join(root, '.attest', 'runs.db'), join(root, 'custom.db'));
+    await serveDashboard(root, ['--store', 'custom.db']);
+  });
 
   it('completes the human copy-paste journey', () => runJourney('human-copy-paste'), 360_000);
 

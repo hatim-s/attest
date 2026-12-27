@@ -120,7 +120,7 @@ Each document describes one command. A field that is empty, false or a default i
 | `attest.agent-invocation`  | [agent-response.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent-response.json)     | Agent adapter back to Attest.                    |
 | `attest.agent-completion`  | [agent-completion.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent-completion.json) | Async agent to Attest's callback URL.            |
 | `attest.metric-evaluation` | [metric-request.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-request.json)     | Attest to an executable or normalized metric.    |
-| `attest.metric-evaluation` | [metric-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-result.json)       | Metric back to Attest with score/pass evidence.  |
+| none                       | [metric-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-result.json)       | Metric back to Attest with score/pass evidence.  |
 | `attest.trace`             | [trace.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/trace.json)                       | Normalized trace evidence used by trace metrics. |
 
 The shared discriminator names a protocol family; request and response/result schemas remain

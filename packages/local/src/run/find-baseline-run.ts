@@ -35,7 +35,7 @@ const findBaselineRun = Effect.fn('findBaselineRun')(function* (
 
   return yield* new LocalError(
     'resource_not_found',
-    `There is no finished run of ${testIds.join(', ')} to compare with.`,
+    `There is no completed run of ${testIds.join(', ')} to compare with.`,
     {
       path: LATEST_RUN,
       hint: 'Run the same tests once without --baseline, or pass the id of another run.',
