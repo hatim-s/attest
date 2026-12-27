@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import { storyCorrectionSchema } from '../agent/protocol.js';
 import { jsonValueSchema, resourceIdSchema } from '../project/shared.js';
 import { nonnegativeIntegerSchema, timestampSchema } from '../schema/scalars.js';
-import { caseOutcomeSchema } from './execution.js';
+import { caseOutcomeSchema, caseVerdictSchema } from './execution.js';
 import { evalRunIdSchema } from './run.js';
 
 /** Longest reason, in UTF-16 units, so one always fits a terminal line and a JSONL event. */
@@ -21,8 +21,6 @@ const REGRESSED_CASE_LIMIT = 20;
 const caseReasonSchema = Schema.NonEmptyString.check(Schema.isMaxLength(CASE_REASON_LIMIT));
 
 const inputExcerptSchema = Schema.NonEmptyString.check(Schema.isMaxLength(INPUT_EXCERPT_LIMIT));
-
-const caseResultVerdictSchema = Schema.Literals(['pass', 'fail', 'error']);
 
 const durationSchema = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
 
@@ -56,7 +54,7 @@ const metricOutcomesSchema = Schema.Array(
 const failingCaseSchema = Schema.Struct({
   test_id: resourceIdSchema,
   case_id: resourceIdSchema,
-  verdict: Schema.Literals(['fail', 'error']),
+  verdict: caseVerdictSchema.pick(['fail', 'error']),
   input_excerpt: Schema.optional(inputExcerptSchema),
   metrics: Schema.optional(metricOutcomesSchema),
   reason: caseReasonSchema,
@@ -99,7 +97,7 @@ const baselineComparisonSchema = Schema.Struct({
 const caseResultSchema = Schema.Struct({
   test_id: Schema.NonEmptyString,
   case_id: Schema.NonEmptyString,
-  verdict: caseResultVerdictSchema,
+  verdict: caseVerdictSchema,
   duration_ms: durationSchema,
   input_excerpt: Schema.optional(inputExcerptSchema),
   metrics: metricOutcomesSchema,
@@ -148,7 +146,7 @@ const generatedTurnSchema = Schema.Struct({
 const caseTurnFields = {
   turn_id: Schema.NonEmptyString,
   turn_index: nonnegativeIntegerSchema,
-  verdict: caseResultVerdictSchema,
+  verdict: caseVerdictSchema,
   duration_ms: durationSchema,
   generated_by: Schema.optional(generatedTurnSchema),
   input: Schema.optional(jsonValueSchema),
@@ -189,7 +187,7 @@ const caseDetailSchema = Schema.Struct({
   run_id: Schema.NonEmptyString,
   test_id: Schema.NonEmptyString,
   case_id: Schema.NonEmptyString,
-  verdict: caseResultVerdictSchema,
+  verdict: caseVerdictSchema,
   reason: Schema.optional(caseReasonSchema),
   outcome: caseOutcomeSchema,
   started_at: timestampSchema,
@@ -236,7 +234,6 @@ export {
   caseDetailSchema,
   caseReasonSchema,
   caseResultSchema,
-  caseResultVerdictSchema,
   failingCaseListSchema,
   metricNameFields,
   metricOutcomesSchema,

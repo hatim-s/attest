@@ -2,6 +2,7 @@ import { stripStruct, looseStruct } from '@attest/contracts';
 import {
   agentErrorSchema,
   agentRequestSchema,
+  caseVerdictSchema,
   storyCorrectionSchema,
   invocationDiagnosticsSchema,
   invocationErrorCodeSchema,
@@ -15,7 +16,6 @@ import * as Schema from 'effect/Schema';
 import * as SchemaGetter from 'effect/SchemaGetter';
 import { recordedAgentRequestSchema, recordedStoryDiagnostics } from './recorded-alpha-runs.js';
 import { indexedTimestampSchema } from '../../records/dashboard-schemas.js';
-import { caseVerdictSchema } from '../../records/projection-schemas.js';
 
 const isoTimestampSchema = Schema.String.check(
   Schema.makeFilter(

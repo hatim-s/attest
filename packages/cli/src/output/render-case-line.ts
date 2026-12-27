@@ -1,10 +1,10 @@
-import type { MetricOutcomes } from '@attest/contracts';
+import type { CaseResult, MetricOutcomes } from '@attest/contracts';
 import { formatScore } from '@attest/core';
 
 type CaseLine = {
   test_id: string;
   case_id: string;
-  verdict: 'pass' | 'fail' | 'error';
+  verdict: CaseResult['verdict'];
   input_excerpt?: string;
   metrics?: MetricOutcomes;
   reason?: string;

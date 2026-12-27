@@ -235,6 +235,7 @@ export type {
 
 export {
   caseOutcomeSchema,
+  caseVerdictSchema,
   invocationDiagnosticsSchema,
   storyTurnReceiptsSchema,
   invocationErrorCodeSchema,
@@ -308,6 +309,8 @@ export type {
   SampledCaseList,
   TraceSummary,
 } from './eval/case-result.js';
+
+export { changeResultSchema } from './cli/change-result.js';
 
 export type {
   ChangeResult,

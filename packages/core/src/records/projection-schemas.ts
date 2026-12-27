@@ -1,9 +1,5 @@
-import { stripStruct } from '@attest/contracts';
-import { caseOutcomeSchema } from '@attest/contracts';
+import { caseOutcomeSchema, caseVerdictSchema, stripStruct } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
-
-/** Case-level verdict derived from invocation and metric outcomes. */
-const caseVerdictSchema = Schema.Literals(['pass', 'fail', 'error']);
 
 /** Validates the blob-free case projection shared by servers, report artifacts and browsers. */
 const caseSummarySchema = stripStruct({
@@ -26,4 +22,4 @@ type CaseVerdict = typeof caseVerdictSchema.Type;
 
 type CaseSummary = typeof caseSummarySchema.Type;
 
-export { caseSummarySchema, caseVerdictSchema, type CaseSummary, type CaseVerdict };
+export { caseSummarySchema, type CaseSummary, type CaseVerdict };

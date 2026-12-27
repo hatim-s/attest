@@ -1,7 +1,8 @@
 import * as Schema from 'effect/Schema';
 
 import { nonnegativeIntegerSchema } from '../schema/scalars.js';
-import { caseResultVerdictSchema, metricNameFields } from './case-result.js';
+import { metricNameFields } from './case-result.js';
+import { caseVerdictSchema } from './execution.js';
 
 const passRateSchema = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }));
 
@@ -48,8 +49,8 @@ const runComparisonSchema = Schema.Struct({
       kind: caseChangeKindSchema,
       // The verdict flipped although the scores are the same.
       flakiness: Schema.optional(Schema.Literal('suspected')),
-      baseline_verdict: Schema.optional(caseResultVerdictSchema),
-      candidate_verdict: Schema.optional(caseResultVerdictSchema),
+      baseline_verdict: Schema.optional(caseVerdictSchema),
+      candidate_verdict: Schema.optional(caseVerdictSchema),
       metrics: Schema.Array(metricChangeSchema),
     }),
   ),

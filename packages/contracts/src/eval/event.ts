@@ -10,12 +10,11 @@ import { cliFailureResultSchema, cliSuccessResultSchema } from '../cli/protocol.
 import {
   baselineComparisonSchema,
   caseReasonSchema,
-  caseResultVerdictSchema,
   failingCaseListSchema,
   metricOutcomesSchema,
   sampledCaseFields,
 } from './case-result.js';
-import { caseOutcomeSchema, storyTurnReceiptsSchema } from './execution.js';
+import { caseOutcomeSchema, caseVerdictSchema, storyTurnReceiptsSchema } from './execution.js';
 import { evalRunIdSchema } from './run.js';
 import { selectionResultSchema } from './selection.js';
 import { resourceIdSchema, sha256Schema } from '../project/shared.js';
@@ -98,7 +97,7 @@ const evalCaseCompletedEventSchema = evalEventVariant(
     completion_index: nonnegativeIntegerSchema,
     turn_receipts: Schema.optional(storyTurnReceiptsSchema),
     outcome: caseOutcomeSchema,
-    verdict: caseResultVerdictSchema,
+    verdict: caseVerdictSchema,
     // Absent when the metrics do not fit the event.
     metrics: Schema.optional(metricOutcomesSchema),
     // Absent on a passing case.
