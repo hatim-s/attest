@@ -78,7 +78,12 @@ const RunCases = (props: RunCasesProps) => {
     <section aria-labelledby="attest-cases-h">
       <div className="attest-sec-row">
         <h2 className="attest-sec-h" id="attest-cases-h">
-          All cases <span className="attest-dim">{slice.counts.recorded}</span>
+          All cases{' '}
+          <span className="attest-dim">
+            {query === '' || read.hasNextPage
+              ? slice.counts.recorded
+              : `${matching.length} of ${slice.counts.recorded}`}
+          </span>
         </h2>
         <label className="attest-sr-only" htmlFor={searchId}>
           Search the cases of this run by id
