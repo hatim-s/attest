@@ -46,6 +46,7 @@ import {
 } from '@attest/runtime';
 import * as Schema from 'effect/Schema';
 
+import { assertSafeEnvironment } from '../shared/process-credentials.js';
 import { LocalError } from '../../errors/index.js';
 import { anchoredCall, openAnchored, type AnchoredEntry } from '../../internal/open-anchored.js';
 import { resolveContainedPath } from '../../project/project-path.js';
@@ -179,9 +180,17 @@ const assertMetricDirectoryIdentity = (
     }
   });
 
-/** Resolves an exec metric's secret environment, reporting a missing secret as a metric failure. */
-const resolveMetricEnvironment = (definition: ExecMetricDefinition, projectRoot: string) =>
-  resolveProcessEnvironment(definition.env, projectRoot).pipe(
+/**
+ * Resolves an exec metric's environment, reporting a missing secret as a metric failure. A metric
+ * file can be edited after it was added, so a secret saved as plain text is refused here again.
+ */
+const resolveMetricEnvironment = Effect.fn('resolveMetricEnvironment')(function* (
+  definition: ExecMetricDefinition,
+  projectRoot: string,
+) {
+  yield* assertSafeEnvironment(definition.env, '/metric/definition/env');
+
+  return yield* resolveProcessEnvironment(definition.env, projectRoot).pipe(
     Effect.mapError(
       (cause) =>
         new LocalError(
@@ -191,6 +200,7 @@ const resolveMetricEnvironment = (definition: ExecMetricDefinition, projectRoot:
         ),
     ),
   );
+});
 
 type EvaluateMetricResourceOptions = {
   context: MetricContext;
