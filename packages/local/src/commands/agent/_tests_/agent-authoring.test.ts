@@ -122,7 +122,7 @@ it('rejects unsupported placeholders in authored HTTP bodies', async () => {
     ).then(valueFromExit),
   );
 
-  expect(failure.message).toContain('unsupported placeholder {{case/question}}');
+  expect(failure.message).toContain('unsupported placeholder');
 });
 
 describe('agent import', () => {

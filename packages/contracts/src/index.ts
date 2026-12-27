@@ -294,7 +294,7 @@ export { DEFAULT_REQUEST_BYTES } from './agent/request-limits.js';
 
 export {
   requestPlaceholders,
-  unknownRequestPlaceholder,
+  hasUnknownRequestPlaceholder,
   type RequestPlaceholder,
   hasCaseInputPlaceholder,
 } from './agent/request-placeholders.js';

@@ -158,10 +158,12 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
   }
 
   if (missingScript !== undefined) {
-    const script = redactedPositions.includes(1) ? '[REDACTED]' : transport.argv[1];
+    const redacted = redactedPositions.includes(1);
+    const script = redacted ? '[REDACTED]' : transport.argv[1];
+    const directory = redacted ? (cwd ?? projectRoot) : dirname(missingScript);
 
     warnings.push(
-      `The script ${JSON.stringify(script)} could not be found from ${JSON.stringify(dirname(missingScript))}.`,
+      `The script ${JSON.stringify(script)} could not be found from ${JSON.stringify(directory)}.`,
     );
   }
 

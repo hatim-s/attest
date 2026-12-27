@@ -24,20 +24,13 @@ const hasCaseInputPlaceholder = (template: string): boolean =>
       root === 'input' || pointer === '' || pointer === '/input' || pointer.startsWith('/input/'),
   );
 
-/** Returns the first unsupported or incomplete placeholder in the authored text. */
-const unknownRequestPlaceholder = (template: string): string | undefined => {
-  const remainder = template.replaceAll(new RegExp(REQUEST_PLACEHOLDER_SOURCE, 'gu'), '');
-  const start = remainder.indexOf('{{');
-
-  if (start === -1) return undefined;
-  const end = remainder.indexOf('}}', start);
-
-  return remainder.slice(start, end === -1 ? undefined : end + 2);
-};
+/** Recognizes unsupported or incomplete placeholders without exposing their text. */
+const hasUnknownRequestPlaceholder = (template: string): boolean =>
+  template.replaceAll(new RegExp(REQUEST_PLACEHOLDER_SOURCE, 'gu'), '').includes('{{');
 
 export {
   hasCaseInputPlaceholder,
   requestPlaceholders,
-  unknownRequestPlaceholder,
+  hasUnknownRequestPlaceholder,
   type RequestPlaceholder,
 };
