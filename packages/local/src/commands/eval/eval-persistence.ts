@@ -13,14 +13,18 @@ import {
   type EvalPersistenceAdapter,
 } from '@attest/runtime';
 
+import { redactTransportText } from '@attest/executor/invoke';
+
 import { LocalError } from '../../errors/index.js';
+import { redactAgentRequest } from '../agent/adapter/evidence-redaction.js';
+import { resolveCaseSecrets } from './eval-case-secrets.js';
 import { prepareEvalProjectFile } from './eval-project-path.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 
 /** Binds immutable eval records and raw runner evidence to the existing SQLite run-store schema. */
 const createEvalPersistenceAdapter = (
   store: AttestStore,
-  cases: readonly ResolvedEvalCaseInput[] = [],
+  { cases, projectRoot }: { cases: readonly ResolvedEvalCaseInput[]; projectRoot: string },
 ): EvalPersistenceAdapter<ResolvedEvalCaseInput> => ({
   createRun: (run) =>
     Effect.gen(function* () {
@@ -79,16 +83,18 @@ const createEvalPersistenceAdapter = (
         request = { ...request, params: payload.case.params };
       }
 
+      const secrets = yield* resolveCaseSecrets(payload, projectRoot);
+
       const skippedExecution: StoredCaseExecution = {
         attempts: [],
         caseId: payload.case_id,
         diagnostics: {},
         durationMs: record.normalized.duration_ms,
         errorCode: record.error.code,
-        errorMessage: record.error.message,
+        errorMessage: redactTransportText(record.error.message, secrets),
         expectedMetrics: payload.metrics.map(({ metric }) => metric.id),
         outcome: record.normalized.outcome === 'cancelled' ? 'cancelled' : 'invocation_error',
-        request,
+        request: redactAgentRequest(request, secrets),
         startedAt: record.normalized.started_at,
         suiteName: payload.test_id,
         warnings: [],
