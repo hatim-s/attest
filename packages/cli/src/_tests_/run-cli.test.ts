@@ -1,8 +1,7 @@
 import { valueFromExit } from '@attest/local';
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
-import * as Exit from 'effect/Exit';
-import { mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
@@ -14,10 +13,12 @@ import {
   evalEventStreamSchema,
   type EvalFinalResultData,
 } from '@attest/contracts';
+import { StoreError } from '@attest/core';
 import { LocalError } from '@attest/local';
+import { EvalApplication } from '@attest/local/application';
 import { openStore, withStoreScope } from '@attest/local/store';
 import { runConfiguration } from '@attest/local/eval';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { runCli } from '../run-cli.js';
 import {
@@ -35,13 +36,18 @@ import {
   type CliRun,
 } from './support/cli-test-support.js';
 
-/** Forces a real store release failure without changing its database or the native owner. */
-const replaceOpeningAlias = async (root: string): Promise<void> => {
-  const alias = (await readdir(root)).find((name) => name.endsWith('.opening'));
-  expect(alias).toBeDefined();
-  await rm(join(root, alias!));
-  await writeFile(join(root, alias!), 'replacement');
-};
+/** Fails a release on the CLI's shared store owner and records when it ran. */
+const failStoreRelease = (onRelease: () => void = () => {}) =>
+  Effect.gen(function* () {
+    const { owner } = yield* EvalApplication;
+    yield* owner.register(
+      Effect.sync(onRelease).pipe(
+        Effect.andThen(
+          Effect.fail(new StoreError('WRITE_FAILED', 'Injected store close failure.')),
+        ),
+      ),
+    );
+  });
 
 /** One output call can print several lines. */
 const humanLines = (output: readonly string[]): string[] => output.join('\n').split('\n');
@@ -91,14 +97,13 @@ describe('runCli', () => {
         services: {
           eval: {
             runConfiguration: (request, options) =>
-              runConfiguration(request, options).pipe(
-                Effect.onExit((exit) => {
-                  expect(Exit.isFailure(exit)).toBe(true);
-
-                  if (Exit.isFailure(exit)) primary = serializeCliError(Cause.squash(exit.cause));
-
-                  return Effect.promise(() => replaceOpeningAlias(root));
-                }),
+              failStoreRelease().pipe(
+                Effect.andThen(runConfiguration(request, options)),
+                Effect.tapCause((cause) =>
+                  Effect.sync(() => {
+                    primary = serializeCliError(Cause.squash(cause));
+                  }),
+                ),
               ),
           },
         },
@@ -119,15 +124,14 @@ describe('runCli', () => {
         services: {
           eval: {
             runConfiguration: (request, options) =>
-              runConfiguration(request, options).pipe(
+              failStoreRelease().pipe(
+                Effect.andThen(runConfiguration(request, options)),
                 Effect.map((source) =>
                   (async function* () {
                     for await (const event of source) {
                       if (event.event === 'result') primary = event.data;
                       yield event;
                     }
-
-                    await replaceOpeningAlias(root);
                   })(),
                 ),
               ),
@@ -158,11 +162,11 @@ describe('runCli', () => {
         services: {
           eval: {
             runConfiguration: (request, options) =>
-              runConfiguration(request, options).pipe(
+              failStoreRelease().pipe(
+                Effect.andThen(runConfiguration(request, options)),
                 Effect.flatMap(() =>
                   error instanceof LocalError ? Effect.fail(error) : Effect.die(error),
                 ),
-                Effect.onExit(() => Effect.promise(() => replaceOpeningAlias(root))),
               ),
           },
         },
@@ -180,13 +184,26 @@ describe('runCli', () => {
   ] as const)(
     'reports a shared store close failure once in %s mode with watch=%s',
     async (output, watch) => {
-      const root = await createFixtureProject();
-      await mkdir(join(root, 'src'));
-      await writeFile(
-        join(root, 'src', 'agent.mjs'),
-        "for await (const chunk of process.stdin) {}\nprocess.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output: 'expected' }));\n",
-      );
-      let replaced = false;
+      const root = await createFixtureProject({
+        kind: 'http',
+        lifecycle: 'external',
+        response_mode: 'attest_envelope',
+        request: { url: 'https://agent.example/invoke', method: 'POST' },
+        extraction: { result_pointer: '' },
+      });
+
+      const fetch = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(
+          Response.json({ protocol: 'attest.agent-invocation', output: 'expected' }),
+        );
+
+      onTestFinished(() => {
+        fetch.mockRestore();
+      });
+
+      let released = false;
+      let completed = false;
 
       const lines: string[] = [];
       const errors: string[] = [];
@@ -200,7 +217,10 @@ describe('runCli', () => {
           services: {
             eval: {
               runConfiguration: (request, options) =>
-                runConfiguration(request, options).pipe(
+                failStoreRelease(() => {
+                  released = true;
+                }).pipe(
+                  Effect.andThen(runConfiguration(request, options)),
                   Effect.map((source) =>
                     (async function* () {
                       for await (const event of source) {
@@ -210,14 +230,8 @@ describe('runCli', () => {
                           // Progress reaches the caller before shared-store release begins.
                           if (watch || output === 'jsonl') expect(lines.length).toBeGreaterThan(0);
 
-                          const alias = (await readdir(root)).find((name) =>
-                            name.endsWith('.opening'),
-                          );
-
-                          expect(alias).toBeDefined();
-                          await rm(join(root, alias!));
-                          await writeFile(join(root, alias!), 'replacement');
-                          replaced = true;
+                          expect(released).toBe(false);
+                          completed = true;
                         }
 
                         yield event;
@@ -232,7 +246,8 @@ describe('runCli', () => {
 
       const result = { exitCode, output: lines, errors };
 
-      expect(replaced).toBe(true);
+      expect(completed).toBe(true);
+      expect(released).toBe(true);
       expect(result.exitCode).toBe(4);
       expect([...result.output, ...result.errors].join('\n')).not.toContain('LocalError:');
 

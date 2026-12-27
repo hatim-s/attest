@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { withStoreScope } from '../../../store/index.js';
-import { lstat, mkdir, mkdtemp, readdir, readlink, rename, rm, symlink } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -55,10 +55,12 @@ describe('openEvalProjectStore', () => {
     expect(await readdir(outside)).toEqual([]);
   });
 
-  it('restores the canonical directory around an opened compatible SQLite store', async () => {
+  it('keeps the canonical directory in place while SQLite is open', async () => {
     const projectRoot = await createTemporaryDirectory('attest-store-boundary-');
 
     const runId = await withEvalStore(projectRoot, async (store) => {
+      expect(await readdir(projectRoot)).toEqual(['.attest']);
+
       const run = await executeB2(
         store.runs.createRun({
           configHash: 'sha256:boundary',
@@ -89,26 +91,17 @@ describe('openEvalProjectStore', () => {
       await reopened.close();
     }
   });
-  it('retains a replacement reverse alias even when its target matches the owned alias', async () => {
-    const root = await createTemporaryDirectory('attest-alias-replacement-');
-    await expect(
-      withEvalStore(root, async () => {
-        const alias = (await readdir(root)).find((name) => name.endsWith('.opening'));
+  it('leaves a stranded store in place and tells the user how to restore it', async () => {
+    const root = await createTemporaryDirectory('attest-stranded-store-');
+    const stranded = '.attest-a5af8135-0886-46d0-a503-e97bf89738c8.opening';
+    await mkdir(join(root, stranded));
+    await writeFile(join(root, stranded, 'runs.db'), 'old store');
 
-        if (alias === undefined) throw new Error('Expected captured store alias.');
-        const path = join(root, alias);
-        // Rename keeps the original inode alive so the replacement cannot reuse it.
-        const original = `${path}.original`;
-        await rename(path, original);
-        await symlink('.attest', path);
-      }),
-    ).rejects.toMatchObject({ code: 'WRITE_FAILED' });
-
-    const path = join(
-      root,
-      (await readdir(root)).find((name) => name.endsWith('.opening'))!,
-    );
-
-    expect(await readlink(path)).toBe('.attest');
+    await expect(withEvalStore(root, async () => {})).rejects.toMatchObject({
+      code: 'run_failed',
+      path: stranded,
+      message: `A previous Attest run left its store in ${stranded}. Rename ${stranded} to .attest to restore it, then rerun the command.`,
+    });
+    expect(await readdir(root)).toEqual([stranded]);
   });
 });
