@@ -15,6 +15,11 @@ Run `attest agent test` with the agent id and a sample input. Text and JSON comm
 accept `{{input}}` for the whole input or `{{input/question}}` for one field. See
 [chat stream formats](../integrations/polling-and-streams.md#chat-stream-formats) for the chat environment variables.
 
+The last two commands write the same input field in two ways. `agent add` takes `{{input/question}}`
+inside a command or a body. `agent import --map-body` takes a JSON pointer after the `=`: `/question=/name`
+fills the body field `question` from the input field `name`, and `/question=` fills it with the
+whole input, which is what a case with a text input needs.
+
 ## Copy-paste example
 
 Create a native agent, prove its envelope, and keep the probe out of the run store:
@@ -202,6 +207,8 @@ attest agent import ./request.curl \
   --response-pointer /answer \
   --dry-run
 ```
+
+Without `--response-pointer` the answer is read from `/answer`. The result says so in `notes`.
 
 The interactive cURL flow discovers header and query credential names without echoing their
 values, asks for environment bindings, body mappings, response/error/trace pointers, and either a

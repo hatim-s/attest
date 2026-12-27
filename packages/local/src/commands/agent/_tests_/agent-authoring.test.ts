@@ -190,7 +190,7 @@ describe('agent import', () => {
     expect(warnings?.map(({ message }) => message)).toEqual([
       expect.stringContaining('header values as plain text: "X-Trace".'),
       expect.stringContaining('query values as plain text: "locale", "key".'),
-      expect.stringContaining('No request field is mapped to the case input.'),
+      'Every case would send the same request. Write `{{input}}` in the request body or URL where the case input belongs.',
     ]);
     expect(result.definition_preview).toMatchObject({
       request: {

@@ -47,6 +47,10 @@ type AddOptions = MutationCliOptions &
     websocketUrl?: string;
   };
 
+/** Most people who pass a bare URL have a JSON API, which only the import can map. */
+const URL_HINT =
+  'For a JSON API, save one request as a cURL file and run `attest agent import request.curl --as <agent-id> --map-body /question=`. For a URL that speaks the Attest agent protocol, pass --native-http.';
+
 /** Help-only hints: these WebSocket and stream flags take effect only with the flag they imply. */
 const ADD_IMPLIES = new Map(
   Object.entries({
@@ -111,10 +115,16 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
       'Connect a text or JSON command, native agent, managed process, stream, WebSocket, or callback.',
     )
     .argument('[agent-id]', 'agent id')
-    .optionsGroup('Choose one transport:')
-    .option('--argv-json <json>', 'unambiguous CLI argv JSON array')
-    .option('--native-command <command>', 'native CLI command tokenized into an argv array')
-    .option('--native-http <url>', 'external native-envelope HTTP endpoint')
+    .optionsGroup('Choose one transport. For any other JSON API, use `attest agent import`:')
+    .option('--argv-json <json>', `command to run, as a JSON array: '["python3","bot.py"]'`)
+    .option(
+      '--native-command <command>',
+      'command to run, as one string that Attest splits into words',
+    )
+    .option(
+      '--native-http <url>',
+      'URL that already speaks the Attest agent protocol; for any other JSON API use `attest agent import`',
+    )
     .option('--background-command <command>', 'run-scoped background service command')
     .option('--jsonl-command <command>', 'run-scoped correlated JSONL bridge command')
     .option('--stream-url <url>', 'external SSE or JSONL stream endpoint')
@@ -124,10 +134,13 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
     .addOption(
       new Option(
         '--stdout <mode>',
-        'command stdout mode (default native); use {{input}} or {{input/field}} in argv',
+        'what the command prints: a reply in the Attest agent protocol (native, the default), plain text, or JSON',
       ).choices(cliStdoutSchema.literals),
     )
-    .option('--stdin <template>', 'command stdin template with {{input}} or {{input/field}}')
+    .option(
+      '--stdin <template>',
+      'text or JSON to send on stdin (default: the case input, unless --argv-json uses it)',
+    )
     .option(
       '--cwd <path>',
       'project-relative process directory. Defaults to the project root. Eval worker directories take precedence for foreground agents.',
@@ -139,7 +152,10 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
     .option('--env-literal <name=value>', 'environment setting saved as plain text', collect)
     .option('--header-env <header=source>', 'HTTP header secret reference', collect)
     .optionsGroup('Reading the reply:')
-    .option('--response-pointer <pointer>', 'mapped terminal result JSON Pointer')
+    .option(
+      '--response-pointer <pointer>',
+      'field of the reply that holds the answer (default /output, or the whole reply with --stdout json)',
+    )
     .option('--error-pointer <pointer>', 'mapped error JSON Pointer')
     .option('--trace-pointer <pointer>', 'mapped trace JSON Pointer')
     .option('--trace', 'declare trace support')
@@ -149,7 +165,7 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
         streamFormatSchema.literals,
       ),
     )
-    .option('--body <json>', 'stream request JSON template')
+    .option('--body <json>', 'JSON to send; {{input}} is the case input')
     .addOption(new Option('--stream-framing <framing>', 'stream framing').choices(['sse', 'jsonl']))
     .option('--event-name <name>', 'SSE application event filter')
     .option('--terminal-pointer <pointer>', 'stream terminal-state JSON Pointer')
@@ -253,6 +269,10 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
   });
 
   setMutationHelp(add, {
+    constraints: [
+      'In --argv-json, --stdin and --body, {{input}} is the whole case input and {{input/question}} one field of it.',
+    ],
+    urlHint: URL_HINT,
     examples: [
       `attest agent add bot --stdout text --argv-json '["python3","support_bot.py","{{input}}"]'`,
       `attest agent add bot --stdout json --argv-json '["node","bot.mjs"]' --response-pointer /answer`,

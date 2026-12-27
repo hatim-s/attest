@@ -4,6 +4,7 @@ import type { CliError } from '@attest/contracts';
 import { didYouMean, findTypos, SUGGESTION_LIMIT } from '@attest/local';
 
 import { optionWords } from '../errors/caller-path.js';
+import { urlHint } from './command-help.js';
 import { closestCommands, commandLine, commandsForResource } from './command-path.js';
 
 /** Fewest letters that count as the start of a word. */
@@ -122,10 +123,17 @@ const explainUsageError = (error: CommanderError, command: Command): UsageExplan
   const message = error.message.replace(/^error: /u, '');
   const found = findSuggestions(error, command);
 
+  const isAboutUrl =
+    error.code === 'commander.excessArguments'
+      ? command.args.some((argument) => /^https?:/iu.test(argument))
+      : found?.unknown.toLowerCase().split('-').includes('url') === true;
+
+  const redirect = isAboutUrl ? urlHint(command) : undefined;
+
   if (error.code === 'commander.excessArguments') {
     return {
       message,
-      hint: `Put quotes around a value that has spaces, and pass settings as options.\n${pointToHelp(command, 'all options')}`,
+      hint: `${redirect ?? 'Put quotes around a value that has spaces, and pass settings as options.'}\n${pointToHelp(command, 'all options')}`,
     };
   }
 
@@ -139,7 +147,9 @@ const explainUsageError = (error: CommanderError, command: Command): UsageExplan
 
   return {
     message,
-    hint: [...(closest === '' ? [] : [closest]), pointToHelp(command, listed)].join('\n'),
+    hint: [closest, redirect, pointToHelp(command, listed)]
+      .filter((line) => line !== undefined && line !== '')
+      .join('\n'),
     details: { unknown, suggestions },
   };
 };

@@ -202,15 +202,15 @@ it('shows native stdout or stderr failures and treats absent commands as nonretr
   expect(explicit.exitCode).toBe(0);
 
   const explicitProbe = await runCommand(root, ['agent', 'test', 'explicit']);
-  expect(explicitProbe.errors.join('\n')).toContain('project directory "."');
+  expect(explicitProbe.errors.join('\n')).toContain('the folder "." of the project');
 
   const stderr = await runCommand(root, ['agent', 'test', 'stderr']);
   expect(stderr.errors.join('\n')).toContain('explained failure');
-  expect(stderr.errors.join('\n')).toContain('The agent ran in a fresh temporary directory.');
-  expect(stderr.errors.join('\n')).toContain('--cwd .');
+  expect(stderr.errors.join('\n')).toContain('The agent started in a new empty folder.');
+  expect(stderr.errors.join('\n')).toContain('without --fresh-cwd');
 
   const defaultCwd = await runCommand(root, ['agent', 'test', 'missing-command']);
-  expect(defaultCwd.errors.join('\n')).toContain('The agent ran in the project root.');
+  expect(defaultCwd.errors.join('\n')).toContain('The agent started in the project folder.');
 
   for (const id of ['missing-script', 'missing-command']) {
     const missing = await runJson(root, ['agent', 'test', id]);

@@ -21,6 +21,8 @@ type CliCommandHelpMetadata = {
   examples: readonly string[];
   constraints?: readonly string[];
   presets?: readonly MetricPreset[];
+  /** Where a caller with a URL should go, for a command that takes none by itself. */
+  urlHint?: string;
   /** Set for a command with `--from-json`. */
   readsRequest?: boolean;
   options?: Readonly<Record<string, CliOptionHelpMetadata>>;
@@ -36,6 +38,9 @@ const metadataByCommand = new WeakMap<Command, CliCommandHelpMetadata>();
 const setCliCommandHelpMetadata = (command: Command, metadata: CliCommandHelpMetadata): void => {
   metadataByCommand.set(command, metadata);
 };
+
+/** Reads where a caller with a URL should go, for the errors about one in the wrong place. */
+const urlHint = (command: Command): string | undefined => metadataByCommand.get(command)?.urlHint;
 
 /** Records help for a command that accepts either flags or one complete `--from-json` request. */
 const setMutationHelp = (
@@ -191,5 +196,6 @@ export {
   resultCommandName,
   setCliCommandHelpMetadata,
   setMutationHelp,
+  urlHint,
   type CliCommandHelpMetadata,
 };

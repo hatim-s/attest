@@ -10,6 +10,7 @@ import {
   type AgentResponse,
   type ContractWarning,
   type AgentResource,
+  type InvocationErrorCode,
   type JsonValue,
 } from '@attest/contracts';
 import {
@@ -22,7 +23,11 @@ import {
 } from '@attest/executor/invoke';
 
 import { LocalError } from '../../../errors/index.js';
-import { caseInputMappingWarning } from '../authoring/case-input-mapping.js';
+import {
+  agentTestCommand,
+  caseInputMappingWarning,
+  missingInputField,
+} from '../authoring/case-input-mapping.js';
 import { validateNativeAgentResource } from '../authoring/resource-validation.js';
 import {
   redactAgentRequest,
@@ -120,22 +125,54 @@ const probeResponse = (response: AgentResponse): ConnectionResponse => {
   };
 };
 
-/** Explains the foreground working directory when a probe fails. */
-const probeFailureHint = (transport: AgentResource['transport'], code: string): string => {
-  if (
-    (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') &&
-    transport.sandbox === undefined &&
-    ['spawn_failed', 'nonzero_exit', 'timeout'].includes(code)
-  ) {
-    if (transport.cwd === undefined) return 'The agent ran in the project root.';
+type ForegroundTransport = Extract<
+  AgentResource['transport'],
+  { kind: 'native_cli' | 'mapped_cli' }
+>;
 
-    if (!isString(transport.cwd))
-      return 'The agent ran in a fresh temporary directory. If it reads project files, use --cwd . when adding the agent.';
+/** Says where a command started, because a wrong folder is why most commands cannot start. */
+const startFolderHint = ({ cwd }: ForegroundTransport): string => {
+  if (cwd === undefined)
+    return 'The agent started in the project folder. Check that the command and its files exist there, or pass --cwd <folder>.';
 
-    return `The agent's working directory was project directory ${JSON.stringify(transport.cwd)}.`;
+  return isString(cwd)
+    ? `The agent started in the folder ${JSON.stringify(cwd)} of the project. Check that the command and its files exist there, or pass another --cwd.`
+    : 'The agent started in a new empty folder. If it reads project files, add it again without --fresh-cwd.';
+};
+
+/** Names the next step after a failed test: the field to send, or the part of the agent to repair. */
+const testFailureHint = (
+  agent: AgentResource,
+  input: JsonValue,
+  code: InvocationErrorCode,
+): string => {
+  const { transport } = agent;
+  const field = missingInputField(agent, input);
+  const command = agentTestCommand(agent);
+
+  if (field !== undefined) return `The agent reads the field \`${field}\`. Run \`${command}\`.`;
+
+  const isForeground = transport.kind === 'native_cli' || transport.kind === 'mapped_cli';
+
+  switch (code) {
+    case 'spawn_failed':
+    case 'nonzero_exit':
+      return isForeground && transport.sandbox === undefined
+        ? startFolderHint(transport)
+        : `Repair the command, then run \`${command}\`.`;
+    case 'timeout':
+      return 'Check that the agent replies and then stops, or replace it with a longer timeout.';
+    case 'network':
+      return `When the agent is reachable, run \`${command}\`.`;
+    case 'http_status':
+      return 'Check the URL, method, headers and body that the agent definition sends.';
+    case 'invalid_envelope':
+      return transport.kind === 'http' && transport.response_mode === 'attest_envelope'
+        ? 'Reply in the Attest agent protocol, or use `attest agent import` for an API with a reply of its own.'
+        : 'Compare the reply with what the agent definition reads from it, and replace the definition with `--replace`.';
+    default:
+      return `Repair the agent, then run \`${command}\`.`;
   }
-
-  return 'Repair the agent mapping or transport and retry `attest agent test`.';
 };
 
 /** Calls the agent once and returns only the redacted result, so no caller can use the raw one. */
@@ -284,7 +321,10 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
       hint:
         localCode === 'cancelled'
           ? 'Retry when cancellation is no longer required.'
-          : redactTransportText(probeFailureHint(options.agent.transport, code), resolved.secrets),
+          : redactTransportText(
+              testFailureHint(options.agent, options.input, code),
+              resolved.secrets,
+            ),
       retryable: invocation.error.retryable,
       details: toJson({
         attempt_count: invocation.attempts.length,

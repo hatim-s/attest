@@ -21,7 +21,7 @@ import { parseJsonText, readSourceText } from '../../../internal/source-text.js'
 import { isLiteralTemplateValue } from '../../../internal/template-value.js';
 import { isProjectPath } from '../../../project/project-path.js';
 import { findCurlBodyFilePath, parseCurlCommand, type CurlImportPreview } from '../curl-parser.js';
-import { CurlImportError } from '../curl-tokenizer.js';
+import { CURL_MAPPING_DIAGNOSTICS, CurlImportError } from '../curl-tokenizer.js';
 import { validateAssembledAgent, validateNativeAgentResource } from './resource-validation.js';
 import type { ReadInput } from './types.js';
 
@@ -257,7 +257,9 @@ const parseCurlInput = <A>(parse: () => A) =>
     parse,
     (error) =>
       new LocalError('cli_usage', error.message, {
-        path: '/source',
+        path: error.diagnostics.some((code) => CURL_MAPPING_DIAGNOSTICS.has(code))
+          ? '/placeholders'
+          : '/source',
         hint:
           error.hint ??
           'Use literal HTTP request data and explicit environment-backed secret mappings.',

@@ -1,13 +1,8 @@
-import {
-  parseWithSchema,
-  commandRequestSchema,
-  tryOwned,
-  type StreamFormat,
-} from '@attest/contracts';
+import { parseJsonPointer, tryOwned, type StreamFormat } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError, type CallerPath } from '../../errors/index.js';
-import { schemaIssueDiagnostics } from '../../internal/schema-issue-diagnostics.js';
+import { validateCommandRequest } from '../shared/command-request.js';
 import { parseSecretBindings } from '../shared/secret-bindings.js';
 import { parseDuration } from '../shared/authoring-parsing.js';
 import { parseJsonValues } from './authoring/input-parsers.js';
@@ -17,7 +12,6 @@ import type { AgentRequest } from './types.js';
 
 type CurlImportRequest = Extract<AgentRequest<'agent.import'>, { source_type: 'curl' }>;
 
-/** CLI drafts can omit polling fields until commandRequestSchema reports every missing value. */
 type PollingImport = Extract<CurlImportRequest, { polling: object }>;
 
 type DirectImport = Extract<CurlImportRequest, { extraction: object }>;
@@ -69,15 +63,36 @@ type CurlImportFields = {
   yes?: boolean;
 };
 
-/** Parser diagnostics a user can fix by re-entering `--map-body` values. */
-const CURL_MAPPING_DIAGNOSTICS: ReadonlySet<string> = new Set([
-  'invalid_form_target',
-  'invalid_input_pointer',
-  'invalid_target_pointer',
-  'missing_body',
-  'missing_target_pointer',
-  'raw_body_mapping',
-]);
+const mapBodyHint = (target: string): string =>
+  `Write \`${target}=\` to send the whole input, or \`${target}=/name\` to send one field of it.`;
+
+/** The flags that fill what every polling mapping needs. */
+const POLLING_FLAGS = [
+  ['pollJobIdPointer', '--poll-job-id-pointer'],
+  ['pollStatusPointer', '--poll-status-pointer'],
+  ['pollSuccess', '--poll-success'],
+  ['pollFailure', '--poll-failure'],
+  ['pollMinimumInterval', '--poll-minimum-interval'],
+  ['pollMaximumInterval', '--poll-maximum-interval'],
+] as const satisfies readonly (readonly [keyof CurlImportFields, CallerPath])[];
+
+/** Names every polling flag that is still missing, which the request schema cannot do. */
+const assertPollingComplete = Effect.fn('assertPollingComplete')(function* (
+  options: CurlImportFields,
+) {
+  const missing: CallerPath[] = POLLING_FLAGS.flatMap(([field, flag]) =>
+    options[field] === undefined ? [flag] : [],
+  );
+
+  if (options.pollStatusUrlPointer === undefined && options.pollStatusUrlTemplate === undefined)
+    missing.push('--poll-status-url-pointer');
+
+  if (missing.length > 0)
+    return yield* new LocalError('cli_usage', `Polling also needs ${missing.join(', ')}.`, {
+      path: missing[0],
+      hint: 'Use --poll-status-url-template in place of --poll-status-url-pointer when the reply has only a job id.',
+    });
+});
 
 /** Maps header or query secret bindings to environment names; names match case-insensitively. */
 const parseEnvironmentBindings = Effect.fn('parseEnvironmentBindings')(function* (
@@ -95,24 +110,41 @@ const parseEnvironmentBindings = Effect.fn('parseEnvironmentBindings')(function*
   return Object.fromEntries(bindings.map(([target, reference]) => [target, reference.from_env]));
 });
 
-/** Parses `--map-body TARGET=INPUT` pointer pairs, failing on the first value without `=`. */
+/**
+ * Parses `--map-body TARGET=INPUT` pointer pairs. The message names the body field only, because
+ * the rest can be a pasted value.
+ */
 const parseBodyMappings = Effect.fn('parseBodyMappings')(function* (values: readonly string[]) {
   const mappings: NonNullable<CurlImportRequest['placeholders']>[number][] = [];
 
   for (const value of values) {
     const separator = value.indexOf('=');
+    const target = value.slice(0, Math.max(separator, 0));
+    const input = value.slice(separator + 1);
 
-    if (separator <= 0) {
-      return yield* new LocalError('cli_usage', 'A cURL body mapping is invalid.', {
-        path: '--map-body',
-        hint: 'Use TARGET_JSON_POINTER=INPUT_JSON_POINTER.',
-      });
-    }
+    if (target === '' || parseJsonPointer(target) === undefined)
+      return yield* new LocalError(
+        'cli_usage',
+        '--map-body starts with the body field to fill, such as /question.',
+        {
+          path: '--map-body',
+          hint: mapBodyHint('/question'),
+          details: { diagnostics: ['invalid_target_pointer'] },
+        },
+      );
 
-    mappings.push({
-      target_pointer: value.slice(0, separator),
-      input_pointer: value.slice(separator + 1),
-    });
+    if (parseJsonPointer(input) === undefined)
+      return yield* new LocalError(
+        'cli_usage',
+        `Could not read what --map-body puts in ${target}.`,
+        {
+          path: '--map-body',
+          hint: mapBodyHint(target),
+          details: { diagnostics: ['invalid_input_pointer'] },
+        },
+      );
+
+    mappings.push({ target_pointer: target, input_pointer: input });
   }
 
   return mappings;
@@ -241,6 +273,8 @@ const createCurlImportRequest = Effect.fn('createCurlImportRequest')(function* (
     candidate = { ...candidate, allow_literals: options.allowLiteral };
 
   if (pollingSelected) {
+    yield* assertPollingComplete(options);
+
     let polling: NonNullable<CurlImportCandidate['polling']> = {
       job_id_pointer: options.pollJobIdPointer,
       status_pointer: options.pollStatusPointer,
@@ -343,21 +377,7 @@ const createCurlImportRequest = Effect.fn('createCurlImportRequest')(function* (
 
   if (options.yes !== undefined) candidate = { ...candidate, yes: options.yes };
 
-  const parsed = parseWithSchema(commandRequestSchema, candidate);
-
-  if (
-    !parsed.ok ||
-    parsed.value.command !== 'agent.import' ||
-    parsed.value.source_type !== 'curl'
-  ) {
-    return yield* new LocalError('cli_usage', 'cURL import flags are incomplete or inconsistent.', {
-      path: '--type',
-      hint: 'Provide extraction pointers and every required polling field.',
-      details: { diagnostics: parsed.ok ? [] : schemaIssueDiagnostics(parsed.error.issues) },
-    });
-  }
-
-  return parsed.value;
+  return yield* validateCommandRequest('agent.import', candidate);
 });
 
 /**
@@ -387,7 +407,6 @@ const findUnboundCurlCredential = Effect.fn('findUnboundCurlCredential')(functio
 });
 
 export {
-  CURL_MAPPING_DIAGNOSTICS,
   createCurlImportRequest,
   findUnboundCurlCredential,
   pollingFlagsPresent,

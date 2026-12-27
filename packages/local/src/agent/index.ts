@@ -1,7 +1,8 @@
 export { runAgentAddCommand } from '../commands/agent/add.js';
 
+export { CURL_MAPPING_DIAGNOSTICS } from '../commands/agent/curl-tokenizer.js';
+
 export {
-  CURL_MAPPING_DIAGNOSTICS,
   createCurlImportRequest,
   findUnboundCurlCredential,
   pollingFlagsPresent,

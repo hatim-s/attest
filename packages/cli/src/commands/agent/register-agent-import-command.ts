@@ -45,7 +45,12 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
     .description('Import one canonical JSON resource or safely mapped cURL request.')
     .argument('[source]', 'agent JSON file or URL, cURL file, or - for stdin')
     .optionsGroup('What to import:')
-    .addOption(new Option('--type <type>', 'import type').choices(['json', 'curl']))
+    .addOption(
+      new Option(
+        '--type <type>',
+        'what the source holds; without it, a .curl file is curl and anything else is json',
+      ).choices(['json', 'curl']),
+    )
     .option('--as <agent-id>', 'imported agent id')
     .optionsGroup('Secrets in a cURL request:')
     .option('--bearer-env <source>', 'read the bearer token from an environment variable')
@@ -67,7 +72,7 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
     .optionsGroup('Mapping the request and reply:')
     .option(
       '--map-body <target=input>',
-      'replace one JSON body pointer with an input pointer',
+      'body field to fill from the case input: /question= sends the whole input, /question=/name one field of it; repeatable',
       collect,
     )
     .addOption(
@@ -75,9 +80,12 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
         streamFormatSchema.literals,
       ),
     )
-    .option('--response-pointer <pointer>', 'foreign response result JSON Pointer')
-    .option('--error-pointer <pointer>', 'foreign response error JSON Pointer')
-    .option('--trace-pointer <pointer>', 'foreign response trace JSON Pointer')
+    .option(
+      '--response-pointer <pointer>',
+      'field of the reply that holds the answer (default /answer)',
+    )
+    .option('--error-pointer <pointer>', 'field of the reply that holds an error')
+    .option('--trace-pointer <pointer>', 'field of the reply that holds a trace')
     .option('--remote-job-id-pointer <pointer>', 'foreign response job-id evidence pointer')
     .optionsGroup('Polling:')
     .option('--poll-job-id-pointer <pointer>', 'submission job-id JSON Pointer')
@@ -221,9 +229,13 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
     );
 
   setMutationHelp(importCommand, {
+    constraints: [
+      'Fields are JSON pointers such as /question here. Only `attest agent add` takes {{input/question}}.',
+    ],
     examples: [
       'attest agent import ./agent.json --type json --as support',
-      'attest agent import request.curl --type curl --as support --map-body /prompt=/question --response-pointer /answer',
+      'attest agent import request.curl --as support --map-body /question=',
+      'attest agent import request.curl --as support --map-body /prompt=/question --response-pointer /reply/text',
       'attest agent import --from-json ./agent-import.json --output json',
     ],
     options: {

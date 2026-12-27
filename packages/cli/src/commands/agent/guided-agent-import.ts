@@ -148,7 +148,7 @@ const promptCurlImportFields = Effect.fn('promptCurlImportFields')(function* (
   if (fields.mapBody === undefined) {
     guided.mapBody = yield* promptList(
       context,
-      'Body mappings TARGET_POINTER=INPUT_POINTER, comma-separated [none]: ',
+      'Body fields to fill from the case input, such as /question= or /question=/name, comma-separated [none]: ',
     );
   }
 
@@ -211,7 +211,7 @@ const isCurlMappingError = (
 const promptBodyMappings = Effect.fn('promptBodyMappings')(function* (context: PromptContext) {
   return yield* promptList(
     context,
-    'Body mapping was invalid. Re-enter TARGET_POINTER=INPUT_POINTER values [none]: ',
+    'That did not work. Body fields to fill, such as /question= or /question=/name [none]: ',
   );
 });
 

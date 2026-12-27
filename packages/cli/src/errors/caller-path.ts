@@ -4,9 +4,19 @@ import type { Command, Option } from 'commander';
 /** Request fields whose flag or argument has another name. */
 const FIELD_ALIASES = new Map([
   ['case_import', 'cases'],
+  ['connect_ms', 'connect-timeout'],
+  ['delay_ms', 'retry-delay'],
+  ['failure_values', 'poll-failure'],
+  ['first_byte_ms', 'first-byte-timeout'],
+  ['idle_ms', 'body-timeout'],
   ['mapping', 'map'],
   ['maximum_failed_cases', 'max-failures'],
   ['minimum_pass_rate', 'min-pass-rate'],
+  ['placeholders', 'map-body'],
+  ['request_bytes', 'request-cap-bytes'],
+  ['response_bytes', 'response-cap-bytes'],
+  ['result_pointer', 'response-pointer'],
+  ['success_values', 'poll-success'],
 ]);
 
 /** The unit and kind words that a request field has and its flag leaves out. */
@@ -31,6 +41,7 @@ const candidateNames = (field: string, parent: string | undefined): string[] => 
   return [
     ...(field === 'id' && parent !== undefined ? [`${kebab(parent)}-id`] : []),
     ...(alias === undefined ? [] : [alias]),
+    ...(parent === 'polling' ? [`poll-${kebab(field.replace(FIELD_SUFFIX, ''))}`] : []),
     kebab(field),
     kebab(field).replace(/s$/u, ''),
     kebab(field.replace(FIELD_SUFFIX, '')),

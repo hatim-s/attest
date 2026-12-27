@@ -69,7 +69,7 @@ rm -rf ./attest-curl-guide
 
 ## Map the request
 
-Repeat `--map-body TARGET_JSON_POINTER=INPUT_JSON_POINTER` for every request-body field driven by a test case. A mapping must replace an existing body location; import never guesses or creates a missing path. The request above turns this test input:
+Repeat `--map-body <target=input>` for every request-body field that a test case fills. Both sides are JSON pointers. Use `/question=` to send the whole input, which is what a case with a text input needs, or `/question=/name` to send one field of it. The target must exist in the body, because import never guesses or creates a missing field. The request above turns this test input:
 
 ```json
 { "question": "What is your refund policy?" }
@@ -81,11 +81,11 @@ into this foreign body:
 { "prompt": "What is your refund policy?" }
 ```
 
-JSON Pointers follow RFC 6901 escaping: `~1` means `/` and `~0` means `~`. A pointer of `""` selects the whole input. Use repeatable `--query-env QUERY_NAME=SOURCE_ENV` and `--header-env HEADER_NAME=SOURCE_ENV` to replace captured secret values.
+JSON Pointers follow RFC 6901 escaping: `~1` means `/` and `~0` means `~`. Use repeatable `--query-env QUERY_NAME=SOURCE_ENV` and `--header-env HEADER_NAME=SOURCE_ENV` to replace captured secret values.
 
 ## Map the response
 
-`--response-pointer` is required in non-interactive use and must select a JSON value. Optional `--error-pointer` selects a string or `{ "message": string, "code"?: string }`; when present and non-null it becomes a native agent `error` envelope. `--trace-pointer` selects optional trace evidence, and `--remote-job-id-pointer` records a bounded provider correlation id.
+`--response-pointer` names the field of the reply that holds the answer. The default is `/answer`, and the result says so in `notes`. Optional `--error-pointer` selects a string or `{ "message": string, "code"?: string }`; when present and non-null it becomes a native agent `error` envelope. `--trace-pointer` selects optional trace evidence, and `--remote-job-id-pointer` records a bounded provider correlation id.
 
 Test only after configuring the referenced environment variable:
 

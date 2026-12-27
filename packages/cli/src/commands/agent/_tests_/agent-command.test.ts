@@ -81,11 +81,77 @@ afterEach(() => {
   else process.env.ATTEST_WS_TOKEN = originalWebSocketToken;
 });
 
+it('leads from a URL to the import, and says which field each option names', async () => {
+  const root = await createEmptyProject();
+  const url = 'http://127.0.0.1:1/ask';
+
+  for (const argv of [
+    ['agent', 'add', 'api', url],
+    ['agent', 'add', 'api', '--url', url],
+  ])
+    expect((await runJson(root, argv)).document).toHaveProperty(
+      'error.hint',
+      expect.stringContaining('attest agent import request.curl'),
+    );
+
+  await writeFile(join(root, 'api.curl'), `curl ${url} --json '{"model":"x","question":"old"}'`);
+
+  const importApi = (...flags: string[]) =>
+    runJson(root, ['agent', 'import', 'api.curl', '--as', 'api', '--dry-run', ...flags]);
+
+  const { document } = await importApi();
+  expect(document).toHaveProperty(
+    'result.notes.0',
+    expect.stringContaining('`/answer` field of the reply'),
+  );
+  expect(document).toHaveProperty(
+    'warnings.0.message',
+    expect.stringContaining('Add `--map-body /question=`'),
+  );
+
+  // The pasted value may be a secret, so the message names the body field only.
+  const misread = await importApi('--map-body', '/question={{input}}');
+  expect(misread.document).toMatchObject({
+    error: {
+      message: 'Could not read what --map-body puts in /question.',
+      path: '--map-body',
+      hint: 'Write `/question=` to send the whole input, or `/question=/name` to send one field of it.',
+    },
+  });
+  expect((await importApi('--map-body', '/prompt=')).document).toMatchObject({
+    error: { path: '--map-body', hint: 'Its fields are /model, /question.' },
+  });
+  expect((await importApi('--response-pointer', 'answer')).document).toMatchObject({
+    error: { path: '--response-pointer' },
+  });
+  expect((await importApi('--poll-status-pointer', '/status')).document).toMatchObject({
+    error: {
+      message:
+        'Polling also needs --poll-job-id-pointer, --poll-success, --poll-failure, --poll-minimum-interval, --poll-maximum-interval, --poll-status-url-pointer.',
+      path: '--poll-job-id-pointer',
+    },
+  });
+});
+
+it('names the field to send when a test input lacks it', async () => {
+  const root = await createEmptyProject();
+  const argv = JSON.stringify([process.execPath, '-e', 'console.log(1)', '{{input/question}}']);
+  await runJson(root, ['agent', 'add', 'bot', '--stdout', 'text', '--argv-json', argv]);
+
+  expect(
+    (await runJson(root, ['agent', 'test', 'bot', '--input', 'hello'])).document,
+  ).toMatchObject({
+    error: {
+      hint: `The agent reads the field \`question\`. Run \`attest agent test bot --input '{"question":"hello"}'\`.`,
+    },
+  });
+});
+
 it.each([
   [
     'add',
     [
-      'Choose one transport',
+      'Choose one transport. For any other JSON API, use `attest agent import`',
       'Running a command',
       'Environment and secrets',
       'Reading the reply',
@@ -947,7 +1013,7 @@ describe('agent commands', () => {
         interaction: tty((question) => {
           questions.push(question);
 
-          if (question.startsWith('Body mapping was invalid')) return '/prompt=/question';
+          if (question.startsWith('That did not work')) return '/prompt=/question';
 
           if (question.includes('Apply these changes?')) return 'no';
 

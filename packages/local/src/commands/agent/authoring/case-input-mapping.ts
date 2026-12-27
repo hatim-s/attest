@@ -1,7 +1,11 @@
 import {
   caseInputPointers,
+  isJsonArray,
+  isJsonObject,
   isString,
+  resolveJsonPointer,
   splitJsonPointer,
+  toJsonPointer,
   type AgentResource,
   type JsonValue,
 } from '@attest/contracts';
@@ -67,10 +71,45 @@ const agentTestCommand = ({ id, transport }: AgentResource): string => {
   return `attest agent test ${id} --input ${shellWord(isString(input) ? input : JSON.stringify(input))}`;
 };
 
-/** Warns when a mapped request sends the same input-independent data for every case. */
-const caseInputMappingWarning = (transport: Transport): string | undefined =>
-  mappedRequest(transport) === undefined || mappedInputPointers(transport).length > 0
-    ? undefined
-    : 'No request field is mapped to the case input. Check the body, headers, query, or URL template.';
+/** Names the first field the agent reads that an input does not have, as `history/0/text`. */
+const missingInputField = ({ transport }: AgentResource, input: JsonValue): string | undefined =>
+  mappedInputPointers(transport)
+    .find((pointer) => !resolveJsonPointer(input, pointer).found)
+    ?.slice(1);
 
-export { agentTestCommand, caseInputMappingWarning };
+/** Field names that chat and question APIs give to the text of a user. */
+const TEXT_FIELD = /^(?:content|input|message|prompt|query|question|text)$/iu;
+
+/** Finds the body field that most likely holds the text of a user. */
+const findTextField = (body: JsonValue | undefined, path: string[] = []): string[] | undefined => {
+  if (!isJsonObject(body) && !isJsonArray(body)) return undefined;
+
+  for (const [name, value] of Object.entries(body)) {
+    const found =
+      isString(value) && TEXT_FIELD.test(name)
+        ? [...path, name]
+        : findTextField(value, [...path, name]);
+
+    if (found !== undefined) return found;
+  }
+};
+
+/** Warns when a mapped request sends the same input-independent data for every case. */
+const caseInputMappingWarning = (
+  transport: Transport,
+  { imported = false }: { imported?: boolean } = {},
+): string | undefined => {
+  const request = mappedRequest(transport);
+
+  if (request === undefined || mappedInputPointers(transport).length > 0) return undefined;
+  const field = imported ? findTextField(request.body) : undefined;
+
+  const fix =
+    field === undefined
+      ? 'Write `{{input}}` in the request body or URL where the case input belongs.'
+      : `Add \`--map-body ${shellWord(`${toJsonPointer(field)}=`)}\` to put the case input in the \`${field.join('/')}\` field.`;
+
+  return `Every case would send the same request. ${fix}`;
+};
+
+export { agentTestCommand, caseInputMappingWarning, missingInputField };
