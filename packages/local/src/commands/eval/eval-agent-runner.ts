@@ -124,6 +124,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
 
       const { invocation, secrets: invocationSecrets } = yield* agentInvocation.invoke(request, {
         agent: payload.agent,
+        role: 'tested',
         attemptTimeoutMs: payload.attempt_timeout_ms,
         sandboxArtifactSegment:
           story === undefined

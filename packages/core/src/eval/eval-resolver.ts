@@ -215,7 +215,7 @@ const resolveEvalRun = (
 
     let turnWriter: ResolvedEvalCaseInput['turnWriter'];
 
-    if (test.turn_writer && 'agent_id' in test.turn_writer) {
+    if (!request.first_turn_only && test.turn_writer && 'agent_id' in test.turn_writer) {
       const writer = agentsById.get(test.turn_writer.agent_id);
 
       if (writer === undefined)
@@ -224,7 +224,7 @@ const resolveEvalRun = (
           `Test ${test.id} references missing turn writer agent ${test.turn_writer.agent_id}.`,
         );
       turnWriter = { agent: writer };
-    } else {
+    } else if (test.turn_writer && 'model' in test.turn_writer && !request.first_turn_only) {
       turnWriter = test.turn_writer;
     }
 
@@ -255,7 +255,7 @@ const resolveEvalRun = (
       { agent, case: testCase, concurrency, source, test, test_id, turnWriter },
       configured_index,
     ) => {
-      const missing = missingTurnWriter(test, testCase);
+      const missing = request.first_turn_only ? undefined : missingTurnWriter(test, testCase);
 
       if (missing) throw new EvalResolutionError('project_invalid', missing.message, missing);
 

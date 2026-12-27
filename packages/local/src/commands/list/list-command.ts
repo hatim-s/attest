@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import type { RunRecord } from '@attest/core';
 
+import { discoverProject } from '../../project/discover-project.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
 import type { CommandResult, ResourceListResult, RunListItem } from '../shared/command-result.js';
 import { loadCommandProject } from '../project/load-command-project.js';
@@ -56,9 +57,9 @@ const toSafeRunSummary = (run: RunRecord): RunListItem => {
   return assembledFields;
 };
 
-const listRuns = Effect.fn('listRuns')(function* (project: LoadedProject) {
+const listRuns = Effect.fn('listRuns')(function* (root: string) {
   return (
-    (yield* withReadonlyRunStore(project.root, (store) =>
+    (yield* withReadonlyRunStore(root, (store) =>
       Effect.gen(function* () {
         const items: RunListItem[] = [];
         let cursor: string | undefined;
@@ -77,15 +78,8 @@ const listRuns = Effect.fn('listRuns')(function* (project: LoadedProject) {
 
 const listResourceSummaries = Effect.fn('listResourceSummaries')(function* (
   project: LoadedProject,
-  resourceType: ListResourceType,
+  resourceType: Exclude<ListResourceType, 'runs'>,
 ) {
-  if (resourceType === 'runs') {
-    return {
-      resource_type: 'runs' as const,
-      items: yield* listRuns(project),
-    } satisfies ResourceListResult;
-  }
-
   if (resourceType === 'agents') {
     return {
       resource_type: 'agents' as const,
@@ -138,6 +132,15 @@ const listResourceSummaries = Effect.fn('listResourceSummaries')(function* (
 
 /** Lists deterministic resource summaries without creating missing local state. */
 const runListCommand = Effect.fn('runListCommand')(function* (options: ListCommandOptions) {
+  if (options.resourceType === 'runs') {
+    const { root } = yield* discoverProject(options);
+
+    return {
+      operation: 'list' as const,
+      result: { resource_type: 'runs' as const, items: yield* listRuns(root) },
+    } satisfies CommandResult<'list', ResourceListResult>;
+  }
+
   const project = yield* loadCommandProject({
     project: options.project,
     workingDirectory: options.workingDirectory,

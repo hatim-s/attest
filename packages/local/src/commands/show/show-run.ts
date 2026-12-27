@@ -11,7 +11,6 @@ import {
   type RunStore,
 } from '@attest/core';
 
-import type { LoadedProject } from '../../project/project-loader/index.js';
 import { toSafeRunSummary } from '../list/list-command.js';
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
 import { missingRun, resolveRunId } from '../run-store/resolve-run-id.js';
@@ -43,11 +42,18 @@ const toStories = (records: readonly CaseRecord[]): NonNullable<RunShowResource[
     const turns = diagnostics.storyTurns ?? diagnostics.alphaStoryReceipts;
     if (turns === undefined) return [];
 
-    return [{
-      test_id: suiteName,
-      case_id: caseId,
-      story_turns: turns.map(({ turn_id, turn_index, verdict, path }) => ({ turn_id, turn_index, verdict, path })),
-    }];
+    return [
+      {
+        test_id: suiteName,
+        case_id: caseId,
+        story_turns: turns.map(({ turn_id, turn_index, verdict, path }) => ({
+          turn_id,
+          turn_index,
+          verdict,
+          path,
+        })),
+      },
+    ];
   });
 
 const caseKey = (testId: string, caseId: string): string => JSON.stringify([testId, caseId]);
@@ -105,12 +111,12 @@ const listRunCases = Effect.fn('listRunCases')(function* (
 
 /** Reads one run with a bounded list of its cases. */
 const showRun = Effect.fn('showRun')(function* (
-  project: LoadedProject,
+  root: string,
   options: { id: string; cases: CaseFilter },
 ) {
   const run = yield* withRunNotFound(
     () =>
-      withReadonlyRunStore(project.root, (store) =>
+      withReadonlyRunStore(root, (store) =>
         Effect.gen(function* () {
           const id = yield* resolveRunId(store, options.id);
           const stored = yield* store.getRun(id);

@@ -158,7 +158,14 @@ const recordSettledCase = <Payload>(
           reason: record.normalized.reason,
           story_turns:
             record.kind === 'executed'
-              ? record.execution.diagnostics.storyTurns?.map(({ turn_id, turn_index, verdict, path }) => ({ turn_id, turn_index, verdict, path }))
+              ? record.execution.diagnostics.storyTurns?.map(
+                  ({ turn_id, turn_index, verdict, path }) => ({
+                    turn_id,
+                    turn_index,
+                    verdict,
+                    path,
+                  }),
+                )
               : undefined,
         },
       }),

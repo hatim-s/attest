@@ -33,7 +33,7 @@ type InvocationOptions = {
   sandboxArtifactSegment: string;
   signal: AbortSignal;
   workerDirectory?: string;
-  writer?: boolean;
+  role: 'tested' | 'writer';
 };
 
 type EvalInvocation = {
@@ -111,28 +111,29 @@ const createEvalAgentInvocation: (
   let sandboxCleanupUncertain = false;
   const sandboxReleaseCauses: Cause.Cause<Error>[] = [];
 
+  const testedRuntimes = new Set<Fiber.Fiber<AgentRuntime, Error>>();
   const writerStartupFailures = new Set<Fiber.Fiber<AgentRuntime, Error>>();
 
-  const runtimeFor = ({ agent, signal, writer }: InvocationOptions) =>
+  const runtimeFor = ({ agent, signal, role }: InvocationOptions) =>
     Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
         if (sandboxCleanupUncertain)
           return yield* new LocalError('run_failed', 'Sandbox cleanup was not confirmed.');
-        const key = writer ? `writer:${agent.id}` : agent.id;
-        let fiber = runtimes.get(key);
+        let fiber = runtimes.get(agent.id);
 
         if (fiber === undefined) {
           fiber = yield* Effect.forkIn(
             Scope.provide(startRuntime(agent, projectRoot, signal), scope),
             scope,
           );
-          runtimes.set(key, fiber);
+          runtimes.set(agent.id, fiber);
         }
 
         const running = fiber;
+        if (role === 'tested') testedRuntimes.add(running);
 
         return yield* restore(
-          writer
+          role === 'writer'
             ? recoverOrdinary(Fiber.join(running), (error) => {
                 writerStartupFailures.add(running);
 
@@ -231,7 +232,9 @@ const createEvalAgentInvocation: (
         const failures = [
           ...sandboxReleaseCauses.map(Exit.failCause),
           ...acquired.flatMap(({ fiber, exit }) =>
-            !writerStartupFailures.has(fiber) && Exit.isFailure(exit) ? [exit] : [],
+            (testedRuntimes.has(fiber) || !writerStartupFailures.has(fiber)) && Exit.isFailure(exit)
+              ? [exit]
+              : [],
           ),
           ...releases,
           sandbox,

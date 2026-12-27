@@ -127,7 +127,7 @@ const generateTurn = Effect.fn('generateTurn')(function* (
         sandboxArtifactSegment: options.sandboxArtifactSegment,
         signal,
         workerDirectory: options.workerDirectory,
-        writer: true,
+        role: 'writer',
       },
     );
 

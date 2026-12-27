@@ -17,7 +17,11 @@ import type { WriterResult } from './eval-turn-writer.js';
 
 type Story = NonNullable<AgentRequest['story']>;
 
-type TurnResult = EvalCaseRunnerResult & { output?: JsonValue; secrets: readonly string[]; corrections: readonly StoryCorrection[] };
+type TurnResult = EvalCaseRunnerResult & {
+  output?: JsonValue;
+  secrets: readonly string[];
+  corrections: readonly StoryCorrection[];
+};
 
 type ExecuteStoryOptions = {
   projectRoot: string;
@@ -84,7 +88,12 @@ const executeStory = Effect.fn('executeStory')(function* ({
   for (let turnIndex = 0; ; turnIndex++) {
     const followup = turns[turnIndex - 1];
     const turnId = followup?.id ?? 'first';
-    const story: Story = { turn_id: turnId, turn_index: turnIndex, history: [...transcript], corrections: [] };
+    const story: Story = {
+      turn_id: turnId,
+      turn_index: turnIndex,
+      history: [...transcript],
+      corrections: [],
+    };
     const turnStartedAt = new Date().toISOString();
     const turnStarted = performance.now();
 
@@ -104,7 +113,8 @@ const executeStory = Effect.fn('executeStory')(function* ({
     let effectiveInput: JsonValue;
 
     if (generated && 'error' in generated) {
-      if (lastRequest === undefined) return yield* Effect.die(new Error('Writer ran before the first turn.'));
+      if (lastRequest === undefined)
+        return yield* Effect.die(new Error('Writer ran before the first turn.'));
       effectiveInput = null;
       result = {
         execution: {
@@ -132,10 +142,7 @@ const executeStory = Effect.fn('executeStory')(function* ({
           ? authoredInput(followup.input, corrections)
           : first.input;
 
-      const metadata =
-        authored && corrections.length
-          ? { ...story, corrections }
-          : story;
+      const metadata = authored && corrections.length ? { ...story, corrections } : story;
 
       let current: TestCase = { ...first, input: effectiveInput };
 

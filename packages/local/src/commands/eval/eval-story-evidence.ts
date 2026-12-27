@@ -49,7 +49,13 @@ const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
 
   if (generated && 'error' in generated) {
     const { code, message } = generated.error;
-    evidence = { ...fields, input: undefined, outcome: 'writer_failed', error: { code, message }, generated: generated.generated };
+    evidence = {
+      ...fields,
+      input: undefined,
+      outcome: 'writer_failed',
+      error: { code, message },
+      generated: generated.generated,
+    };
   } else if (execution.outcome !== 'completed') {
     const { code, message } = execution.invocationError;
     evidence = { ...fields, outcome: 'agent_failed', error: { code, message } };
@@ -59,21 +65,22 @@ const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
     evidence = { ...fields, outcome: 'completed', output: execution.response.output };
   }
 
-  const receipt = evidence.outcome === 'writer_failed'
-    ? { ...evidence, diagnostics: generated && 'error' in generated ? generated.evidence.diagnostics : undefined }
-    : { ...evidence, execution: toStoredCaseExecution(execution) };
+  const receipt =
+    evidence.outcome === 'writer_failed'
+      ? {
+          ...evidence,
+          diagnostics:
+            generated && 'error' in generated ? generated.evidence.diagnostics : undefined,
+        }
+      : { ...evidence, execution: toStoredCaseExecution(execution) };
 
   yield* Effect.tryPromise({
     try: () =>
-      writeFile(
-        file,
-        JSON.stringify(receipt),
-        {
-          flag: 'wx',
-          mode: 0o600,
-          flush: true,
-        },
-      ),
+      writeFile(file, JSON.stringify(receipt), {
+        flag: 'wx',
+        mode: 0o600,
+        flush: true,
+      }),
     catch: (cause) => new LocalError('output_write_failed', message, { path, cause }),
   });
 

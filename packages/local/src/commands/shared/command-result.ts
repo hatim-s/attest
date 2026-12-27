@@ -91,7 +91,9 @@ type RunShowResource = RunListItem & {
   stories?: readonly {
     test_id: string;
     case_id: string;
-    story_turns: NonNullable<Extract<EvalEvent, { event: 'case_completed' }>['data']['story_turns']>;
+    story_turns: NonNullable<
+      Extract<EvalEvent, { event: 'case_completed' }>['data']['story_turns']
+    >;
   }[];
 };
 

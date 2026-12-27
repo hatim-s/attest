@@ -485,7 +485,10 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
     runId,
     secrets: agentSecrets,
     signal,
-  }: EvaluateCaseMetricsOptions): Effect.Effect<{ metrics: StoredMetricEvaluation[]; corrections: StoryCorrection[] }, Error> =>
+  }: EvaluateCaseMetricsOptions): Effect.Effect<
+    { metrics: StoredMetricEvaluation[]; corrections: StoryCorrection[] },
+    Error
+  > =>
     Effect.gen(function* () {
       const context = caseExecutionToMetricContext(payload.case, original);
 
@@ -503,7 +506,10 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
       /** Runs one attached metric and redacts its evidence. */
       const evaluateAttached = (
         resolvedMetric: ResolvedEvalCaseInput['metrics'][number],
-      ): Effect.Effect<{ metric: StoredMetricEvaluation; corrections: readonly StoryCorrection[] }, Error> =>
+      ): Effect.Effect<
+        { metric: StoredMetricEvaluation; corrections: readonly StoryCorrection[] },
+        Error
+      > =>
         Effect.gen(function* () {
           const { metric, threshold } = resolvedMetric;
           const { definition } = metric;
@@ -544,7 +550,10 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
 
           const scored = applyAttachedThreshold(run.evaluation, threshold);
           if (scored.status === 'error')
-            return { metric: redactMetricEvaluation(scored, [...agentSecrets, ...run.secrets]), corrections: [] };
+            return {
+              metric: redactMetricEvaluation(scored, [...agentSecrets, ...run.secrets]),
+              corrections: [],
+            };
 
           const { corrections, ...evidence } = scored;
 

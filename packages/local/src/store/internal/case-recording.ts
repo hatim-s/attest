@@ -52,6 +52,17 @@ const metricOutcomeColumns = (evaluation: StoredMetricEvaluation) => {
   return { score: null, pass: null, error_json: canonicalStringify(evaluation.error) };
 };
 
+/** Story identity includes each input delivered to the tested agent, in order. */
+const effectiveInputHash = (execution: StoredCaseExecution): string => {
+  const { storyTurns } = execution.diagnostics;
+
+  return contentHash(
+    storyTurns === undefined
+      ? execution.request.input
+      : storyTurns.flatMap((turn) => (turn.input === undefined ? [] : [turn.input])),
+  );
+};
+
 const executionHash = (
   execution: StoredCaseExecution,
   evaluations: readonly StoredMetricEvaluation[],
@@ -122,7 +133,7 @@ const recordCaseTransaction = async (
   const existing = await readExistingCase(database, runId, execution);
 
   if (existing) {
-    const sameInput = existing.inputHash === contentHash(execution.request.input);
+    const sameInput = existing.inputHash === effectiveInputHash(execution);
 
     const sameExecution =
       executionHash(toExecution(existing), existing.metrics) ===
@@ -140,7 +151,7 @@ const recordCaseTransaction = async (
 
   const caseRowId = createUlid();
   const completed = execution.outcome === 'completed';
-  const inputHash = contentHash(execution.request.input);
+  const inputHash = effectiveInputHash(execution);
 
   const summary = summarizeCaseRecord({
     ...execution,
