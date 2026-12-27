@@ -7,11 +7,13 @@ import {
   resolveJsonPointer,
   resourceIdSchema,
   toJsonPointer,
+  type JsonValue,
   type SchemaDiagnostic,
 } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 
-import { LocalError } from '../../errors/index.js';
+import { LocalError, type CallerPath } from '../../errors/index.js';
+import { missingRun } from '../run-store/resolve-run.js';
 import { schemaIssueDiagnostics } from '../../internal/schema-issue-diagnostics.js';
 
 type RejectedRequest = {
@@ -20,7 +22,7 @@ type RejectedRequest = {
   document: unknown;
   issues: readonly SchemaDiagnostic[];
   /** The flag that named the document, such as `--from-json`; absent for a request from flags. */
-  source?: string;
+  source?: CallerPath;
 };
 
 type Problem = Pick<LocalError, 'message'> & { hint?: string };
@@ -83,22 +85,24 @@ const describeId = (kind: string, value: string, isNew: boolean): Problem => {
   };
 };
 
+/** Reads the rejected value. */
 // BOUNDARY: The document failed its schema, so only its JSON form is known here.
+const rejectedValue = (
+  document: unknown,
+  path: SchemaDiagnostic['path'],
+): JsonValue | undefined => {
+  const json = parseWithSchemaSync(Schema.Json, JSON.parse(JSON.stringify(document)));
+  const resolved = resolveJsonPointer(json, toJsonPointer(path));
+
+  return resolved.found ? resolved.value : undefined;
+};
+
 const describeIssue = (
   { command, document }: RejectedRequest,
   { code, message, path }: SchemaDiagnostic,
 ): Problem => {
-  const json = parseWithSchemaSync(Schema.Json, JSON.parse(JSON.stringify(document)));
-  const resolved = resolveJsonPointer(json, toJsonPointer(path));
-  const value = resolved.found ? resolved.value : undefined;
+  const value = rejectedValue(document, path);
   const field = path.at(-1);
-
-  if (isString(value) && isString(field) && RUN_REFERENCES.includes(field)) {
-    return {
-      message: `"${value.slice(0, IDENTIFIER_LIMIT)}" is not a run id.`,
-      hint: 'Pass an id from `attest list runs`, or `latest`.',
-    };
-  }
 
   const kind = idKindAt(command, path);
 
@@ -122,6 +126,14 @@ const describeIssue = (
 const invalidRequest = (request: RejectedRequest): LocalError => {
   const { command, issues, source } = request;
   const [first] = issues;
+  const field = first?.path.at(-1);
+
+  // No run has an id of the wrong form, so it is a missing run, as in the commands without a request.
+  if (first !== undefined && isString(field) && RUN_REFERENCES.includes(field)) {
+    const runId = rejectedValue(request.document, first.path);
+
+    if (isString(runId)) return missingRun(runId, `/${field}`);
+  }
 
   const problem =
     first === undefined
@@ -136,7 +148,7 @@ const invalidRequest = (request: RejectedRequest): LocalError => {
   const place = first === undefined ? undefined : toJsonPointer(first.path);
 
   return new LocalError('cli_usage', problem.message, {
-    path: source ?? place,
+    path: place === undefined || place === '' ? source : `/${place.slice(1)}`,
     hint: problem.hint ?? fallback,
     details: { diagnostics: schemaIssueDiagnostics(issues) },
   });

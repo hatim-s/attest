@@ -103,7 +103,7 @@ const assertDatasetRemovable = Effect.fn('assertDatasetRemovable')(function* (
   );
 
   return yield* new LocalError('project_invalid', 'Attached datasets cannot be removed.', {
-    path: datasetId,
+    path: '/dataset_id',
     hint: `Run ${detachCommands.map((command) => `\`${command}\``).join(', ')}, then retry.`,
     details: { attached_tests: references, detach_commands: detachCommands },
   });

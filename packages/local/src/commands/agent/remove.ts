@@ -39,7 +39,7 @@ const runAgentRemoveCommand = Effect.fn('runAgentRemoveCommand')(function* (
     const commands = reassignCommands.map((command) => `\`${command}\``);
 
     return yield* new LocalError('project_invalid', 'Agent is referenced by tests.', {
-      path: request.agent_id,
+      path: '/agent_id',
       hint: `Reassign the agent with ${commands.join(', ')}, then retry. Pass \`--cascade\` (\`cascade: true\` in JSON) to delete the dependent tests.`,
       details: {
         dependent_test_ids: dependents.map(({ test }) => test.id),

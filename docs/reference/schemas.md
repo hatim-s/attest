@@ -85,7 +85,8 @@ A failure contains only `schema`, `ok: false`, `command`, and `error`:
 }
 ```
 
-`code` is stable. `message` is for humans. `path`, `hint`, and `details` are optional. JSON mode
+`code` is stable. `message` is for humans. `path`, `hint`, and `details` are optional. `path` names the flag, argument or request field at
+fault, as the [naming rules](../cli/index.md#naming-rules) say. JSON mode
 prints failures to stdout like successes. See [Errors](./errors.md) for every code.
 
 ### `attest.cli-event`

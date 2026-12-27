@@ -6,7 +6,7 @@ import {
   type CommandRequest,
 } from '@attest/contracts';
 
-import { LocalError } from '../../errors/index.js';
+import { LocalError, type CallerPath } from '../../errors/index.js';
 import { parseJsonText, readSourceText } from '../../internal/source-text.js';
 import { invalidRequest } from './invalid-request.js';
 
@@ -31,14 +31,14 @@ const parseCommandRequest = Effect.fn('parseCommandRequest')(
   function* <TCommand extends CommandRequest['command']>(
     command: TCommand,
     value: unknown,
-    path: string | undefined,
+    source: CallerPath | undefined,
   ) {
     const parsed = parseWithSchema(commandRequestSchema, value);
 
     if (!parsed.ok) {
       const { issues } = parsed.error;
 
-      return yield* invalidRequest({ command, document: value, issues, source: path });
+      return yield* invalidRequest({ command, document: value, issues, source });
     }
 
     if (parsed.value.command !== command) {

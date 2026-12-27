@@ -56,7 +56,7 @@ const findCommand = (program: Command, path: readonly string[]): Command => {
       const suggestions = closestCommands(segment, current);
 
       throw new AttestCliError('cli_usage', `There is no command \`attest ${path.join(' ')}\`.`, {
-        path: segment,
+        path: '<command>',
         hint: `${didYouMean(suggestions)}Run \`attest help\` to list every command.`,
         details: { unknown: segment, suggestions },
       });

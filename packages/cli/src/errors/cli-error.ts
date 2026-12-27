@@ -8,7 +8,12 @@ import {
   type CliExitCode,
   type JsonValue,
 } from '@attest/contracts';
-import { LocalError, classifyForeignFailure, type LocalInfrastructureFailure } from '@attest/local';
+import {
+  LocalError,
+  classifyForeignFailure,
+  type CallerPath,
+  type LocalInfrastructureFailure,
+} from '@attest/local';
 import { StoreError } from '@attest/core';
 import { CommanderError } from 'commander';
 import * as Cause from 'effect/Cause';
@@ -18,7 +23,7 @@ import * as Schema from 'effect/Schema';
 import { getCliErrorDefinition, type CliErrorCode } from './error-catalog.js';
 
 type AttestCliErrorOptions = ErrorOptions & {
-  path?: string;
+  path?: CallerPath;
   hint?: string;
   details?: JsonValue;
 };
@@ -31,7 +36,7 @@ type SerializedCliFailure = {
 /** A failure the CLI expects, carrying only fields that are safe to print or serialize. */
 class AttestCliError extends AttestError {
   readonly code: CliErrorCode;
-  readonly path: string | undefined;
+  readonly path: CallerPath | undefined;
   readonly hint: string | undefined;
   readonly details: JsonValue | undefined;
 
@@ -183,6 +188,8 @@ const diagnosticSchema = Schema.Union([
   }),
 ]);
 
+const fileDetailsSchema = stripStruct({ file: Schema.String });
+
 const MAXIMUM_DIAGNOSTIC_LINES = 10;
 
 /** Reads optional invocation excerpts and validation diagnostics from CLI error details. */
@@ -235,6 +242,11 @@ const renderCliError = (error: CliError): string => {
   const lines = [`${error.code}: ${error.message}`];
 
   if (error.path !== undefined) lines.push(`Path: ${error.path}`);
+  const about = parseWithSchema(fileDetailsSchema, error.details);
+
+  // Most messages already name their file.
+  if (about.ok && !error.message.includes(about.value.file))
+    lines.push(`File: ${about.value.file}`);
   lines.push(...renderDiagnosticLines(error));
 
   if (error.hint !== undefined) lines.push(`Hint: ${error.hint}`);

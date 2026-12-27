@@ -1,28 +1,64 @@
 import { parseWithSchemaSync } from '@attest/contracts';
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
-import { LocalError } from '../errors/index.js';
+import { LocalError, type CallerPath } from '../errors/index.js';
+import { errnoCode } from './errno-code.js';
 
 type ReadSourceTextOptions = {
-  /** Flag or argument named in the error, such as `--from-json`. */
-  path: string;
+  /** The flag, argument or request field that named the source, such as `--from-json`. */
+  path: CallerPath;
   readStdin: () => Promise<string>;
   workingDirectory: string;
 };
 
 type ParseJsonTextOptions = {
   hint?: string;
-  path: string;
+  path: CallerPath;
 };
 
-/**
- * Reads `-` from stdin or a file relative to the working directory. Failures name only the
- * flag: the source path and its contents can both carry secrets.
- */
+/** An opening brace, bracket or quote says that the author meant JSON. */
+const looksLikeJson = (value: string): boolean => /^\s*[{["]/u.test(value);
+
+/** Names what held the text: the flag or argument itself, or the source of an import request. */
+const describePath = (path: CallerPath): string => (path.startsWith('/') ? 'The source' : path);
+
+/** Says why a source could not be read, and never repeats a document that was typed as a path. */
+const unreadableSource = (source: string, path: CallerPath, cause: unknown): LocalError => {
+  if (looksLikeJson(source)) {
+    return new LocalError(
+      'cli_usage',
+      `${describePath(path)} takes a file, and this is a JSON document.`,
+      {
+        path,
+        hint: 'Save the document to a file, or send it on stdin and pass `-`.',
+        cause,
+      },
+    );
+  }
+
+  const file = basename(source);
+
+  return new LocalError(
+    'cli_usage',
+    source === '-'
+      ? 'Could not read stdin.'
+      : errnoCode(cause) === 'ENOENT'
+        ? `The file ${file} does not exist.`
+        : `Could not read the file ${file}.`,
+    {
+      path,
+      file: source === '-' ? undefined : file,
+      hint: 'Paths start from the current folder. Pass a readable UTF-8 file, or `-` for stdin.',
+      cause,
+    },
+  );
+};
+
+/** Reads `-` from stdin or a file relative to the working directory. */
 const readSourceText = Effect.fn('readSourceText')(function* (
   source: string,
   options: ReadSourceTextOptions,
@@ -32,12 +68,7 @@ const readSourceText = Effect.fn('readSourceText')(function* (
       source === '-'
         ? options.readStdin()
         : readFile(resolve(options.workingDirectory, source), 'utf8'),
-    catch: (cause) =>
-      new LocalError('cli_usage', `Could not read the ${options.path} input.`, {
-        path: options.path,
-        hint: 'Pass a readable UTF-8 file or `-` for stdin.',
-        cause,
-      }),
+    catch: (cause) => unreadableSource(source, options.path, cause),
   });
 });
 
@@ -52,7 +83,7 @@ const parseJsonText = Effect.fn('parseJsonText')(function* (
   return yield* Effect.try({
     try: () => parseWithSchemaSync(Schema.Json, JSON.parse(text)),
     catch: (cause) =>
-      new LocalError('cli_usage', `${options.path} is not valid JSON.`, {
+      new LocalError('cli_usage', `${describePath(options.path)} is not valid JSON.`, {
         path: options.path,
         hint: options.hint ?? 'Provide exactly one valid JSON document.',
         cause,
@@ -60,4 +91,4 @@ const parseJsonText = Effect.fn('parseJsonText')(function* (
   });
 });
 
-export { parseJsonText, readSourceText };
+export { looksLikeJson, parseJsonText, readSourceText };

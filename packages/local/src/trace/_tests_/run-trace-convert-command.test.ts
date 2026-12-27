@@ -88,6 +88,10 @@ describe('runTraceConvertCommand', () => {
 
     await expect(
       executeB1(runTraceConvertCommand({ inputPath: 'trace.json', workingDirectory: directory })),
-    ).rejects.toMatchObject({ code: 'trace_convert_failed', path: 'trace.json' });
+    ).rejects.toMatchObject({
+      code: 'trace_convert_failed',
+      path: '<input>',
+      details: { file: 'trace.json' },
+    });
   });
 });

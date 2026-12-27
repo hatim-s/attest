@@ -71,7 +71,6 @@ const promptPollingFields = Effect.fn('promptPollingFields')(function* (
       question: 'Status URL source',
       choices: ['pointer', 'template'],
       fallback: 'pointer',
-      path: 'status-url-source',
     });
 
     if (statusSource === 'pointer') {
@@ -158,7 +157,6 @@ const promptCurlImportFields = Effect.fn('promptCurlImportFields')(function* (
         question: 'Transport',
         choices: ['direct', 'polling'],
         fallback: 'direct',
-        path: 'transport',
       });
 
   if (transport === 'polling') guided = yield* promptPollingFields(guided, context);

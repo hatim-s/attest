@@ -53,14 +53,15 @@ const PRESET_BY_VALUE_OPERATOR: Partial<Record<ValueOperator, MetricPresetId>> =
 type GuidedChoice<Choice extends string> = {
   question: string;
   choices: readonly Choice[];
+  /** What the question asks for, as the error names it. */
+  field: string;
   fallback: Choice;
-  path: string;
 };
 
 /** Asks for one of `choices`; an empty reply selects the fallback. */
 const guidedChoice = <Choice extends string>(
   prompt: PromptContext,
-  { question, choices, fallback, path }: GuidedChoice<Choice>,
+  { question, choices, field, fallback }: GuidedChoice<Choice>,
 ) =>
   Effect.gen(function* () {
     const answer = (yield* ask(prompt, question)).trim() || fallback;
@@ -70,8 +71,7 @@ const guidedChoice = <Choice extends string>(
     if (choice !== undefined) return choice;
 
     return yield* Effect.fail(
-      new AttestCliError('cli_usage', `Unknown guided metric choice for ${path}.`, {
-        path,
+      new AttestCliError('cli_usage', `Unknown guided metric choice for ${field}.`, {
         hint: `Choose one of: ${choices.join(', ')}.`,
       }),
     );
@@ -162,7 +162,7 @@ const selectGuidedMetricFields = (
       question: `Metric catalog (${METRIC_PRESETS[0]?.schema ?? 'unknown'}):\n${presetCatalog()}\nMetric kind [assertion] (assertion|judge|command|http): `,
       choices: METRIC_KINDS,
       fallback: 'assertion',
-      path: 'kind',
+      field: 'kind',
     });
 
     if (kind !== 'assertion') return { ...options, preset: PRESET_BY_KIND[kind] };
@@ -171,7 +171,7 @@ const selectGuidedMetricFields = (
       question: 'Assertion evidence [output] (input|output|expected|trace): ',
       choices: ASSERTION_EVIDENCE,
       fallback: 'output',
-      path: 'evidence',
+      field: 'evidence',
     });
 
     if (evidence === 'trace') {
@@ -181,7 +181,7 @@ const selectGuidedMetricFields = (
         question: `${capability}\nTrace operator [tool-called] (tool-called|tool-order|no-tool-errors|span): `,
         choices: TRACE_OPERATORS,
         fallback: 'tool-called',
-        path: 'operator',
+        field: 'operator',
       });
 
       return { ...options, preset: PRESET_BY_TRACE_OPERATOR[operator] };
@@ -191,7 +191,7 @@ const selectGuidedMetricFields = (
       question: `Assertion operator for $.${evidence} [equals] (${VALUE_OPERATORS.join('|')}): `,
       choices: VALUE_OPERATORS,
       fallback: 'equals',
-      path: 'operator',
+      field: 'operator',
     });
 
     const guided: GuidedMetricOptions = {

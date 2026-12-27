@@ -26,7 +26,7 @@ const resolveProcessCwd = (projectRoot: string, cwd = '.') =>
     },
     catch: (cause) =>
       new LocalError('invocation_failed', 'The managed process cwd is unavailable.', {
-        path: cwd,
+        file: cwd,
         hint: 'Use an existing project-contained directory without symlink traversal.',
         cause,
       }),
@@ -74,7 +74,7 @@ const redactedArgvValues = Effect.fn('redactedArgvValues')(function* (
       // Authored argv positions have already been validated before runtime resolution.
       return yield* Effect.die(
         new LocalError('project_invalid', 'An argv redaction position is out of range.', {
-          path: `/agents/${agent.id}/redaction/argv_positions`,
+          details: { agent_id: agent.id, field: '/redaction/argv_positions' },
         }),
       );
     }

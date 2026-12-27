@@ -34,7 +34,7 @@ const prepareEvalProjectFile = Effect.fn('prepareEvalProjectFile')(function* (
   options: PrepareEvalProjectFileOptions,
 ) {
   const unsafe = (): LocalError =>
-    new LocalError(options.errorCode, options.message, { path: configuredPath });
+    new LocalError(options.errorCode, options.message, { file: configuredPath });
 
   return yield* resolveContainedPath(projectRoot, configuredPath, {
     createDirectories: options.createDirectories,
@@ -72,7 +72,7 @@ const removeStorePlaceholder = Effect.fn('removeStorePlaceholder')(function* (
     return yield* Effect.fail(
       boundaryFailure(
         new LocalError('run_failed', 'The eval store boundary changed during opening.', {
-          path: PROJECT_STORE_PATH,
+          file: PROJECT_STORE_PATH,
         }),
       ),
     );
@@ -167,7 +167,7 @@ const openEvalProjectStore = Effect.fn('openEvalProjectStore')(function* (
       if (!sameDirectoryIdentity(identity, yield* boundaryCall(() => lstat(capturedDirectory)))) {
         return yield* Effect.fail(
           new LocalError('run_failed', 'The eval store boundary changed before opening.', {
-            path: PROJECT_STORE_PATH,
+            file: PROJECT_STORE_PATH,
           }),
         );
       }

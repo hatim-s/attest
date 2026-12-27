@@ -111,7 +111,7 @@ const registerEvalRun = Effect.fn('registerEvalRun')(function* (
     Effect.mapError(
       (error) =>
         new LocalError('run_failed', 'Could not publish the eval cancellation registry.', {
-          path: EVAL_REGISTRY_DIRECTORY,
+          file: EVAL_REGISTRY_DIRECTORY,
           cause: error.cause,
         }),
     ),

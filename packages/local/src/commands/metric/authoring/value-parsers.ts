@@ -7,7 +7,7 @@ import {
 } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 
-import { LocalError } from '../../../errors/index.js';
+import { LocalError, type CallerPath } from '../../../errors/index.js';
 import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
 import { parseJsonText, readSourceText } from '../../../internal/source-text.js';
 import { parseJsonFlag } from '../../shared/read-value-flag.js';
@@ -16,7 +16,10 @@ import type { MetricAddFields } from './types.js';
 
 const attributeValueSchema = Schema.Union([Schema.String, Schema.Number, Schema.Boolean]);
 
-const parseFiniteNumber = Effect.fn('parseFiniteNumber')(function* (value: string, path: string) {
+const parseFiniteNumber = Effect.fn('parseFiniteNumber')(function* (
+  value: string,
+  path: CallerPath,
+) {
   const parsed = Number(value);
 
   if (!Number.isFinite(parsed)) {
@@ -49,7 +52,7 @@ const parseJudgeThreshold = Effect.fn('parseJudgeThreshold')(function* (value: s
 const parseChoice = Effect.fn('parseChoice')(function* <const Choice extends string>(
   value: string,
   choices: readonly [Choice, ...Choice[]],
-  path: string,
+  path: CallerPath,
 ) {
   const parsed = parseWithSchema(Schema.Literals(choices), value);
 
@@ -64,7 +67,7 @@ const parseChoice = Effect.fn('parseChoice')(function* <const Choice extends str
 
 const parseNonnegativeInteger = Effect.fn('parseNonnegativeInteger')(function* (
   value: string,
-  path: string,
+  path: CallerPath,
 ) {
   const parsed = Number(value);
 
@@ -78,7 +81,7 @@ const parseNonnegativeInteger = Effect.fn('parseNonnegativeInteger')(function* (
 /** Parses secret binding flags, returning undefined when none were passed so the field is omitted. */
 const parseOptionalSecretBindings = Effect.fn('parseOptionalSecretBindings')(function* (
   values: readonly string[] | undefined,
-  path: string,
+  path: CallerPath,
 ) {
   return values === undefined || values.length === 0
     ? undefined
@@ -88,7 +91,7 @@ const parseOptionalSecretBindings = Effect.fn('parseOptionalSecretBindings')(fun
 const parsePathValueMatchers = Effect.fn('parsePathValueMatchers')(function* (
   values: readonly string[] | undefined,
   operator: 'contains' | 'equals',
-  path: string,
+  path: CallerPath,
 ) {
   const matchers: ToolArgumentMatcher[] = [];
 
@@ -163,8 +166,8 @@ const parseAssertionJson = Effect.fn('parseAssertionJson')(function* (values: re
         'cli_usage',
         'An assertion does not match the metric contract.',
         {
-          path: `--assert-json[${index}]`,
-          details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
+          path: '--assert-json',
+          details: { index, diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
         },
       );
     }
@@ -175,7 +178,10 @@ const parseAssertionJson = Effect.fn('parseAssertionJson')(function* (values: re
   return assertions;
 });
 
-const requireValue = Effect.fn('requireValue')(function* (value: string | undefined, path: string) {
+const requireValue = Effect.fn('requireValue')(function* (
+  value: string | undefined,
+  path: CallerPath,
+) {
   if (value?.trim()) return value.trim();
 
   return yield* new LocalError('cli_missing_input', `Required metric input ${path} is missing.`, {
@@ -187,8 +193,8 @@ const requireValue = Effect.fn('requireValue')(function* (value: string | undefi
 const readExclusiveText = Effect.fn('readExclusiveText')(function* (
   literal: string | undefined,
   source: string | undefined,
-  literalPath: string,
-  sourcePath: string,
+  literalPath: CallerPath,
+  sourcePath: CallerPath,
   fields: MetricAddFields,
 ) {
   if (literal !== undefined && source !== undefined) {

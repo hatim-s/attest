@@ -56,7 +56,7 @@ class ProjectLoadError extends LocalError {
     super(code, summary, {
       cause: options?.cause,
       hint: options?.hint,
-      path: options?.path,
+      file: options?.path,
       details: { diagnostics: safeDiagnostics },
     });
     this.diagnostics = sorted;

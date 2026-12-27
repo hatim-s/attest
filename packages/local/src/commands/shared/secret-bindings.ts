@@ -1,13 +1,13 @@
 import * as Effect from 'effect/Effect';
 
-import { LocalError } from '../../errors/index.js';
+import { LocalError, type CallerPath } from '../../errors/index.js';
 
 const ENVIRONMENT_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 
 /** Parses repeatable `NAME=VALUE` flags into a record; a repeated name keeps the last value. */
 const parseNameValuePairs = Effect.fn('parseNameValuePairs')(function* (
   values: readonly string[],
-  path: string,
+  path: CallerPath,
   hint: string,
 ) {
   const pairs: Record<string, string> = {};
@@ -34,7 +34,7 @@ const parseNameValuePairs = Effect.fn('parseNameValuePairs')(function* (
  */
 const parseSecretBindings = Effect.fn('parseSecretBindings')(function* (
   values: readonly string[],
-  path: string,
+  path: CallerPath,
 ) {
   const pairs = yield* parseNameValuePairs(
     path === '--env'

@@ -23,7 +23,7 @@ type ReadonlyRunStoreFileOptions = {
 
 const unsafeStore = (path: string): LocalError =>
   new LocalError('project_read_failed', 'The project run store is not a safe file.', {
-    path,
+    file: path,
   });
 
 const toSafeStoreError = (cause: unknown, path: string): LocalError => {
@@ -37,7 +37,7 @@ const toSafeStoreError = (cause: unknown, path: string): LocalError => {
       ? 'The project run store schema is not readable by this Attest version.'
       : 'The project run store could not be read safely.',
     {
-      path,
+      file: path,
       hint: schemaFailure
         ? 'Use a compatible Attest writer to migrate the store, or upgrade Attest for a newer schema.'
         : 'Check the run-store permissions and integrity, then retry.',

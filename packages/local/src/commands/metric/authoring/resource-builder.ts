@@ -11,7 +11,7 @@ import {
 } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 
-import { LocalError } from '../../../errors/index.js';
+import { LocalError, type CallerPath } from '../../../errors/index.js';
 import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
 import { invalidRequest } from '../../shared/invalid-request.js';
 import { parseJsonText } from '../../../internal/source-text.js';
@@ -33,7 +33,7 @@ import {
 import type { MetricAddFields } from './types.js';
 import { assertSafeMetricResource } from './validation.js';
 
-const AUTHORED_FIELD_FLAGS: Readonly<Partial<Record<keyof MetricAddFields, string>>> = {
+const AUTHORED_FIELD_FLAGS: Readonly<Partial<Record<keyof MetricAddFields, CallerPath>>> = {
   argContains: '--arg-contains',
   argEquals: '--arg-equals',
   argExists: '--arg-exists',
@@ -103,7 +103,7 @@ const assertOnlyFields = Effect.fn('assertOnlyFields')(function* (
   fields: MetricAddFields,
   allowed: ReadonlySet<keyof MetricAddFields>,
 ) {
-  const unsupported: string[] = [];
+  const unsupported: CallerPath[] = [];
 
   for (const [field, flag] of Object.entries(AUTHORED_FIELD_FLAGS)) {
     // SAFETY: AUTHORED_FIELD_FLAGS contains only keys declared by MetricAddFields.

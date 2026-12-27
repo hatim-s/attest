@@ -113,7 +113,7 @@ const inspectProjectLock = Effect.fn('inspectProjectLock')(function* (
     expect: 'file',
     problem: () =>
       new ProjectTransactionError('project_invalid', 'Unsafe project lock path.', {
-        path: PROJECT_LOCK_FILE,
+        file: PROJECT_LOCK_FILE,
       }),
   });
 
@@ -144,7 +144,7 @@ const inspectProjectLock = Effect.fn('inspectProjectLock')(function* (
         read.cause,
         (cause) =>
           new ProjectTransactionError('project_locked', 'Could not inspect the project lock.', {
-            path: PROJECT_LOCK_FILE,
+            file: PROJECT_LOCK_FILE,
             details: { lock_state: 'unreadable' },
             cause,
           }),
@@ -206,7 +206,7 @@ const throwForExistingLock = (
 ): never => {
   if (inspection.state === 'stale') {
     throw new ProjectTransactionError('project_lock_stale', 'The project lock is stale.', {
-      path: PROJECT_LOCK_FILE,
+      file: PROJECT_LOCK_FILE,
       hint: 'Confirm no Attest process is running, delete `.attest/project.lock`, then rerun the command.',
       details: {
         lock: inspection.metadata,
@@ -229,7 +229,7 @@ const throwForExistingLock = (
       ? 'The project lock is malformed and cannot be safely classified.'
       : 'The project is locked by another process.',
     {
-      path: PROJECT_LOCK_FILE,
+      file: PROJECT_LOCK_FILE,
       details,
     },
   );
@@ -250,7 +250,7 @@ const acquireProjectLock = Effect.fn('acquireProjectLock')(function* (
     createDirectories: true,
     problem: () =>
       new ProjectTransactionError('project_invalid', 'Unsafe project lock path.', {
-        path: PROJECT_LOCK_FILE,
+        file: PROJECT_LOCK_FILE,
       }),
   });
 
@@ -282,7 +282,7 @@ const acquireProjectLock = Effect.fn('acquireProjectLock')(function* (
 
     return yield* Effect.fail(
       new ProjectTransactionError('project_transaction_failed', 'Could not create project lock.', {
-        path: PROJECT_LOCK_FILE,
+        file: PROJECT_LOCK_FILE,
         cause: opened.failure,
       }),
     );
@@ -378,7 +378,7 @@ const releaseProjectLock = Effect.fn('releaseProjectLock')(function* (lock: Proj
   ) {
     return yield* Effect.fail(
       new ProjectTransactionError('project_locked', 'Project lock ownership changed.', {
-        path: PROJECT_LOCK_FILE,
+        file: PROJECT_LOCK_FILE,
         details: { lock_state: inspection.state },
       }),
     );

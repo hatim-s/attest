@@ -30,7 +30,12 @@ const runTraceConvertCommand = Effect.fn('runTraceConvertCommand')(function* (
   const inputPath = resolve(options.workingDirectory, options.inputPath);
 
   const convertError = (message: string, hint: string, cause?: unknown) =>
-    new LocalError('trace_convert_failed', message, { path: options.inputPath, hint, cause });
+    new LocalError('trace_convert_failed', message, {
+      path: '<input>',
+      file: options.inputPath,
+      hint,
+      cause,
+    });
 
   const text = yield* Effect.tryPromise({
     try: () => readFile(inputPath, 'utf8'),

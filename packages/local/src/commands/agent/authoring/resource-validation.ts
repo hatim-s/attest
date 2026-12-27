@@ -6,7 +6,7 @@ import {
 } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
-import { LocalError } from '../../../errors/index.js';
+import { LocalError, type CallerPath } from '../../../errors/index.js';
 import { isSensitiveFieldName } from '../../../internal/redaction.js';
 import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
 import {
@@ -175,10 +175,10 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
     }
 
     const requests = [
-      { request: transport.invoke, path: '/agent/transport/invoke' },
+      { request: transport.invoke, path: '/agent/transport/invoke' as const },
       ...(transport.shutdown === undefined
         ? []
-        : [{ request: transport.shutdown, path: '/agent/transport/shutdown' }]),
+        : [{ request: transport.shutdown, path: '/agent/transport/shutdown' as const }]),
     ];
 
     const readinessUrl =
@@ -339,7 +339,9 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
   }
 
   const request = transport.kind === 'polling' ? transport.submit : transport.request;
-  const requestPath = `/agent/transport/${transport.kind === 'polling' ? 'submit' : 'request'}`;
+
+  const requestPath =
+    transport.kind === 'polling' ? '/agent/transport/submit' : '/agent/transport/request';
 
   if (
     transport.kind === 'http' &&
@@ -403,7 +405,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
 const validateAssembledAgent = Effect.fn('validateAssembledAgent')(function* (
   resource: AgentResource,
   message: string,
-  path?: string,
+  path?: CallerPath,
 ) {
   const parsed = parseWithSchema(agentResourceSchema, resource);
 

@@ -1,3 +1,4 @@
+import type { CallerPath } from '@attest/local';
 import * as Effect from 'effect/Effect';
 import {
   COMMAND_REQUEST_SCHEMA_ID,
@@ -29,7 +30,7 @@ type EvalRunRequestFields = Partial<Pick<EvalRunRequest, 'tags' | 'folders' | 'w
 type EvalSelection = { all: true } | { test_ids: readonly string[] };
 
 /** Reads a flag that counts something. */
-const parseCount = Effect.fn('parseCount')(function* (value: string, path: string) {
+const parseCount = Effect.fn('parseCount')(function* (value: string, path: CallerPath) {
   if (/^[1-9]\d*$/u.test(value)) return Number(value);
 
   return yield* new AttestCliError('cli_usage', `"${value}" is not a whole number above zero.`, {
@@ -69,7 +70,9 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
   }
 
   if (fields.seed !== undefined && fields.sample === undefined) {
-    return yield* new AttestCliError('cli_usage', '`--seed` requires `--sample`.');
+    return yield* new AttestCliError('cli_usage', '`--seed` requires `--sample`.', {
+      path: '--seed',
+    });
   }
 
   // The request schema has the same limit, but its error cannot name the option.
@@ -88,7 +91,7 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
   else if (context.interactive) selection = yield* promptForSelection(context);
   else {
     return yield* new AttestCliError('cli_missing_input', 'Eval run selection is missing.', {
-      path: '<test-id>|--all',
+      path: '<test-id>',
       hint: 'Pass one or more test ids, --all, or a complete --from-json request.',
     });
   }

@@ -57,7 +57,7 @@ const EMPTY_REGISTRY: ProjectRegistry = { schema: REGISTRY_SCHEMA_ID, projects: 
 
 const invalidRegistry = (registryPath: string, cause: unknown): LocalError =>
   new LocalError('registry_invalid', 'The project registry is unreadable or invalid.', {
-    path: registryPath,
+    file: registryPath,
     hint: 'The registry must be a private file (mode 0600) and neither it nor its parent directories may be symbolic links. Fix or delete the file, then register projects again with `attest projects add <dir>`.',
     cause,
   });
@@ -93,7 +93,7 @@ const writeRegistry = Effect.fn('writeRegistry')(function* (
     Effect.mapError(
       (cause) =>
         new LocalError('registry_write_failed', 'Could not save an invalid project registry.', {
-          path: registryPath,
+          file: registryPath,
           hint: 'Provide a non-empty project name and project ID if specified, then retry.',
           cause,
         }),
@@ -104,7 +104,7 @@ const writeRegistry = Effect.fn('writeRegistry')(function* (
     Effect.mapError(
       (cause) =>
         new LocalError('registry_write_failed', 'Could not save the project registry.', {
-          path: registryPath,
+          file: registryPath,
           hint: 'Check that the registry directory is writable and that no parent is a symbolic link, then retry.',
           cause,
         }),
@@ -121,7 +121,7 @@ const resolveProjectRoot = Effect.fn('resolveProjectRoot')(function* (root: stri
       Effect.gen(function* () {
         return yield* Effect.fail(
           new LocalError('project_read_failed', 'The project directory does not exist.', {
-            path: root,
+            file: root,
             hint: 'Pass an existing project directory.',
             cause,
           }),
@@ -195,7 +195,7 @@ const unregisterProject = Effect.fn('unregisterProject')(function* (
             'resource_not_found',
             `No registered project matches ${options.keyOrRoot}.`,
             {
-              path: options.keyOrRoot,
+              file: options.keyOrRoot,
               hint: 'Run `attest projects list` and pass a listed key or root.',
             },
           ),

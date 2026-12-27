@@ -38,7 +38,7 @@ const attachCheck = Effect.fn('attachCheck')(function* (
       'project_invalid',
       `The project has a metric ${check} that does something else.`,
       {
-        path: '--check',
+        path: '/check',
         hint: `Pass --metric ${check} to attach that metric as it is, or rename it with \`attest metric rename\`.`,
       },
     );

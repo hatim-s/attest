@@ -77,7 +77,7 @@ describe('native project initialization', () => {
       new LocalError(
         'project_recovery_required',
         'Initialization failed and the published manifest could not be rolled back.',
-        { path, hint: 'Preserve the manifest and reconcile it before retrying.' },
+        { file: path, hint: 'Preserve the manifest and reconcile it before retrying.' },
       ),
     );
 
@@ -117,7 +117,7 @@ describe('native project initialization', () => {
 
     expect(error).toMatchObject(
       new LocalError('init_failed', 'Could not initialize the Attest project.', {
-        path: root,
+        file: root,
         hint: 'Check the target permissions and retry in an uninitialized directory.',
         details: { staged_content_hash: stagedHash },
       }),

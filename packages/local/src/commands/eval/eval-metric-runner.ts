@@ -120,7 +120,7 @@ const evaluateOne = (
 
 const unsafeMetricDirectory = (path: string, cause?: unknown): LocalError =>
   new LocalError('project_invalid', 'Metric cwd is not a safe project directory.', {
-    path,
+    file: path,
     hint: 'Use a real project-contained directory without a symlink escape.',
     cause,
   });

@@ -1,7 +1,7 @@
 import { argvSchema, parseWithSchema } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
-import { LocalError } from '../../errors/index.js';
+import { LocalError, type CallerPath } from '../../errors/index.js';
 import { parseJsonText } from '../../internal/source-text.js';
 
 /** Parses an unambiguous JSON argv array. */
@@ -24,7 +24,7 @@ const parseArgvJson = Effect.fn('parseArgvJson')(function* (value: string) {
 });
 
 /** Parses a positive duration expressed as milliseconds, seconds, or minutes. */
-const parseDuration = Effect.fn('parseDuration')(function* (value: string, path: string) {
+const parseDuration = Effect.fn('parseDuration')(function* (value: string, path: CallerPath) {
   const match = /^(\d+)(ms|s|m)$/u.exec(value);
   const amount = match?.[1] === undefined ? 0 : Number(match[1]);
   const unit = match?.[2];

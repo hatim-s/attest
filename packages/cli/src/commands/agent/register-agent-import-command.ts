@@ -42,7 +42,7 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
     agent
       .command('import')
       .description('Import one canonical JSON resource or safely mapped cURL request.')
-      .argument('[path|url|-]', 'JSON resource, local cURL file, URL, or stdin'),
+      .argument('[source]', 'agent JSON file or URL, cURL file, or - for stdin'),
   )
     .option('--replace', 'replace the definition, reset omitted fields, and keep test references')
     .option('--as <agent-id>', 'imported agent id')
@@ -131,7 +131,7 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
 
           const importSource = yield* requiredInput(
             source,
-            { path: '<path|url|->', question: 'Agent import source: ' },
+            { path: '<source>', question: 'Agent import source: ' },
             prompt,
           );
 

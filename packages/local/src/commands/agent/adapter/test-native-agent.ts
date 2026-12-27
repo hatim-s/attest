@@ -138,7 +138,12 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
     return yield* new LocalError(
       'project_invalid',
       'Sandbox artifacts require artifact_directory outside an eval worker.',
-      { path: `/agents/${options.agent.id}/transport/sandbox/artifact_directory` },
+      {
+        details: {
+          agent_id: options.agent.id,
+          field: '/transport/sandbox/artifact_directory',
+        },
+      },
     );
   }
 

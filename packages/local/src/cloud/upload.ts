@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import { LATEST_RUN } from '@attest/contracts';
 import { createBundle } from '@attest/core';
 import { withReadonlyRunStore } from '../commands/run-store/readonly-run-store.js';
-import { resolveRunId } from '../commands/run-store/resolve-run-id.js';
+import { missingRun, resolveRun } from '../commands/run-store/resolve-run.js';
 import { LocalError } from '../errors/local-error.js';
 import { discoverProject } from '../project/discover-project.js';
 import { readCloudLink, resolveCloudProject, type CloudProjectOptions } from './link.js';
@@ -47,32 +47,19 @@ const uploadCloudRun = Effect.fn('uploadCloudRun')(function* (
     runId?: string;
   },
 ) {
-  const { root, projectId } = options;
+  const { root, projectId, runId: requested = LATEST_RUN } = options;
 
   const snapshot = yield* withReadonlyRunStore(root, (store) =>
     Effect.gen(function* () {
-      const runId = yield* resolveRunId(store, options.runId ?? LATEST_RUN);
-
-      const aggregate = yield* store
-        .getRunWithCases(runId)
-        .pipe(
-          Effect.mapError((error) =>
-            error.code === 'RUN_NOT_FOUND'
-              ? new LocalError('resource_not_found', `Run ${runId} was not found.`)
-              : error,
-          ),
-        );
-
+      const { id: runId } = yield* resolveRun(store, requested);
+      const aggregate = yield* store.getRunWithCases(runId);
       const bundle = `${createBundle(aggregate.run, aggregate.cases).lines.join('\n')}\n`;
 
       return { runId, bundle };
     }),
   );
 
-  if (snapshot === undefined)
-    return yield* Effect.fail(
-      new LocalError('resource_not_found', 'This project has no local run store.'),
-    );
+  if (snapshot === undefined) return yield* missingRun(requested);
 
   const response = yield* options.client.upload(
     `/v1/projects/${encodeURIComponent(projectId)}/runs/upload`,

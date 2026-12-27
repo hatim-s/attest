@@ -6,7 +6,7 @@ import {
 } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
-import { LocalError } from '../../../errors/index.js';
+import { LocalError, type CallerPath } from '../../../errors/index.js';
 import type { Mutable } from '../../shared/authored-object.js';
 import { invalidRequest } from '../../shared/invalid-request.js';
 import { parseArgvJson, parseDuration } from '../../shared/authoring-parsing.js';
@@ -37,7 +37,7 @@ const assertApplicableAuthoringFlags = Effect.fn('assertApplicableAuthoringFlags
   selected: TransportSelection,
 ) {
   const allowed = TRANSPORT_AUTHORING_FIELDS[selected];
-  const incompatibleOptions: string[] = [];
+  const incompatibleOptions: CallerPath[] = [];
 
   // SAFETY: AGENT_ADD_FLAGS lists exactly the authored AgentAddFields keys.
   for (const field of Object.keys(AGENT_ADD_FLAGS) as (keyof AgentAddFields)[]) {

@@ -25,7 +25,11 @@ describe('request errors', () => {
       issues: [{ ...invalidId, path: ['baseline_run_id'] }],
     });
 
-    expect(run.message).toBe('"" is not a run id.');
+    expect(run).toMatchObject({
+      code: 'resource_not_found',
+      message: 'Run "" was not found.',
+      path: '/baseline_run_id',
+    });
   });
 
   it('suggests the closest existing id and lists at most ten', () => {

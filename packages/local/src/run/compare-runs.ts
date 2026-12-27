@@ -1,30 +1,18 @@
 import * as Effect from 'effect/Effect';
 
 import { parseWithSchemaSync, runComparisonSchema, type RunComparison } from '@attest/contracts';
-import { diffRuns, type RunDiff, type RunStore } from '@attest/core';
+import { diffRuns, type RunDiff } from '@attest/core';
 
 import {
   withProjectRunStore,
   type RunStoreLocation,
 } from '../commands/run-store/project-run-store.js';
-import { missingRun, resolveRunId } from '../commands/run-store/resolve-run-id.js';
-import { withRunNotFound } from '../commands/run-store/run-not-found.js';
+import { missingRun, resolveRun } from '../commands/run-store/resolve-run.js';
 
 type CompareLocalRunsOptions = RunStoreLocation & {
   baseRunId: string;
   candidateRunId: string;
 };
-
-/** Resolves one side of the comparison, so a missing run names the id that was asked for. */
-const findRunId = (store: RunStore, requested: string) =>
-  withRunNotFound(
-    () =>
-      resolveRunId(store, requested).pipe(
-        Effect.flatMap((id) => store.getRun(id)),
-        Effect.map(({ id }) => id),
-      ),
-    () => missingRun(requested),
-  );
 
 /** Projects the store's comparison onto the field names every command uses. */
 const toRunComparison = ({ summary, transitions }: RunDiff): RunComparison => ({
@@ -62,20 +50,16 @@ const toRunComparison = ({ summary, transitions }: RunDiff): RunComparison => ({
 const compareLocalRuns = Effect.fn('compareLocalRuns')(function* (
   options: CompareLocalRunsOptions,
 ) {
-  const diff = yield* withRunNotFound(
-    () =>
-      withProjectRunStore(options, (store) =>
-        Effect.gen(function* () {
-          const baseRunId = yield* findRunId(store, options.baseRunId);
-          const candidateRunId = yield* findRunId(store, options.candidateRunId);
+  const diff = yield* withProjectRunStore(options, (store) =>
+    Effect.gen(function* () {
+      const base = yield* resolveRun(store, options.baseRunId, '<baseline-run-id>');
+      const candidate = yield* resolveRun(store, options.candidateRunId, '<candidate-run-id>');
 
-          return yield* diffRuns(store, baseRunId, candidateRunId);
-        }),
-      ),
-    () => missingRun(options.baseRunId),
+      return yield* diffRuns(store, base.id, candidate.id);
+    }),
   );
 
-  if (diff === undefined) return yield* missingRun(options.baseRunId);
+  if (diff === undefined) return yield* missingRun(options.baseRunId, '<baseline-run-id>');
 
   return parseWithSchemaSync(runComparisonSchema, toRunComparison(diff));
 });

@@ -1,11 +1,8 @@
 import type { CliWarning, JsonValue } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
-import { LocalError } from '../../errors/index.js';
-import { parseJsonText } from '../../internal/source-text.js';
-
-/** An opening brace, bracket or quote says that the author meant JSON. */
-const looksLikeJson = (value: string): boolean => /^\s*[{["]/u.test(value);
+import { LocalError, type CallerPath } from '../../errors/index.js';
+import { looksLikeJson, parseJsonText } from '../../internal/source-text.js';
 
 const isJson = (value: string): boolean => {
   try {
@@ -29,7 +26,7 @@ const TEXT_EXAMPLE = '"your text"';
  */
 const parseJsonFlag = Effect.fn('parseJsonFlag')(function* (
   value: string,
-  path: string,
+  path: CallerPath,
   example = TEXT_EXAMPLE,
 ) {
   return yield* parseJsonText(value, {
@@ -42,7 +39,7 @@ const parseJsonFlag = Effect.fn('parseJsonFlag')(function* (
  * Parses a flag that holds a case value. Most inputs are text, so a value that is not JSON and
  * does not look like it is read as text, and `plainTextWarnings` says so in the output.
  */
-const readValueFlag = (value: string, path: string): Effect.Effect<JsonValue, LocalError> =>
+const readValueFlag = (value: string, path: CallerPath): Effect.Effect<JsonValue, LocalError> =>
   isPlainText(value) ? Effect.succeed(value) : parseJsonFlag(value, path);
 
 /** Warns about each flag that `readValueFlag` read as text. */

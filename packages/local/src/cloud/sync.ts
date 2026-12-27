@@ -78,7 +78,7 @@ const createCloudBundle = Effect.fn('createCloudBundle')(function* (project: Loa
       try: () => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
       catch: () =>
         new LocalError('project_invalid', 'Cloud revisions support UTF-8 text files only.', {
-          path,
+          file: path,
         }),
     });
 
@@ -86,7 +86,7 @@ const createCloudBundle = Effect.fn('createCloudBundle')(function* (project: Loa
       return yield* new LocalError(
         'project_invalid',
         'Cloud revisions support UTF-8 text files only.',
-        { path },
+        { file: path },
       );
     }
 
@@ -297,7 +297,7 @@ const pullCloudProject = Effect.fn('pullCloudProject')(function* (
                   return yield* new LocalError(
                     'project_changed',
                     'A local file changed while cloud pull was staging.',
-                    { path: entry.path },
+                    { file: entry.path },
                   );
                 }
               }

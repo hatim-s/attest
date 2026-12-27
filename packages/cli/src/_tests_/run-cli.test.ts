@@ -150,7 +150,7 @@ describe('runCli', () => {
       const error =
         kind === 'typed'
           ? new LocalError('project_invalid', 'Original project validation failure.', {
-              path: 'original.json',
+              file: 'original.json',
             })
           : new TypeError('Original command defect.');
 
@@ -381,7 +381,7 @@ describe('runCli', () => {
       error: {
         code: 'cli_usage',
         message: 'There is no command `attest unknown`.',
-        path: 'unknown',
+        path: '<command>',
         hint: 'Run `attest help` to list every command.',
         retryable: false,
         details: { unknown: 'unknown', suggestions: [] },
@@ -658,21 +658,71 @@ describe('runCli', () => {
   });
 
   it.each([
-    ['show', 'run', 'latest'],
-    ['report', 'latest'],
-    ['diff', 'latest', 'latest'],
-  ])('finds the project from a subfolder and names the first run for %j', async (...argv) => {
+    { argv: ['show', 'run', 'latest'], path: '<id>' },
+    { argv: ['report', 'latest'], path: '<run-id>' },
+    { argv: ['diff', 'latest', 'latest'], path: '<baseline-run-id>' },
+    { argv: ['eval', 'cancel', 'latest'], path: '<run-id>' },
+  ])('finds the project from a subfolder and says how to get a first run: $argv', async (call) => {
     const root = await createFixtureProject();
     const subfolder = join(root, 'src');
     await mkdir(subfolder);
-    const run = await runJson(subfolder, argv);
+    const run = await runJson(subfolder, call.argv);
 
     expect(run.document).toMatchObject({
-      error: { code: 'resource_not_found', path: 'latest' },
+      error: { code: 'resource_not_found', path: call.path },
     });
     expect(run.output.join('')).toContain('attest eval run --all');
     expect(await readdir(subfolder)).toEqual([]);
   });
+
+  it.each(['01ARZ3NDEKTSV4RRFFQ69G5FAA', '01ARZ3'])(
+    'reports the missing run %s the same way in every command',
+    async (runId) => {
+      const root = await createFixtureProject();
+
+      const calls = [
+        { argv: ['show', 'run', runId], path: '<id>' },
+        { argv: ['show', 'case', 'greets', '--run', runId], path: '--run' },
+        { argv: ['report', runId], path: '<run-id>' },
+        { argv: ['diff', 'latest', runId], path: '<candidate-run-id>' },
+        { argv: ['eval', 'cancel', runId], path: '<run-id>' },
+        { argv: ['eval', 'run', 'refund', '--baseline', runId], path: '--baseline' },
+      ];
+
+      await mkdir(join(root, '.attest'));
+
+      valueFromExit(
+        await Effect.runPromiseExit(
+          withStoreScope((owner) =>
+            Effect.gen(function* () {
+              const { runs } = yield* openStore(join(root, '.attest', 'runs.db'), owner);
+
+              const run = yield* runs.createRun({
+                schemaId: 'attest.project',
+                configHash: 'only',
+                configJson: '{}',
+              });
+
+              yield* runs.finalizeRun(run.id, 'completed');
+            }),
+          ),
+        ),
+      );
+
+      for (const { argv, path } of calls) {
+        const run = await runJson(root, argv);
+        expect(run.exitCode).toBe(1);
+        expect(run.document).toMatchObject({
+          error: {
+            code: 'resource_not_found',
+            message: `Run ${runId} was not found.`,
+            path,
+            hint: 'Run `attest list runs` to inspect available ids.',
+          },
+        });
+      }
+    },
+  );
 
   it('retrieves the schema id advertised by JSON help from the generated registry', async () => {
     const listed = await runJson(process.cwd(), ['schema', 'list']);

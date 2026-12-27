@@ -1,3 +1,4 @@
+import { optionFlag } from '../../errors/caller-path.js';
 import type { EvalOutputMode } from '@attest/contracts';
 import type { Command, Option } from 'commander';
 
@@ -97,13 +98,14 @@ const assertOptionValues = ({ missingValue, outputs }: ArgvReading): void => {
 
   if (missingValue === undefined) return;
   const { followedBy, option } = missingValue;
+  const flag = optionFlag(option);
 
   throw new AttestCliError(
     'cli_usage',
     `Option \`${option.flags}\` needs a value, but \`${followedBy}\` follows it.`,
     {
-      path: option.long,
-      hint: `Write the value after ${option.long}. If the value is \`${followedBy}\` itself, write \`${option.long}=${followedBy}\`.`,
+      path: flag,
+      hint: `Write the value after ${flag}. If the value is \`${followedBy}\` itself, write \`${flag}=${followedBy}\`.`,
     },
   );
 };

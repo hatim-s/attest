@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import { access, constants, lstat, mkdir, realpath } from 'node:fs/promises';
 import { basename, dirname, normalize, relative, resolve, sep } from 'node:path';
 
-import { LocalError } from '../../errors/index.js';
+import { LocalError, type CallerPath } from '../../errors/index.js';
 import { errnoCode } from '../../internal/errno-code.js';
 import { PROJECT_MANIFEST_FILE, discoverProject } from '../../project/discover-project.js';
 import { resolveContainedPath, type ContainedPathProblem } from '../../project/project-path.js';
@@ -11,7 +11,7 @@ type OutputPathOptions = {
   /** What the file is, as the error names it: `JUnit` or `report`. */
   label: string;
   /** What named the path: a flag, or the JSON Pointer of a request field. */
-  source: string;
+  source: CallerPath;
 };
 
 const outputPathError = (

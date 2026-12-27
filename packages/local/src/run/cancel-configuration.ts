@@ -4,7 +4,7 @@ import type { StoreError } from '@attest/core';
 import type { CancellationRegistry } from '../commands/eval/eval-cancellation-registry.js';
 import { signalRegisteredEvalRun } from '../commands/eval/eval-cancellation.js';
 import { withReadonlyRunStoreFile } from '../commands/run-store/readonly-run-store.js';
-import { findNewestRun, missingRun, resolveRunId } from '../commands/run-store/resolve-run-id.js';
+import { findNewestRun } from '../commands/run-store/resolve-run.js';
 import { loadCommandProject } from '../commands/project/load-command-project.js';
 import { LocalError } from '../errors/index.js';
 import type { AnchoredCleanupFailure, AnchoredFileFailure } from '../internal/open-anchored.js';
@@ -23,18 +23,11 @@ type CancelConfigurationResult = {
   status: 'cancellation_requested' | 'already_cancelled' | 'already_terminal';
 };
 
-/** Picks the newest run that is still going, else the newest finished one. */
-const newestRun = Effect.fn('newestRun')(function* (storePath: string) {
-  const id = yield* withReadonlyRunStoreFile(storePath, (store) =>
-    findNewestRun(store, ({ status }) => Effect.succeed(status === 'running')).pipe(
-      Effect.flatMap((running) =>
-        running === undefined ? resolveRunId(store, LATEST_RUN) : Effect.succeed(running),
-      ),
-    ),
+/** Reads `latest` as the newest run that is still going, because only that one can be cancelled. */
+const newestRunningRun = (storePath: string) =>
+  withReadonlyRunStoreFile(storePath, (store) =>
+    findNewestRun(store, ({ status }) => Effect.succeed(status === 'running')),
   );
-
-  return id ?? (yield* missingRun(LATEST_RUN));
-});
 
 /** Requests cancellation through the active registry, then reports persisted terminal state. */
 const cancelConfiguration = Effect.fn('cancelConfiguration')(function* (
@@ -51,7 +44,12 @@ const cancelConfiguration = Effect.fn('cancelConfiguration')(function* (
   });
 
   const storePath = projectStorePath(project.root);
-  const runId = request.run_id === LATEST_RUN ? yield* newestRun(storePath) : request.run_id;
+
+  const runId =
+    request.run_id === LATEST_RUN
+      ? ((yield* newestRunningRun(storePath)) ?? (yield* readStoredRun(storePath, LATEST_RUN)).id)
+      : request.run_id;
+
   const result = { projectHash: project.projectHash, runId };
   const requested = yield* signalRegisteredEvalRun(project.root, runId);
 

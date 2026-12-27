@@ -50,7 +50,7 @@ describe('openEvalProjectStore', () => {
 
     await expect(withEvalStore(projectRoot, async () => {})).rejects.toMatchObject({
       code: 'run_failed',
-      path: '.attest/runs.db',
+      details: { file: '.attest/runs.db' },
     });
     expect(await readdir(outside)).toEqual([]);
   });

@@ -1,4 +1,4 @@
-import { LocalError } from '../../errors/index.js';
+import { LocalError, type CallerPath } from '../../errors/index.js';
 import { SUGGESTION_LIMIT, didYouMean, findTypos } from '../../internal/find-typos.js';
 import * as Effect from 'effect/Effect';
 
@@ -27,8 +27,8 @@ type ResourceType = keyof typeof RESOURCE_LOOKUPS;
 type MissingResourceOptions = {
   /** The ids that do exist, when the caller has them at hand. */
   available?: readonly string[];
-  /** The flag that named the id; the id itself when absent. */
-  path?: string;
+  /** The request field that named the id; the field with the name of its type when absent. */
+  path?: CallerPath;
 };
 
 /** Most existing ids an error lists. */
@@ -59,13 +59,13 @@ const missingResources = (
     ...new Set(ids.flatMap((id) => findTypos(id, available ?? [], (candidate) => candidate))),
   ].slice(0, SUGGESTION_LIMIT);
 
-  const subject =
-    ids.length === 1 ? `${label} ${ids.join('')} was` : `The ${plural} ${ids.join(', ')} were`;
+  const named = ids.map((id) => (id === '' ? '""' : id)).join(', ');
+  const subject = ids.length === 1 ? `${label} ${named} was` : `The ${plural} ${named} were`;
 
   return new LocalError('resource_not_found', `${subject} not found.`, {
-    path: path ?? ids[0],
+    path: path ?? `/${type}_id`,
     hint: `${didYouMean(suggestions)}${describeAvailable(type, available)}`,
-    details: suggestions.length === 0 ? undefined : { suggestions },
+    details: { missing_ids: ids, suggestions },
   });
 };
 
@@ -80,7 +80,7 @@ const findResource = Effect.fn('findResource')(function* <Resource extends { id:
   type: ResourceType,
   resources: readonly Resource[],
   id: string,
-  path?: string,
+  path?: CallerPath,
 ) {
   const resource = resources.find((candidate) => candidate.id === id);
 
@@ -94,19 +94,25 @@ const findResource = Effect.fn('findResource')(function* <Resource extends { id:
   return resource;
 });
 
+type NewIdOptions = {
+  hint?: string;
+  /** The request field that holds the new id. */
+  path?: CallerPath;
+};
+
 /** Rejects an add, import or rename whose target id is already taken. */
 const assertNewId = Effect.fn('assertNewId')(function* (
   type: ResourceType,
   resources: readonly { id: string }[],
   id: string,
-  hint?: string,
+  { hint, path = '/new_id' }: NewIdOptions = {},
 ) {
   if (resources.some((resource) => resource.id === id)) {
     return yield* new LocalError(
       'project_invalid',
       `${RESOURCE_LOOKUPS[type].label} ${id} already exists.`,
       {
-        path: id,
+        path,
         hint: hint ?? `Choose a new ${type} id.`,
       },
     );
@@ -121,12 +127,10 @@ const upsertDefinition = Effect.fn('upsertDefinition')(function* <Resource exten
   replace?: boolean,
 ) {
   if (replace !== true) {
-    yield* assertNewId(
-      type,
-      resources,
-      definition.id,
-      `Choose a new ${type} id or pass --replace (replace: true in JSON).`,
-    );
+    yield* assertNewId(type, resources, definition.id, {
+      hint: `Choose a new ${type} id or pass --replace (replace: true in JSON).`,
+      path: `/${type}/id`,
+    });
   }
 
   const index = resources.findIndex(({ id }) => id === definition.id);

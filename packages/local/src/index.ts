@@ -11,6 +11,7 @@ export {
   classifyForeignFailure,
   type AnchoredCleanupFailure,
   type AnchoredFileFailure,
+  type CallerPath,
   type LocalErrorCode,
   type LocalInfrastructureFailure,
 } from './errors/index.js';

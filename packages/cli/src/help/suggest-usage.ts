@@ -1,16 +1,10 @@
-import type { Command, CommanderError, Option } from 'commander';
+import type { Command, CommanderError } from 'commander';
 import type { CliError } from '@attest/contracts';
 
 import { didYouMean, findTypos, SUGGESTION_LIMIT } from '@attest/local';
 
+import { optionWords } from '../errors/caller-path.js';
 import { closestCommands, commandLine, commandsForResource } from './command-path.js';
-
-/** The words an option answers to: its name's parts and its value, as `url` in `--http <url>`. */
-const optionWords = (option: Option): string[] =>
-  option.flags
-    .split(/[^A-Za-z0-9]+/u)
-    .filter((word) => word.length > 1)
-    .map((word) => word.toLowerCase());
 
 /** Suggests typo fixes, or options that share a whole word with the unknown one. */
 const closestOptions = (flag: string, command: Command): string[] => {

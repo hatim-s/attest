@@ -81,7 +81,7 @@ const withEvalApplication = <A, E, R>(
     Effect.mapError((error) =>
       error instanceof StoreError
         ? new LocalError('run_failed', 'The eval store boundary changed during opening.', {
-            path: PROJECT_STORE_PATH,
+            file: PROJECT_STORE_PATH,
             cause: error,
           })
         : error,

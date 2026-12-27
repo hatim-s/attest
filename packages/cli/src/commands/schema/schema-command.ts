@@ -51,7 +51,7 @@ const findSchema = (name: string): SchemaListItem => {
     const ids = [shared, ...others].map((schema) => schema.id);
 
     throw new AttestCliError('cli_usage', `${name} documents have ${ids.length} schemas.`, {
-      path: name,
+      path: '<schema-id>',
       hint: `Print one of them: ${ids.join(', ')}.`,
       details: { schema_ids: ids },
     });
@@ -60,7 +60,7 @@ const findSchema = (name: string): SchemaListItem => {
   const suggestions = findTypos(id, schemas, (schema) => schema.id).map((schema) => schema.id);
 
   throw new AttestCliError('resource_not_found', `There is no schema ${name}.`, {
-    path: name,
+    path: '<schema-id>',
     hint: `${didYouMean(suggestions.slice(0, 1))}${LIST_HINT}`,
   });
 };

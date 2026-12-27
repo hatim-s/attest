@@ -20,8 +20,7 @@ import {
 } from '@attest/core';
 
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
-import { missingRun, resolveRunId } from '../run-store/resolve-run-id.js';
-import { withRunNotFound } from '../run-store/run-not-found.js';
+import { missingRun, resolveRun } from '../run-store/resolve-run.js';
 import { toStoredRun } from '../run-store/to-stored-run.js';
 import { recordedEvalRun } from './recorded-eval-run.js';
 
@@ -138,23 +137,18 @@ const showRun = Effect.fn('showRun')(function* (
   root: string,
   options: { id: string; cases: CaseFilter },
 ) {
-  const run = yield* withRunNotFound(
-    () =>
-      withReadonlyRunStore(root, (store) =>
-        Effect.gen(function* () {
-          const id = yield* resolveRunId(store, options.id);
-          const stored = yield* store.getRun(id);
+  const run = yield* withReadonlyRunStore(root, (store) =>
+    Effect.gen(function* () {
+      const stored = yield* resolveRun(store, options.id, '<id>');
 
-          return {
-            ...toStoredRun(stored),
-            ...(yield* listRunCases(store, stored, options.cases)),
-          };
-        }),
-      ),
-    () => missingRun(options.id),
+      return {
+        ...toStoredRun(stored),
+        ...(yield* listRunCases(store, stored, options.cases)),
+      };
+    }),
   );
 
-  if (run === undefined) return yield* missingRun(options.id);
+  if (run === undefined) return yield* missingRun(options.id, '<id>');
 
   return parseWithSchemaSync(runDetailSchema, run);
 });

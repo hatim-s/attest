@@ -35,9 +35,7 @@ run database.
 | Upload and manage cloud runs | [Cloud commands](./cloud.md)                                      | `attest cloud login`, `attest cloud upload`, `attest cloud token create`   |
 | Diagnose a failure           | [Error catalog](../reference/errors.md)                           | `attest errors --output json`                                              |
 
-There are no plural namespace aliases. `attest init` is the only convenience alias and
-maps to `attest project init`. The removed `attest run` spelling is not accepted; use
-`attest eval run`.
+`attest init` is short for `attest project init`. No other command has a second name.
 
 ## Global machine contract
 
@@ -98,6 +96,13 @@ Every command follows these rules, and a new command must too.
   source. Only a case can go without an id: `test case add <test-id> [case-id]` makes one from the
   content.
 - A change that needs `--yes` fails with `cli_missing_input` and the path `--yes`.
+- `error.path` names what the caller typed: a flag such as `--agent`, an argument such as
+  `<test-id>`, or a JSON pointer such as `/test/agent_id` when `--from-json` supplied the request.
+  It is absent when nothing that was typed is at fault. Ids go in `error.details`, and a file goes
+  in `error.details.file`.
+- A command that takes a run accepts its full id or `latest`, the newest finished run. For
+  `eval cancel` it is the newest run that is still going, and for `--baseline` the newest completed
+  run of the same tests. A run that does not exist is `resource_not_found` everywhere.
 - The files under `.attest/` and `ATTEST_HOME` and the HTTP routes of `attest web` are not command
   output and keep their own names.
 

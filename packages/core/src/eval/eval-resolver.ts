@@ -184,7 +184,7 @@ const resolveEvalRun = (
       'resource_not_found',
       `Agent ${request.agent_id} was not found.`,
       {
-        path: request.agent_id,
+        path: '/agent_id',
         hint:
           availableIds.length === 0
             ? 'Add an agent first.'
@@ -215,8 +215,8 @@ const resolveEvalRun = (
 
     if (incompatibility !== undefined)
       throw new EvalResolutionError('project_invalid', incompatibility.message, {
-        path: `/agents/${agent.id}/${incompatibility.fields.join('/')}`,
         hint: incompatibility.hint,
+        details: { agent_id: agent.id, field: `/${incompatibility.fields.join('/')}` },
       });
 
     const testConcurrency =
@@ -254,7 +254,7 @@ const resolveEvalRun = (
         ? `Test ${testId} has no cases.`
         : 'None of the selected tests has a case.',
       {
-        path: testId,
+        path: 'test_ids' in request ? '/test_ids' : '/all',
         hint: `Add one with \`attest test case add ${testId} --input <json>\`, or import a file with \`attest test case import ${testId} <file>\`.`,
       },
     );

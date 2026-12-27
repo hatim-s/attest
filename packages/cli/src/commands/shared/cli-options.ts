@@ -1,3 +1,5 @@
+import type { CallerPath } from '@attest/local';
+import { optionFlag } from '../../errors/caller-path.js';
 import { COMMAND_REQUEST_SCHEMA_ID } from '@attest/contracts';
 import { Option, type Command } from 'commander';
 
@@ -48,20 +50,18 @@ const REQUEST_CONTROL_OPTIONS: ReadonlySet<string> = new Set([
 const isSharedOption = (option: Option): boolean => REQUEST_CONTROL_OPTIONS.has(option.name());
 
 /** Names the flags of one command that may stand next to its `--from-json`. */
-const requestContextFlags = (command: Command): string[] =>
-  command.options
-    .filter((option) => REQUEST_CONTEXT_OPTIONS.has(option.name()))
-    .map((option) => `--${option.name()}`);
+const requestContextFlags = (command: Command): CallerPath[] =>
+  command.options.filter((option) => REQUEST_CONTEXT_OPTIONS.has(option.name())).map(optionFlag);
 
 /**
  * Lists the arguments and flags given next to `--from-json` that the request itself holds, as the
  * caller typed them. Commander keeps authored arguments, including empty strings, apart from
  * defaults.
  */
-const requestOverlaps = (command: Command): string[] => [
+const requestOverlaps = (command: Command): CallerPath[] => [
   ...command.registeredArguments
     .filter((_, index) => index < command.args.length)
-    .map((argument) => `<${argument.name()}>`),
+    .map((argument): CallerPath => `<${argument.name()}>`),
   ...command.options
     .filter(
       (option) => option.name() !== 'from-json' && !REQUEST_CONTEXT_OPTIONS.has(option.name()),
@@ -69,7 +69,7 @@ const requestOverlaps = (command: Command): string[] => [
     .filter((option) =>
       ['cli', 'implied'].includes(command.getOptionValueSource(option.attributeName()) ?? ''),
     )
-    .map((option) => `--${option.name()}`),
+    .map(optionFlag),
 ];
 
 /** Collects a repeatable option; help reports every option parsed by it as repeatable. */
@@ -120,9 +120,13 @@ const inheritCommonOptions = (program: Command, leaf: Command): void => {
     if (program.getOptionValueSource(name) !== 'cli') continue;
 
     if (leaf.getOptionValueSource(name) === 'cli') {
-      throw new AttestCliError('cli_usage', `Common option ${option.long} was provided twice.`, {
-        path: option.long,
-      });
+      throw new AttestCliError(
+        'cli_usage',
+        `Common option ${optionFlag(option)} was provided twice.`,
+        {
+          path: optionFlag(option),
+        },
+      );
     }
 
     leaf.setOptionValueWithSource(name, program.getOptionValue(name), 'implied');

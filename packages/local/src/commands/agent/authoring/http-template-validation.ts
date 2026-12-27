@@ -2,7 +2,7 @@ import { isJsonArray, isString, hasUnknownRequestPlaceholder } from '@attest/con
 import type { AgentResource, JsonValue, SecretReference } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
-import { LocalError } from '../../../errors/index.js';
+import { LocalError, type RequestPointer } from '../../../errors/index.js';
 import { isSensitiveFieldName } from '../../../internal/redaction.js';
 import { isLiteralTemplateValue } from '../../../internal/template-value.js';
 
@@ -56,7 +56,7 @@ const hasUnknownTemplateSlot = (value: JsonValue): boolean => {
 // BOUNDARY: Authored HTTP templates are checked for credential literals, sensitive body fields and unsupported URL forms before requests are allowed.
 const assertSafeHttpTemplate = Effect.fn('assertSafeHttpTemplate')(function* (
   request: Extract<AgentResource['transport'], { kind: 'http' }>['request'],
-  path: string,
+  path: RequestPointer,
   referenceSlot?: string,
 ) {
   const omitReference = (text: string) =>

@@ -172,7 +172,7 @@ const buildMetricMutation = Effect.fn('buildMetricMutation')(function* (
 
       if (references.length > 0 && request.detach !== true) {
         return yield* new LocalError('project_invalid', 'Referenced metrics cannot be removed.', {
-          path: request.metric_id,
+          path: '/metric_id',
           hint: 'Detach the metric from every test and case, or pass `--detach` explicitly.',
           details: { reference_paths: references },
         });

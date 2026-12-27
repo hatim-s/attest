@@ -68,7 +68,7 @@ const readCloudLink = Effect.fn('readCloudLink')(function* (root: string) {
 
     if (!parsed.ok)
       return yield* new LocalError('project_invalid', 'Cloud link is unreadable or invalid.', {
-        path: CLOUD_LINK_PATH,
+        file: CLOUD_LINK_PATH,
         cause: parsed.error,
       });
 
@@ -82,7 +82,7 @@ const readCloudLink = Effect.fn('readCloudLink')(function* (root: string) {
 
         return yield* Effect.fail(
           new LocalError('project_invalid', 'Cloud link is unreadable or invalid.', {
-            path: CLOUD_LINK_PATH,
+            file: CLOUD_LINK_PATH,
             cause: error,
           }),
         );

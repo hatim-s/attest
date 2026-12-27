@@ -234,7 +234,7 @@ const collectEvalEvents = (source: EvalEventSource, options: CollectEvalEventsOp
             if (event.sequence !== events.length) {
               return yield* Effect.fail(
                 new AttestCliError('run_failed', 'Eval event sequence is not deterministic.', {
-                  path: `/events/${events.length}/sequence`,
+                  details: { sequence: event.sequence },
                   hint: `Expected sequence ${events.length}; the dispatcher must emit contiguous zero-based events.`,
                 }),
               );

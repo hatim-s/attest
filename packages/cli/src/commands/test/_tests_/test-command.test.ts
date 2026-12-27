@@ -219,7 +219,10 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
     const unmapped = await runJson(root, [...addFaq, '--cases', 'odd.csv']);
 
     expect(unmapped.document).toMatchObject({
-      error: { path: 'odd.csv', details: { diagnostics: [{ code: 'mapping_required' }] } },
+      error: {
+        path: '--cases',
+        details: { file: 'odd.csv', diagnostics: [{ code: 'mapping_required' }] },
+      },
     });
     expect(JSON.stringify(unmapped.document)).toContain(
       '--map input=Question --map expected=Answer',

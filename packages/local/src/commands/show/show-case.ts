@@ -15,8 +15,7 @@ import {
 
 import { LocalError } from '../../errors/index.js';
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
-import { missingRun, resolveRunId } from '../run-store/resolve-run-id.js';
-import { withRunNotFound } from '../run-store/run-not-found.js';
+import { missingRun, resolveRun } from '../run-store/resolve-run.js';
 import { summarizeTrace } from './summarize-trace.js';
 
 type CaseQuery = { id: string; runId?: string; testId?: string };
@@ -26,7 +25,8 @@ const missingCase = ({ id, testId }: CaseQuery, runId: string | undefined): Loca
     'resource_not_found',
     `Case ${testId === undefined ? id : `${testId}/${id}`} was not found in ${runId === undefined ? 'any run' : `run ${runId}`}.`,
     {
-      path: id,
+      path: '<id>',
+      details: { case_id: id },
       hint: `Run \`attest show run ${runId ?? 'latest'} --cases all\` to list the cases of a run.`,
     },
   );
@@ -77,7 +77,7 @@ const findInRun = Effect.fn('findInRun')(function* (
   store: RunStore,
   query: CaseQuery & { runId: string },
 ) {
-  const runId = yield* resolveRunId(store, query.runId);
+  const { id: runId } = yield* resolveRun(store, query.runId, '--run');
 
   if (query.testId !== undefined) return { runId, testIds: [query.testId] };
   const cases = yield* store.listDiffCases(runId);
@@ -199,46 +199,42 @@ const toOutcome = (record: CaseRecord): Pick<CaseDetail, 'error' | 'output' | 't
 
 /** Reads everything one stored case holds, except its raw attempts and trace spans. */
 const showCase = Effect.fn('showCase')(function* (root: string, query: CaseQuery) {
-  const detail = yield* withRunNotFound(
-    () =>
-      withReadonlyRunStore(root, (store) =>
-        Effect.gen(function* () {
-          const record = yield* locateCase(store, query);
+  const detail = yield* withReadonlyRunStore(root, (store) =>
+    Effect.gen(function* () {
+      const record = yield* locateCase(store, query);
 
-          const { storyTurns, caseDefinition } = record.diagnostics;
+      const { storyTurns, caseDefinition } = record.diagnostics;
 
-          const { verdict } = summarizeCaseRecord(record);
+      const { verdict } = summarizeCaseRecord(record);
 
-          return {
-            run_id: record.runId,
-            test_id: record.suiteName,
-            case_id: record.caseId,
-            verdict,
-            reason: verdict === 'pass' ? undefined : caseReason(record),
-            outcome: record.outcome,
-            started_at: record.startedAt,
-            duration_ms: record.durationMs,
-            attempt_count: record.attempts.length,
-            input: record.request?.input,
-            expected: caseDefinition?.expected,
-            tags: caseDefinition?.tags,
-            folder: caseDefinition?.folder,
-            turns: storyTurns?.map(toTurn),
-            warnings: caseDefinition === undefined ? ['Case definition was not recorded.'] : [],
-            ...toOutcome(record),
-            lifecycle_error: record.diagnostics.lifecycleError,
-            stderr_excerpt: record.diagnostics.stderrExcerpt,
-            metrics: record.metrics.map(toMetricDetail),
-          } satisfies CaseDetail;
-        }),
-      ),
-    () => missingRun(query.runId ?? query.id),
+      return {
+        run_id: record.runId,
+        test_id: record.suiteName,
+        case_id: record.caseId,
+        verdict,
+        reason: verdict === 'pass' ? undefined : caseReason(record),
+        outcome: record.outcome,
+        started_at: record.startedAt,
+        duration_ms: record.durationMs,
+        attempt_count: record.attempts.length,
+        input: record.request?.input,
+        expected: caseDefinition?.expected,
+        tags: caseDefinition?.tags,
+        folder: caseDefinition?.folder,
+        turns: storyTurns?.map(toTurn),
+        warnings: caseDefinition === undefined ? ['Case definition was not recorded.'] : [],
+        ...toOutcome(record),
+        lifecycle_error: record.diagnostics.lifecycleError,
+        stderr_excerpt: record.diagnostics.stderrExcerpt,
+        metrics: record.metrics.map(toMetricDetail),
+      } satisfies CaseDetail;
+    }),
   );
 
   if (detail === undefined)
     return yield* query.runId === undefined
       ? missingCase(query, undefined)
-      : missingRun(query.runId);
+      : missingRun(query.runId, '--run');
 
   return detail;
 });

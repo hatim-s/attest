@@ -102,7 +102,7 @@ const assertNewCase = Effect.fn('assertNewCase')(function* (
     'project_invalid',
     `Case ${caseId} already exists in test ${test.id}.`,
     {
-      path: '<case-id>',
+      path: '/case/id',
       hint: generated
         ? 'The id comes from the content, so the same case is there already. To keep both, pass a case id after the test id.'
         : `Choose another case id, or remove the old case first with \`attest test case remove ${test.id} ${caseId} --yes\`.`,
@@ -126,16 +126,19 @@ const buildMutation = Effect.fn('buildMutation')(function* (
 
   switch (request.command) {
     case 'test.add': {
-      yield* assertNewId(
-        'test',
-        candidate.tests,
-        request.test.id,
-        `Run \`attest test edit ${request.test.id}\` to change an existing test.`,
-      );
-      yield* findResource('agent', candidate.agents, request.test.agent_id, '--agent');
+      yield* assertNewId('test', candidate.tests, request.test.id, {
+        hint: `Run \`attest test edit ${request.test.id}\` to change an existing test.`,
+        path: '/test/id',
+      });
+      yield* findResource('agent', candidate.agents, request.test.agent_id, '/test/agent_id');
 
-      for (const { metric_id } of request.test.metrics) {
-        yield* findResource('metric', candidate.metrics, metric_id, '--metric');
+      for (const [index, { metric_id }] of request.test.metrics.entries()) {
+        yield* findResource(
+          'metric',
+          candidate.metrics,
+          metric_id,
+          `/test/metrics/${index}/metric_id`,
+        );
       }
 
       const { case_import: caseImport, check } = request;
@@ -157,6 +160,7 @@ const buildMutation = Effect.fn('buildMutation')(function* (
         existingCases: test.cases,
         importOptions: caseImport.import,
         readImportStdin: options.readImportStdin,
+        requestPaths: { options: '/case_import/import', source: '/case_import/source' },
         source: caseImport.source,
         workingDirectory: options.workingDirectory,
       });
@@ -288,6 +292,7 @@ const buildMutation = Effect.fn('buildMutation')(function* (
         'dataset',
         candidate.datasets.map(({ metadata }) => metadata),
         request.dataset.id,
+        { path: '/dataset/id' },
       );
       candidate = {
         ...candidate,

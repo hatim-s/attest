@@ -95,7 +95,7 @@ const runMetricTestCommand = Effect.fn('runMetricTestCommand')(function* (
       'metric_infrastructure_failed',
       'Metric fixture execution failed.',
       {
-        path: metric.id,
+        path: '<metric-id>',
         hint: 'Inspect the redacted local evaluation details and repair the executable fixture.',
         details: { evaluation: redacted },
       },
@@ -109,7 +109,7 @@ const runMetricTestCommand = Effect.fn('runMetricTestCommand')(function* (
       'metric_fixture_mismatch',
       'Metric result did not match the fixture.',
       {
-        path: metric.id,
+        path: '<metric-id>',
         hint: 'Inspect the deterministic evaluation and repair the metric or expected_pass value.',
         details: {
           actual_pass: passed,

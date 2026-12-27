@@ -46,7 +46,6 @@ const readTransport = Effect.fn('readTransport')(function* (context: PromptConte
   return yield* new AttestCliError(
     'cli_usage',
     'Transport must be cli, http, background, jsonl, stream, or websocket.',
-    { path: 'transport' },
   );
 });
 

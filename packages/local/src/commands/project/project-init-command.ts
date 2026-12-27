@@ -66,7 +66,7 @@ const inspectTargetDirectory = Effect.fn('projectInit.inspectTargetDirectory')(f
         'init_conflict',
         'The initialization target is not a safe directory.',
         {
-          path: targetDirectory,
+          file: targetDirectory,
           hint: 'Choose a real directory rather than a file or symbolic link.',
         },
       );
@@ -84,7 +84,7 @@ const inspectTargetDirectory = Effect.fn('projectInit.inspectTargetDirectory')(f
 
   if (cause.code !== 'ENOENT') {
     return yield* new LocalError('init_failed', 'Could not inspect the initialization target.', {
-      path: targetDirectory,
+      file: targetDirectory,
       cause: cause.cause,
     });
   }
@@ -94,7 +94,7 @@ const inspectTargetDirectory = Effect.fn('projectInit.inspectTargetDirectory')(f
     try: () => realpath(dirname(targetDirectory)),
     catch: (parentError) =>
       new LocalError('init_failed', 'The initialization parent directory is unavailable.', {
-        path: dirname(targetDirectory),
+        file: dirname(targetDirectory),
         hint: 'Create the parent directory and verify its permissions before retrying.',
         cause: parentError,
       }),
@@ -122,7 +122,7 @@ const assertUninitialized = Effect.fn('projectInit.assertUninitialized')(functio
       'init_conflict',
       'An Attest project already exists at the target.',
       {
-        path: manifestPath,
+        file: manifestPath,
         hint: 'Use `attest project show` to inspect the existing project.',
       },
     );
@@ -141,7 +141,7 @@ const assertUninitialized = Effect.fn('projectInit.assertUninitialized')(functio
 
     if (occupied) {
       return yield* new LocalError('init_conflict', `Attest needs a folder at ${name}/.`, {
-        path,
+        file: path,
         hint: `Move or rename the existing \`${name}\` file, or initialize another directory.`,
       });
     }
@@ -260,7 +260,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
     cause instanceof LocalError
       ? cause
       : new LocalError('init_failed', 'Could not initialize the Attest project.', {
-          path: inspected.root,
+          file: inspected.root,
           hint: 'Check the target permissions and retry in an uninitialized directory.',
           cause,
           details: { staged_content_hash: hashCanonicalContent(manifest.contents) },
@@ -317,7 +317,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
                   'registry_write_failed',
                   'The project was initialized but not registered.',
                   {
-                    path: options.registryPath,
+                    file: options.registryPath,
                     hint: `Run \`attest projects add ${inspected.root}\` to register it.`,
                     cause,
                   },
@@ -338,7 +338,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
         Effect.catchCause((release: Cause.Cause<unknown>) =>
           Effect.fail(
             new LocalError('project_recovery_required', message, {
-              path,
+              file: path,
               hint,
               cause: Cause.combine(primary.cause, release),
             }),

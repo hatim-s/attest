@@ -73,7 +73,7 @@ test('registry publication keeps the base message and relative path', async () =
     expect(Cause.squash(exit.cause)).toMatchObject({
       code: 'run_failed',
       message: 'Could not publish the eval cancellation registry.',
-      path: join('.attest', 'eval-runs'),
+      details: { file: join('.attest', 'eval-runs') },
     });
   } finally {
     vi.restoreAllMocks();

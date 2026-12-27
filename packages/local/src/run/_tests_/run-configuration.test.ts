@@ -663,7 +663,7 @@ describe('runConfiguration', () => {
     await expect(drained).rejects.toMatchObject({
       code: 'run_failed',
       message: 'The eval store boundary changed during opening.',
-      path: '.attest/runs.db',
+      details: { file: '.attest/runs.db' },
     });
     expect(events.at(-1)).toMatchObject({
       event: 'result',
@@ -700,7 +700,7 @@ describe('runConfiguration', () => {
 
     await expect(startEval(root, { test_ids: ['smoke'] })).rejects.toMatchObject({
       code: 'project_invalid',
-      path: '.attest/project.lock',
+      details: { file: '.attest/project.lock' },
     });
     expect(await readdir(outside)).toEqual([]);
   });

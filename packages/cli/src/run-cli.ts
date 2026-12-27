@@ -36,6 +36,7 @@ import {
 } from './commands/shared/command-context.js';
 import { assertOptionValues, readArgv } from './commands/shared/read-argv.js';
 import { registerTestCommands } from './commands/test/registration/register-test-commands.js';
+import { toCallerPath } from './errors/caller-path.js';
 import {
   AttestCliError,
   renderCliError,
@@ -226,10 +227,13 @@ const runCliApplication = (
     const reportFailure = (reported: SerializedCliFailure, usageError?: CommanderError): number => {
       const leaf = failingCommand() ?? reading.leaf;
 
-      const failure =
-        usageError === undefined
-          ? reported
-          : { ...reported, error: { ...reported.error, ...explainUsageError(usageError, leaf) } };
+      const failure = {
+        ...reported,
+        error:
+          usageError === undefined
+            ? { ...reported.error, path: toCallerPath(reported.error.path, leaf) }
+            : { ...reported.error, ...explainUsageError(usageError, leaf) },
+      };
 
       const command = resultCommandName(leaf);
       const { output } = reading;

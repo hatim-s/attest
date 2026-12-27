@@ -12,8 +12,7 @@ import {
   withProjectRunStore,
   type RunStoreLocation,
 } from '../commands/run-store/project-run-store.js';
-import { missingRun, resolveRunId } from '../commands/run-store/resolve-run-id.js';
-import { withRunNotFound } from '../commands/run-store/run-not-found.js';
+import { missingRun, resolveRun } from '../commands/run-store/resolve-run.js';
 import { describeStoreProject } from '../project/describe-store-project.js';
 import { readBoundedRunDetails } from '../store/bounded-run-details.js';
 
@@ -30,16 +29,12 @@ type RunReportCommandOptions = RunStoreLocation & {
 const runReportCommand = Effect.fn('runReportCommand')(function* (
   options: RunReportCommandOptions,
 ) {
-  const runWithCases = yield* withRunNotFound(
-    () =>
-      withProjectRunStore(options, (store) =>
-        Effect.gen(function* () {
-          const runId = yield* resolveRunId(store, options.runId);
+  const runWithCases = yield* withProjectRunStore(options, (store) =>
+    Effect.gen(function* () {
+      const { id: runId } = yield* resolveRun(store, options.runId);
 
-          return yield* readBoundedRunDetails(store, { runId, limit: MAX_REPORT_CASES });
-        }),
-      ),
-    () => missingRun(options.runId),
+      return yield* readBoundedRunDetails(store, { runId, limit: MAX_REPORT_CASES });
+    }),
   );
 
   if (runWithCases === undefined) return yield* missingRun(options.runId);

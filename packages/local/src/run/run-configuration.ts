@@ -102,7 +102,7 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
       resolved: { ...effectiveCommand.resolved, baseline_run_id },
     };
   } else if (request.baseline_run_id !== undefined) {
-    yield* readStoredRun(storePath, request.baseline_run_id);
+    yield* readStoredRun(storePath, request.baseline_run_id, '/baseline_run_id');
   }
 
   const resolveJUnitPath = (path: string) =>

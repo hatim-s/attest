@@ -631,7 +631,7 @@ describe('eval output and sequencing', () => {
     expect(parseWithSchemaSync(cliResultSchema, JSON.parse(harness.output[0]!))).toMatchObject({
       ok: false,
       command: 'eval.run',
-      error: { code: 'run_failed', path: '/events/1/sequence' },
+      error: { code: 'run_failed', details: { sequence: 7 } },
     });
   });
 });
