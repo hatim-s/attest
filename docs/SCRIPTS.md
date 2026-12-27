@@ -12,7 +12,7 @@ Run workspace commands from the repository root. To run one package script, use
 | `test:lint-rules`  | Runs local lint rule suites, typed schema decoder ownership, Effect import/execution ownership checks, also required in CI. |
 | `test`             | Runs package tests serially to isolate process fixtures.                                                                    |
 | `test:acceptance`  | Builds every package, then runs the CLI packed-install journeys.                                                            |
-| `test:portability` | Runs the compiled executor and runtime checks on Node and Bun. Build first.                                                 |
+| `test:portability` | Runs the compiled executor and runtime checks on Node and Bun, and the local SQLite tests on Bun. Build first.              |
 | `generate:schemas` | Regenerates JSON schemas from contracts.                                                                                    |
 | `format:check`     | Checks repository formatting with Prettier.                                                                                 |
 | `format`           | Formats repository files with Prettier.                                                                                     |
@@ -33,6 +33,7 @@ Run workspace commands from the repository root. To run one package script, use
 | `test:bun`        | executor                                                    | Runs the same compiled executor checks on Bun. Build executor first.                                                                                              |
 | `test`            | runtime                                                     | Runs scheduling, lifecycle hooks, metric, and cancellation tests with one worker. Executor owns isolation providers.                                              |
 | `test`            | local                                                       | Runs project, transaction, SQLite, application, and local server tests with one worker.                                                                           |
+| `test:bun`        | local                                                       | Runs the SQLite handle tests on Bun. The normal `test` skips them on Node.                                                                                        |
 | `test`            | cli                                                         | Runs terminal command tests with one worker, excluding `src/acceptance/**`.                                                                                       |
 | `test:acceptance` | cli                                                         | Runs packed-install journeys separately from package `test`.                                                                                                      |
 
@@ -56,7 +57,7 @@ Run workspace commands from the repository root. To run one package script, use
 
 Conformance commands run with `bun run --cwd conformance <script>`.
 
-Runtime also provides `test:node` and `test:bun`. They run the same compiled eval pipeline on each host, including isolated case files, all case stages, and persistence. `test:node` also checks that importing the runtime loads no judge provider SDK. Build runtime first. The root `test:portability` script runs both packages' `test:node` and `test:bun`.
+Runtime also provides `test:node` and `test:bun`. They run the same compiled eval pipeline on each host, including isolated case files, all case stages, and persistence. `test:node` also checks that importing the runtime loads no judge provider SDK. Build runtime first. The root `test:portability` script runs both packages' `test:node` and `test:bun`, then local's `test:bun`.
 
 ## Release scripts
 
