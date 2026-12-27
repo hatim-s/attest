@@ -34,6 +34,24 @@ const createTrace = (spanCount: number): Trace => ({
 });
 
 describe('buildJudgePrompt', () => {
+  it('adds prior turns to the judge prompt after the case-local evidence', () => {
+    const ordinary = buildJudgePrompt(request);
+
+    const prompt = buildJudgePrompt({
+      ...request,
+      document: {
+        ...request.document,
+        turns: [{ turn_id: 'first', input: { question: 'Which country?' }, output: 'France' }],
+      },
+    });
+
+    expect(prompt.system).toBe(ordinary.system);
+    expect(ordinary.user).not.toContain('Conversation so far');
+    expect(prompt.user).toContain('Conversation so far:\n');
+    expect(prompt.user).toContain('"output": "France"');
+    expect(prompt.user).toContain('"turn_id": "first"');
+  });
+
   it('uses valid JSON null blocks for absent optional document fields', () => {
     const prompt = buildJudgePrompt({
       ...request,

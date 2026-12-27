@@ -1,3 +1,4 @@
+import { readRecordedEvalRun } from './internal/recorded-story.js';
 import { EVAL_RUN_SCHEMA_ID, evalRunSchema, parseWithSchemaSync } from '@attest/contracts';
 
 /** Derives exact membership and counts once from either strict live or narrow historical input. */
@@ -32,9 +33,11 @@ const plannedSuiteCases = (
   schemaId: string,
   configJson: string,
 ): ReadonlyMap<string, number> | null => {
-  const plan = plannedCaseSelection(schemaId, configJson);
+  if (schemaId !== EVAL_RUN_SCHEMA_ID) return null;
 
-  return plan === null ? null : new Map([...plan].map(([suite, cases]) => [suite, cases.size]));
+  const plan = deriveSelectedCases(readRecordedEvalRun(configJson).snapshot);
+
+  return new Map([...plan].map(([suite, cases]) => [suite, cases.size]));
 };
 
 export { deriveSelectedCases, plannedCaseSelection, plannedSuiteCases };

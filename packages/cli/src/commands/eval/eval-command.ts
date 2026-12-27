@@ -235,7 +235,7 @@ const registerEvalCommands = (context: CommandContext): void => {
       .argument('[test-id...]', 'test ids; pass --all to select every test')
       .option('--all', 'run every test'),
   )
-    .option('--create-only', 'run and grade only the initial turn of each selected story')
+    .option('--first-turn-only', 'run and grade only the initial turn of each selected story')
     .option('--sample <n>', 'sample up to n matching cases across selected tests')
     .option(
       '--seed <seed>',
@@ -289,7 +289,7 @@ const registerEvalCommands = (context: CommandContext): void => {
     requestSchema: COMMAND_REQUEST_SCHEMA_ID,
     examples: [
       'attest eval run refund --case refund-basic --output human',
-      'attest eval run shipping --case shipping-label --create-only --output jsonl',
+      'attest eval run shipping --case shipping-label --first-turn-only --output jsonl',
       'attest eval run --all --concurrency 4 --timeout 2m --output json',
       'attest eval run --from-json ./eval-run.json',
     ],
@@ -304,7 +304,7 @@ const registerEvalCommands = (context: CommandContext): void => {
       upload: { conflicts: ['from-json'] },
       all: { conflicts: ['test-id', 'from-json'] },
       case: { conflicts: ['from-json'] },
-      'create-only': { conflicts: ['from-json'] },
+      'first-turn-only': { conflicts: ['from-json'] },
       tag: { conflicts: ['from-json'] },
       folder: { conflicts: ['from-json'] },
       dataset: { conflicts: ['from-json'] },
@@ -321,7 +321,7 @@ const registerEvalCommands = (context: CommandContext): void => {
           'test-id',
           'all',
           'case',
-          'create-only',
+          'first-turn-only',
           'tag',
           'folder',
           'dataset',

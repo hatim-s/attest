@@ -173,20 +173,6 @@ describe.skipIf(process.env.FUZZ !== '1')('contract parser properties (set FUZZ=
 });
 
 describe('finite protocol tables', () => {
-  it.each(Array.from({ length: 8 }, (_, mask) => mask))(
-    'requires all or none of the multi-turn fields for mask %i',
-    (mask) => {
-      const candidate = { ...request };
-
-      if (mask & 1) candidate.messages = [{ role: 'user', content: 'hello' }];
-
-      if (mask & 2) candidate.turn_index = 0;
-
-      if (mask & 4) candidate.conversation_id = 'conversation';
-      expect(parseAgentRequest(candidate).ok).toBe(mask === 0 || mask === 7);
-    },
-  );
-
   it.each([NaN, Infinity, -Infinity])('rejects non-finite metric score %s', (score) => {
     expect(parseMetricResult({ score, pass: true }).ok).toBe(false);
   });

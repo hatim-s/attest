@@ -26,12 +26,21 @@ const testPassGateSchema = Schema.Struct({
   require_all_metrics: Schema.optional(Schema.Boolean),
 });
 
+/** Selects a writer resource or a provider-qualified model for generated turns. */
+const turnWriterSchema = Schema.Union([
+  Schema.Struct({ agent_id: resourceIdSchema }),
+  Schema.Struct({ model: Schema.String.check(Schema.isPattern(/^\S+\/\S+$/u)) }),
+]);
+
+type TurnWriter = typeof turnWriterSchema.Type;
+
 /** Encodes one canonical test resource and its direct case definitions. */
 const testResourceSchema = Schema.Struct({
   schema: Schema.Literal(TEST_RESOURCE_SCHEMA_ID),
   id: resourceIdSchema,
   name: Schema.NonEmptyString,
   agent_id: resourceIdSchema,
+  turn_writer: Schema.optional(turnWriterSchema),
   cases: Schema.Array(testCaseSchema),
   datasets: Schema.Array(datasetAttachmentSchema),
   metrics: Schema.Array(testMetricReferenceSchema),
@@ -46,5 +55,7 @@ export {
   testMetricReferenceSchema,
   testPassGateSchema,
   testResourceSchema,
+  turnWriterSchema,
+  type TurnWriter,
   type TestResource,
 };

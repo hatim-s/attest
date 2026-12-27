@@ -184,6 +184,13 @@ const loadProject = Effect.fn('loadProject')(function* (
         'project_invalid',
         `Project validation failed with ${diagnostics.length} diagnostic(s).`,
         diagnostics,
+        {
+          hint: diagnostics.some(
+            ({ code, path }) => code === 'schema_invalid' && path?.endsWith('/story/edits'),
+          )
+            ? 'Rename story.edits to story.turns.'
+            : undefined,
+        },
       ),
     );
   }

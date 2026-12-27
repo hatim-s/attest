@@ -1,9 +1,10 @@
 import { escapeJsonPointerSegment, isJsonArray, parseWithSchemaSync } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
-import type { ProjectResources, JsonValue } from '@attest/contracts';
+import type { ProjectResources, JsonValue, TestCase } from '@attest/contracts';
 
 import { contentHash, canonicalStringify, datasetMetadataForHash } from '@attest/core';
 
+import { caseMetricReferences } from '../case-metric-references.js';
 import type { LoadedProject } from '../project-loader/index.js';
 import { ProjectTransactionError } from './project-transaction-error.js';
 import type {
@@ -134,34 +135,32 @@ const diffJsonFields = (before: JsonValue, after: JsonValue, path = ''): Semanti
 
 const referencesForProject = (project: ProjectResources): SemanticReference[] => {
   const references: SemanticReference[] = [];
+
+  const addCaseRefs = (cases: readonly TestCase[], prefix: string) =>
+    cases.forEach((testCase, caseIndex) => {
+      for (const { id, path } of caseMetricReferences(testCase))
+        references.push({ id, path: `${prefix}/cases/${caseIndex}${path}`, type: 'metric' });
+    });
+
   project.tests.forEach((test) => {
     references.push({ id: test.agent_id, path: `/tests/${test.id}/agent_id`, type: 'agent' });
+
+    if (test.turn_writer && 'agent_id' in test.turn_writer)
+      references.push({
+        id: test.turn_writer.agent_id,
+        path: `/tests/${test.id}/turn_writer/agent_id`,
+        type: 'agent',
+      });
     test.metrics.forEach(({ metric_id: id }, index) =>
       references.push({ id, path: `/tests/${test.id}/metrics/${index}`, type: 'metric' }),
     );
     test.datasets.forEach(({ dataset_id: id }, index) =>
       references.push({ id, path: `/tests/${test.id}/datasets/${index}`, type: 'dataset' }),
     );
-    test.cases.forEach((testCase, caseIndex) =>
-      testCase.metric_overrides?.forEach(({ metric_id: id }, overrideIndex) =>
-        references.push({
-          id,
-          path: `/tests/${test.id}/cases/${caseIndex}/metric_overrides/${overrideIndex}`,
-          type: 'metric',
-        }),
-      ),
-    );
+    addCaseRefs(test.cases, `/tests/${test.id}`);
   });
   project.datasets.forEach((dataset) =>
-    dataset.cases.forEach((testCase, caseIndex) =>
-      testCase.metric_overrides?.forEach(({ metric_id: id }, overrideIndex) =>
-        references.push({
-          id,
-          path: `/datasets/${dataset.metadata.id}/cases/${caseIndex}/metric_overrides/${overrideIndex}`,
-          type: 'metric',
-        }),
-      ),
-    ),
+    addCaseRefs(dataset.cases, `/datasets/${dataset.metadata.id}`),
   );
 
   return references.sort((left, right) =>

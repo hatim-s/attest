@@ -1,0 +1,116 @@
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+import {
+  AGENT_PROTOCOL,
+  isAgentErrorResponse,
+  isString,
+  type AgentRequest,
+  type InvocationErrorCode,
+  type JsonValue,
+  type TurnWriterInput,
+} from '@attest/contracts';
+import type { StoredStoryTurn } from '@attest/core';
+import { AgentInvocationError, redactTransportText } from '@attest/executor/invoke';
+import { writeModelTurn } from '@attest/runtime';
+
+import type { createEvalAgentInvocation } from './eval-agent-invocation.js';
+import type { ResolvedEvalCaseInput } from './eval-resolver.js';
+
+type GeneratedTurn = NonNullable<StoredStoryTurn['generated']>;
+
+type WriterResult = {
+  generated: GeneratedTurn;
+  secrets: readonly string[];
+} & ({ output: JsonValue } | { error: AgentInvocationError });
+
+type WriterOptions = {
+  writer: NonNullable<ResolvedEvalCaseInput['turnWriter']>;
+  request: Pick<AgentRequest, 'run_id' | 'case_id'>;
+  turnId: string;
+  input: TurnWriterInput;
+  timeoutMs: number;
+  signal: AbortSignal;
+  secrets: readonly string[];
+  sandboxArtifactSegment: string;
+  workerDirectory?: string;
+};
+
+/** Dispatches the writer through the run's transport owner and redacts its durable receipt. */
+const generateTurn = Effect.fn('generateTurn')(function* (
+  invoke: Effect.Success<ReturnType<typeof createEvalAgentInvocation>>['invoke'],
+  options: WriterOptions,
+): Effect.fn.Return<WriterResult, Error> {
+  const { writer, request, input, turnId, timeoutMs, signal } = options;
+  const started = performance.now();
+  const agent = 'agent' in writer ? writer.agent : undefined;
+  const identity = 'model' in writer ? writer.model : writer.agent.id;
+  const secrets = [...options.secrets];
+  let usage: GeneratedTurn['usage'];
+
+  const evidence = (status: GeneratedTurn['status']): GeneratedTurn => ({
+    writer: agent ? { agent_id: identity } : { model: identity },
+    instructions: redactTransportText(input.instructions, secrets),
+    durationMs: performance.now() - started,
+    status,
+    usage,
+  });
+
+  const failure = (code: InvocationErrorCode, message: string): WriterResult => ({
+    generated: evidence('failed'),
+    secrets,
+    error: new AgentInvocationError(
+      code,
+      redactTransportText(`Turn writer ${identity} failed for turn ${turnId}: ${message}`, secrets),
+    ),
+  });
+
+  let output: JsonValue;
+
+  if ('model' in writer) {
+    for (const key of [process.env.ANTHROPIC_API_KEY, process.env.OPENAI_API_KEY]) {
+      if (key) secrets.push(key);
+    }
+
+    const result = yield* Effect.result(writeModelTurn(writer.model, input, { signal, timeoutMs }));
+
+    if (Result.isFailure(result)) return failure(result.failure.code, result.failure.message);
+    output = result.success.output;
+    usage = result.success.usage;
+  } else {
+    const result = yield* invoke(
+      { ...request, protocol: AGENT_PROTOCOL, input },
+      {
+        agent: writer.agent,
+        attemptTimeoutMs: writer.agent.timeouts?.attempt_ms ?? timeoutMs,
+        sandboxArtifactSegment: options.sandboxArtifactSegment,
+        signal,
+        workerDirectory: options.workerDirectory,
+        writer: true,
+      },
+    );
+
+    secrets.push(...result.secrets);
+    const invocation = result.invocation;
+
+    if (invocation.status === 'invocation_error')
+      return failure(
+        invocation.error.code,
+        result.startupError?.message ?? invocation.error.message,
+      );
+    const report = invocation.report;
+
+    if (report?.ok !== true)
+      return failure('invalid_envelope', 'Writer returned an invalid response.');
+
+    if (isAgentErrorResponse(report.value))
+      return failure('invalid_envelope', report.value.error.message);
+    output = report.value.output;
+  }
+
+  if (isString(output) && output.trim() === '')
+    return failure('invalid_envelope', 'Writer returned a blank prompt.');
+
+  return { generated: evidence('completed'), output, secrets };
+});
+
+export { generateTurn, type WriterResult };
