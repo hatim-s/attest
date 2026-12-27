@@ -52,6 +52,7 @@ const renderWarning = ({ hint, message }: CliWarning): string[] => [
 const MUTATION_VERBS = new Map([
   ['add', ['add', 'Added']],
   ['import', ['import', 'Imported']],
+  ['replace', ['replace', 'Replaced']],
   ['remove', ['remove', 'Removed']],
   ['rename', ['rename', 'Renamed']],
   ['attach', ['attach', 'Attached']],
@@ -60,10 +61,19 @@ const MUTATION_VERBS = new Map([
   ['sync', ['sync', 'Synced']],
 ]);
 
+/** `add --replace` and `import --replace` find the agent or metric in the project already. */
+const isReplacement = (verb: string, { operations, resource }: ChangeResult): boolean =>
+  ['add', 'import'].includes(verb) &&
+  ['agent', 'metric'].includes(resource.type) &&
+  !operations.some(({ op }) => op === 'add');
+
 /** Says what happened to which resource, such as `Renamed agent bot to helper.` */
-const mutationHeader = (command: string, { dry_run, operations, resource }: ChangeResult) => {
+const mutationHeader = (command: string, result: ChangeResult) => {
+  const { dry_run, operations, resource } = result;
+  const verb = command.slice(command.lastIndexOf('.') + 1);
+
   const [planned = 'update', done = 'Updated'] =
-    MUTATION_VERBS.get(command.slice(command.lastIndexOf('.') + 1)) ?? [];
+    MUTATION_VERBS.get(isReplacement(verb, result) ? 'replace' : verb) ?? [];
 
   const previousId = operations.find(
     (operation) => operation.resource.id === resource.id && operation.op === 'rename',

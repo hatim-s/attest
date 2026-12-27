@@ -53,20 +53,24 @@ const parseNameValuePairs = (values: readonly string[], format: PairFormat) =>
     Object.fromEntries(pairs.map(({ name, content }) => [name, content])),
   );
 
+type SecretBindingFormat = {
+  path: CallerPath;
+  /** Reads a bare `NAME` as `NAME=NAME`, as Docker does. Only fits a target that is a variable. */
+  allowBareName?: boolean;
+};
+
 /**
  * Parses repeatable `NAME=VARIABLE_NAME` flags into environment secret references. Only the
  * environment variable name is stored; the secret value is read at invocation time. A source that
- * is no variable name is probably the secret itself, so it is refused without being repeated. For
- * `--env` the target is a variable too, so a bare `NAME` means `NAME=NAME`, as in Docker.
+ * is no variable name is probably the secret itself, so it is refused without being repeated.
  */
 const parseSecretBindings = Effect.fn('parseSecretBindings')(function* (
   values: readonly string[],
-  path: CallerPath,
+  { path, allowBareName = false }: SecretBindingFormat,
 ) {
-  const bindings =
-    path === '--env'
-      ? values.map((value) => (isEnvironmentName(value) ? `${value}=${value}` : value))
-      : values;
+  const bindings = allowBareName
+    ? values.map((value) => (isEnvironmentName(value) ? `${value}=${value}` : value))
+    : values;
 
   const pairs = yield* parsePairs(bindings, {
     path,
@@ -99,7 +103,7 @@ const parseProcessEnvironment = Effect.fn('parseProcessEnvironment')(function* (
   envLiteral = [],
 }: ProcessEnvironmentFlags) {
   if (env.length + envLiteral.length === 0) return undefined;
-  const references = yield* parseSecretBindings(env, '--env');
+  const references = yield* parseSecretBindings(env, { path: '--env', allowBareName: true });
 
   const literals = yield* parseNameValuePairs(envLiteral, {
     path: '--env-literal',

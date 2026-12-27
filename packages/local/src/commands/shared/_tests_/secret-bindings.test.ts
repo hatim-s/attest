@@ -9,7 +9,9 @@ import { parseProcessEnvironment, parseSecretBindings } from '../secret-bindings
 const PASTED = 'sk-secret-123';
 
 const parse = (value: string) =>
-  Effect.runPromiseExit(parseSecretBindings([value], '--env')).then(valueFromExit);
+  Effect.runPromiseExit(parseSecretBindings([value], { path: '--env', allowBareName: true })).then(
+    valueFromExit,
+  );
 
 describe('environment variable names', () => {
   it('stores the name of a variable', async () => {
@@ -31,7 +33,7 @@ describe('environment variable names', () => {
 
   it('names the position of the flag that failed, never its text', async () => {
     const exit = await Effect.runPromiseExit(
-      parseSecretBindings(['A=B', `C=${PASTED}`, 'D=E'], '--env'),
+      parseSecretBindings(['A=B', `C=${PASTED}`, 'D=E'], { path: '--env' }),
     );
 
     expect(() => valueFromExit(exit)).toThrow('--env number 2 needs the NAME');

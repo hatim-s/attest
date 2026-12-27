@@ -17,7 +17,7 @@ import { LocalError } from '../../errors/index.js';
 import { PROJECT_STORE_PATH } from '../../project/project-store-path.js';
 import { storeProblemMessage } from '../../store/internal/store-diagnostics.js';
 import { redactAgentRequest, redactCaseDefinition } from '../agent/adapter/evidence-redaction.js';
-import { publishOutputFile } from '../shared/publish-output-file.js';
+import { publishOutputFile, type OutputFile } from '../shared/publish-output-file.js';
 import { resolveCaseSecrets } from './eval-case-secrets.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 
@@ -169,7 +169,7 @@ const verifyJUnitPayload = Effect.fn('verifyJUnitPayload')(function* (payload: E
 });
 
 /** Publishes the JUnit file after checking its integrity metadata. */
-const createEvalArtifactWriter = (outputPath: string): EvalArtifactWriter => ({
+const createEvalArtifactWriter = (file: OutputFile): EvalArtifactWriter => ({
   writeJUnitAtomically: (_path, payload) =>
     Effect.uninterruptibleMask(() =>
       Effect.gen(function* () {
@@ -177,10 +177,9 @@ const createEvalArtifactWriter = (outputPath: string): EvalArtifactWriter => ({
 
         // A CI job writes the same path on every run, so an older file is replaced.
         yield* publishOutputFile({
+          ...file,
           contents: payload.contents,
           force: true,
-          label: 'JUnit',
-          outputPath,
         });
       }),
     ),

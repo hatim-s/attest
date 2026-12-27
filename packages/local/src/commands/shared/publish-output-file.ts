@@ -5,15 +5,17 @@ import { link, open, rename, unlink } from 'node:fs/promises';
 import { LocalError } from '../../errors/index.js';
 import { errnoCode } from '../../internal/errno-code.js';
 import { finishWithRelease } from '../../internal/lifecycle-cause.js';
+import type { OutputPathOptions } from './output-path.js';
 
-type PublishOutputFileOptions = {
+type OutputFile = OutputPathOptions & {
+  /** Checked by one of the resolvers in `output-path.ts`. */
+  outputPath: string;
+};
+
+type PublishOutputFileOptions = OutputFile & {
   contents: string;
   /** Replaces an existing file; without it an existing file is an error. */
   force?: boolean;
-  /** What the file is, as the error names it: `report` or `JUnit`. */
-  label: string;
-  /** Checked by one of the resolvers in `output-path.ts`. */
-  outputPath: string;
 };
 
 /**
@@ -25,21 +27,22 @@ const publishOutputFile = Effect.fn('publishOutputFile')(function* ({
   force,
   label,
   outputPath,
+  source,
 }: PublishOutputFileOptions) {
   const temporaryPath = `${outputPath}.${randomUUID()}.tmp`;
   let handle: Awaited<ReturnType<typeof open>> | undefined;
 
   const outputError = (cause: unknown) =>
     errnoCode(cause) === 'EEXIST'
-      ? new LocalError(
-          'output_exists',
-          `The ${label} file ${outputPath} already exists; pass --force to replace it.`,
-          { cause },
-        )
+      ? new LocalError('output_exists', `The ${label} file ${outputPath} already exists.`, {
+          path: source,
+          hint: 'Pass --force to replace it, or pass another path.',
+          cause,
+        })
       : new LocalError(
           'output_write_failed',
           `Could not write the ${label} file to ${outputPath}.`,
-          { cause },
+          { path: source, cause },
         );
 
   const call = <A>(operation: () => Promise<A>) =>
@@ -75,4 +78,4 @@ const publishOutputFile = Effect.fn('publishOutputFile')(function* ({
   return yield* finishWithRelease(primary, [closed, removed]);
 }, Effect.uninterruptible);
 
-export { publishOutputFile };
+export { publishOutputFile, type OutputFile };

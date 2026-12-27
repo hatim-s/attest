@@ -114,7 +114,6 @@ describe('eval hook commands', () => {
   });
 });
 
-/** Executes native test operations without converting production owners back to Promises. */
 test('lists the values of every agent, turn writer and metric, and skips a missing one', async () => {
   vi.stubEnv('SHOP_LOGIN', 'agent-value-1');
   vi.stubEnv('WRITER_LOGIN', 'writer-value-2');
@@ -156,5 +155,6 @@ test('lists the values of every agent, turn writer and metric, and skips a missi
   );
 });
 
+/** Executes native test operations without converting production owners back to Promises. */
 const runNative = async <A, E extends Error>(operation: Effect.Effect<A, E>) =>
   valueFromExit(await Effect.runPromiseExit(operation));

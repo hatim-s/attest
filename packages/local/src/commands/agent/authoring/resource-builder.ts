@@ -288,7 +288,6 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
       selections.length === 0 ? 'cli_missing_input' : 'cli_usage',
       'Select exactly one agent transport.',
       {
-        path: '--argv-json',
         hint: 'Pass one of `--argv-json`, `--native-command`, `--native-http`, `--background-command`, `--jsonl-command`, `--stream-url`, `--websocket-url`, or `--callback-trigger-url`.',
         details: {
           selected_transports: selections,
@@ -310,7 +309,7 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
   const headers =
     fields.headerEnv === undefined || fields.headerEnv.length === 0
       ? {}
-      : { headers: yield* parseSecretBindings(fields.headerEnv, '--header-env') };
+      : { headers: yield* parseSecretBindings(fields.headerEnv, { path: '--header-env' }) };
 
   let transport: AgentResource['transport'];
 

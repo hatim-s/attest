@@ -104,7 +104,8 @@ const describeIssue = (
 
   const kind = idKindAt(command, path);
 
-  if (isString(value) && kind !== undefined) {
+  // A field that does not belong here may hold a correct id.
+  if (isString(value) && kind !== undefined && code !== 'UnexpectedKey') {
     return describeId(kind, value, field === 'id' && command.endsWith('.add'));
   }
 
@@ -127,7 +128,12 @@ const invalidRequest = (request: RejectedRequest): LocalError => {
   const field = first?.path.at(-1);
 
   // No run has an id of the wrong form, so it is a missing run, as in the commands without a request.
-  if (first !== undefined && isString(field) && RUN_REFERENCES.includes(field)) {
+  if (
+    first !== undefined &&
+    first.code !== 'UnexpectedKey' &&
+    isString(field) &&
+    RUN_REFERENCES.includes(field)
+  ) {
     const runId = rejectedValue(request.document, first.path);
 
     if (isString(runId)) return missingRun(runId, `/${field}`);

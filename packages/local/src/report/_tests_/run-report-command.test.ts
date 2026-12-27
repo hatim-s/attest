@@ -89,7 +89,7 @@ describe('runReportCommand', () => {
     expect(html).toContain('\\u003c/script>');
     await expect(
       executeB1(runReportCommand({ outputPath, runId, workingDirectory: directory })),
-    ).rejects.toMatchObject({ code: 'output_exists' });
+    ).rejects.toMatchObject({ code: 'output_exists', path: '--output-file' });
     await expect(
       executeB1(runReportCommand({ force: true, outputPath, runId, workingDirectory: directory })),
     ).resolves.toMatchObject({ caseCount: 1 });

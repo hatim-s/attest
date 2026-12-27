@@ -55,16 +55,18 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
     truncated: truncated,
   };
 
+  const file = { label: 'report', source: '--output-file' } as const;
+
   const outputPath = yield* resolveTypedOutputPath(
     options.workingDirectory,
     options.outputPath ?? `attest-report-${runWithCases.run.id}.html`,
-    { label: 'report', source: '--output-file' },
+    file,
   );
 
   yield* publishOutputFile({
     contents: createDashboardHtml(dashboardHtml, { kind: 'snapshot', snapshot }),
     force: options.force,
-    label: 'report',
+    ...file,
     outputPath,
   });
 

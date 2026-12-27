@@ -518,7 +518,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
     expect(imported.exitCode).toBe(1);
     const rendered = imported.errors.join('\n');
     expect(rendered).toContain('row 2, topic to /folder: ');
-    expect(rendered).toContain('row 2, /input: Missing key.');
+    expect(rendered).toContain('row 2, /input: Missing key');
     expect(rendered).not.toContain('private-prompt');
   });
 

@@ -188,6 +188,8 @@ const diagnosticSchema = Schema.Union([
     message: Schema.String,
     path: Schema.optional(Schema.String),
     source: Schema.optional(Schema.String),
+    /** The place in an imported file, such as `row 3, /input`. */
+    location: Schema.optional(Schema.String),
   }),
 ]);
 
@@ -227,11 +229,11 @@ const renderDiagnosticLines = ({
       if (!item.ok) return [];
 
       if (isString(item.value)) return [`  ${toTerminalLine(item.value)}`];
-      const { source, path, message } = item.value;
+      const { location, source, path, message } = item.value;
 
       // A single issue often repeats the summary line above it.
       if (message === summary || (path === errorPath && summary.includes(message))) return [];
-      const address = toTerminalLine([source, path].filter(Boolean).join(':'));
+      const address = toTerminalLine(location ?? [source, path].filter(Boolean).join(':'));
       const text = toTerminalLine(message);
 
       return [address.length === 0 ? `  ${text}` : `  ${address}: ${text}`];

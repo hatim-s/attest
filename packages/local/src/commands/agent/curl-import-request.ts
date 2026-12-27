@@ -100,7 +100,7 @@ const parseEnvironmentBindings = Effect.fn('parseEnvironmentBindings')(function*
   path: CallerPath,
 ) {
   if (values === undefined || values.length === 0) return undefined;
-  const bindings = Object.entries(yield* parseSecretBindings(values, path));
+  const bindings = Object.entries(yield* parseSecretBindings(values, { path }));
   const names = new Set(bindings.map(([target]) => target.toLowerCase()));
 
   if (names.size !== values.length) {

@@ -201,30 +201,31 @@ const unreadableSource = (source: string, path: CallerPath, cause: LocalError): 
 const fieldLabel = ({ destination_path: target, source_field: source }: ImportDiagnostic) =>
   target === '' || target === source ? source : `${source} to ${target}`;
 
-/** Lists every problem with its place, so one read of the error is enough to repair the file. */
+/** Adds where in the source a problem is, such as `row 3, /input`. */
+const withLocation = (entry: ImportDiagnostic) => {
+  const place = [
+    ...(entry.line === undefined ? [] : [`line ${entry.line}`]),
+    ...(entry.line === undefined && entry.row !== undefined ? [`row ${entry.row}`] : []),
+    // Placeholders such as `<record>` name no field the author wrote.
+    ...(entry.source_field.startsWith('<') ? [] : [fieldLabel(entry)]),
+  ];
+
+  return place.length === 0 ? { ...entry } : { ...entry, location: place.join(', ') };
+};
+
+/** Keeps every problem with its place in the details, and each different repair once in the hint. */
 const toCliImportError =
   (source: string, path: CallerPath) =>
   (error: TabularImportError): LocalError => {
-    const problems = error.diagnostics.map((entry) => {
-      const line = entry.line === undefined ? entry.row : entry.line;
-      const unit = entry.line === undefined ? 'row' : 'line';
-
-      const place = [
-        ...(line === undefined ? [] : [`${unit} ${line}`]),
-        // Placeholders such as `<record>` name no field the author wrote.
-        ...(entry.source_field.startsWith('<') ? [] : [fieldLabel(entry)]),
-      ].join(', ');
-
-      return `${place === '' ? '' : `${place}: `}${entry.message.replace(/\.?$/u, '.')} ${entry.hint}`;
-    });
+    const diagnostics = error.diagnostics.map(withLocation);
 
     return new LocalError(
       'project_invalid',
       `Could not import ${sourceLabel(source)}. Nothing was written.`,
       {
         ...sourceLocation(source, path),
-        hint: `Fix ${problems.length === 1 ? 'this' : 'these'} and run the import again.\n${problems.join('\n')}`,
-        details: { diagnostics: error.diagnostics.map((entry) => ({ ...entry })) },
+        hint: [...new Set(diagnostics.map(({ hint }) => hint))].join('\n'),
+        details: { diagnostics },
         cause: error,
       },
     );

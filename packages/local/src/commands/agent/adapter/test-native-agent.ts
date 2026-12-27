@@ -63,6 +63,10 @@ type NativeAgentConnectionResult = {
   warnings: ConnectionWarning[];
 };
 
+type SnakeCase<Name extends string> = Name extends `${infer First}${infer Rest}`
+  ? `${First extends Lowercase<First> ? First : `_${Lowercase<First>}`}${SnakeCase<Rest>}`
+  : Name;
+
 type ConnectionAttemptEvidence = {
   attempt: number;
   duration_ms: number;
@@ -77,18 +81,25 @@ type ConnectionAttemptEvidence = {
 // BOUNDARY: Agent extensions are open, so the evidence is converted to JSON before it is printed.
 const toJson = (value: unknown): JsonValue => redactProbeValue(value, []);
 
-/** Stored records keep camelCase names. A command result uses snake_case for the same fields. */
-const diagnosticsResult = (
-  diagnostics: InvocationResult['diagnostics'],
-): Record<string, JsonValue> => {
-  const stored = toJson(toStoredDiagnostics(diagnostics));
+type StoredDiagnostics = ReturnType<typeof toStoredDiagnostics>;
 
-  return Object.fromEntries(
-    Object.entries(isJsonObject(stored) ? stored : {}).map(([name, value]) => [
-      name.replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`),
-      value,
-    ]),
-  );
+/** Stored records keep camelCase names. A command result uses snake_case for the same fields. */
+const diagnosticsResult = (diagnostics: InvocationResult['diagnostics']): JsonValue => {
+  const stored = toStoredDiagnostics(diagnostics);
+
+  const result = {
+    stderr_excerpt: stored.stderrExcerpt,
+    exit_code: stored.exitCode,
+    http_status: stored.httpStatus,
+    remote_job_id: stored.remoteJobId,
+    unreaped_process_ids: stored.unreapedProcessIds,
+    sandbox_error: stored.sandboxError,
+    sandbox_cleanup_confirmed: stored.sandboxCleanupConfirmed,
+    sandbox_completion_confirmed: stored.sandboxCompletionConfirmed,
+    lifecycle_error: stored.lifecycleError,
+  } satisfies Record<SnakeCase<keyof StoredDiagnostics>, JsonValue | undefined>;
+
+  return toJson(result);
 };
 
 const invocationAttempts = (attempts: InvocationResult['attempts']): JsonValue =>

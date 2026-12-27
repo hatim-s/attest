@@ -85,7 +85,7 @@ const parseOptionalSecretBindings = Effect.fn('parseOptionalSecretBindings')(fun
 ) {
   return values === undefined || values.length === 0
     ? undefined
-    : yield* parseSecretBindings(values, path);
+    : yield* parseSecretBindings(values, { path });
 });
 
 const parsePathValueMatchers = Effect.fn('parsePathValueMatchers')(function* (

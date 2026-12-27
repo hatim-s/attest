@@ -333,7 +333,9 @@ describe('agent commands', () => {
     });
     expect(JSON.stringify(preview.document)).toContain('"path":"/transport/argv/1"');
     expect(await snapshotTree(root)).toEqual(before);
-    expect((await runJson(root, [...add, '--replace'])).exitCode).toBe(0);
+
+    const replaced = await runCommand(root, [...add, '--replace']);
+    expect(replaced.output.join('\n')).toContain('Replaced agent support.');
     await writeFile(join(root, 'replacement.curl'), 'curl https://agent.example/invoke');
     expect(
       (await runJson(root, ['agent', 'import', 'replacement.curl', '--as', 'support', '--replace']))

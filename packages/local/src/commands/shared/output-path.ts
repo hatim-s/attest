@@ -1,13 +1,18 @@
 import * as Effect from 'effect/Effect';
 import { randomUUID } from 'node:crypto';
-import { access, constants, lstat, mkdir, realpath, unlink, writeFile } from 'node:fs/promises';
+import { access, constants, lstat, mkdir, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, normalize, relative, resolve, sep } from 'node:path';
 
 import { LocalError, type CallerPath } from '../../errors/index.js';
 import { errnoCode } from '../../internal/errno-code.js';
 import { PROJECT_MANIFEST_FILE, discoverProject } from '../../project/discover-project.js';
-import { resolveContainedPath, type ContainedPathProblem } from '../../project/project-path.js';
+import {
+  resolveContainedPath,
+  resolveExistingFolders,
+  type ContainedPathProblem,
+} from '../../project/project-path.js';
 
+/** Names an output file in errors. */
 type OutputPathOptions = {
   /** What the file is, as the error names it: `JUnit` or `report`. */
   label: string;
@@ -49,17 +54,23 @@ const containedExample = (path: string): string => {
 /**
  * Refuses an output path that belongs to Attest, whoever named it: a result written over the
  * manifest, a resource or the run store would destroy the project. The project is the one that
- * holds the file, which need not be the one the command works on.
+ * holds the file, which need not be the one the command works on. Runs before missing folders are
+ * created, so a refused path leaves none behind.
  */
 const assertNotProjectFile = Effect.fn('assertNotProjectFile')(function* (
   outputPath: string,
   path: string,
   options: OutputPathOptions,
 ) {
-  const project = yield* Effect.result(discoverProject({ workingDirectory: dirname(outputPath) }));
+  const location = yield* Effect.result(resolveExistingFolders(outputPath));
+
+  // A folder that cannot be read fails with its own error once the file is prepared.
+  if (location._tag === 'Failure') return;
+  const { folder, path: resolvedPath } = location.success;
+  const project = yield* Effect.result(discoverProject({ workingDirectory: folder }));
 
   if (project._tag === 'Failure') return;
-  const [first = ''] = relative(project.success.root, outputPath).split(sep);
+  const [first = ''] = relative(project.success.root, resolvedPath).split(sep);
 
   // The default file systems of macOS and Windows ignore case.
   if (!PROJECT_FILES.includes(first.toLowerCase())) return;
@@ -96,11 +107,10 @@ const resolveTypedOutputPath = Effect.fn('resolveTypedOutputPath')(function* (
         ),
     });
 
-  const folder = yield* call(async () => {
+  yield* assertNotProjectFile(requested, path, options);
+  yield* call(async () => {
     await mkdir(dirname(requested), { recursive: true });
     await access(dirname(requested), constants.W_OK);
-
-    return realpath(dirname(requested));
   });
 
   const existing = yield* call(() => lstat(requested)).pipe(
@@ -112,7 +122,6 @@ const resolveTypedOutputPath = Effect.fn('resolveTypedOutputPath')(function* (
   if (existing?.isSymbolicLink() === true) return yield* symlinkError(options, path);
 
   if (existing !== undefined && !existing.isFile()) return yield* notFileError(options, path);
-  yield* assertNotProjectFile(resolve(folder, basename(requested)), path, options);
 
   return requested;
 });
@@ -139,27 +148,28 @@ const resolveProjectOutputPath = Effect.fn('resolveProjectOutputPath')(function*
     );
   };
 
-  const outputPath = yield* resolveContainedPath(projectRoot, normalize(path), {
-    allowAbsolute: true,
-    createDirectories: true,
-    expect: 'file',
-    problem,
-  }).pipe(
-    Effect.mapError((error) =>
-      error instanceof LocalError
-        ? error
-        : outputPathError(
-            options,
-            `Could not write the ${options.label} file to ${path}.`,
-            undefined,
-            error,
-          ),
-    ),
-  );
+  const resolvePath = (createDirectories: boolean) =>
+    resolveContainedPath(projectRoot, normalize(path), {
+      allowAbsolute: true,
+      createDirectories,
+      expect: 'file',
+      problem,
+    }).pipe(
+      Effect.mapError((error) =>
+        error instanceof LocalError
+          ? error
+          : outputPathError(
+              options,
+              `Could not write the ${options.label} file to ${path}.`,
+              undefined,
+              error,
+            ),
+      ),
+    );
 
-  yield* assertNotProjectFile(outputPath, path, options);
+  yield* assertNotProjectFile(yield* resolvePath(false), path, options);
 
-  return outputPath;
+  return yield* resolvePath(true);
 });
 
 /**
@@ -182,4 +192,9 @@ const preflightOutputFile = (outputPath: string, options: OutputPathOptions) =>
       ),
   }).pipe(Effect.uninterruptible);
 
-export { preflightOutputFile, resolveProjectOutputPath, resolveTypedOutputPath };
+export {
+  preflightOutputFile,
+  resolveProjectOutputPath,
+  resolveTypedOutputPath,
+  type OutputPathOptions,
+};

@@ -59,7 +59,7 @@ For `content_hash_mismatch` after a hand edit, preview recovery with
 ## Failure details
 
 The failure envelope is described in [Schemas](./schemas.md#attestcli-result). Import failures
-put every invalid row in `details.diagnostics`, with its physical line or row and mapping address.
+put every invalid row in `details.diagnostics`. `location` names the line or row and the field.
 Reference blockers can include the exact detach commands to run. Read every diagnostic, and never
 echo source values the error left out.
 
