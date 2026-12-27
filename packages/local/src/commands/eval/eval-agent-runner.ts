@@ -177,26 +177,26 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
           ...base,
           request: redactAgentRequest(request, values),
         }).pipe(
-          Effect.map((execution): CaseExecution => ({
-            ...execution,
-            diagnostics: {
-              ...execution.diagnostics,
-              caseDefinition: redactCaseDefinition(payload.case, values),
-            },
-          })),
+          Effect.map((execution): CaseExecution => {
+            const redacted = {
+              ...execution,
+              diagnostics: {
+                ...execution.diagnostics,
+                caseDefinition: redactCaseDefinition(payload.case, values),
+              },
+            };
+
+            if (redacted.diagnostics.sandboxCleanupConfirmed !== false) return redacted;
+
+            return appendLifecycleFailure(
+              { execution: redacted, metrics: [] },
+              new LocalError('run_failed', 'Vercel sandbox cleanup was not confirmed.'),
+            ).execution;
+          }),
         );
 
       let execution = yield* redactExecution(secrets);
       outcome = execution.outcome;
-
-      if (execution.diagnostics.sandboxCleanupConfirmed === false) {
-        const uncertainCleanup = appendLifecycleFailure(
-          { execution, metrics: [] },
-          new LocalError('run_failed', 'Vercel sandbox cleanup was not confirmed.'),
-        );
-
-        execution = uncertainCleanup.execution;
-      }
 
       yield* recoverOrdinary(
         Effect.gen(function* () {
@@ -228,7 +228,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
         (error) => Effect.fail(new EvalCaseStageError('after_agent', execution, [], error)),
       );
 
-      if (story !== undefined && gradingSecrets.length > secrets.length) {
+      if (story !== undefined && gradingSecrets.some((value) => !secrets.includes(value))) {
         execution = yield* redactExecution(gradingSecrets);
       }
 

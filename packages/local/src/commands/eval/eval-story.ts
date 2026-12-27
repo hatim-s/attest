@@ -42,6 +42,15 @@ const storyCorrections = (entries: readonly StoryCorrection[]): StoryCorrection[
   });
 };
 
+/** Qualifies aggregate metric names while keeping corrections on their full turn records. */
+const qualifyMetric = (
+  metric: StoredMetricEvaluation,
+  turnIndex: number,
+): StoredMetricEvaluation => ({
+  ...('corrections' in metric ? Struct.omit(metric, ['corrections']) : metric),
+  metricName: `${turnIndex}:${metric.metricName}`,
+});
+
 /** One worker owns the whole story, including generation and durable per-turn evidence. */
 const executeStory = Effect.fn('executeStory')(function* ({
   projectRoot,
@@ -122,13 +131,7 @@ const executeStory = Effect.fn('executeStory')(function* ({
                 new EvalCaseStageError(
                   error.stage,
                   execution,
-                  [
-                    ...metrics,
-                    ...error.metrics.map((metric) => ({
-                      ...metric,
-                      metricName: `${turnIndex}:${metric.metricName}`,
-                    })),
-                  ],
+                  [...metrics, ...error.metrics.map((metric) => qualifyMetric(metric, turnIndex))],
                   error.cause,
                 ),
               );
@@ -163,12 +166,7 @@ const executeStory = Effect.fn('executeStory')(function* ({
     storyTurns.push(evidence);
     const name = (id: string) => `${turnIndex}:${id}`;
     expectedMetrics.push(...execution.expectedMetrics.map(name));
-    metrics.push(
-      ...result.metrics.map((metric) => ({
-        ...('corrections' in metric ? Struct.omit(metric, ['corrections']) : metric),
-        metricName: name(metric.metricName),
-      })),
-    );
+    metrics.push(...result.metrics.map((metric) => qualifyMetric(metric, turnIndex)));
 
     if (
       turnIndex === turns.length ||

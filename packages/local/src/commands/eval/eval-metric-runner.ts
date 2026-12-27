@@ -1,6 +1,7 @@
 import { MetricCleanupError, withRelease } from '../agent/adapter/metric-operation.js';
 import { storyCorrectionSchema, type StoryCorrection } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
+import * as Struct from 'effect/Struct';
 /**
  * The local metric bridge. `attest metric test` and eval both dispatch metrics through it, so
  * every exec metric gets the same cwd containment, secret handling and redaction.
@@ -593,7 +594,13 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
       const secrets = [...new Set([...agentSecrets, ...evaluated.flatMap((run) => run.secrets)])];
 
       return {
-        metrics: evaluated.map(({ evaluation }) => redactMetricEvaluation(evaluation, secrets)),
+        metrics: evaluated.map(({ evaluation }) => {
+          const redacted = redactMetricEvaluation(evaluation, secrets);
+
+          return original.request?.story === undefined && redacted.status === 'evaluated'
+            ? Struct.omit(redacted, ['corrections'])
+            : redacted;
+        }),
         corrections: evaluated.flatMap(({ evaluation }) =>
           evaluation.status === 'evaluated' ? (evaluation.corrections ?? []) : [],
         ),
