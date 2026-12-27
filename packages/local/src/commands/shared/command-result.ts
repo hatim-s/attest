@@ -64,7 +64,7 @@ type MetricListItem = Pick<MetricResource, 'id' | 'name' | 'schema'> & {
   kind: MetricResource['definition']['kind'];
 };
 
-type RunListItem = Omit<RunRecord, 'configJson'>;
+type RunListItem = Omit<RunRecord, 'configJson'> & { agent_ids?: string[] };
 
 type TestListItem = Pick<TestResource, 'agent_id' | 'id' | 'name' | 'schema'> & {
   case_count: number;

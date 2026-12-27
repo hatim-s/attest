@@ -24,7 +24,7 @@ const registerMetricImportCommand = (metric: Command, context: CommandContext): 
     metric.command('import').description('Import one canonical JSON metric from a file or stdin.'),
   )
     .argument('[path|-]', 'canonical metric resource or metric.add request')
-    .option('--replace', 'replace the entire existing definition and keep test references')
+    .option('--replace', 'replace the definition, reset omitted fields, and keep test references')
     .option('--as <metric-id>', 'imported metric id')
     .addOption(new Option('--type <type>', 'import type').choices(['json']))
     .option('--name <name>', 'override the imported display name');

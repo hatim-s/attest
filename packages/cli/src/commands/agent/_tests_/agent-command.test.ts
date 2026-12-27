@@ -89,7 +89,7 @@ describe('agent commands', () => {
     expect(refused.document).toMatchObject({
       error: {
         message: 'Agent support already exists.',
-        hint: 'Choose a new agent id or pass --replace.',
+        hint: 'Choose a new agent id or pass --replace (replace: true in JSON).',
       },
     });
     const before = await snapshotTree(root);
@@ -410,7 +410,7 @@ describe('agent commands', () => {
     expect(blocked.document).toMatchObject({
       error: {
         code: 'project_invalid',
-        hint: 'Reassign the agent with `attest test edit refund --agent <other>`, then retry. Pass `--cascade` to delete the dependent tests.',
+        hint: 'Reassign the agent with `attest test edit refund --agent <other>`, then retry. Pass `--cascade` (`cascade: true` in JSON) to delete the dependent tests.',
       },
     });
 
@@ -461,7 +461,7 @@ describe('agent commands', () => {
           { op: 'remove', resource: { type: 'agent', id: 'support-renamed' } },
           { op: 'detach', resource: { type: 'dataset', id: 'refunds' } },
           { op: 'detach', resource: { type: 'metric', id: 'correct' } },
-          { op: 'remove', resource: { type: 'test', id: 'refund' }, removed_case_count: 1 },
+          { op: 'remove', resource: { type: 'test', id: 'refund' } },
         ],
       },
     });

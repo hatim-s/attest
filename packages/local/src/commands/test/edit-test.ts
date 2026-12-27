@@ -1,5 +1,4 @@
 import type { CommandRequest, ProjectResources } from '@attest/contracts';
-import { contentHash } from '@attest/core';
 import * as Effect from 'effect/Effect';
 
 import { LocalError } from '../../errors/index.js';
@@ -12,6 +11,21 @@ const editTest = Effect.fn('editTest')(function* (
   project: ProjectResources,
   request: TestEditRequest,
 ) {
+  if (
+    request.agent_id === undefined &&
+    request.name === undefined &&
+    request.turn_writer === undefined &&
+    !request.add_metrics?.length &&
+    !request.remove_metrics?.length &&
+    !Object.keys(request.defaults ?? {}).length &&
+    !Object.keys(request.pass_gate ?? {}).length
+  ) {
+    return yield* new LocalError('cli_usage', `No changes to test ${request.test_id}.`, {
+      path: request.test_id,
+      hint: `Pass --agent, --name, --add-metric, --remove-metric, or a turn writer option. Run attest test show ${request.test_id} to see its settings.`,
+    });
+  }
+
   const original = yield* findResource('test', project.tests, request.test_id);
   let test = original;
 
@@ -43,6 +57,7 @@ const editTest = Effect.fn('editTest')(function* (
         `Metric ${id} is already attached to test ${test.id}.`,
         {
           path: id,
+          hint: `Review the attachments with attest test show ${test.id}. Use --add-metric for a new attachment and --remove-metric for an existing one.`,
         },
       );
     }
@@ -59,6 +74,7 @@ const editTest = Effect.fn('editTest')(function* (
         `Metric ${id} is not attached to test ${test.id}.`,
         {
           path: id,
+          hint: `Review the attachments with attest test show ${test.id}. Use --add-metric for a new attachment and --remove-metric for an existing one.`,
         },
       );
     }
@@ -73,13 +89,6 @@ const editTest = Effect.fn('editTest')(function* (
       ...[...additions].map((metric_id) => ({ metric_id })),
     ],
   };
-
-  if (contentHash(test) === contentHash(original)) {
-    return yield* new LocalError('cli_usage', `No changes to test ${test.id}.`, {
-      path: test.id,
-      hint: 'Pass a new value or attach or remove a metric.',
-    });
-  }
 
   return test;
 });

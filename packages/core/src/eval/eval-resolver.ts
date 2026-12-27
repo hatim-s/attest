@@ -1,6 +1,7 @@
 import {
   parseWithSchemaSync,
   evalRunEffectiveCommandSchema,
+  evalAgentCompatibility,
   evalRunSnapshotSchema,
   type AgentResource,
   type EvalRunEffectiveCommand,
@@ -203,33 +204,13 @@ const resolveEvalRun = (
       );
     }
 
-    if (workerCount !== undefined && agent.transport.kind !== 'native_cli') {
-      throw new EvalResolutionError(
-        'project_invalid',
-        'Eval worker directories require native_cli agents.',
-        {
-          path: `/agents/${agent.id}/transport/kind`,
-          hint: 'Use a native_cli agent, or omit workers to use lifecycle hooks with this transport.',
-        },
-      );
-    }
+    const incompatibility = evalAgentCompatibility(agent, workerCount);
 
-    if (
-      agent.transport.kind === 'native_cli' &&
-      agent.transport.sandbox !== undefined &&
-      (agent.transport.sandbox.artifacts?.length ?? 0) > 0 &&
-      workerCount === undefined &&
-      agent.transport.sandbox.artifact_directory === undefined
-    ) {
-      throw new EvalResolutionError(
-        'project_invalid',
-        'Sandbox artifacts require eval workers or artifact_directory.',
-        {
-          path: `/agents/${agent.id}/transport/sandbox/artifact_directory`,
-          hint: 'Configure eval workers or a project-relative artifact directory.',
-        },
-      );
-    }
+    if (incompatibility !== undefined)
+      throw new EvalResolutionError('project_invalid', incompatibility.message, {
+        path: `/agents/${agent.id}/${incompatibility.fields.join('/')}`,
+        hint: incompatibility.hint,
+      });
 
     const testConcurrency =
       workerCount ?? request.concurrency ?? test.defaults?.concurrency ?? projectConcurrency;
@@ -369,6 +350,7 @@ const resolveEvalRun = (
   });
 
   let resolved: EvalRunEffectiveCommand['resolved'] = {
+    agent_ids: [...new Set(selectedTests.map(({ agent }) => agent.id))].sort(),
     concurrency,
     timeout_ms: timeoutMs,
     output: request.output,

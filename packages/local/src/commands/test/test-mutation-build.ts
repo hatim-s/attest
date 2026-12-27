@@ -80,7 +80,12 @@ const buildMutation = Effect.fn('buildMutation')(function* (
 
   switch (request.command) {
     case 'test.add': {
-      yield* assertNewId('test', candidate.tests, request.test.id);
+      yield* assertNewId(
+        'test',
+        candidate.tests,
+        request.test.id,
+        `Run \`attest test edit ${request.test.id}\` to change an existing test.`,
+      );
       candidate = { ...candidate, tests: [...candidate.tests, request.test] };
 
       return {

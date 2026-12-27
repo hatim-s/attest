@@ -64,7 +64,10 @@ const registerAgentLifecycleCommands = (agent: Command, context: CommandContext)
       .command('remove')
       .description('Remove an agent resource.')
       .argument('[agent-id]', 'agent id'),
-  ).option('--cascade', 'delete dependent tests and their direct cases');
+  ).option(
+    '--cascade',
+    'delete tests and their direct cases, including tests that use this agent only as a turn writer',
+  );
 
   registerMutationAction(remove, context, {
     command: 'agent.remove',
@@ -95,7 +98,12 @@ const registerAgentLifecycleCommands = (agent: Command, context: CommandContext)
     },
   });
 
-  setMutationHelp(remove, { examples: ['attest agent remove support --cascade --dry-run'] });
+  setMutationHelp(remove, {
+    examples: [
+      'attest agent remove support --dry-run',
+      'attest agent remove support --cascade --dry-run',
+    ],
+  });
 };
 
 export { registerAgentLifecycleCommands };

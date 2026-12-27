@@ -31,7 +31,7 @@ const registerMetricAddCommand = (metric: Command, context: CommandContext): voi
     metric.command('add').description('Add one assertion, judge, executable, or HTTP metric.'),
   )
     .argument('[metric-id]', 'metric id')
-    .option('--replace', 'replace the entire existing definition and keep test references')
+    .option('--replace', 'replace the definition, reset omitted fields, and keep test references')
     .option('--name <name>', 'metric display name; defaults to the id')
     .addOption(
       new Option('--preset <preset>', 'stable metric preset').choices(

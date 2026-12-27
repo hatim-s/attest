@@ -72,7 +72,7 @@ describe('metric commands', { timeout: 30_000 }, () => {
     expect(refused.document).toMatchObject({
       error: {
         message: 'Metric correct already exists.',
-        hint: 'Choose a new metric id or pass --replace.',
+        hint: 'Choose a new metric id or pass --replace (replace: true in JSON).',
       },
     });
     expect((await runJson(root, [...add, '--replace'])).exitCode).toBe(0);

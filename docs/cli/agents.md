@@ -164,7 +164,7 @@ metadata, never the captured secret value or raw request source.
 ## Replace a definition
 
 Use `--replace` with `agent add` or `agent import` to replace the full definition under
-the same id. Tests keep their references. If the id is new, the command creates it.
+the same id. Omitted fields reset. Tests keep their references. If the id is new, the command creates it.
 Use `replace: true` in a JSON request, or preview the field changes with `--dry-run`.
 
 ```sh
@@ -195,8 +195,8 @@ attest test edit smoke --agent support-v2
 attest agent remove support --yes
 ```
 
-To delete the dependent tests and their direct cases, preview the cascade before
-confirming. Shared dataset files stay in the project.
+The cascade deletes dependent tests and their direct cases. This includes tests
+that use the agent only as a story turn writer. Preview the cascade before confirming. Shared dataset files stay in the project.
 
 ```sh
 attest agent remove support --cascade --dry-run

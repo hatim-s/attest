@@ -28,7 +28,6 @@ type SemanticProjectOperation = {
   old_content_hash?: string;
   op: SemanticOperationKind;
   previous_id?: string;
-  removed_case_count?: number;
   references_added: readonly SemanticReference[];
   references_removed: readonly SemanticReference[];
   resource: SemanticResourceIdentity;

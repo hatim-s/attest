@@ -86,7 +86,7 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
             'This destructive mutation requires confirmation.',
             {
               path: '--yes',
-              hint: 'Review `--dry-run --output json`, then pass `--yes` to apply the exact cascade.',
+              hint: 'Review `--dry-run --output json`, then pass `--yes` (\`yes: true\` in JSON) to apply the exact cascade.',
               details: {
                 operations: parseWithSchemaSync(Schema.Json, preview.diff.operations),
               },
@@ -120,7 +120,7 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
 });
 
 /** Adds a validated agent to the candidate shared by add and import commands. */
-const insertAgentResource = Effect.fn('insertAgentResource')(function* (
+const saveAgentResource = Effect.fn('saveAgentResource')(function* (
   options: AgentMutationCommandOptions<AgentRequest<'agent.add' | 'agent.import'>>,
   agent: AgentResource,
   definitionPreview: JsonValue | undefined,
@@ -150,4 +150,4 @@ const insertAgentResource = Effect.fn('insertAgentResource')(function* (
   });
 });
 
-export { insertAgentResource, mutationResult };
+export { saveAgentResource, mutationResult };

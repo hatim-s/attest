@@ -87,8 +87,9 @@ attest test dataset remove <id>
 
 Renames update references atomically. Use `test edit` to reassign an agent before
 removing it. Agent removal with `--cascade` deletes dependent tests and their direct
-cases and requires confirmation. Metric removal with `--detach` removes references
-from tests and cases. For an attached dataset, run the detach commands returned by
+cases and requires confirmation, including for a turn-writer-only dependency.
+Metric removal uses `--detach` because it removes references while preserving the
+tests and cases. For an attached dataset, run the detach commands returned by
 the removal error.
 
 Use `--replace` with `agent add`, `agent import`, `metric add`, or `metric import`

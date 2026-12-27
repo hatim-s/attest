@@ -120,11 +120,6 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
     const cases = [
       { args: ['refund'], code: 'cli_usage', message: 'No changes to test refund.' },
       {
-        args: ['refund', '--agent', 'support'],
-        code: 'cli_usage',
-        message: 'No changes to test refund.',
-      },
-      {
         args: ['refund', '--add-metric', 'correct'],
         code: 'project_invalid',
         message: 'Metric correct is already attached to test refund.',

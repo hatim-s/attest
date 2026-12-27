@@ -154,7 +154,7 @@ const prepareProjectCandidate = (candidate: ProjectResources): PreparedProjectCa
   if (!validated.ok) {
     throw new ProjectTransactionError(
       'project_invalid',
-      `Candidate project validation failed with ${validated.error.issues.length} diagnostic(s).`,
+      'This change would make the project invalid. Nothing was written.',
       {
         details: {
           diagnostics: schemaIssueDiagnostics(validated.error.issues),

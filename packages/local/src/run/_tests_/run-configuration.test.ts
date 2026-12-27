@@ -250,8 +250,10 @@ describe('runConfiguration', () => {
         projectRoot: root,
         candidate: {
           ...candidate,
+          tests: candidate.tests.map((test) => ({ ...test, turn_writer: { agent_id: 'writer' } })),
           agents: [
             ...candidate.agents,
+            { ...original, id: 'writer' },
             {
               ...original,
               id: 'alternate',
@@ -278,7 +280,10 @@ describe('runConfiguration', () => {
       baseline_run_id: base.runId,
     });
 
-    expect(base.final.exit_code).toBe(0);
+    expect(base.final).toMatchObject({
+      exit_code: 0,
+      result: { result: { agent_ids: ['support'] } },
+    });
     expect(override.final).toMatchObject({
       exit_code: 1,
       result: { result: { agent_ids: ['alternate'], baseline_run_id: base.runId } },
@@ -291,7 +296,10 @@ describe('runConfiguration', () => {
       const record = await executeB2(store.runs.getRun(override.runId));
       const persisted = parseWithSchemaSync(evalRunSchema, JSON.parse(record.configJson));
       expect(persisted.snapshot.agent_id).toBe('alternate');
-      expect(persisted.snapshot.resource_hashes.agents.map(({ id }) => id)).toEqual(['alternate']);
+      expect(persisted.snapshot.resource_hashes.agents.map(({ id }) => id)).toEqual([
+        'alternate',
+        'writer',
+      ]);
       expect(record.labels?.agent_ids).toBe('alternate');
       const diff = await executeB2(diffRuns(store.runs, base.runId, override.runId));
       expect(diff.transitions).toMatchObject([

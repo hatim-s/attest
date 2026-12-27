@@ -1,4 +1,11 @@
-import { AttestError, type CliError, type CliExitCode, type JsonValue } from '@attest/contracts';
+import {
+  isJsonObject,
+  isJsonArray,
+  AttestError,
+  type CliError,
+  type CliExitCode,
+  type JsonValue,
+} from '@attest/contracts';
 import { LocalError, classifyForeignFailure, type LocalInfrastructureFailure } from '@attest/local';
 import { StoreError } from '@attest/core';
 import { CommanderError } from 'commander';
@@ -147,6 +154,21 @@ const renderCliError = (error: CliError): string => {
   const lines = [`${error.code}: ${error.message}`];
 
   if (error.path !== undefined) lines.push(`Path: ${error.path}`);
+
+  if (isJsonObject(error.details) && isJsonArray(error.details.diagnostics)) {
+    const diagnostics = error.details.diagnostics.flatMap((entry) => {
+      if (!isJsonObject(entry) || typeof entry.message !== 'string') return [];
+      const source = typeof entry.source === 'string' ? entry.source : '';
+      const path = typeof entry.path === 'string' ? entry.path : '';
+      const address = [source, path].filter(Boolean).join(':');
+
+      return [address.length === 0 ? entry.message : `${address}: ${entry.message}`];
+    });
+
+    lines.push(...diagnostics.slice(0, 10));
+
+    if (diagnostics.length > 10) lines.push(`${diagnostics.length - 10} more diagnostics.`);
+  }
 
   if (error.hint !== undefined) lines.push(`Hint: ${error.hint}`);
 

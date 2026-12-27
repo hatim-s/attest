@@ -293,6 +293,7 @@ const registerEvalCommands = (context: CommandContext): void => {
   setCliCommandHelpMetadata(run, {
     requestSchema: COMMAND_REQUEST_SCHEMA_ID,
     examples: [
+      'attest eval run smoke --agent bot-v2 --baseline 01ARZ3NDEKTSV4RRFFQ69G5FAA',
       'attest eval run refund --case refund-basic --output human',
       'attest eval run shipping --case shipping-label --first-turn-only --output jsonl',
       'attest eval run --all --concurrency 4 --timeout 2m --output json',
@@ -325,6 +326,7 @@ const registerEvalCommands = (context: CommandContext): void => {
       'from-json': {
         conflicts: [
           'test-id',
+          'agent',
           'all',
           'case',
           'first-turn-only',

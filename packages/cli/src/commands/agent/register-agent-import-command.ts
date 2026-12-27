@@ -44,7 +44,7 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
       .description('Import one canonical JSON resource or safely mapped cURL request.')
       .argument('[path|url|-]', 'JSON resource, local cURL file, URL, or stdin'),
   )
-    .option('--replace', 'replace the entire existing definition and keep test references')
+    .option('--replace', 'replace the definition, reset omitted fields, and keep test references')
     .option('--as <agent-id>', 'imported agent id')
     .addOption(new Option('--type <type>', 'import type').choices(['json', 'curl']))
     .option('--name <name>', 'override the imported display name')

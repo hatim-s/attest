@@ -115,6 +115,7 @@ const evalRunEffectiveCommandSchema = Schema.Struct({
   argv: Schema.Array(Schema.String).check(Schema.isMinLength(1)),
   request: evalRunRequestSchema,
   resolved: Schema.Struct({
+    agent_ids: Schema.optional(Schema.Array(resourceIdSchema)),
     concurrency: positiveIntegerSchema,
     timeout_ms: durationMillisecondsSchema,
     output: evalOutputModeSchema,

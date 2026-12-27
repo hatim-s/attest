@@ -107,7 +107,7 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
       )
       .argument('[agent-id]', 'agent id'),
   )
-    .option('--replace', 'replace the entire existing definition and keep test references')
+    .option('--replace', 'replace the definition, reset omitted fields, and keep test references')
     .option('--name <name>', 'agent display name; defaults to the id')
     .option('--native-command <command>', 'native CLI command tokenized into an argv array')
     .option('--argv-json <json>', 'unambiguous native CLI argv JSON array')

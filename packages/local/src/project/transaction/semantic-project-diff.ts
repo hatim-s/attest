@@ -257,9 +257,6 @@ const makeOperation = ({
 
   if (before !== undefined) {
     assembledFields.old_content_hash = contentHash(before);
-
-    if (op === 'remove' && kind === 'test' && isJsonRecord(before) && isJsonArray(before.cases))
-      assembledFields.removed_case_count = before.cases.length;
   }
 
   if (!(previousId === undefined)) {

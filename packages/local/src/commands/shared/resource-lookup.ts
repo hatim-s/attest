@@ -67,7 +67,7 @@ const upsertDefinition = Effect.fn('upsertDefinition')(function* <Resource exten
       type,
       resources,
       definition.id,
-      `Choose a new ${type} id or pass --replace.`,
+      `Choose a new ${type} id or pass --replace (replace: true in JSON).`,
     );
   }
 

@@ -1,5 +1,6 @@
 import * as Schema from 'effect/Schema';
 
+import { evalAgentCompatibility } from './eval-agent-compatibility.js';
 import { projectManifestSchema, collectManifestIssues } from './manifest.js';
 import { agentResourceSchema } from './resources/agent.js';
 import { testCaseSchema, type CaseMetricOverride } from './resources/case.js';
@@ -321,6 +322,17 @@ const projectResourcesSchema = Schema.Struct({
 
     resources.tests.forEach((test, testIndex) => {
       reportTestReferences({ test, testIndex, agentIds, metricIds, datasetsById, context });
+    });
+
+    const testedAgentIds = new Set(resources.tests.map(({ agent_id }) => agent_id));
+    const workerCount = resources.project.defaults?.eval?.workers?.count;
+
+    resources.agents.forEach((agent, index) => {
+      if (!testedAgentIds.has(agent.id)) return;
+      const issue = evalAgentCompatibility(agent, workerCount);
+
+      if (issue !== undefined)
+        context.push({ path: ['agents', index, ...issue.fields], issue: issue.message });
     });
 
     return context;

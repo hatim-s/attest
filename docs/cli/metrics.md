@@ -163,7 +163,7 @@ stdin stream.
 ## Replace a definition
 
 Use `--replace` with `metric add` or `metric import` to replace the full definition under
-the same id. Tests keep their references. If the id is new, the command creates it.
+the same id. Omitted fields reset. Tests keep their references. If the id is new, the command creates it.
 Use `replace: true` in a JSON request, or preview the field changes with `--dry-run`.
 
 ```sh

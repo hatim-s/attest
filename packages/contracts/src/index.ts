@@ -141,6 +141,8 @@ export { projectManifestSchema } from './project/manifest.js';
 
 export type { ProjectManifest } from './project/manifest.js';
 
+export { evalAgentCompatibility } from './project/eval-agent-compatibility.js';
+
 export { projectResourcesSchema } from './project/resources-snapshot.js';
 
 export type { ProjectResources } from './project/resources-snapshot.js';

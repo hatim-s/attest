@@ -62,10 +62,7 @@ const completedResult = ({ run, summary, failingCases }: RunResultFacts): EvalFi
     Pick<EvalRun['effective_command']['resolved'], 'baseline_run_id' | 'junit_path'> = {};
 
   const payload = {
-    agent_ids:
-      run.snapshot.agent_id === undefined
-        ? run.snapshot.resource_hashes.agents.map(({ id }) => id)
-        : [run.snapshot.agent_id],
+    agent_ids: run.effective_command.resolved.agent_ids,
     run_id: run.run_id,
     snapshot_hash: run.snapshot_hash,
     status: 'completed' as const,
