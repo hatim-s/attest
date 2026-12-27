@@ -13,7 +13,8 @@ attest schema print attest.agent --output json
 
 `schema list` returns one `attest.cli-result` whose `result.items` entries contain the `id` and the
 generated `file`. The id is `attest.` and the file name, which is also the `schema` value that most
-documents carry. Some schemas share that value with others, so their entry adds it as `document_id`.
+documents carry. The schemas of a command's `result` describe data inside an `attest.cli-result`, so
+that data has no `schema` value of its own. Some schemas share that value with others, so their entry adds it as `document_id`.
 `attest.agent-invocation` documents, for example, have the schemas `attest.agent-request` and
 `attest.agent-response`.
 
@@ -148,6 +149,16 @@ agent request/response semantics.
 | [eval-cancel-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/eval-cancel-result.json)   | Cancellation success/failure result.                                                   |
 | [eval-run.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/eval-run.json)                       | Immutable persisted run snapshot and effective command.                                |
 | [eval-event.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/eval-event.json)                   | Eval-specific `attest.cli-event` union and final result consistency.                   |
+
+## Command result schemas
+
+These describe data inside the `result` of an `attest.cli-result`.
+
+| Generated schema                                                                                                  | Where it appears                                                            |
+| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| [change-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/change-result.json)   | `result` of every command that changes authored files, such as `agent add`. |
+| [run-detail.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/run-detail.json)         | `result.resource` of `attest show run`.                                     |
+| [run-comparison.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/run-comparison.json) | `result` of `attest diff`.                                                  |
 
 ## Validation rules for agents
 

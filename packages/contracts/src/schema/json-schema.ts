@@ -20,11 +20,14 @@ import {
   cliHelpSchema,
   cliResultSchema,
 } from '../cli/protocol.js';
+import { changeResultSchema } from '../cli/change-result.js';
 import { commandRequestSchema } from '../cli/command-request.js';
 import { datasetResourceSchema } from '../project/resources/dataset.js';
 import { evalCancelRequestSchema, evalCancelResultSchema } from '../eval/cancel.js';
 import { evalEventSchema } from '../eval/event.js';
 import { evalRunRequestSchema, evalRunSchema } from '../eval/run.js';
+import { runComparisonSchema } from '../eval/run-comparison.js';
+import { runDetailSchema } from '../eval/stored-run.js';
 import { metricRequestSchema, metricResultSchema } from '../metric/protocol.js';
 import { jsonlBridgeInputSchema, jsonlBridgeOutputSchema } from '../agent/jsonl-bridge.js';
 import { metricResourceSchema } from '../project/resources/metric.js';
@@ -206,6 +209,9 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
     { documentId: COMMAND_REQUEST_SCHEMA_ID, schema: evalCancelRequestSchema },
   ],
   ['eval-cancel-result.json', { documentId: CLI_RESULT_SCHEMA_ID, schema: evalCancelResultSchema }],
+  ['run-detail.json', { schema: runDetailSchema }],
+  ['run-comparison.json', { schema: runComparisonSchema }],
+  ['change-result.json', { schema: changeResultSchema }],
   ['cli-result.json', { schema: cliResultSchema }],
   ['cli-event.json', { schema: cliEventSchema }],
   ['cli-help.json', { schema: cliHelpSchema, invariants: runtimeOnly(assertionRules) }],

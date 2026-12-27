@@ -1,5 +1,7 @@
 import * as Effect from 'effect/Effect';
-import type { CommandResult, MutationResult } from '../shared/command-result.js';
+import type { ChangeResult } from '@attest/contracts';
+
+import type { CommandResult } from '../shared/command-result.js';
 import { nextCommand } from '../shared/next-command.js';
 import { executeProjectMutation, loadMutationProject } from '../shared/project-mutation.js';
 
@@ -27,26 +29,24 @@ const runTestMutationCommand = Effect.fn('runTestMutationCommand')(function* (
 
   const dryRun = options.request.dry_run === true;
 
-  const result: MutationResult = {
+  let result: ChangeResult = {
     committed: mutation.committed,
     dry_run: dryRun,
     resource: built.resource,
     operations: mutation.diff.operations,
   };
 
-  if (!dryRun) result.next_command = nextCommand(built.candidate, built.resource);
+  if (!dryRun) result = { ...result, next_command: nextCommand(built.candidate, built.resource) };
 
-  if (built.affectedTests !== undefined) {
-    result.affected_test_ids = built.affectedTests;
-  }
+  if (built.affectedTests !== undefined)
+    result = { ...result, affected_test_ids: built.affectedTests };
 
   if (built.importResult !== undefined) {
-    result.import = {
-      format: built.importResult.format,
-      counts: built.importResult.counts,
-      decisions: built.importResult.decisions,
-      preview: built.importResult.preview,
-      source_content_hash: built.importResult.sourceHash,
+    const { counts, decisions, format, preview, sourceHash } = built.importResult;
+
+    result = {
+      ...result,
+      import: { format, counts, decisions, preview, source_content_hash: sourceHash },
     };
   }
 
@@ -61,7 +61,7 @@ const runTestMutationCommand = Effect.fn('runTestMutationCommand')(function* (
     projectHashAfter: mutation.projectHashAfter,
     result,
     warnings,
-  } satisfies CommandResult<'mutation', MutationResult>;
+  } satisfies CommandResult<'mutation', ChangeResult>;
 });
 
 export { runTestMutationCommand };

@@ -1,7 +1,5 @@
 export {
   type ApplicationCommandResult,
-  type MutationImportResult,
-  type MutationResult,
   type ResourceListResult,
   type ResourceShowResult,
 } from './commands/shared/command-result.js';

@@ -43,10 +43,9 @@ const listResourceSummaries = Effect.fn('listResourceSummaries')(function* (
   if (resourceType === 'agents') {
     return {
       resource_type: 'agent' as const,
-      items: project.agents.map(({ id, name, schema, transport }) => ({
+      items: project.agents.map(({ id, name, transport }) => ({
         id,
         name,
-        schema,
         transport: transport.kind,
       })),
     } satisfies ResourceListResult;
@@ -55,10 +54,9 @@ const listResourceSummaries = Effect.fn('listResourceSummaries')(function* (
   if (resourceType === 'tests') {
     return {
       resource_type: 'test' as const,
-      items: project.tests.map(({ agent_id, cases, datasets, id, metrics, name, schema }) => ({
+      items: project.tests.map(({ agent_id, cases, datasets, id, metrics, name }) => ({
         id,
         name,
-        schema,
         agent_id,
         case_count: cases.length,
         dataset_count: datasets.length,
@@ -73,7 +71,6 @@ const listResourceSummaries = Effect.fn('listResourceSummaries')(function* (
       items: project.datasets.map(({ metadata }) => ({
         id: metadata.id,
         name: metadata.name,
-        schema: metadata.schema,
         case_count: metadata.case_count,
       })),
     } satisfies ResourceListResult;
@@ -81,10 +78,9 @@ const listResourceSummaries = Effect.fn('listResourceSummaries')(function* (
 
   return {
     resource_type: 'metric' as const,
-    items: project.metrics.map(({ definition, id, name, schema }) => ({
+    items: project.metrics.map(({ definition, id, name }) => ({
       id,
       name,
-      schema,
       kind: definition.kind,
     })),
   } satisfies ResourceListResult;

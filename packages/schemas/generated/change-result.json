@@ -1,0 +1,846 @@
+{
+  "$defs": {},
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "affected_test_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "maxLength": 200,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "committed": {
+      "type": "boolean"
+    },
+    "definition_preview": {
+      "anyOf": [
+        {},
+        {
+          "not": {}
+        }
+      ]
+    },
+    "dry_run": {
+      "type": "boolean"
+    },
+    "import": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "counts": {
+              "additionalProperties": false,
+              "properties": {
+                "inserted": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "read": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "skipped": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "updated": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "read",
+                "inserted",
+                "updated",
+                "skipped"
+              ],
+              "type": "object"
+            },
+            "decisions": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "insert",
+                      "skip",
+                      "update"
+                    ],
+                    "type": "string"
+                  },
+                  "case_id": {
+                    "maxLength": 200,
+                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  "line": {
+                    "anyOf": [
+                      {
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991,
+                        "type": "integer"
+                      },
+                      {
+                        "not": {}
+                      }
+                    ]
+                  },
+                  "matched_by": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "id",
+                          "key",
+                          "content"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "not": {}
+                      }
+                    ]
+                  },
+                  "row": {
+                    "anyOf": [
+                      {
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991,
+                        "type": "integer"
+                      },
+                      {
+                        "not": {}
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "action",
+                  "case_id"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "format": {
+              "enum": [
+                "csv",
+                "json",
+                "jsonl"
+              ],
+              "type": "string"
+            },
+            "preview": {
+              "items": {
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "source_content_hash": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "format",
+            "counts",
+            "decisions",
+            "preview",
+            "source_content_hash"
+          ],
+          "type": "object"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "next_command": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "operations": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "change": {
+                  "enum": [
+                    "add",
+                    "remove",
+                    "update"
+                  ],
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "change",
+                "path"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "new_content_hash": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "not": {}
+              }
+            ]
+          },
+          "old_content_hash": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "not": {}
+              }
+            ]
+          },
+          "op": {
+            "enum": [
+              "add",
+              "attach",
+              "detach",
+              "remove",
+              "rename",
+              "update"
+            ],
+            "type": "string"
+          },
+          "previous_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              {
+                "not": {}
+              }
+            ]
+          },
+          "references_added": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "maxLength": 200,
+                  "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                  "type": "string"
+                },
+                "path": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "agent",
+                    "dataset",
+                    "metric"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "path"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "references_removed": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "maxLength": 200,
+                  "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                  "type": "string"
+                },
+                "path": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "agent",
+                    "dataset",
+                    "metric"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "path"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "resource": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "agent",
+                  "dataset",
+                  "metric",
+                  "project",
+                  "test"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "op",
+          "resource",
+          "changes",
+          "references_added",
+          "references_removed"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "project": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "project_id": {
+              "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
+              "type": "string"
+            },
+            "root": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "project_id",
+            "name",
+            "root"
+          ],
+          "type": "object"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "resource": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "project"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 200,
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "agent",
+                "dataset",
+                "metric",
+                "test"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 200,
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            "test_id": {
+              "maxLength": 200,
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "case"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "test_id",
+            "id"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "shared_dataset_preview": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "affected_test_ids": {
+              "items": {
+                "maxLength": 200,
+                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "import": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "counts": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "inserted": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "read": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "skipped": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "updated": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "read",
+                        "inserted",
+                        "updated",
+                        "skipped"
+                      ],
+                      "type": "object"
+                    },
+                    "decisions": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "action": {
+                            "enum": [
+                              "insert",
+                              "skip",
+                              "update"
+                            ],
+                            "type": "string"
+                          },
+                          "case_id": {
+                            "maxLength": 200,
+                            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                            "type": "string"
+                          },
+                          "line": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "not": {}
+                              }
+                            ]
+                          },
+                          "matched_by": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "id",
+                                  "key",
+                                  "content"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "not": {}
+                              }
+                            ]
+                          },
+                          "row": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "not": {}
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "action",
+                          "case_id"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "format": {
+                      "enum": [
+                        "csv",
+                        "json",
+                        "jsonl"
+                      ],
+                      "type": "string"
+                    },
+                    "preview": {
+                      "items": {
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "source_content_hash": {
+                      "pattern": "^[a-f0-9]{64}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "format",
+                    "counts",
+                    "decisions",
+                    "preview",
+                    "source_content_hash"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "operations": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "changes": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "change": {
+                          "enum": [
+                            "add",
+                            "remove",
+                            "update"
+                          ],
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "change",
+                        "path"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "new_content_hash": {
+                    "anyOf": [
+                      {
+                        "pattern": "^[a-f0-9]{64}$",
+                        "type": "string"
+                      },
+                      {
+                        "not": {}
+                      }
+                    ]
+                  },
+                  "old_content_hash": {
+                    "anyOf": [
+                      {
+                        "pattern": "^[a-f0-9]{64}$",
+                        "type": "string"
+                      },
+                      {
+                        "not": {}
+                      }
+                    ]
+                  },
+                  "op": {
+                    "enum": [
+                      "add",
+                      "attach",
+                      "detach",
+                      "remove",
+                      "rename",
+                      "update"
+                    ],
+                    "type": "string"
+                  },
+                  "previous_id": {
+                    "anyOf": [
+                      {
+                        "maxLength": 200,
+                        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                        "type": "string"
+                      },
+                      {
+                        "not": {}
+                      }
+                    ]
+                  },
+                  "references_added": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "maxLength": 200,
+                          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                          "type": "string"
+                        },
+                        "path": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type": {
+                          "enum": [
+                            "agent",
+                            "dataset",
+                            "metric"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "id",
+                        "path"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "references_removed": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "maxLength": 200,
+                          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                          "type": "string"
+                        },
+                        "path": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type": {
+                          "enum": [
+                            "agent",
+                            "dataset",
+                            "metric"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "id",
+                        "path"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "resource": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "type": {
+                        "enum": [
+                          "agent",
+                          "dataset",
+                          "metric",
+                          "project",
+                          "test"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "id"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "op",
+                  "resource",
+                  "changes",
+                  "references_added",
+                  "references_removed"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "project_hash_after": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            "project_hash_before": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "affected_test_ids",
+            "import",
+            "operations",
+            "project_hash_before",
+            "project_hash_after"
+          ],
+          "type": "object"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "sync_preview": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "authored_project_hash": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            "manifest_hash_before": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "manifest_hash_before",
+            "authored_project_hash"
+          ],
+          "type": "object"
+        },
+        {
+          "not": {}
+        }
+      ]
+    }
+  },
+  "required": [
+    "committed",
+    "dry_run",
+    "resource",
+    "operations"
+  ],
+  "type": "object"
+}

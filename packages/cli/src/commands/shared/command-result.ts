@@ -1,8 +1,6 @@
-import type { CliWarning } from '@attest/contracts';
+import type { ChangeResult, CliWarning, ImportSummary, SemanticOperation } from '@attest/contracts';
 import type {
   ApplicationCommandResult,
-  MutationImportResult,
-  MutationResult,
   ResourceListResult,
   ResourceShowResult,
 } from '@attest/local';
@@ -12,8 +10,6 @@ import { renderCaseDetail } from '../../output/render-case-detail.js';
 import { renderRun } from '../../output/render-run.js';
 
 type MutationCommandResult = Extract<ApplicationCommandResult, { operation: 'mutation' }>;
-
-type SemanticOperation = MutationResult['operations'][number];
 
 const renderOperation = (operation: SemanticOperation): string[] => [
   `  ${operation.op} ${operation.resource.type} ${operation.resource.id}${operation.previous_id === undefined ? '' : ` from ${operation.previous_id}`}`,
@@ -26,7 +22,7 @@ const renderOperation = (operation: SemanticOperation): string[] => [
   ),
 ];
 
-const renderImport = (result: MutationImportResult, includePreview: boolean): string[] => {
+const renderImport = (result: ImportSummary, includePreview: boolean): string[] => {
   const counts = `Import: read ${result.counts.read}, inserted ${result.counts.inserted}, updated ${result.counts.updated}, skipped ${result.counts.skipped}.`;
 
   if (!includePreview) return [counts];
@@ -56,7 +52,7 @@ const MUTATION_VERBS = new Map([
 ]);
 
 /** Says what happened to which resource, such as `Renamed agent bot to helper.` */
-const mutationHeader = (command: string, { dry_run, operations, resource }: MutationResult) => {
+const mutationHeader = (command: string, { dry_run, operations, resource }: ChangeResult) => {
   const [planned = 'update', done = 'Updated'] =
     MUTATION_VERBS.get(command.slice(command.lastIndexOf('.') + 1)) ?? [];
 
@@ -75,7 +71,7 @@ const mutationHeader = (command: string, { dry_run, operations, resource }: Muta
 /** Renders any mutation as a header, its import and preview details, and the semantic diff. */
 const renderMutation = (
   command: string,
-  result: Omit<MutationResult, 'shared_dataset_preview'>,
+  result: Omit<ChangeResult, 'shared_dataset_preview'>,
   projectHash: string | null | undefined,
   warnings: readonly CliWarning[] = [],
 ): string => {

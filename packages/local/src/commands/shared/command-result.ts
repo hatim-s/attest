@@ -1,6 +1,7 @@
 import type {
   AgentResource,
   CaseDetail,
+  ChangeResult,
   CliWarning,
   DatasetResource,
   MetricResource,
@@ -11,10 +12,8 @@ import type {
   TestResource,
   JsonValue,
 } from '@attest/contracts';
-import type { TabularImportResult } from '@attest/core';
 
 import type { NativeAgentConnectionResult } from '../agent/adapter/test-native-agent.js';
-import type { SemanticProjectOperation } from '../../project/transaction/index.js';
 
 type CommandResult<Operation extends string, Result> = {
   operation: Operation;
@@ -31,18 +30,8 @@ type ProjectCounts = {
   tests: number;
 };
 
-type ProjectInitResult = {
-  committed: boolean;
-  dry_run: boolean;
-  next_command?: string;
-  operations: readonly SemanticProjectOperation[];
-  project: {
-    project_id: string;
-    name: string;
-    root: string;
-  };
-  resource: MutationResource;
-};
+/** Creating a project is a change that also says where the project is. */
+type ProjectInitResult = ChangeResult & Required<Pick<ChangeResult, 'project'>>;
 
 type ProjectShowResult = {
   project: ProjectManifest;
@@ -56,17 +45,17 @@ type ProjectValidateResult = {
   valid: true;
 };
 
-type AgentListItem = Pick<AgentResource, 'id' | 'name' | 'schema'> & {
+type AgentListItem = Pick<AgentResource, 'id' | 'name'> & {
   transport: AgentResource['transport']['kind'];
 };
 
-type DatasetListItem = Pick<DatasetResource, 'case_count' | 'id' | 'name' | 'schema'>;
+type DatasetListItem = Pick<DatasetResource, 'case_count' | 'id' | 'name'>;
 
-type MetricListItem = Pick<MetricResource, 'id' | 'name' | 'schema'> & {
+type MetricListItem = Pick<MetricResource, 'id' | 'name'> & {
   kind: MetricResource['definition']['kind'];
 };
 
-type TestListItem = Pick<TestResource, 'agent_id' | 'id' | 'name' | 'schema'> & {
+type TestListItem = Pick<TestResource, 'agent_id' | 'id' | 'name'> & {
   case_count: number;
   dataset_count: number;
   metric_count: number;
@@ -117,45 +106,11 @@ type MetricTestResult =
       metric_id: string;
     };
 
-/** Names what a mutation touched. A case id is only unique inside its test. */
-type MutationResource =
-  | { id: string; type: 'agent' | 'dataset' | 'metric' | 'project' | 'test' }
-  | { id: string; test_id: string; type: 'case' };
-
-type MutationImportResult = Pick<
-  TabularImportResult,
-  'counts' | 'decisions' | 'format' | 'preview'
-> & {
-  source_content_hash: string;
-};
-
-type SharedDatasetPreview = {
-  affected_test_ids: readonly string[];
-  import: MutationImportResult | null;
-  operations: readonly SemanticProjectOperation[];
-  project_hash_after: string;
-  project_hash_before: string;
-};
-
-type MutationResult = {
-  affected_test_ids?: readonly string[];
-  committed: boolean;
-  dry_run: boolean;
-  import?: MutationImportResult;
-  definition_preview?: JsonValue;
-  next_command?: string;
-  notes?: readonly string[];
-  operations: readonly SemanticProjectOperation[];
-  resource: MutationResource;
-  shared_dataset_preview?: SharedDatasetPreview;
-  sync_preview?: { manifest_hash_before: string; authored_project_hash: string };
-};
-
 type ApplicationCommandResult =
   | CommandResult<'agent-test', AgentTestResult>
   | CommandResult<'list', ResourceListResult>
   | CommandResult<'metric-test', MetricTestResult>
-  | CommandResult<'mutation', MutationResult>
+  | CommandResult<'mutation', ChangeResult>
   | CommandResult<'project-init', ProjectInitResult>
   | CommandResult<'project-show', ProjectShowResult>
   | CommandResult<'project-validate', ProjectValidateResult>
@@ -168,9 +123,6 @@ export {
   type ApplicationCommandResult,
   type CommandResult,
   type MetricTestResult,
-  type MutationImportResult,
-  type MutationResource,
-  type MutationResult,
   type ProjectInitResult,
   type ProjectShowResult,
   type ProjectValidateResult,

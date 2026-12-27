@@ -1,8 +1,12 @@
-import type { CliWarning, CommandRequest, ProjectResources } from '@attest/contracts';
+import type {
+  ChangedResource,
+  CliWarning,
+  CommandRequest,
+  ProjectResources,
+} from '@attest/contracts';
 import type { TabularImportResult } from '@attest/core';
 
 import type { ProjectMutationRequest } from '../../project/transaction/index.js';
-import type { MutationResource } from '../shared/command-result.js';
 
 type TestAuthoringCommand = Extract<
   CommandRequest,
@@ -46,7 +50,7 @@ type MutationBuildResult = {
   candidate: ProjectResources;
   importResult?: TabularImportResult;
   renames?: ProjectMutationRequest['renames'];
-  resource: MutationResource;
+  resource: ChangedResource;
   warnings?: CliWarning[];
 };
 

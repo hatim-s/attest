@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import type { CommandRequest } from '@attest/contracts';
+import type { ChangeResult, CommandRequest } from '@attest/contracts';
 
 import { LocalError } from '../../errors/index.js';
 import { discoverProject } from '../../project/discover-project.js';
@@ -7,7 +7,7 @@ import {
   commitProjectSync,
   previewProjectSync,
 } from '../../project/transaction/sync-project-manifest.js';
-import type { CommandResult, MutationResult } from '../shared/command-result.js';
+import type { CommandResult } from '../shared/command-result.js';
 import type { Prompt } from '../shared/prompt.js';
 import { recoverProjectForCommand } from './load-command-project.js';
 
@@ -71,7 +71,7 @@ const runProjectSyncCommand = Effect.fn('runProjectSyncCommand')(function* (
         authored_project_hash: preview.authoredHash,
       },
     },
-  } satisfies CommandResult<'mutation', MutationResult>;
+  } satisfies CommandResult<'mutation', ChangeResult>;
 });
 
 export { runProjectSyncCommand };

@@ -1,12 +1,18 @@
 import * as Effect from 'effect/Effect';
-import type { CommandRequest, MetricResource, ProjectResources, TestCase } from '@attest/contracts';
+import type {
+  ChangeResult,
+  CommandRequest,
+  MetricResource,
+  ProjectResources,
+  SemanticOperation,
+  TestCase,
+} from '@attest/contracts';
 
 import { ungradedTestWarnings } from '../test/ungraded-test-warnings.js';
 import { LocalError } from '../../errors/index.js';
 import { caseMetricReferences } from '../../project/case-metric-references.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
-import type { SemanticProjectOperation } from '../../project/transaction/index.js';
-import type { CommandResult, MutationResult } from '../shared/command-result.js';
+import type { CommandResult } from '../shared/command-result.js';
 import { confirmationRequired } from '../shared/confirmation-required.js';
 import { nextCommand } from '../shared/next-command.js';
 import { executeProjectMutation, loadMutationProject } from '../shared/project-mutation.js';
@@ -198,7 +204,7 @@ const buildMetricMutation = Effect.fn('buildMetricMutation')(function* (
   }
 });
 
-const renderOperations = (operations: readonly SemanticProjectOperation[]): string =>
+const renderOperations = (operations: readonly SemanticOperation[]): string =>
   operations
     .map((operation) => {
       const previous = operation.previous_id === undefined ? '' : ` from ${operation.previous_id}`;
@@ -250,14 +256,14 @@ const runMetricMutationCommand = Effect.fn('runMetricMutationCommand')(function*
   const dryRun = options.request.dry_run === true;
   const resource = { id: built.metric.id, type: 'metric' as const };
 
-  const result: MutationResult = {
+  let result: ChangeResult = {
     committed: mutation.committed,
     dry_run: dryRun,
     resource,
     operations: mutation.diff.operations,
   };
 
-  if (!dryRun) result.next_command = nextCommand(built.candidate, resource);
+  if (!dryRun) result = { ...result, next_command: nextCommand(built.candidate, resource) };
 
   return {
     operation: 'mutation' as const,
@@ -275,7 +281,7 @@ const runMetricMutationCommand = Effect.fn('runMetricMutationCommand')(function*
           )
         : []),
     ],
-  } satisfies CommandResult<'mutation', MutationResult>;
+  } satisfies CommandResult<'mutation', ChangeResult>;
 });
 
 export { runMetricMutationCommand, type MetricAuthoringRequest, type MetricMutationCommandOptions };

@@ -1,6 +1,4 @@
-import type { ProjectResources } from '@attest/contracts';
-
-import type { MutationResource } from './command-result.js';
+import type { ChangedResource, ProjectResources } from '@attest/contracts';
 
 /** What a test needs before it can report something: cases first, then a run. */
 const nextForTest = ({ tests, datasets }: ProjectResources, testId: string): string => {
@@ -22,7 +20,7 @@ const nextForTest = ({ tests, datasets }: ProjectResources, testId: string): str
  * Names the command that moves the project closer to a passing eval after one change. `project` is
  * the state after the change, so a resource that is missing from it was removed.
  */
-const nextCommand = (project: ProjectResources, resource: MutationResource): string => {
+const nextCommand = (project: ProjectResources, resource: ChangedResource): string => {
   const { agents, datasets, metrics, tests } = project;
 
   switch (resource.type) {

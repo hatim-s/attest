@@ -6,8 +6,4 @@ export { applyProjectMutation } from './transactional-writer.js';
 
 export { TRANSACTIONS_DIRECTORY, recoverProjectTransactions } from './transaction-journal.js';
 
-export {
-  type ProjectMutationRequest,
-  type ProjectMutationResult,
-  type SemanticProjectOperation,
-} from './transaction-types.js';
+export { type ProjectMutationRequest, type ProjectMutationResult } from './transaction-types.js';

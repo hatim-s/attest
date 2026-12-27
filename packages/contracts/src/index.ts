@@ -309,6 +309,15 @@ export type {
   TraceSummary,
 } from './eval/case-result.js';
 
+export type {
+  ChangeResult,
+  ChangedResource,
+  FieldChange,
+  ImportSummary,
+  ResourceReference,
+  SemanticOperation,
+} from './cli/change-result.js';
+
 export { runComparisonSchema } from './eval/run-comparison.js';
 
 export type { RunComparison } from './eval/run-comparison.js';

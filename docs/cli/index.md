@@ -84,9 +84,11 @@ Every command follows these rules, and a new command must too.
 - An authored resource document keeps `id`, because the document is the resource. A field that
   points to it from elsewhere is `agent_id`, `test_id`, `metric_id` or `dataset_id`.
 - `list` returns `{ "items": [...] }` and adds `resource_type`. `show` returns `resource_type` and
-  `resource`. The type is singular in both: `run`, `test`, `case`.
+  `resource`. The type is singular in both: `run`, `test`, `case`. A list item is a summary, so
+  it has no `schema`. The documents `show` returns do.
 - A command that changes the project returns `resource` with the `type` and `id` it touched, and
   `test_id` for a case. It also returns `operations`, `committed` and `dry_run`.
+  `attest schema print change-result` has every field.
 - A bounded list says what it left out in `omitted_` plus the name of the list.
 - `--output` is the format. A command that writes one file takes `--output-file <path>` and returns
   `output_path`. An extra file next to the result has a flag named after its format, such as

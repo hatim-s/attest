@@ -1,0 +1,270 @@
+{
+  "$defs": {},
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "baseline_pass_rate": {
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+    },
+    "baseline_run_id": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "baseline_snapshot_hash": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "candidate_pass_rate": {
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+    },
+    "candidate_run_id": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "candidate_snapshot_hash": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "cases": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "baseline_verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "error"
+                ],
+                "type": "string"
+              },
+              {
+                "not": {}
+              }
+            ]
+          },
+          "candidate_verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "error"
+                ],
+                "type": "string"
+              },
+              {
+                "not": {}
+              }
+            ]
+          },
+          "case_id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "flakiness": {
+            "anyOf": [
+              {
+                "enum": [
+                  "suspected"
+                ],
+                "type": "string"
+              },
+              {
+                "not": {}
+              }
+            ]
+          },
+          "kind": {
+            "enum": [
+              "added",
+              "removed",
+              "fixed",
+              "regressed",
+              "still_passing",
+              "still_failing"
+            ],
+            "type": "string"
+          },
+          "metrics": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "baseline_score": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "candidate_score": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "delta": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "metric_id": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "pass_transition": {
+                  "enum": [
+                    "unchanged",
+                    "gained",
+                    "lost"
+                  ],
+                  "type": "string"
+                },
+                "turn_id": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "metric_id",
+                "pass_transition"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "test_id": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "test_id",
+          "case_id",
+          "kind",
+          "metrics"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "counts": {
+      "additionalProperties": false,
+      "properties": {
+        "added": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fixed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "regressed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "removed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "still_failing": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "still_passing": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "added",
+        "removed",
+        "fixed",
+        "regressed",
+        "still_passing",
+        "still_failing"
+      ],
+      "type": "object"
+    },
+    "coverage": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "baseline_only_cases": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "candidate_only_cases": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "shared_cases": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "shared_cases",
+            "baseline_only_cases",
+            "candidate_only_cases"
+          ],
+          "type": "object"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "flaky_suspect_count": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "baseline_run_id",
+    "candidate_run_id",
+    "baseline_snapshot_hash",
+    "candidate_snapshot_hash",
+    "baseline_pass_rate",
+    "candidate_pass_rate",
+    "counts",
+    "flaky_suspect_count",
+    "cases"
+  ],
+  "type": "object"
+}

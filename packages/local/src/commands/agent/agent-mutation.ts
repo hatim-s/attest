@@ -1,13 +1,19 @@
 import * as Effect from 'effect/Effect';
 import { parseWithSchemaSync } from '@attest/contracts';
-import type { AgentResource, CliWarning, JsonValue, ProjectResources } from '@attest/contracts';
+import type {
+  AgentResource,
+  ChangeResult,
+  CliWarning,
+  JsonValue,
+  ProjectResources,
+} from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import { dirname, isAbsolute, resolve } from 'node:path';
 
 import { LocalError } from '../../errors/index.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
 import { candidateFromLoadedProject, loadCommandProject } from '../project/load-command-project.js';
-import type { CommandResult, MutationResult } from '../shared/command-result.js';
+import type { CommandResult } from '../shared/command-result.js';
 import { confirmationRequired } from '../shared/confirmation-required.js';
 import { nextCommand } from '../shared/next-command.js';
 import { executeProjectMutation } from '../shared/project-mutation.js';
@@ -100,30 +106,30 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
       }),
   });
 
-  const mutationPayload: MutationResult = {
+  const resource = { type: 'agent' as const, id: agentId };
+
+  let changeResult: ChangeResult = {
     committed: result.committed,
     dry_run: request.dry_run === true,
-    resource: { type: 'agent', id: agentId },
+    resource,
     operations: result.diff.operations,
   };
 
-  if (notes !== undefined && notes.length > 0) mutationPayload.notes = notes;
+  if (notes !== undefined && notes.length > 0) changeResult = { ...changeResult, notes };
 
-  if (confirmation.definitionPreview !== undefined) {
-    mutationPayload.definition_preview = confirmation.definitionPreview;
-  }
+  if (confirmation.definitionPreview !== undefined)
+    changeResult = { ...changeResult, definition_preview: confirmation.definitionPreview };
 
-  if (request.dry_run !== true) {
-    mutationPayload.next_command = nextCommand(candidate, mutationPayload.resource);
-  }
+  if (request.dry_run !== true)
+    changeResult = { ...changeResult, next_command: nextCommand(candidate, resource) };
 
   return {
     operation: 'mutation' as const,
     projectHashAfter: result.projectHashAfter,
     projectHashBefore: result.projectHashBefore,
-    result: mutationPayload,
+    result: changeResult,
     warnings,
-  } satisfies CommandResult<'mutation', MutationResult>;
+  } satisfies CommandResult<'mutation', ChangeResult>;
 });
 
 /** Describes local native startup without reading runtime credentials or running the agent. */
