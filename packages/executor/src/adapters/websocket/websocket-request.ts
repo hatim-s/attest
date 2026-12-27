@@ -85,7 +85,7 @@ const materializeRequest = (
   const rendered = Object.fromEntries(
     Object.entries(agent.transport.request_template).map(([key, value]) => [
       key,
-      mapRequestBody(value, request, requestId),
+      mapRequestBody(value, request, { requestId }),
     ]),
   );
 

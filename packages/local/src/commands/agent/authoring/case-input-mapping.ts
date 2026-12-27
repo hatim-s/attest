@@ -1,21 +1,4 @@
-import {
-  hasCaseInputPlaceholder,
-  isJsonArray,
-  isJsonObject,
-  isString,
-  type AgentResource,
-  type JsonValue,
-} from '@attest/contracts';
-
-const mapsInput = (value: JsonValue | undefined): boolean => {
-  if (isString(value)) return hasCaseInputPlaceholder(value);
-
-  if (isJsonArray(value)) return value.some(mapsInput);
-
-  if (isJsonObject(value)) return Object.values(value).some(mapsInput);
-
-  return false;
-};
+import { isString, mapsInput, type AgentResource } from '@attest/contracts';
 
 /** Warns when a mapped request sends the same input-independent data for every case. */
 const caseInputMappingWarning = (transport: AgentResource['transport']): string | undefined => {

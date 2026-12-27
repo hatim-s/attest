@@ -57,6 +57,7 @@ describe('resource output URL redaction', () => {
     validAgent('stream-agent', {
       kind: 'stream',
       lifecycle: 'external',
+      format: 'custom',
       framing: 'sse',
       request: { method: 'POST', url: credentialUrl('stream') },
       terminal_pointer: '/status',

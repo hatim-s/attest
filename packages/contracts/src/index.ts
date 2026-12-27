@@ -161,6 +161,9 @@ export {
   httpRequestTemplateSchema,
   agentTransportSchema,
   jsonlBridgeTransportSchema,
+  streamFormatSchema,
+  cliStdoutSchema,
+  type StreamFormat,
   streamIncrementalOutputModeSchema,
   streamTransportSchema,
   vercelSandboxSchema,
@@ -168,7 +171,9 @@ export {
 
 export type {
   Argv,
+  MappedCliMapping,
   HttpRequestTemplate,
+  HttpHeaderValue,
   VercelSandbox,
 } from './project/resources/agent-transports.js';
 
@@ -335,6 +340,8 @@ export { MAX_EVAL_CONCURRENCY } from './schema/scalars.js';
 
 export {
   requestPlaceholders,
+  unsupportedInputPlaceholder,
+  mapsInput,
   hasUnknownRequestPlaceholder,
   type RequestPlaceholder,
   hasCaseInputPlaceholder,

@@ -1,6 +1,13 @@
-import { AGENT_RESOURCE_SCHEMA_ID, type AgentResource } from '@attest/contracts';
+import {
+  AGENT_RESOURCE_SCHEMA_ID,
+  mapsInput,
+  type AgentResource,
+  type HttpRequestTemplate,
+  type StreamFormat,
+} from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
+import { parseJsonText } from '../../../internal/source-text.js';
 import { LocalError } from '../../../errors/index.js';
 import type { Mutable } from '../../shared/authored-object.js';
 import { parseArgvJson, parseDuration } from '../../shared/authoring-parsing.js';
@@ -56,7 +63,10 @@ const assertApplicableAuthoringFlags = Effect.fn('assertApplicableAuthoringFlags
       `Options ${incompatibleOptions.join(', ')} are not valid for this transport.`,
       {
         path: incompatibleOptions[0],
-        hint: 'Remove the incompatible options or select the transport that owns them.',
+        hint:
+          selected === 'native_http'
+            ? '--native-http takes no mapping. Use attest agent import --type curl.'
+            : 'Remove the incompatible options or select the transport that owns them.',
         details: { incompatible_options: incompatibleOptions },
       },
     );
@@ -92,6 +102,163 @@ const backgroundReadiness = Effect.fn('backgroundReadiness')(function* (
   }
 
   return { kind: 'stderr', pattern: fields.readinessStderr ?? '' };
+});
+
+const STREAM_BODY_EXAMPLES: Record<StreamFormat, string> = {
+  'openai-chat':
+    '{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"{{input}}"}]}',
+  'ai-sdk-ui':
+    '{"messages":[{"id":"attest","role":"user","parts":[{"type":"text","text":"{{input}}"}]}]}',
+  'anthropic-messages':
+    '{"model":"claude-sonnet-4-6","stream":true,"max_tokens":512,"messages":[{"role":"user","content":"{{input}}"}]}',
+};
+
+type StreamTransport = Extract<AgentResource['transport'], { kind: 'stream' }>;
+
+/** Builds a custom stream mapping or a named preset with an explicit request body. */
+const buildStreamTransport = Effect.fn('buildStreamTransport')(function* (
+  url: string,
+  fields: AgentAddFields,
+  { headers }: Pick<HttpRequestTemplate, 'headers'>,
+): Effect.fn.Return<StreamTransport, LocalError> {
+  const { streamFormat } = fields;
+
+  const example =
+    streamFormat === undefined
+      ? '{"messages":[{"role":"user","content":"{{input}}"}]}'
+      : STREAM_BODY_EXAMPLES[streamFormat];
+
+  const hint = `Example --body '${example}'`;
+
+  if (streamFormat !== undefined && fields.body === undefined)
+    return yield* new LocalError('cli_usage', `--stream-format ${streamFormat} requires --body.`, {
+      path: '--body',
+      hint,
+    });
+
+  const body =
+    fields.body === undefined
+      ? '{{request}}'
+      : yield* parseJsonText(fields.body, { path: '--body', hint });
+
+  const request = { url, method: 'POST' as const, body, headers };
+  const stream = { kind: 'stream' as const, lifecycle: 'external' as const, request };
+
+  if (streamFormat !== undefined) {
+    if (
+      [
+        fields.streamFraming,
+        fields.eventName,
+        fields.terminalPointer,
+        fields.terminalValues,
+        fields.incrementalOutputPointer,
+        fields.incrementalOutputMode,
+        fields.responsePointer,
+        fields.errorPointer,
+        fields.tracePointer,
+      ].some((option) => option !== undefined)
+    )
+      return yield* new LocalError(
+        'cli_usage',
+        '--stream-format cannot be combined with custom stream mapping flags.',
+      );
+
+    return { ...stream, format: streamFormat };
+  }
+
+  return {
+    ...stream,
+    format: 'custom',
+    framing: fields.streamFraming ?? 'sse',
+    event_name: fields.eventName,
+    terminal_pointer: fields.terminalPointer ?? '/type',
+    terminal_values: yield* parseJsonValues(
+      fields.terminalValues ?? ['"result"'],
+      '--terminal-value',
+    ),
+    result_pointer: fields.responsePointer ?? '/output',
+    error_pointer: fields.errorPointer,
+    trace_pointer: fields.tracePointer,
+    incremental_output_pointer: fields.incrementalOutputPointer,
+    incremental_output_mode:
+      fields.incrementalOutputPointer === undefined
+        ? undefined
+        : (fields.incrementalOutputMode ?? 'text'),
+  };
+});
+
+type CliTransport = Extract<AgentResource['transport'], { kind: 'native_cli' | 'mapped_cli' }>;
+
+/** Applies shared foreground CLI fields and selects one stdout contract. */
+const buildCliTransport = Effect.fn('buildCliTransport')(function* (
+  fields: AgentAddFields,
+  env: CliTransport['env'],
+): Effect.fn.Return<CliTransport, LocalError> {
+  const argv =
+    fields.argvJson === undefined
+      ? yield* tokenizeCommand(fields.nativeCommand ?? '')
+      : yield* parseArgvJson(fields.argvJson);
+
+  const stdout = fields.stdout ?? 'native';
+
+  const sandbox =
+    fields.sandboxJson === undefined ? undefined : yield* parseSandboxJson(fields.sandboxJson);
+
+  const common = { argv, env, cwd: fields.cwd, sandbox, lifecycle: 'per_case' as const };
+
+  const hasPointers = [fields.responsePointer, fields.errorPointer, fields.tracePointer].some(
+    (field) => field !== undefined,
+  );
+
+  if (stdout !== 'json' && hasPointers)
+    return yield* new LocalError(
+      'cli_usage',
+      'Response, error and trace pointers require --stdout json.',
+    );
+
+  if (stdout === 'native') {
+    if (fields.stdin !== undefined)
+      return yield* new LocalError('cli_usage', '--stdin requires --stdout text or --stdout json.');
+
+    if (argv.some(mapsInput))
+      return yield* new LocalError(
+        'cli_usage',
+        'Native CLI arguments cannot use input placeholders. Use --stdout text or --stdout json.',
+        {
+          path: '--argv-json',
+        },
+      );
+
+    return { ...common, kind: 'native_cli' };
+  }
+
+  const template = fields.stdin;
+
+  const stdin =
+    template === undefined
+      ? undefined
+      : yield* parseJsonText(template, { path: '--stdin' }).pipe(
+          Effect.orElseSucceed(() => template),
+        );
+
+  if (stdin !== undefined && !mapsInput(stdin) && !argv.some(mapsInput))
+    return yield* new LocalError('cli_usage', 'stdin must map case input when argv does not.', {
+      path: '--stdin',
+    });
+
+  const mapped = { ...common, kind: 'mapped_cli' as const, stdin };
+
+  if (stdout === 'text') return { ...mapped, stdout };
+
+  const extraction = hasPointers
+    ? {
+        result_pointer: fields.responsePointer,
+        error_pointer: fields.errorPointer,
+        trace_pointer: fields.tracePointer,
+      }
+    : undefined;
+
+  return { ...mapped, stdout, extraction };
 });
 
 /** Normalizes non-interactive or wizard-populated add fields into one resource. */
@@ -271,36 +438,7 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
 
     if (fields.cwd !== undefined) transport = { ...transport, cwd: fields.cwd };
   } else if (fields.streamUrl !== undefined) {
-    transport = {
-      kind: 'stream',
-      lifecycle: 'external',
-      framing: fields.streamFraming ?? 'sse',
-      request: {
-        url: fields.streamUrl,
-        method: 'POST',
-        body: '{{request}}',
-        ...headers,
-      },
-      terminal_pointer: fields.terminalPointer ?? '/type',
-      terminal_values: yield* parseJsonValues(
-        fields.terminalValues ?? ['"result"'],
-        '--terminal-value',
-      ),
-      result_pointer: fields.responsePointer ?? '/output',
-    };
-
-    if (fields.eventName !== undefined) transport = { ...transport, event_name: fields.eventName };
-
-    if (fields.errorPointer !== undefined)
-      transport = { ...transport, error_pointer: fields.errorPointer };
-
-    if (fields.tracePointer !== undefined)
-      transport = { ...transport, trace_pointer: fields.tracePointer };
-
-    if (fields.incrementalOutputPointer !== undefined) {
-      transport = { ...transport, incremental_output_pointer: fields.incrementalOutputPointer };
-      transport = { ...transport, incremental_output_mode: fields.incrementalOutputMode ?? 'text' };
-    }
+    transport = yield* buildStreamTransport(fields.streamUrl, fields, headers);
   } else if (fields.webSocketUrl !== undefined) {
     const lifecycle = fields.webSocketLifecycle ?? 'per_run';
     transport = {
@@ -337,20 +475,7 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
     if (fields.tracePointer !== undefined)
       transport = { ...transport, trace_pointer: fields.tracePointer };
   } else {
-    transport = {
-      kind: 'native_cli' as const,
-      lifecycle: 'per_case' as const,
-      argv:
-        fields.argvJson === undefined
-          ? yield* tokenizeCommand(fields.nativeCommand ?? '')
-          : yield* parseArgvJson(fields.argvJson),
-      ...processEnvironment,
-    };
-
-    if (fields.cwd !== undefined) transport = { ...transport, cwd: fields.cwd };
-
-    if (fields.sandboxJson !== undefined)
-      transport = { ...transport, sandbox: yield* parseSandboxJson(fields.sandboxJson) };
+    transport = yield* buildCliTransport(fields, env);
   }
 
   const resource: Mutable<AgentResource> = {

@@ -113,20 +113,20 @@ const materialize = (
   requestCapBytes: number,
 ): MaterializedHttpRequest => {
   assertStaticUrlAuthority(template.url);
-  const url = new URL(interpolateRequestText(template.url, request, true));
+  const url = new URL(interpolateRequestText(template.url, request, { encode: true }));
 
   for (const [name, value] of Object.entries(template.query ?? {})) {
     if (url.searchParams.has(name)) {
       throw new AgentInvocationError('invalid_envelope', 'HTTP query mapping is ambiguous.');
     }
 
-    url.searchParams.set(name, interpolateRequestText(value, request, false));
+    url.searchParams.set(name, interpolateRequestText(value, request));
   }
 
   const headers = Object.fromEntries(
     Object.entries(template.headers ?? {}).map(([name, value]) => [
       name,
-      interpolateRequestText(value, request, false),
+      interpolateRequestText(value, request),
     ]),
   );
 

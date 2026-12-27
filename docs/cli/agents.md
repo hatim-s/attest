@@ -1,5 +1,20 @@
 # Agents
 
+
+## What do you have?
+
+| What you have | Command |
+| --- | --- |
+| A script that prints text | `attest agent add bot --stdout text --argv-json '["python3","support_bot.py","{{input}}"]'` |
+| A script that prints JSON | `attest agent add bot --stdout json --argv-json '["node","bot.mjs"]' --response-pointer /answer` |
+| A native Node handler using [runAgent](../integrations/native.md#connect-a-promise-handler) | `attest agent add bot --argv-json '["node","agent.mjs"]'` |
+| A streaming chat API | `attest agent add chat --stream-url "$CHAT_URL" --stream-format openai-chat --header-env Authorization=CHAT_AUTHORIZATION --body '{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"{{input}}"}]}'` |
+| An HTTP request copied as cURL | `attest agent import request.curl --type curl --as bot --map-body /prompt=/question --response-pointer /answer` |
+
+Run `attest agent test` with the agent id and a sample input. Text and JSON commands
+accept `{{input}}` for the whole input or `{{input/question}}` for one field. See
+[chat stream formats](../integrations/polling-and-streams.md#chat-stream-formats) for the chat environment variables.
+
 ## Copy-paste example
 
 Create a native agent, prove its envelope, and keep the probe out of the run store:
@@ -48,7 +63,7 @@ rmdir attest/agents attest 2>/dev/null || true
 ## Interactive authoring
 
 When [prompts are enabled](./index.md#prompts-and-non-interactive-runs), `attest agent add` asks for
-an id and one transport: `cli` (the default), `http`, `background`, `jsonl`, `stream`, or
+an id and one transport: `cli` (the default), `text`, `json`, `http`, `background`, `jsonl`, `stream`, or
 `websocket`. Transport questions have defaults where the contract defines them. The CLI then shows
 the semantic operations and a redacted definition preview. `Apply these changes? [y/N]` defaults
 to no.
@@ -80,10 +95,11 @@ Only one transport selector may be supplied to `agent add`:
 | Transport | Entry point | Essential contract |
 | --- | --- | --- |
 | Native process | `--argv-json` or `--native-command` | One process per case; stdin request and stdout response use `attest.agent-invocation`. |
+| Mapped process | `--stdout text` or `--stdout json` with `--argv-json` | A foreground command that prints text or JSON. |
 | Native HTTP | `--native-http` | External POST endpoint using the native envelope. |
 | Managed process | `--background-command` | Run-scoped process plus exactly one readiness method and `--invoke-url`. |
 | JSONL bridge | `--jsonl-command` | Run-scoped, correlated lines; serial or multiplexed; in-band cancellation with process fallback. |
-| HTTP stream | `--stream-url` | External SSE or JSONL stream with terminal and extraction pointers. |
+| HTTP stream | `--stream-url` | Named chat SSE preset with `--stream-format` and `--body`, or custom SSE or JSONL extraction. |
 | WebSocket | `--websocket-url` | Plain `ws://` or `wss://` text JSON; per-case or per-run lifecycle. |
 | Callback | `--callback-trigger-url` | External POST or PUT trigger; callback receiver accepts a later completion. |
 

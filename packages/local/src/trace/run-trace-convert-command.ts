@@ -1,9 +1,9 @@
-import { AttestError, tryClassify } from '@attest/contracts';
+import { tryClassify } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
-import { convertOtlpJson, selectConvertedTrace } from '@attest/core';
+import { convertOtlpText, selectConvertedTrace, TraceConversionError } from '@attest/core';
 
 import { errnoCode } from '../internal/errno-code.js';
 import { LocalError } from '../errors/index.js';
@@ -32,21 +32,29 @@ const runTraceConvertCommand = Effect.fn('runTraceConvertCommand')(function* (
     catch: readError,
   });
 
-  // Converter AttestErrors keep their code and malformed JSON is a read failure; any other
-  // throw is a defect.
-  const trace = yield* tryClassify(
-    () => selectConvertedTrace(convertOtlpJson(JSON.parse(text)), options.traceId),
-    (cause) => {
-      if (cause instanceof AttestError) return cause;
+  const warnings: string[] = [];
+  let warningCount = 0;
 
-      return cause instanceof SyntaxError ? readError(cause) : undefined;
-    },
+  const trace = yield* tryClassify(
+    () =>
+      selectConvertedTrace(
+        convertOtlpText(text, (message) => {
+          if (warningCount < 20) warnings.push(message);
+          warningCount += 1;
+        }),
+        options.traceId,
+      ),
+    (cause) =>
+      cause instanceof TraceConversionError
+        ? new LocalError('trace_convert_failed', cause.message, { cause })
+        : undefined,
   );
 
+  if (warningCount > 20) warnings.push(`Omitted ${warningCount - 20} more conversion warnings.`);
   const json = `${JSON.stringify(trace, null, 2)}\n`;
 
   if (options.outputPath === undefined)
-    return { json, spanCount: trace.spans.length, traceId: trace.trace_id };
+    return { json, warnings, spanCount: trace.spans.length, traceId: trace.trace_id };
   const outputPath = resolve(options.workingDirectory, options.outputPath);
 
   const outputError = (cause: unknown) =>
@@ -70,7 +78,7 @@ const runTraceConvertCommand = Effect.fn('runTraceConvertCommand')(function* (
     catch: outputError,
   });
 
-  return { json, outputPath, spanCount: trace.spans.length, traceId: trace.trace_id };
+  return { json, outputPath, warnings, spanCount: trace.spans.length, traceId: trace.trace_id };
 });
 
 export { runTraceConvertCommand, type RunTraceConvertCommandOptions };

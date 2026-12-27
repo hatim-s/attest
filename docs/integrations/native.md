@@ -2,6 +2,37 @@
 
 Use the native `attest.agent-invocation` envelope when you control the agent process or HTTP endpoint. Attest sends one JSON request and expects one JSON response, with no mapping config.
 
+## Run a command that already has a text or JSON interface
+
+Use `--stdout text` to take the command's trimmed stdout as its answer. This example
+passes the case input as one argument to a Python script in the project.
+
+```sh
+cat > support_bot.py <<'PY'
+import sys
+
+print(f"support: {sys.argv[1]}")
+PY
+attest agent add bot --stdout text --argv-json '["python3","support_bot.py","{{input}}"]'
+attest agent test bot --input '"Where is my order?"'
+```
+
+Use `--stdout json` if the command prints JSON. Attest reads the whole document or
+a trailing JSON object or array. If log lines follow the reply, the last complete
+object or array on a line starting at column zero wins. Set `--response-pointer` to select the answer
+from that document. Optional `--error-pointer` and `--trace-pointer` select an
+error or an Attest trace.
+
+Use `{{input}}` for the case input or `{{input/question}}` to select a field by
+JSON Pointer. Each argv entry stays a single argument. Strings pass through as
+written and other values are serialized as JSON. If neither argv nor
+`--stdin` maps the input, Attest sends it to stdin. Use `--stdin` for a plain
+text template or a JSON object with input placeholders in its values.
+
+These commands use the same working directories, environment references, and
+Vercel sandbox options as native CLI agents. For a story, each process receives
+the current turn's input. Include any required context in the turn input.
+
 ## Copy-paste example
 
 ```sh
@@ -206,3 +237,42 @@ attest agent test local-echo --input-file ./probe-input.json --output json
 
 See [Agent transport failures](../reference/errors.md#agent-transport-failures) for the
 `details.invocation_code` values.
+
+## Connect a Promise handler
+
+Install `@attest/client` in the agent's Node project. A command owns stdout for its reply, so
+`runAgent` sends handler logs and other stdout writes to stderr. It exits the process once the reply
+is flushed, even if a timer or connection pool is still open. Finish any required writes and
+await any required cleanup before returning from the handler.
+
+`agent.mjs`
+
+```js
+import { runAgent } from '@attest/client/node';
+
+await runAgent(async (input) => {
+  console.log('Received a case');
+  return { output: input };
+});
+```
+
+```sh
+attest agent add echo --argv-json '["node","agent.mjs"]'
+attest agent test echo --input '"hello"'
+```
+
+For an HTTP agent, `serveAgent` resolves with its URL and an async `close()` method. The server
+defaults to loopback on an available port. A thrown handler error becomes an agent error response.
+
+`server.mjs`
+
+```js
+import { serveAgent } from '@attest/client/node';
+
+const server = await serveAgent({
+  handler: async (input) => ({ output: input }),
+});
+console.log(server.url);
+```
+
+Run `node server.mjs`. Pass the printed URL to `attest agent add echo-http --native-http <url>`.

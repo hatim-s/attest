@@ -7,7 +7,10 @@ import {
   agentResourceSchema,
   agentTimeoutPolicySchema,
 } from '../../project/resources/agent.js';
-import { responseExtractionSchema } from '../../project/resources/agent-transports.js';
+import {
+  responseExtractionSchema,
+  streamFormatSchema,
+} from '../../project/resources/agent-transports.js';
 import {
   displayNameSchema,
   jsonPointerSchema,
@@ -38,29 +41,35 @@ const agentImportFields = {
   name: Schema.optional(displayNameSchema),
 };
 
+const curlImportFields = {
+  ...agentImportFields,
+  source_type: Schema.Literal('curl'),
+  placeholders: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        target_pointer: jsonPointerSchema,
+        input_pointer: jsonPointerSchema,
+      }),
+    ),
+  ),
+  header_env: Schema.optional(Schema.Record(Schema.String, environmentNameSchema)),
+  bearer_env: Schema.optional(environmentNameSchema),
+  query_env: Schema.optional(Schema.Record(Schema.String, environmentNameSchema)),
+  allow_literals: Schema.optional(Schema.Array(Schema.NonEmptyString)),
+  timeouts: Schema.optional(agentTimeoutPolicySchema),
+  retry: Schema.optional(retryPolicySchema),
+  limits: Schema.optional(agentEvidenceLimitsSchema),
+};
+
 const agentImportRequestSchema = Schema.Union([
   Schema.Struct({ ...agentImportFields, source_type: Schema.Literal('json') }),
+  Schema.Struct({ ...curlImportFields, extraction: responseExtractionSchema }),
   Schema.Struct({
-    ...agentImportFields,
-    source_type: Schema.Literal('curl'),
-    placeholders: Schema.optional(
-      Schema.Array(
-        Schema.Struct({
-          target_pointer: jsonPointerSchema,
-          input_pointer: jsonPointerSchema,
-        }),
-      ),
-    ),
-    header_env: Schema.optional(Schema.Record(Schema.String, environmentNameSchema)),
-    query_env: Schema.optional(Schema.Record(Schema.String, environmentNameSchema)),
-    /** Header, query and body names the user keeps as literals although they look like secrets. */
-    allow_literals: Schema.optional(Schema.Array(Schema.NonEmptyString)),
+    ...curlImportFields,
     extraction: responseExtractionSchema,
-    polling: Schema.optional(curlPollingImportSchema),
-    timeouts: Schema.optional(agentTimeoutPolicySchema),
-    retry: Schema.optional(retryPolicySchema),
-    limits: Schema.optional(agentEvidenceLimitsSchema),
+    polling: curlPollingImportSchema,
   }),
+  Schema.Struct({ ...curlImportFields, stream_format: streamFormatSchema }),
 ]);
 
 const agentRenameRequestSchema = mutationRequestSchema('agent.rename', {

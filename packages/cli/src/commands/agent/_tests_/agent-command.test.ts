@@ -81,6 +81,99 @@ afterEach(() => {
 });
 
 describe('agent commands', () => {
+  it('routes --stdout, stream flags, and streaming cURL import to canonical shapes', async () => {
+    const root = await createEmptyProject();
+    const url = 'http://127.0.0.1:1/chat';
+
+    const argv = JSON.stringify([
+      process.execPath,
+      '-e',
+      'console.log(JSON.stringify({ answer: "ready" }))',
+    ]);
+
+    const addCli = await runJson(root, [
+      'agent',
+      'add',
+      'mapped',
+      '--argv-json',
+      argv,
+      '--stdout',
+      'json',
+      '--response-pointer',
+      '/answer',
+    ]);
+
+    const addStream = await runJson(root, [
+      'agent',
+      'add',
+      'stream',
+      '--stream-url',
+      url,
+      '--stream-format',
+      'openai-chat',
+      '--body',
+      '{"stream":true}',
+    ]);
+
+    const source = join(root, 'chat.curl');
+    await writeFile(source, `curl -N ${url} --json '{"stream":true}'`);
+
+    const addImported = await runJson(root, [
+      'agent',
+      'import',
+      'chat.curl',
+      '--as',
+      'imported',
+      '--stream-format',
+      'openai-chat',
+    ]);
+
+    expect([addCli.exitCode, addStream.exitCode, addImported.exitCode]).toEqual([0, 0, 0]);
+    const shown = await runJson(root, ['show', 'agent', 'mapped']);
+    expect(shown.document).toHaveProperty('result.resource.transport.stdout', 'json');
+    expect(shown.document).toHaveProperty('result.resource.transport.extraction', {
+      result_pointer: '/answer',
+    });
+    expect((await runJson(root, ['show', 'agent', 'imported'])).document).toHaveProperty(
+      'result.resource.transport.format',
+      'openai-chat',
+    );
+
+    const incompatible = await runJson(root, [
+      'agent',
+      'import',
+      'chat.curl',
+      '--as',
+      'ignored',
+      '--stream-format',
+      'openai-chat',
+      '--response-pointer',
+      '/answer',
+    ]);
+
+    expect(incompatible.exitCode).not.toBe(0);
+    expect(JSON.stringify(incompatible.document)).toContain('--response-pointer');
+
+    await writeFile(
+      join(root, 'attest/agents/mapped.json'),
+      JSON.stringify({
+        schema: 'attest.agent',
+        id: 'mapped',
+        name: 'Mapped',
+        transport: {
+          kind: 'mapped_cli',
+          lifecycle: 'per_case',
+          stdout: 'text',
+          argv: [process.execPath, '{{request}}'],
+        },
+      }),
+    );
+    const invalid = await runJson(root, ['project', 'validate']);
+
+    expect(invalid.exitCode).not.toBe(0);
+    expect(JSON.stringify(invalid.document)).toContain('{{request}} is not a placeholder');
+  });
+
   it('replaces complete agent definitions and keeps the tests that use them', async () => {
     const root = await createFixtureProject();
     const add = ['agent', 'add', 'support', '--argv-json', echoArgv, '--trace'];
@@ -291,7 +384,7 @@ describe('agent commands', () => {
     expect(guided.exitCode).toBe(0);
     expect(questions.slice(0, 3)).toEqual([
       'Agent id: ',
-      'Transport [cli/http/background/jsonl/stream/websocket]: ',
+      'Transport [cli/text/json/http/background/jsonl/stream/websocket]: ',
       'Native command: ',
     ]);
     expect(questions[3]).toContain('Apply these changes? [y/N]');
@@ -1027,7 +1120,7 @@ describe('WebSocket agent commands', () => {
 
     const answers = new Map<string, string>([
       ['Agent id: ', 'wizard'],
-      ['Transport [cli/http/background/jsonl/stream/websocket]: ', 'websocket'],
+      ['Transport [cli/text/json/http/background/jsonl/stream/websocket]: ', 'websocket'],
       ['WebSocket URL: ', 'wss://agent.example/socket'],
       [
         'Header environment references HEADER=ENV, comma-separated [none]: ',

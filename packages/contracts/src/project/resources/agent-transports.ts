@@ -4,6 +4,7 @@ import * as Schema from 'effect/Schema';
 
 import {
   durationMillisecondsSchema,
+  environmentNameSchema,
   jsonPointerSchema,
   checkPollingSchedule,
   pollingStatusFields,
@@ -12,17 +13,23 @@ import {
   templateValueSchema,
 } from '../shared.js';
 import { reportDuplicates } from '../../internal/duplicates.js';
+import { mapsInput, unsupportedInputPlaceholder } from '../../agent/request-placeholders.js';
 import { webSocketTransportSchema } from '../../agent/websocket-contract.js';
 
 const httpUrlTemplateSchema = Schema.String.check(
   Schema.isPattern(/^https?:\/\/\S+$/u, { message: 'must be an HTTP or HTTPS URL template' }),
 );
 
+const httpHeaderValueSchema = Schema.Union([
+  Schema.Struct({ from_env: environmentNameSchema, scheme: Schema.Literal('Bearer') }),
+  templateValueSchema,
+]);
+
 /** Builds a foreign HTTP request before normalization at the runner boundary. */
 const httpRequestTemplateSchema = Schema.Struct({
   url: httpUrlTemplateSchema,
   method: Schema.Literals(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
-  headers: Schema.optional(Schema.Record(Schema.String, templateValueSchema)),
+  headers: Schema.optional(Schema.Record(Schema.String, httpHeaderValueSchema)),
   query: Schema.optional(Schema.Record(Schema.String, templateValueSchema)),
   body: Schema.optional(Schema.Json),
   body_encoding: Schema.optional(Schema.Literals(['json', 'raw'])),
@@ -65,7 +72,17 @@ const responseExtractionSchema = Schema.Struct({
  */
 const argvSchema = Schema.Array(Schema.String)
   .check(Schema.isMinLength(1).abort())
-  .pipe(Schema.refine((argv): argv is readonly [string, ...string[]] => argv.length > 0));
+  .pipe(Schema.refine((argv): argv is readonly [string, ...string[]] => argv.length > 0))
+  .check(
+    Schema.makeFilter((argv) =>
+      argv[0].includes('{{')
+        ? {
+            path: [0],
+            issue: 'The executable must be fixed. Use placeholders in arguments or stdin.',
+          }
+        : undefined,
+    ),
+  );
 
 const literalRelativePathSchema = relativePathSchema.check(
   Schema.isPattern(/^[^*?\[\]{}]+$/u, { message: 'must not contain glob metacharacters' }),
@@ -125,14 +142,71 @@ const vercelSandboxSchema = Schema.Struct({
   }),
 );
 
-const nativeForegroundTransportSchema = Schema.Struct({
-  kind: Schema.Literal('native_cli'),
+const foregroundProcessFields = {
   lifecycle: Schema.Literal('per_case'),
   argv: argvSchema,
   cwd: Schema.optional(relativePathSchema),
   env: Schema.optional(processEnvironmentSchema),
   sandbox: Schema.optional(vercelSandboxSchema),
-});
+};
+
+const nativeForegroundTransportSchema = Schema.Struct({
+  kind: Schema.Literal('native_cli'),
+  ...foregroundProcessFields,
+}).check(
+  Schema.makeFilter((transport) =>
+    transport.argv.some(mapsInput)
+      ? {
+          path: ['argv'],
+          issue:
+            'Native CLI arguments cannot use input placeholders. Use --stdout text or --stdout json.',
+        }
+      : undefined,
+  ),
+);
+
+const cliStdoutSchema = Schema.Literals(['native', 'text', 'json']);
+
+const mappedCliFields = {
+  kind: Schema.Literal('mapped_cli'),
+  ...foregroundProcessFields,
+  stdin: Schema.optional(Schema.Json),
+};
+
+const mappedCliTransportSchema = Schema.Union([
+  Schema.Struct({ ...mappedCliFields, stdout: Schema.Literal('text') }),
+  Schema.Struct({
+    ...mappedCliFields,
+    stdout: Schema.Literal('json'),
+    extraction: Schema.optional(
+      Schema.Struct({
+        result_pointer: Schema.optional(responseExtractionSchema.fields.result_pointer),
+        error_pointer: responseExtractionSchema.fields.error_pointer,
+        trace_pointer: responseExtractionSchema.fields.trace_pointer,
+      }),
+    ),
+  }),
+]).check(
+  Schema.makeFilter((transport) => {
+    const unsupported = unsupportedInputPlaceholder([...transport.argv, transport.stdin ?? null]);
+
+    if (unsupported !== undefined)
+      return `${unsupported} is not a placeholder. Use {{input}} for the whole case input or {{input/question}} for one field.`;
+
+    if (
+      transport.stdin !== undefined &&
+      !mapsInput(transport.stdin) &&
+      !transport.argv.some(mapsInput)
+    )
+      return { path: ['stdin'], issue: 'stdin must map case input when argv does not.' };
+  }),
+);
+
+type MappedCliTransport = typeof mappedCliTransportSchema.Type;
+
+type MappedCliMapping =
+  | Pick<Extract<MappedCliTransport, { stdout: 'text' }>, 'stdout' | 'stdin'>
+  | Pick<Extract<MappedCliTransport, { stdout: 'json' }>, 'stdout' | 'stdin' | 'extraction'>;
 
 const backgroundReadinessSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('http'), url: httpUrlTemplateSchema }),
@@ -192,11 +266,21 @@ const pollingTransportSchema = Schema.Struct({
 
 const streamIncrementalOutputModeSchema = Schema.Literals(['text', 'array']);
 
-const streamTransportSchema = Schema.Struct({
+const streamFormatSchema = Schema.Literals(['openai-chat', 'ai-sdk-ui', 'anthropic-messages']);
+
+type StreamFormat = typeof streamFormatSchema.Type;
+
+const streamFields = {
   kind: Schema.Literal('stream'),
   lifecycle: Schema.Literal('external'),
-  framing: Schema.Literals(['sse', 'jsonl']),
   request: httpRequestTemplateSchema,
+  heartbeat_resets_application_idle: Schema.optional(Schema.Boolean),
+};
+
+const customStreamTransportSchema = Schema.Struct({
+  ...streamFields,
+  format: Schema.Literal('custom'),
+  framing: Schema.Literals(['sse', 'jsonl']),
   event_name: Schema.optional(Schema.NonEmptyString),
   event_data_pointer: Schema.optional(jsonPointerSchema),
   terminal_pointer: jsonPointerSchema,
@@ -206,7 +290,6 @@ const streamTransportSchema = Schema.Struct({
   trace_pointer: Schema.optional(jsonPointerSchema),
   incremental_output_pointer: Schema.optional(jsonPointerSchema),
   incremental_output_mode: Schema.optional(streamIncrementalOutputModeSchema),
-  heartbeat_resets_application_idle: Schema.optional(Schema.Boolean),
 }).check(
   Schema.makeFilter((stream) => {
     const context: Schema.FilterIssue[] = [];
@@ -224,6 +307,17 @@ const streamTransportSchema = Schema.Struct({
     return context;
   }),
 );
+
+const streamTransportSchema = Schema.Union([
+  customStreamTransportSchema,
+  Schema.Struct({ ...streamFields, format: streamFormatSchema }).check(
+    Schema.makeFilter((stream) =>
+      stream.request.body === undefined
+        ? { path: ['request', 'body'], issue: 'A stream preset requires a request body.' }
+        : undefined,
+    ),
+  ),
+]);
 
 /**
  * Triggers an async agent and waits for it to post an `attest.agent-completion` back. Attest sends
@@ -283,6 +377,7 @@ const callbackTransportSchema = Schema.Struct({
 /** Encodes every supported agent transport definition. */
 const agentTransportSchema = Schema.Union([
   nativeForegroundTransportSchema,
+  mappedCliTransportSchema,
   nativeBackgroundTransportSchema,
   jsonlBridgeTransportSchema,
   httpTransportSchema,
@@ -296,6 +391,8 @@ type AgentTransport = typeof agentTransportSchema.Type;
 
 type HttpRequestTemplate = typeof httpRequestTemplateSchema.Type;
 
+type HttpHeaderValue = typeof httpHeaderValueSchema.Type;
+
 type VercelSandbox = typeof vercelSandboxSchema.Type;
 
 type Argv = typeof argvSchema.Type;
@@ -306,11 +403,16 @@ export {
   httpRequestTemplateSchema,
   responseExtractionSchema,
   jsonlBridgeTransportSchema,
+  streamFormatSchema,
+  cliStdoutSchema,
   streamIncrementalOutputModeSchema,
   streamTransportSchema,
   vercelSandboxSchema,
   type AgentTransport,
   type Argv,
+  type MappedCliMapping,
+  type StreamFormat,
   type HttpRequestTemplate,
+  type HttpHeaderValue,
   type VercelSandbox,
 };

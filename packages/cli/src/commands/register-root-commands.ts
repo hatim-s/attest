@@ -183,8 +183,8 @@ const registerRootCommands = ({
     .command('trace')
     .description('Convert and inspect trace data.')
     .command('convert')
-    .description('Convert an OTLP/HTTP JSON export to attest.trace JSON.')
-    .argument('<input>', 'OTLP JSON input path')
+    .description('Convert OTLP JSON or JSONL exports to attest.trace JSON.')
+    .argument('<input>', 'OTLP JSON or JSONL input path')
     .option('--trace-id <trace-id>', 'trace id to select from a multi-trace export')
     .option('-o, --output <path>', 'Attest trace output path')
     .option('--force', 'replace an existing output file')
@@ -200,6 +200,8 @@ const registerRootCommands = ({
             traceId: options.traceId,
             workingDirectory,
           });
+
+          for (const warning of result.warnings) io.error(`Warning: ${warning}`);
 
           io.output(
             result.outputPath === undefined

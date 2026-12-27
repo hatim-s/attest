@@ -105,9 +105,14 @@ Unknown attributes are allowed and preserved.
 
 ## Converters
 
-`attest trace convert export.json` reads an OTLP/HTTP JSON export and prints this envelope. It
-groups spans by the OTLP hexadecimal `traceId`. Pass `--trace-id` when an export contains more than
-one trace, and `--output trace.json` to write a file. The command refuses to overwrite an existing
-file and fails with `output_exists`. Pass `--force` to replace it. Scalar resource, scope, and span attributes are
-preserved. Stable aliases normalize Vercel AI SDK and LangSmith tool/model/token attributes into the
-`gen_ai.*` names used by trajectory assertions. Agents can also write the envelope directly.
+`attest trace convert export.json` reads an OTLP/HTTP JSON export and prints this envelope.
+It also reads collector files with one OTLP export per line and groups spans that share
+a trace ID. When a file has multiple traces, the error lists the IDs for use with
+`--trace-id`. Warnings for skipped attributes go to stderr.
+
+Use `--output trace.json` to write a file. If the file exists, the command reports
+`output_exists`. Pass `--force` to replace it. Structured OTLP attributes are stored
+as JSON text in scalar Attest attributes. GenAI messages and tool arguments and results
+populate the structured span input and output. Vercel AI SDK, LangSmith, and
+OpenInference attribute names are mapped to the `gen_ai.*` names used by trajectory
+assertions. Agents can also write the envelope directly.

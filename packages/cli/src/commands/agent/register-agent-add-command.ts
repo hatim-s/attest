@@ -1,7 +1,8 @@
 import {
+  cliStdoutSchema,
+  streamFormatSchema,
   jsonlBridgeTransportSchema,
   streamIncrementalOutputModeSchema,
-  streamTransportSchema,
   webSocketConnectionModeSchema,
   webSocketTransportSchema,
 } from '@attest/contracts';
@@ -62,6 +63,10 @@ const ADD_IMPLIES = new Map(
     query: ['callback-trigger-url'],
     'connection-mode': ['websocket-url'],
     'idle-timeout': ['websocket-url'],
+    'stream-format': ['stream-url', 'body'],
+    body: ['stream-url'],
+    stdout: ['argv-json', 'native-command'],
+    stdin: ['stdout'],
     'incremental-output-mode': ['incremental-output-pointer'],
     'open-timeout': ['websocket-url'],
     'ping-interval': ['websocket-url'],
@@ -103,19 +108,32 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
     agent
       .command('add')
       .description(
-        'Add one native, managed-process, streaming, WebSocket, or callback agent resource.',
+        'Connect a text or JSON command, native agent, managed process, stream, WebSocket, or callback.',
       )
       .argument('[agent-id]', 'agent id'),
   )
     .option('--replace', 'replace the definition, reset omitted fields, and keep test references')
     .option('--name <name>', 'agent display name; defaults to the id')
     .option('--native-command <command>', 'native CLI command tokenized into an argv array')
-    .option('--argv-json <json>', 'unambiguous native CLI argv JSON array')
+    .option('--argv-json <json>', 'unambiguous CLI argv JSON array')
+    .addOption(
+      new Option(
+        '--stdout <mode>',
+        'command stdout mode (default native); use {{input}} or {{input/field}} in argv',
+      ).choices(cliStdoutSchema.literals),
+    )
+    .option('--stdin <template>', 'command stdin template with {{input}} or {{input/field}}')
     .option('--sandbox-json <json>', 'Vercel sandbox JSON for a native CLI agent')
     .option('--native-http <url>', 'external native-envelope HTTP endpoint')
     .option('--background-command <command>', 'run-scoped background service command')
     .option('--jsonl-command <command>', 'run-scoped correlated JSONL bridge command')
     .option('--stream-url <url>', 'external SSE or JSONL stream endpoint')
+    .addOption(
+      new Option('--stream-format <format>', 'stream event format').choices(
+        streamFormatSchema.literals,
+      ),
+    )
+    .option('--body <json>', 'stream request JSON template')
     .option('--websocket-url <url>', 'plain ws:// or wss:// text-JSON endpoint')
     .option('--callback-trigger-url <url>', 'callback trigger endpoint; selects callback transport')
     .addOption(
@@ -131,11 +149,7 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
     .option('--idempotency-header <name>', 'stable callback trigger idempotency header')
     .option('--header <name=value>', 'callback trigger header; repeatable', collect)
     .option('--query <name=value>', 'callback trigger query value; repeatable', collect)
-    .addOption(
-      new Option('--stream-framing <framing>', 'stream framing').choices(
-        streamTransportSchema.fields.framing.literals,
-      ),
-    )
+    .addOption(new Option('--stream-framing <framing>', 'stream framing').choices(['sse', 'jsonl']))
     .addOption(
       new Option('--bridge-concurrency <mode>', 'JSONL bridge concurrency').choices(
         jsonlBridgeTransportSchema.fields.concurrency.literals,
@@ -228,15 +242,11 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
 
   setMutationHelp(add, {
     examples: [
-      'attest agent add support --argv-json \'["node","./src/agent.mjs"]\' --timeout 60s',
-      'attest agent add support --native-command "node ./src/agent.mjs" --sandbox-json \'{"kind":"vercel","files":[]}\'',
-      'attest agent add support --native-http https://localhost:8787/invoke',
-      'attest agent add support --background-command "node ./server.mjs" --readiness-http http://127.0.0.1:8787/ready --invoke-url http://127.0.0.1:8787/invoke',
-      'attest agent add support --jsonl-command "node ./bridge.mjs" --bridge-concurrency multiplexed',
-      'attest agent add support --stream-url https://example.com/events --stream-framing sse --terminal-pointer /type --terminal-value \'"result"\' --response-pointer /output',
-      'attest agent add support --websocket-url wss://example.com/agent --header-env Authorization=AGENT_TOKEN --connection-mode multiplexed --response-pointer /output',
-      'attest agent add async-coder --callback-trigger-url https://example.com/runs --callback-artifact-url https://example.com/artifacts/{{artifact_id}}',
-      'attest agent add --from-json ./agent-add.json --output json',
+      `attest agent add bot --stdout text --argv-json '["python3","support_bot.py","{{input}}"]'`,
+      `attest agent add bot --stdout json --argv-json '["node","bot.mjs"]' --response-pointer /answer`,
+      `attest agent add support --argv-json '["node","agent.mjs"]'`,
+      `attest agent add chat --stream-url "$CHAT_URL" --stream-format openai-chat --header-env Authorization=CHAT_AUTHORIZATION --body '{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"{{input}}"}]}'`,
+      'attest agent import request.curl --type curl --as support --map-body /prompt=/question --response-pointer /answer',
     ],
     options: addOptionHelp(),
   });

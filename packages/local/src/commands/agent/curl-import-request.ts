@@ -1,4 +1,9 @@
-import { parseWithSchema, commandRequestSchema, tryOwned } from '@attest/contracts';
+import {
+  parseWithSchema,
+  commandRequestSchema,
+  tryOwned,
+  type StreamFormat,
+} from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError } from '../../errors/index.js';
@@ -13,8 +18,17 @@ import type { AgentRequest } from './types.js';
 type CurlImportRequest = Extract<AgentRequest<'agent.import'>, { source_type: 'curl' }>;
 
 /** CLI drafts can omit polling fields until commandRequestSchema reports every missing value. */
-type CurlImportCandidate = Omit<CurlImportRequest, 'polling'> & {
-  polling?: Partial<NonNullable<CurlImportRequest['polling']>>;
+type PollingImport = Extract<CurlImportRequest, { polling: object }>;
+
+type DirectImport = Extract<CurlImportRequest, { extraction: object }>;
+
+type CurlImportCandidate = Omit<
+  Extract<CurlImportRequest, { stream_format: StreamFormat }>,
+  'stream_format'
+> & {
+  extraction?: DirectImport['extraction'];
+  polling?: Partial<PollingImport['polling']>;
+  stream_format?: StreamFormat;
 };
 
 /** cURL import flags, before they become one validated agent.import request. */
@@ -22,6 +36,7 @@ type CurlImportFields = {
   agentId: string;
   allowLiteral?: readonly string[];
   attemptTimeout?: string;
+  bearerEnv?: string;
   bodyTimeout?: string;
   connectTimeout?: string;
   dryRun?: boolean;
@@ -45,9 +60,10 @@ type CurlImportFields = {
   replace?: boolean;
   requestCapBytes?: string;
   responseCapBytes?: string;
-  responsePointer: string;
+  responsePointer?: string;
   retries?: string;
   retryDelay?: string;
+  streamFormat?: StreamFormat;
   source: string;
   tracePointer?: string;
   yes?: boolean;
@@ -176,8 +192,33 @@ const createCurlImportRequest = Effect.fn('createCurlImportRequest')(function* (
     source: fields.source,
     source_type: 'curl',
     as: fields.agentId,
-    extraction: { result_pointer: fields.responsePointer },
+    bearer_env: fields.bearerEnv,
   };
+
+  if (fields.streamFormat !== undefined) {
+    const unused = [
+      [fields.responsePointer, '--response-pointer'],
+      [fields.errorPointer, '--error-pointer'],
+      [fields.tracePointer, '--trace-pointer'],
+      [fields.remoteJobIdPointer, '--remote-job-id-pointer'],
+      [pollingSelected ? true : undefined, 'polling flags'],
+    ].find(([value]) => value !== undefined);
+
+    if (unused !== undefined)
+      return yield* new LocalError(
+        'cli_usage',
+        `--stream-format cannot be combined with ${unused[1]}.`,
+      );
+
+    candidate.stream_format = fields.streamFormat;
+  } else {
+    candidate.extraction = {
+      result_pointer: fields.responsePointer ?? '/answer',
+      error_pointer: fields.errorPointer,
+      trace_pointer: fields.tracePointer,
+      remote_job_id_pointer: fields.remoteJobIdPointer,
+    };
+  }
 
   if (fields.name !== undefined) candidate = { ...candidate, name: fields.name };
 
@@ -198,24 +239,6 @@ const createCurlImportRequest = Effect.fn('createCurlImportRequest')(function* (
 
   if (options.allowLiteral !== undefined)
     candidate = { ...candidate, allow_literals: options.allowLiteral };
-
-  if (options.errorPointer !== undefined)
-    candidate = {
-      ...candidate,
-      extraction: { ...candidate.extraction, error_pointer: options.errorPointer },
-    };
-
-  if (options.tracePointer !== undefined)
-    candidate = {
-      ...candidate,
-      extraction: { ...candidate.extraction, trace_pointer: options.tracePointer },
-    };
-
-  if (options.remoteJobIdPointer !== undefined)
-    candidate = {
-      ...candidate,
-      extraction: { ...candidate.extraction, remote_job_id_pointer: options.remoteJobIdPointer },
-    };
 
   if (pollingSelected) {
     let polling: NonNullable<CurlImportCandidate['polling']> = {
@@ -344,7 +367,7 @@ const createCurlImportRequest = Effect.fn('createCurlImportRequest')(function* (
  */
 const findUnboundCurlCredential = Effect.fn('findUnboundCurlCredential')(function* (
   source: string,
-  bindings: Pick<CurlImportFields, 'allowLiteral' | 'headerEnv' | 'queryEnv'>,
+  bindings: Pick<CurlImportFields, 'allowLiteral' | 'bearerEnv' | 'headerEnv' | 'queryEnv'>,
 ) {
   const headerSecrets = yield* parseEnvironmentBindings(bindings.headerEnv, '--header-env');
   const querySecrets = yield* parseEnvironmentBindings(bindings.queryEnv, '--query-env');
@@ -353,6 +376,7 @@ const findUnboundCurlCredential = Effect.fn('findUnboundCurlCredential')(functio
   return yield* tryOwned(CurlImportError, () => {
     parseCurlCommand(source, {
       allowLiterals: bindings.allowLiteral,
+      bearerEnv: bindings.bearerEnv,
       headerSecrets,
       querySecrets,
     });

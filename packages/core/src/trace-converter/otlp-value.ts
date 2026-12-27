@@ -1,6 +1,4 @@
-import { looseStruct, parseWithSchema } from '@attest/contracts';
-import * as Effect from 'effect/Effect';
-import * as Option from 'effect/Option';
+import { looseStruct, parseWithSchema, type JsonValue } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import * as SchemaGetter from 'effect/SchemaGetter';
 
@@ -21,7 +19,7 @@ const intValueSchema = Schema.Union([
   ),
 ]);
 
-/** Decodes only the scalar AnyValue variants Attest supports. */
+/** Decodes the scalar variants of the OTLP AnyValue union. */
 const anyValueSchema = Schema.Union([
   looseStruct({ stringValue: Schema.String }).pipe(
     Schema.decodeTo(Schema.String, {
@@ -55,29 +53,87 @@ const anyValueSchema = Schema.Union([
   ),
 ]);
 
-const keyValueSchema = looseStruct({ key: Schema.String, value: anyValueSchema });
+const keyValueSchema = looseStruct({ key: Schema.String, value: Schema.Unknown });
 
-/** Drops malformed and unsupported attributes without failing a valid trace. */
-const attributesSchema = Schema.Array(Schema.Unknown).pipe(
-  Schema.catchDecoding(() => Effect.succeed(Option.some([]))),
-  Schema.decodeTo(Schema.Record(Schema.String, scalarSchema), {
-    decode: SchemaGetter.transform((entries) => {
-      const attributes: Record<string, AttributeValue> = {};
+const arrayValueSchema = looseStruct({
+  arrayValue: looseStruct({ values: Schema.optional(Schema.Array(Schema.Unknown)) }),
+});
 
-      for (const entry of entries) {
-        const parsed = parseWithSchema(keyValueSchema, entry);
+const kvlistValueSchema = looseStruct({
+  kvlistValue: looseStruct({ values: Schema.optional(Schema.Array(keyValueSchema)) }),
+});
 
-        if (parsed.ok) attributes[parsed.value.key] = parsed.value.value;
-      }
+/** Recursively decodes OTLP arrays and key-value lists alongside scalar AnyValue variants. */
+// BOUNDARY: AnyValue variants are schema-decoded before accessing their contents.
+const decodeValue = (value: unknown): JsonValue | undefined => {
+  const scalar = parseWithSchema(anyValueSchema, value);
 
-      return attributes;
-    }),
-    encode: SchemaGetter.transform((attributes) =>
-      Object.entries(attributes).map(([key, value]) => ({ key, value })),
-    ),
-  }),
-  Schema.withDecodingDefault(Effect.succeed([])),
-  Schema.catchDecoding(() => Effect.succeed(Option.some({}))),
-);
+  if (scalar.ok) return scalar.value;
+  const array = parseWithSchema(arrayValueSchema, value);
 
-export { attributesSchema, type AttributeValue };
+  if (array.ok) {
+    const items: JsonValue[] = [];
+
+    for (const item of array.value.arrayValue.values ?? []) {
+      const decoded = decodeValue(item);
+
+      if (decoded === undefined) return undefined;
+      items.push(decoded);
+    }
+
+    return items;
+  }
+
+  const list = parseWithSchema(kvlistValueSchema, value);
+
+  if (!list.ok) return undefined;
+  const entries: [string, JsonValue][] = [];
+
+  for (const entry of list.value.kvlistValue.values ?? []) {
+    const decoded = decodeValue(entry.value);
+
+    if (decoded === undefined) return undefined;
+    entries.push([entry.key, decoded]);
+  }
+
+  return Object.fromEntries(entries);
+};
+
+/** Preserves structured values as JSON text in scalar Attest attributes. */
+// BOUNDARY: Untrusted OTLP attributes are checked as an array, then each entry is decoded.
+const decodeAttributes = (
+  raw: unknown,
+  onDrop: (key?: string) => void,
+): Record<string, AttributeValue> => {
+  if (raw === undefined) return {};
+  const array = parseWithSchema(Schema.Array(Schema.Unknown), raw);
+
+  if (!array.ok) {
+    onDrop();
+
+    return {};
+  }
+
+  const entries: [string, AttributeValue][] = [];
+
+  for (const entry of array.value) {
+    const parsed = parseWithSchema(keyValueSchema, entry);
+    const value = parsed.ok ? decodeValue(parsed.value.value) : undefined;
+
+    if (value === undefined) {
+      onDrop(parsed.ok ? parsed.value.key : undefined);
+
+      continue;
+    }
+
+    if (parsed.ok) {
+      const scalar = parseWithSchema(scalarSchema, value);
+
+      entries.push([parsed.value.key, scalar.ok ? scalar.value : JSON.stringify(value)]);
+    }
+  }
+
+  return Object.fromEntries(entries);
+};
+
+export { decodeAttributes, type AttributeValue };

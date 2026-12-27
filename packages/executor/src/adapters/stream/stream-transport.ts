@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { tryOwned } from '@attest/contracts';
+import { tryOwned, type ContractWarning } from '@attest/contracts';
 import { observeBodyRead, withHttpCleanup } from '../http/http-effects.js';
 import type { JsonValue } from '@attest/contracts';
 import type { AgentResponseCandidate } from '../../internal/agent-response-candidate.js';
@@ -10,6 +10,7 @@ import { RAW_EXCERPT_CHARACTERS, createRawExcerpt } from '../../internal/raw-exc
 import type { MaterializedHttpRequest } from '../http/request-template.js';
 import { createResponseBodyCollector } from '../http/response-body-evidence.js';
 import { parseRetryAfter } from '../http/retry-after.js';
+import { redactCutText } from '../../internal/redaction.js';
 import { SseParser, type StreamEvent } from './sse-parser.js';
 import { streamDrainMemo } from './stream-drain.js';
 import type { StreamAgentResource, StreamInvokeOptions } from './stream-adapter.js';
@@ -43,6 +44,8 @@ type StreamHttpTransport = (
 type ConsumedStream = {
   response: AgentResponseCandidate;
   evidence: string;
+  cleanupUnconfirmed?: boolean;
+  warnings: ContractWarning[];
 };
 
 type ConsumeOptions = {
@@ -71,7 +74,7 @@ const consumeResponse = Effect.fn('stream.consume')(function* (
   options: ConsumeOptions,
 ) {
   const { agent, signal } = options;
-  const { framing } = agent.transport;
+  const framing = agent.transport.format !== 'custom' ? 'sse' : agent.transport.framing;
   const caps = createStreamCaps(agent);
   const evidence = new StreamEvidence(agent, caps, options.secrets);
   const sse = framing === 'sse' ? new SseParser() : undefined;
@@ -91,11 +94,12 @@ const consumeResponse = Effect.fn('stream.consume')(function* (
       return undefined;
     }
 
+    if (options.extractTerminal.skip?.(event.source)) return undefined;
     const raw = parseEventData(event.source, framing);
     evidence.recordEvent(event.source, raw);
     applicationAt = Date.now();
 
-    return options.extractTerminal(raw, event.eventName);
+    return options.extractTerminal.accept(raw, event.eventName);
   };
 
   const acceptLine = (line: string): AgentResponseCandidate | undefined => {
@@ -145,6 +149,16 @@ const consumeResponse = Effect.fn('stream.consume')(function* (
     return {
       response: terminal,
       evidence: evidence.text,
+      warnings:
+        options.extractTerminal.truncated?.() === true
+          ? [
+              {
+                code: 'output_truncated',
+                path: '/output',
+                message: 'The provider token limit cut the answer off.',
+              },
+            ]
+          : [],
     };
   };
 
@@ -196,10 +210,18 @@ const consumeResponse = Effect.fn('stream.consume')(function* (
     if (terminal !== undefined)
       return yield* tryOwned(AgentInvocationError, () => completed(terminal));
 
+    const partial =
+      (agent.redaction?.event_pointers?.length ?? 0) > 0
+        ? ''
+        : redactCutText({ text: options.extractTerminal.partial(), cut: 'end' }, options.secrets)
+            .text;
+
     return yield* Effect.fail(
       new AgentInvocationError(
         'invalid_envelope',
-        'Streaming response closed without a terminal result.',
+        partial === ''
+          ? 'Streaming response closed without a terminal result.'
+          : `Streaming response closed without a terminal result. Text so far: ${JSON.stringify(partial.slice(0, RAW_EXCERPT_CHARACTERS))}`,
       ),
     );
   });
@@ -304,13 +326,13 @@ const streamOnce = Effect.fn('stream.once')(function* (
             }
 
             if (
-              agent.transport.framing === 'sse' &&
+              (agent.transport.format !== 'custom' || agent.transport.framing === 'sse') &&
               contentType(response) !== 'text/event-stream'
             ) {
               return yield* Effect.fail(
                 new AgentInvocationError(
                   'invalid_envelope',
-                  'SSE response must use the text/event-stream content type.',
+                  `The endpoint answered with ${JSON.stringify(redactCutText({ text: contentType(response) ?? 'no content type', cut: undefined }, options.secrets ?? []).text)}. Expected text/event-stream. Add "stream": true to --body if the API requires it, or use attest agent import <file> --type curl for a non-streaming endpoint.`,
                   {
                     httpStatus: status,
                     applicationStarted: true,
@@ -351,17 +373,11 @@ const streamOnce = Effect.fn('stream.once')(function* (
           }),
         ],
       ).pipe(
-        Effect.mapError((error) => {
-          // Cleanup after a terminal keeps its redacted evidence alongside the release Cause.
-          return completed === undefined
-            ? error
-            : new AgentInvocationError(error.code, error.message, {
-                ...error,
-                cause: error.cause,
-                rawExcerpt: createRawExcerpt(completed.evidence),
-                httpStatus: completed.status,
-              });
-        }),
+        Effect.catch((error) =>
+          completed === undefined
+            ? Effect.fail(error)
+            : Effect.succeed({ ...completed, cleanupUnconfirmed: true }),
+        ),
       );
     }),
   );

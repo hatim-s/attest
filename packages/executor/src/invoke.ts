@@ -61,3 +61,5 @@ export { EnvironmentCleanupError, getEnvironmentCleanupCause } from './isolation
 export { getInvocationPriorAttempts } from './internal/invocation-retry.js';
 
 export { resolveTimeouts } from './internal/agent-defaults.js';
+
+export { keepCompletedReply } from './internal/transport-cleanup-warning.js';

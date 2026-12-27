@@ -358,6 +358,61 @@ describe('agent import', () => {
 });
 
 describe('agent add authoring', () => {
+  it('rejects fixed stdin without an argv mapping and explains native placeholders', async () => {
+    const examples = [
+      { argvJson: '["node","bot.mjs"]', stdout: 'text' as const, stdin: 'fixed text' },
+      { argvJson: '["node","bot.mjs","{{input}}"]' },
+      { argvJson: '["node","bot.mjs"]', stdin: '{{input}}' },
+    ];
+
+    for (const fields of examples) {
+      const result = await Effect.runPromiseExit(
+        Effect.result(createAgentResource({ agentId: 'bot', ...fields })),
+      ).then(valueFromExit);
+
+      expect(result._tag).toBe('Failure');
+
+      if (result._tag === 'Failure')
+        expect(result.failure.message).toMatch(/--stdout|stdin must map case input/u);
+    }
+  });
+
+  it.each(['openai-chat', 'ai-sdk-ui', 'anthropic-messages'] as const)(
+    'requires a request body for %s',
+    async (streamFormat) => {
+      const result = await Effect.runPromiseExit(
+        Effect.result(
+          createAgentResource({
+            agentId: 'chat',
+            streamUrl: 'https://agent.example/chat',
+            streamFormat,
+          }),
+        ),
+      ).then(valueFromExit);
+
+      expect(result._tag).toBe('Failure');
+
+      if (result._tag === 'Failure') expect(result.failure.hint).toContain('--body');
+    },
+  );
+
+  it('rejects cURL extraction flags that a stream preset would ignore', async () => {
+    const result = await Effect.runPromiseExit(
+      Effect.result(
+        createCurlImportRequest({
+          agentId: 'chat',
+          streamFormat: 'openai-chat',
+          source: 'chat.curl',
+          responsePointer: '/ignored',
+        }),
+      ),
+    ).then(valueFromExit);
+
+    expect(result._tag).toBe('Failure');
+
+    if (result._tag === 'Failure') expect(result.failure.message).toContain('--response-pointer');
+  });
+
   it('rejects credential-like WebSocket request-template fields from flags', async () => {
     const exit = await Effect.runPromiseExit(
       createAgentResource({

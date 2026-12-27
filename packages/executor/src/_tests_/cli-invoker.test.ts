@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import type { AgentRequest } from '@attest/contracts';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, chmod, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -193,6 +193,76 @@ const parseStderrProcessId = (stderrExcerpt: string | undefined): number => {
 };
 
 describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
+  it.skipIf(process.getuid?.() === 0 || process.platform === 'win32')(
+    'keeps a valid answer if removing its temporary directory fails',
+    async () => {
+      const fixture = await mkdtemp(join(tmpdir(), 'attest-cleanup-fixture-'));
+      const marker = join(fixture, 'attempt');
+      await writeFile(marker, '');
+
+      try {
+        const target = createInlineTarget(`
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const blocked = path.join(process.cwd(), 'blocked');
+          fs.mkdirSync(blocked);
+          fs.writeFileSync(path.join(blocked, 'file'), 'owned fixture');
+          fs.writeFileSync(${JSON.stringify(marker)}, blocked);
+          fs.chmodSync(blocked, 0);
+          console.log('{"protocol":"attest.agent-invocation","output":"done"}');
+        `);
+
+        const result = await Effect.runPromise(
+          invokeAgent(target, request, {
+            ...createOptions(),
+            retries: 2,
+          }),
+        );
+
+        expect(result).toMatchObject({
+          status: 'ok',
+          raw: { output: 'done' },
+          attempts: [{ status: 'ok', warnings: [{ code: 'transport_cleanup_unconfirmed' }] }],
+        });
+        expect(JSON.stringify(result.warnings)).toContain('blocked');
+      } finally {
+        const blocked = await readFile(marker, 'utf8');
+
+        if (blocked !== '') {
+          await chmod(blocked, 0o700);
+          await rm(join(blocked, '..'), { recursive: true, force: true });
+        }
+
+        await rm(fixture, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.each([
+    { input: 'one\0two', message: 'NUL byte' },
+    { input: 'a'.repeat(2 * 1024 * 1024), message: "Pass it with --stdin '{{input}}'." },
+  ])('rejects non-launchable mapped arguments without retrying', async ({ input, message }) => {
+    const result = await Effect.runPromise(
+      invokeAgent(
+        {
+          type: 'cli',
+          command: [process.execPath, '{{input}}'],
+          mapping: { stdout: 'text' },
+        },
+        { ...request, input },
+        { ...createOptions(), retries: 2 },
+      ),
+    );
+
+    expect(result).toMatchObject({
+      status: 'invocation_error',
+      error: { code: 'spawn_failed', retryable: false },
+      attempts: [{ status: 'invocation_error' }],
+    });
+
+    if (result.status === 'invocation_error') expect(result.error.message).toContain(message);
+  });
+
   it('settles after a silent root exits while a helper holds the stdout pipe', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-silent-root-'));
     const marker = join(directory, 'helper-ended');
