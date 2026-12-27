@@ -686,7 +686,7 @@ test('a case that never started is stored as redacted as one that ran', async ()
 test('publishes only verified JUnit bytes and leaves no stage after rejection', async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'attest-junit-native-')));
   directories.push(root);
-  const writer = createEvalArtifactWriter(root);
+  const writer = createEvalArtifactWriter(join(root, 'result.xml'));
   const contents = '<testsuites/>\n';
 
   const payload = {

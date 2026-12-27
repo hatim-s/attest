@@ -17,6 +17,7 @@ import {
 import { toSampledCaseList } from '@attest/core';
 
 import { summarizeEvalCases } from '../normalization.js';
+import type { RunFailure } from './run-failures.js';
 import type {
   EvalExecutionResult,
   EvalRunStatus,
@@ -43,6 +44,7 @@ type RunResultFacts = {
   grading: ReturnType<typeof evaluatePassGates>;
   /** Absent without a baseline, and when the diff could not be made. */
   comparison: { baseline_comparison: BaselineComparison } | undefined;
+  warnings?: readonly { code: string; message: string }[];
   terminalFailure: EvalTerminalFailureFactory;
 };
 
@@ -57,6 +59,7 @@ const completedResult = ({
   failingCases,
   comparison,
   grading,
+  warnings = [],
 }: RunResultFacts): EvalFinalResultData => {
   const { verdict, passGates } = grading;
 
@@ -66,7 +69,7 @@ const completedResult = ({
     command: 'eval.run' as const,
     project_hash_before: run.snapshot.project_hash,
     project_hash_after: run.snapshot.project_hash,
-    warnings: [],
+    warnings,
   };
 
   let additions: Pick<EvalRun['snapshot'], 'selection'> &
@@ -92,10 +95,18 @@ const completedResult = ({
   if (run.effective_command.resolved.junit_path !== undefined)
     additions = { ...additions, junit_path: run.effective_command.resolved.junit_path };
 
+  const passResult = { ...payload, ...additions, verdict: 'pass' as const };
+
+  const hasFailingCases =
+    failingCases.failing_cases.length + failingCases.omitted_failing_cases > 0;
+
   return verdict === 'pass'
     ? {
         exit_code: 0,
-        result: { ...sharedResult, result: { ...payload, ...additions, verdict: 'pass' } },
+        result: {
+          ...sharedResult,
+          result: hasFailingCases ? { ...passResult, ...failingCases } : passResult,
+        },
       }
     : {
         exit_code: 1,
@@ -106,7 +117,25 @@ const completedResult = ({
       };
 };
 
-type RunOutcome = { status: EvalRunStatus; timedOut: boolean; stepFailures: readonly string[] };
+type RunOutcome = {
+  status: EvalRunStatus;
+  expiredLimitMs?: number;
+  failures: readonly RunFailure[];
+  finishedCases: number;
+};
+
+/** Reports the elapsed limit and how to change the option that supplied it. */
+const deadlineMessage = (run: Readonly<EvalRun>, limit: number, finishedCases: number): string => {
+  const { request } = run.effective_command;
+  const duration = limit % 1_000 === 0 ? `${limit / 1_000}s` : `${limit}ms`;
+
+  const guidance =
+    request.timeout_ms === undefined
+      ? 'Pass a longer --timeout, or remove defaults.eval_timeout_ms from the project or test.'
+      : 'Pass a longer --timeout, or leave it out.';
+
+  return `The run reached its ${duration} limit with ${finishedCases} of ${run.snapshot.selected_cases.length} cases done. ${guidance}`;
+};
 
 /**
  * Says what failed from counts and fixed step text, so no raw error message reaches the output. The
@@ -114,25 +143,34 @@ type RunOutcome = { status: EvalRunStatus; timedOut: boolean; stepFailures: read
  */
 const failureMessage = (
   { error_cases, total_cases }: EvalRunSummary,
-  { status, timedOut, stepFailures }: RunOutcome,
+  { status, expiredLimitMs, failures, finishedCases }: RunOutcome,
+  run: Readonly<EvalRun>,
 ): string => {
   const errored = error_cases === 0 ? [] : [`${error_cases} of ${total_cases} cases errored.`];
 
   const own =
     status === 'cancelled'
       ? ['Eval run was cancelled.']
-      : timedOut
-        ? ['Eval run deadline exceeded.']
+      : expiredLimitMs !== undefined
+        ? [deadlineMessage(run, expiredLimitMs, finishedCases)]
         : errored;
 
-  return [...own, ...new Set(stepFailures)].join(' ') || 'Eval run failed.';
+  const messages = failures.flatMap(({ code, message }) =>
+    code === 'case_evidence' ? [] : [message],
+  );
+
+  return [...own, ...new Set(messages)].join(' ') || 'Eval run failed.';
 };
 
 /** Picks the terminal result envelope for a finished run. */
 const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFinalResultData => {
   const { status } = outcome;
 
-  if (status === 'completed') return completedResult(facts);
+  const warnings = outcome.failures.flatMap(({ code, message }) =>
+    code === 'cleanup_warning' ? [{ code, message }] : [],
+  );
+
+  if (status === 'completed') return completedResult({ ...facts, warnings });
 
   const { run, summary, failingCases, comparison, terminalFailure } = facts;
 
@@ -149,27 +187,66 @@ const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFina
     ...failingCases,
   };
 
+  const outputFailure = outcome.failures.find(({ code }) => code === 'output_write_failed');
+
+  if (
+    status === 'failed' &&
+    outputFailure !== undefined &&
+    outcome.expiredLimitMs === undefined &&
+    summary.error_cases === 0 &&
+    outcome.failures.every(({ code }) => code !== 'run_failed')
+  )
+    return terminalFailure('output_write_failed', outputFailure.message, details);
+
   return terminalFailure(
     status === 'cancelled' ? 'cancelled' : 'run_failed',
-    failureMessage(summary, outcome),
+    failureMessage(summary, outcome, run),
     details,
   );
 };
 
-/** Replaces a terminal result that could not be emitted, without the list that may have been why. */
-const undeliveredResult = ({
-  run,
-  summary,
-  failingCases,
-  terminalFailure,
-}: RunResultFacts): EvalFinalResultData =>
-  terminalFailure('run_failed', 'Eval terminal event emission failed.', {
+/** Emits a smaller envelope when the full details cannot fit a terminal event. */
+const compactTerminalResult = (
+  data: EvalFinalResultData,
+  { run, summary, failingCases }: RunResultFacts,
+  status: EvalRunStatus,
+): EvalFinalResultData => {
+  const message = `Some terminal details were omitted. Run attest show run ${run.run_id} to inspect the saved result.`;
+
+  const details = {
     run_id: run.run_id,
-    status: 'failed',
     summary,
     failing_cases: [],
     omitted_failing_cases: failingCases.failing_cases.length + failingCases.omitted_failing_cases,
-  });
+  };
+
+  const warnings = [{ code: 'terminal_details_omitted', message }];
+  const payload = { ...details, status: 'completed' as const, snapshot_hash: run.snapshot_hash };
+
+  if (data.exit_code === 0)
+    return {
+      exit_code: 0,
+      result: { ...data.result, warnings, result: { ...payload, verdict: 'pass' } },
+    };
+
+  if (data.result.ok)
+    return {
+      exit_code: 1,
+      result: { ...data.result, warnings, result: { ...payload, verdict: 'fail' } },
+    };
+
+  return {
+    exit_code: data.exit_code,
+    result: {
+      ...data.result,
+      error: {
+        ...data.result.error,
+        message: `${data.result.error.message.slice(0, 1024)} ${message}`,
+        details: { ...details, status },
+      },
+    },
+  };
+};
 
 /** Creates a contract-shaped result-only response for failures before orchestration starts. */
 const preOrchestrationFailure = <Payload>(
@@ -211,6 +288,6 @@ export {
   defaultTerminalFailure,
   preOrchestrationFailure,
   terminalResultFor,
-  undeliveredResult,
+  compactTerminalResult,
   type RunResultFacts,
 };

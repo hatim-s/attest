@@ -1,3 +1,4 @@
+import { controlRunProcessGroups } from '@attest/executor/invoke';
 import * as Deferred from 'effect/Deferred';
 import { PROJECT_STORE_PATH } from '../project/project-store-path.js';
 import { CancellationRegistry } from '../commands/eval/eval-cancellation-registry.js';
@@ -27,7 +28,8 @@ import {
   registerEvalRun,
   unregisterEvalRun,
 } from '../commands/eval/eval-cancellation.js';
-import { prepareEvalProjectFile } from '../commands/eval/eval-project-path.js';
+import { prepareOutputFile, preflightOutputFile } from '../internal/output-path.js';
+import { prepareProjectFile } from '../project/project-path.js';
 import { EvalEventQueue } from '../commands/eval/eval-event-source.js';
 import {
   createEvalArtifactWriter,
@@ -38,9 +40,13 @@ import { resolveEvalRun } from '../commands/eval/eval-resolver.js';
 import { metricSandboxIsolation } from '../commands/eval/metric-sandbox.js';
 import { loadCommandProject } from '../commands/project/load-command-project.js';
 import { readGitMetadata } from './git-metadata.js';
+import { reportRunHistory, type RunHistoryNotice } from './reconcile-interrupted-runs.js';
 import { readStoredRun } from './read-stored-run.js';
 
 type RunConfigurationOptions = {
+  onRepair?: RunHistoryNotice;
+  onProgress?: (event: EvalEvent) => Effect.Effect<void>;
+  allowExternalJUnit?: boolean;
   argv: readonly string[];
   project?: string;
   signal: AbortSignal;
@@ -83,15 +89,28 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
   if (git !== undefined) runCandidate = { ...runCandidate, git: git };
   const run = parseWithSchemaSync(evalRunSchema, runCandidate);
 
-  const storePath = yield* prepareEvalProjectFile(project.root, PROJECT_STORE_PATH, {
+  const storePath = yield* prepareProjectFile(project.root, PROJECT_STORE_PATH, {
     errorCode: 'run_failed',
     message: 'The eval run store is not a safe project file.',
   });
+
+  yield* reportRunHistory(project.root, options.onRepair);
 
   // Confirm the baseline exists before any candidate side effect.
   const baselineRunId = resolved.effectiveCommand.resolved.baseline_run_id;
 
   if (baselineRunId !== undefined) yield* readStoredRun(storePath, baselineRunId);
+
+  const junitPath = resolved.effectiveCommand.resolved.junit_path;
+  const allowExternalJUnit = options.allowExternalJUnit === true;
+
+  const destination =
+    junitPath === undefined
+      ? undefined
+      : yield* prepareOutputFile(project.root, junitPath, allowExternalJUnit);
+
+  if (junitPath !== undefined && destination !== undefined)
+    yield* preflightOutputFile(junitPath, destination);
 
   const application = yield* EvalApplication;
   const store = yield* applicationStore(project.root);
@@ -116,6 +135,10 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
 
   const task = Effect.scoped(
     Effect.gen(function* () {
+      yield* Effect.acquireRelease(controlRunProcessGroups(run.run_id, 'acquire'), () =>
+        controlRunProcessGroups(run.run_id, 'release'),
+      );
+
       const registry = yield* registerEvalRun(project.root, run.run_id).pipe(
         Effect.onError((cause) => Deferred.failCause(ready, cause)),
       );
@@ -131,10 +154,12 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
             runner,
             createEvalPersistenceAdapter(store, {
               cases: resolved.cases,
+              storePath,
               projectRoot: project.root,
             }),
             {
-              artifacts: createEvalArtifactWriter(project.root),
+              artifacts:
+                destination === undefined ? undefined : createEvalArtifactWriter(destination),
               baseline: createEvalBaselineAdapter(store),
               isolation:
                 metricSandbox === undefined
@@ -142,7 +167,8 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
                   : metricSandboxIsolation(project.root, resolved.cases, {
                       image: metricSandbox.image,
                     }),
-              onEvent: (event) => queue.offer(event),
+              onEvent: (event) =>
+                queue.offer(event).pipe(Effect.andThen(options.onProgress?.(event) ?? Effect.void)),
               signal: AbortSignal.any([options.signal, registry.signal, controller.signal]),
               terminalFailure: options.terminalFailure,
             },

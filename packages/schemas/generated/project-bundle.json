@@ -2815,6 +2815,18 @@
                   "anyOf": [
                     {
                       "exclusiveMinimum": 0,
+                      "maximum": 256,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "eval_timeout_ms": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
                       "maximum": 9007199254740991,
                       "type": "integer"
                     },
@@ -3307,7 +3319,7 @@
                       "anyOf": [
                         {
                           "exclusiveMinimum": 0,
-                          "maximum": 9007199254740991,
+                          "maximum": 256,
                           "type": "integer"
                         },
                         {
@@ -3589,7 +3601,7 @@
                                   "properties": {
                                     "count": {
                                       "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991,
+                                      "maximum": 256,
                                       "type": "integer"
                                     },
                                     "directory": {

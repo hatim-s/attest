@@ -228,6 +228,13 @@ const runRecordBaseSchema = stripStruct({
   coverage: Schema.optional(runCoverageSchema),
 });
 
+const runFailureReasonSchema = Schema.Union([
+  Schema.Struct({ code: Schema.Literal('interrupted') }),
+  Schema.Struct({ code: Schema.Literal('hook_failed'), message: nonemptyStringSchema }),
+]);
+
+type RunFailureReason = typeof runFailureReasonSchema.Type;
+
 const runRecordSchema = Schema.Union([
   stripStruct({
     ...runRecordBaseSchema.from.schema.fields,
@@ -238,6 +245,7 @@ const runRecordSchema = Schema.Union([
     ...runRecordBaseSchema.from.schema.fields,
     status: Schema.Literals(['completed', 'failed', 'cancelled']),
     finishedAt: isoTimestampSchema,
+    reason: Schema.optional(runFailureReasonSchema),
   }),
 ]);
 
@@ -315,11 +323,14 @@ export {
   diffCaseSchema,
   runRecordSchema,
   storedCaseExecutionSchema,
+  storedStoryTurnSchema,
   type StoredStoryTurn,
   storedMetricEvaluationSchema,
   type CaseRecord,
   type DiffCase,
   type RunMetadata,
+  runFailureReasonSchema,
+  type RunFailureReason,
   type RunRecord,
   type RunSummary,
   type RunCoverage,

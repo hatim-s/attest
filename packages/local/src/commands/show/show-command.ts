@@ -1,3 +1,4 @@
+import { reportRunHistory, type RunHistoryNotice } from '../../run/reconcile-interrupted-runs.js';
 import * as Effect from 'effect/Effect';
 import type { JsonValue } from '@attest/contracts';
 
@@ -21,6 +22,7 @@ type ShowTarget =
 type ShowResourceType = ShowTarget['resourceType'];
 
 type ShowCommandOptions = ShowTarget & {
+  onRepair?: RunHistoryNotice;
   project?: string;
   workingDirectory: string;
 };
@@ -67,6 +69,7 @@ const showResource = Effect.fn('showResource')(function* (
 const runShowCommand = Effect.fn('runShowCommand')(function* (options: ShowCommandOptions) {
   if (options.resourceType === 'run') {
     const { root } = yield* discoverProject(options);
+    yield* reportRunHistory(root, options.onRepair);
 
     return {
       operation: 'show' as const,
@@ -76,6 +79,7 @@ const runShowCommand = Effect.fn('runShowCommand')(function* (options: ShowComma
 
   if (options.resourceType === 'case') {
     const { root } = yield* discoverProject(options);
+    yield* reportRunHistory(root, options.onRepair);
 
     return {
       operation: 'show' as const,

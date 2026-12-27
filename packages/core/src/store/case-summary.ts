@@ -58,20 +58,22 @@ const computeCaseVerdict = (
   return failed ? 'fail' : 'pass';
 };
 
-/** Totals verdicts and every metric error row, so runtime results and stored runs count alike. */
+/** Counts failures of metrics that had agent output to evaluate. */
+const isMetricError = (metric: StoredMetricEvaluation): boolean =>
+  metric.status === 'error' && metric.error.kind !== 'skipped_no_output';
+
+/** Totals verdicts and executed metric errors for live and stored runs. */
 const summarizeVerdicts = (
   cases: readonly {
     verdict: CaseVerdict;
-    metrics: readonly Pick<StoredMetricEvaluation, 'status'>[];
+    metrics: readonly StoredMetricEvaluation[];
   }[],
 ): RunSummary => ({
   totalCases: cases.length,
   passedCases: cases.filter(({ verdict }) => verdict === 'pass').length,
   failedCases: cases.filter(({ verdict }) => verdict === 'fail').length,
   errorCases: cases.filter(({ verdict }) => verdict === 'error').length,
-  metricErrorCount: cases
-    .flatMap(({ metrics }) => metrics)
-    .filter(({ status }) => status === 'error').length,
+  metricErrorCount: cases.flatMap(({ metrics }) => metrics).filter(isMetricError).length,
 });
 
 /** Applies the verdict rule to a stored case, which carries its own evidence. */
@@ -133,7 +135,7 @@ const summarizeCaseRecord = (record: CaseRecord): CaseSummary => {
       evaluated: record.metrics.filter(({ status }) => status === 'evaluated').length,
       passed: record.metrics.filter((metric) => metric.status === 'evaluated' && metric.pass)
         .length,
-      errors: record.metrics.filter(({ status }) => status === 'error').length,
+      errors: record.metrics.filter(isMetricError).length,
     },
   };
 
@@ -145,6 +147,7 @@ const summarizeCaseRecord = (record: CaseRecord): CaseSummary => {
 export {
   caseRecordVerdict,
   computeCaseVerdict,
+  isMetricError,
   summarizeCaseRecord,
   summarizeVerdicts,
   toDiffCase,

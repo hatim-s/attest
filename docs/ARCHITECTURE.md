@@ -284,10 +284,10 @@ beside its fixtures and participates in contracts' test cache inputs. Contracts
 owns named schema choices and the default agent request size. The callback client
 can configure its receiver limit to match a larger authored sender limit.
 
-Local project paths have one owner in `project/project-store-path`. Store read
-cleanup lives in `store/internal`, and shared release-cause composition lives in
-`local/internal`. Cancellation reads stored state without importing run execution
-composition. Cloud link and synchronization use the project lock owner, preserving
+Project path validation lives in `project/project-path`, and the canonical store
+location lives in `project/project-store-path`. The command layer repairs interrupted
+runs before reading history. Store read cleanup stays in `store/internal`.
+Cancellation reads stored state without importing run execution composition. Cloud link and synchronization use the project lock owner, preserving
 the primary outcome and every failed release. Device polling and logout recover
 only a single typed failure with confirmed cleanup.
 

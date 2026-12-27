@@ -331,6 +331,8 @@ export { DEFAULT_REQUEST_BYTES } from './agent/request-limits.js';
 
 export { formatPassGate } from './eval/format-pass-gate.js';
 
+export { MAX_EVAL_CONCURRENCY } from './schema/scalars.js';
+
 export {
   requestPlaceholders,
   hasUnknownRequestPlaceholder,

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { deferred } from '../../_tests_/support/deferred.js';
 import { createEventCollector } from '../engine/event-collector.js';
 import { executeResolvedEvalPlan } from '../engine/execute-eval.js';
+import { summarizeEvalCases } from '../normalization.js';
 import type { EvalArtifactWriter, EvalCaseRunner } from '../types.js';
 import {
   BASELINE_RUN_ID,
@@ -24,6 +25,127 @@ import { TestFailure, toTestFailure } from '../../_tests_/support/test-failure.j
 type Persistence = ReturnType<typeof createPersistence>;
 
 describe('executeResolvedEvalPlan', () => {
+  it('keeps a real cleanup failure when another cleanup is only uncertain', async () => {
+    const uncertain = Object.assign(new Error('Could not confirm cleanup.'), {
+      cleanupConfirmed: false,
+    });
+
+    const mixed = new AggregateError([uncertain, new Error('Cleanup request failed.')]);
+
+    const result = await Effect.runPromise(
+      executeResolvedEvalPlan(
+        createPlan(['passing']),
+        {
+          executeCase: (_runId, selected) =>
+            Effect.succeed(completedExecution(selected, [passingMetric()])),
+          cleanup: () => Effect.fail(mixed),
+        },
+        createPersistence().adapter,
+        { now: createClock() },
+      ),
+    );
+
+    expect(result).toMatchObject({ status: 'failed', exit_code: 4 });
+  });
+
+  it('keeps a committed verdict when terminal details exceed the event cap', async () => {
+    const plan = createPlan(['passing']);
+    const effectiveCommand = plan.run.effective_command;
+    const persistence = createPersistence();
+
+    const result = await Effect.runPromise(
+      executeResolvedEvalPlan(
+        {
+          ...plan,
+          run: {
+            ...plan.run,
+            effective_command: {
+              ...effectiveCommand,
+              resolved: {
+                ...effectiveCommand.resolved,
+                agent_ids: Array.from(
+                  { length: 256 },
+                  (_, index) => `agent-${index}-${'a'.repeat(72)}`,
+                ),
+              },
+            },
+          },
+        },
+        {
+          executeCase: (_runId, selected) =>
+            Effect.succeed(completedExecution(selected, [passingMetric()])),
+        },
+        persistence.adapter,
+        { now: createClock() },
+      ),
+    );
+
+    expect(result).toMatchObject({ status: 'completed', exit_code: 0 });
+    expect(persistence.finalizeRun).toHaveBeenCalledOnce();
+    expect(result.events.at(-1)).toMatchObject({
+      event: 'result',
+      data: { result: { ok: true, result: { verdict: 'pass' } } },
+    });
+  });
+
+  it('lists failing cases when a pass gate still passes the run', async () => {
+    const plan = createPlan(['matching', 'mismatch']);
+    const effectiveCommand = plan.run.effective_command;
+
+    const run = {
+      ...plan.run,
+      effective_command: {
+        ...effectiveCommand,
+        resolved: {
+          ...effectiveCommand.resolved,
+          pass_gates: [{ test_id: 'refund', gate: { minimum_pass_rate: 0.5 } }],
+        },
+      },
+    };
+
+    const result = await Effect.runPromise(
+      executeResolvedEvalPlan(
+        { ...plan, run },
+        {
+          executeCase: (_runId, resolvedCase) =>
+            Effect.succeed(
+              completedExecution(resolvedCase, [
+                resolvedCase.case_id === 'matching' ? passingMetric() : failingMetric(),
+              ]),
+            ),
+        },
+        createPersistence().adapter,
+        { now: createClock() },
+      ),
+    );
+
+    expect(result.final_result).toMatchObject({
+      exit_code: 0,
+      result: { ok: true, result: { verdict: 'pass', failing_cases: [{ case_id: 'mismatch' }] } },
+    });
+    expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
+  });
+
+  it('counts an executed metric error and omits a metric skipped without agent output', () => {
+    const summary = summarizeEvalCases([
+      {
+        verdict: 'fail',
+        metric_results: [
+          {
+            metricName: 'correct',
+            kind: 'assertion',
+            status: 'error',
+            durationMs: 0,
+            error: { kind: 'skipped_no_output', message: 'The agent supplied no output.' },
+          },
+        ],
+      },
+      { verdict: 'error', metric_results: [errorMetric()] },
+    ]);
+
+    expect(summary.metric_error_count).toBe(1);
+  });
+
   it.each([false, true])(
     'returns a failed result when the start event exceeds its cap, with finalization failure %s',
     async (finalizationFails) => {
@@ -172,31 +294,42 @@ describe('executeResolvedEvalPlan', () => {
           Effect.fail(new TestFailure({ message: 'row remains running' })),
         ),
     },
-  ])('fails and retains cancellation ownership when $failure', async (scenario) => {
-    const controller = new AbortController();
-    const persistence = createPersistence();
-    scenario.arrange(persistence);
-    const executeCase = vi.fn(waitForAbort);
-    const runner: EvalCaseRunner<string> = { executeCase, ...scenario.runner };
+  ])(
+    'keeps the primary result and retains cancellation ownership when $failure',
+    async (scenario) => {
+      const controller = new AbortController();
+      const persistence = createPersistence();
+      scenario.arrange(persistence);
+      const executeCase = vi.fn(waitForAbort);
+      const runner: EvalCaseRunner<string> = { executeCase, ...scenario.runner };
 
-    const execution = Effect.runPromise(
-      executeResolvedEvalPlan(createPlan(['case-zero']), runner, persistence.adapter, {
-        signal: controller.signal,
-        now: createClock(),
-      }),
-    );
+      const execution = Effect.runPromise(
+        executeResolvedEvalPlan(createPlan(['case-zero']), runner, persistence.adapter, {
+          signal: controller.signal,
+          now: createClock(),
+        }),
+      );
 
-    await vi.waitFor(() => expect(executeCase).toHaveBeenCalledOnce());
-    controller.abort(new Error('user interrupted'));
-    const result = await execution;
-    expect(result).toMatchObject({
-      status: 'failed',
-      exit_code: 4,
-      can_release_cancellation_ownership: false,
-    });
-    expect(persistence.finalizeRun).toHaveBeenLastCalledWith(RUN_ID, 'failed', result.summary);
-    expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
-  });
+      await vi.waitFor(() => expect(executeCase).toHaveBeenCalledOnce());
+      controller.abort(new Error('user interrupted'));
+      const result = await execution;
+      const status = scenario.failure === 'finalization keeps failing' ? 'failed' : 'cancelled';
+      expect(result).toMatchObject({
+        status,
+        exit_code: status === 'failed' ? 4 : 130,
+        can_release_cancellation_ownership: false,
+      });
+      const finalization = persistence.finalizeRun.mock.calls.at(-1);
+      expect(finalization?.slice(0, 3)).toEqual([RUN_ID, status, result.summary]);
+
+      if (scenario.failure === 'after_run reports uncertain cleanup')
+        expect(finalization?.[3]).toEqual({
+          code: 'hook_failed',
+          message: 'The after_run hook failed.',
+        });
+      expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
+    },
+  );
   it('fails and retains cancellation ownership when any case record is not durable', async () => {
     const controller = new AbortController();
     const persistence = createPersistence();
@@ -219,6 +352,9 @@ describe('executeResolvedEvalPlan', () => {
     const result = await execution;
     expect(result).toMatchObject({ status: 'failed', can_release_cancellation_ownership: false });
     expect(result.cases).toHaveLength(2);
+    expect(result.summary.total_cases).toBe(0);
+    const terminal = result.final_result.result;
+    expect(terminal.ok ? '' : terminal.error.message).toContain('refund/active');
     expect(persistence.finalizeRun).toHaveBeenLastCalledWith(RUN_ID, 'failed', result.summary);
   });
   it('classifies a whole-run deadline as infrastructure even when runners return cancelled outcomes', async () => {
@@ -240,7 +376,11 @@ describe('executeResolvedEvalPlan', () => {
         exit_code: 4,
         result: {
           ok: false,
-          error: { code: 'run_failed', message: 'Eval run deadline exceeded.' },
+          error: {
+            code: 'run_failed',
+            message:
+              'The run reached its 1ms limit with 0 of 1 cases done. Pass a longer --timeout, or remove defaults.eval_timeout_ms from the project or test.',
+          },
         },
       },
     });
@@ -611,7 +751,12 @@ describe('executeResolvedEvalPlan', () => {
     );
   });
   it.each([
-    { ending: 'timed out', cancel: false, message: 'Eval run deadline exceeded.' },
+    {
+      ending: 'timed out',
+      cancel: false,
+      message:
+        'The run reached its 1ms limit with 0 of 2 cases done. Pass a longer --timeout, or remove defaults.eval_timeout_ms from the project or test.',
+    },
     { ending: 'cancelled', cancel: true, message: 'Eval run was cancelled.' },
   ])(
     'reports every case of a $ending run in JUnit and puts a failed write after that error',

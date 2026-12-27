@@ -8,6 +8,8 @@ import type { InvocationResult } from '../../types.js';
 
 /** Indicates that the owned child closed, but its descendants could not be verified. */
 class ProcessConfirmationError extends AgentInvocationError {
+  readonly cleanupConfirmed = false;
+
   constructor(readonly cleanup: ProcessCleanup) {
     super('network', 'Managed process cleanup could not be confirmed.', {
       applicationStarted: true,
@@ -27,6 +29,11 @@ class ProcessCleanupError extends AgentInvocationError {
       cause: exits,
       ...options,
     });
+  }
+
+  /** Lets run owners distinguish unavailable confirmation from a failed release. */
+  get cleanupConfirmed(): false | undefined {
+    if (this.confirmationWarnings() !== undefined) return false;
   }
 
   /** Returns warnings only when every failing release step was child-tree confirmation. */

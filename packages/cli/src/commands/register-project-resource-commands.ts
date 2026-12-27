@@ -183,6 +183,7 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
           const { runListCommand } = yield* localProject;
 
           const result = yield* runListCommand({
+            onRepair: context.io.error,
             project: options.project,
             resourceType,
             workingDirectory: context.workingDirectory,

@@ -33,7 +33,11 @@ type ProcessIdentity = {
 };
 
 /** Separates an unavailable observation from an observed empty descendant set. */
-type ProcessSnapshot = { identities: ProcessIdentity[]; available: boolean };
+type ProcessSnapshot = {
+  identities: ProcessIdentity[];
+  available: boolean;
+  stopped?: true;
+};
 
 /** Cleanup is confirmed only when observation succeeded and no known descendant survives. */
 type ProcessCleanup = {
@@ -151,25 +155,22 @@ const readProcessListing = Effect.fn('process.readListing')(function* (
       snapshot.once('error', error);
       snapshot.once('close', close);
 
-      // A busy Mac can take more than two seconds to deliver the process table. Keep
-      // the same query because a replacement could miss children that already reparented.
-      const observe = Effect.gen(function* () {
-        const listing = Effect.interruptible(Deferred.await(completion));
-        const first = yield* Effect.timeoutOption(listing, timeoutMs);
+      // Extend the same lookup on a busy Mac, while a stop request can wake it at once.
+      const listing = Effect.interruptible(Deferred.await(completion));
 
-        if (Option.isSome(first) || !options.terminationRequested) return first;
-
-        // Reserve time to reap a wedged observer within the same deadline.
-        const remaining = deadline - Date.now() - OBSERVER_CLOSE_TIMEOUT_MS;
-
-        if (remaining <= 0) return first;
-
-        // Extra observation time must never delay a requested termination.
-        return yield* Effect.raceFirst(
-          Effect.timeoutOption(listing, remaining).pipe(Effect.interruptible),
-          Deferred.await(options.terminationRequested).pipe(Effect.as(first), Effect.interruptible),
-        );
-      });
+      const observe =
+        options.terminationRequested === undefined
+          ? Effect.timeoutOption(listing, timeoutMs)
+          : Effect.raceFirst(
+              Effect.timeoutOption(
+                listing,
+                Math.max(0, deadline - Date.now() - OBSERVER_CLOSE_TIMEOUT_MS),
+              ),
+              Deferred.await(options.terminationRequested).pipe(
+                Effect.as(Option.none<string | undefined>()),
+                Effect.interruptible,
+              ),
+            );
 
       const primary = yield* Effect.exit(restore(observe));
 
@@ -277,20 +278,28 @@ const observeProcessSnapshot = Effect.fn('process.listDescendantProcesses')(func
   rootProcessId: number,
   terminationRequested?: Deferred.Deferred<void>,
 ): Effect.fn.Return<ProcessSnapshot> {
-  const snapshotText = yield* process.platform === 'darwin' && terminationRequested
-    ? readProcessListing(PROCESS_TABLE_ARGS, Date.now() + SWEEP_DEADLINE_MS, {
-        terminationRequested,
-      })
-    : readProcessListing(PROCESS_TABLE_ARGS);
+  const timeoutMs =
+    process.platform === 'darwin' && terminationRequested
+      ? SWEEP_DEADLINE_MS
+      : PROCESS_SNAPSHOT_TIMEOUT_MS;
+
+  const snapshotText = yield* readProcessListing(PROCESS_TABLE_ARGS, Date.now() + timeoutMs, {
+    terminationRequested,
+  });
+
+  const stopped =
+    snapshotText === undefined &&
+    terminationRequested !== undefined &&
+    Deferred.isDoneUnsafe(terminationRequested);
 
   return {
     identities: snapshotText === undefined ? [] : parseProcessSnapshot(snapshotText, rootProcessId),
     available: snapshotText !== undefined,
+    stopped: stopped ? true : undefined,
   };
 });
 
-/** Non-CLI callers retain the standard observation bound. */
-const listDescendantProcesses = (rootProcessId: number) => observeProcessSnapshot(rootProcessId);
+const listDescendantProcesses = observeProcessSnapshot;
 
 /** Parses the output of one batched identity query. */
 const parseIdentitySnapshot = (snapshotText: string): ProcessIdentity[] => {
@@ -451,6 +460,62 @@ const signalIdentities = (identities: readonly ProcessIdentity[], signal: NodeJS
   for (const identity of identities) sendSignal(identity.processId, signal);
 };
 
+const runGroups = new Map<string, Set<ChildProcess>>();
+
+/** Tracks only process groups spawned with the active run's immutable ID. */
+const retainRunGroup = (runId: string | undefined, child: ChildProcess): void => {
+  const groups = runId === undefined ? undefined : runGroups.get(runId);
+  const pid = child.pid;
+
+  if (groups === undefined || pid === undefined) return;
+
+  groups.add(child);
+  child.once('close', () => {
+    try {
+      if (!isProcessGroupAlive(pid)) groups.delete(child);
+    } catch {
+      // Preserve uncertain ownership for a later forced stop.
+    }
+  });
+};
+
+/** Opens, force-stops, or releases one run's process group registry. */
+const controlRunProcessGroups = Effect.fn('process.controlRunProcessGroups')(function* (
+  runId: string,
+  action: 'acquire' | 'force' | 'release',
+) {
+  if (action === 'acquire') {
+    runGroups.set(runId, new Set());
+
+    return;
+  }
+
+  if (action === 'release') {
+    runGroups.delete(runId);
+
+    return;
+  }
+
+  const groups = runGroups.get(runId);
+
+  if (groups === undefined) return;
+
+  for (const child of groups) {
+    const exitedAt = ownedProcessExit.get(child)?.at;
+    const pid = child.pid;
+
+    if (pid === undefined || !isProcessGroupAlive(pid)) continue;
+
+    const owned =
+      exitedAt === undefined
+        ? isDirectChildAlive(child)
+        : ((yield* readExitedGroup(pid, exitedAt, Date.now() + SWEEP_DEADLINE_MS))?.length ?? 0) >
+          0;
+
+    if (owned) sendSignal(-pid, 'SIGKILL');
+  }
+});
+
 /** Starts a CLI agent in its own process group for best-effort macOS/Linux tree containment. */
 const spawnInProcessGroup = (
   command: readonly string[],
@@ -475,6 +540,7 @@ const spawnInProcessGroup = (
   child.once('exit', () => {
     receipt.at = Date.now();
   });
+  retainRunGroup(options.env.ATTEST_RUN_ID, child);
 
   return child;
 };
@@ -512,6 +578,8 @@ const readExitedGroup = Effect.fn('process.readExitedGroup')(function* (
 
 /** Describes uncertainty without treating missing process observations as surviving identities. */
 const processCleanupWarnings = (cleanup: ProcessCleanup, label: string): ContractWarning[] => {
+  if (cleanup.cleanupConfirmed) return [];
+
   const warnings: ContractWarning[] = [];
 
   if (cleanup.observerMissing)
@@ -528,7 +596,7 @@ const processCleanupWarnings = (cleanup: ProcessCleanup, label: string): Contrac
     warnings.push({
       code: 'process_cleanup_unconfirmed',
       path: '/transport',
-      message: `${label} process cleanup could not be confirmed.${suffix}`,
+      message: `${label} process cleanup could not be confirmed. Any answer Attest received was kept and is unchanged. A process may still be running.${suffix}`,
     });
   }
 
@@ -675,6 +743,7 @@ const killProcessTree = Effect.fn('process.killProcessTree')(function* (
 }, Effect.uninterruptible);
 
 export {
+  controlRunProcessGroups,
   identityKey,
   killProcessTree,
   listDescendantProcesses,

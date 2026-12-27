@@ -1,8 +1,7 @@
 import { valueFromExit } from '@attest/local';
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
-import * as Exit from 'effect/Exit';
-import { mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
@@ -14,10 +13,12 @@ import {
   evalEventStreamSchema,
   type EvalFinalResultData,
 } from '@attest/contracts';
+import { StoreError } from '@attest/core';
 import { LocalError } from '@attest/local';
+import { EvalApplication } from '@attest/local/application';
 import { openStore, withStoreScope } from '@attest/local/store';
 import { runConfiguration } from '@attest/local/eval';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { runCli } from '../run-cli.js';
 import {
@@ -35,13 +36,18 @@ import {
   type CliRun,
 } from './support/cli-test-support.js';
 
-/** Forces a real store release failure without changing its database or the native owner. */
-const replaceOpeningAlias = async (root: string): Promise<void> => {
-  const alias = (await readdir(root)).find((name) => name.endsWith('.opening'));
-  expect(alias).toBeDefined();
-  await rm(join(root, alias!));
-  await writeFile(join(root, alias!), 'replacement');
-};
+/** Fails a release on the CLI's shared store owner and records when it ran. */
+const failStoreRelease = (onRelease: () => void = () => {}) =>
+  Effect.gen(function* () {
+    const { owner } = yield* EvalApplication;
+    yield* owner.register(
+      Effect.sync(onRelease).pipe(
+        Effect.andThen(
+          Effect.fail(new StoreError('WRITE_FAILED', 'Injected store close failure.')),
+        ),
+      ),
+    );
+  });
 
 /** One output call can print several lines. */
 const humanLines = (output: readonly string[]): string[] => output.join('\n').split('\n');
@@ -53,14 +59,15 @@ const expectPrimaryFailure = (
   failure: SerializedCliFailure,
 ): void => {
   expect(run.exitCode).toBe(failure.exitCode);
+  const errors = run.errors.filter((line) => !line.startsWith('Warning:'));
 
   if (output === 'human') {
-    expect(run.errors).toEqual([renderCliError(failure.error)]);
+    expect(errors).toEqual([renderCliError(failure.error)]);
     expect(humanLines(run.output).filter((line) => line.startsWith('Result:'))).toEqual([
       `Result: ERROR (exit ${failure.exitCode})`,
     ]);
   } else {
-    expect(run.errors).toEqual([]);
+    expect(errors).toEqual([]);
 
     const result =
       output === 'json'
@@ -79,6 +86,19 @@ const expectPrimaryFailure = (
 };
 
 describe('runCli', () => {
+  it('reports a mutation cancelled while reading its request from stdin', async () => {
+    const root = await createFixtureProject();
+
+    const result = await runJson(root, ['agent', 'add', '--from-json', '-'], {
+      interaction: {
+        readStdin: () => Promise.reject(new DOMException('Input cancelled.', 'AbortError')),
+      },
+    });
+
+    expect(result.exitCode).toBe(130);
+    expect(result.document).toMatchObject({ ok: false, error: { code: 'cancelled' } });
+  });
+
   it.each(['json', 'human', 'jsonl'] as const)(
     'keeps the admission failure when the shared store also fails to close in %s mode',
     async (output) => {
@@ -91,14 +111,13 @@ describe('runCli', () => {
         services: {
           eval: {
             runConfiguration: (request, options) =>
-              runConfiguration(request, options).pipe(
-                Effect.onExit((exit) => {
-                  expect(Exit.isFailure(exit)).toBe(true);
-
-                  if (Exit.isFailure(exit)) primary = serializeCliError(Cause.squash(exit.cause));
-
-                  return Effect.promise(() => replaceOpeningAlias(root));
-                }),
+              failStoreRelease().pipe(
+                Effect.andThen(runConfiguration(request, options)),
+                Effect.tapCause((cause) =>
+                  Effect.sync(() => {
+                    primary = serializeCliError(Cause.squash(cause));
+                  }),
+                ),
               ),
           },
         },
@@ -119,15 +138,14 @@ describe('runCli', () => {
         services: {
           eval: {
             runConfiguration: (request, options) =>
-              runConfiguration(request, options).pipe(
+              failStoreRelease().pipe(
+                Effect.andThen(runConfiguration(request, options)),
                 Effect.map((source) =>
                   (async function* () {
                     for await (const event of source) {
                       if (event.event === 'result') primary = event.data;
                       yield event;
                     }
-
-                    await replaceOpeningAlias(root);
                   })(),
                 ),
               ),
@@ -158,11 +176,11 @@ describe('runCli', () => {
         services: {
           eval: {
             runConfiguration: (request, options) =>
-              runConfiguration(request, options).pipe(
+              failStoreRelease().pipe(
+                Effect.andThen(runConfiguration(request, options)),
                 Effect.flatMap(() =>
                   error instanceof LocalError ? Effect.fail(error) : Effect.die(error),
                 ),
-                Effect.onExit(() => Effect.promise(() => replaceOpeningAlias(root))),
               ),
           },
         },
@@ -178,15 +196,28 @@ describe('runCli', () => {
     ['human', true],
     ['jsonl', false],
   ] as const)(
-    'reports a shared store close failure once in %s mode with watch=%s',
+    'warns without replacing the run result in %s mode with watch=%s',
     async (output, watch) => {
-      const root = await createFixtureProject();
-      await mkdir(join(root, 'src'));
-      await writeFile(
-        join(root, 'src', 'agent.mjs'),
-        "for await (const chunk of process.stdin) {}\nprocess.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output: 'expected' }));\n",
-      );
-      let replaced = false;
+      const root = await createFixtureProject({
+        kind: 'http',
+        lifecycle: 'external',
+        response_mode: 'attest_envelope',
+        request: { url: 'https://agent.example/invoke', method: 'POST' },
+        extraction: { result_pointer: '' },
+      });
+
+      const fetch = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(
+          Response.json({ protocol: 'attest.agent-invocation', output: 'expected' }),
+        );
+
+      onTestFinished(() => {
+        fetch.mockRestore();
+      });
+
+      let released = false;
+      let completed = false;
 
       const lines: string[] = [];
       const errors: string[] = [];
@@ -209,7 +240,10 @@ describe('runCli', () => {
           services: {
             eval: {
               runConfiguration: (request, options) =>
-                runConfiguration(request, options).pipe(
+                failStoreRelease(() => {
+                  released = true;
+                }).pipe(
+                  Effect.andThen(runConfiguration(request, options)),
                   Effect.map((source) =>
                     (async function* () {
                       for await (const event of source) {
@@ -219,14 +253,8 @@ describe('runCli', () => {
                           // Progress reaches the caller before shared-store release begins.
                           if (watch || output === 'jsonl') expect(lines.length).toBeGreaterThan(0);
 
-                          const alias = (await readdir(root)).find((name) =>
-                            name.endsWith('.opening'),
-                          );
-
-                          expect(alias).toBeDefined();
-                          await rm(join(root, alias!));
-                          await writeFile(join(root, alias!), 'replacement');
-                          replaced = true;
+                          expect(released).toBe(false);
+                          completed = true;
                         }
 
                         yield event;
@@ -241,20 +269,23 @@ describe('runCli', () => {
 
       const result = { exitCode, output: lines, errors };
 
-      expect(replaced).toBe(true);
-      expect(result.exitCode).toBe(4);
+      expect(completed).toBe(true);
+      expect(released).toBe(true);
+      expect(result.exitCode).toBe(0);
       expect([...result.output, ...result.errors].join('\n')).not.toContain('LocalError:');
 
       if (output === 'human') {
         const printed = humanLines(result.output);
-        expect(printed.at(-1)).toBe('Result: ERROR (exit 4)');
+        expect(printed.at(-1)).toBe('Result: PASS (exit 0)');
         expect(printed.filter((line) => line.startsWith('Result:'))).toHaveLength(1);
 
         if (!watch) expect(result.output).toHaveLength(1);
         expect(result.errors).toHaveLength(1);
-        expect(result.errors[0]).toContain('run_failed');
+        expect(result.errors[0]).toContain('Warning:');
       } else {
-        expect(result.errors).toEqual([]);
+        expect(result.errors).toEqual([
+          'Warning: Attest could not confirm that the run store closed cleanly.',
+        ]);
 
         const documents = result.output.map((line) =>
           output === 'json'
@@ -265,15 +296,15 @@ describe('runCli', () => {
         if (output === 'json') {
           expect(documents).toHaveLength(1);
           expect(documents[0]).toMatchObject({
-            ok: false,
-            error: { code: 'run_failed', details: { sampled_cases: [{ test_id: 'refund' }] } },
+            ok: true,
+            result: { sampled_cases: [{ test_id: 'refund' }] },
           });
         } else {
           const events = parseWithSchemaSync(evalEventStreamSchema, documents);
           expect(events.filter((event) => event.event === 'result')).toHaveLength(1);
           expect(events.at(-1)).toMatchObject({
             event: 'result',
-            data: { exit_code: 4, result: { ok: false, error: { code: 'run_failed' } } },
+            data: { exit_code: 0, result: { ok: true } },
           });
         }
       }
@@ -291,8 +322,11 @@ describe('runCli', () => {
 
       expect(result.exitCode).toBe(4);
 
+      expect(result.errors[0]).toContain('Warning: Could not repair run history');
+      const diagnostics = result.errors.slice(1);
+
       if (output === 'json') {
-        expect(result.errors).toEqual([]);
+        expect(diagnostics).toEqual([]);
         expect(result.output).toHaveLength(1);
         expect(JSON.parse(result.output[0]!)).toMatchObject({
           ok: false,
@@ -300,8 +334,8 @@ describe('runCli', () => {
         });
       } else {
         expect(result.output).toEqual(['Result: ERROR (exit 4)']);
-        expect(result.errors).toHaveLength(1);
-        expect(result.errors[0]).toContain('run_failed');
+        expect(diagnostics).toHaveLength(1);
+        expect(diagnostics[0]).toContain('run_failed');
       }
     },
   );

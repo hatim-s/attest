@@ -58,9 +58,12 @@ const ensureStateDirectoryFor = (root: string, path: string) =>
 
 /** Creates the folder that holds a run store. A `--store` path outside `.attest` gets no rule. */
 const createStoreDirectory = Effect.fn('createStoreDirectory')(function* (directory: string) {
-  yield* anchoredCall('mkdir', directory, () => mkdir(directory, { recursive: true }));
+  const isStateDirectory = basename(directory) === STATE_DIRECTORY;
+  const parent = isStateDirectory ? dirname(directory) : directory;
 
-  if (basename(directory) === STATE_DIRECTORY) yield* ensureStateDirectory(dirname(directory));
+  yield* anchoredCall('mkdir', parent, () => mkdir(parent, { recursive: true }));
+
+  if (isStateDirectory) yield* ensureStateDirectory(parent);
 });
 
 export {

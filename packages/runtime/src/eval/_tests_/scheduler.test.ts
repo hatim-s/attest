@@ -262,7 +262,9 @@ describe('case scheduling', () => {
     );
 
     expect(result.records).toHaveLength(3);
-    expect(result.stepFailures).toEqual(Array(3).fill('Eval case event emission failed.'));
+    expect(result.failures.map(({ message }) => message)).toEqual(
+      Array(3).fill('Eval case event emission failed.'),
+    );
     expect(persistence.recordCase).toHaveBeenCalledTimes(3);
   });
   it('classifies rejection from settlement time and does not invoke queued work after abort', async () => {

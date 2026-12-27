@@ -1,18 +1,20 @@
 import * as Effect from 'effect/Effect';
+import * as Clock from 'effect/Clock';
 import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Schema from 'effect/Schema';
 import { stripStruct, parseWithSchema } from '@attest/contracts';
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { open, unlink, realpath, lstat } from 'node:fs/promises';
-import { hostname } from 'node:os';
-import { dirname } from 'node:path';
-import { promisify } from 'node:util';
+import { lstat, mkdir, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { resolveContainedPath } from '../project-path.js';
 import { ensureStateDirectory, STATE_DIRECTORY } from '../state-directory.js';
-import { isProcessPresent } from '../../internal/process-presence.js';
+import {
+  currentProcessOwner,
+  inspectProcessOwner,
+  processOwnerSchema,
+} from '../../internal/process-presence.js';
 import { syncPath } from '../../internal/sync-path.js';
 import {
   anchoredCall,
@@ -48,81 +50,90 @@ const PROJECT_LOCK_FILE = `${STATE_DIRECTORY}/project.lock`;
 
 const PROJECT_LOCK_SCHEMA = 'attest.project-lock';
 
-const execFileAsync = promisify(execFile);
-
 /** The lock file's contents: who owns the project mutation lock and how to prove it is stale. */
 const projectLockSchema = stripStruct({
   created_at: Schema.String,
-  hostname: Schema.String,
+  ...processOwnerSchema.fields,
   owner_token: Schema.String,
-  pid: Schema.Finite.check(
-    Schema.isInt(),
-    Schema.isBetween({ minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }),
-  ).check(Schema.isGreaterThan(0)),
-  process_start_identity: Schema.NullOr(Schema.String),
   schema: Schema.Literal(PROJECT_LOCK_SCHEMA),
 });
 
 type ProjectLockMetadata = typeof projectLockSchema.Type;
 
-type ProjectLockInspection =
-  | { state: 'absent' }
-  | { raw: string; reason: string; state: 'invalid' }
-  | {
-      metadata: ProjectLockMetadata;
-      raw: string;
-      reason: string;
-      state: 'live' | 'stale' | 'unknown';
-    };
-
-type ProjectLockHandle = {
+type LockedOwner = {
   metadata: ProjectLockMetadata;
   identity: { dev: bigint; ino: bigint };
   path: string;
-  root: string;
 };
 
-/** Reads the kernel-observed start identity; unavailable ps does not prove absence. */
-const getProcessStartIdentity = Effect.fn('getProcessStartIdentity')(function* (pid: number) {
-  return yield* anchoredCall('ps', String(pid), () =>
-    execFileAsync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }),
-  ).pipe(
-    Effect.map(({ stdout }) => stdout.trim() || null),
-    Effect.catch(() => Effect.succeed(null)),
-  );
-});
+type LockEntry =
+  { state: 'absent' } | { reason: string; state: 'invalid' } | (LockedOwner & { state: 'present' });
 
-const parseLockMetadata = (raw: string): ProjectLockMetadata | undefined => {
-  let value: unknown;
+type ProjectLockConflict =
+  | Exclude<LockEntry, { state: 'absent' | 'present' }>
+  | (LockedOwner & { reason: string; state: 'live' | 'stale' | 'unknown' });
 
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
+type ProjectLockHandle = LockedOwner & { root: string };
 
-  const parsed = parseWithSchema(projectLockSchema, value);
+const LOCK_WAIT_MS = 2_000;
 
-  return parsed.ok ? parsed.value : undefined;
-};
+const OWNER_FILE = /^[a-f0-9-]{36}\.json$/iu;
 
-/** Inspects an anchored inode and never steals an existing lock. */
-const inspectProjectLock = Effect.fn('inspectProjectLock')(function* (
-  root: string,
-): Effect.fn.Return<ProjectLockInspection, ProjectLockFailure> {
-  const path = yield* resolveContainedPath(root, PROJECT_LOCK_FILE, {
-    expect: 'file',
-    problem: () =>
-      new ProjectTransactionError('project_invalid', 'Unsafe project lock path.', {
-        path: PROJECT_LOCK_FILE,
-      }),
+const unsafeLockPath = () =>
+  new ProjectTransactionError('project_invalid', 'Unsafe project lock path.', {
+    path: PROJECT_LOCK_FILE,
   });
 
-  const resolvedRoot = yield* anchoredCall('realpath', root, () => realpath(root));
+/** Resolves the parent without following a symlinked .attest directory. */
+const projectLockPath = (root: string) =>
+  resolveContainedPath(root, dirname(PROJECT_LOCK_FILE), {
+    expect: 'directory',
+    problem: unsafeLockPath,
+  }).pipe(Effect.map((directory) => join(directory, basename(PROJECT_LOCK_FILE))));
+
+const statLockEntry = (path: string) =>
+  anchoredCall('lstat', path, () => lstat(path, { bigint: true })).pipe(
+    Effect.catchIf(
+      (error) => error.code === 'ENOENT',
+      () => Effect.succeed(undefined),
+    ),
+  );
+
+/** Reads the current generation without probing its process. */
+const readProjectLock = Effect.fn('readProjectLock')(function* (root: string) {
+  const path = yield* projectLockPath(root);
+  const entry = yield* statLockEntry(path);
+  const absent = { state: 'absent' } as const;
+
+  if (entry === undefined) return absent;
+
+  if (!entry.isDirectory()) {
+    if (entry.isSymbolicLink()) return yield* Effect.fail(unsafeLockPath());
+
+    return { state: 'invalid', reason: 'lock is not a directory' } as const;
+  }
+
+  const files = yield* anchoredCall('readdir', path, () => readdir(path)).pipe(
+    Effect.catchIf(
+      (error) => error.code === 'ENOENT',
+      () => Effect.succeed([]),
+    ),
+  );
+
+  if (files.length === 0) return absent;
+
+  const [file] = files;
+
+  if (files.length !== 1 || file === undefined || !OWNER_FILE.test(file))
+    return { state: 'invalid', reason: 'lock directory contents are malformed' } as const;
+
+  const ownerPath = join(path, file);
 
   const read = yield* Effect.exit(
-    withAnchored(path, { kind: 'file', root: resolvedRoot }, ({ handle }) =>
-      anchoredCall('readFile', path, () => handle.readFile('utf8')),
+    withAnchored(ownerPath, { kind: 'file', root: dirname(path) }, ({ handle, identity }) =>
+      anchoredCall('readFile', ownerPath, () => handle.readFile('utf8')).pipe(
+        Effect.map((raw) => ({ raw, identity })),
+      ),
     ),
   );
 
@@ -138,7 +149,7 @@ const inspectProjectLock = Effect.fn('inspectProjectLock')(function* (
       'code' in reason.error &&
       reason.error.code === 'ENOENT'
     )
-      return { state: 'absent' };
+      return absent;
 
     return yield* Effect.failCause(
       Cause.map(
@@ -146,238 +157,246 @@ const inspectProjectLock = Effect.fn('inspectProjectLock')(function* (
         (cause) =>
           new ProjectTransactionError('project_locked', 'Could not inspect the project lock.', {
             path: PROJECT_LOCK_FILE,
-            details: { lock_state: 'unreadable' },
             cause,
           }),
       ),
     );
   }
 
-  const raw = read.value;
-  const metadata = parseLockMetadata(raw);
+  const parsed = yield* Effect.try(() =>
+    parseWithSchema(projectLockSchema, JSON.parse(read.value.raw)),
+  ).pipe(Effect.orElseSucceed(() => undefined));
 
-  if (metadata === undefined)
-    return { raw, reason: 'lock metadata is malformed', state: 'invalid' };
+  if (parsed?.ok !== true || file !== `${parsed.value.owner_token}.json`)
+    return { state: 'invalid', reason: 'lock metadata is malformed' } as const;
 
-  if (metadata.hostname !== hostname())
-    return {
-      metadata,
-      raw,
-      reason: 'lock belongs to another hostname and cannot be proven stale locally',
-      state: 'unknown',
-    };
+  return {
+    state: 'present',
+    metadata: parsed.value,
+    identity: read.value.identity,
+    path: ownerPath,
+  } satisfies LockEntry;
+});
 
-  const present = yield* isProcessPresent(metadata.pid).pipe(
-    Effect.mapError(
-      (cause) =>
-        new ProjectTransactionError('project_locked', 'Could not inspect project lock owner.', {
-          cause,
-        }),
+/** Keeps unknown or live owners intact and tells the caller why it could not enter. */
+const lockConflict = (inspection: ProjectLockConflict, now: number) => {
+  const details = { lock_state: inspection.state, reason: inspection.reason };
+
+  if (inspection.state === 'invalid')
+    return new ProjectTransactionError('project_locked', 'The project lock is malformed.', {
+      path: PROJECT_LOCK_FILE,
+      hint: 'Inspect .attest/project.lock and remove it only after confirming no mutation is active.',
+      details,
+    });
+
+  const { pid, hostname, created_at, owner_token } = inspection.metadata;
+  const age = Math.max(0, Math.floor((now - Date.parse(created_at)) / 1_000));
+  const path = join(PROJECT_LOCK_FILE, `${owner_token}.json`);
+
+  const guidance =
+    inspection.state === 'live'
+      ? 'Wait for the owner to finish, then retry.'
+      : `If you know it is gone, delete ${path} and retry.`;
+
+  return new ProjectTransactionError(
+    inspection.state === 'stale' ? 'project_lock_stale' : 'project_locked',
+    `Project lock belongs to PID ${pid} on ${hostname} (${Number.isFinite(age) ? `${age}s old` : 'unknown age'}).`,
+    { path, hint: guidance, details: { ...details, lock: inspection.metadata } },
+  );
+};
+
+/** Removes one observed owner, leaving replacements and nonempty lock directories intact. */
+const removeLockOwner = Effect.fn('removeLockOwner')(function* (
+  owner: LockedOwner,
+  directory: string,
+) {
+  const current = yield* statLockEntry(owner.path);
+
+  if (current?.dev !== owner.identity.dev || current.ino !== owner.identity.ino) return;
+
+  yield* anchoredCall('unlink', owner.path, () => unlink(owner.path)).pipe(
+    Effect.catchIf(
+      (error) => error.code === 'ENOENT' || error.code === 'EISDIR',
+      () => Effect.void,
     ),
   );
 
-  if (!present) return { metadata, raw, reason: 'owner process no longer exists', state: 'stale' };
-
-  if (metadata.process_start_identity === null)
-    return {
-      metadata,
-      raw,
-      reason: 'owner PID is live; start identity was unavailable when the lock was created',
-      state: 'live',
-    };
-  const identity = yield* getProcessStartIdentity(metadata.pid);
-
-  if (identity === null)
-    return {
-      metadata,
-      raw,
-      reason: 'owner PID is live; current start identity cannot be inspected',
-      state: 'live',
-    };
-
-  if (identity !== metadata.process_start_identity)
-    return { metadata, raw, reason: 'owner PID was reused by another process', state: 'stale' };
-
-  return { metadata, raw, reason: 'owner process and start identity are live', state: 'live' };
+  yield* anchoredCall('rmdir', directory, () => rmdir(directory)).pipe(
+    Effect.catchIf(
+      (error) => error.code === 'ENOENT' || error.code === 'ENOTEMPTY' || error.code === 'EEXIST',
+      () => Effect.void,
+    ),
+  );
 });
 
-/** Rejects a command because another owner holds the lock; a stale lock is never stolen. */
-const throwForExistingLock = (
-  inspection: Exclude<ProjectLockInspection, { state: 'absent' }>,
-): never => {
-  if (inspection.state === 'stale') {
-    throw new ProjectTransactionError('project_lock_stale', 'The project lock is stale.', {
-      path: PROJECT_LOCK_FILE,
-      hint: `Confirm no Attest process is running, delete \`${PROJECT_LOCK_FILE}\`, then rerun the command.`,
-      details: {
-        lock: inspection.metadata,
-        lock_state: inspection.state,
-        reason: inspection.reason,
-      },
-    });
+/** Gives a live owner time to publish and probes each observed generation only once. */
+const waitUntilUnlocked = Effect.fn('waitUntilUnlocked')(function* (
+  root: string,
+  { reclaim = true, until }: { reclaim?: boolean; until?: number } = {},
+) {
+  const path = yield* projectLockPath(root);
+  const deadline = until ?? (yield* Clock.currentTimeMillis) + LOCK_WAIT_MS;
+  let waited = false;
+
+  let prior:
+    { token: string; state: Effect.Success<ReturnType<typeof inspectProcessOwner>> } | undefined;
+
+  for (;;) {
+    const entry = yield* readProjectLock(root);
+
+    if (entry.state === 'absent') return waited;
+
+    const now = yield* Clock.currentTimeMillis;
+
+    if (entry.state === 'invalid') return yield* Effect.fail(lockConflict(entry, now));
+
+    waited = true;
+
+    if (prior?.token !== entry.metadata.owner_token) {
+      prior = {
+        token: entry.metadata.owner_token,
+        state: yield* inspectProcessOwner(entry.metadata),
+      };
+    }
+
+    if (prior.state === 'gone' && reclaim) {
+      yield* removeLockOwner(entry, path).pipe(
+        Effect.mapError(
+          (cause) =>
+            new ProjectTransactionError(
+              'project_lock_stale',
+              'Could not reclaim the stale project lock.',
+              {
+                path: PROJECT_LOCK_FILE,
+                hint: 'Check write access to the .attest directory, then retry.',
+                cause,
+              },
+            ),
+        ),
+      );
+
+      continue;
+    }
+
+    const remaining = deadline - (yield* Clock.currentTimeMillis);
+
+    if (prior.state !== 'live' || remaining <= 0) {
+      const reason =
+        prior.state === 'gone'
+          ? 'owner is gone'
+          : prior.state === 'live'
+            ? 'owner is live'
+            : 'owner could not be verified';
+
+      return yield* Effect.fail(
+        lockConflict(
+          {
+            ...entry,
+            state: prior.state === 'gone' ? 'stale' : prior.state,
+            reason,
+          },
+          now,
+        ),
+      );
+    }
+
+    yield* Effect.sleep(Math.min(40, remaining));
   }
+});
 
-  const details: ProjectLockFailureDetails = {
-    lock_state: inspection.state,
-    reason: inspection.reason,
-  };
-
-  if (inspection.state !== 'invalid') details.lock = inspection.metadata;
-
-  throw new ProjectTransactionError(
-    'project_locked',
-    inspection.state === 'invalid'
-      ? 'The project lock is malformed and cannot be safely classified.'
-      : 'The project is locked by another process.',
-    {
-      path: PROJECT_LOCK_FILE,
-      details,
-    },
-  );
-};
-
-type ProjectLockFailureDetails = {
-  lock_state: Exclude<ProjectLockInspection, { state: 'absent' }>['state'];
-  reason: Exclude<ProjectLockInspection, { state: 'absent' }>['reason'];
-  lock?: typeof projectLockSchema.Type;
-};
-
-/** Creates and durably writes an exclusive lock, closing immediately after initialization. */
+/** Atomically publishes a nonempty lock directory with a generation-specific owner file. */
 const acquireProjectLock = Effect.fn('acquireProjectLock')(function* (
   root: string,
 ): Effect.fn.Return<ProjectLockHandle, ProjectLockFailure> {
-  // Transactions and the cloud link are written under this lock, so this covers them too.
   yield* ensureStateDirectory(root);
-
-  const path = yield* resolveContainedPath(root, PROJECT_LOCK_FILE, {
-    expect: 'file',
-    problem: () =>
-      new ProjectTransactionError('project_invalid', 'Unsafe project lock path.', {
-        path: PROJECT_LOCK_FILE,
-      }),
-  });
+  const directory = yield* projectLockPath(root);
+  const token = randomUUID();
+  const stage = join(dirname(directory), `.project-lock-${token}.tmp`);
+  const ownerFile = `${token}.json`;
+  const stageOwner = join(stage, ownerFile);
 
   const metadata: ProjectLockMetadata = {
     schema: PROJECT_LOCK_SCHEMA,
-    owner_token: randomUUID(),
-    pid: process.pid,
-    process_start_identity: yield* getProcessStartIdentity(process.pid),
-    hostname: hostname(),
-    created_at: new Date().toISOString(),
+    owner_token: token,
+    ...(yield* currentProcessOwner()),
+    created_at: new Date(yield* Clock.currentTimeMillis).toISOString(),
   };
 
-  const opened = yield* Effect.result(anchoredCall('open', path, () => open(path, 'wx', 0o600)));
+  const until = (yield* Clock.currentTimeMillis) + LOCK_WAIT_MS;
 
-  if (opened._tag === 'Failure') {
-    if (opened.failure.code === 'EEXIST') {
-      const inspection = yield* inspectProjectLock(root);
-
-      if (inspection.state === 'absent') return yield* acquireProjectLock(root);
-
-      return yield* Effect.try({
-        try: () => throwForExistingLock(inspection),
-        catch: (cause) =>
-          cause instanceof ProjectTransactionError
-            ? cause
-            : new ProjectTransactionError('project_locked', 'Could not classify lock.', { cause }),
-      });
-    }
-
-    return yield* Effect.fail(
-      new ProjectTransactionError('project_transaction_failed', 'Could not create project lock.', {
-        path: PROJECT_LOCK_FILE,
-        cause: opened.failure,
-      }),
-    );
-  }
-
-  let identity: { dev: bigint; ino: bigint } | undefined;
-  let closed: Exit.Exit<unknown, ProjectLockFailure> = Exit.void;
-
-  const initialized = yield* Effect.exit(
-    Effect.acquireUseRelease(
-      Effect.succeed(opened.success),
-      (handle) =>
-        Effect.gen(function* () {
-          identity = yield* anchoredCall('fstat', path, () => handle.stat({ bigint: true }));
-          yield* anchoredCall('writeFile', path, () =>
-            handle.writeFile(`${JSON.stringify(metadata)}\n`, 'utf8'),
-          );
-          yield* anchoredCall('fsync', path, () => handle.sync());
-        }),
-      (handle) =>
-        Effect.gen(function* () {
-          closed = yield* Effect.exit(anchoredCall('close', path, () => handle.close()));
-        }),
-    ),
-  );
-
-  const publication = yield* Effect.exit(
-    Effect.gen(function* () {
-      yield* initialized;
-
-      if (Exit.isFailure(closed))
-        return yield* Effect.fail(
-          new ProjectTransactionError(
-            'project_transaction_failed',
-            'Could not close project lock.',
-            { cause: closed.cause },
-          ),
-        );
-      yield* syncPath(dirname(path));
-    }),
-  );
-
-  if (Exit.isFailure(publication)) {
-    // Only remove the exclusive inode created here, even if initialization never wrote a token.
-    const removed = yield* Effect.exit(
+  return yield* Effect.acquireUseRelease(
+    anchoredCall('mkdir', stage, () => mkdir(stage, { mode: 0o700 })),
+    () =>
       Effect.gen(function* () {
-        if (identity === undefined)
-          return yield* Effect.fail(
-            new ProjectTransactionError(
-              'project_locked',
-              'Lock identity could not be confirmed for cleanup.',
-            ),
-          );
-        const current = yield* anchoredCall('lstat', path, () => lstat(path, { bigint: true }));
+        yield* anchoredCall('writeFile', stageOwner, () =>
+          writeFile(stageOwner, `${JSON.stringify(metadata)}\n`, { flag: 'wx', mode: 0o600 }),
+        );
+        yield* syncPath(stageOwner);
+        yield* syncPath(stage);
 
-        if (current.dev !== identity.dev || current.ino !== identity.ino)
+        const identity = yield* anchoredCall('lstat', stageOwner, () =>
+          lstat(stageOwner, { bigint: true }),
+        );
+
+        for (;;) {
+          yield* waitUntilUnlocked(root, { reclaim: true, until });
+
+          const published = yield* Effect.result(
+            anchoredCall('rename', directory, () => rename(stage, directory)),
+          );
+
+          if (published._tag === 'Success') {
+            return { identity, metadata, path: join(directory, ownerFile), root };
+          }
+
+          if (
+            published.failure.code === 'ENOTEMPTY' ||
+            published.failure.code === 'EEXIST' ||
+            published.failure.code === 'ENOTDIR'
+          ) {
+            if ((yield* Clock.currentTimeMillis) < until) continue;
+
+            return yield* Effect.fail(
+              new ProjectTransactionError(
+                'project_locked',
+                'Another process acquired the project lock.',
+                {
+                  path: PROJECT_LOCK_FILE,
+                  cause: published.failure,
+                },
+              ),
+            );
+          }
+
           return yield* Effect.fail(
             new ProjectTransactionError(
-              'project_locked',
-              'Lock identity changed during acquisition.',
+              'project_transaction_failed',
+              'Could not publish the project lock.',
+              {
+                path: PROJECT_LOCK_FILE,
+                cause: published.failure,
+              },
             ),
           );
-        yield* anchoredCall('unlink', path, () => unlink(path));
-        yield* syncPath(dirname(path));
+        }
       }),
-    );
-
-    let cause = publication.cause;
-
-    if (Exit.isFailure(closed)) cause = annotateProjectCleanup(cause, closed.cause);
-
-    if (Exit.isFailure(removed)) cause = annotateProjectCleanup(cause, removed.cause);
-
-    return yield* Effect.failCause(cause);
-  }
-
-  if (identity === undefined)
-    return yield* Effect.fail(
-      new ProjectTransactionError('project_locked', 'Lock identity unavailable.'),
-    );
-
-  return { metadata, identity, path, root };
+    () =>
+      anchoredCall('rm', stage, () => rm(stage, { recursive: true, force: true })).pipe(
+        Effect.orElseSucceed(() => undefined),
+      ),
+  );
 }, Effect.uninterruptible);
 
-/** Releases only the current token; a replacement owner is never deliberately removed. */
-const releaseProjectLock = Effect.fn('releaseProjectLock')(function* (lock: ProjectLockHandle) {
-  const inspection = yield* inspectProjectLock(lock.root);
+/** Confirms the held generation before mutating beneath the project lock. */
+const confirmLockOwner = Effect.fn('confirmLockOwner')(function* (lock: ProjectLockHandle) {
+  const inspection = yield* readProjectLock(lock.root);
 
   if (
     inspection.state === 'absent' ||
     inspection.state === 'invalid' ||
-    inspection.metadata.owner_token !== lock.metadata.owner_token
+    inspection.metadata.owner_token !== lock.metadata.owner_token ||
+    inspection.identity.dev !== lock.identity.dev ||
+    inspection.identity.ino !== lock.identity.ino
   ) {
     return yield* Effect.fail(
       new ProjectTransactionError('project_locked', 'Project lock ownership changed.', {
@@ -386,17 +405,14 @@ const releaseProjectLock = Effect.fn('releaseProjectLock')(function* (lock: Proj
       }),
     );
   }
+});
 
-  const identity = yield* anchoredCall('lstat', lock.path, () =>
-    lstat(lock.path, { bigint: true }),
-  );
-
-  if (identity.dev !== lock.identity.dev || identity.ino !== lock.identity.ino)
-    return yield* Effect.fail(
-      new ProjectTransactionError('project_locked', 'Project lock inode changed.'),
-    );
-  yield* anchoredCall('unlink', lock.path, () => unlink(lock.path));
-  yield* syncPath(dirname(lock.path));
+/** Releases the current generation after confirming its token and inode. */
+const releaseProjectLock = Effect.fn('releaseProjectLock')(function* (lock: ProjectLockHandle) {
+  yield* confirmLockOwner(lock);
+  const directory = dirname(lock.path);
+  yield* removeLockOwner(lock, directory);
+  yield* syncPath(dirname(directory));
 }, Effect.uninterruptible);
 
 /** Registers lock release immediately and preserves primary failure, defect and interruption. */
@@ -442,13 +458,11 @@ const withProjectLock = Effect.fn('withProjectLock')(function* <A, E extends Err
 export {
   PROJECT_LOCK_FILE,
   PROJECT_LOCK_SCHEMA,
-  acquireProjectLock,
-  inspectProjectLock,
-  releaseProjectLock,
+  confirmLockOwner,
   withProjectLock,
   ProjectLockCleanup,
   annotateProjectCleanup,
-  throwForExistingLock,
+  waitUntilUnlocked,
   type ProjectLockHandle,
   type ProjectLockMetadata,
 };

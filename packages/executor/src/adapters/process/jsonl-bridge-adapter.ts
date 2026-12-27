@@ -87,8 +87,15 @@ const cancellationError = (code: CancellationCode, cause?: unknown): AgentInvoca
     cause === undefined ? {} : { cause },
   );
 
-/** Runs one persistent, correlated native-agent JSONL bridge for exactly one eval run. */
-class JsonlBridgeSession {
+type BridgeLifetime = {
+  deadlineAt?: number;
+  eventCount: number;
+  totalEvidenceBytes: number;
+  restartsBeforeWrite: number;
+};
+
+/** Owns one native process generation and settles every request sent to it. */
+class JsonlBridgeProcess {
   private reader?: Fiber.Fiber<never, never>;
   private writer?: Fiber.Fiber<never, never>;
   private completed?: InvocationResult;
@@ -104,12 +111,11 @@ class JsonlBridgeSession {
     frame: Parameters<ManagedChild['writeLine']>[0];
     signal?: AbortSignal;
   }>;
-  private readonly serial = Semaphore.makeUnsafe(1);
   private readonly callerAbort = (): void =>
     this.failSession(new AgentInvocationError('cancelled', 'JSONL bridge run was cancelled.'));
-  private eventCount = 0;
+  private oversizedLine = false;
+  private wroteRequest = false;
   private sequence = 0;
-  private totalEvidenceBytes = 0;
   private runTimer?: NodeJS.Timeout;
 
   private constructor(
@@ -118,6 +124,8 @@ class JsonlBridgeSession {
     private readonly options: JsonlBridgeSessionOptions,
     private readonly outputs: Queue.Queue<ProcessOutput>,
     writes: Queue.Queue<{ frame: Parameters<ManagedChild['writeLine']>[0]; signal?: AbortSignal }>,
+    readonly scope: Scope.Closeable,
+    private readonly lifetime: BridgeLifetime,
   ) {
     this.writes = writes;
     this.secrets = options.secrets ?? [];
@@ -125,10 +133,10 @@ class JsonlBridgeSession {
     process.stdout.on('data', (chunk: Buffer) => this.enqueueOutput({ kind: 'chunk', chunk }));
     process.stdout.once('end', () => this.enqueueOutput({ kind: 'end' }));
 
-    if (agent.timeouts?.run_ms !== undefined) {
+    if (lifetime.deadlineAt !== undefined) {
       this.runTimer = setTimeout(
         () => this.failSession(new AgentInvocationError('timeout', 'JSONL bridge run timed out.')),
-        agent.timeouts.run_ms,
+        Math.max(0, lifetime.deadlineAt - performance.now()),
       );
     }
 
@@ -136,14 +144,18 @@ class JsonlBridgeSession {
   }
 
   /** Starts a shell-free process and immediately registers scope-owned cleanup. */
-  static start = Effect.fn('JsonlBridgeSession.start')(function* (
+  static start = Effect.fn('JsonlBridgeProcess.start')(function* (
     agent: JsonlBridgeAgentResource,
     options: JsonlBridgeSessionOptions,
+    lifetime: BridgeLifetime,
   ) {
     if (options.signal?.aborted === true)
       return yield* Effect.fail(
         new AgentInvocationError('cancelled', 'JSONL bridge run was cancelled.'),
       );
+
+    if (lifetime.deadlineAt !== undefined && lifetime.deadlineAt <= performance.now())
+      return yield* Effect.fail(new AgentInvocationError('timeout', 'JSONL bridge run timed out.'));
 
     const process = yield* ManagedChild.start({
       argv: agent.transport.argv,
@@ -155,7 +167,10 @@ class JsonlBridgeSession {
       ),
     });
 
-    const session = new JsonlBridgeSession(
+    // Close must settle cleanup before its worker is interrupted, even in a parallel parent.
+    const scope = yield* Scope.fork(yield* Effect.scope, 'sequential');
+
+    const session = new JsonlBridgeProcess(
       agent,
       process,
       options,
@@ -164,10 +179,10 @@ class JsonlBridgeSession {
         frame: Parameters<ManagedChild['writeLine']>[0];
         signal?: AbortSignal;
       }>(256),
+      scope,
+      lifetime,
     );
 
-    // Close must settle cleanup before its worker is interrupted, even in a parallel parent.
-    const scope = yield* Scope.fork(yield* Effect.scope, 'sequential');
     // The cleanup worker retains its Exit even when automatic shutdown precedes explicit close.
     yield* session.release().pipe(
       Effect.onExit((exit) => Effect.sync(() => Deferred.doneUnsafe(session.cleanup, exit))),
@@ -178,9 +193,15 @@ class JsonlBridgeSession {
     session.writer = yield* Effect.forever(
       Effect.gen(function* () {
         const { frame, signal } = yield* Queue.take(session.writes);
-        yield* process
-          .writeLine(frame, signal)
-          .pipe(Effect.catch((error) => Effect.sync(() => session.failSession(error))));
+        yield* process.writeLine(frame, signal).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              session.wroteRequest = true;
+              lifetime.restartsBeforeWrite = 0;
+            }),
+          ),
+          Effect.catch((error) => Effect.sync(() => session.failSession(error))),
+        );
       }),
     ).pipe(Effect.interruptible, Effect.forkIn(scope));
     session.reader = yield* Effect.forever(
@@ -236,26 +257,36 @@ class JsonlBridgeSession {
     return session;
   }, Effect.uninterruptible);
 
-  /** Queues serial bridges and directly multiplexes bridges that advertise correlation support. */
-  invoke(request: AgentRequest, signal?: AbortSignal) {
-    const operation = this.invokeNow(request, signal);
-
-    return this.agent.transport.concurrency === 'multiplexed'
-      ? operation
-      : this.serial.withPermit(operation);
+  /** A framing overflow requires a fresh process before another request can be sent. */
+  get needsRestart(): boolean {
+    return this.oversizedLine;
   }
 
-  /** Owns settlement until protocol acknowledgement or fallback, even after fiber interruption. */
-  private invokeNow = Effect.fn('JsonlBridgeSession.invoke')(function* (
-    this: JsonlBridgeSession,
+  /** Gives an unsolicited overflow one fresh process before opening circuit for this run. */
+  allowRestart(): boolean {
+    if (this.wroteRequest) return true;
+
+    if (this.lifetime.restartsBeforeWrite > 0) return false;
+
+    this.lifetime.restartsBeforeWrite += 1;
+
+    return true;
+  }
+
+  /** Owns settlement until acknowledgement or fallback; undefined means no request was sent. */
+  invoke = Effect.fn('JsonlBridgeProcess.invoke')(function* (
+    this: JsonlBridgeProcess,
     request: AgentRequest,
     signal?: AbortSignal,
   ) {
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(
-        function* (this: JsonlBridgeSession) {
-          if (this.closed)
+        function* (this: JsonlBridgeProcess) {
+          if (this.closed) {
+            if (this.oversizedLine) return undefined;
+
             return this.failure(new AgentInvocationError('network', 'JSONL bridge is closed.'), 0);
+          }
 
           if (signal?.aborted === true) {
             return this.failure(cancellationError('cancelled'), 0);
@@ -325,7 +356,7 @@ class JsonlBridgeSession {
             restore(Deferred.await(result)).pipe(
               Effect.onInterrupt(() =>
                 Effect.gen(
-                  function* (this: JsonlBridgeSession) {
+                  function* (this: JsonlBridgeProcess) {
                     this.cancel(requestId, 'cancelled');
                     yield* Deferred.await(result);
                   }.bind(this),
@@ -392,22 +423,29 @@ class JsonlBridgeSession {
     }
 
     if (overflow) {
-      this.failSession(capError('JSONL bridge line exceeds its event byte cap.'));
+      this.oversizedLine = true;
+
+      const message =
+        this.pending.size > 1
+          ? `JSONL bridge line exceeds its event byte cap. All ${this.pending.size} in-flight requests failed.`
+          : 'JSONL bridge line exceeds its event byte cap.';
+
+      this.failSession(capError(message));
     }
   }
 
   /** Counts one output line against the session caps; returns the cap it broke, if any. */
   private checkCaps(line: string): AgentInvocationError | undefined {
-    this.eventCount += 1;
-    this.totalEvidenceBytes += Buffer.byteLength(line);
+    this.lifetime.eventCount += 1;
+    this.lifetime.totalEvidenceBytes += Buffer.byteLength(line);
 
-    if (this.eventCount > (this.agent.limits?.event_count ?? DEFAULT_EVENT_COUNT)) {
+    if (this.lifetime.eventCount > (this.agent.limits?.event_count ?? DEFAULT_EVENT_COUNT)) {
       return capError('JSONL bridge exceeds its event count cap.');
     }
 
     const totalCap = this.agent.limits?.total_evidence_bytes ?? DEFAULT_TOTAL_EVIDENCE_BYTES;
 
-    if (this.totalEvidenceBytes > totalCap) {
+    if (this.lifetime.totalEvidenceBytes > totalCap) {
       return capError('JSONL bridge exceeds its aggregate evidence cap.');
     }
 
@@ -601,7 +639,8 @@ class JsonlBridgeSession {
     pending.resolve(result);
   }
 
-  private failure(
+  /** Builds a public invocation failure for a request or a bridge that cannot start. */
+  failure(
     error: AgentInvocationError,
     durationMs: number,
     excerpt?: ReturnType<typeof createRawExcerpt>,
@@ -641,7 +680,7 @@ class JsonlBridgeSession {
   }
 
   /** Records automatic teardown as a Deferred Exit, avoiding detached Promise rejection. */
-  private release = Effect.fn('JsonlBridgeSession.release')(function* (this: JsonlBridgeSession) {
+  private release = Effect.fn('JsonlBridgeProcess.release')(function* (this: JsonlBridgeProcess) {
     yield* Effect.interruptible(Deferred.await(this.stopped));
 
     const joined = yield* Effect.exit(
@@ -677,7 +716,7 @@ class JsonlBridgeSession {
   close() {
     return Effect.uninterruptible(
       Effect.gen(
-        function* (this: JsonlBridgeSession) {
+        function* (this: JsonlBridgeProcess) {
           if (!this.closed)
             this.failSession(new AgentInvocationError('cancelled', 'JSONL bridge session closed.'));
           yield* Deferred.await(this.cleanup);
@@ -687,12 +726,117 @@ class JsonlBridgeSession {
   }
 }
 
-/** Opens a bridge in the caller's retained run scope. */
-const startJsonlBridgeAgent = JsonlBridgeSession.start;
+/** Owns bridge generations without replaying any request sent before a framing failure. */
+const startJsonlBridgeAgent = Effect.fn('startJsonlBridgeAgent')(function* (
+  agent: JsonlBridgeAgentResource,
+  options: JsonlBridgeSessionOptions,
+) {
+  const parent = yield* Effect.scope;
+  const runMs = agent.timeouts?.run_ms;
+
+  const lifetime: BridgeLifetime = {
+    deadlineAt: runMs === undefined ? undefined : performance.now() + runMs,
+    eventCount: 0,
+    totalEvidenceBytes: 0,
+    restartsBeforeWrite: 0,
+  };
+
+  const start = () => Scope.provide(JsonlBridgeProcess.start(agent, options, lifetime), parent);
+  let current = yield* start();
+  const serial = Semaphore.makeUnsafe(1);
+  const restartLock = Semaphore.makeUnsafe(1);
+  let closed = false;
+  let restartFailure: AgentInvocationError | undefined;
+
+  const closeProcess = (process: JsonlBridgeProcess) =>
+    Effect.gen(function* () {
+      const exit = yield* Effect.exit(process.close());
+      yield* Scope.close(process.scope, exit);
+
+      return yield* exit;
+    });
+
+  const invoke = (request: AgentRequest, signal?: AbortSignal) => {
+    const aborted = () => options.signal?.aborted === true || signal?.aborted === true;
+
+    const operation = Effect.gen(function* () {
+      for (;;) {
+        if (aborted()) return current.failure(cancellationError('cancelled'), 0);
+
+        if (closed)
+          return current.failure(new AgentInvocationError('network', 'JSONL bridge is closed.'), 0);
+
+        if (current.needsRestart) {
+          const failure = yield* restartLock.withPermit(
+            Effect.uninterruptible(
+              Effect.gen(function* () {
+                if (closed || aborted() || !current.needsRestart) return;
+
+                if (restartFailure !== undefined) return current.failure(restartFailure, 0);
+
+                if (!current.allowRestart()) {
+                  return current.failure(
+                    capError('JSONL bridge exceeded its line cap again before writing a request.'),
+                    0,
+                  );
+                }
+
+                // The old bridge may still have descendants with access to the same workspace.
+                const release = yield* Effect.result(closeProcess(current));
+
+                if (release._tag === 'Failure') {
+                  restartFailure = new AgentInvocationError(
+                    'network',
+                    'JSONL bridge could not restart because cleanup of the previous process was not confirmed.',
+                    { cause: release.failure },
+                  );
+
+                  return current.failure(restartFailure, 0);
+                }
+
+                if (!aborted()) current = yield* start();
+              }),
+            ),
+          );
+
+          if (failure !== undefined) return failure;
+          continue;
+        }
+
+        const result = yield* current.invoke(request, signal);
+
+        if (result !== undefined) return result;
+      }
+    });
+
+    return agent.transport.concurrency === 'serial' ? serial.withPermit(operation) : operation;
+  };
+
+  const close = () =>
+    restartLock.withPermit(
+      Effect.uninterruptible(
+        Effect.gen(function* () {
+          closed = true;
+          yield* closeProcess(current);
+        }),
+      ),
+    );
+
+  return {
+    agent,
+    close,
+    invoke,
+    get cleanupExits() {
+      return current.cleanupExits;
+    },
+  };
+});
+
+type JsonlBridgeSession = Effect.Success<ReturnType<typeof startJsonlBridgeAgent>>;
 
 export {
-  JsonlBridgeSession,
   startJsonlBridgeAgent,
+  type JsonlBridgeSession,
   type JsonlBridgeAgentResource,
   type JsonlBridgeSessionOptions,
 };

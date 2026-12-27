@@ -8,6 +8,7 @@ declare module 'bun:sqlite' {
       finalize(): void;
       readonly paramsCount: number;
     };
+    readonly inTransaction: boolean;
     exec(sql: string): void;
     fileControl(operation: number, argument: number): number;
     close(throwOnError: boolean): void;

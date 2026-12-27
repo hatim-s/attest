@@ -2,7 +2,12 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { parseWithSchemaSync, cliResultSchema, type CliResult } from '@attest/contracts';
+import {
+  parseWithSchemaSync,
+  cliResultSchema,
+  type AgentResource,
+  type CliResult,
+} from '@attest/contracts';
 import { expect, onTestFinished } from 'vitest';
 
 import type { CliInteraction } from '../../commands/shared/cli-interaction.js';
@@ -125,9 +130,9 @@ const createEmptyProject = async (): Promise<string> => {
 };
 
 /** Writes the shared agent, test, dataset, and metric fixture project and returns its root. */
-const createFixtureProject = async (): Promise<string> => {
+const createFixtureProject = async (transport?: AgentResource['transport']): Promise<string> => {
   const root = await temporaryDirectory('attest-cli-fixture-');
-  await writeFixtureProject(root);
+  await writeFixtureProject(root, transport);
 
   return root;
 };

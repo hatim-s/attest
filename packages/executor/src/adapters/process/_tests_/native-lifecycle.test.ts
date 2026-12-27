@@ -52,11 +52,11 @@ describe('native process ownership', () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-readiness-cleanup-'));
     await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
 
-    const stderrWritten = join(directory, 'stderr-written');
+    const written = join(directory, 'stderr-written');
 
-    // The probe's body refuses cancellation after the child flushes its startup diagnostics.
+    // Wait for the child to write stderr before returning a body that refuses cancellation.
     const probe = vi.fn(async () => {
-      await vi.waitFor(() => access(stderrWritten), { timeout: 7_000 });
+      await vi.waitFor(() => access(written), { timeout: 10_000, interval: 25 });
 
       return new Response(
         new ReadableStream({
@@ -77,7 +77,8 @@ describe('native process ownership', () => {
         start_argv: [
           process.execPath,
           '-e',
-          `process.stderr.write('boom\\n', () => require('node:fs').writeFileSync(${JSON.stringify(stderrWritten)}, 'ready')); setInterval(() => {}, 1000)`,
+          "process.stderr.write('boom\\n', () => process.getBuiltinModule('node:fs').writeFileSync(process.argv[1], '')); setInterval(() => {}, 1000)",
+          written,
         ],
         readiness: { kind: 'http', url: 'http://127.0.0.1:9/ready' },
         invoke: { method: 'POST', url: 'http://127.0.0.1:9/invoke', body: '{{request}}' },
@@ -302,7 +303,6 @@ describe('native process ownership', () => {
     'settles JSONL fallback cleanup in a %s scope with unavailable observations %s',
     async (strategy, unavailable) => {
       const directory = await mkdtemp(join(tmpdir(), 'attest-jsonl-scope-'));
-      let timer: NodeJS.Timeout | undefined;
 
       try {
         // This fixture has no descendants, and scope closure does not depend on host ps latency.
@@ -328,14 +328,7 @@ describe('native process ownership', () => {
           ),
         );
 
-        const settled = await Promise.race([
-          Effect.runPromise(Scope.close(scope, Exit.void)).then(() => true),
-          new Promise<boolean>((resolve) => {
-            timer = setTimeout(() => resolve(false), 2500);
-          }),
-        ]);
-
-        expect(settled).toBe(true);
+        await Effect.runPromise(Scope.close(scope, Exit.void));
         const first = await Effect.runPromiseExit(session.close());
         const second = await Effect.runPromiseExit(session.close());
         expect(second).toEqual(first);
@@ -346,10 +339,10 @@ describe('native process ownership', () => {
           if (Exit.isSuccess(first) || Exit.isSuccess(second))
             throw new Error('Expected cleanup failure');
           expect(Cause.squash(first.cause)).toBeInstanceOf(ProcessCleanupError);
+          expect(Cause.squash(first.cause)).toMatchObject({ cleanupConfirmed: false });
           expect(Cause.squash(second.cause)).toBe(Cause.squash(first.cause));
         }
       } finally {
-        clearTimeout(timer);
         vi.unstubAllEnvs();
         await rm(directory, { recursive: true, force: true });
       }

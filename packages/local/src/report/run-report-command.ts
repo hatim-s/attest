@@ -1,3 +1,4 @@
+import { reportRunStoreHistory, type RunHistoryNotice } from '../run/reconcile-interrupted-runs.js';
 import * as Effect from 'effect/Effect';
 import { randomUUID } from 'node:crypto';
 import { link, open, rename, unlink } from 'node:fs/promises';
@@ -11,11 +12,11 @@ import { PROJECT_STORE_PATH } from '../project/project-store-path.js';
 import { withReadCleanup } from '../store/internal/read-cleanup.js';
 import { errnoCode } from '../internal/errno-code.js';
 import { LocalError } from '../errors/index.js';
-import { prepareEvalProjectFile } from '../commands/eval/eval-project-path.js';
+import { prepareOutputFile } from '../internal/output-path.js';
+import { prepareProjectFile } from '../project/project-path.js';
 import { withReadonlyRunStoreFile } from '../commands/run-store/readonly-run-store.js';
 import { resolveRunId } from '../commands/run-store/resolve-run-id.js';
 import { withRunNotFound } from '../commands/run-store/run-not-found.js';
-import { ensureStateDirectoryFor } from '../project/state-directory.js';
 import { describeStoreProject } from '../project/describe-store-project.js';
 import { readBoundedRunDetails } from '../store/bounded-run-details.js';
 
@@ -23,6 +24,8 @@ import { readBoundedRunDetails } from '../store/bounded-run-details.js';
 const MAX_REPORT_CASES = 10_000;
 
 type RunReportCommandOptions = {
+  onRepair?: RunHistoryNotice;
+  allowExternalOutput?: boolean;
   force?: boolean;
   outputPath?: string;
   runId: string;
@@ -36,11 +39,13 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
 ) {
   const configuredStorePath = options.storePath ?? PROJECT_STORE_PATH;
 
-  const storePath = yield* prepareEvalProjectFile(options.workingDirectory, configuredStorePath, {
+  const storePath = yield* prepareProjectFile(options.workingDirectory, configuredStorePath, {
     allowAbsolute: true,
     errorCode: 'project_read_failed',
     message: 'The report run store is not a safe project file.',
   });
+
+  yield* reportRunStoreHistory(storePath, options.onRepair);
 
   const runNotFound = (cause?: unknown): LocalError =>
     new LocalError('resource_not_found', `Run ${options.runId} was not found.`, {
@@ -76,22 +81,11 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
     truncated: truncated,
   };
 
-  const configuredOutput = options.outputPath ?? `attest-report-${runWithCases.run.id}.html`;
-  const unsafeOutput = 'The report output path is not a safe project file.';
-
-  yield* ensureStateDirectoryFor(options.workingDirectory, configuredOutput).pipe(
-    Effect.mapError(
-      (cause) =>
-        new LocalError('output_write_failed', unsafeOutput, { path: configuredOutput, cause }),
-    ),
+  const outputPath = yield* prepareOutputFile(
+    options.workingDirectory,
+    options.outputPath ?? `attest-report-${runWithCases.run.id}.html`,
+    options.allowExternalOutput === true,
   );
-
-  const outputPath = yield* prepareEvalProjectFile(options.workingDirectory, configuredOutput, {
-    allowAbsolute: true,
-    createDirectories: true,
-    errorCode: 'output_write_failed',
-    message: unsafeOutput,
-  });
 
   const temporaryPath = `${outputPath}.${randomUUID()}.tmp`;
   let handle: Awaited<ReturnType<typeof open>> | undefined;
@@ -104,6 +98,7 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
           { cause },
         )
       : new LocalError('output_write_failed', `Could not write report to ${outputPath}.`, {
+          path: outputPath,
           cause,
         });
 

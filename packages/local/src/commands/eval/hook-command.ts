@@ -1,17 +1,24 @@
 import * as Effect from 'effect/Effect';
+import * as Deferred from 'effect/Deferred';
+import * as Fiber from 'effect/Fiber';
 import * as Exit from 'effect/Exit';
 import { finishWithRelease } from '../../internal/lifecycle-cause.js';
 import {
   killProcessTree,
   listDescendantProcesses,
+  BoundedTail,
+  markCut,
+  redactCutText,
   processCleanupWarnings,
   spawnInProcessGroup,
-  type ProcessSnapshot,
 } from '@attest/executor/invoke';
 
+import { isSensitiveFieldName } from '../../internal/redaction.js';
 import { LocalError } from '../../errors/index.js';
 
 const HOOK_TERMINATION_GRACE_MS = 1_000;
+
+const HOOK_STDERR_BYTES = 4_096;
 
 type HookCommand = { argv: readonly string[]; timeout_ms?: number };
 
@@ -33,6 +40,21 @@ class HookCommandError extends LocalError {
  * check; the signal can abort while the hook spawns.
  */
 const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
+
+/** Redacts the newest stderr bytes, including a secret cut at the start of the excerpt. */
+const hookStderr = (stderr: BoundedTail, env: Record<string, string>): string => {
+  const excerpt = stderr.read();
+
+  if (excerpt === undefined) return '';
+
+  const secrets = Object.entries({ ...process.env, ...env }).flatMap(([key, value]) =>
+    value !== undefined && isSensitiveFieldName(key) ? [value] : [],
+  );
+
+  const safe = redactCutText(excerpt, secrets);
+
+  return safe.text.trim() === '' ? '' : ` Stderr: ${markCut(safe).trim()}`;
+};
 
 /** Runs one argv-only hook with identity-checked process-tree cleanup on every terminal path. */
 const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
@@ -60,9 +82,10 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
 
       child.stdin?.end();
       child.stdout?.resume();
-      child.stderr?.resume();
+      const stderr = new BoundedTail(HOOK_STDERR_BYTES);
+      child.stderr?.on('data', (chunk: Buffer) => stderr.append(chunk));
 
-      const descendantSnapshots: ProcessSnapshot[] = [];
+      const terminationRequested = Deferred.makeUnsafe<void>();
 
       const close = new Promise<void>((resolve) => child.once('close', () => resolve()));
 
@@ -98,26 +121,29 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
 
       if (isAborted(options.signal)) abort();
 
-      if (child.pid !== undefined) {
-        descendantSnapshots.push(yield* listDescendantProcesses(child.pid));
-      }
+      const pid = child.pid;
+
+      const observer =
+        pid === undefined
+          ? undefined
+          : yield* Effect.forkChild(listDescendantProcesses(pid, terminationRequested), {
+              uninterruptible: true,
+            });
 
       const primary = yield* Effect.exit(restore(Effect.promise(() => terminal)));
       const result: Terminal = Exit.isSuccess(primary) ? primary.value : { type: 'abort' };
       clearTimeout(timeout);
       options.signal?.removeEventListener('abort', abort);
 
-      if (child.pid !== undefined && result.type !== 'close') {
-        descendantSnapshots.push(yield* listDescendantProcesses(child.pid));
-      }
+      if (result.type !== 'close') Deferred.doneUnsafe(terminationRequested, Effect.void);
 
-      const snapshots = descendantSnapshots;
+      const snapshot = observer === undefined ? undefined : yield* Fiber.join(observer);
 
       const cleanupExit = yield* Effect.exit(
         killProcessTree(child, {
           graceMs: HOOK_TERMINATION_GRACE_MS,
-          initialDescendants: snapshots.flatMap((snapshot) => snapshot.identities),
-          initialObservationAvailable: snapshots.every((snapshot) => snapshot.available),
+          initialDescendants: snapshot?.identities,
+          initialObservationAvailable: snapshot?.available !== false || snapshot.stopped === true,
           signalProcessGroup: result.type !== 'close',
         }),
       );
@@ -133,7 +159,8 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
       if (Exit.isFailure(cleanupExit)) return yield* Effect.failCause(cleanupExit.cause);
       const cleanupConfirmed = cleanupExit.value.cleanupConfirmed;
 
-      const cleanupSuffix = cleanupConfirmed ? '' : ' Process cleanup could not be confirmed.';
+      const warnings = processCleanupWarnings(cleanupExit.value, `Eval ${options.phase} hook`);
+      const cleanupSuffix = warnings.map(({ message }) => ` ${message}`).join('');
 
       if (result.type === 'timeout')
         return yield* Effect.fail(
@@ -157,16 +184,17 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
         );
 
       if (result.exitCode !== 0) {
+        const diagnostic = hookStderr(stderr, options.env);
+
         return yield* Effect.fail(
           new HookCommandError(
-            `Eval ${options.phase} hook exited with code ${String(result.exitCode)}.${cleanupSuffix}`,
+            `Eval ${options.phase} hook exited with code ${String(result.exitCode)}.${diagnostic}${cleanupSuffix}`,
             cleanupConfirmed,
           ),
         );
       }
 
-      if (!cleanupConfirmed)
-        return processCleanupWarnings(cleanupExit.value, `Eval ${options.phase} hook`);
+      return warnings;
     }),
   );
 });
