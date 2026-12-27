@@ -153,7 +153,7 @@ const toTurn = (turn: StoredStoryTurn): CaseTurn => {
     turn_id: turn.turn_id,
     turn_index: turn.turn_index,
     verdict: turn.verdict,
-    duration_ms: turn.durationMs,
+    duration_ms: turn.duration_ms,
     input: turn.input,
     expected: turn.expected,
     metrics: turn.metrics.map(toMetricDetail),

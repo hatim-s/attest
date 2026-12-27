@@ -94,11 +94,11 @@ const generatedTurnSchema = Schema.Struct({
     Schema.Struct({ model: Schema.NonEmptyString }),
   ]),
   instructions: Schema.String,
-  durationMs: durationSchema,
+  duration_ms: durationSchema,
   usage: Schema.optional(
     Schema.Struct({
-      inputTokens: Schema.optional(Schema.Finite),
-      outputTokens: Schema.optional(Schema.Finite),
+      input_tokens: Schema.optional(Schema.Finite),
+      output_tokens: Schema.optional(Schema.Finite),
     }),
   ),
 });
@@ -112,8 +112,8 @@ const storedStoryTurnFields = {
   input: Schema.optional(Schema.Json),
   artifacts: Schema.Array(inlineArtifactSchema),
   metrics: Schema.Array(storedMetricEvaluationSchema),
-  startedAt: isoTimestampSchema,
-  durationMs: durationSchema,
+  started_at: isoTimestampSchema,
+  duration_ms: durationSchema,
   generated: Schema.optional(generatedTurnSchema),
 };
 

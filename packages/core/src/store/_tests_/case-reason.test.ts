@@ -151,8 +151,8 @@ describe('caseReason of a story', () => {
     turn_index,
     artifacts: [],
     path: 'turn.json',
-    startedAt: '2026-01-01T00:00:00.000Z',
-    durationMs: 1,
+    started_at: '2026-01-01T00:00:00.000Z',
+    duration_ms: 1,
   });
 
   const passedTurn = {

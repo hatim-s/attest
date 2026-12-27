@@ -61,7 +61,7 @@ const generateTurn = Effect.fn('generateTurn')(function* (
   const evidence = (): GeneratedTurn => ({
     writer: agent ? { agent_id: identity } : { model: identity },
     instructions: redactTransportText(input.instructions, secrets),
-    durationMs: performance.now() - started,
+    duration_ms: performance.now() - started,
     usage,
   });
 
@@ -99,7 +99,11 @@ const generateTurn = Effect.fn('generateTurn')(function* (
 
     if (Result.isFailure(result)) return failure(result.failure.code, result.failure.message);
     output = result.success.output;
-    usage = result.success.usage;
+    const tokens = result.success.usage;
+
+    if (tokens !== undefined) {
+      usage = { input_tokens: tokens.inputTokens, output_tokens: tokens.outputTokens };
+    }
   } else {
     const result = yield* invoke(
       { ...request, protocol: AGENT_PROTOCOL, input },

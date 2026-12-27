@@ -115,6 +115,40 @@ const endedBy = (outcome: unknown) =>
       ? 'agent_error'
       : 'output';
 
+/** Reads the timestamp and usage fields from evidence written before casing settled. */
+const normalizeTurnFields = (entry: { readonly [key: string]: JsonValue }): JsonValue => {
+  const { startedAt, durationMs, generated, ...fields } = entry;
+  const turn = {
+    ...fields,
+    started_at: fields.started_at ?? startedAt ?? null,
+    duration_ms: fields.duration_ms ?? durationMs ?? null,
+  };
+
+  if (!isJsonObject(generated)) return turn;
+  const { durationMs: generationDuration, usage, ...generation } = generated;
+  const writer = {
+    ...generation,
+    duration_ms: generation.duration_ms ?? generationDuration ?? null,
+  };
+
+  if (!isJsonObject(usage)) return { ...turn, generated: writer };
+  const { inputTokens, outputTokens, ...tokens } = usage;
+  const input = tokens.input_tokens ?? inputTokens;
+  const output = tokens.output_tokens ?? outputTokens;
+
+  return {
+    ...turn,
+    generated: {
+      ...writer,
+      usage: {
+        ...tokens,
+        ...(input === undefined ? {} : { input_tokens: input }),
+        ...(output === undefined ? {} : { output_tokens: output }),
+      },
+    },
+  };
+};
+
 /** Converts pre-release evidence before decoding current case diagnostics. */
 const normalizeAlphaStoryDiagnostics = (value: JsonValue): JsonValue => {
   if (!isJsonObject(value)) return value;
@@ -128,9 +162,10 @@ const normalizeAlphaStoryDiagnostics = (value: JsonValue): JsonValue => {
     return {
       ...fields,
       storyTurns: storyTurns.map((entry) => {
-        if (!isJsonObject(entry) || 'ended_by' in entry) return entry;
+        if (!isJsonObject(entry)) return entry;
+        if ('ended_by' in entry) return normalizeTurnFields(entry);
         const { outcome, ...turn } = entry;
-        return { ...turn, ended_by: endedBy(outcome) };
+        return normalizeTurnFields({ ...turn, ended_by: endedBy(outcome) });
       }),
     };
   }
@@ -154,7 +189,9 @@ const normalizeAlphaStoryDiagnostics = (value: JsonValue): JsonValue => {
         ended_by: status === 'failed' ? 'writer_error' : 'error' in turn ? 'agent_error' : 'output',
       };
 
-      return generation === undefined ? normalized : { ...normalized, generated: writer };
+      return normalizeTurnFields(
+        generation === undefined ? normalized : { ...normalized, generated: writer },
+      );
     }),
   };
 };

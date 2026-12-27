@@ -236,6 +236,10 @@ const executeStory = Effect.fn('executeStory')(function* ({
                 startedAt,
                 durationMs: performance.now() - started,
                 effectiveInputHash: contentHash(inputs),
+                expectedMetrics: [
+                  ...expectedMetrics,
+                  ...error.execution.expectedMetrics.map((id) => `${turnIndex}:${id}`),
+                ],
                 diagnostics: { ...error.execution.diagnostics, storyTurns },
               };
 
