@@ -140,7 +140,7 @@ file belongs in version control. See [cloud commands](../cli/cloud.md) for sync 
 ## Global user state
 
 `~/.attest` holds everything Attest keeps per user instead of per project. Set
-`ATTEST_HOME` to use another directory; see [environment variables](../ENV.md#attest-home-directory).
+`ATTEST_HOME` to use another directory; see [environment variables](https://github.com/hatim-s/attest/blob/main/docs/ENV.md#attest-home-directory).
 
 ### Project registry
 
@@ -182,7 +182,7 @@ See [CLI guide](../cli/index.md#project-registry-and-dashboard) for the commands
 Artifacts selected by a caller are outside the fixed authored tree:
 
 - `attest eval run --junit <path>` writes JUnit XML atomically.
-- `attest report <run-id> --output <path>` writes a self-contained HTML report and refuses to
+- `attest report <run-id> --html <path>` writes a self-contained HTML report and refuses to
   replace it without `--force`.
 - `attest trace convert <input> --output <path>` writes normalized `attest.trace` JSON and
   also refuses replacement without `--force`.

@@ -7,25 +7,25 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     },
     "./invoke": {
       "types": "./dist/invoke.d.ts",
-      "import": "./dist/invoke.js"
+      "default": "./dist/invoke.js"
     },
     "./http": {
       "types": "./dist/http.d.ts",
-      "import": "./dist/http.js"
+      "default": "./dist/http.js"
     },
     "./lifecycle": {
       "types": "./dist/lifecycle.d.ts",
-      "import": "./dist/lifecycle.js"
+      "default": "./dist/lifecycle.js"
     }
   },
   "dependencies": {
     "@attest/contracts": "workspace:*",
+    "@types/async-retry": "1.4.9",
     "@vercel/sandbox": "3.3.0",
-    "just-bash": "3.4.2",
     "effect": "4.1.2"
   },
   "scripts": {
@@ -36,17 +36,13 @@
     "test:bun": "bun test ./src/_tests_/portability.check.mjs",
     "prepublishOnly": "node ../../scripts/block-source-publish.mjs"
   },
-  "devDependencies": {
-    "vitest": "^3",
-    "fast-check": "^4.9.0"
-  },
   "files": [
     "dist",
     "LICENSE",
     "NOTICE"
   ],
   "engines": {
-    "node": ">=22.15.0",
+    "node": "^22.15.0 || >=23.4.0",
     "bun": ">=1.4"
   },
   "license": "Apache-2.0",
@@ -59,5 +55,27 @@
     "url": "git+https://github.com/hatim-s/attest.git",
     "directory": "packages/executor"
   },
-  "description": "Agent invocation, transports, and isolated case environments."
+  "description": "Agent invocation, transports, and isolated case environments.",
+  "peerDependencies": {
+    "just-bash": "^3.4.2"
+  },
+  "peerDependenciesMeta": {
+    "just-bash": {
+      "optional": true
+    }
+  },
+  "keywords": [
+    "ai-agents",
+    "agent-evaluation",
+    "agent-execution"
+  ],
+  "homepage": "https://github.com/hatim-s/attest#readme",
+  "bugs": {
+    "url": "https://github.com/hatim-s/attest/issues"
+  },
+  "devDependencies": {
+    "vitest": "^3",
+    "fast-check": "^4.9.0",
+    "just-bash": "3.4.2"
+  }
 }

@@ -45,6 +45,7 @@
                               "type": "integer"
                             },
                             "seed": {
+                              "maxLength": 200,
                               "minLength": 1,
                               "type": "string"
                             }
@@ -146,6 +147,7 @@
           "additionalProperties": false,
           "properties": {
             "case_id": {
+              "maxLength": 200,
               "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
               "type": "string"
             },
@@ -159,6 +161,7 @@
               "type": "string"
             },
             "test_id": {
+              "maxLength": 200,
               "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
               "type": "string"
             }
@@ -209,6 +212,7 @@
           "additionalProperties": false,
           "properties": {
             "case_id": {
+              "maxLength": 200,
               "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
               "type": "string"
             },
@@ -222,6 +226,73 @@
               "minimum": 0,
               "type": "integer"
             },
+            "metrics": {
+              "anyOf": [
+                {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "pass": {
+                            "type": "boolean"
+                          },
+                          "score": {
+                            "type": "number"
+                          },
+                          "status": {
+                            "enum": [
+                              "evaluated"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "status",
+                          "score",
+                          "pass"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "kind": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "name": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "error"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "status",
+                          "kind"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
             "outcome": {
               "enum": [
                 "completed",
@@ -230,6 +301,18 @@
                 "cancelled"
               ],
               "type": "string"
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "maxLength": 300,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "not": {}
+                }
+              ]
             },
             "run_id": {
               "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
@@ -279,6 +362,7 @@
               ]
             },
             "test_id": {
+              "maxLength": 200,
               "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
               "type": "string"
             },
@@ -482,6 +566,108 @@
                     "result": {
                       "additionalProperties": false,
                       "properties": {
+                        "baseline_comparison": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "baseline_run_id": {
+                                  "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
+                                  "type": "string"
+                                },
+                                "counts": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "added": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "fixed": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "regressed": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "removed": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "still_failing": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "still_passing": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "added",
+                                    "removed",
+                                    "fixed",
+                                    "regressed",
+                                    "still_passing",
+                                    "still_failing"
+                                  ],
+                                  "type": "object"
+                                },
+                                "newly_errored": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "omitted_regressed_cases": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "regressed_cases": {
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "case_id": {
+                                        "maxLength": 200,
+                                        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                        "type": "string"
+                                      },
+                                      "test_id": {
+                                        "maxLength": 200,
+                                        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "test_id",
+                                      "case_id"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "maxItems": 20,
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "baseline_run_id",
+                                "counts",
+                                "newly_errored",
+                                "regressed_cases",
+                                "omitted_regressed_cases"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
                         "baseline_run_id": {
                           "anyOf": [
                             {
@@ -504,9 +690,51 @@
                             }
                           ]
                         },
+                        "omitted_sampled_cases": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
                         "run_id": {
                           "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
                           "type": "string"
+                        },
+                        "sampled_cases": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "case_id": {
+                                    "maxLength": 200,
+                                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                    "type": "string"
+                                  },
+                                  "test_id": {
+                                    "maxLength": 200,
+                                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "test_id",
+                                  "case_id"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
                         },
                         "selection": {
                           "anyOf": [
@@ -535,6 +763,7 @@
                                           "type": "integer"
                                         },
                                         "seed": {
+                                          "maxLength": 200,
                                           "minLength": 1,
                                           "type": "string"
                                         }
@@ -752,6 +981,108 @@
                     "result": {
                       "additionalProperties": false,
                       "properties": {
+                        "baseline_comparison": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "baseline_run_id": {
+                                  "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
+                                  "type": "string"
+                                },
+                                "counts": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "added": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "fixed": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "regressed": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "removed": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "still_failing": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "still_passing": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "added",
+                                    "removed",
+                                    "fixed",
+                                    "regressed",
+                                    "still_passing",
+                                    "still_failing"
+                                  ],
+                                  "type": "object"
+                                },
+                                "newly_errored": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "omitted_regressed_cases": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "regressed_cases": {
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "case_id": {
+                                        "maxLength": 200,
+                                        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                        "type": "string"
+                                      },
+                                      "test_id": {
+                                        "maxLength": 200,
+                                        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "test_id",
+                                      "case_id"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "maxItems": 20,
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "baseline_run_id",
+                                "counts",
+                                "newly_errored",
+                                "regressed_cases",
+                                "omitted_regressed_cases"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
                         "baseline_run_id": {
                           "anyOf": [
                             {
@@ -762,6 +1093,111 @@
                               "not": {}
                             }
                           ]
+                        },
+                        "failing_cases": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "case_id": {
+                                "maxLength": 200,
+                                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                "type": "string"
+                              },
+                              "metrics": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "name": {
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "pass": {
+                                              "type": "boolean"
+                                            },
+                                            "score": {
+                                              "type": "number"
+                                            },
+                                            "status": {
+                                              "enum": [
+                                                "evaluated"
+                                              ],
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "status",
+                                            "score",
+                                            "pass"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "kind": {
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "name": {
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "status": {
+                                              "enum": [
+                                                "error"
+                                              ],
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "status",
+                                            "kind"
+                                          ],
+                                          "type": "object"
+                                        }
+                                      ]
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "not": {}
+                                  }
+                                ]
+                              },
+                              "reason": {
+                                "maxLength": 300,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "test_id": {
+                                "maxLength": 200,
+                                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                "type": "string"
+                              },
+                              "verdict": {
+                                "enum": [
+                                  "fail",
+                                  "error"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "test_id",
+                              "case_id",
+                              "verdict",
+                              "reason"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 20,
+                          "type": "array"
                         },
                         "junit_path": {
                           "anyOf": [
@@ -774,9 +1210,56 @@
                             }
                           ]
                         },
+                        "omitted_failing_cases": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "omitted_sampled_cases": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
                         "run_id": {
                           "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
                           "type": "string"
+                        },
+                        "sampled_cases": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "case_id": {
+                                    "maxLength": 200,
+                                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                    "type": "string"
+                                  },
+                                  "test_id": {
+                                    "maxLength": 200,
+                                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "test_id",
+                                  "case_id"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
                         },
                         "selection": {
                           "anyOf": [
@@ -805,6 +1288,7 @@
                                           "type": "integer"
                                         },
                                         "seed": {
+                                          "maxLength": 200,
                                           "minLength": 1,
                                           "type": "string"
                                         }
@@ -904,6 +1388,8 @@
                         "snapshot_hash",
                         "status",
                         "summary",
+                        "failing_cases",
+                        "omitted_failing_cases",
                         "verdict"
                       ],
                       "type": "object"

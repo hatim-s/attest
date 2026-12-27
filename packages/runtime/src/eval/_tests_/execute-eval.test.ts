@@ -1,9 +1,10 @@
 import * as Effect from 'effect/Effect';
-import { parseWithSchema, evalEventStreamSchema, evalRunSchema } from '@attest/contracts';
+import { parseWithSchema, evalEventStreamSchema } from '@attest/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { deferred } from '../../_tests_/support/deferred.js';
+import { createEventCollector } from '../engine/event-collector.js';
 import { executeResolvedEvalPlan } from '../engine/execute-eval.js';
-import type { EvalCaseRunner } from '../types.js';
+import type { EvalArtifactWriter, EvalCaseRunner } from '../types.js';
 import {
   BASELINE_RUN_ID,
   completedExecution,
@@ -14,6 +15,7 @@ import {
   failedExecution,
   failingMetric,
   passingMetric,
+  regressionDiff,
   RUN_ID,
   waitForAbort,
 } from './support/eval-fixtures.js';
@@ -41,7 +43,6 @@ describe('executeResolvedEvalPlan', () => {
           },
         },
       };
-      expect(parseWithSchema(evalRunSchema, plan.run).ok).toBe(true);
       const persistence = createPersistence();
 
       if (finalizationFails) {
@@ -324,11 +325,24 @@ describe('executeResolvedEvalPlan', () => {
         ok: false,
         error: {
           code: 'run_failed',
-          message: 'Eval run encountered an invocation, metric, persistence, or artifact error.',
+          message: '1 of 1 cases errored.',
+          details: {
+            status: 'failed',
+            summary: { total_cases: 1, error_cases: 1 },
+            failing_cases: [
+              {
+                case_id: 'case-zero',
+                verdict: 'error',
+                reason:
+                  'case_runner_failed: The case runner failed. The stored case has its message.',
+              },
+            ],
+            omitted_failing_cases: 0,
+          },
         },
       },
     });
-    expect(JSON.stringify(result.final_result)).not.toContain('secret');
+    expect(JSON.stringify(result.events)).not.toContain('secret');
   });
   it.each([
     ['evaluated metric failure', failingMetric(), 'completed', 1, 1, 0],
@@ -356,8 +370,88 @@ describe('executeResolvedEvalPlan', () => {
       });
     },
   );
+  it('says why each case did not pass, in configured order, in events and the final result', async () => {
+    const laterCompleted = deferred<void>();
+
+    const result = await Effect.runPromise(
+      executeResolvedEvalPlan(
+        createPlan(['passes', 'fails', 'fails-later']),
+        {
+          executeCase: (_runId, resolvedCase) =>
+            Effect.promise(async () => {
+              if (resolvedCase.case_id === 'fails') await laterCompleted.promise;
+
+              return completedExecution(resolvedCase, [
+                resolvedCase.case_id === 'passes' ? passingMetric() : failingMetric(),
+              ]);
+            }),
+        },
+        createPersistence().adapter,
+        {
+          now: createClock(),
+          onEvent: (event) =>
+            Effect.sync(() => {
+              if (event.event === 'case_completed' && event.data.case_id === 'fails-later')
+                laterCompleted.resolve();
+            }),
+        },
+      ),
+    );
+
+    const reasons = result.events.flatMap((event) =>
+      event.event === 'case_completed' ? [[event.data.case_id, event.data.reason]] : [],
+    );
+
+    expect(reasons).toEqual([
+      ['passes', undefined],
+      ['fails-later', 'correct failed: expected mismatch'],
+      ['fails', 'correct failed: expected mismatch'],
+    ]);
+    expect(result.final_result).toMatchObject({
+      exit_code: 1,
+      result: {
+        result: {
+          failing_cases: [
+            { case_id: 'fails', verdict: 'fail', reason: 'correct failed: expected mismatch' },
+            { case_id: 'fails-later' },
+          ],
+          omitted_failing_cases: 0,
+        },
+      },
+    });
+    expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
+  });
+  it('keeps the reason of a case whose story turns do not fit the event', async () => {
+    const collector = createEventCollector(createClock(), undefined);
+
+    await Effect.runPromise(
+      collector.emit({
+        event: 'case_completed',
+        data: {
+          run_id: RUN_ID,
+          test_id: 'test-one',
+          case_id: 'case-zero',
+          configured_index: 0,
+          completion_index: 0,
+          outcome: 'completed',
+          verdict: 'fail',
+          reason: 'correct: expected mismatch',
+          story_turns: Array.from({ length: 200 }, (_, turn_index) => ({
+            turn_id: `turn-${turn_index}`,
+            turn_index,
+            verdict: 'fail',
+            path: `artifacts/${'x'.repeat(100)}`,
+          })),
+        },
+      }),
+    );
+
+    expect(collector.events).toMatchObject([
+      { data: { reason: 'correct: expected mismatch', story_turns: undefined } },
+    ]);
+  });
   it('returns the baseline diff and atomically publishes deterministic JUnit payload bytes', async () => {
-    const diff = { summary: { regressions: 0 } };
+    const diff = regressionDiff();
     const diffRuns = vi.fn(() => Effect.succeed(diff));
     const writeJUnitAtomically = vi.fn(() => Effect.void);
 
@@ -383,6 +477,66 @@ describe('executeResolvedEvalPlan', () => {
     });
     expect(writeJUnitAtomically).toHaveBeenCalledWith('artifacts/results.xml', result.junit);
   });
+  it('fits the final result in one event when every id, seed and reason has its longest size', async () => {
+    const testId = 't'.repeat(200);
+    const caseIds = Array.from({ length: 30 }, (_, index) => `c${index}-`.padEnd(200, 'c'));
+
+    const plan = createPlan(
+      caseIds.map((caseId) => ({ caseId, testId })),
+      { baseline: true },
+    );
+
+    const total = caseIds.length;
+
+    plan.run = {
+      ...plan.run,
+      snapshot: {
+        ...plan.run.snapshot,
+        selection: {
+          total_cases: total,
+          matched_cases: total,
+          selected_cases: total,
+          sample: { count: total, seed: '界'.repeat(200), algorithm: 'hash-rank-v1' },
+        },
+      },
+    };
+
+    const result = await Effect.runPromise(
+      executeResolvedEvalPlan(
+        plan,
+        {
+          executeCase: (_runId, resolvedCase) =>
+            Effect.succeed(
+              completedExecution(resolvedCase, [
+                { ...failingMetric(), rationale: '界'.repeat(1000) },
+              ]),
+            ),
+        },
+        createPersistence().adapter,
+        {
+          now: createClock(),
+          baseline: { diffRuns: () => Effect.succeed(regressionDiff(caseIds, testId)) },
+        },
+      ),
+    );
+
+    expect(result).toMatchObject({ status: 'completed', exit_code: 1 });
+    expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
+
+    if (!result.final_result.result.ok) throw new Error('Expected a completed run.');
+
+    // Each list names what fits and counts the rest.
+    const lists = result.final_result.result.result;
+
+    if (lists.verdict !== 'fail') throw new Error('Expected a failing verdict.');
+    expect(lists.failing_cases.length + lists.omitted_failing_cases).toBe(total);
+    expect(lists.sampled_cases!.length + lists.omitted_sampled_cases!).toBe(total);
+    const comparison = lists.baseline_comparison!;
+    expect(comparison.regressed_cases.length + comparison.omitted_regressed_cases).toBe(total);
+
+    for (const listed of [lists.failing_cases, lists.sampled_cases!, comparison.regressed_cases])
+      expect(listed.length).toBeGreaterThan(0);
+  });
   it('classifies an atomic JUnit write failure as infrastructure and still emits one final result', async () => {
     const persistence = createPersistence();
 
@@ -396,7 +550,7 @@ describe('executeResolvedEvalPlan', () => {
         persistence.adapter,
         {
           now: createClock(),
-          baseline: { diffRuns: () => Effect.succeed({ stable: true }) },
+          baseline: { diffRuns: () => Effect.succeed(regressionDiff()) },
           artifacts: {
             writeJUnitAtomically: () => Effect.fail(new TestFailure({ message: 'rename failed' })),
           },
@@ -410,4 +564,88 @@ describe('executeResolvedEvalPlan', () => {
     expect(persistence.finalizeRun).toHaveBeenCalledWith(RUN_ID, 'failed', result.summary);
     expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
   });
+  it('writes JUnit and the baseline diff when a case crashed, with the reason of each case', async () => {
+    const writeJUnitAtomically = vi.fn(() => Effect.void);
+
+    const result = await Effect.runPromise(
+      executeResolvedEvalPlan(
+        createPlan(['crashes', 'fails'], { baseline: true, junit: true }),
+        {
+          executeCase: (_runId, resolvedCase) =>
+            Effect.succeed(
+              resolvedCase.case_id === 'crashes'
+                ? failedExecution(resolvedCase)
+                : completedExecution(resolvedCase, [failingMetric()]),
+            ),
+        },
+        createPersistence().adapter,
+        {
+          now: createClock(),
+          baseline: { diffRuns: () => Effect.succeed(regressionDiff(['fails'])) },
+          artifacts: { writeJUnitAtomically },
+        },
+      ),
+    );
+
+    expect(result).toMatchObject({
+      exit_code: 4,
+      final_result: {
+        result: {
+          error: {
+            details: {
+              baseline_comparison: {
+                baseline_run_id: BASELINE_RUN_ID,
+                counts: { regressed: 1 },
+                newly_errored: 0,
+                regressed_cases: [{ test_id: 'refund', case_id: 'fails' }],
+              },
+            },
+          },
+        },
+      },
+    });
+    expect(writeJUnitAtomically).toHaveBeenCalledWith('artifacts/results.xml', result.junit);
+    expect(result.junit?.contents).toContain('<error message="network: crashes invocation_error">');
+    expect(result.junit?.contents).toContain(
+      '<failure message="correct failed: expected mismatch">',
+    );
+  });
+  it.each([
+    { ending: 'timed out', cancel: false, message: 'Eval run deadline exceeded.' },
+    { ending: 'cancelled', cancel: true, message: 'Eval run was cancelled.' },
+  ])(
+    'reports every case of a $ending run in JUnit and puts a failed write after that error',
+    async ({ cancel, message }) => {
+      const controller = new AbortController();
+
+      const writeJUnitAtomically = vi.fn<EvalArtifactWriter['writeJUnitAtomically']>(() =>
+        Effect.fail(new TestFailure({ message: 'rename failed' })),
+      );
+
+      const result = await Effect.runPromise(
+        executeResolvedEvalPlan(
+          createPlan(['active', 'queued'], {
+            junit: true,
+            concurrency: 1,
+            timeoutMs: cancel ? 60_000 : 1,
+          }),
+          {
+            executeCase: (...input) => {
+              if (cancel) controller.abort();
+
+              return waitForAbort(...input);
+            },
+          },
+          createPersistence().adapter,
+          { now: createClock(), signal: controller.signal, artifacts: { writeJUnitAtomically } },
+        ),
+      );
+
+      expect(writeJUnitAtomically.mock.calls[0]?.[1].contents).toContain('tests="2"');
+      expect(result.junit).toBeUndefined();
+      expect(result.final_result.result).toMatchObject({
+        error: { message: `${message} JUnit publication failed.` },
+      });
+    },
+  );
 });

@@ -28,7 +28,7 @@ run database.
 | Connect and probe an agent   | [Agents](./agents.md)                                             | `attest agent add`, `attest agent import`, `attest agent test`             |
 | Add cases or datasets        | [Tests and datasets](./tests-and-datasets.md)                     | `attest test add`, `attest test case import`, `attest test dataset import` |
 | Define scoring               | [Metrics](./metrics.md)                                           | `attest metric add`, `attest metric import`, `attest metric test`          |
-| Execute and inspect          | [Evaluation runs](./eval-runs.md)                                 | `attest eval run`, `attest eval cancel`, `attest diff`, `attest report`    |
+| Execute and inspect          | [Evaluation runs](./eval-runs.md)                                 | `attest eval run`, `attest show case`, `attest diff`, `attest report`      |
 | Upload and manage cloud runs | [Cloud commands](./cloud.md)                                      | `attest cloud login`, `attest cloud upload`, `attest cloud token create`   |
 | Diagnose a failure           | [Error catalog](../reference/errors.md)                           | `attest errors --output json`                                              |
 
@@ -55,15 +55,18 @@ Structured output implies non-interactive operation. Missing required input retu
 stable `cli_missing_input` error instead of prompting. For explicit non-interactive human
 output, add `--non-interactive`.
 
-The artifact commands have separate output options. `diff --format json` emits a raw
-diff document. `report --output <path>` and `trace convert --output <path>` select files;
-without a path, `trace convert` prints the raw trace document. `web` prints its local
-URL and stays running. The root `--output json` flag does not change these commands.
+`report --html <path>` chooses the HTML file, and `report --output json` prints where it wrote it.
+`trace convert` differs: its `--output <path>` selects a file, and without a path it prints the
+raw trace document. `web` prints its local URL and stays running. The root `--output json` flag
+does not change `trace convert` or `web`.
 `--help` and `--version` retain terminal text; use `attest help --output json` for discovery.
 
 Attest never sends a control character from a project, an agent or an error message to the
 terminal. It prints the character as `\u001b` instead. Resource and project names cannot
 contain control characters at all.
+
+An unknown option or command exits 2 and names the closest matches, such as `--native-http` for
+`attest agent add x --url`. JSON output lists them in `error.details.suggestions`.
 
 ## Prompts and non-interactive runs
 
@@ -115,7 +118,9 @@ attest project init [directory] [--name <name>]
 attest project show
 attest project validate
 attest list agents|tests|datasets|metrics|runs
-attest show agent|test|dataset|metric|run <id>
+attest show agent|test|dataset|metric <id>
+attest show run <run-id|latest> [--cases all|failing]
+attest show case <case-id> [--run <run-id|latest>] [--test <test-id>]
 attest schema list
 attest schema print <schema-id>
 attest errors [--output human|json]

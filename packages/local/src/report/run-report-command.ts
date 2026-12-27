@@ -13,6 +13,7 @@ import { errnoCode } from '../internal/errno-code.js';
 import { LocalError } from '../errors/index.js';
 import { prepareEvalProjectFile } from '../commands/eval/eval-project-path.js';
 import { withReadonlyRunStoreFile } from '../commands/run-store/readonly-run-store.js';
+import { resolveRunId } from '../commands/run-store/resolve-run-id.js';
 import { withRunNotFound } from '../commands/run-store/run-not-found.js';
 import { describeStoreProject } from '../project/describe-store-project.js';
 import { readBoundedRunDetails } from '../store/bounded-run-details.js';
@@ -49,7 +50,11 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
   const runWithCases = yield* withRunNotFound(
     () =>
       withReadonlyRunStoreFile(storePath, (store) =>
-        readBoundedRunDetails(store, { runId: options.runId, limit: MAX_REPORT_CASES }),
+        Effect.gen(function* () {
+          const runId = yield* resolveRunId(store, options.runId);
+
+          return yield* readBoundedRunDetails(store, { runId, limit: MAX_REPORT_CASES });
+        }),
       ),
     runNotFound,
   );
@@ -72,7 +77,7 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
 
   const outputPath = yield* prepareEvalProjectFile(
     options.workingDirectory,
-    options.outputPath ?? `attest-report-${options.runId}.html`,
+    options.outputPath ?? `attest-report-${runWithCases.run.id}.html`,
     {
       allowAbsolute: true,
       createDirectories: true,
@@ -128,6 +133,7 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
   return {
     caseCount: cases.length,
     outputPath,
+    runId: runWithCases.run.id,
     totalCaseCount: runWithCases.totalCaseCount,
     truncated: truncated,
   };

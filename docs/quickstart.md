@@ -2,17 +2,15 @@
 
 ## Copy-paste example
 
-First [build the CLI or install an alpha archive](../README.md#try-it-from-source).
-The source setup defines `attest` as a shell function in your current terminal.
-Create an isolated directory with the source setup, then run the example:
+Create an isolated directory, then set up the CLI using the [README](../README.md).
 
 ```bash
 ATTEST_EXAMPLE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/attest-quickstart.XXXXXX")"
 cd "$ATTEST_EXAMPLE_DIR"
 ```
 
-If you installed the archives locally, stay in that installation directory and use
-`npx attest` in place of `attest` below.
+If you installed the CLI with npm, run these commands in the installation directory and use
+`npx attest` in place of `attest` below. The source setup defines `attest` as a shell function.
 
 ```bash
 cat > agent.mjs <<'EOF'
@@ -36,8 +34,8 @@ attest eval run smoke --output json
 
 ## Prerequisites
 
-- Node.js 22.15 or newer.
-- The built or installed CLI from the [setup instructions](../README.md#try-it-from-source).
+- Node.js 22.15 through 22.x or Node.js 23.4 or newer.
+- The built or installed CLI from the [setup instructions](../README.md).
 - An empty writable directory. Do not run the example inside an existing Attest project.
 - No credentials or network access are required for the evaluation.
 
@@ -83,8 +81,8 @@ and [evaluation lifecycle](./concepts/eval-lifecycle.md) for those boundaries.
 
 ## Next steps
 
-- Run `attest list runs --output json` and inspect a returned id with
-  `attest show run <run-id> --output json`.
+- See the cases of the run with `attest show run latest --cases all`, and one case in full with
+  `attest show case <case-id>`.
 - Open the local dashboard with `attest web --no-open`, then open its printed URL
   in your browser. Stop the server with Ctrl+C.
 - Read [the security page](../SECURITY.md) before you run a project someone else wrote.

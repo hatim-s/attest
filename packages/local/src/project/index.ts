@@ -16,4 +16,8 @@ export {
 
 export { runListCommand, type ListResourceType } from '../commands/list/list-command.js';
 
-export { runShowCommand, type ShowResourceType } from '../commands/show/show-command.js';
+export {
+  runShowCommand,
+  type ShowResourceType,
+  type ShowTarget,
+} from '../commands/show/show-command.js';

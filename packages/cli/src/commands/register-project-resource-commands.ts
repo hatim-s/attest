@@ -1,10 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { COMMAND_REQUEST_SCHEMA_ID } from '@attest/contracts';
-import type {
-  ProjectInitCommandOptions,
-  ListResourceType,
-  ShowResourceType,
-} from '@attest/local/project';
+import type { ProjectInitCommandOptions, ListResourceType } from '@attest/local/project';
 import { Argument, type Command } from 'commander';
 
 import { setCliCommandHelpMetadata } from '../help/command-help.js';
@@ -28,6 +24,7 @@ import type { CommandContext } from './shared/command-context.js';
 import { renderCommandResult, renderResult } from './shared/command-result.js';
 import { localProject } from './shared/local-modules.js';
 import { localPrompt } from './shared/required-input.js';
+import { registerShowCommand } from './show/register-show-command.js';
 
 type ProjectInitCliOptions = MutationCliOptions & Pick<ProjectInitCommandOptions, 'name'>;
 
@@ -168,33 +165,7 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
       ),
     );
 
-  addCommonOptions(context.program.command('show').description('Show one project resource.'))
-    .addArgument(
-      new Argument('<resource>', 'resource type').choices([
-        'agent',
-        'test',
-        'dataset',
-        'metric',
-        'run',
-      ]),
-    )
-    .argument('<id>', 'resource id')
-    .action((resourceType: ShowResourceType, id: string, options: CommonCliOptions) =>
-      context.submit(
-        Effect.gen(function* () {
-          const { runShowCommand } = yield* localProject;
-
-          const result = yield* runShowCommand({
-            id,
-            project: options.project,
-            resourceType,
-            workingDirectory: context.workingDirectory,
-          });
-
-          context.io.output(renderCommandResult('show', outputFormat(options), result));
-        }),
-      ),
-    );
+  registerShowCommand(context);
 
   const schema = context.program
     .command('schema')

@@ -3,6 +3,12 @@
 Host this next to an async agent. It accepts attest's `callback` trigger, answers `202`, runs your
 handler and posts the `attest.agent-completion` back. Depends only on `@attest/contracts` and Effect.
 
+Install the client and the matching version of Effect in your agent project.
+
+```sh
+npm install @attest/client@alpha effect@4.1.2
+```
+
 ```ts
 import { Effect } from 'effect';
 import { createAgentRunner } from '@attest/client';
@@ -73,9 +79,8 @@ The Pi handler requires `pi` and `ps` on `PATH`. Its process-group cleanup check
 `ps -axo pgid=,stat=`; install procps on Linux. Missing or unsupported `ps` makes cleanup
 unconfirmed, so the runner reports `handler_failed` even if Pi completed successfully.
 
-The [integration guide](../../docs/integrations/attest-client.md) covers the trigger and completion
-contract, limits, error codes and the trace mapping. `examples/` has a runnable Pi runner and a Pi
-extension that posts the completion from inside Pi.
+The [integration guide](https://github.com/hatim-s/attest/blob/main/docs/integrations/attest-client.md) covers the trigger and completion
+contract, limits, error codes and the trace mapping. The [Pi runner](https://github.com/hatim-s/attest/blob/main/packages/client/examples/pi-runner.ts) runs as a separate process. The [Pi extension](https://github.com/hatim-s/attest/blob/main/packages/client/examples/pi-extension-attest-hook.ts) posts completion from inside Pi.
 
 The runner accepts trigger bodies up to 10 MiB by default. If an agent resource sets
 `limits.request_bytes` higher, set `requestBodyLimitBytes` on `createAgentRunner` to a

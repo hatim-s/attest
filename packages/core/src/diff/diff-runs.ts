@@ -2,10 +2,8 @@ import { readRecordedEvalRun } from '../store/internal/recorded-story.js';
 import * as Effect from 'effect/Effect';
 import { EVAL_RUN_SCHEMA_ID, type EvalRun } from '@attest/contracts';
 
-import { canonicalStringify } from '../internal/canonical-json.js';
 import { StoreError } from '../store/store-error.js';
 import type { RunRecord, RunSource } from '../store/types.js';
-import type { RunDiff } from './types.js';
 import { classifyRuns } from './classify.js';
 
 /** Selection scope of an eval run, used to decide whether unmatched cases are real changes. */
@@ -100,7 +98,4 @@ const diffRuns = Effect.fn('diffRuns')(function* (
   });
 });
 
-/** Serializes a diff with recursively stable object-key ordering for byte-stable CLI output. */
-const diffToJson = (diff: RunDiff): string => canonicalStringify(diff);
-
-export { diffRuns, diffToJson };
+export { diffRuns };

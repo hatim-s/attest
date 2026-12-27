@@ -114,7 +114,7 @@ const registerCloudCommands = ({
     });
 
   command('upload', 'Upload a finished local run and print its dashboard URL.')
-    .argument('[run-id]')
+    .argument('[run-id]', 'run id, or `latest` (the default)')
     .action((runId: string | undefined, options: CommonCliOptions) =>
       submitResult(
         'upload',

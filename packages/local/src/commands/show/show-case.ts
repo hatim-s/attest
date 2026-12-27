@@ -1,0 +1,244 @@
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import {
+  parseWithSchemaSync,
+  type CaseDetail,
+  type CaseTurn,
+  type TestCase,
+} from '@attest/contracts';
+import {
+  caseReason,
+  failedCheckReasons,
+  metricStderr,
+  StoreError,
+  summarizeCaseRecord,
+  type CaseRecord,
+  type RunStore,
+  type StoredMetricEvaluation,
+  type StoredStoryTurn,
+} from '@attest/core';
+
+import { LocalError } from '../../errors/index.js';
+import type { LoadedProject } from '../../project/project-loader/index.js';
+import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
+import { missingRun, resolveRunId } from '../run-store/resolve-run-id.js';
+import { withRunNotFound } from '../run-store/run-not-found.js';
+import { expectedAtTurn, unchangedCase } from './unchanged-case.js';
+import { summarizeTrace } from './summarize-trace.js';
+
+type CaseQuery = { id: string; runId?: string; testId?: string };
+
+const missingCase = ({ id, testId }: CaseQuery, runId: string | undefined): LocalError =>
+  new LocalError(
+    'resource_not_found',
+    `Case ${testId === undefined ? id : `${testId}/${id}`} was not found in ${runId === undefined ? 'any run' : `run ${runId}`}.`,
+    {
+      path: id,
+      hint: `Run \`attest show run ${runId ?? 'latest'} --cases all\` to list the cases of a run.`,
+    },
+  );
+
+/** Names every test of the project's eval runs. */
+const listTestIds = Effect.fn('listTestIds')(function* (store: RunStore) {
+  const testIds: string[] = [];
+  let cursor: string | undefined;
+
+  do {
+    const page = yield* store.listEvals({ cursor });
+    testIds.push(...page.items.map(({ suiteName }) => suiteName));
+    cursor = page.nextCursor;
+  } while (cursor !== undefined);
+
+  return testIds;
+});
+
+/** Finds the newest eval run that recorded the case, and every test it belongs to there. */
+const findNewestRun = Effect.fn('findNewestRun')(function* (store: RunStore, query: CaseQuery) {
+  const testIds = query.testId === undefined ? yield* listTestIds(store) : [query.testId];
+
+  const newest = yield* Effect.forEach(testIds, (testId) =>
+    store
+      .getCaseHistory(testId, query.id, { limit: 1 })
+      .pipe(Effect.map(({ items }) => items.map((item) => ({ ...item, testId })))),
+  );
+
+  const found = newest
+    .flat()
+    .sort(
+      (left, right) =>
+        right.createdAt.localeCompare(left.createdAt) || right.runId.localeCompare(left.runId),
+    );
+
+  const [first] = found;
+
+  if (first === undefined) return yield* missingCase(query, undefined);
+
+  return {
+    runId: first.runId,
+    testIds: found.filter(({ runId }) => runId === first.runId).map(({ testId }) => testId),
+  };
+});
+
+/** Finds the tests that hold the case in one named run. */
+const findInRun = Effect.fn('findInRun')(function* (
+  store: RunStore,
+  query: CaseQuery & { runId: string },
+) {
+  const runId = yield* resolveRunId(store, query.runId);
+
+  if (query.testId !== undefined) return { runId, testIds: [query.testId] };
+  const cases = yield* store.listDiffCases(runId);
+
+  return {
+    runId,
+    testIds: cases.filter(({ caseId }) => caseId === query.id).map(({ suiteName }) => suiteName),
+  };
+});
+
+/** Settles on one stored case, or fails with the test ids to choose from. */
+const locateCase = Effect.fn('locateCase')(function* (store: RunStore, query: CaseQuery) {
+  const { runId, testIds } =
+    query.runId === undefined
+      ? yield* findNewestRun(store, query)
+      : yield* findInRun(store, { ...query, runId: query.runId });
+
+  const [testId] = testIds;
+
+  if (testId === undefined) return yield* missingCase(query, runId);
+
+  if (testIds.length > 1) {
+    const choices = testIds.toSorted();
+
+    return yield* new LocalError(
+      'cli_missing_input',
+      `Case ${query.id} belongs to ${choices.length} tests in run ${runId}: ${choices.join(', ')}.`,
+      {
+        path: '--test',
+        hint: `Pass one of them, such as \`--test ${choices[0]}\`.`,
+        details: { case_id: query.id, run_id: runId, test_ids: choices },
+      },
+    );
+  }
+
+  return yield* store
+    .getCase(runId, testId, query.id)
+    .pipe(
+      Effect.mapError((error) =>
+        error instanceof StoreError && error.code === 'CASE_NOT_FOUND'
+          ? missingCase(query, runId)
+          : error,
+      ),
+    );
+});
+
+const toMetricDetail = (metric: StoredMetricEvaluation): CaseDetail['metrics'][number] => {
+  const identity = {
+    name: metric.metricName,
+    kind: metric.kind,
+    rationale: metric.rationale,
+  };
+
+  return metric.status === 'evaluated'
+    ? {
+        ...identity,
+        status: metric.status,
+        score: metric.score,
+        pass: metric.pass,
+        failed_checks: failedCheckReasons(metric),
+      }
+    : {
+        ...identity,
+        status: metric.status,
+        error: { ...metric.error, stderr_excerpt: metricStderr(metric) },
+      };
+};
+
+const toTurn = (turn: StoredStoryTurn, authored: TestCase | undefined): CaseTurn => ({
+  turn_id: turn.turn_id,
+  turn_index: turn.turn_index,
+  verdict: turn.verdict,
+  duration_ms: turn.durationMs,
+  generated_by:
+    turn.generated === undefined
+      ? undefined
+      : { writer: turn.generated.writer, instructions: turn.generated.instructions },
+  input: turn.input,
+  expected: authored === undefined ? undefined : expectedAtTurn(authored, turn.turn_index),
+  ...('error' in turn ? { error: turn.error } : { output: turn.output }),
+  metrics: turn.metrics.map(toMetricDetail),
+});
+
+/** Pairs the stored evidence with the authored case, when that case is still the one that ran. */
+const readAuthored = (
+  record: CaseRecord,
+  authored: TestCase | undefined,
+): Pick<CaseDetail, 'expected' | 'expected_state' | 'turns'> => {
+  const { storyEvidence, storyTurns } = record.diagnostics;
+  const lastTurn = storyTurns?.at(-1)?.turn_index ?? 0;
+  const expected = authored === undefined ? undefined : expectedAtTurn(authored, lastTurn);
+
+  return {
+    expected_state:
+      authored === undefined ? 'unconfirmed' : expected === undefined ? 'none' : 'confirmed',
+    expected,
+    turns: storyEvidence?.map((turn) => toTurn(turn, authored)),
+  };
+};
+
+/** Reads the agent's output or its error, whichever the case ended in. */
+const toOutcome = (record: CaseRecord): Pick<CaseDetail, 'error' | 'output' | 'trace'> => {
+  if (record.outcome !== 'completed')
+    return { error: { code: record.errorCode, message: record.errorMessage } };
+
+  const trace = record.trace === undefined ? undefined : summarizeTrace(record.trace);
+
+  if (record.response.error !== undefined) return { error: record.response.error, trace };
+
+  // The store types only the envelope fields a verdict reads, so the output is parsed here.
+  return {
+    output: parseWithSchemaSync(Schema.UndefinedOr(Schema.Json), record.response.output),
+    trace,
+  };
+};
+
+/** Reads everything one stored case holds, except its raw attempts and trace spans. */
+const showCase = Effect.fn('showCase')(function* (project: LoadedProject, query: CaseQuery) {
+  const detail = yield* withRunNotFound(
+    () =>
+      withReadonlyRunStore(project.root, (store) =>
+        Effect.gen(function* () {
+          const record = yield* locateCase(store, query);
+          const run = yield* store.getRun(record.runId);
+          const { verdict } = summarizeCaseRecord(record);
+
+          return {
+            run_id: record.runId,
+            test_id: record.suiteName,
+            case_id: record.caseId,
+            verdict,
+            reason: verdict === 'pass' ? undefined : caseReason(record),
+            outcome: record.outcome,
+            started_at: record.startedAt,
+            duration_ms: record.durationMs,
+            attempt_count: record.attempts.length,
+            input: record.request.input,
+            ...readAuthored(record, unchangedCase(project, run, record)),
+            ...toOutcome(record),
+            lifecycle_error: record.diagnostics.lifecycleError,
+            stderr_excerpt: record.diagnostics.stderrExcerpt,
+            metrics: record.metrics.map(toMetricDetail),
+          } satisfies CaseDetail;
+        }),
+      ),
+    () => missingRun(query.runId ?? query.id),
+  );
+
+  if (detail === undefined)
+    return yield* query.runId === undefined
+      ? missingCase(query, undefined)
+      : missingRun(query.runId);
+
+  return detail;
+});
+
+export { showCase, type CaseQuery };

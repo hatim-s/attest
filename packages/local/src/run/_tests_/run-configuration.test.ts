@@ -6,7 +6,6 @@ import { EvalApplicationCompletion } from '../../commands/eval/eval-application.
 import { applicationStore } from '../../commands/eval/eval-application-store.js';
 import { evalApplicationFixture, openSharedEvalApplication } from './eval-application-fixture.js';
 import { withEvalApplication } from '../../commands/eval/eval-application.js';
-import { createClient } from '@libsql/client';
 import { valueFromExit } from '../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
 import {
@@ -19,6 +18,7 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -671,10 +671,10 @@ describe('runConfiguration', () => {
     const databasePath = join(root, '.attest', 'runs.db');
     const setup = await openStore(databasePath);
     await setup.close();
-    const driver = createClient({ url: `file:${databasePath}` });
+    const driver = new DatabaseSync(databasePath);
 
     try {
-      await driver.execute(
+      driver.exec(
         "CREATE TRIGGER reject_finalization BEFORE UPDATE OF status ON runs BEGIN SELECT RAISE(ABORT, 'finalization fixture'); END",
       );
     } finally {

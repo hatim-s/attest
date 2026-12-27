@@ -43,6 +43,9 @@ const replaceOpeningAlias = async (root: string): Promise<void> => {
   await writeFile(join(root, alias!), 'replacement');
 };
 
+/** One output call can print several lines. */
+const humanLines = (output: readonly string[]): string[] => output.join('\n').split('\n');
+
 /** Checks primary error identity across the three public output modes after a double failure. */
 const expectPrimaryFailure = (
   run: CliRun,
@@ -53,7 +56,7 @@ const expectPrimaryFailure = (
 
   if (output === 'human') {
     expect(run.errors).toEqual([renderCliError(failure.error)]);
-    expect(run.output.filter((line) => line.startsWith('Result:'))).toEqual([
+    expect(humanLines(run.output).filter((line) => line.startsWith('Result:'))).toEqual([
       `Result: ERROR (exit ${failure.exitCode})`,
     ]);
   } else {
@@ -189,7 +192,16 @@ describe('runCli', () => {
       const errors: string[] = [];
 
       const exitCode = await runCli(
-        ['eval', 'run', 'refund', '--output', output, ...(watch ? ['--watch'] : [])],
+        [
+          'eval',
+          'run',
+          'refund',
+          '--sample',
+          '1',
+          '--output',
+          output,
+          ...(watch ? ['--watch'] : []),
+        ],
         {
           workingDirectory: root,
           interaction: nonInteractive(),
@@ -234,8 +246,9 @@ describe('runCli', () => {
       expect([...result.output, ...result.errors].join('\n')).not.toContain('LocalError:');
 
       if (output === 'human') {
-        expect(result.output.at(-1)).toBe('Result: ERROR (exit 4)');
-        expect(result.output.filter((line) => line.startsWith('Result:'))).toHaveLength(1);
+        const printed = humanLines(result.output);
+        expect(printed.at(-1)).toBe('Result: ERROR (exit 4)');
+        expect(printed.filter((line) => line.startsWith('Result:'))).toHaveLength(1);
 
         if (!watch) expect(result.output).toHaveLength(1);
         expect(result.errors).toHaveLength(1);
@@ -251,7 +264,10 @@ describe('runCli', () => {
 
         if (output === 'json') {
           expect(documents).toHaveLength(1);
-          expect(documents[0]).toMatchObject({ ok: false, error: { code: 'run_failed' } });
+          expect(documents[0]).toMatchObject({
+            ok: false,
+            error: { code: 'run_failed', details: { sampled_cases: [{ test_id: 'refund' }] } },
+          });
         } else {
           const events = parseWithSchemaSync(evalEventStreamSchema, documents);
           expect(events.filter((event) => event.event === 'result')).toHaveLength(1);
@@ -544,6 +560,10 @@ describe('runCli', () => {
     ]);
 
     expect(rootReport.exitCode).toBe(0);
+    expect(JSON.parse(rootReport.output.join(''))).toMatchObject({
+      command: 'report',
+      result: { run_id: first.id, case_count: 0 },
+    });
     expect(rootReport.output.join('')).toContain(`${first.id}.html`);
     await expect(readFile(join(directory, 'json'), 'utf8')).rejects.toMatchObject({
       code: 'ENOENT',
@@ -557,7 +577,7 @@ describe('runCli', () => {
       first.id,
       '--store',
       storePath,
-      '--output',
+      '--html',
       absoluteReportPath,
     ]);
 
@@ -568,16 +588,17 @@ describe('runCli', () => {
     const diff = await runCommand(directory, [
       'diff',
       first.id,
-      second.id,
+      'latest',
       '--store',
       storePath,
-      '--format',
+      '--output',
       'json',
     ]);
 
     expect(diff.exitCode).toBe(0);
     expect(JSON.parse(diff.output[0] ?? '')).toMatchObject({
-      summary: { baseRunId: first.id, candidateRunId: second.id },
+      command: 'diff',
+      result: { summary: { baseRunId: first.id, candidateRunId: second.id } },
     });
   });
 
@@ -628,7 +649,7 @@ describe('runCli', () => {
 
     expect(subcommands.has('run')).toBe(false);
     expect(subcommands.has('eval')).toBe(true);
-    expect(subcommands.get('diff')?.options.map(({ name }) => name)).toContain('format');
+    expect(subcommands.get('diff')?.options.map(({ name }) => name)).toContain('output');
     expect(subcommands.get('report')?.options.map(({ name }) => name)).toContain('output');
     expect(subcommands.get('trace')?.options.map(({ name }) => name)).not.toContain('output');
   });

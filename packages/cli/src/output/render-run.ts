@@ -1,0 +1,51 @@
+import type { RunShowResource } from '@attest/local';
+
+import { renderCaseLine } from './render-case-line.js';
+
+/** Renders one stored run: its counts, the listed cases with their reasons, and what to run next. */
+const renderRun = (run: RunShowResource): string => {
+  const { id, summary, cases, case_filter, omitted_cases, stories = [] } = run;
+  const branch = run.gitBranch === undefined ? '' : ` on ${run.gitBranch}`;
+  const problem = cases.find(({ verdict }) => verdict !== 'pass') ?? cases[0];
+
+  return [
+    `Run ${id}`,
+    `  status: ${run.status}`,
+    `  created: ${run.createdAt}`,
+    ...(run.finishedAt === undefined ? [] : [`  finished: ${run.finishedAt}`]),
+    ...(run.gitSha === undefined ? [] : [`  commit: ${run.gitSha}${branch}`]),
+    ...(summary === undefined
+      ? []
+      : [
+          `  cases: ${summary.totalCases}`,
+          `  passed: ${summary.passedCases}`,
+          `  failed: ${summary.failedCases}`,
+          `  errors: ${summary.errorCases}`,
+          `  metric errors: ${summary.metricErrorCount}`,
+        ]),
+    case_filter === 'all' ? 'Cases:' : 'Failing cases:',
+    ...(cases.length === 0 ? ['  none'] : cases.map(renderCaseLine)),
+    ...(omitted_cases === 0
+      ? []
+      : [`  ${omitted_cases} more not shown. attest report ${id} includes them.`]),
+    ...(stories.length === 0
+      ? []
+      : [
+          'Stories:',
+          ...stories.flatMap(({ test_id, case_id, story_turns }) => [
+            `  ${test_id}/${case_id}`,
+            ...story_turns.map(
+              (turn) => `    Turn ${turn.turn_index} ${turn.verdict}  ${turn.path}`,
+            ),
+          ]),
+        ]),
+    'Next:',
+    ...(problem === undefined
+      ? []
+      : [`  attest show case ${problem.case_id} --test ${problem.test_id} --run ${id}`]),
+    ...(case_filter === 'all' ? [] : [`  attest show run ${id} --cases all`]),
+    `  attest report ${id}`,
+  ].join('\n');
+};
+
+export { renderRun };

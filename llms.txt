@@ -35,6 +35,7 @@ CLI guides:
 - docs/cli/tests-and-datasets.md
 - docs/cli/metrics.md
 - docs/cli/eval-runs.md
+- docs/cli/cloud.md
 
 Integration guides:
 
@@ -45,6 +46,7 @@ Integration guides:
 - docs/integrations/callbacks.md
 - docs/integrations/websockets.md
 - docs/integrations/attest-client.md
+- docs/integrations/typescript.md
 
 Protocols:
 
@@ -60,7 +62,9 @@ Machine output:
 - Use `help --output json` for machine discovery; `--help` prints terminal text.
 - Eval JSONL uses `attest.cli-event` per line; the final event is `result`.
 - Eval JSONL parser and preflight failures emit one result event, including `data.exit_code`.
-- `diff --format json` prints a raw diff; `trace convert` prints a raw trace when no file is selected.
-- `report --output` and `trace convert --output` select artifact paths, not output formats.
+- An eval that did not pass lists `failing_cases` with a one-line `reason`, in `result` at exit 1 and in `error.details` at exit 4.
+- `show run latest` lists the cases of a run; `show case <case-id>` prints one case in full.
+- `latest` works in place of a run id in `show`, `report`, `diff` and `cloud upload`.
+- `report --html` selects the report file. `trace convert --output` selects a file, not a format, and prints a raw trace without one.
 - Mutation requests use `attest.command-request`.
 - Prefer `error.code`, schema ids, and project hashes over prose parsing.

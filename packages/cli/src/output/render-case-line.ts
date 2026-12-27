@@ -1,0 +1,33 @@
+import type { MetricOutcomes } from '@attest/contracts';
+
+type CaseLine = {
+  test_id: string;
+  case_id: string;
+  verdict: 'pass' | 'fail' | 'error';
+  metrics?: MetricOutcomes;
+  reason?: string;
+};
+
+const renderScore = (metric: MetricOutcomes[number]): string =>
+  `${metric.name} ${metric.status === 'evaluated' ? Number(metric.score.toFixed(3)) : 'error'}`;
+
+/**
+ * Drops the metrics that had no output to score. The case names the agent failure, and a metric
+ * listed beside it reads as one that failed itself.
+ */
+const attemptedMetrics = (metrics: MetricOutcomes): MetricOutcomes =>
+  metrics.filter((metric) => metric.status !== 'error' || metric.kind !== 'skipped_no_output');
+
+/** Renders one case as an indented line: its verdict, then its scores, then its reason. */
+const renderCaseLine = ({ test_id, case_id, verdict, metrics = [], reason }: CaseLine): string => {
+  const scores = attemptedMetrics(metrics).map(renderScore);
+
+  return [
+    `  ${verdict.toUpperCase().padEnd(5)}`,
+    `${test_id}/${case_id}`,
+    ...(scores.length === 0 ? [] : [`[${scores.join(', ')}]`]),
+    ...(reason === undefined ? [] : [reason]),
+  ].join('  ');
+};
+
+export { renderCaseLine, type CaseLine };
