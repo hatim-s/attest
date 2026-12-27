@@ -144,9 +144,15 @@ it('names the option or command a usage error was probably after', async () => {
   const option = await runCommand(process.cwd(), ['agent', 'add', 'x', '--url', 'http://h/']);
   expect(option.exitCode).toBe(2);
   expect(option.errors.join('\n')).toContain('--native-http <url>');
-  expect(option.errors.join('\n')).toContain('attest help agent add --output json');
+  expect(option.errors.join('\n')).toContain('attest agent add --help');
 
   const command = await runJson(process.cwd(), ['shw']);
   expect(command.document).toMatchObject({ error: { code: 'cli_usage' } });
   expect(command.output.join('')).toContain('Did you mean `attest show`');
+
+  const choice = await runCommand(process.cwd(), ['show', 'cases', 'x']);
+  expect(choice.errors.join('\n')).toContain('Did you mean `case`');
+
+  const swallowed = await runJson(process.cwd(), ['show', 'case', 'x', '--run']);
+  expect(swallowed.document).toMatchObject({ error: { path: '--run' } });
 });

@@ -22,12 +22,10 @@ import {
   type CliInteraction,
 } from './commands/shared/cli-interaction.js';
 import {
-  commonOutputMode,
   inheritCommonOptions,
   nonInteractiveOption,
   outputOption,
   projectOption,
-  recoverOutputMode,
 } from './commands/shared/cli-options.js';
 import {
   resolveAttestPaths,
@@ -36,6 +34,7 @@ import {
   type CommandProgram,
   type CliServices,
 } from './commands/shared/command-context.js';
+import { assertOptionValues, readArgv } from './commands/shared/read-argv.js';
 import { registerTestCommands } from './commands/test/registration/register-test-commands.js';
 import {
   AttestCliError,
@@ -46,7 +45,7 @@ import {
   type SerializedCliFailure,
 } from './errors/cli-error.js';
 import { resultCommandName, setCliCommandHelpMetadata } from './help/command-help.js';
-import { suggestUsage } from './help/suggest-usage.js';
+import { explainUsageError } from './help/suggest-usage.js';
 import { createCliFailureResult, serializeCliResult } from './output/cli-protocol.js';
 
 const require = createRequire(import.meta.url);
@@ -68,7 +67,7 @@ const defaultIo: CliIo = {
   output: (message) => console.log(message),
 };
 
-type CliProgram = { failingCommand: () => Command; program: Command };
+type CliProgram = { failingCommand: () => Command | undefined; program: Command };
 
 type CliCompletion = { publish: (failure?: SerializedCliFailure) => number };
 
@@ -85,8 +84,7 @@ const createProgram = (
     .enablePositionalOptions()
     .description('Run reproducible evaluations for CLI and HTTP AI agents.')
     .version(packageMetadata.version)
-    .showHelpAfterError()
-    // suggestUsage names the closest options and commands in every output mode.
+    // explainUsageError names the closest options and commands in every output mode.
     .showSuggestionAfterError(false)
     .configureOutput({ writeOut: context.io.output, writeErr: writeCommanderError })
     .addOption(projectOption())
@@ -112,7 +110,7 @@ const createProgram = (
     ],
   });
 
-  let failing = program;
+  let failing: Command | undefined;
 
   const trackFailures = (command: Command): void => {
     command.exitOverride((error) => {
@@ -183,7 +181,7 @@ const runCliApplication = (
 
     const io = options.io ?? defaultIo;
     const workingDirectory = options.workingDirectory ?? process.cwd();
-    // Commander's own usage errors wait until the failing command's output mode is known.
+    // The help Commander prints for a group without a subcommand waits for the output mode.
     const commanderErrors: string[] = [];
 
     const { failingCommand, program } = createProgram(
@@ -213,32 +211,29 @@ const runCliApplication = (
       (message) => commanderErrors.push(message),
     );
 
+    const reading = readArgv(program, argv);
+
     const reportFailure = (reported: SerializedCliFailure, usageError?: CommanderError): number => {
-      const leaf = failingCommand();
-      const suggestion = usageError === undefined ? undefined : suggestUsage(usageError, leaf);
+      const leaf = failingCommand() ?? reading.leaf;
 
       const failure =
-        suggestion === undefined
+        usageError === undefined
           ? reported
-          : { ...reported, error: { ...reported.error, ...suggestion } };
+          : { ...reported, error: { ...reported.error, ...explainUsageError(usageError, leaf) } };
 
       const command = resultCommandName(leaf);
 
-      const output = commonOutputMode(program, leaf) ?? recoverOutputMode({ program, leaf, argv });
-
-      if (output === 'json' || (output === 'jsonl' && command !== 'eval.run')) {
-        io.output(serializeCliResult(createCliFailureResult(command, failure.error)));
-      } else if (output === 'jsonl') {
+      if (reading.output === 'jsonl' && command === 'eval.run') {
         io.output(renderEvalFailureEvent(failure));
-      } else if (suggestion !== undefined) {
-        // The hint is shorter than the full help Commander wrote, so the error stays in view.
-        io.error(`${failure.error.message}\n${suggestion.hint}`);
-      } else if (usageError !== undefined) {
+      } else if (reading.output !== undefined) {
+        io.output(serializeCliResult(createCliFailureResult(command, failure.error)));
+      } else if (usageError?.code === 'commander.help') {
         commanderErrors.forEach(io.error);
       } else {
         io.error(renderCliError(failure.error));
 
-        if (leaf.parent?.name() === 'eval') io.output(renderEvalResultLine(failure.exitCode));
+        if (usageError === undefined && leaf.parent?.name() === 'eval')
+          io.output(renderEvalResultLine(failure.exitCode));
       }
 
       return failure.exitCode;
@@ -252,7 +247,10 @@ const runCliApplication = (
       // Parsing rejects with Commander usage errors and option validation; anything else is a
       // defect. Both reach the same report through `Cause.squash`.
       tryPromiseClassify(
-        () => program.parseAsync(argv, { from: 'user' }),
+        async () => {
+          assertOptionValues(reading);
+          await program.parseAsync(argv, { from: 'user' });
+        },
         (error) =>
           error instanceof CommanderError || error instanceof AttestCliError ? error : undefined,
       ),

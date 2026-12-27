@@ -388,7 +388,15 @@ describe('runCli', () => {
     ['agent', 'unknown-command', '--output=json'],
     ['agent', 'unknown-command', '--output', 'jsonl'],
     ['--output', 'json', 'schema', 'unknown-command'],
-  ])('keeps unknown command failures machine-readable for %j', async (...args) => {
+    ['unknown-command', '--project', '--output=json'],
+    ['list', 'runs', '--output', 'json', '--project'],
+    ['show', 'cases', 'x', '--output', 'json'],
+    ['show', 'case', 'x', '--run', '--output', 'json'],
+    ['test', 'case', '--output', 'json'],
+    ['--output', 'json', 'test', 'case'],
+    ['web', '--output', 'json', '--port', 'x'],
+    ['--output', 'json'],
+  ])('answers the usage error of %j with one JSON envelope', async (...args) => {
     const output: string[] = [];
     const errors: string[] = [];
 
@@ -406,18 +414,20 @@ describe('runCli', () => {
   });
 
   it.each([
-    ['unknown-command', '--project', '--output=json'],
-    ['--project', '--output=json', 'schema', 'list', '--bad'],
+    ['--project=--output=json', 'schema', 'list', '--bad'],
     ['unknown-command', '--', '--output', 'json'],
-  ])('respects option values and the terminator during output recovery for %j', async (...argv) => {
-    const result = await runCommand(process.cwd(), argv);
+  ])(
+    'reads no output mode from an attached value or after the terminator for %j',
+    async (...argv) => {
+      const result = await runCommand(process.cwd(), argv);
 
-    expect(result.exitCode).toBe(2);
-    expect(result.output).toEqual([]);
-    expect(result.errors.join('')).toContain(
-      argv.includes('--bad') ? "unknown option '--bad'" : "unknown command 'unknown-command'",
-    );
-  });
+      expect(result.exitCode).toBe(2);
+      expect(result.output).toEqual([]);
+      expect(result.errors.join('')).toContain(
+        argv.includes('--bad') ? "unknown option '--bad'" : "unknown command 'unknown-command'",
+      );
+    },
+  );
 
   it('wraps JSONL parser failures in one terminal event', async () => {
     const output: string[] = [];

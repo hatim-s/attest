@@ -84,38 +84,90 @@ const closestCommands = (name: string, parent: Command): string[] => {
   return (typos.length > 0 ? typos : nested).map(commandLine);
 };
 
-/**
- * Explains an unknown option or command: the closest names, and the help command that lists them
- * all. Returns undefined for any other Commander error.
- */
-const suggestUsage = (
+/** Lists names as `a`, `b` or `c`. */
+const joinNames = (names: readonly string[]): string => {
+  const quoted = names.map((name) => `\`${name}\``);
+
+  return quoted.length < 2
+    ? quoted.join('')
+    : `${quoted.slice(0, -1).join(', ')} or ${quoted.at(-1)}`;
+};
+
+type UsageExplanation = Pick<CliError, 'details' | 'message'> & { hint: string };
+
+/** Finds the wrong word of a usage error and the registered names close to it. */
+const findSuggestions = (
   error: CommanderError,
   command: Command,
-): (Pick<CliError, 'details'> & { hint: string }) | undefined => {
-  const isOption = error.code === 'commander.unknownOption';
+): { unknown: string; suggestions: string[]; listed: string } | undefined => {
+  // Commander keeps the wrong word only inside the message, between quotes.
+  const quoted = [...error.message.matchAll(/'([^']*)'/gu)].map(([, word]) => word ?? '');
 
-  if (!isOption && error.code !== 'commander.unknownCommand') return undefined;
+  switch (error.code) {
+    case 'commander.unknownOption': {
+      const unknown = quoted[0] ?? '';
 
-  // Commander keeps the unknown name only inside the message, between quotes.
-  const unknown = /'(.*)'/u.exec(error.message)?.[1] ?? '';
+      return { unknown, suggestions: closestOptions(unknown, command), listed: 'every option' };
+    }
 
-  const suggestions = (
-    isOption ? closestOptions(unknown, command) : closestCommands(unknown, command)
-  ).slice(0, SUGGESTION_LIMIT);
+    case 'commander.unknownCommand': {
+      const unknown = quoted[0] ?? '';
 
-  const help = ['attest help', ...getCommandPath(command), '--output json'].join(' ');
+      return { unknown, suggestions: closestCommands(unknown, command), listed: 'every command' };
+    }
 
-  const names = suggestions.map((name) => `\`${name}\``);
+    case 'commander.invalidArgument': {
+      const option = command.options.find(({ flags }) => flags === quoted[0]);
+      const argument = command.registeredArguments.find((each) => each.name() === quoted[1]);
+      const unknown = (option === undefined ? quoted[0] : quoted[1]) ?? '';
+      const choices = option?.argChoices ?? argument?.argChoices ?? [];
 
-  const closest =
-    names.length === 0
-      ? ''
-      : `Did you mean ${[names.slice(0, -1).join(', '), ...names.slice(-1)].filter((part) => part !== '').join(' or ')}? `;
+      return {
+        unknown,
+        suggestions: findTypos(unknown, choices, (choice) => choice),
+        listed: 'the accepted values',
+      };
+    }
+
+    default:
+      return undefined;
+  }
+};
+
+/**
+ * Turns a Commander usage error into one message and one hint: the closest names when a word was
+ * wrong, and the help command that lists the rest.
+ */
+const explainUsageError = (error: CommanderError, command: Command): UsageExplanation => {
+  const line = commandLine(command);
+
+  // Commander asks for its help, instead of failing, when a group is called without a subcommand.
+  if (error.code === 'commander.help') {
+    const subcommands = command.commands.map((child) => child.name());
+
+    return {
+      message: `\`${line}\` needs a subcommand: ${subcommands.join(', ')}.`,
+      hint: `Run \`${line} --help\` to see what each one does.`,
+      details: { subcommands },
+    };
+  }
+
+  const message = error.message.replace(/^error: /u, '');
+  const found = findSuggestions(error, command);
+
+  if (found === undefined) {
+    return { message, hint: `Run \`${line} --help\` to see its arguments and options.` };
+  }
+
+  const { listed, unknown } = found;
+  const suggestions = found.suggestions.slice(0, SUGGESTION_LIMIT);
+  const closest = suggestions.length === 0 ? '' : `Did you mean ${joinNames(suggestions)}? `;
 
   return {
-    hint: `${closest}Run \`${help}\` to list every ${isOption ? 'option' : 'command'}.`,
+    message,
+    hint: `${closest}Run \`${line} --help\` to list ${listed}.`,
     details: { unknown, suggestions },
   };
 };
 
-export { suggestUsage };
+export { explainUsageError };
