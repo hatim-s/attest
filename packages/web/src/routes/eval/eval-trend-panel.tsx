@@ -18,7 +18,7 @@ const day = (value: string) =>
 
 /**
  * Pass rate over every run of one eval. Complete slices make the line; running and incomplete
- * slices sit on the rail. The table below drives the readout through `selectedRunId`.
+ * slices sit below it. The table below drives the readout through `selectedRunId`.
  */
 const EvalTrendPanel = ({ suiteName, slices, ...trend }: EvalTrendPanelProps) => {
   const completed = slices.items.filter((slice) => slice.state === 'complete').length;
@@ -31,7 +31,7 @@ const EvalTrendPanel = ({ suiteName, slices, ...trend }: EvalTrendPanelProps) =>
         <h2>Pass rate</h2>
         {newest !== undefined && oldest !== undefined && (
           <span className="attest-dim">
-            {formatCount(completed, 'completed run')} of {slices.items.length},{' '}
+            {completed} of {formatCount(slices.items.length, 'run')} with a pass rate,{' '}
             {newest === oldest
               ? day(newest.createdAt)
               : `${day(oldest.createdAt)} to ${day(newest.createdAt)}`}

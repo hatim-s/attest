@@ -12,13 +12,15 @@ import '../styles/compact/shell.css';
 type CompactShellProps = Omit<NavigationProps, 'recents'> & {
   /** Ordered ancestors followed by the current page, with human-readable domain names. */
   breadcrumbs: readonly ShellBreadcrumb[];
+  /** True once the current page has its data. Only then does the page join Recent. */
+  loaded: boolean;
   children: ReactNode;
 };
 
 /** Callback-driven chrome shared by local, cloud and offline report hosts. */
-const CompactShell = ({ breadcrumbs, children, ...navigation }: CompactShellProps) => {
+const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactShellProps) => {
   const { theme, cycleTheme } = useTheme();
-  const recents = useRecents(navigation.current);
+  const recents = useRecents(navigation.current, loaded);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const mainId = useId();

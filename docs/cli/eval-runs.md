@@ -341,10 +341,13 @@ before a CI run that may stop that early.
 registry on the same port, and cannot be combined with `--store`. See
 [project registry and dashboard](./index.md#project-registry-and-dashboard).
 
-The dashboard and its read API are project scoped. Dashboard routes:
+The dashboard and its read API are project scoped. Dashboard routes come after `#` in the address,
+as in `http://127.0.0.1:4412/#/projects/<key>`. The local server sends the same path without `#` to
+the right page. Dashboard routes:
 
-- `/`: every project.
-- `/projects/<key>`: the project's pass-rate trend, cases per day and evals.
+- `/`: every project. With a single project it opens that project, and in a report the run.
+- `/projects/<key>`: the project's evals, then the pass-rate trend and cases per day. `range=14|28`
+  sets the days and `eval` picks the eval on the trend.
 - `/projects/<key>/runs`: every run of the project.
 - `/projects/<key>/runs/<run-id>`: opens the eval run page when the run has one eval, otherwise
   lists its evals.
@@ -353,21 +356,24 @@ The dashboard and its read API are project scoped. Dashboard routes:
 - `/projects/<key>/evals/<eval>/cases`: the Test cases tab. `q` searches case ids and
   `filter=all|failing|flaky` picks a chip.
 - `/projects/<key>/evals/<eval>/cases/<case-id>`: one case across the eval's runs.
-- `/projects/<key>/evals/<eval>/runs/<run-id>`: one run of the eval.
+- `/projects/<key>/evals/<eval>/runs/<run-id>`: one run of the eval. `q` searches its case ids
+  and `compare=<run-id>` opens the comparison with that run.
 - `/projects/<key>/evals/<eval>/runs/<run-id>/cases/<case-id>`: one case in one run.
 
 The read API mirrors them under `/api/projects` and `/api/projects/<key>/runs`. An unknown key
 returns `PROJECT_NOT_FOUND`. A file from `attest report` serves the same routes from its one-run
 snapshot without network access.
 
-On the Test cases tab, Failing means the case failed or errored in the newest completed run of
-the window, and Flaky means the window holds both a pass and a failure or error for it. A run
+On the Test cases tab, Failing means the case failed or errored in the newest run of the window
+that has a result for every planned case. Flaky means its result changed and changed back on the
+next run. A case that regressed and stayed failing is not flaky. A run
 with no row for a case leaves no mark and never counts as a result. Case names, tags and
 definitions live in authored files, not in runs, so the tab and the case page show case ids.
 
 The dashboard pages read precomputed per-eval totals, so no page pages through case rows to draw
 a chart. An "eval" is a test id; one run can hold slices of several evals. Only a complete slice
-(terminal run, every planned case recorded, nothing errored or skipped) has a pass rate.
+(finished run, a result for every planned case) has a pass rate. An errored case has a result and
+counts as not passed. A cancelled run is never complete, even when every case was recorded.
 
 | Route                                                          | Answer                                                                                                                  |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |

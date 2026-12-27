@@ -3,6 +3,7 @@ import type { ProjectOverviewEntry } from '@attest/api/contract';
 import { StatusMark } from '../../components/marks/status-mark.js';
 import { formatStarted } from '../../lib/format.js';
 import { projectStatus } from './directory-status.js';
+import { ROW_LINK, rowLinkProps } from '../../lib/row-link.js';
 
 const Chevron = () => (
   <svg viewBox="0 0 16 16">
@@ -35,9 +36,10 @@ const DirectoryRow = ({ entry }: { entry: ProjectOverviewEntry }) => {
   const status = projectStatus(entry.overview);
 
   return (
-    <tr>
+    <tr {...rowLinkProps}>
       <td>
         <Link
+          {...ROW_LINK}
           className="attest-rowlink"
           to="/projects/$projectKey"
           params={{ projectKey: entry.project.key }}

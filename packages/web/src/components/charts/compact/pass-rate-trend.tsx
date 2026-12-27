@@ -1,5 +1,6 @@
 import { useId, useMemo } from 'react';
-import { countsLabel } from '../../meters/proportions.js';
+import { formatDay, formatStarted, shortRunId } from '../../../lib/format.js';
+import { resultCounts } from '../../meters/proportions.js';
 import { moveChartFocus } from './chart-keyboard.js';
 import type { EvalSlice } from '@attest/core/records';
 import { prepareTrend, type TrendAxis } from './trend-model.js';
@@ -8,10 +9,7 @@ import {
   useDenseFocus,
   nativeHitRegions,
   resolveActive,
-  calendarDate,
-  calendarTime,
   useInspection,
-  axisIdentity,
 } from './chart-layout.js';
 import './compact-charts.css';
 
@@ -26,16 +24,35 @@ type PassRateTrendProps = {
   label: string;
 };
 
-/** Keep the full run id and its branch consistent across inspection controls. */
+/** The short run id every other page uses, with the branch. Full ids sit in titles. */
 function runName(run: EvalSlice) {
-  return run.gitBranch === null ? run.runId : `${run.runId}, ${run.gitBranch}`;
+  const id = shortRunId(run.runId);
+
+  return run.gitBranch === null ? id : `${id}, ${run.gitBranch}`;
+}
+
+/** Why a run has no pass rate, or nothing when it has one. */
+function lifecycleNote(run: EvalSlice) {
+  if (run.state === 'complete') return '';
+
+  if (run.state === 'running') return 'Still running';
+
+  return run.runStatus === 'cancelled' ? 'Cancelled' : 'Not every case ran';
+}
+
+/** How a pass rate moved, in percentage points. */
+function pointsLabel(points: number) {
+  if (points === 0) return 'Same as the run before.';
+
+  return `${Math.abs(points).toFixed(1)} points ${points < 0 ? 'lower' : 'higher'} than the run before.`;
 }
 
 const percent = (rate: number) => `${(rate * 100).toFixed(1)}%`;
 
 /** Hosts key this component by project/source/eval and explicit query-window context.
  * Appended polling results keep that key so valid inspection survives.
- * A complete eval slice joins the ink line even when another eval failed its run. */
+ * A complete eval slice joins the line even when another eval failed its run. The key under the
+ * chart depends on the data alone: words that came and went with the selection moved the page. */
 function PassRateTrend({
   runs,
   axis,
@@ -96,17 +113,17 @@ function PassRateTrend({
       .some((other) => Math.abs(center.x - other.x) < 24 && Math.abs(center.y - other.y) < 24),
   );
 
-  const timeLabel = active ? `${calendarTime(active.startedAt)}. ${active.run.runStatus}.` : '';
+  const timeLabel = active ? `Started ${formatStarted(active.run.createdAt)}` : '';
 
   const comparisonLabel =
     !active || active.rate === null
-      ? 'No pass rate for this slice; comparison needs a complete slice.'
+      ? 'No pass rate, because some cases have no result.'
       : active.comparison
-        ? `${active.comparison.selectionChanged ? 'Selection counts differ. ' : ''}${active.comparison.points > 0 ? '+' : ''}${active.comparison.points.toFixed(1)} pp versus prior complete slice.`
-        : 'No earlier complete slice for comparison.';
+        ? `${pointsLabel(active.comparison.points)}${active.comparison.selectionChanged ? ' It had a different number of cases.' : ''}`
+        : 'First run with a pass rate.';
 
   const countLabel = active
-    ? `${active.run.counts.recorded}/${active.run.counts.planned ?? 'unknown'} recorded/planned. ${active.run.counts.passed} pass, ${active.run.counts.failed} fail, ${active.run.counts.errored} error, ${active.run.counts.skipped} skipped.`
+    ? `${active.run.counts.recorded}${active.run.counts.planned === null ? '' : ` of ${active.run.counts.planned}`} cases ran. ${resultCounts(active.run.counts)}.`
     : '';
 
   useDenseFocus(dense, ref);
@@ -131,7 +148,9 @@ function PassRateTrend({
       <div className="attest-chart-readout">
         {active ? (
           <>
-            <strong>{active.rate === null ? active.run.state : percent(active.rate)}</strong>
+            <strong>
+              {active.rate === null ? lifecycleNote(active.run) : percent(active.rate)}
+            </strong>
             <span title={timeLabel}>{timeLabel}</span>
             <span
               title={comparisonLabel}
@@ -142,12 +161,12 @@ function PassRateTrend({
               {comparisonLabel}
             </span>
             <span title={countLabel}>{countLabel}</span>
-            <span className="attest-chart-identity" title={runName(active.run)}>
+            <span className="attest-chart-identity" title={active.run.runId}>
               Run {runName(active.run)}
             </span>
           </>
         ) : (
-          <span>No eval slices in this window.</span>
+          <span>No runs in this period.</span>
         )}
       </div>
       {points.length > 0 && (
@@ -155,11 +174,10 @@ function PassRateTrend({
           <label>
             Inspect run{' '}
             <select {...inspection.chooserProps(action?.run.runId)}>
-              {points.map(({ run, startedAt }) => (
+              {points.map(({ run }) => (
                 <option key={run.runId} value={run.runId}>
-                  {calendarTime(startedAt)} · {runName(run)} · {run.state}, run {run.runStatus} ·{' '}
-                  {run.state === 'complete' ? percent(run.passRate) : 'no rate'} ·{' '}
-                  {countsLabel(run.counts)}
+                  {formatStarted(run.createdAt)}, run {shortRunId(run.runId)},{' '}
+                  {run.state === 'complete' ? percent(run.passRate) : lifecycleNote(run)}
                 </option>
               ))}
             </select>
@@ -171,7 +189,7 @@ function PassRateTrend({
               title={`Open run ${action.run.runId}`}
               {...inspection.actionProps(action.run.runId)}
             >
-              Open run {action.run.runId}
+              Open run {shortRunId(action.run.runId)}
             </a>
           )}
         </div>
@@ -180,7 +198,7 @@ function PassRateTrend({
         viewBox={`0 0 ${width} 230`}
         onMouseLeave={inspection.clearHover}
         role="group"
-        aria-label={`${label}. Complete slices on the line; other slices on the lower rail.`}
+        aria-label={`${label}. Runs with a pass rate are on the line. Runs without one are below it.`}
       >
         {[minimum, (1 + minimum) / 2, 1].map((rate) => (
           <g key={rate} aria-hidden="true">
@@ -223,7 +241,7 @@ function PassRateTrend({
                 aria-label={
                   dense
                     ? undefined
-                    : `Run ${runName(point.run)}, ${calendarTime(point.startedAt)}, slice ${point.run.state}, run ${point.run.runStatus}, ${point.rate === null ? 'no pass rate' : percent(point.rate)}, ${countsLabel(point.run.counts)}. Open run.`
+                    : `Run ${runName(point.run)}, ${formatStarted(point.run.createdAt)}, ${point.rate === null ? lifecycleNote(point.run) : percent(point.rate)}, ${resultCounts(point.run.counts)}. Open run.`
                 }
                 {...inspection.markProps(point.run.runId)}
                 className={`${dense ? 'attest-chart-native-mark' : 'attest-chart-mark'} ${active === point ? 'is-active' : ''}`}
@@ -272,7 +290,7 @@ function PassRateTrend({
               </a>
               {(index === 0 || (index === points.length - 1 && point.x !== points[0]?.x)) && (
                 <text x={cx} y="225" textAnchor={index === 0 ? 'start' : 'end'}>
-                  {axis === 'run' ? axisIdentity(point.run.runId) : calendarDate(point.startedAt)}
+                  {axis === 'run' ? shortRunId(point.run.runId) : formatDay(point.startedAt)}
                 </text>
               )}
             </g>
@@ -288,25 +306,20 @@ function PassRateTrend({
         )}
         {points.length > 0 && completed.length === 0 && (
           <text className="attest-chart-empty" x={width / 2} y="100" textAnchor="middle">
-            No complete slices
+            No run has a pass rate yet
           </text>
         )}
       </svg>
       {points.length > 0 && (
         <p className="attest-chart-key">
-          {completed.some((point) => !point.comparison || point.comparison.points >= 0) &&
-            'Ink dot: complete slice. '}
-          {points.some((point) => point.rate === null) &&
-            'Hollow lower rail: running or incomplete slice, no rate. '}
-          {completed.some(
-            (point) => point.run.counts.failed + point.run.counts.errored > 0 && point.rate < 1,
-          ) && 'Orange bars: failure shortfall from 100%. '}
+          {completed.length > 0 && 'Each dot is the pass rate of one run. '}
           {completed.some((point) => point.comparison && point.comparison.points < 0) &&
-            '▼: lower pass rate. '}
-          {selected && 'Selected run: dashed ring. '}
-          Rate changes do not establish case regressions.{' '}
-          {dense &&
-            'Overlapping marks: use Inspect run to access every identity at its exact timestamp.'}
+            'A triangle is a lower rate than the run before. '}
+          {completed.some((point) => point.rate < 1) &&
+            'An orange bar is the share of cases that did not pass. '}
+          {points.some((point) => point.rate === null) &&
+            'A hollow dot at the bottom is a run without a pass rate. '}
+          {dense && 'Where dots overlap, pick the run from the list.'}
         </p>
       )}
     </section>

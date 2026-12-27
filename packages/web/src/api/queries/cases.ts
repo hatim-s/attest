@@ -5,8 +5,11 @@ import { queryKeys } from '../query-keys.js';
 import { cursorPagination, type CursorContext } from './cursor.js';
 import { refreshPolicy } from './refresh.js';
 
-/** Cases per page of the Test cases tab. Each row carries at most ten cells. */
-const CASE_WINDOW_PAGE = 100;
+/** The Test cases tab opens on this many cases. Each row carries at most ten cells. */
+const FIRST_WINDOW_PAGE = 100;
+
+/** A search or filter needs every case, so later pages are as large as the API allows. */
+const LATER_WINDOW_PAGE = 1_000;
 
 /** The case page opens on as many runs as the Test cases tab shows; "Show all" reads more. */
 const FIRST_HISTORY_PAGE = 10;
@@ -24,7 +27,10 @@ const caseWindowQueryOptions = (source: DashboardSource, projectKey: string, sui
       Effect.runPromise(
         source.client.getEvalCaseWindow(
           { projectKey, suiteName },
-          { cursor: pageParam, limit: CASE_WINDOW_PAGE },
+          {
+            cursor: pageParam,
+            limit: pageParam === undefined ? FIRST_WINDOW_PAGE : LATER_WINDOW_PAGE,
+          },
           { signal },
         ),
       ),

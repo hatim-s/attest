@@ -10,11 +10,11 @@ import {
   type CaseRecord,
   type DiffCase,
   type RunRecord,
-  type RunSummary,
   type StoredMetricEvaluation,
 } from '@attest/core';
 
 import type { Kysely } from 'kysely';
+import type { RunTotals } from './dashboard-totals.js';
 import type { CasesTable, Database, MetricResultsTable, RunsTable } from '../schema.js';
 
 /** Selects a full run row for hydration or finalization. */
@@ -69,7 +69,7 @@ const parseRequiredJson = (serialized: string, field: string): JsonValue => {
 };
 
 /** Restores a public run record from its row and the totals its caller computed. */
-const toRunRecord = (row: RunsTable, summary: RunSummary | undefined): RunRecord =>
+const toRunRecord = (row: RunsTable, totals: RunTotals | undefined): RunRecord =>
   parseStored(runRecordSchema, {
     id: row.id,
     createdAt: row.created_at,
@@ -81,7 +81,7 @@ const toRunRecord = (row: RunsTable, summary: RunSummary | undefined): RunRecord
     gitSha: row.git_sha ?? undefined,
     gitBranch: row.git_branch ?? undefined,
     labels: parseJson(row.labels_json),
-    summary,
+    ...totals,
   });
 
 /** Restores a metric evaluation while enforcing its persisted status discriminant. */

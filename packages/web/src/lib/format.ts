@@ -33,6 +33,10 @@ const formatStarted = (value: string, now = new Date()): string => {
   return `${day} ${time}`;
 };
 
+/** A day in the viewer's time zone, for a chart axis: "Dec 27". */
+const formatDay = (timestamp: number): string =>
+  new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
 /** Formats a zero-to-one rate as a percentage. */
 const formatPercent = (rate: number | undefined): string =>
   rate === undefined ? '—' : `${(rate * 100).toFixed(rate === 0 || rate === 1 ? 0 : 1)}%`;
@@ -50,4 +54,12 @@ const shortRunId = (runId: string): string => runId.slice(-6);
 /** A commit sha in the usual seven-character form. */
 const shortSha = (sha: string): string => sha.slice(0, 7);
 
-export { formatCount, formatDuration, formatPercent, formatStarted, shortRunId, shortSha };
+export {
+  formatCount,
+  formatDay,
+  formatDuration,
+  formatPercent,
+  formatStarted,
+  shortRunId,
+  shortSha,
+};

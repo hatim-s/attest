@@ -11,7 +11,6 @@ type ActivityPanelProps = {
   projectKey: string;
   window: { from: string; to: string };
   rangeName: string;
-  hasEvals: boolean;
 };
 
 /** Passed and failed cases per UTC day across every eval of the project. */
@@ -56,11 +55,7 @@ const ActivityPanel = (props: ActivityPanelProps) => (
       <span className="attest-dim">All evals, UTC</span>
     </div>
     <div className="attest-panel-b">
-      {props.hasEvals ? (
-        <ActivityBody {...props} />
-      ) : (
-        <ChartGhost>Passed and failed cases per day appear here once runs exist.</ChartGhost>
-      )}
+      <ActivityBody {...props} />
     </div>
   </section>
 );

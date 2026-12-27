@@ -326,14 +326,14 @@ class SqliteRunStore implements RunStore {
             status,
             finishedAt,
           });
-          const summaryOf = await summarizeRuns(database, [runId]);
+          const totalsOf = await summarizeRuns(database, [runId]);
 
           await database
             .updateTable('runs')
             .set({
               status,
               finished_at: finishedAt,
-              summary_json: canonicalStringify(summaryOf(runId)),
+              summary_json: canonicalStringify(totalsOf(runId).summary),
             })
             .where('id', '=', runId)
             .execute();
@@ -363,7 +363,7 @@ class SqliteRunStore implements RunStore {
     function* (this: SqliteRunStore, rows: RunsTable[]) {
       const terminal = rows.filter((row) => row.status !== 'running');
 
-      const summaryOf = yield* readStore(() =>
+      const totalsOf = yield* readStore(() =>
         summarizeRuns(
           this.#database,
           terminal.map((row) => row.id),
@@ -371,7 +371,7 @@ class SqliteRunStore implements RunStore {
       );
 
       return (row: RunsTable) =>
-        toRunRecord(row, row.status === 'running' ? undefined : summaryOf(row.id));
+        toRunRecord(row, row.status === 'running' ? undefined : totalsOf(row.id));
     }.bind(this),
   );
 

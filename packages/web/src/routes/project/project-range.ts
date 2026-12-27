@@ -1,3 +1,5 @@
+import type { ApiClient } from '@attest/api/client';
+
 const PROJECT_RANGES = [14, 28] as const;
 
 type ProjectRange = (typeof PROJECT_RANGES)[number];
@@ -27,7 +29,11 @@ const utcDay = (value: number) =>
 const rangeLabel = ({ from, to }: { from: string; to: string }) =>
   `${utcDay(Date.parse(from))} to ${utcDay(Date.parse(to) - 1)}`;
 
-/** Changes once per UTC day, so query keys built from the window stay stable between renders. */
-const utcToday = () => Math.floor(Date.now() / DAY_MS);
+/**
+ * The last UTC day a source has anything to show: today for a live source, the run's own day for a
+ * report. It changes at most once a day, so query keys built from the window stay stable.
+ */
+const lastDay = ({ mode }: Pick<ApiClient, 'mode'>) =>
+  Math.floor((mode.kind === 'snapshot' ? Date.parse(mode.runCreatedAt) : Date.now()) / DAY_MS);
 
-export { PROJECT_RANGES, RANGE_NAMES, projectWindow, rangeLabel, utcToday, type ProjectRange };
+export { PROJECT_RANGES, RANGE_NAMES, projectWindow, rangeLabel, lastDay, type ProjectRange };

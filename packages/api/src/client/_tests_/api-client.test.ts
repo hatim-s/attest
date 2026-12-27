@@ -291,6 +291,9 @@ describe('ApiClient', () => {
       generatedAt: '2026-10-18T00:00:00.000Z',
       includedCases: 2,
       truncated: true,
+      projectKey,
+      runId: run.id,
+      runCreatedAt: run.createdAt,
     });
     expect(await Effect.runPromiseExit(client.listProjects()).then(valueFromExit)).toEqual({
       items: [project],
