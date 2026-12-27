@@ -11,7 +11,7 @@ target.
 
 ## Try it from source
 
-Use Node.js 22.15 or newer and Bun 1.4. Run these commands from this checkout's root:
+Use a supported Node.js version (22.15 through 22.x, or 23.4 or newer) and Bun 1.4. Run these commands from this checkout's root:
 
 ```bash
 bun install --frozen-lockfile

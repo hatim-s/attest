@@ -86,15 +86,10 @@ const install = async (
   );
 };
 
-/** Runs the commands from the packed README using the installed executable. */
-const checkQuickstart = async (directory: string): Promise<void> => {
-  const readme = await readFile(join(directory, 'node_modules/@attest/cli/README.md'), 'utf8');
-  const quickstart = /## Quickstart[\s\S]*?```sh\n([\s\S]*?)```/.exec(readme)?.[1];
-  assert(quickstart, 'Expected a quickstart in the packed CLI README.');
-  const quickstartDirectory = join(directory, 'quickstart');
-  await mkdir(quickstartDirectory);
-  execFileSync('sh', ['-e', '-c', quickstart], {
-    cwd: quickstartDirectory,
+/** Runs a documented shell example with the installed CLI and an isolated Attest home. */
+const runExample = (directory: string, workingDirectory: string, commands: string): string =>
+  execFileSync('sh', ['-e', '-c', commands], {
+    cwd: workingDirectory,
     env: {
       ...process.env,
       ATTEST_HOME: join(directory, 'attest-home'),
@@ -102,9 +97,40 @@ const checkQuickstart = async (directory: string): Promise<void> => {
       npm_config_offline: 'true',
       npm_config_update_notifier: 'false',
     },
-    stdio: 'inherit',
+    encoding: 'utf8',
     timeout: 120_000,
   });
+
+/** Runs the packed README through a passing evaluation. */
+const checkQuickstart = async (directory: string): Promise<void> => {
+  const readme = await readFile(join(directory, 'node_modules/@attest/cli/README.md'), 'utf8');
+  const quickstart = /## Quickstart[\s\S]*?```sh\n([\s\S]*?)```/.exec(readme)?.[1];
+  assert(quickstart, 'Expected a quickstart in the packed CLI README.');
+  const project = join(directory, 'quickstart');
+  await mkdir(project);
+  assert.match(runExample(directory, project, quickstart), /Result: PASS/);
+};
+
+/** Runs the native agent and programmatic CLI examples from the packed TypeScript guide. */
+const checkTypeScriptGuide = async (directory: string): Promise<void> => {
+  const guide = await readFile(
+    join(directory, 'node_modules/@attest/cli/docs/integrations/typescript.md'),
+    'utf8',
+  );
+
+  const [agent, application] = [...guide.matchAll(/```typescript\n([\s\S]*?)```/g)].map(
+    (match) => match[1],
+  );
+
+  const commands = /```bash\n([\s\S]*?)```/.exec(guide)?.[1];
+  assert(agent && application && commands, 'Expected examples in the packed TypeScript guide.');
+  const project = join(directory, 'quickstart');
+  await writeFile(join(project, 'agent.ts'), agent);
+  await writeFile(join(project, 'validate.ts'), application);
+  const [added, probed] = runExample(directory, project, commands).trim().split('\n');
+  assert.equal(parseCliResult(added ?? '').ok, true);
+  assert.equal(parseCliResult(probed ?? '').ok, true);
+  assert.equal(parseCliResult(runExample(directory, project, 'bun validate.ts')).ok, true);
 };
 
 /** Exercises project initialization, evaluation and reporting with the installed CLI. */
@@ -225,10 +251,12 @@ const checkRelease = async (): Promise<void> => {
       const npmProject = join(directory, 'npm');
       await install('npm', npmProject, registry.url, [
         '@attest/client@alpha',
+        '@attest/contracts@alpha',
         '@attest/schemas@alpha',
         '@types/node@22',
         'effect@4.1.2',
       ]);
+      await checkTypeScriptGuide(npmProject);
       await checkPublicPackages(npmProject);
       await install('npm', npmProject, registry.url, ['effect@4.2.2']);
       await runConsumerFixture(npmProject, 'verify-client');

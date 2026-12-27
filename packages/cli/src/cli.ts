@@ -9,8 +9,11 @@ const { engines } = createRequire(import.meta.url)('../package.json') as {
 };
 
 const bun = process.versions.bun;
+
 const installed = bun ?? process.versions.node;
+
 const range = bun === undefined ? engines.node : engines.bun;
+
 const runtime = bun === undefined ? 'Node.js' : 'Bun';
 
 if (!supportsRuntimeVersion(installed, range)) {

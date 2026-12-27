@@ -4,6 +4,7 @@ import { createAgentRunner } from '@attest/client';
 import { Effect } from 'effect';
 
 const consumerRequire = createRequire(import.meta.url);
+
 const clientRequire = createRequire(import.meta.resolve('@attest/client'));
 
 assert.equal(clientRequire.resolve('effect'), consumerRequire.resolve('effect'));

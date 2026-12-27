@@ -7,6 +7,7 @@ import { caseContext } from './support/case-context.js';
 
 it('keeps the supported execution limits aligned with just-bash', () => {
   type Limits = NonNullable<JustBashIsolationOptions['executionLimits']>;
+
   type BashLimits = NonNullable<BashOptions['executionLimits']>;
 
   expectTypeOf<Limits>().toEqualTypeOf<Pick<BashLimits, keyof Limits>>();

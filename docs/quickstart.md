@@ -34,7 +34,7 @@ attest eval run smoke --output json
 
 ## Prerequisites
 
-- Node.js 22.15 or newer.
+- Node.js 22.15 through 22.x or Node.js 23.4 or newer.
 - The built or installed CLI from the [setup instructions](../README.md).
 - An empty writable directory. Do not run the example inside an existing Attest project.
 - No credentials or network access are required for the evaluation.
