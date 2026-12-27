@@ -42,7 +42,8 @@ it('retains secret descriptor cleanup evidence without retaining the read secret
     if (Exit.isSuccess(exit)) throw new Error('Expected descriptor cleanup failure.');
     expect(inspect(exit, { depth: null })).not.toContain(secret);
     const error = exit.cause.reasons.find(Cause.isFailReason)?.error;
-    expect(error).toMatchObject({ code: 'invocation_failed' });
+    expect(error).toMatchObject({ code: 'missing_credentials' });
+    expect(error?.message).toContain('The secret file token could not be read.');
     expect(inspect(error, { depth: null })).toContain(closeFailure.message);
   } finally {
     spy.mockRestore();

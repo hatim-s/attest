@@ -162,6 +162,8 @@ const testFailureHint = (
   const field = missingInputField(agent, input);
   const command = agentTestCommand(agent);
 
+  if (code === 'missing_credentials') return `Run \`${command}\` again after that.`;
+
   if (field !== undefined) return `The agent reads the field \`${field}\`. Run \`${command}\`.`;
 
   const isForeground = transport.kind === 'native_cli' || transport.kind === 'mapped_cli';
@@ -285,7 +287,18 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
   yield* validateNativeAgentResource(options.agent);
   options.onProgress?.(`Testing agent ${options.agent.id}...`);
 
-  const resolved = yield* resolveNativeAgent(options.agent, options.projectRoot);
+  const resolved = yield* resolveNativeAgent(options.agent, options.projectRoot).pipe(
+    Effect.mapError((error) =>
+      error instanceof AgentInvocationError
+        ? new LocalError('invocation_failed', `Agent test failed: ${error.message}`, {
+            hint: testFailureHint(options.agent, options.input, error.code),
+            retryable: false,
+            details: { invocation_code: error.code },
+            cause: error,
+          })
+        : error,
+    ),
+  );
 
   const request: AgentRequest = {
     protocol: AGENT_PROTOCOL,

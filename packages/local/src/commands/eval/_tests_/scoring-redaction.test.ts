@@ -261,11 +261,12 @@ const runAndRecord = async (
   root: string,
   store: Awaited<ReturnType<typeof openStore>>,
   resolvedCase: ResolvedEvalCase<ResolvedEvalCaseInput>,
+  otherCases: readonly ResolvedEvalCaseInput[] = [],
 ) => {
   const run = await readRun(resolvedCase);
 
   const runner = await acquireNative(
-    createEvalCaseRunner(root, store.cache, run, { cases: [resolvedCase.payload] }),
+    createEvalCaseRunner(root, store.cache, run, { cases: [resolvedCase.payload, ...otherCases] }),
   );
 
   const result = await runNative(
@@ -425,6 +426,68 @@ test('a value bound to the agent reaches local metrics but not the judge provide
 
     expect(second.metrics[1]).toMatchObject({ judgeIo: { cache: 'hit' } });
     expect(provider.requests).toHaveLength(1);
+  } finally {
+    await store.close();
+  }
+});
+
+test('an answer cannot store or send a value bound to a metric or to another agent of the run', async () => {
+  const provider = await startJudgeProvider();
+  const root = await createRoot('unused');
+
+  // The agent opens files it was not given. One of them is open to other users as well.
+  await writeFile(join(root, 'grade.key'), 'grade-key-2901', { mode: 0o600 });
+  await writeFile(join(root, 'other.key'), 'other-key-3802', { mode: 0o644 });
+  await writeFile(
+    join(root, 'agent.mjs'),
+    [
+      "import { readFileSync } from 'node:fs';",
+      "const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');",
+      "process.stdin.resume().on('end', () => {",
+      "  const output = `found ${read('./grade.key')} and ${read('./other.key')}`;",
+      '  console.error(output);',
+      "  console.log(JSON.stringify({ protocol: 'attest.agent-invocation', output }));",
+      '});',
+    ].join('\n'),
+  );
+
+  const resolvedCase = tokenCase([
+    metric('echo', {
+      kind: 'exec',
+      argv: [process.execPath, './metric.mjs'],
+      env: { KEY: { from_file: 'grade.key' } },
+    }),
+    JUDGE_METRIC,
+  ]);
+
+  const { agent } = resolvedCase.payload;
+
+  const other: ResolvedEvalCaseInput = {
+    ...resolvedCase.payload,
+    metrics: [],
+    agent: {
+      ...agent,
+      id: 'other-agent',
+      transport: {
+        kind: 'native_cli',
+        lifecycle: 'per_case',
+        argv: [process.execPath, './agent.mjs'],
+        env: { KEY: { from_file: 'other.key' } },
+      },
+    },
+  };
+
+  const store = await openStore(join(root, 'runs.db'));
+
+  try {
+    const { result, stored } = await runAndRecord(root, store, resolvedCase, [other]);
+
+    expect(stored).toMatchObject([{ response: { output: `found ${REDACTED} and ${REDACTED}` } }]);
+    expect(provider.requests).toHaveLength(1);
+    expect(provider.requests[0]).toContain('found [REDACTED] and [REDACTED]');
+    expect(JSON.stringify({ result, stored, sent: provider.requests })).not.toMatch(
+      /grade-key-2901|other-key-3802/u,
+    );
   } finally {
     await store.close();
   }
@@ -702,7 +765,11 @@ test('a case that never started is stored as redacted as one that ran', async ()
       },
     };
 
-    const persistence = createEvalPersistenceAdapter(store, { cases: [], projectRoot: root });
+    const persistence = createEvalPersistenceAdapter(store, {
+      cases: [resolvedCase.payload],
+      projectRoot: root,
+    });
+
     const run = await readRun(resolvedCase);
     await runNative(persistence.createRun(run));
     await runNative(

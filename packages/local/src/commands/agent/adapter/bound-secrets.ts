@@ -62,14 +62,15 @@ const transportArgv = (transport: AgentResource['transport']): readonly string[]
 };
 
 /**
- * Reads each reference by itself. One that cannot be read adds nothing and hides nothing else: the
- * agent or metric that needs it reports the failure, but its other values must still be redacted.
+ * Reads each reference by itself. One that cannot be read adds nothing: the agent or metric that
+ * needs it reports the failure, and its other values must still be hidden. A file that Attest refuses
+ * to use because other users can open it is still read here, since a hook or an agent can open it too.
  */
 const readBindings = (bindings: readonly Binding[], projectRoot: string) =>
   Effect.forEach(bindings, ({ value }) =>
     isLiteralTemplateValue(value)
       ? Effect.succeed<readonly string[]>([])
-      : readSecretReference(value, projectRoot).pipe(
+      : readSecretReference(value, projectRoot, { allowSharedFile: true }).pipe(
           Effect.map((secret): readonly string[] => referenceSecretValues(value, secret)),
           Effect.orElseSucceed((): readonly string[] => []),
         ),

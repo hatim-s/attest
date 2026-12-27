@@ -42,7 +42,7 @@ type WriterOptions = {
   input: TurnWriterInput;
   timeoutMs: number;
   signal: AbortSignal;
-  /** Values bound to the case's agents. A model writer's provider must not get them. */
+  /** Values bound to anything in the run. A model writer's provider must not get them. */
   boundSecrets: readonly string[];
   secrets: readonly string[];
   sandboxArtifactSegment: string;
@@ -123,7 +123,6 @@ const generateTurn = Effect.fn('generateTurn')(function* (
         sandboxArtifactSegment: options.sandboxArtifactSegment,
         signal,
         workerDirectory: options.workerDirectory,
-        role: 'writer',
       },
     );
 

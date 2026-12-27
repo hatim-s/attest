@@ -1,7 +1,7 @@
 import { valueFromExit } from '../../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -13,7 +13,7 @@ import {
   type MetricResource,
 } from '@attest/contracts';
 
-import { resolveRunSecrets } from '../eval-secrets.js';
+import { createRunSecrets } from '../eval-secrets.js';
 import { runHookCommand } from '../hook-command.js';
 
 const temporaryDirectories: string[] = [];
@@ -182,7 +182,7 @@ test('lists every value bound to a run, whatever else of its agents and metrics 
     },
   ];
 
-  const secrets = await runNative(resolveRunSecrets(cases, process.cwd()));
+  const secrets = await runNative(createRunSecrets(cases, process.cwd()));
 
   expect(secrets).toEqual(
     expect.arrayContaining([
@@ -194,6 +194,30 @@ test('lists every value bound to a run, whatever else of its agents and metrics 
       'marked-value-6',
     ]),
   );
+});
+
+test('lists a value from a file that other users can open, and reads it again on each use', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'attest-run-secrets-')));
+  temporaryDirectories.push(root);
+  const file = join(root, 'grade.key');
+  await writeFile(file, 'first-value-1', { mode: 0o644 });
+
+  const grade = metric('grade', {
+    kind: 'exec',
+    argv: ['node', 'grade.mjs'],
+    env: { KEY: { from_file: 'grade.key' } },
+  });
+
+  const shop: AgentResource = {
+    ...agent('shop'),
+    transport: { kind: 'native_cli', lifecycle: 'per_case', argv: ['node', 'agent.mjs'] },
+  };
+
+  const secrets = createRunSecrets([{ agent: shop, metrics: [grade] }], root);
+
+  expect(await runNative(secrets)).toContain('first-value-1');
+  await writeFile(file, 'second-value-2');
+  expect(await runNative(secrets)).toContain('second-value-2');
 });
 
 /** Executes native test operations without converting production owners back to Promises. */

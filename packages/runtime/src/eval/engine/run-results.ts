@@ -190,7 +190,11 @@ const isPermanentFailure = (
     failures.length === 0 &&
     errored.length > 0 &&
     errored.every(
-      ({ error_code }) => error_code !== undefined && isPermanentInvocationError(error_code),
+      ({ error_code, metric_results }) =>
+        (error_code !== undefined && isPermanentInvocationError(error_code)) ||
+        metric_results.some(
+          (metric) => metric.status === 'error' && metric.error.kind === 'missing_credentials',
+        ),
     )
   );
 };

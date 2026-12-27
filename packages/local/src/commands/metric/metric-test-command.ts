@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Struct from 'effect/Struct';
 import type { StoredMetricEvaluation } from '@attest/core';
 import type { MetricContext } from '@attest/runtime';
+import { redactTransportText } from '@attest/executor/invoke';
 
 import { LocalError, classifyForeignFailure } from '../../errors/index.js';
 import { redactProbeValue } from '../agent/adapter/evidence-redaction.js';
@@ -93,10 +94,10 @@ const runMetricTestCommand = Effect.fn('runMetricTestCommand')(function* (
   if (evaluation.status === 'error') {
     return yield* new LocalError(
       'metric_infrastructure_failed',
-      'Metric fixture execution failed.',
+      `Metric test failed: ${redactTransportText(evaluation.error.message, secrets)}`,
       {
         path: '<metric-id>',
-        hint: 'Inspect the redacted local evaluation details and repair the executable fixture.',
+        hint: `\`details.evaluation\` in the JSON output has the stderr. Repair the metric or its environment, then test it again.`,
         details: { evaluation: redacted },
       },
     );

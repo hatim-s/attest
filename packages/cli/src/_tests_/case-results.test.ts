@@ -111,7 +111,8 @@ it('explains every case that did not pass, in the run and when it is read back',
             test_id: 'second',
             case_id: 'shared',
             verdict: 'error',
-            reason: 'tone error: judge_provider_error: ANTHROPIC_API_KEY is not set.',
+            reason:
+              'tone error: missing_credentials: ANTHROPIC_API_KEY is not set. Set it in the environment that runs Attest.',
           },
           {
             test_id: 'third',

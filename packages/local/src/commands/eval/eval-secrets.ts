@@ -1,48 +1,29 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { parseWithSchemaSync, type AgentResource, type MetricResource } from '@attest/contracts';
+import {
+  parseWithSchemaSync,
+  type AgentResource,
+  type MetricResource,
+  type TestCase,
+} from '@attest/contracts';
 
 import { readAgentSecrets, readMetricSecrets } from '../agent/adapter/bound-secrets.js';
 import { sensitiveFieldValues } from '../agent/adapter/evidence-redaction.js';
 import { providerCredentials } from '../agent/adapter/provider-credentials.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 
-type TurnWriter = ResolvedEvalCaseInput['turnWriter'];
-
 type RunCase = Pick<ResolvedEvalCaseInput, 'agent' | 'metrics' | 'storyMetrics' | 'turnWriter'>;
 
-/** Lists the values bound to a turn writer without starting it. */
-const resolveWriterSecrets = (writer: TurnWriter, projectRoot: string) => {
-  if (writer === undefined) return Effect.succeed<string[]>([]);
-
-  return 'model' in writer
-    ? Effect.sync(providerCredentials)
-    : readAgentSecrets(writer.agent, projectRoot);
-};
+/** Reads the values a run must hide everywhere it stores, prints or sends evidence. */
+type RunSecrets = Effect.Effect<readonly string[]>;
 
 /**
- * Lists the values to hide in the record of a case whose agent never started, so it hides what a
- * case that ran hides. Nothing is invoked.
+ * Covers every value that the agents, turn writers and metrics of a run are bound to, and the keys of
+ * the model providers. An agent or a hook gets only its own values, but it can open the secret file of
+ * another one and print it. Each use reads the values again, because a hook can write a secret file
+ * during the run. Nothing is started.
  */
-const resolveCaseSecrets = Effect.fn('resolveCaseSecrets')(function* (
-  payload: ResolvedEvalCaseInput,
-  projectRoot: string,
-) {
-  return [
-    ...(yield* readAgentSecrets(payload.agent, projectRoot)),
-    ...(yield* resolveWriterSecrets(payload.turnWriter, projectRoot)),
-    ...sensitiveFieldValues(parseWithSchemaSync(Schema.Json, payload.case)),
-  ];
-});
-
-/**
- * Lists every value the agents, turn writers and metrics of a run are bound to. A run hook gets none
- * of them, but it can load the same secret file and print a value when it fails.
- */
-const resolveRunSecrets = Effect.fn('resolveRunSecrets')(function* (
-  cases: readonly RunCase[],
-  projectRoot: string,
-) {
+const createRunSecrets = (cases: readonly RunCase[], projectRoot: string): RunSecrets => {
   const agents = new Map<string, AgentResource>();
   const metrics = new Map<string, MetricResource>();
 
@@ -55,12 +36,14 @@ const resolveRunSecrets = Effect.fn('resolveRunSecrets')(function* (
     for (const { metric } of [...grading, ...storyMetrics.flat()]) metrics.set(metric.id, metric);
   }
 
-  const secrets = yield* Effect.all([
+  return Effect.all([
     ...[...agents.values()].map((agent) => readAgentSecrets(agent, projectRoot)),
     ...[...metrics.values()].map((metric) => readMetricSecrets(metric, projectRoot)),
-  ]);
+  ]).pipe(Effect.map((secrets) => [...secrets.flat(), ...providerCredentials()]));
+};
 
-  return [...secrets.flat(), ...providerCredentials()];
-});
+/** Lists the values of a case that redaction hides for their field name, such as `{ token }`. */
+const caseFieldSecrets = (testCase: TestCase): string[] =>
+  sensitiveFieldValues(parseWithSchemaSync(Schema.Json, testCase));
 
-export { resolveCaseSecrets, resolveRunSecrets, resolveWriterSecrets };
+export { caseFieldSecrets, createRunSecrets, type RunSecrets };

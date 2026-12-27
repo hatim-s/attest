@@ -11,6 +11,7 @@ import type { StoredMetricEvaluation } from '@attest/core';
 
 /** Names the stable failure classes a metric may report without parsing messages. */
 type MetricErrorCode =
+  | 'missing_credentials'
   | 'exec_spawn_failed'
   | 'exec_timeout'
   | 'exec_nonzero_exit'

@@ -9,6 +9,7 @@ type AttestMetricErrorCode = Extract<
   MetricErrorCode,
   | 'invalid_path'
   | 'invalid_json_schema'
+  | 'missing_credentials'
   | 'judge_provider_error'
   | 'judge_unparseable_response'
   | 'metric_cancelled'

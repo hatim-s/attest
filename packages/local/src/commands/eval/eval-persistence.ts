@@ -18,7 +18,7 @@ import { PROJECT_STORE_PATH } from '../../project/project-store-path.js';
 import { storeProblemMessage } from '../../store/internal/store-diagnostics.js';
 import { redactAgentRequest, redactCaseDefinition } from '../agent/adapter/evidence-redaction.js';
 import { publishOutputFile, type OutputFile } from '../shared/publish-output-file.js';
-import { resolveCaseSecrets } from './eval-secrets.js';
+import { caseFieldSecrets, createRunSecrets } from './eval-secrets.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 
 /** Binds immutable eval records and raw runner evidence to the existing SQLite run-store schema. */
@@ -34,6 +34,8 @@ const createEvalPersistenceAdapter = (
     storePath?: string;
   },
 ): EvalPersistenceAdapter<ResolvedEvalCaseInput> => {
+  const runSecrets = createRunSecrets(cases, projectRoot);
+
   const describeFailure =
     (operation: string) =>
     <E extends Error>(error: E) => {
@@ -116,7 +118,7 @@ const createEvalPersistenceAdapter = (
           request = { ...request, params: payload.case.params };
         }
 
-        const secrets = yield* resolveCaseSecrets(payload, projectRoot);
+        const secrets = [...(yield* runSecrets), ...caseFieldSecrets(payload.case)];
 
         const skippedExecution: StoredCaseExecution = {
           attempts: [],

@@ -15,7 +15,6 @@ import { EvalCaseStageError, type CaseExecution, type EvalCaseRunnerResult } fro
 import { LocalError } from '../../errors/index.js';
 import { redactAgentRequest, redactCaseDefinition } from '../agent/adapter/evidence-redaction.js';
 import { recoverOrdinary } from '../agent/adapter/lifecycle-cause.js';
-import { resolveCaseSecrets } from './eval-secrets.js';
 import { recordStoryTurn } from './eval-story-evidence.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 import {
@@ -32,8 +31,6 @@ type ExecuteStoryOptions = {
   payload: ResolvedEvalCaseInput;
   turns: NonNullable<TestCase['story']>['turns'];
   signal: AbortSignal;
-  /** Values bound to the turn writer. Turns recorded before it first runs must hide them too. */
-  writerSecrets: readonly string[];
   runTurn: (
     current: ResolvedEvalCaseInput,
     story: Story,
@@ -94,10 +91,12 @@ const failUnstartedStory = Effect.fn('failUnstartedStory')(function* (
     runId,
     payload,
     signal,
-  }: Pick<ExecuteStoryOptions, 'projectRoot' | 'runId' | 'payload' | 'signal'>,
+    secrets,
+  }: Pick<ExecuteStoryOptions, 'projectRoot' | 'runId' | 'payload' | 'signal'> & {
+    secrets: readonly string[];
+  },
   cause: Error,
 ) {
-  const secrets = yield* resolveCaseSecrets(payload, projectRoot);
   const identity = { turn_id: FIRST_TURN_ID, turn_index: 0 };
   const message = redactTransportText(cause.message, secrets);
   const code = stopCode(signal);
@@ -154,7 +153,6 @@ const executeStory = Effect.fn('executeStory')(function* ({
   payload,
   turns,
   signal,
-  writerSecrets,
   runTurn,
   writeTurn,
 }: ExecuteStoryOptions): Effect.fn.Return<EvalCaseRunnerResult, Error> {
@@ -167,7 +165,8 @@ const executeStory = Effect.fn('executeStory')(function* ({
   const startedAt = new Date().toISOString();
   const inputs: JsonValue[] = [];
   let corrections: StoryCorrection[] = [];
-  let secrets = writerSecrets;
+  // Every turn hides what the earlier ones had to hide, because it repeats their messages.
+  let secrets: readonly string[] = [];
 
   for (let turnIndex = 0; ; turnIndex++) {
     const followup = turns[turnIndex - 1];

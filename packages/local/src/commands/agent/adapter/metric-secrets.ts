@@ -1,59 +1,48 @@
-import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, resolve } from 'node:path';
 import type { HttpHeaderValue, SecretReference } from '@attest/contracts';
-import { boundSecretValues } from '@attest/executor/invoke';
-import { LocalError } from '../../../errors/index.js';
+import { AgentInvocationError, boundSecretValues } from '@attest/executor/invoke';
 import { anchoredCall, openAnchored } from '../../../internal/open-anchored.js';
 import { isLiteralTemplateValue } from '../../../internal/template-value.js';
 import { isProjectPath } from '../../../project/project-path.js';
-import { withRelease } from './metric-operation.js';
+import { MetricCleanupError, withRelease } from './metric-operation.js';
 
-const secretFileFailureMessages = {
-  cleanup_failed: 'Secret file descriptor cleanup failed.',
-  unsafe_mode: 'secret file must not be readable by group or others',
-} as const;
+/** Names the variable or file to repair. A second attempt would fail the same way. */
+const missingSecret = (message: string, options?: ErrorOptions): AgentInvocationError =>
+  new AgentInvocationError('missing_credentials', message, { ...options, retryable: false });
 
-/** Internal cause for an unavailable secret file; callers only see the mapped LocalError. */
-class SecretFileFailure extends Data.TaggedError('LocalSecretFileFailure')<{
-  readonly reason: keyof typeof secretFileFailureMessages;
-  readonly cause?: unknown;
-}> {
-  override readonly message = secretFileFailureMessages[this.reason];
-}
+type ReadSecretOptions = {
+  /**
+   * Also reads a file that other users can open. Only a caller that hides the value may ask for it,
+   * because an agent, a metric or a hook can read such a file by itself.
+   */
+  allowSharedFile?: boolean;
+};
 
-/** Reads a secret reference at invocation time without returning its source path or value. */
+/** Reads a secret reference at invocation time. A failure names its variable or file, never a value. */
 const readSecretReference = (
   reference: SecretReference,
   projectRoot: string,
-): Effect.Effect<string, Error> =>
+  { allowSharedFile = false }: ReadSecretOptions = {},
+): Effect.Effect<string, AgentInvocationError> =>
   Effect.gen(function* () {
     if ('from_env' in reference) {
       const value = process.env[reference.from_env];
 
-      if (value === undefined) {
-        return yield* Effect.fail(
-          new LocalError('invocation_failed', 'A referenced environment secret is missing.', {
-            details: { environment_variable: reference.from_env },
-            hint: 'Set the referenced environment variable and retry the test.',
-          }),
+      if (value === undefined)
+        return yield* missingSecret(
+          `${reference.from_env} is not set. Set it in the environment that runs Attest.`,
         );
-      }
 
       return value;
     }
 
-    const candidate = resolve(projectRoot, reference.from_file);
+    const file = reference.from_file;
+    const candidate = resolve(projectRoot, file);
 
-    if (!isProjectPath(projectRoot, candidate)) {
-      return yield* Effect.fail(
-        new LocalError('invocation_failed', 'A secret file is outside the project.', {
-          file: reference.from_file,
-          hint: 'Use a project-contained secret file or an environment reference.',
-        }),
-      );
-    }
+    if (!isProjectPath(projectRoot, candidate))
+      return yield* missingSecret(`The secret file ${file} is outside the project.`);
 
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
@@ -62,8 +51,10 @@ const readSecretReference = (
         return yield* withRelease(
           restore(
             Effect.gen(function* () {
-              if ((opened.identity.mode & 0o077n) !== 0n)
-                return yield* new SecretFileFailure({ reason: 'unsafe_mode' });
+              if (!allowSharedFile && (opened.identity.mode & 0o077n) !== 0n)
+                return yield* missingSecret(
+                  `Other users can open the secret file ${file}. Make it private, for example with chmod 600.`,
+                );
 
               return yield* anchoredCall('readFile', opened.path, () =>
                 opened.handle.readFile('utf8'),
@@ -74,17 +65,14 @@ const readSecretReference = (
         );
       }),
     ).pipe(
-      // A failed secret read never joins the redaction list, so its value cannot be error evidence.
-      Effect.catchTag('LocalMetricCleanupError', (error) =>
-        Effect.fail(new SecretFileFailure({ reason: 'cleanup_failed', cause: error.cleanupCause })),
-      ),
-      Effect.mapError(
-        (cause) =>
-          new LocalError('invocation_failed', 'A referenced secret file is unavailable.', {
-            file: reference.from_file,
-            hint: 'Use a project-contained regular file with group/world permissions removed.',
-            cause,
-          }),
+      Effect.mapError((error) =>
+        error instanceof AgentInvocationError
+          ? error
+          : missingSecret(
+              `The secret file ${file} could not be read. It must be a regular file in the project.`,
+              // The cleanup error also carries the value that was read, so only its Cause goes on.
+              { cause: error instanceof MetricCleanupError ? error.cleanupCause : error },
+            ),
       ),
     );
   });
@@ -124,7 +112,7 @@ type ResolvedProcessEnvironment = {
 const resolveProcessEnvironment = (
   environment: Readonly<Record<string, string | SecretReference>> | undefined,
   projectRoot: string,
-): Effect.Effect<ResolvedProcessEnvironment, Error> =>
+): Effect.Effect<ResolvedProcessEnvironment, AgentInvocationError> =>
   Effect.gen(function* () {
     const variables: ResolvedProcessEnvironment['variables'] = {};
     const secrets: string[] = [];
@@ -156,12 +144,12 @@ const resolveHttpSecrets = (
     query?: Record<string, string | SecretReference>;
   },
   projectRoot: string,
-): Effect.Effect<ResolvedRequestSecrets, Error> =>
+): Effect.Effect<ResolvedRequestSecrets, AgentInvocationError> =>
   Effect.gen(function* () {
     const resolveValues = (
       values: Record<string, HttpHeaderValue> | undefined,
       secrets: string[],
-    ): Effect.Effect<Record<string, string>, Error> =>
+    ): Effect.Effect<Record<string, string>, AgentInvocationError> =>
       Effect.gen(function* () {
         const resolved: Record<string, string> = {};
 

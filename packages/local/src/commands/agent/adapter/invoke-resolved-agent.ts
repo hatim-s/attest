@@ -261,9 +261,7 @@ const invokeResolvedAgent = (
 ): Effect.Effect<InvocationResult, Error> =>
   Effect.map(
     recoverOrdinary(dispatch(runtime, request, options), (cause, fullCause) =>
-      cause instanceof CallbackCleanupError ||
-      cause instanceof StreamCleanupError ||
-      cause instanceof WebSocketCleanupError
+      isSessionCleanupError(cause)
         ? Effect.succeed(startupFailure(cause, cause.result.durationMs))
         : Effect.failCause(fullCause),
     ),
@@ -305,6 +303,19 @@ const withCleanupWarning = (
         ...completed.warnings,
         { code: 'transport_cleanup_unconfirmed', path: '/transport', message },
       ];
+
+/** Narrows to an error of a session transport that did not confirm its own release. */
+const isSessionCleanupError = (cause: unknown) =>
+  cause instanceof CallbackCleanupError ||
+  cause instanceof StreamCleanupError ||
+  cause instanceof WebSocketCleanupError;
+
+/**
+ * Reports whether an agent that failed to start may have left something behind. After any other
+ * start failure there is nothing to close.
+ */
+const leftSomethingRunning = (cause: Error): boolean =>
+  cause instanceof ProcessCleanupError || isSessionCleanupError(cause);
 
 /** Projects operational startup or completed-attempt cleanup failures into recordable evidence. */
 const startupFailure = (
@@ -358,11 +369,7 @@ const startupFailure = (
     return { ...failed, attempts: [...completed.attempts.slice(0, -1), failed] };
   }
 
-  if (
-    cause instanceof CallbackCleanupError ||
-    cause instanceof StreamCleanupError ||
-    cause instanceof WebSocketCleanupError
-  ) {
+  if (isSessionCleanupError(cause)) {
     const completed = cause.result;
     const primary = completed.status === 'invocation_error' ? completed.error : undefined;
 
@@ -448,6 +455,7 @@ const invocationOutcome = (
 export {
   invocationOutcome,
   invokeResolvedAgent,
+  leftSomethingRunning,
   startAgentRuntime,
   recoverCompletedProcessInvocation,
   startupFailure,

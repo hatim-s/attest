@@ -21,6 +21,7 @@ import { validateNativeAgentResource } from '../agent/authoring/resource-validat
 import {
   invocationOutcome,
   invokeResolvedAgent,
+  leftSomethingRunning,
   recoverCompletedProcessInvocation,
   startAgentRuntime,
   startupFailure,
@@ -36,7 +37,6 @@ type InvocationOptions = {
   sandboxArtifactSegment: string;
   signal: AbortSignal;
   workerDirectory?: string;
-  role: 'tested' | 'writer';
 };
 
 type EvalInvocation = {
@@ -102,6 +102,13 @@ const startRuntime = Effect.fn('startRuntime')(function* (
   return yield* startAgentRuntime(yield* resolveNativeAgent(agent, projectRoot), signal);
 });
 
+/** Reports whether an agent failed to start and left nothing behind to close. */
+const isPlainStartFailure = ({ reasons: [reason, ...others] }: Cause.Cause<Error>): boolean =>
+  others.length === 0 &&
+  reason !== undefined &&
+  Cause.isFailReason(reason) &&
+  !leftSomethingRunning(reason.error);
+
 /** Owns the tested agent and writer transports for the lifetime of a run. */
 const createEvalAgentInvocation: (
   projectRoot: string,
@@ -119,10 +126,7 @@ const createEvalAgentInvocation: (
   let sandboxCleanupUncertain = false;
   const sandboxReleaseCauses: Cause.Cause<Error>[] = [];
 
-  const testedRuntimes = new Set<Fiber.Fiber<AgentRuntime, Error>>();
-  const writerStartupFailures = new Set<Fiber.Fiber<AgentRuntime, Error>>();
-
-  const runtimeFor = ({ agent, signal, role }: InvocationOptions) =>
+  const runtimeFor = ({ agent, signal }: InvocationOptions) =>
     Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
         if (sandboxCleanupUncertain)
@@ -137,19 +141,7 @@ const createEvalAgentInvocation: (
           runtimes.set(agent.id, fiber);
         }
 
-        const running = fiber;
-
-        if (role === 'tested') testedRuntimes.add(running);
-
-        return yield* restore(
-          role === 'writer'
-            ? recoverOrdinary(Fiber.join(running), (error) => {
-                writerStartupFailures.add(running);
-
-                return Effect.fail(error);
-              })
-            : Fiber.join(running),
-        );
+        return yield* restore(Fiber.join(fiber));
       }),
     );
 
@@ -233,11 +225,9 @@ const createEvalAgentInvocation: (
   const cleanup = () =>
     Effect.uninterruptible(
       Effect.gen(function* () {
-        const acquired = yield* Effect.forEach([...runtimes.values()], (fiber) =>
-          Effect.map(Fiber.await(fiber), (exit) => ({ fiber, exit })),
-        );
+        const acquired = yield* Effect.forEach([...runtimes.values()], Fiber.await);
 
-        const releases = yield* Effect.forEach(acquired, ({ exit }) =>
+        const releases = yield* Effect.forEach(acquired, (exit) =>
           Exit.isSuccess(exit) && exit.value.kind === 'session'
             ? Effect.exit(
                 recoverOrdinary(exit.value.session.close(), (error) => {
@@ -266,11 +256,8 @@ const createEvalAgentInvocation: (
 
         const failures = [
           ...sandboxReleaseCauses.map(Exit.failCause),
-          ...acquired.flatMap(({ fiber, exit }) =>
-            (testedRuntimes.has(fiber) || !writerStartupFailures.has(fiber)) && Exit.isFailure(exit)
-              ? [exit]
-              : [],
-          ),
+          // The case or the turn that needed an agent already says why it did not start.
+          ...acquired.filter(Exit.isFailure).filter(({ cause }) => !isPlainStartFailure(cause)),
           ...releases,
           sandbox,
         ].filter(Exit.isFailure);
