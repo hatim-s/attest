@@ -16,6 +16,38 @@ import { startLoopbackServer } from '../../../_tests_/support/loopback-server.js
 import { AgentInvocationError } from '../../../errors.js';
 import { openPinnedRequest } from '../pinned-request.js';
 
+it('connects a named host using only the validated address', async () => {
+  const fixture = await startLoopbackServer((_request, response) => response.end('ok'));
+
+  try {
+    const url = new URL(fixture.url);
+    url.hostname = 'localhost';
+
+    const result = await Effect.runPromise(
+      openPinnedRequest(
+        { url, address: '127.0.0.1', family: 4, loopback: true },
+        {
+          method: 'GET',
+          headers: {},
+          signal: AbortSignal.timeout(2_000),
+          firstByteTimeoutMs: 2_000,
+          errors: {
+            aborted: () => new AgentInvocationError('timeout', 'Request aborted.'),
+            firstByteTimeout: () => new AgentInvocationError('timeout', 'Headers timed out.'),
+            failed: (cause) => new AgentInvocationError('network', 'Request failed.', { cause }),
+          },
+        },
+      ),
+    );
+
+    expect(result.kind).toBe('response');
+    expect(result.response.statusCode).toBe(200);
+    result.response.resume();
+  } finally {
+    await fixture.close();
+  }
+});
+
 it('rejects an unsolicited upgrade and closes its socket', async () => {
   let peer: Socket | undefined;
   let closed: Promise<void> | undefined;

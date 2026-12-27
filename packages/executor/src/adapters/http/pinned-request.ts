@@ -103,8 +103,12 @@ const openPinnedRequest = (
         method: options.method,
         headers:
           options.body === undefined ? options.headers : bodyHeaders(options.headers, options.body),
-        lookup: (_hostname, _lookupOptions, callback) =>
-          callback(null, resolved.address, resolved.family),
+        lookup: (_hostname, lookupOptions, callback) => {
+          if (lookupOptions.all)
+            return callback(null, [{ address: resolved.address, family: resolved.family }]);
+
+          return callback(null, resolved.address, resolved.family);
+        },
       });
 
       outgoing = request;
