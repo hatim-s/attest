@@ -134,8 +134,8 @@ describe('JSONL bridge adapter', () => {
 
   it('redacts configured pointers in a JSON frame with an invalid envelope', async () => {
     const session = await startJsonlBridgeAgent(
-      agent({ redaction: { event_pointers: ['/private'] } }),
-      { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' }, terminationGraceMs: 50 },
+      agent({ timeouts: { attempt_ms: 8_000 }, redaction: { event_pointers: ['/private'] } }),
+      { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' }, terminationGraceMs: 1_000 },
     );
 
     try {

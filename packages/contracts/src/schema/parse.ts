@@ -1,4 +1,3 @@
-import type { JsonValue } from '../project/shared.js';
 import * as Predicate from 'effect/Predicate';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
@@ -99,11 +98,8 @@ const reportUnknownAgentResponseFields = (candidate: unknown): ContractWarning[]
 };
 
 /** Reports the dropped trace warning shared by native and mapped response parsing. */
-const droppedOtlpTraceWarning = (candidate: JsonValue | undefined): ContractWarning | undefined => {
-  if (
-    !Predicate.isObject(candidate) ||
-    (!Object.hasOwn(candidate, 'resourceSpans') && !Object.hasOwn(candidate, 'resource_spans'))
-  )
+const droppedOtlpTraceWarning = (candidate: object): ContractWarning | undefined => {
+  if (!Object.hasOwn(candidate, 'resourceSpans') && !Object.hasOwn(candidate, 'resource_spans'))
     return undefined;
 
   return {
@@ -151,13 +147,12 @@ const parseAgentResponse = (candidate: unknown): ParseReport<AgentResponse> => {
   const parsedTrace = parseTrace(trace);
 
   if (!parsedTrace.ok) {
+    const otlpWarning = Predicate.isObject(trace) ? droppedOtlpTraceWarning(trace) : undefined;
+
     return {
       ok: true,
       value: response,
-      warnings: [
-        ...warnings,
-        droppedOtlpTraceWarning(trace) ?? reportInvalidTrace(parsedTrace.error),
-      ],
+      warnings: [...warnings, otlpWarning ?? reportInvalidTrace(parsedTrace.error)],
     };
   }
 
