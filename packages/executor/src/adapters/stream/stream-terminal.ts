@@ -1,7 +1,15 @@
 import type { AgentResponseCandidate } from '../../internal/agent-response-candidate.js';
 import { isDeepStrictEqual } from 'node:util';
 
-import { readJsonPointer, AGENT_PROTOCOL, isString, type JsonValue } from '@attest/contracts';
+import {
+  readJsonPointer,
+  AGENT_PROTOCOL,
+  isBoolean,
+  isJsonArray,
+  isNumber,
+  isString,
+  type JsonValue,
+} from '@attest/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
 import { extractRemoteError } from '../../internal/remote-error.js';
@@ -26,12 +34,25 @@ const createTerminalExtractor = (agent: StreamAgentResource): TerminalExtractor 
   const incrementalArray: JsonValue[] = [];
 
   const accumulate = (payload: JsonValue): void => {
-    if (transport.incremental_output_pointer === undefined) return;
-    const chunk = readJsonPointer(payload, transport.incremental_output_pointer);
+    const pointer = transport.incremental_output_pointer;
+
+    if (pointer === undefined) return;
+    const chunk = readJsonPointer(payload, pointer);
 
     if (transport.incremental_output_mode === 'text') {
+      if (chunk === undefined || chunk === null) return;
+
       if (!isString(chunk)) {
-        throw invalid('Streaming text accumulation requires string chunks.');
+        let type = 'object';
+
+        if (isJsonArray(chunk)) type = 'array';
+
+        if (isNumber(chunk)) type = 'number';
+
+        if (isBoolean(chunk)) type = 'boolean';
+        throw invalid(
+          `Streaming text delta pointer ${JSON.stringify(pointer)} selected a value of type ${type}. Expected a string.`,
+        );
       }
 
       incrementalText += chunk;

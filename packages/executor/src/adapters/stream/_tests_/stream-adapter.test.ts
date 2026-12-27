@@ -60,6 +60,116 @@ const agent = (
 });
 
 describe('HTTP streaming adapter', () => {
+  it.each([
+    {
+      name: 'the documented stream',
+      pointer: '/delta',
+      terminalPointer: '/type',
+      terminalValue: 'result',
+      resultPointer: '/output',
+      events: [
+        { type: 'delta', delta: 'hel' },
+        { type: 'result', output: 'hello' },
+      ],
+    },
+    {
+      name: 'AI SDK UI',
+      pointer: '/delta',
+      terminalPointer: '/type',
+      terminalValue: 'finish',
+      events: [
+        { type: 'start' },
+        { type: 'text-start', id: 'text' },
+        { type: 'text-delta', id: 'text', delta: 'hel' },
+        { type: 'text-delta', id: 'text', delta: 'lo' },
+        { type: 'text-end', id: 'text' },
+        { type: 'finish' },
+      ],
+    },
+    {
+      name: 'OpenAI chat',
+      pointer: '/choices/0/delta/content',
+      terminalPointer: '/choices/0/finish_reason',
+      terminalValue: 'stop',
+      events: [
+        { choices: [{ delta: { role: 'assistant', content: null }, finish_reason: null }] },
+        { choices: [{ delta: { content: 'hel' }, finish_reason: null }] },
+        { choices: [{ delta: { content: 'lo' }, finish_reason: null }] },
+        { choices: [{ delta: {}, finish_reason: 'stop' }] },
+      ],
+    },
+    {
+      name: 'Anthropic messages',
+      pointer: '/delta/text',
+      terminalPointer: '/type',
+      terminalValue: 'message_stop',
+      events: [
+        { type: 'message_start' },
+        { type: 'content_block_delta', delta: { type: 'text_delta', text: 'hel' } },
+        { type: 'content_block_delta', delta: { type: 'text_delta', text: 'lo' } },
+        { type: 'message_stop' },
+      ],
+    },
+  ])('extracts text from $name with missing or null deltas', async (fixture) => {
+    const origin = await listen((_request, response) => {
+      response.setHeader('content-type', 'text/event-stream');
+      response.end(
+        fixture.events
+          .map((event) => `event: message\ndata: ${JSON.stringify(event)}\n\n`)
+          .join(''),
+      );
+    });
+
+    const configured = agent(origin, 'sse');
+
+    const result = await Effect.runPromise(
+      invokeStreamingAgent(
+        {
+          ...configured,
+          transport: {
+            ...configured.transport,
+            terminal_pointer: fixture.terminalPointer,
+            terminal_values: [fixture.terminalValue],
+            result_pointer: fixture.resultPointer ?? '/missing',
+            incremental_output_pointer: fixture.pointer,
+            incremental_output_mode: 'text',
+          },
+        },
+        request,
+      ),
+    );
+
+    expect(result).toMatchObject({ status: 'ok', report: { value: { output: 'hello' } } });
+  });
+
+  it('names the pointer and type when a text delta is numeric', async () => {
+    const origin = await listen((_request, response) => {
+      response.setHeader('content-type', 'text/event-stream');
+      response.end('data: {"type":"result","delta":42}\n\n');
+    });
+
+    const configured = agent(origin, 'sse');
+
+    const result = await Effect.runPromise(
+      invokeStreamingAgent(
+        {
+          ...configured,
+          transport: {
+            ...configured.transport,
+            incremental_output_pointer: '/delta',
+            incremental_output_mode: 'text',
+          },
+        },
+        request,
+      ),
+    );
+
+    if (result.status !== 'invocation_error') throw new Error('Expected an invalid delta error');
+
+    expect(result.error.code).toBe('invalid_envelope');
+    expect(result.error.message).toMatch(/\/delta.*number/);
+  });
+
   it('does not replay a reset after successful headers before the first event', async () => {
     let calls = 0;
 

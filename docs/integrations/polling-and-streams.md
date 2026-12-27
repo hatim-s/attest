@@ -107,7 +107,7 @@ data: {"type":"result","output":"hello"}
 
 For a newline-delimited server stream, use `--stream-framing jsonl` and send the same JSON objects one per nonblank line. `--event-name` filters SSE application events and is not used for JSONL framing.
 
-`agent add` defaults terminal detection to `/type` equal to the JSON string `"result"`; the example makes the pointer explicit. The canonical resource stores the accepted values in `terminal_values`. `--response-pointer`, optional `--error-pointer`, and optional `--trace-pointer` read the terminal event. Incremental output is evidence: `text` concatenates string deltas; `array` appends JSON values. It does not replace the required terminal result.
+`agent add` defaults terminal detection to `/type` equal to the JSON string `"result"`; the example makes the pointer explicit. The canonical resource stores the accepted values in `terminal_values`. `--response-pointer`, optional `--error-pointer`, and optional `--trace-pointer` read the terminal event. When the terminal event has no value at the result pointer, Attest uses the accumulated output. In `text` mode, Attest joins string deltas and skips missing or null values. In `array` mode, it collects the selected JSON values.
 
 SSE comment lines are heartbeats. They reset transport idle time; they reset application idle time only when a complete imported resource sets `heartbeat_resets_application_idle: true`.
 
