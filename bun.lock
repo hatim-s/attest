@@ -67,7 +67,7 @@
         "vitest": "^3",
       },
       "peerDependencies": {
-        "effect": ">=4.1.2 <=4.2.2",
+        "effect": "4.1.2",
       },
     },
     "packages/contracts": {

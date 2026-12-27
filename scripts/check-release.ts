@@ -258,8 +258,16 @@ const checkRelease = async (): Promise<void> => {
       ]);
       await checkTypeScriptGuide(npmProject);
       await checkPublicPackages(npmProject);
-      await install('npm', npmProject, registry.url, ['effect@4.2.2']);
       await runConsumerFixture(npmProject, 'verify-client');
+
+      // Keep the CLI and the client usable together with a single Effect release.
+      const incompatibleProject = join(directory, 'incompatible-client');
+      await mkdir(incompatibleProject);
+      await writeFile(join(incompatibleProject, 'package.json'), '{"private":true}\n');
+      await assert.rejects(
+        install('npm', incompatibleProject, registry.url, ['@attest/client@alpha', 'effect@4.2.2']),
+        /ERESOLVE/,
+      );
       console.log(
         `Release ${version} passed npm and pnpm installation, evaluation, reports, SQLite, dashboard and public API checks.`,
       );
