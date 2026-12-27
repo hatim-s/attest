@@ -19,7 +19,8 @@
     }
   },
   "dependencies": {
-    "@attest/contracts": "workspace:*"
+    "@attest/contracts": "workspace:*",
+    "effect": "4.1.2"
   },
   "scripts": {
     "build": "effect-tsgo tsc@7.0.2 --build tsconfig.build.json",
@@ -28,8 +29,7 @@
     "prepublishOnly": "node ../../scripts/block-source-publish.mjs"
   },
   "devDependencies": {
-    "vitest": "^3",
-    "effect": "4.1.2"
+    "vitest": "^3"
   },
   "files": [
     "dist",
@@ -59,8 +59,5 @@
   "homepage": "https://github.com/hatim-s/attest#readme",
   "bugs": {
     "url": "https://github.com/hatim-s/attest/issues"
-  },
-  "peerDependencies": {
-    "effect": "4.1.2"
   }
 }
