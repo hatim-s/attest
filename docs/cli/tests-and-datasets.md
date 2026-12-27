@@ -102,12 +102,14 @@ turn's expected value.
 ```sh
 cat > agent.mjs <<'JS'
 import { readFileSync } from 'node:fs';
-const { protocol, story } = JSON.parse(readFileSync(0, 'utf8'));
+const { protocol, input, story } = JSON.parse(readFileSync(0, 'utf8'));
 const output = {
   first: 'What happened?',
   reason: 'Refund approved.',
   deadline: 'two weeks',
-  repair: story.corrections.some(({ id }) => id === 'eta') ? '30 days' : 'unknown',
+  repair: typeof input === 'string' && input.includes('Give the refund deadline in days.')
+    ? '30 days'
+    : 'unknown',
   final: 'two weeks',
 }[story.turn_id];
 console.log(JSON.stringify({ protocol, output }));
