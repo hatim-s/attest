@@ -118,6 +118,22 @@ describe('caseReason', () => {
       'broken error: nonzero_exit: exited with code 2; absent did not evaluate; low failed: scored 0',
     );
   });
+
+  it('names the error a crashed metric script printed', () => {
+    expect(
+      completed([
+        {
+          metricName: 'script',
+          kind: 'exec',
+          status: 'error',
+          error: { kind: 'exec_nonzero_exit', message: 'Metric command exited with code 1.' },
+          details: { stderr: "Traceback (most recent call last):\nKeyError: 'boom'\n" },
+        },
+      ]),
+    ).toBe(
+      "script error: exec_nonzero_exit: Metric command exited with code 1. (stderr: KeyError: 'boom')",
+    );
+  });
 });
 
 describe('caseReason of a story', () => {

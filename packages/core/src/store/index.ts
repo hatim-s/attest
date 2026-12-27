@@ -17,7 +17,12 @@ export {
   type MetricVerdictEvidence,
 } from './case-summary.js';
 
-export { caseReason, failedCheckReasons, type CaseReasonEvidence } from './case-reason.js';
+export {
+  caseReason,
+  failedCheckReasons,
+  metricStderr,
+  type CaseReasonEvidence,
+} from './case-reason.js';
 
 export { toFailingCaseList, toMetricOutcomes, toSampledCaseList } from './case-lists.js';
 

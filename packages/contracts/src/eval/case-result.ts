@@ -17,7 +17,7 @@ const caseResultVerdictSchema = Schema.Literals(['pass', 'fail', 'error']);
 
 const durationSchema = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
 
-/** What each metric concluded, without its text; an errored metric has no score. */
+/** What each metric concluded, without its text; an errored metric has a kind and no score. */
 const metricOutcomesSchema = Schema.Array(
   Schema.Union([
     Schema.Struct({
@@ -26,7 +26,11 @@ const metricOutcomesSchema = Schema.Array(
       score: Schema.Finite,
       pass: Schema.Boolean,
     }),
-    Schema.Struct({ name: Schema.NonEmptyString, status: Schema.Literal('error') }),
+    Schema.Struct({
+      name: Schema.NonEmptyString,
+      status: Schema.Literal('error'),
+      kind: Schema.NonEmptyString,
+    }),
   ]),
 );
 
@@ -80,7 +84,11 @@ const caseMetricDetailSchema = Schema.Union([
   Schema.Struct({
     ...caseMetricIdentityFields,
     status: Schema.Literal('error'),
-    error: Schema.Struct({ kind: Schema.NonEmptyString, message: Schema.NonEmptyString }),
+    error: Schema.Struct({
+      kind: Schema.NonEmptyString,
+      message: Schema.NonEmptyString,
+      stderr_excerpt: Schema.optional(Schema.String),
+    }),
   }),
 ]);
 

@@ -71,12 +71,12 @@ const toSampledCaseList = (
   return { sampled_cases: listed, omitted_sampled_cases: cases.length - listed.length };
 };
 
-/** Keeps the score and verdict of each metric and drops its text. */
+/** Keeps the score and verdict of each metric, or the kind of its error, and drops its text. */
 const toMetricOutcomes = (metrics: readonly StoredMetricEvaluation[]): MetricOutcomes =>
   metrics.map((metric) =>
     metric.status === 'evaluated'
       ? { name: metric.metricName, status: metric.status, score: metric.score, pass: metric.pass }
-      : { name: metric.metricName, status: metric.status },
+      : { name: metric.metricName, status: metric.status, kind: metric.error.kind },
   );
 
 export { toFailingCaseList, toMetricOutcomes, toSampledCaseList };

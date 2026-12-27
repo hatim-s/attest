@@ -258,6 +258,10 @@
                       {
                         "additionalProperties": false,
                         "properties": {
+                          "kind": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
                           "name": {
                             "minLength": 1,
                             "type": "string"
@@ -271,7 +275,8 @@
                         },
                         "required": [
                           "name",
-                          "status"
+                          "status",
+                          "kind"
                         ],
                         "type": "object"
                       }
@@ -921,6 +926,10 @@
                                         {
                                           "additionalProperties": false,
                                           "properties": {
+                                            "kind": {
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
                                             "name": {
                                               "minLength": 1,
                                               "type": "string"
@@ -934,7 +943,8 @@
                                           },
                                           "required": [
                                             "name",
-                                            "status"
+                                            "status",
+                                            "kind"
                                           ],
                                           "type": "object"
                                         }
