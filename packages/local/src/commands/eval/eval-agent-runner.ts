@@ -33,7 +33,7 @@ import {
 import { caseExecutionFrom, createEvalAgentInvocation } from './eval-agent-invocation.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 import { createEvalMetricEvaluator } from './eval-metric-runner.js';
-import { generateTurn } from './eval-turn-writer.js';
+import { generateTurn, resolveWriterSecrets } from './eval-turn-writer.js';
 import { executeStory } from './eval-story.js';
 import { createEvalLifecycle } from './eval-lifecycle.js';
 
@@ -266,6 +266,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
                 runId,
                 payload,
                 turns: run.snapshot.first_turn_only ? [] : payload.case.story.turns,
+                writerSecrets: yield* resolveWriterSecrets(payload.turnWriter, projectRoot),
                 runTurn,
                 writeTurn: (turnId, index, input, secrets) => {
                   const writer = payload.turnWriter;

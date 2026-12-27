@@ -1,5 +1,3 @@
-import type { BashOptions } from 'just-bash';
-
 import * as Effect from 'effect/Effect';
 import * as Semaphore from 'effect/Semaphore';
 import { foreign } from './operation.js';
@@ -12,6 +10,54 @@ import {
   resolveJustBashPath,
 } from './workspace-path.js';
 
+/** Limits accepted by the virtual shell. All omitted limits use the hardened profile. */
+type ExecutionLimits = {
+  maxSourceBytes?: number;
+  maxExecDepth?: number;
+  maxCallDepth?: number;
+  maxCommandCount?: number;
+  maxLoopIterations?: number;
+  maxAwkIterations?: number;
+  maxSedIterations?: number;
+  maxJqIterations?: number;
+  maxQueryTokens?: number;
+  maxQueryDepth?: number;
+  maxQueryElements?: number;
+  maxAwkParserTokens?: number;
+  maxAwkParserDepth?: number;
+  maxAwkParserOperations?: number;
+  maxCsvRows?: number;
+  maxCsvCells?: number;
+  maxWorkUnits?: number;
+  maxTraversalEntries?: number;
+  maxTraversalDepth?: number;
+  maxTraversalWork?: number;
+  maxLiveBytes?: number;
+  maxInputBytes?: number;
+  maxFileSystemBytes?: number;
+  maxDatabaseBytes?: number;
+  maxDatabaseResultBytes?: number;
+  maxArchiveBytes?: number;
+  maxArchiveCompressedBytes?: number;
+  maxArchiveEntryBytes?: number;
+  maxArchiveEntries?: number;
+  maxWorkerMessageBytes?: number;
+  maxExecutionTimeMs?: number;
+  maxExtensionCleanupTimeMs?: number;
+  maxSqliteTimeoutMs?: number;
+  maxPythonTimeoutMs?: number;
+  maxJsTimeoutMs?: number;
+  maxGlobOperations?: number;
+  maxStringLength?: number;
+  maxArrayElements?: number;
+  maxHeredocSize?: number;
+  maxSubstitutionDepth?: number;
+  maxBraceExpansionResults?: number;
+  maxOutputSize?: number;
+  maxFileDescriptors?: number;
+  maxSourceDepth?: number;
+};
+
 type JustBashIsolationOptions = {
   files?: Record<string, string>;
   env?: Record<string, string>;
@@ -20,7 +66,7 @@ type JustBashIsolationOptions = {
   finalizationTimeoutMs?: number;
   outputBytes?: number;
   filesystemBytes?: number;
-  executionLimits?: BashOptions['executionLimits'];
+  executionLimits?: ExecutionLimits;
 };
 
 /** Creates a fresh virtual filesystem per case without host files, network, or custom host commands. */
@@ -28,8 +74,20 @@ const justBashIsolation = (options: JustBashIsolationOptions = {}): CaseEnvironm
   Effect.fn(function* ({ signal }) {
     if (signal.aborted)
       return yield* EnvironmentOperationError.from(signal.reason, 'case_acquisition_aborted');
+
     // The portable build avoids Node-only global patching and exposes no host command adapters.
-    const { Bash } = yield* foreign(() => import('just-bash/browser'));
+    const { Bash } = yield* Effect.tryPromise({
+      try: () => import('just-bash/browser'),
+      catch: (cause) =>
+        EnvironmentOperationError.from(
+          cause instanceof Error &&
+            'code' in cause &&
+            (cause.code === 'ERR_MODULE_NOT_FOUND' || cause.code === 'MODULE_NOT_FOUND')
+            ? new Error('Run npm install just-bash to use justBashIsolation.', { cause })
+            : cause,
+          'foreign_operation_failed',
+        ),
+    });
 
     if (signal.aborted)
       return yield* EnvironmentOperationError.from(signal.reason, 'case_acquisition_aborted');
