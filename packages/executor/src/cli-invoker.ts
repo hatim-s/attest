@@ -313,7 +313,10 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
           // Racing observations does not discard an attempt. A requested snapshot is joined below.
           const requested = yield* Effect.raceFirst(
             Deferred.await(capture.firstStdout).pipe(Effect.as(true), Effect.interruptible),
-            Deferred.await(capture.terminal).pipe(Effect.as(false), Effect.interruptible),
+            Effect.raceFirst(Deferred.await(capture.terminal), Deferred.await(capture.exited)).pipe(
+              Effect.as(false),
+              Effect.interruptible,
+            ),
           );
 
           if (requested || Deferred.isDoneUnsafe(capture.firstStdout)) yield* snapshot;
@@ -419,21 +422,43 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
 
       const attempt = classifyAttempt(terminal, capture, options, unreapedProcessIds, duration);
 
-      if (Exit.isSuccess(swept) && !swept.value.cleanupConfirmed) {
-        if (causes.length === 0 && attempt.status === 'ok') {
-          const validated = validateResponseEnvelope(attempt);
+      const closeUnconfirmed = Exit.isSuccess(closed) && Option.isNone(closed.value);
+      const processUnconfirmed = Exit.isSuccess(swept) && !swept.value.cleanupConfirmed;
 
-          if (validated.status === 'ok') {
-            return {
-              ...validated,
-              warnings: [
-                ...validated.warnings,
-                ...processCleanupWarnings(swept.value, 'CLI agent'),
-              ],
-            };
+      if (
+        attempt.status === 'ok' &&
+        Exit.isSuccess(swept) &&
+        (closeUnconfirmed || processUnconfirmed) &&
+        causes.every((cause) =>
+          cause.reasons.every(
+            (reason) => Cause.isFailReason(reason) && reason.error.operation === 'await_close',
+          ),
+        )
+      ) {
+        const validated = validateResponseEnvelope(attempt);
+
+        if (validated.status === 'ok') {
+          const warnings = processUnconfirmed
+            ? processCleanupWarnings(swept.value, 'CLI agent')
+            : [];
+
+          if (
+            closeUnconfirmed &&
+            !warnings.some((warning) => warning.code === 'process_cleanup_unconfirmed')
+          ) {
+            warnings.push({
+              code: 'process_cleanup_unconfirmed',
+              path: '/transport',
+              message:
+                'CLI agent process cleanup could not be confirmed. An inherited pipe stayed open.',
+            });
           }
-        }
 
+          return { ...validated, warnings: [...validated.warnings, ...warnings] };
+        }
+      }
+
+      if (Exit.isSuccess(swept) && processUnconfirmed) {
         causes.push(
           Cause.fail(
             new CliInfrastructureError({

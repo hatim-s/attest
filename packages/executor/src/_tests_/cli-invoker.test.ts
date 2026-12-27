@@ -178,6 +178,67 @@ const parseStderrProcessId = (stderrExcerpt: string | undefined): number => {
 };
 
 describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
+  it('settles after a silent root exits while a helper holds the stdout pipe', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'attest-silent-root-'));
+    const marker = join(directory, 'helper-ended');
+    const target = createInlineTarget(`
+      const { spawn } = require('node:child_process');
+      const helper = spawn(process.execPath, ['-e', 'setTimeout(() => require("node:fs").writeFileSync(process.argv[1], "yes"), 6500)', ${JSON.stringify(marker)}], { stdio: ['ignore', 'inherit', 'ignore'] });
+      helper.unref();
+      process.stdin.resume();
+    `);
+
+    try {
+      const attempt = await runCliAgent(
+        target,
+        request,
+        createOptions({ timeoutMs: 2_000, terminationGraceMs: 50 }),
+      );
+      expect(requireInvocationError(attempt).error.code).toBe('invalid_envelope');
+      await expect(readFile(marker, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 15_000);
+
+  it('retains a valid reply if a helper holds the pipe and ps is absent', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'attest-cli-no-ps-'));
+    const helperFile = join(directory, 'pid');
+    vi.stubEnv('PATH', directory);
+
+    try {
+      const target = createInlineTarget(`
+        const { spawn } = require('node:child_process');
+        const helper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 6500)'], { stdio: ['ignore', 'inherit', 'ignore'] });
+        helper.unref();
+        require('node:fs').writeFileSync(${JSON.stringify(helperFile)}, String(helper.pid));
+        process.stdin.resume();
+        process.stdout.write(JSON.stringify({ protocol: '${request.protocol}', output: 'accepted' }));
+      `);
+      const result = await Effect.runPromise(
+        invokeAgent(target, request, { ...createOptions({ terminationGraceMs: 50 }), retries: 2 }),
+      );
+
+      expect(result).toMatchObject({ status: 'ok', raw: { output: 'accepted' } });
+      expect(result.warnings).toContainEqual(
+        expect.objectContaining({ code: 'process_observer_missing' }),
+      );
+      expect(result.attempts).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+      const pid = await readFile(helperFile, 'utf8').then(Number, () => undefined);
+
+      if (pid !== undefined) {
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch (error) {
+          if (!isMissingProcessError(error)) throw error;
+        }
+      }
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 15_000);
+
   it('writes the request and returns canonical parsed output', async () => {
     const attempt = await runCliAgent(createCanonicalTarget('happy'), request, createOptions());
 
