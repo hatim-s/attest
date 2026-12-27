@@ -173,7 +173,7 @@ const StoryTurns = ({
         </h2>
         {stopped !== undefined && (
           <p>
-            The story stopped at turn {quotedTurn(stopped)}. Turns planned after it did not run.
+            The story stopped at turn {quotedTurn(stopped)}. Any turns planned after it did not run.
           </p>
         )}
         <nav aria-label="Turns">
