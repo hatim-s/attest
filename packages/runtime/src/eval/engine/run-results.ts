@@ -138,6 +138,7 @@ const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFina
 
   const gateResults =
     facts.grading.passGates.length === 0 ? {} : { pass_gates: facts.grading.passGates };
+
   const details = {
     ...gateResults,
     run_id: run.run_id,

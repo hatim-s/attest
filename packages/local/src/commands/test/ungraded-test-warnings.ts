@@ -21,9 +21,11 @@ const ungradedTestWarnings = (
       return [{ code: 'test_has_no_metrics', ...ungradedTestDiagnostic(test) }];
 
     const cases = expandTestCases(test, datasets);
+
     const ungraded = cases.filter(
       ({ case: testCase }) => !hasGradingMetrics(resolveGradingMetrics(test, testCase, metrics)),
     );
+
     const first = ungraded[0]?.case;
 
     if (first === undefined) return [];
