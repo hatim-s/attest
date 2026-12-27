@@ -8,7 +8,7 @@ export type {
   SkippedFile,
 } from './node/collect-artifacts.js';
 
-export { serveAgentRunner, RunnerServerError } from './node/serve-agent-runner.js';
+export { serveCallbackRunner, RunnerServerError } from './node/serve-agent-runner.js';
 
 export type {
   ListenerCloseError,
@@ -19,7 +19,7 @@ export type {
 export {
   runAgent,
   serveAgent,
-  type Handler,
+  type NativeAgentHandler,
   type ServeAgentOptions,
   type ServedAgent,
 } from './node/native-agent.js';

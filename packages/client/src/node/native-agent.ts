@@ -3,6 +3,8 @@ import {
   DEFAULT_REQUEST_BYTES,
   isString,
   parseAgentRequest,
+  parseAgentResponse,
+  type AgentErrorResponse,
   type AgentRequest,
   type InlineArtifact,
   type JsonValue,
@@ -11,7 +13,11 @@ import {
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { Readable } from 'node:stream';
 
-type Handler = (
+type NativeAgentResult = (
+  { output: JsonValue; error?: never } | { error: AgentErrorResponse['error']; output?: never }
+) & { trace?: Trace; artifacts?: readonly InlineArtifact[] };
+
+type NativeAgentHandler = (
   input: JsonValue,
   context: {
     runId: string;
@@ -19,9 +25,9 @@ type Handler = (
     story?: AgentRequest['story'];
     signal: AbortSignal;
   },
-) => Promise<{ output: JsonValue; trace?: Trace; artifacts?: readonly InlineArtifact[] }>;
+) => NativeAgentResult | Promise<NativeAgentResult>;
 
-type ServeAgentOptions = { port: number; handler: Handler; host?: string };
+type ServeAgentOptions = { port?: number; handler: NativeAgentHandler; host?: string };
 
 type ServedAgent = { url: string; close: () => Promise<void> };
 
@@ -48,40 +54,66 @@ const readInvocation = async (source: Readable): Promise<AgentRequest> => {
   return parsed.value;
 };
 
-const errorEnvelope = (cause: unknown) => ({
-  protocol: AGENT_PROTOCOL,
-  error: { message: cause instanceof Error ? cause.message : String(cause) },
-});
+const errorEnvelope = (cause: unknown) => {
+  const message = cause instanceof Error ? cause.message : String(cause);
+
+  const code =
+    cause instanceof Error && 'code' in cause && isString(cause.code) ? cause.code : undefined;
+
+  return { protocol: AGENT_PROTOCOL, error: { message, code } };
+};
 
 /** Invokes one handler, returning an error envelope for handler failures. */
 const respond = async (
   request: AgentRequest,
-  handler: Handler,
+  handler: NativeAgentHandler,
   signal: AbortSignal,
 ): Promise<string> => {
   try {
-    const { output, trace, artifacts } = await handler(request.input, {
+    const result = await handler(request.input, {
       runId: request.run_id,
       caseId: request.case_id,
       story: request.story,
       signal,
     });
 
-    return JSON.stringify({ protocol: AGENT_PROTOCOL, output, trace, artifacts });
+    const reply = { protocol: AGENT_PROTOCOL, ...result };
+
+    reply.protocol = AGENT_PROTOCOL;
+
+    if (!parseAgentResponse(reply).ok)
+      return JSON.stringify(
+        errorEnvelope(
+          new Error(
+            'Return { output } with a JSON value or { error: { message, code? } } from the agent handler.',
+          ),
+        ),
+      );
+
+    return JSON.stringify(reply);
   } catch (cause) {
     return JSON.stringify(errorEnvelope(cause));
   }
 };
 
 /** Owns stdout for a one-shot CLI agent and exits after flushing its reply. */
-const runAgent = async (handler: Handler): Promise<void> => {
+const runAgent = async (handler: NativeAgentHandler): Promise<void> => {
   const writeReply = process.stdout.write.bind(process.stdout);
   process.stdout.write = process.stderr.write.bind(process.stderr);
   const controller = new AbortController();
-  const cancel = () => controller.abort();
+  let shutdown: ReturnType<typeof setTimeout> | undefined;
 
-  process.once('SIGINT', cancel);
-  process.once('SIGTERM', cancel);
+  const cancel = (exitCode: number): void => {
+    if (shutdown !== undefined) return;
+
+    shutdown = setTimeout(() => process.exit(exitCode), 1000);
+    controller.abort();
+  };
+
+  const interrupt = () => cancel(130);
+  const terminate = () => cancel(143);
+  process.once('SIGINT', interrupt);
+  process.once('SIGTERM', terminate);
 
   let reply: string;
   let code = 0;
@@ -94,8 +126,9 @@ const runAgent = async (handler: Handler): Promise<void> => {
     reply = JSON.stringify(errorEnvelope(cause));
     code = 1;
   } finally {
-    process.off('SIGINT', cancel);
-    process.off('SIGTERM', cancel);
+    process.off('SIGINT', interrupt);
+    process.off('SIGTERM', terminate);
+    clearTimeout(shutdown);
   }
 
   const written = await new Promise<boolean>((resolve) => {
@@ -105,14 +138,31 @@ const runAgent = async (handler: Handler): Promise<void> => {
   process.exit(written ? code : 1);
 };
 
+/** Matches loopback names or IPv4 and IPv6 loopback addresses. */
+const isLoopback = (host: string): boolean =>
+  host === 'localhost' || host === '::1' || host === '[::1]' || /^127(?:\.\d{1,3}){3}$/u.test(host);
+
 /** Answers one native HTTP POST and aborts the handler when the caller disconnects. */
 const respondToHttp = async (
   incoming: IncomingMessage,
   outgoing: ServerResponse,
-  handler: Handler,
+  handler: NativeAgentHandler,
+  loopback: boolean,
 ): Promise<void> => {
   if (incoming.method !== 'POST') {
     outgoing.writeHead(405, { allow: 'POST' }).end();
+
+    return;
+  }
+
+  const origin = incoming.headers.origin;
+
+  if (
+    loopback &&
+    origin !== undefined &&
+    (!URL.canParse(origin) || !isLoopback(new URL(origin).hostname))
+  ) {
+    outgoing.writeHead(403, { connection: 'close' }).end();
 
     return;
   }
@@ -140,12 +190,14 @@ const respondToHttp = async (
 
 /** Listens for native HTTP agent invocations until the caller closes the server. */
 const serveAgent = async ({
-  port,
+  port = 0,
   handler,
   host = '127.0.0.1',
 }: ServeAgentOptions): Promise<ServedAgent> => {
+  let loopback = false;
+
   const server = createServer((incoming, outgoing) => {
-    void respondToHttp(incoming, outgoing, handler);
+    void respondToHttp(incoming, outgoing, handler, loopback);
   });
 
   await new Promise<void>((resolve, reject) => {
@@ -163,6 +215,7 @@ const serveAgent = async ({
     throw new Error('Agent server did not bind a TCP port.');
   }
 
+  loopback = isLoopback(address.address);
   const url = new URL('http://localhost');
   url.hostname = address.family === 'IPv6' ? `[${address.address}]` : address.address;
   url.port = String(address.port);
@@ -171,13 +224,14 @@ const serveAgent = async ({
   return {
     url: url.origin,
     close: () => {
-      closing ??= new Promise<void>((resolve, reject) =>
-        server.close((error) => (error === undefined ? resolve() : reject(error))),
-      );
+      closing ??= new Promise<void>((resolve, reject) => {
+        server.close((error) => (error === undefined ? resolve() : reject(error)));
+        server.closeAllConnections();
+      });
 
       return closing;
     },
   };
 };
 
-export { runAgent, serveAgent, type Handler, type ServeAgentOptions, type ServedAgent };
+export { runAgent, serveAgent, type NativeAgentHandler, type ServeAgentOptions, type ServedAgent };

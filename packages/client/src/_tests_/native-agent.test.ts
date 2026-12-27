@@ -64,3 +64,65 @@ it('answers later HTTP invocations after a rejected handler call', async () => {
     await server.close();
   }
 });
+
+it('rejects a foreign Origin and closes sockets even with a pending handler', async () => {
+  let started = false;
+
+  const server = await serveAgent({
+    handler: () => {
+      started = true;
+
+      return new Promise(() => {});
+    },
+  });
+
+  const body = JSON.stringify(input);
+
+  try {
+    const forbidden = await fetch(server.url, {
+      method: 'POST',
+      body,
+      headers: { origin: 'https://example.test' },
+    });
+
+    expect(forbidden.status).toBe(403);
+    expect(started).toBe(false);
+
+    const pending = fetch(server.url, {
+      method: 'POST',
+      body,
+      headers: { Host: 'host.docker.internal' },
+    }).catch(() => undefined);
+
+    await expect.poll(() => started).toBe(true);
+    await server.close();
+    await pending;
+  } finally {
+    await server.close();
+  }
+});
+
+it('keeps string codes from thrown and returned errors', async () => {
+  const server = await serveAgent({
+    handler: (value) => {
+      if (value === 'throw') throw Object.assign(new Error('Unavailable'), { code: 'offline' });
+
+      return { error: { code: 'declined', message: 'Declined' } };
+    },
+  });
+
+  try {
+    const invoke = async (value: string) =>
+      (
+        await fetch(server.url, {
+          method: 'POST',
+          body: JSON.stringify({ ...input, input: value }),
+        })
+      ).text();
+
+    expect(await invoke('throw')).toContain('"code":"offline"');
+    expect(await invoke('normal')).toContain('"code":"declined"');
+  } finally {
+    await server.close();
+  }
+});
