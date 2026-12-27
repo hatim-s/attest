@@ -10,6 +10,7 @@ import { setMutationHelp } from '../../help/command-help.js';
 import {
   addMutationOptions,
   collect,
+  HELP_OPTION,
   mutationRequestFields,
   outputFormat,
   type MutationCliOptions,
@@ -39,21 +40,15 @@ const MAX_IMPORT_ATTEMPTS = 3;
 
 /** Registers `agent import` for a canonical JSON resource or a mapped cURL request. */
 const registerAgentImportCommand = (agent: Command, context: CommandContext): void => {
-  const importCommand = addMutationOptions(
-    agent
-      .command('import')
-      .description('Import one canonical JSON resource or safely mapped cURL request.')
-      .argument('[source]', 'agent JSON file or URL, cURL file, or - for stdin'),
-  )
-    .option('--replace', 'replace the definition, reset omitted fields, and keep test references')
-    .option('--as <agent-id>', 'imported agent id')
+  const importCommand = agent
+    .command('import')
+    .description('Import one canonical JSON resource or safely mapped cURL request.')
+    .argument('[source]', 'agent JSON file or URL, cURL file, or - for stdin')
+    .optionsGroup('What to import:')
     .addOption(new Option('--type <type>', 'import type').choices(['json', 'curl']))
-    .option('--name <name>', 'override the imported display name')
-    .option(
-      '--map-body <target=input>',
-      'replace one JSON body pointer with an input pointer',
-      collect,
-    )
+    .option('--as <agent-id>', 'imported agent id')
+    .optionsGroup('Secrets in a cURL request:')
+    .option('--bearer-env <source>', 'read the bearer token from an environment variable')
     .option(
       '--header-env <header=source>',
       'replace a captured header with an env reference',
@@ -64,21 +59,27 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
       'replace a captured query value with an env reference',
       collect,
     )
-    .addOption(
-      new Option('--stream-format <format>', 'import a streaming endpoint').choices(
-        streamFormatSchema.literals,
-      ),
-    )
     .option(
       '--allow-literal <name>',
       'keep a captured value that is not a secret although its name looks like one; repeatable',
       collect,
     )
-    .option('--bearer-env <source>', 'read the bearer token from an environment variable')
+    .optionsGroup('Mapping the request and reply:')
+    .option(
+      '--map-body <target=input>',
+      'replace one JSON body pointer with an input pointer',
+      collect,
+    )
+    .addOption(
+      new Option('--stream-format <format>', 'import a streaming endpoint').choices(
+        streamFormatSchema.literals,
+      ),
+    )
     .option('--response-pointer <pointer>', 'foreign response result JSON Pointer')
     .option('--error-pointer <pointer>', 'foreign response error JSON Pointer')
     .option('--trace-pointer <pointer>', 'foreign response trace JSON Pointer')
     .option('--remote-job-id-pointer <pointer>', 'foreign response job-id evidence pointer')
+    .optionsGroup('Polling:')
     .option('--poll-job-id-pointer <pointer>', 'submission job-id JSON Pointer')
     .option('--poll-status-url-pointer <pointer>', 'submission status-URL JSON Pointer')
     .option('--poll-status-url-template <url>', 'same-origin status URL with {{job_id}}')
@@ -88,14 +89,21 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
     .option('--poll-minimum-interval <duration>', 'minimum polling interval')
     .option('--poll-maximum-interval <duration>', 'maximum polling interval')
     .option('--idempotency-header <name>', 'stable submission idempotency header')
+    .optionsGroup('Timeouts, retries and limits:')
     .option('--connect-timeout <duration>', 'DNS/connect timeout')
     .option('--first-byte-timeout <duration>', 'response-header timeout')
     .option('--body-timeout <duration>', 'response body idle timeout')
     .option('--attempt-timeout <duration>', 'whole direct or polling attempt timeout')
-    .option('--request-cap-bytes <bytes>', 'maximum materialized request bytes')
-    .option('--response-cap-bytes <bytes>', 'maximum response body bytes')
     .option('--retries <count>', 'safe transport retry count')
     .option('--retry-delay <duration>', 'fixed transport retry delay')
+    .option('--request-cap-bytes <bytes>', 'maximum materialized request bytes')
+    .option('--response-cap-bytes <bytes>', 'maximum response body bytes')
+    .optionsGroup('Saving and output:')
+    .option('--name <name>', 'override the imported display name')
+    .option('--replace', 'replace the definition, reset omitted fields, and keep test references');
+
+  addMutationOptions(importCommand)
+    .helpOption(...HELP_OPTION)
     .action((source: string | undefined, options: ImportOptions, command: Command) =>
       context.submit(
         Effect.gen(function* () {

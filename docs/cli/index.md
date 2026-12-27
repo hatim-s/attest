@@ -104,6 +104,8 @@ against them, so add a new command there.
 - An output path typed as a flag may point anywhere, and a relative one starts from the current
   folder. An output path that comes from a file must stay inside the project. Neither may name
   `attest.project.json` or anything in `attest/` or `.attest/`.
+- A command with more options than fit on a screen puts them in groups with Commander's
+  `optionsGroup`, in the order a person decides on them. The last group is `Saving and output`.
 - `add` takes the new id as an argument. `import` takes it as `--as`, because its argument is the
   source. Only a case can go without an id: `test case add <test-id> [case-id]` makes one from the
   content.

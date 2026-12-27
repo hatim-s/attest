@@ -14,6 +14,7 @@ import { setMutationHelp } from '../../help/command-help.js';
 import {
   addMutationOptions,
   collect,
+  HELP_OPTION,
   mutationRequestFields,
   outputFormat,
   type MutationCliOptions,
@@ -104,18 +105,22 @@ const agentAddFields = (agentId: string, options: AddOptions) => ({
 
 /** Registers `agent add`; every transport's flags map onto one local agent resource. */
 const registerAgentAddCommand = (agent: Command, context: CommandContext): void => {
-  const add = addMutationOptions(
-    agent
-      .command('add')
-      .description(
-        'Connect a text or JSON command, native agent, managed process, stream, WebSocket, or callback.',
-      )
-      .argument('[agent-id]', 'agent id'),
-  )
-    .option('--replace', 'replace the definition, reset omitted fields, and keep test references')
-    .option('--name <name>', 'agent display name; defaults to the id')
-    .option('--native-command <command>', 'native CLI command tokenized into an argv array')
+  const add = agent
+    .command('add')
+    .description(
+      'Connect a text or JSON command, native agent, managed process, stream, WebSocket, or callback.',
+    )
+    .argument('[agent-id]', 'agent id')
+    .optionsGroup('Choose one transport:')
     .option('--argv-json <json>', 'unambiguous CLI argv JSON array')
+    .option('--native-command <command>', 'native CLI command tokenized into an argv array')
+    .option('--native-http <url>', 'external native-envelope HTTP endpoint')
+    .option('--background-command <command>', 'run-scoped background service command')
+    .option('--jsonl-command <command>', 'run-scoped correlated JSONL bridge command')
+    .option('--stream-url <url>', 'external SSE or JSONL stream endpoint')
+    .option('--websocket-url <url>', 'plain ws:// or wss:// text-JSON endpoint')
+    .option('--callback-trigger-url <url>', 'callback trigger endpoint; selects callback transport')
+    .optionsGroup('Running a command:')
     .addOption(
       new Option(
         '--stdout <mode>',
@@ -123,38 +128,49 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
       ).choices(cliStdoutSchema.literals),
     )
     .option('--stdin <template>', 'command stdin template with {{input}} or {{input/field}}')
+    .option(
+      '--cwd <path>',
+      'project-relative process directory. Native CLI defaults to a fresh temporary directory. Use --cwd . for the project root. Eval worker directories take precedence.',
+    )
     .option('--sandbox-json <json>', 'Vercel sandbox JSON for a native CLI agent')
-    .option('--native-http <url>', 'external native-envelope HTTP endpoint')
-    .option('--background-command <command>', 'run-scoped background service command')
-    .option('--jsonl-command <command>', 'run-scoped correlated JSONL bridge command')
-    .option('--stream-url <url>', 'external SSE or JSONL stream endpoint')
+    .optionsGroup('Environment and secrets:')
+    .option('--env <name=variable>', 'environment secret reference', collect)
+    .option('--env-literal <name=value>', 'environment setting saved as plain text', collect)
+    .option('--header-env <header=source>', 'HTTP header secret reference', collect)
+    .optionsGroup('Reading the reply:')
+    .option('--response-pointer <pointer>', 'mapped terminal result JSON Pointer')
+    .option('--error-pointer <pointer>', 'mapped error JSON Pointer')
+    .option('--trace-pointer <pointer>', 'mapped trace JSON Pointer')
+    .option('--trace', 'declare trace support')
+    .optionsGroup('Streams:')
     .addOption(
       new Option('--stream-format <format>', 'stream event format').choices(
         streamFormatSchema.literals,
       ),
     )
     .option('--body <json>', 'stream request JSON template')
-    .option('--websocket-url <url>', 'plain ws:// or wss:// text-JSON endpoint')
-    .option('--callback-trigger-url <url>', 'callback trigger endpoint; selects callback transport')
-    .addOption(
-      new Option('--callback-trigger-method <method>', 'callback trigger HTTP method').choices([
-        'POST',
-        'PUT',
-      ]),
-    )
-    .option('--callback-artifact-url <template>', 'GET template for {{artifact_id}}')
-    .option('--callback-trace-url <template>', 'GET template for {{trace_ref}}')
-    .option('--callback-public-url <url>', 'public callback receiver base URL')
-    .option('--callback-port <port>', 'callback receiver listen port, or 0 for an ephemeral port')
-    .option('--idempotency-header <name>', 'stable callback trigger idempotency header')
-    .option('--header <name=value>', 'callback trigger header; repeatable', collect)
-    .option('--query <name=value>', 'callback trigger query value; repeatable', collect)
     .addOption(new Option('--stream-framing <framing>', 'stream framing').choices(['sse', 'jsonl']))
+    .option('--event-name <name>', 'SSE application event filter')
+    .option('--terminal-pointer <pointer>', 'stream terminal-state JSON Pointer')
+    .option('--terminal-value <json>', 'stream terminal value as JSON; repeatable', collect)
+    .option('--incremental-output-pointer <pointer>', 'stream incremental output JSON Pointer')
+    .addOption(
+      new Option('--incremental-output-mode <mode>', 'stream accumulation mode').choices(
+        streamIncrementalOutputModeSchema.literals,
+      ),
+    )
+    .optionsGroup('Background and JSONL:')
+    .option('--readiness-http <url>', 'background HTTP readiness endpoint')
+    .option('--readiness-tcp <host:port>', 'background TCP readiness endpoint')
+    .option('--readiness-stderr <regex>', 'background stderr readiness regex')
+    .option('--invoke-url <url>', 'background invocation endpoint')
+    .option('--shutdown-url <url>', 'optional background graceful shutdown endpoint')
     .addOption(
       new Option('--bridge-concurrency <mode>', 'JSONL bridge concurrency').choices(
         jsonlBridgeTransportSchema.fields.concurrency.literals,
       ),
     )
+    .optionsGroup('WebSocket:')
     .addOption(
       new Option('--websocket-lifecycle <lifecycle>', 'WebSocket connection lifecycle').choices(
         webSocketTransportSchema.fields.lifecycle.literals,
@@ -174,39 +190,34 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
       'accepted acknowledgement JSON value; repeatable',
       collect,
     )
-    .option(
-      '--cwd <path>',
-      'project-relative process directory. Native CLI defaults to a fresh temporary directory. Use --cwd . for the project root. Eval worker directories take precedence.',
-    )
-    .option('--readiness-http <url>', 'background HTTP readiness endpoint')
-    .option('--readiness-tcp <host:port>', 'background TCP readiness endpoint')
-    .option('--readiness-stderr <regex>', 'background stderr readiness regex')
-    .option('--invoke-url <url>', 'background invocation endpoint')
-    .option('--shutdown-url <url>', 'optional background graceful shutdown endpoint')
-    .option('--stop-timeout <duration>', 'background TERM/grace/KILL timeout')
-    .option('--cancel-grace <duration>', 'JSONL in-band cancellation grace')
-    .option('--response-pointer <pointer>', 'mapped terminal result JSON Pointer')
-    .option('--error-pointer <pointer>', 'mapped error JSON Pointer')
-    .option('--trace-pointer <pointer>', 'mapped trace JSON Pointer')
-    .option('--event-name <name>', 'SSE application event filter')
-    .option('--terminal-pointer <pointer>', 'stream terminal-state JSON Pointer')
-    .option('--terminal-value <json>', 'stream terminal value as JSON; repeatable', collect)
-    .option('--incremental-output-pointer <pointer>', 'stream incremental output JSON Pointer')
+    .optionsGroup('Callback:')
     .addOption(
-      new Option('--incremental-output-mode <mode>', 'stream accumulation mode').choices(
-        streamIncrementalOutputModeSchema.literals,
-      ),
+      new Option('--callback-trigger-method <method>', 'callback trigger HTTP method').choices([
+        'POST',
+        'PUT',
+      ]),
     )
-    .option('--env <name=variable>', 'environment secret reference', collect)
-    .option('--env-literal <name=value>', 'environment setting saved as plain text', collect)
-    .option('--header-env <header=source>', 'HTTP header secret reference', collect)
+    .option('--callback-artifact-url <template>', 'GET template for {{artifact_id}}')
+    .option('--callback-trace-url <template>', 'GET template for {{trace_ref}}')
+    .option('--callback-public-url <url>', 'public callback receiver base URL')
+    .option('--callback-port <port>', 'callback receiver listen port, or 0 for an ephemeral port')
+    .option('--idempotency-header <name>', 'stable callback trigger idempotency header')
+    .option('--header <name=value>', 'callback trigger header; repeatable', collect)
+    .option('--query <name=value>', 'callback trigger query value; repeatable', collect)
+    .optionsGroup('Timeouts:')
     .option('--timeout <duration>', 'attempt timeout such as 500ms, 60s, or 2m')
     .option('--open-timeout <duration>', 'WebSocket handshake timeout')
     .option('--idle-timeout <duration>', 'WebSocket message idle timeout')
     .option('--attempt-timeout <duration>', 'whole WebSocket attempt timeout')
     .option('--ping-interval <duration>', 'WebSocket ping interval')
     .option('--close-timeout <duration>', 'WebSocket graceful close timeout')
-    .option('--trace', 'declare trace support');
+    .option('--stop-timeout <duration>', 'background TERM/grace/KILL timeout')
+    .option('--cancel-grace <duration>', 'JSONL in-band cancellation grace')
+    .optionsGroup('Saving and output:')
+    .option('--name <name>', 'agent display name; defaults to the id')
+    .option('--replace', 'replace the definition, reset omitted fields, and keep test references');
+
+  addMutationOptions(add).helpOption(...HELP_OPTION);
 
   registerMutationAction(add, context, {
     command: 'agent.add',

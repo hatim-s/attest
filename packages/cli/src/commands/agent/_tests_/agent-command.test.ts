@@ -79,6 +79,46 @@ afterEach(() => {
   else process.env.ATTEST_WS_TOKEN = originalWebSocketToken;
 });
 
+it.each([
+  [
+    'add',
+    [
+      'Choose one transport',
+      'Running a command',
+      'Environment and secrets',
+      'Reading the reply',
+      'Streams',
+      'Background and JSONL',
+      'WebSocket',
+      'Callback',
+      'Timeouts',
+      'Saving and output',
+    ],
+  ],
+  [
+    'import',
+    [
+      'What to import',
+      'Secrets in a cURL request',
+      'Mapping the request and reply',
+      'Polling',
+      'Timeouts, retries and limits',
+      'Saving and output',
+    ],
+  ],
+])('groups every option of agent %s in its help', async (verb, groups) => {
+  const { errors, output } = await runCommand(process.cwd(), ['agent', verb, '--help']);
+  const headings = [...output, ...errors].join('').matchAll(/^(\S.*):\n {2}/gmu);
+
+  // An option added outside a group would show up under Commander's own `Options` heading.
+  expect([...headings].map(([, heading]) => heading)).toEqual([
+    'Arguments',
+    ...groups,
+    'Notes',
+    'Examples',
+  ]);
+});
+
 describe('agent commands', () => {
   it('routes --stdout, stream flags, and streaming cURL import to canonical shapes', async () => {
     const root = await createEmptyProject();

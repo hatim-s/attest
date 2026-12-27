@@ -94,6 +94,9 @@ const nonInteractiveOption = (
   description = 'disable prompts and fail when required input is missing',
 ): Option => new Option('--non-interactive', description);
 
+/** Commander puts its own help option outside every group, unless a command sets it again. */
+const HELP_OPTION = ['-h, --help', 'display help for command'] as const;
+
 /** Adds the common project, output, and prompt controls used by resource commands. */
 const addCommonOptions = (command: Command): Command =>
   command
@@ -191,6 +194,7 @@ const mutationRequestFields = <TCommand extends string>(
 };
 
 export {
+  HELP_OPTION,
   addCommonOptions,
   addMutationOptions,
   collect,
