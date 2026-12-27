@@ -164,8 +164,10 @@ describe('agent commands', () => {
     ]);
 
     expect(missingScript.exitCode).toBe(0);
-    expect(missingScript.output.join(' ')).toContain(
-      `The script "missing.py" could not be found from ${JSON.stringify(root)}`,
+    expect(missingScript.output).toContainEqual(
+      expect.stringContaining(
+        `The script "missing.py" could not be found from ${JSON.stringify(root)}`,
+      ),
     );
   }, 45_000);
 

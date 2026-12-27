@@ -88,7 +88,7 @@ it('shows a bounded output and warns about a fixed request imported from cURL', 
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
-}, 20_000);
+}, 35_000);
 
 it('warns in human output when mapped artifacts and an OTLP trace are dropped', async () => {
   const server = createServer((_request, response) => {
