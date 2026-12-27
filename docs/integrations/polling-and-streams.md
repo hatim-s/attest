@@ -84,6 +84,10 @@ The status URL must retain the exact submission origin. Polls are `GET` requests
 
 The attempt timeout spans submission, every wait, all polls, and terminal extraction. `Retry-After` is honored within the configured minimum/maximum interval; otherwise the poll interval doubles up to the maximum.
 
+The HTTP connect timeout covers TCP connection and the TLS handshake. For mapped and streaming
+requests, the first-byte and idle limits each default to the attempt timeout unless configured
+separately.
+
 Submission retries are allowed only when `--idempotency-header` is configured and before a job id is observed. Attest generates a stable per-case header value. Safe polling transport failures and retryable HTTP statuses may use the configured retry budget. Cancellation stops local polling; remote cancellation is not implemented.
 
 Replay permission is subject to transport evidence. A timeout or reset after possible dispatch, a failed body observation, or unconfirmed cleanup prevents another request, including polling GETs and submissions with an idempotency header. Only known pre-dispatch failures and fully observed retryable responses remain eligible. A local timeout does not confirm remote cancellation.

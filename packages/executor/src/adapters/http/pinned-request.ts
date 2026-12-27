@@ -1,7 +1,9 @@
 import * as Effect from 'effect/Effect';
 import { request as httpRequest, type IncomingMessage, type ClientRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
+import { TLSSocket } from 'node:tls';
 
 import { AgentInvocationError } from '../../errors.js';
 import { withHttpCleanup } from './http-effects.js';
@@ -22,7 +24,7 @@ type PinnedRequestOptions = {
   signal: AbortSignal;
   /** Deadline for the first response or upgrade after the request is sent. */
   firstByteTimeoutMs: number;
-  /** Optional socket inactivity deadline while connecting and waiting for headers. */
+  /** Optional deadline for connecting the socket, including the TLS handshake. */
   connectTimeoutMs?: number;
   /** Each transport names its own failures. */
   errors: {
@@ -32,6 +34,11 @@ type PinnedRequestOptions = {
     failed: (cause: Error) => AgentInvocationError;
   };
 };
+
+const MAX_NATIVE_TIMEOUT_MS = 2_147_483_647;
+
+// A keep-alive socket handed straight to a queued request may lack the reusedSocket flag.
+const handshakenSockets = new WeakSet<Socket>();
 
 /**
  * Sends a request to the address `resolveSafeHttpUrl` already validated, so a second DNS answer
@@ -45,7 +52,9 @@ const openPinnedRequest = (
   const { errors, signal } = options;
 
   if (signal.aborted) return Effect.fail(errors.aborted());
-  const transport = resolved.url.protocol === 'https:' ? httpsRequest : httpRequest;
+  const secure = resolved.url.protocol === 'https:';
+
+  const transport = secure ? httpsRequest : httpRequest;
 
   return Effect.suspend(() => {
     let dispatched = false;
@@ -72,6 +81,13 @@ const openPinnedRequest = (
 
       const reject = (error: AgentInvocationError): void => resume(Effect.fail(classify(error)));
       let settled = false;
+      let connectTimer: ReturnType<typeof setTimeout> | undefined;
+      let detachConnect = (): void => {};
+
+      const stopConnectTimer = (): void => {
+        clearTimeout(connectTimer);
+        detachConnect();
+      };
 
       const request = transport(resolved.url, {
         method: options.method,
@@ -85,6 +101,7 @@ const openPinnedRequest = (
       const settle = (outcome: () => void): void => {
         if (settled) return;
         settled = true;
+        stopConnectTimer();
         outcome();
       };
 
@@ -97,24 +114,55 @@ const openPinnedRequest = (
       const abort = (): void => failWith(errors.aborted());
 
       const { connectTimeout } = errors;
-      const { connectTimeoutMs, firstByteTimeoutMs } = options;
+      const { connectTimeoutMs } = options;
 
-      // The first-byte deadline already bounds this wait when it expires before the socket timer.
-      // Avoid handing Node a redundant inactivity timeout that it may truncate.
       if (
         connectTimeout !== undefined &&
         connectTimeoutMs !== undefined &&
-        connectTimeoutMs <= firstByteTimeoutMs
+        connectTimeoutMs <= options.firstByteTimeoutMs
       ) {
-        request.setTimeout(connectTimeoutMs, () => failWith(connectTimeout()));
+        const deadline = performance.now() + connectTimeoutMs;
+
+        const schedule = (): void => {
+          const remaining = Math.ceil(deadline - performance.now());
+
+          if (remaining <= 0) failWith(connectTimeout());
+          else connectTimer = setTimeout(schedule, Math.min(remaining, MAX_NATIVE_TIMEOUT_MS));
+        };
+
+        schedule();
       }
 
       request.once('socket', (socket) => {
-        if (socket.connecting)
-          socket.once('connect', () => {
-            dispatched = true;
-          });
-        else dispatched = true;
+        if (settled) return;
+
+        const connected = (): void => {
+          dispatched = true;
+          stopConnectTimer();
+        };
+
+        const handshaken =
+          request.reusedSocket ||
+          handshakenSockets.has(socket) ||
+          (socket instanceof TLSSocket && socket.authorized);
+
+        // TCP can connect before the peer sends any TLS handshake records.
+        if (secure && !handshaken) {
+          const secureConnected = (): void => {
+            handshakenSockets.add(socket);
+            connected();
+          };
+
+          socket.once('secureConnect', secureConnected);
+          detachConnect = (): void => {
+            socket.removeListener('secureConnect', secureConnected);
+          };
+        } else if (socket.connecting) {
+          socket.once('connect', connected);
+          detachConnect = (): void => {
+            socket.removeListener('connect', connected);
+          };
+        } else connected();
       });
       request.once('finish', () => {
         dispatched = true;
@@ -126,8 +174,6 @@ const openPinnedRequest = (
           return;
         }
 
-        // The response body owns its own idle deadline after headers arrive.
-        request.setTimeout(0);
         settle(() => resolve({ kind: 'response', response }));
       });
       request.once('upgrade', (response, socket, head) => {
@@ -163,6 +209,7 @@ const openPinnedRequest = (
 
       return Effect.sync(() => {
         settled = true;
+        stopConnectTimer();
       });
     }).pipe(
       Effect.timeoutOrElse({

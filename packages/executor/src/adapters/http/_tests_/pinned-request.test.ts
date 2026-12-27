@@ -6,7 +6,9 @@ import * as Exit from 'effect/Exit';
 import { withHttpCleanup, withHttpSignal, HttpCleanup } from '../http-effects.js';
 import { requestWithRetries } from '../mapped-http-execution.js';
 // EFFECT-ROOT: owned HTTP fixture execution.
-import type { Socket } from 'node:net';
+import { once } from 'node:events';
+import { createServer, type Socket } from 'node:net';
+import { isString } from '@attest/contracts';
 
 import { expect, it, vi } from 'vitest';
 
@@ -271,6 +273,92 @@ it('releases a body arriving after bounded header observation and retains late r
       },
     }),
   );
+});
+
+it('allows a connected socket to wait for headers beyond the connect deadline', async () => {
+  const fixture = await startLoopbackServer((_request, response) => {
+    setTimeout(() => response.end('ready'), 150);
+  });
+
+  try {
+    const opened = await Effect.runPromise(
+      openPinnedRequest(
+        {
+          url: new URL(fixture.url),
+          address: '127.0.0.1',
+          family: 4,
+          loopback: true,
+        },
+        {
+          method: 'GET',
+          headers: {},
+          signal: new AbortController().signal,
+          connectTimeoutMs: 75,
+          firstByteTimeoutMs: 1_000,
+          errors: {
+            aborted: () => new AgentInvocationError('cancelled', 'aborted'),
+            connectTimeout: () => new AgentInvocationError('timeout', 'connect expired'),
+            firstByteTimeout: () => new AgentInvocationError('timeout', 'headers expired'),
+            failed: (cause) => new AgentInvocationError('network', 'failed', { cause }),
+          },
+        },
+      ),
+    );
+
+    expect(opened.response.statusCode).toBe(200);
+    opened.response.resume();
+  } finally {
+    await fixture.close();
+  }
+});
+
+it('keeps the connect deadline active during a stalled TLS handshake', async () => {
+  let peer: Socket | undefined;
+
+  const server = createServer((socket) => {
+    peer = socket;
+  });
+
+  server.listen(0, '127.0.0.1');
+
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+
+    if (address === null || isString(address)) throw new Error('Expected a TCP address.');
+
+    const outcome = await Effect.runPromiseExit(
+      openPinnedRequest(
+        {
+          url: new URL(`https://127.0.0.1:${address.port}`),
+          address: '127.0.0.1',
+          family: 4,
+          loopback: true,
+        },
+        {
+          method: 'GET',
+          headers: {},
+          signal: new AbortController().signal,
+          connectTimeoutMs: 100,
+          firstByteTimeoutMs: 1_000,
+          errors: {
+            aborted: () => new AgentInvocationError('cancelled', 'aborted'),
+            connectTimeout: () => new AgentInvocationError('timeout', 'connect expired'),
+            firstByteTimeout: () => new AgentInvocationError('timeout', 'headers expired'),
+            failed: (cause) => new AgentInvocationError('network', 'failed', { cause }),
+          },
+        },
+      ),
+    );
+
+    if (Exit.isSuccess(outcome)) throw new Error('Expected a stalled handshake to time out.');
+
+    expect(peer).toBeDefined();
+    expect(Cause.squash(outcome.cause)).toHaveProperty('message', 'connect expired');
+  } finally {
+    peer?.destroy();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
 
 it('closes the pinned socket when native header observation expires after dispatch', async () => {

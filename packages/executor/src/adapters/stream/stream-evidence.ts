@@ -1,9 +1,9 @@
 import type { JsonValue } from '@attest/contracts';
 import { AgentInvocationError } from '../../errors.js';
 import {
+  DEFAULT_ATTEMPT_MS,
   DEFAULT_EVENT_BYTES,
   DEFAULT_EVENT_COUNT,
-  DEFAULT_IDLE_MS,
   DEFAULT_TOTAL_EVIDENCE_BYTES,
 } from '../../internal/agent-defaults.js';
 import { redactEventEvidence, redactTransportText } from '../http/redaction.js';
@@ -22,7 +22,7 @@ const createStreamCaps = (agent: StreamAgentResource): StreamCaps => ({
   eventBytes: agent.limits?.event_bytes ?? DEFAULT_EVENT_BYTES,
   eventCount: agent.limits?.event_count ?? DEFAULT_EVENT_COUNT,
   totalBytes: agent.limits?.total_evidence_bytes ?? DEFAULT_TOTAL_EVIDENCE_BYTES,
-  idleMs: agent.timeouts?.idle_ms ?? DEFAULT_IDLE_MS,
+  idleMs: agent.timeouts?.idle_ms ?? agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
 });
 
 const capError = (message: string): AgentInvocationError =>

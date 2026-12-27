@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { AgentInvocationError, abortedError } from '../../errors.js';
-import { DEFAULT_CONNECT_MS, DEFAULT_FIRST_BYTE_MS } from '../../internal/agent-defaults.js';
+import { DEFAULT_ATTEMPT_MS, DEFAULT_CONNECT_MS } from '../../internal/agent-defaults.js';
 import {
   closePinnedResponse,
   openPinnedRequest,
@@ -38,7 +38,8 @@ const openNodeStream: StreamHttpTransport = Effect.fn('stream.nodeHeaders')(
       headers: materialized.headers,
       body: materialized.body,
       signal,
-      firstByteTimeoutMs: agent.timeouts?.first_byte_ms ?? DEFAULT_FIRST_BYTE_MS,
+      firstByteTimeoutMs:
+        agent.timeouts?.first_byte_ms ?? agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
       connectTimeoutMs,
       errors: {
         aborted: () => abortedError(options.signal, 'Streaming invocation'),

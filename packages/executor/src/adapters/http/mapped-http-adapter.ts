@@ -11,8 +11,6 @@ import { AgentInvocationError, abortedError } from '../../errors.js';
 import {
   DEFAULT_ATTEMPT_MS,
   DEFAULT_CONNECT_MS,
-  DEFAULT_FIRST_BYTE_MS,
-  DEFAULT_IDLE_MS,
   DEFAULT_REQUEST_BYTES,
   DEFAULT_RESPONSE_BYTES,
 } from '../../internal/agent-defaults.js';
@@ -65,8 +63,10 @@ const invokeMappedHttpAgent = Effect.fn('http.invokeMapped')(function* (
           attemptSignal: signal,
           callerSignal: options.signal,
           connectTimeoutMs: agent.timeouts?.connect_ms ?? DEFAULT_CONNECT_MS,
-          firstByteTimeoutMs: agent.timeouts?.first_byte_ms ?? DEFAULT_FIRST_BYTE_MS,
-          responseBodyTimeoutMs: agent.timeouts?.idle_ms ?? DEFAULT_IDLE_MS,
+          firstByteTimeoutMs:
+            agent.timeouts?.first_byte_ms ?? agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
+          responseBodyTimeoutMs:
+            agent.timeouts?.idle_ms ?? agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
           responseCapBytes: agent.limits?.response_bytes ?? DEFAULT_RESPONSE_BYTES,
           secrets: options.secrets ?? [],
         };
