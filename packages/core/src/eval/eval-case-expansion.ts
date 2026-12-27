@@ -212,16 +212,27 @@ const hasGradingMetrics = ({
   metrics.length > 0 || storyMetrics?.some((group) => group.length > 0) === true;
 
 /** Distinguishes a missing test metric from overrides that disable grading for one case. */
-const ungradedTestDiagnostic = (test: TestResource, testCase?: TestCase) => ({
-  message:
-    test.metrics.length === 0 || testCase === undefined
-      ? `Test ${test.id} has no metrics, so nothing would be checked.`
-      : `Case ${test.id}/${testCase.id} disables every metric through metric_overrides.`,
-  hint:
-    test.metrics.length === 0 || testCase === undefined
-      ? `Attach one with attest test edit ${test.id} --add-metric <id>.`
-      : `Run attest test case show ${test.id} ${testCase.id} to review its overrides, then enable a metric.`,
-});
+const ungradedTestDiagnostic = (test: TestResource, testCase?: TestCase) => {
+  const attachHint = `Attach a grading metric with attest test edit ${test.id} --add-metric <id>.`;
+
+  if (test.metrics.length === 0 || testCase === undefined)
+    return {
+      message: `Test ${test.id} has no metrics, so nothing would be checked.`,
+      hint: `Attach one with attest test edit ${test.id} --add-metric <id>.`,
+    };
+
+  const overrides = [
+    ...(testCase.metric_overrides ?? []),
+    ...(testCase.story?.turns.flatMap(({ metric_overrides }) => metric_overrides ?? []) ?? []),
+  ];
+
+  return overrides.some(({ enabled }) => enabled === false)
+    ? {
+        message: `Case ${test.id}/${testCase.id} has no grading metric after applying metric_overrides.`,
+        hint: `Run attest test show ${test.id} to review the attached metrics, then enable one in the case or turn overrides.`,
+      }
+    : { message: `Case ${test.id}/${testCase.id} has no grading metric.`, hint: attachHint };
+};
 
 /** Generates a move-stable logical execution id from project, test, and authored case identity. */
 const createExecutionId = (projectId: string, testId: string, caseId: string): string =>

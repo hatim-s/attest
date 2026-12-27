@@ -20,13 +20,22 @@ const ungradedTestWarnings = (
     if (test.metrics.length === 0)
       return [{ code: 'test_has_no_metrics', ...ungradedTestDiagnostic(test) }];
 
-    return expandTestCases(test, datasets).flatMap(({ case: testCase }) => {
-      const grading = resolveGradingMetrics(test, testCase, metrics);
+    const cases = expandTestCases(test, datasets);
+    const ungraded = cases.filter(
+      ({ case: testCase }) => !hasGradingMetrics(resolveGradingMetrics(test, testCase, metrics)),
+    );
+    const first = ungraded[0]?.case;
 
-      return hasGradingMetrics(grading)
-        ? []
-        : [{ code: 'case_disables_metrics', ...ungradedTestDiagnostic(test, testCase) }];
-    });
+    if (first === undefined) return [];
+    const { hint } = ungradedTestDiagnostic(test, first);
+
+    return [
+      {
+        code: 'cases_without_grading',
+        message: `${ungraded.length} of ${cases.length} cases in test ${test.id} have no grading metric, first: case ${first.id}.`,
+        hint,
+      },
+    ];
   });
 };
 
