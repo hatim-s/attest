@@ -11,6 +11,7 @@ import {
   evalEventSchema,
   evalEventStreamSchema,
   type EvalFinalResultData,
+  type JsonValue,
 } from '@attest/contracts';
 import { StoreError } from '@attest/core';
 import { LocalError } from '@attest/local';
@@ -473,6 +474,47 @@ describe('runCli', () => {
 
     expect(result.exitCode).toBe(2);
     expect(result.errors.join('')).toContain(hint);
+  });
+
+  it('says in a few words how to repair the schema or command of a request', async () => {
+    const root = await createFixtureProject();
+    const request = { schema: 'attest.command-request', command: 'eval.rnu', test_ids: ['refund'] };
+
+    const reject = async (document: JsonValue) => {
+      const result = await runCommand(
+        root,
+        ['eval', 'run', '--from-json', '-', '--output', 'json'],
+        { stdin: JSON.stringify(document) },
+      );
+
+      expect(result.exitCode).toBe(2);
+      // The schema is a union of 28 requests, and none of them may leak into the answer.
+      expect(result.output.join('').length).toBeLessThan(600);
+
+      return parseWithSchemaSync(cliResultSchema, JSON.parse(result.output.join('')));
+    };
+
+    expect(await reject(request)).toMatchObject({
+      error: {
+        message: '`command` in the command request is "eval.rnu".',
+        path: '/command',
+        hint: 'Set `command` to `eval.run`. `attest help` lists every command, and each one reads its own request.',
+      },
+    });
+    // The name of another real command needs the same repair.
+    expect(await reject({ ...request, command: 'test.add' })).toMatchObject({
+      error: { path: '/command' },
+    });
+    expect(await reject({ command: 'eval.run' })).toMatchObject({
+      error: {
+        message: '`schema` in the command request is missing.',
+        path: '/schema',
+        hint: 'Set `schema` to `attest.command-request`.',
+      },
+    });
+    expect(await reject([request])).toMatchObject({
+      error: { message: 'The command request must be one JSON object.', path: '--from-json' },
+    });
   });
 
   it.each([
