@@ -16,6 +16,7 @@ project/
 │       ├── <dataset-id>.jsonl
 │       └── <dataset-id>.meta.json
 └── .attest/
+    ├── .gitignore
     ├── cloud.json
     ├── runs.db
     ├── project.lock/
@@ -84,7 +85,13 @@ file, including that timestamp.
 
 ## Local runtime state
 
-`.attest/` is local operational state, not an authored resource tree.
+`.attest/` is local operational state, not an authored resource tree. Do not commit it. Runs hold
+what your agents answered, and `cloud.json` is specific to your machine.
+
+When Attest creates this folder, it adds a `.gitignore` that contains `*`, so git skips everything in
+it. A folder from an older version gets the file the next time a command writes there. Attest never
+replaces a `.gitignore` you wrote. Files that git already tracks stay tracked. Remove them with
+`git rm -r --cached .attest`.
 
 ### Run store
 

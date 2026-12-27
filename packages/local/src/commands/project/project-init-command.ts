@@ -9,6 +9,7 @@ import { ulid } from 'ulid';
 import { anchoredCall } from '../../internal/open-anchored.js';
 import { LocalError } from '../../errors/index.js';
 import { loadProject } from '../../project/project-loader/index.js';
+import { STATE_DIRECTORY } from '../../project/state-directory.js';
 import { prepareProjectCandidate } from '../../project/transaction/index.js';
 import { registerProject } from '../../registry/index.js';
 import { readCommandRequest } from '../shared/command-request.js';
@@ -143,7 +144,7 @@ const assertUninitialized = Effect.fn('projectInit.assertUninitialized')(functio
   }
 
   // Init creates neither folder, so without this check the first authoring command fails instead.
-  for (const name of ['attest', '.attest']) {
+  for (const name of ['attest', STATE_DIRECTORY]) {
     const path = join(root, name);
 
     const occupied = yield* anchoredCall('lstat', path, () => lstat(path)).pipe(

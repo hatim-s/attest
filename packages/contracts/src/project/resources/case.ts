@@ -24,7 +24,8 @@ const authoredTurnSchema = Schema.Union([
 
 const storySchema = Schema.Struct({
   turns: Schema.Array(authoredTurnSchema).check(Schema.isMinLength(1)).annotateKey({
-    messageMissingKey: 'Story turns are required. Rename story.edits to story.turns.',
+    messageMissingKey:
+      'Provide story.turns with at least one turn containing id and either input or generate.',
   }),
 }).check(
   Schema.makeFilter(

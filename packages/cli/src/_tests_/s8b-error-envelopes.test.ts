@@ -41,7 +41,7 @@ describe('CLI error envelopes', () => {
     if (result.document.ok) throw new Error('Expected recording to fail.');
     expect(result.document.error).toMatchObject({
       code: 'run_failed',
-      message: `Could not open the run store at ${path}, so run attest project validate and retry the command.`,
+      message: `The run store at ${path} needs a regular file inside a non-symlinked .attest directory. Move the entry blocking that path, then retry.`,
       path,
     });
   });

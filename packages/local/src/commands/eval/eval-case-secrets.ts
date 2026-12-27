@@ -4,7 +4,7 @@ import { parseWithSchemaSync } from '@attest/contracts';
 
 import { sensitiveFieldValues } from '../agent/adapter/evidence-redaction.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
-import { resolveWriterSecrets } from './eval-turn-writer.js';
+import { resolveBoundSecrets } from './eval-bound-secrets.js';
 
 /**
  * Lists the values to hide in the record of a case whose agent never started, so it hides what a
@@ -14,8 +14,8 @@ const resolveCaseSecrets = Effect.fn('resolveCaseSecrets')(function* (
   payload: ResolvedEvalCaseInput,
   projectRoot: string,
 ) {
-  const agent = yield* resolveWriterSecrets({ agent: payload.agent }, projectRoot);
-  const writer = yield* resolveWriterSecrets(payload.turnWriter, projectRoot);
+  const agent = yield* resolveBoundSecrets({ agent: payload.agent }, projectRoot);
+  const writer = yield* resolveBoundSecrets(payload.turnWriter, projectRoot);
 
   return [
     ...agent,

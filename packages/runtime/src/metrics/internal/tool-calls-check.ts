@@ -5,7 +5,7 @@ import type { JsonValue, Span, ToolArgumentMatcher, Trace } from '@attest/contra
 
 import { resolveValuePath } from '../evaluation-document.js';
 import type { CheckEvaluation, LeafCheck } from './leaf-check.js';
-import { orderSpans } from './span-check.js';
+import { listNames, orderSpans } from './span-check.js';
 
 /** Uses the OTel semantic tool name when present and falls back to the human span name. */
 const toolName = (span: Span): string => {
@@ -66,7 +66,7 @@ const evaluateToolCallsCheck = (
   check: LeafCheck<'tool_calls'>,
   trace: Trace | null,
 ): CheckEvaluation => {
-  if (trace === null) return { passed: false, reason: 'no trace emitted' };
+  if (trace === null) return { passed: false, reason: 'no valid trace was recorded' };
 
   const chronologicalTools = orderSpans(trace.spans.filter((span) => span.kind === 'tool'));
 
@@ -83,22 +83,40 @@ const evaluateToolCallsCheck = (
     check.arguments === undefined;
 
   if (candidates.length === 0 && hasOnlyNameFilter) {
-    return { passed: false, reason: `tool never called: ${check.name}` };
+    return {
+      passed: false,
+      reason: `tool never called: ${check.name} (called: ${listNames(chronologicalTools.map(toolName))})`,
+    };
   }
 
-  if (check.status !== undefined && candidates.some((span) => span.status.code !== check.status)) {
-    return { passed: false, reason: `not every matching tool call had status ${check.status}` };
+  const otherStatus =
+    check.status === undefined
+      ? []
+      : candidates.filter((span) => span.status.code !== check.status);
+
+  if (otherStatus.length > 0) {
+    const calls = otherStatus.map((span) => `${toolName(span)} (${span.status.code})`);
+
+    return {
+      passed: false,
+      reason: `expected tool calls with status ${check.status}; got ${listNames(calls)}`,
+    };
   }
 
   if (check.count !== undefined && candidates.length !== check.count) {
     return {
       passed: false,
-      reason: `expected ${check.count} matching tool calls but found ${candidates.length}`,
+      reason: `expected ${check.count} ${check.name ?? 'tool'} calls, found ${candidates.length}`,
     };
   }
 
-  if (check.order !== undefined && !isDeepStrictEqual(candidates.map(toolName), check.order)) {
-    return { passed: false, reason: 'tool call order did not match the expected sequence' };
+  const names = candidates.map(toolName);
+
+  if (check.order !== undefined && !isDeepStrictEqual(names, check.order)) {
+    return {
+      passed: false,
+      reason: `expected tool order ${listNames(check.order)}; got ${listNames(names)}`,
+    };
   }
 
   const matchers = check.arguments;
@@ -119,7 +137,8 @@ const evaluateToolCallsCheck = (
   if (!argumentsMatch) {
     return {
       passed: false,
-      reason: 'no matching tool call arguments satisfied every argument matcher',
+      // The arguments can hold user data, so the reason only says which calls were compared.
+      reason: `no ${check.name ?? 'tool'} call had the expected arguments (compared ${candidates.length})`,
     };
   }
 

@@ -4,6 +4,7 @@ import { lstat, mkdir, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { LocalError } from '../errors/index.js';
 import { isProjectPath, resolveContainedPath } from '../project/project-path.js';
+import { ensureStateDirectoryFor } from '../project/state-directory.js';
 import { errnoCode } from './errno-code.js';
 
 const outputError = (path: string, cause?: unknown): LocalError =>
@@ -22,6 +23,10 @@ const prepareOutputFile = Effect.fn('prepareOutputFile')(function* (
   const candidate = resolve(root, path);
 
   if (!allowExternal || isProjectPath(root, candidate)) {
+    yield* ensureStateDirectoryFor(root, path).pipe(
+      Effect.mapError((cause) => outputError(path, cause)),
+    );
+
     return yield* resolveContainedPath(root, allowExternal ? candidate : path, {
       allowAbsolute: true,
       createDirectories: true,

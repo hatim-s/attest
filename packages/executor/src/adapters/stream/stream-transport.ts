@@ -250,9 +250,9 @@ const rejectedBodyExcerpt = Effect.fn('stream.rejectedBodyExcerpt')(function* (
 
   const observed = yield* Effect.result(sample.pipe(Effect.timeout(300)));
 
-  return observed._tag === 'Success' && observed.success !== undefined
-    ? observed.success
-    : collector.excerpt(collector.finish().toString('utf8'));
+  if (observed._tag === 'Failure') return collector.interrupted();
+
+  return observed.success ?? collector.excerpt(collector.finish().toString('utf8'));
 });
 
 /** Performs one DNS-pinned stream request and returns only after terminal extraction. */

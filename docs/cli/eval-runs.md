@@ -87,8 +87,8 @@ prints every turn in order, with its own input, output and metrics, and names th
 generated turn. Without `--run` it reads the newest run that has the case. When several tests in that
 run have the case id, it exits 2 and lists the test ids to pass to `--test`.
 
-A run does not store expected values, so `show case` reads them from the project. If the test or
-dataset file changed since the run, `expected_state` is `unconfirmed` and no value is printed.
+Runs store redacted case definitions, including expected values. Older runs without a stored
+definition display a warning.
 
 `latest` is the newest finished run. `show run`, `show case --run`, `report`, `diff` and
 `cloud upload` accept it in place of a run id.
@@ -107,7 +107,7 @@ See [cloud commands](cloud.md) for session setup, CI credentials, token scope, a
 ## Cleanup
 
 ```sh
-rm -f artifacts/smoke.xml .attest/runs.db .attest/runs.db-shm .attest/runs.db-wal
+rm -f artifacts/smoke.xml .attest/.gitignore .attest/runs.db .attest/runs.db-shm .attest/runs.db-wal
 rmdir artifacts .attest/eval-runs .attest 2>/dev/null || true
 ```
 
@@ -273,7 +273,8 @@ The successful result status is `cancellation_requested`, `already_cancelled`, o
 `already_terminal`. If the owner exited while a run was active, `eval cancel` marks
 the run failed with reason `interrupted` and returns status `interrupted`. The
 next `eval run` or command that reads run history also finalizes runs whose owners
-are proven gone. Completed cases stay readable. Cross-process cancellation
+are proven gone. Completed cases stay readable. If a story was in progress, Attest
+recovers its finished turns from their saved receipts. Cross-process cancellation
 writes a run-scoped request under `.attest/eval-runs`. The active runner
 acknowledges the request, cancels its agents, records terminal state, and removes its registration.
 
@@ -389,10 +390,18 @@ the right page. Dashboard routes:
 - `/projects/<key>/evals/<eval>/runs/<run-id>`: one run of the eval. `q` searches its case ids
   and `compare=<run-id>` opens the comparison with that run.
 - `/projects/<key>/evals/<eval>/runs/<run-id>/cases/<case-id>`: one case in one run.
+  For a story, `#turn-<turn-id>` at the end opens one turn and scrolls to it.
 
 The read API mirrors them under `/api/projects` and `/api/projects/<key>/runs`. An unknown key
 returns `PROJECT_NOT_FOUND`. A file from `attest report` serves the same routes from its one-run
 snapshot without network access.
+
+The page of one case in one run shows the expected value next to the output and marks where they
+differ: word by word for two texts, line by line for two JSON values. Key order does not count. A
+story shows its turns in order. Turns that did not pass start open, and a list on top links to every
+turn. Each turn has its input, output or error, expected value and checks, plus who wrote a
+generated input and where any corrections went. Steps, stderr and warnings are from the last turn
+that ran. Runs from before Attest saved turns and expected values show the input, output and checks.
 
 On the Test cases tab, Failing means the case failed or errored in the newest run of the window
 that has a result for every planned case. Flaky means its result changed and changed back on the

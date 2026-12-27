@@ -15,7 +15,7 @@ import {
   metricOutcomesSchema,
   sampledCaseFields,
 } from './case-result.js';
-import { caseOutcomeSchema, storyTurnsSchema } from './execution.js';
+import { caseOutcomeSchema, storyTurnReceiptsSchema } from './execution.js';
 import { evalRunIdSchema } from './run.js';
 import { caseSelectionSummarySchema } from './selection.js';
 import { resourceIdSchema, sha256Schema } from '../project/shared.js';
@@ -97,7 +97,7 @@ const evalCaseCompletedEventSchema = evalEventVariant(
     configured_index: nonnegativeIntegerSchema,
     recorded: Schema.optional(Schema.Literal(false)),
     completion_index: nonnegativeIntegerSchema,
-    story_turns: storyTurnsSchema,
+    turn_receipts: Schema.optional(storyTurnReceiptsSchema),
     outcome: caseOutcomeSchema,
     verdict: Schema.Literals(['pass', 'fail', 'error']),
     // Absent when the metrics do not fit the event.

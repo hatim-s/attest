@@ -51,6 +51,16 @@ const coreForbidden = [
 // Exact file paths only. New roots need a concrete lifecycle owner.
 const effectRoots = [
   {
+    files: ['packages/cli/src/_tests_/support/story-project.ts'],
+    operations: ['Effect.runPromiseExit'],
+    owner: 'story CLI fixture setup',
+  },
+  {
+    files: ['packages/runtime/src/eval/_tests_/model-turn-writer.test.ts'],
+    operations: ['Effect.runPromiseExit'],
+    owner: 'model writer protocol tests',
+  },
+  {
     files: ['scripts/fixtures/verify-consumer.ts', 'scripts/fixtures/verify-client.ts'],
     operations: ['Effect.runPromise'],
     owner: 'packed SDK consumer process',
@@ -58,6 +68,21 @@ const effectRoots = [
   {
     files: ['packages/local/src/commands/project/_tests_/project-init-command.test.ts'],
     operations: ['Effect.runPromise', 'Effect.runPromiseExit'],
+    owner: 'native command invariant test root',
+  },
+  {
+    files: ['packages/local/src/project/_tests_/state-directory.test.ts'],
+    operations: ['Effect.runPromiseExit'],
+    owner: 'native command invariant test root',
+  },
+  {
+    files: ['packages/local/src/commands/shared/_tests_/process-credentials.test.ts'],
+    operations: ['Effect.runPromiseExit'],
+    owner: 'native command invariant test root',
+  },
+  {
+    files: ['packages/local/src/commands/shared/_tests_/secret-bindings.test.ts'],
+    operations: ['Effect.runPromiseExit'],
     owner: 'native command invariant test root',
   },
   {

@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import { ensureStateDirectoryFor } from './state-directory.js';
 import { LocalError, type LocalErrorCode } from '../errors/index.js';
 import { anchoredCall } from '../internal/open-anchored.js';
 import { lstat, mkdir, realpath } from 'node:fs/promises';
@@ -158,12 +159,19 @@ const prepareProjectFile = Effect.fn('prepareProjectFile')(function* (
   const unsafe = (): LocalError =>
     new LocalError(options.errorCode, options.message, { path: configuredPath });
 
-  return yield* resolveContainedPath(projectRoot, configuredPath, {
-    allowAbsolute: options.allowAbsolute,
-    createDirectories: options.createDirectories,
-    expect: 'file',
-    problem: unsafe,
-  }).pipe(
+  const prepare = options.createDirectories
+    ? ensureStateDirectoryFor(projectRoot, configuredPath)
+    : Effect.void;
+
+  return yield* prepare.pipe(
+    Effect.andThen(
+      resolveContainedPath(projectRoot, configuredPath, {
+        allowAbsolute: options.allowAbsolute,
+        createDirectories: options.createDirectories,
+        expect: 'file',
+        problem: unsafe,
+      }),
+    ),
     Effect.mapError((error) =>
       error instanceof LocalError
         ? error

@@ -37,6 +37,7 @@ import {
   type CommandProgram,
   type CliServices,
 } from './commands/shared/command-context.js';
+import { toTerminalText } from './commands/shared/terminal-text.js';
 import { registerTestCommands } from './commands/test/registration/register-test-commands.js';
 import {
   AttestCliError,
@@ -63,6 +64,17 @@ type RunCliOptions = {
   io?: CliIo;
   outputSignal?: AbortSignal;
   workingDirectory?: string;
+};
+
+/** Every line of human output passes here, so no command can print a raw escape sequence. */
+const terminalSafeIo = (io: CliIo): CliIo => {
+  const { progress } = io;
+
+  return {
+    error: (message) => io.error(toTerminalText(message)),
+    output: (message) => io.output(toTerminalText(message)),
+    progress: progress === undefined ? undefined : (message) => progress(toTerminalText(message)),
+  };
 };
 
 type CliProgram = { failingCommand: () => Command; program: Command };
@@ -132,9 +144,10 @@ const createProgram = (
 const runCli = async (argv: string[], options: RunCliOptions = {}): Promise<number> => {
   const output = new AbortController();
   const writer = options.io === undefined ? createCommandOutput(() => output.abort()) : undefined;
-  const io = options.io ?? writer?.io;
+  const rawIo = options.io ?? writer?.io;
 
-  if (io === undefined) throw new Error('No CLI output writer is available.');
+  if (rawIo === undefined) throw new Error('No CLI output writer is available.');
+  const io = terminalSafeIo(rawIo);
 
   const completion: CliCompletion = {
     publish: (failure) => {
@@ -206,7 +219,10 @@ const runCliApplication = (
     const interaction = { ...createDefaultCliInteraction(signal), ...options.interaction };
 
     const prompt: CliInteraction['prompt'] = (question, options) =>
-      interaction.prompt(question, { ...options, signal: options?.signal ?? signal });
+      interaction.prompt(toTerminalText(question), {
+        ...options,
+        signal: options?.signal ?? signal,
+      });
 
     const { io } = options;
     const workingDirectory = options.workingDirectory ?? process.cwd();

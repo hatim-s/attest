@@ -22,13 +22,14 @@ import {
 import { basename, dirname, join, relative } from 'node:path';
 import * as Schema from 'effect/Schema';
 import { resolveContainedPath } from '../project-path.js';
+import { CLOUD_LINK_PATH, STATE_DIRECTORY } from '../state-directory.js';
 import { errnoCode } from '../../internal/errno-code.js';
 import { syncPath } from '../../internal/sync-path.js';
 import type { ProjectLockHandle } from './project-lock.js';
 import { resolveSafeProjectPath } from './project-path.js';
 import { ProjectTransactionError } from './project-transaction-error.js';
 
-const TRANSACTIONS_DIRECTORY = '.attest/transactions';
+const TRANSACTIONS_DIRECTORY = `${STATE_DIRECTORY}/transactions`;
 
 const TRANSACTION_JOURNAL_SCHEMA = 'attest.project-transaction';
 
@@ -92,7 +93,7 @@ const transactionJournalEntrySchema = Schema.Union(
 const transactionJournalSchema = stripStruct({
   completion: Schema.optional(
     stripStruct({
-      path: Schema.Literal('.attest/cloud.json'),
+      path: Schema.Literal(CLOUD_LINK_PATH),
       original_hash: Schema.NullOr(hashSchema),
       next_hash: hashSchema,
     }),
@@ -238,7 +239,7 @@ const prepareTransaction = Effect.fn('prepareTransaction')(function* (
   changes: readonly TransactionFileChange[],
   options: {
     completion?: {
-      path: '.attest/cloud.json';
+      path: typeof CLOUD_LINK_PATH;
       contents: string;
     };
   } = {},

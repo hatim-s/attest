@@ -459,6 +459,7 @@ describe('metric commands', { timeout: 30_000 }, () => {
       'assert-json',
       'attribute',
       'env',
+      'env-literal',
       'header-env',
       'order',
       'query-env',

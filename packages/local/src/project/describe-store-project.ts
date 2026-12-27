@@ -5,6 +5,7 @@ import type { ProjectRecord } from '@attest/core';
 
 import { slugProjectName } from './project-key.js';
 import { readProjectIdentity } from './read-project-identity.js';
+import { STATE_DIRECTORY } from './state-directory.js';
 
 /**
  * Describes the project that owns one run store, for hosts that serve a single store. A store
@@ -21,7 +22,10 @@ const describeStoreProject = Effect.fn('describeStoreProject')(function* (
   | import('./project-errors.js').ProjectLoadError
 > {
   const storeDirectory = dirname(storePath);
-  const root = basename(storeDirectory) === '.attest' ? dirname(storeDirectory) : storeDirectory;
+
+  const root =
+    basename(storeDirectory) === STATE_DIRECTORY ? dirname(storeDirectory) : storeDirectory;
+
   const identity = yield* readProjectIdentity(root);
   const name = identity?.name ?? basename(root);
 

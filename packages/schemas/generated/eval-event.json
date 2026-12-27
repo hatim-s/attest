@@ -337,7 +337,12 @@
               "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
               "type": "string"
             },
-            "story_turns": {
+            "test_id": {
+              "maxLength": 200,
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            "turn_receipts": {
               "anyOf": [
                 {
                   "items": {
@@ -379,11 +384,6 @@
                   "not": {}
                 }
               ]
-            },
-            "test_id": {
-              "maxLength": 200,
-              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-              "type": "string"
             },
             "verdict": {
               "enum": [

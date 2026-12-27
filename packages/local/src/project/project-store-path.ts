@@ -1,6 +1,8 @@
 import { join } from 'node:path';
 
-const PROJECT_STORE_PATH = '.attest/runs.db';
+import { STATE_DIRECTORY } from './state-directory.js';
+
+const PROJECT_STORE_PATH = `${STATE_DIRECTORY}/runs.db`;
 
 /** Locates the conventional run store without creating or validating filesystem entries. */
 const projectStorePath = (root: string): string => join(root, PROJECT_STORE_PATH);

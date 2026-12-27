@@ -30,6 +30,7 @@ import {
 } from './value-parsers.js';
 import type { MetricAddFields } from './types.js';
 import { assertSafeMetricResource } from './validation.js';
+import { parseProcessEnvironment } from '../../shared/secret-bindings.js';
 
 const AUTHORED_FIELD_FLAGS: Readonly<Partial<Record<keyof MetricAddFields, string>>> = {
   argContains: '--arg-contains',
@@ -42,7 +43,9 @@ const AUTHORED_FIELD_FLAGS: Readonly<Partial<Record<keyof MetricAddFields, strin
   count: '--count',
   cwd: '--cwd',
   detailsPointer: '--details-pointer',
+  correctionsPointer: '--corrections-pointer',
   env: '--env',
+  envLiteral: '--env-literal',
   flags: '--flags',
   gte: '--gte',
   gt: '--gt',
@@ -328,8 +331,11 @@ const createMetricResource = Effect.fn('createMetricResource')(function* (fields
           : yield* parseFiniteNumber(fields.threshold, '--threshold'),
     };
   } else if (fields.preset === 'command') {
-    yield* assertOnlyFields(fields, allowedFields('argvJson', 'cwd', 'env', 'preset', 'timeout'));
-    const env = yield* parseOptionalSecretBindings(fields.env, '--env');
+    yield* assertOnlyFields(
+      fields,
+      allowedFields('argvJson', 'cwd', 'env', 'envLiteral', 'preset', 'timeout'),
+    );
+    const env = yield* parseProcessEnvironment(fields);
 
     const exec: Mutable<Extract<MetricResource['definition'], { kind: 'exec' }>> = {
       kind: 'exec',
@@ -350,6 +356,7 @@ const createMetricResource = Effect.fn('createMetricResource')(function* (fields
       allowedFields(
         'bodyJson',
         'detailsPointer',
+        'correctionsPointer',
         'headerEnv',
         'httpMethod',
         'passPointer',
@@ -389,6 +396,9 @@ const createMetricResource = Effect.fn('createMetricResource')(function* (fields
       extraction.rationale_pointer = fields.rationalePointer;
 
     if (fields.detailsPointer !== undefined) extraction.details_pointer = fields.detailsPointer;
+
+    if (fields.correctionsPointer !== undefined)
+      extraction.corrections_pointer = fields.correctionsPointer;
 
     if (fields.timeout !== undefined)
       http.timeout_ms = yield* parseDuration(fields.timeout, '--timeout');

@@ -1,18 +1,13 @@
 import { isString, type CaseDetail, type CaseTurn, type JsonValue } from '@attest/contracts';
 import { formatScore } from '@attest/core';
 
+import { toTerminalLine, toTerminalText } from '../commands/shared/terminal-text.js';
+
 /** Longest value printed for a person. JSON output is never cut. */
 const HUMAN_VALUE_LIMIT = 4_000;
 
-/** Removes terminal control sequences from stored agent text, and keeps its lines and tabs. */
-const toPrintable = (text: string): string =>
-  text
-    .replaceAll(/\p{Cc}\[[0-?]*[ -/]*[@-~]/gu, '')
-    .replaceAll('\r\n', '\n')
-    .replaceAll(/[^\P{Cc}\n\t]/gu, '');
-
 const indent = (text: string, spaces = 2): string[] =>
-  toPrintable(text)
+  toTerminalText(text)
     .trimEnd()
     .split('\n')
     .map((line) => `${' '.repeat(spaces)}${line}`);
@@ -31,15 +26,8 @@ const clipTail = (text: string): string =>
 const renderValue = (value: JsonValue): string[] =>
   indent(clipHead(isString(value) ? value : JSON.stringify(value, undefined, 2)));
 
-const renderExpected = ({ expected, expected_state }: CaseDetail): string[] => {
-  if (expected !== undefined) return ['Expected:', ...renderValue(expected)];
-
-  return [
-    expected_state === 'none'
-      ? 'Expected: none authored'
-      : 'Expected: unknown. The project file that holds this case changed since the run.',
-  ];
-};
+const renderExpected = ({ expected }: CaseDetail): string[] =>
+  expected === undefined ? [] : ['Expected:', ...renderValue(expected)];
 
 const renderOutcome = ({ error, output }: Pick<CaseDetail, 'error' | 'output'>): string[] => {
   if (error !== undefined) {
@@ -59,7 +47,7 @@ const renderMetric = (metric: CaseDetail['metrics'][number]): string[] => {
     const { kind, message, stderr_excerpt } = metric.error;
 
     return [
-      `  ERROR  ${metric.name} (${metric.kind})`,
+      `  ERROR  ${toTerminalLine(metric.name)} (${metric.kind})`,
       ...indent(`${kind}: ${clipHead(message)}`, 4),
       ...(stderr_excerpt === undefined
         ? []
@@ -69,8 +57,11 @@ const renderMetric = (metric: CaseDetail['metrics'][number]): string[] => {
   }
 
   return [
-    `  ${metric.pass ? 'PASS ' : 'FAIL '}  ${metric.name} (${metric.kind})  score ${formatScore(metric.score)}`,
+    `  ${metric.pass ? 'PASS ' : 'FAIL '}  ${toTerminalLine(metric.name)} (${metric.kind})  score ${formatScore(metric.score)}`,
     ...metric.failed_checks.flatMap((reason) => indent(`failed check: ${clipHead(reason)}`, 4)),
+    ...(metric.corrections ?? []).flatMap(({ id, instruction }) =>
+      indent(`correction ${id}: ${clipHead(instruction)}`, 4),
+    ),
     ...rationale,
   ];
 };
@@ -84,13 +75,17 @@ const renderMetrics = (metrics: CaseDetail['metrics']): string[] => [
 const renderWriter = ({ generated_by }: CaseTurn): string[] => {
   if (generated_by === undefined) return [];
   const { instructions, writer } = generated_by;
-  const name = 'model' in writer ? `model ${writer.model}` : `agent ${writer.agent_id}`;
+
+  const name =
+    'model' in writer
+      ? `model ${toTerminalLine(writer.model)}`
+      : `agent ${toTerminalLine(writer.agent_id)}`;
 
   return [`Written by ${name} from:`, ...indent(clipHead(instructions))];
 };
 
 const renderTurn = (turn: CaseTurn): string[] => [
-  `Turn ${turn.turn_index} "${turn.turn_id}": ${turn.verdict}, ${Math.round(turn.duration_ms)} ms`,
+  `Turn ${turn.turn_index} "${toTerminalLine(turn.turn_id)}": ${turn.verdict}, ${Math.round(turn.duration_ms)} ms`,
   ...[
     ...renderWriter(turn),
     ...(turn.input === undefined ? ['Input: none'] : ['Input:', ...renderValue(turn.input)]),
@@ -104,8 +99,9 @@ const renderTurn = (turn: CaseTurn): string[] => [
 const renderEvidence = (detail: CaseDetail): string[] =>
   detail.turns === undefined
     ? [
-        'Input:',
-        ...renderValue(detail.input),
+        ...(detail.input === undefined
+          ? ['Input: none']
+          : ['Input:', ...renderValue(detail.input)]),
         ...renderExpected(detail),
         ...renderOutcome(detail),
         ...renderMetrics(detail.metrics),
@@ -124,12 +120,13 @@ const renderCaseDetail = (detail: CaseDetail): string => {
   const { case_id, lifecycle_error, reason, run_id, stderr_excerpt, test_id } = detail;
 
   return [
-    `Case ${test_id}/${case_id}`,
+    `Case ${toTerminalLine(`${test_id}/${case_id}`)}`,
     `  run: ${run_id}`,
     `  verdict: ${detail.verdict}`,
-    ...(reason === undefined ? [] : [`  reason: ${reason}`]),
+    ...(reason === undefined ? [] : [`  reason: ${toTerminalLine(reason)}`]),
     `  started: ${detail.started_at}`,
     `  duration: ${Math.round(detail.duration_ms)} ms, attempts: ${detail.attempt_count}`,
+    ...detail.warnings.map(({ message }) => `  warning: ${toTerminalLine(message)}`),
     ...renderEvidence(detail),
     ...(lifecycle_error === undefined
       ? []

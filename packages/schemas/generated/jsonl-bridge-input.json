@@ -68,43 +68,27 @@
                   "additionalProperties": false,
                   "properties": {
                     "corrections": {
-                      "anyOf": [
-                        {
-                          "items": {
-                            "additionalProperties": false,
-                            "properties": {
-                              "id": {
-                                "pattern": "\\S",
-                                "type": "string"
-                              },
-                              "instruction": {
-                                "pattern": "\\S",
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "instruction"
-                            ],
-                            "type": "object"
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "pattern": "\\S",
+                            "type": "string"
                           },
-                          "type": "array"
+                          "instruction": {
+                            "pattern": "\\S",
+                            "type": "string"
+                          }
                         },
-                        {
-                          "not": {}
-                        }
-                      ]
+                        "required": [
+                          "id",
+                          "instruction"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
                     },
-                    "turn_id": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "turn_index": {
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "turns": {
+                    "history": {
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -123,12 +107,22 @@
                         "type": "object"
                       },
                       "type": "array"
+                    },
+                    "turn_id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "turn_index": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
                     }
                   },
                   "required": [
                     "turn_id",
                     "turn_index",
-                    "turns"
+                    "history",
+                    "corrections"
                   ],
                   "type": "object"
                 },

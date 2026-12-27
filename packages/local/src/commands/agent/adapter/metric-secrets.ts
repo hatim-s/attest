@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, resolve } from 'node:path';
 import type { SecretReference } from '@attest/contracts';
+import { boundSecretValues } from '@attest/executor/invoke';
 import { LocalError } from '../../../errors/index.js';
 import { anchoredCall, openAnchored } from '../../../internal/open-anchored.js';
 import { isLiteralTemplateValue } from '../../../internal/template-value.js';
@@ -100,27 +101,33 @@ const createBaseEnvironment = () => ({
 
 type ResolvedProcessEnvironment = {
   env: Record<string, string>;
-  /** Only the referenced variables, for a sandbox that must not inherit the host base. */
+  /** Only the authored variables, for a sandbox that must not inherit the host base. */
   variables: Record<string, string>;
   secrets: string[];
 };
 
 /**
- * Builds a child process environment from the hardened base plus secret references read at
- * invocation time. Returns the secret values too so every evidence path can redact them.
+ * Builds a child process environment from the hardened base, authored settings and secret
+ * references read at invocation time. Returns the secret values too so every evidence path can
+ * redact them. A setting is not a secret, so it stays readable in evidence.
  */
 const resolveProcessEnvironment = (
-  references: Readonly<Record<string, SecretReference>> | undefined,
+  environment: Readonly<Record<string, string | SecretReference>> | undefined,
   projectRoot: string,
 ): Effect.Effect<ResolvedProcessEnvironment, Error> =>
   Effect.gen(function* () {
     const variables: ResolvedProcessEnvironment['variables'] = {};
     const secrets: string[] = [];
 
-    for (const [name, reference] of Object.entries(references ?? {})) {
-      const value = yield* readSecretReference(reference, projectRoot);
+    for (const [name, authored] of Object.entries(environment ?? {})) {
+      if (isLiteralTemplateValue(authored)) {
+        variables[name] = authored;
+        continue;
+      }
+
+      const value = yield* readSecretReference(authored, projectRoot);
       variables[name] = value;
-      secrets.push(value);
+      secrets.push(...boundSecretValues(value));
     }
 
     return { env: { ...createBaseEnvironment(), ...variables }, variables, secrets };
@@ -154,8 +161,9 @@ const resolveHttpSecrets = (
             continue;
           }
 
-          resolved[name] = yield* readSecretReference(value, projectRoot);
-          secrets.push(resolved[name]);
+          const secret = yield* readSecretReference(value, projectRoot);
+          resolved[name] = secret;
+          secrets.push(...boundSecretValues(secret));
         }
 
         return resolved;
@@ -168,4 +176,4 @@ const resolveHttpSecrets = (
     return { headers, query, secrets };
   });
 
-export { createBaseEnvironment, resolveProcessEnvironment, resolveHttpSecrets };
+export { createBaseEnvironment, resolveHttpSecrets, resolveProcessEnvironment };

@@ -41,6 +41,7 @@ type CaseExecutionBase = {
   caseDefinition: TestCase;
   /** Metric names resolved for this case (per-case override, else suite metrics). */
   expectedMetrics: string[];
+  effectiveInputHash?: string;
   /** Every transport attempt including retries, preserved per the agent contract. */
   attempts: InvocationAttempt[];
   diagnostics: StoredCaseExecution['diagnostics'];
@@ -54,12 +55,13 @@ type CaseExecutionBase = {
  * executed case, discriminated on `outcome` so completed cases provably carry
  * a response and failed ones provably carry the invocation error.
  */
-type CaseExecution = CaseExecutionBase &
+type CaseExecution = Omit<CaseExecutionBase, 'request'> &
   (
-    | { outcome: 'completed'; response: AgentResponse; trace?: Trace }
+    | { outcome: 'completed'; request: AgentRequest; response: AgentResponse; trace?: Trace }
     | {
         outcome: Exclude<CaseOutcome, 'completed'>;
         invocationError: AgentInvocationError;
+        request: AgentRequest | null;
       }
   );
 

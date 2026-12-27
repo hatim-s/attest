@@ -5,7 +5,7 @@ import type {
   CaseResult,
   CliWarning,
   DatasetResource,
-  InvocationDiagnostics,
+  EvalEvent,
   MetricResource,
   ProjectManifest,
   TestCase,
@@ -96,7 +96,9 @@ type RunShowResource = RunListItem & {
   stories?: readonly {
     test_id: string;
     case_id: string;
-    story_turns: NonNullable<InvocationDiagnostics['storyTurns']>;
+    turn_receipts: NonNullable<
+      Extract<EvalEvent, { event: 'case_completed' }>['data']['turn_receipts']
+    >;
   }[];
 };
 

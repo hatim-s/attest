@@ -28,13 +28,15 @@ import { finishWithRelease } from '../../internal/lifecycle-cause.js';
 import { LocalError } from '../../errors/index.js';
 import {
   redactAgentRequest,
+  redactCaseDefinition,
   redactInvocation,
   sensitiveFieldValues,
 } from '../agent/adapter/evidence-redaction.js';
 import { caseExecutionFrom, createEvalAgentInvocation } from './eval-agent-invocation.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 import { createEvalMetricEvaluator } from './eval-metric-runner.js';
-import { generateTurn, resolveWriterSecrets } from './eval-turn-writer.js';
+import { resolveBoundSecrets } from './eval-bound-secrets.js';
+import { generateTurn } from './eval-turn-writer.js';
 import { executeStory } from './eval-story.js';
 import { createEvalLifecycle } from './eval-lifecycle.js';
 
@@ -115,6 +117,16 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
     let workerDirectory: string | undefined;
     let outcome: CaseExecution['outcome'] | 'infrastructure_error' = 'infrastructure_error';
 
+    // Values bound to this case's agent, turn writer and metrics so far. Model providers must not get them.
+    const boundSecrets = new Set<string>();
+
+    const invokeAgent: typeof agentInvocation.invoke = (request, options) =>
+      Effect.tap(agentInvocation.invoke(request, options), (invoked) =>
+        Effect.sync(() => {
+          for (const secret of invoked.boundSecrets) boundSecrets.add(secret);
+        }),
+      );
+
     /** One agent call and all attached metrics share the same effective case. */
     const runTurn = Effect.fn('runTurn')(function* (
       payload: ResolvedEvalCaseInput,
@@ -137,8 +149,9 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
       const startedAt = new Date().toISOString();
       const started = performance.now();
 
-      const { invocation, secrets: invocationSecrets } = yield* agentInvocation.invoke(request, {
+      const { invocation, secrets: invocationSecrets } = yield* invokeAgent(request, {
         agent: payload.agent,
+        role: 'tested',
         attemptTimeoutMs: payload.attempt_timeout_ms,
         sandboxArtifactSegment:
           story === undefined
@@ -169,21 +182,31 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
         ...sensitiveFieldValues(parseWithSchemaSync(Schema.Json, payload.case)),
       ];
 
-      let execution = yield* caseExecutionFrom(redactInvocation(invocation, secrets), {
-        ...base,
-        request: redactAgentRequest(request, secrets),
-      });
+      const redactExecution = (values: readonly string[]) =>
+        caseExecutionFrom(redactInvocation(invocation, values), {
+          ...base,
+          request: redactAgentRequest(request, values),
+        }).pipe(
+          Effect.map((execution): CaseExecution => {
+            const redacted = {
+              ...execution,
+              diagnostics: {
+                ...execution.diagnostics,
+                caseDefinition: redactCaseDefinition(payload.case, values),
+              },
+            };
 
-      outcome = execution.outcome;
+            if (redacted.diagnostics.sandboxCleanupConfirmed !== false) return redacted;
 
-      if (execution.diagnostics.sandboxCleanupConfirmed === false) {
-        const uncertainCleanup = appendLifecycleFailure(
-          { execution, metrics: [] },
-          new LocalError('run_failed', 'Vercel sandbox cleanup was not confirmed.'),
+            return appendLifecycleFailure(
+              { execution: redacted, metrics: [] },
+              new LocalError('run_failed', 'Vercel sandbox cleanup was not confirmed.'),
+            ).execution;
+          }),
         );
 
-        execution = uncertainCleanup.execution;
-      }
+      let execution = yield* redactExecution(secrets);
+      outcome = execution.outcome;
 
       yield* recoverOrdinary(
         Effect.gen(function* () {
@@ -199,14 +222,30 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
         (error) => Effect.fail(new EvalCaseStageError('after_agent', execution, [], error)),
       );
 
-      const metrics = yield* metricEvaluator.evaluate({
-        environment: context.environment,
-        original,
-        payload,
-        runId,
-        secrets,
-        signal,
-      });
+      const {
+        metrics,
+        corrections,
+        metricSecrets,
+        secrets: gradingSecrets,
+      } = yield* recoverOrdinary(
+        metricEvaluator.evaluate({
+          boundSecrets: [...boundSecrets],
+          environment: context.environment,
+          original,
+          payload,
+          runId,
+          secrets,
+          signal,
+        }),
+        (error) => Effect.fail(new EvalCaseStageError('after_agent', execution, [], error)),
+      );
+
+      // A correction can quote a metric's own secret, and the next turn writer gets corrections.
+      for (const secret of metricSecrets) boundSecrets.add(secret);
+
+      if (story !== undefined && gradingSecrets.some((value) => !secrets.includes(value))) {
+        execution = yield* redactExecution(gradingSecrets);
+      }
 
       yield* recoverOrdinary(
         Effect.gen(function* () {
@@ -229,7 +268,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
           ? original.response.output
           : undefined;
 
-      return { execution, metrics, output, secrets };
+      return { execution, metrics, output, secrets: gradingSecrets, corrections };
     });
 
     return yield* Effect.uninterruptibleMask((restore) =>
@@ -256,7 +295,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
                 runId,
                 payload,
                 turns: run.snapshot.first_turn_only ? [] : payload.case.story.turns,
-                writerSecrets: yield* resolveWriterSecrets(payload.turnWriter, projectRoot),
+                writerSecrets: yield* resolveBoundSecrets(payload.turnWriter, projectRoot),
                 runTurn,
                 writeTurn: (turnId, index, input, secrets) => {
                   const writer = payload.turnWriter;
@@ -265,11 +304,12 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
                   if (writer === undefined)
                     return Effect.die(new Error('Generated turn has no resolved writer.'));
 
-                  return generateTurn(agentInvocation.invoke, {
+                  return generateTurn(invokeAgent, {
                     writer,
                     request: { run_id: runId, case_id: payload.case_id },
                     turnId,
                     input,
+                    boundSecrets: [...boundSecrets],
                     timeoutMs: payload.attempt_timeout_ms,
                     signal,
                     secrets,

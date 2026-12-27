@@ -6,7 +6,9 @@ import { finishWithRelease } from '../../internal/lifecycle-cause.js';
 import {
   killProcessTree,
   listDescendantProcesses,
-  redactTransportText,
+  BoundedTail,
+  markCut,
+  redactCutText,
   processCleanupWarnings,
   spawnInProcessGroup,
 } from '@attest/executor/invoke';
@@ -17,8 +19,6 @@ import { LocalError } from '../../errors/index.js';
 const HOOK_TERMINATION_GRACE_MS = 1_000;
 
 const HOOK_STDERR_BYTES = 4_096;
-
-const HOOK_STDERR_CAPTURE_BYTES = 1_048_576;
 
 type HookCommand = { argv: readonly string[]; timeout_ms?: number };
 
@@ -41,35 +41,19 @@ class HookCommandError extends LocalError {
  */
 const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
 
-/** Keeps whole raw evidence until it can be redacted, then retains the newest safe bytes. */
-const hookStderr = (
-  chunks: readonly Buffer[],
-  size: number,
-  env: Record<string, string>,
-): string => {
-  if (size === 0) return '';
+/** Redacts the newest stderr bytes, including a secret cut at the start of the excerpt. */
+const hookStderr = (stderr: BoundedTail, env: Record<string, string>): string => {
+  const excerpt = stderr.read();
 
-  if (size > HOOK_STDERR_CAPTURE_BYTES)
-    return ' Stderr omitted because it exceeded the capture limit.';
+  if (excerpt === undefined) return '';
 
   const secrets = Object.entries({ ...process.env, ...env }).flatMap(([key, value]) =>
     value !== undefined && isSensitiveFieldName(key) ? [value] : [],
   );
 
-  const redacted = redactTransportText(
-    Buffer.concat(chunks, size).toString('utf8'),
-    secrets,
-  ).trim();
+  const safe = redactCutText(excerpt, secrets);
 
-  if (redacted.length === 0) return '';
-  const bytes = Buffer.from(redacted, 'utf8');
-
-  if (bytes.length <= HOOK_STDERR_BYTES) return ` Stderr: ${redacted}`;
-  let start = bytes.length - HOOK_STDERR_BYTES;
-
-  while (((bytes[start] ?? 0) & 0xc0) === 0x80) start += 1;
-
-  return ` Stderr: [stderr truncated]\n${bytes.toString('utf8', start)}`;
+  return safe.text.trim() === '' ? '' : ` Stderr: ${markCut(safe).trim()}`;
 };
 
 /** Runs one argv-only hook with identity-checked process-tree cleanup on every terminal path. */
@@ -98,17 +82,8 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
 
       child.stdin?.end();
       child.stdout?.resume();
-      const stderr: Buffer[] = [];
-      let stderrLength = 0;
-
-      child.stderr?.on('data', (chunk: Buffer) => {
-        if (stderrLength > HOOK_STDERR_CAPTURE_BYTES) return;
-
-        stderrLength += chunk.byteLength;
-
-        if (stderrLength > HOOK_STDERR_CAPTURE_BYTES) stderr.length = 0;
-        else stderr.push(chunk);
-      });
+      const stderr = new BoundedTail(HOOK_STDERR_BYTES);
+      child.stderr?.on('data', (chunk: Buffer) => stderr.append(chunk));
 
       const terminationRequested = Deferred.makeUnsafe<void>();
 
@@ -209,7 +184,7 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
         );
 
       if (result.exitCode !== 0) {
-        const diagnostic = hookStderr(stderr, stderrLength, options.env);
+        const diagnostic = hookStderr(stderr, options.env);
 
         return yield* Effect.fail(
           new HookCommandError(

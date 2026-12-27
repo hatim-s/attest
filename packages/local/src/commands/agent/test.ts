@@ -2,18 +2,16 @@ import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
 import { finishWithRelease } from '../../internal/lifecycle-cause.js';
-import { mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
 
 import type { JsonValue } from '@attest/contracts';
 import { StoreError } from '@attest/core';
 
 import { projectStorePath } from '../../project/project-store-path.js';
 import { LocalError, classifyForeignFailure } from '../../errors/index.js';
-import { anchoredCall } from '../../internal/open-anchored.js';
 import { parseJsonText, readSourceText } from '../../internal/source-text.js';
-import { openStore, withStoreScope } from '../../store/index.js';
+import { withStoreScope } from '../../store/index.js';
 import { createRunIdentity } from '../../store/run-store.js';
+import { openEvalProjectStore } from '../eval/eval-project-path.js';
 import { detachEvalRun, registerEvalRun, unregisterEvalRun } from '../eval/eval-cancellation.js';
 import { runStoreError } from '../../store/internal/store-diagnostics.js';
 import { loadCommandProject } from '../project/load-command-project.js';
@@ -92,10 +90,7 @@ const runAgentTestCommand = Effect.fn('runAgentTestCommand')(function* (
       ? yield* probe()
       : yield* withStoreScope((owner) =>
           Effect.gen(function* () {
-            yield* anchoredCall('mkdir', dirname(storePath), () =>
-              mkdir(dirname(storePath), { recursive: true }),
-            ).pipe(Effect.mapError((error) => runStoreError(storePath, error)));
-            const store = yield* openStore(storePath, owner);
+            const store = yield* openEvalProjectStore(loaded.root, owner);
 
             return yield* Effect.scoped(
               Effect.uninterruptibleMask((restore) =>

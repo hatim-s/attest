@@ -1,5 +1,5 @@
 import { assertionCheckSchema } from '../metric/protocol.js';
-import { parseWithSchema } from '../schema/parse.js';
+import { parseMetricResult, parseWithSchema } from '../schema/parse.js';
 import { describe, expect, it } from 'vitest';
 
 import { agentResourceSchema, type AgentResource } from '../project/resources/agent.js';
@@ -739,9 +739,20 @@ it('accepts JSON story inputs and requires exactly one input source per unique t
   expect(old.ok).toBe(false);
 
   if (old.ok) throw new Error('Expected the legacy story to fail validation.');
-  expect(old.error.issues.map(({ message }) => message).join(' ')).toContain(
-    'Rename story.edits to story.turns',
-  );
+  expect(old.error.issues.map(({ path }) => path)).toContainEqual(['story', 'edits']);
+});
+
+it('rejects malformed corrections in metric results', () => {
+  expect(
+    parseMetricResult({ score: 0, pass: false, corrections: [{ id: 'eta', instruction: ' ' }] }).ok,
+  ).toBe(false);
+  expect(
+    parseMetricResult({
+      score: 0,
+      pass: false,
+      corrections: [{ id: 'eta', instruction: 'Ask for a date.' }],
+    }).ok,
+  ).toBe(true);
 });
 
 describe('comparison sources', () => {
@@ -767,4 +778,21 @@ describe('comparison sources', () => {
       ).toBe(false);
     }
   });
+});
+
+it('refuses a control character in every name a terminal can print', () => {
+  const resources = [
+    [agentResourceSchema, agent],
+    [testResourceSchema, test],
+    [metricResourceSchema, metric],
+    [datasetResourceSchema, dataset],
+    [projectManifestSchema, project],
+  ] as const;
+
+  for (const [schema, resource] of resources) {
+    expect(parseWithSchema(schema, { ...resource, name: 'Größe 日本語 🎉' }).ok).toBe(true);
+
+    for (const name of ['a\u001b]0;PWNED\u0007', 'a\nResult: PASS', 'a\u009b2J'])
+      expect(parseWithSchema(schema, { ...resource, name }).ok).toBe(false);
+  }
 });

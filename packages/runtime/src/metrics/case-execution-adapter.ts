@@ -11,7 +11,7 @@ type CaseExecutionView =
 /** Maps the runner's terminal case shape to the narrow context every metric consumes. */
 const caseExecutionToMetricContext = (
   caseDefinition: TestCase,
-  execution: CaseExecutionView & { request?: AgentRequest },
+  execution: CaseExecutionView & { request?: AgentRequest | null },
 ): MetricContext => {
   if (execution.outcome !== 'completed') {
     return { caseDefinition, execution: { outcome: execution.outcome, trace: null } };
@@ -32,7 +32,7 @@ const caseExecutionToMetricContext = (
       story:
         story === undefined
           ? undefined
-          : { turn_id: story.turn_id, turn_index: story.turn_index, turns: story.turns },
+          : { turn_id: story.turn_id, turn_index: story.turn_index, history: story.history },
       output: execution.response.output,
       trace,
       artifacts: [...(execution.response.artifacts ?? [])],

@@ -5,6 +5,8 @@ import { caseRecordVerdict } from '../../case-summary.js';
 import { caseRecordSchema, storedCaseExecutionSchema } from '../record-schema.js';
 import { parseRecord } from '../record-validation.js';
 
+import { readStoryTurnReceipts, rememberAlphaStoryReceipts } from '../recorded-alpha-runs.js';
+
 const executionWithExcerpt = (rawExcerpt: RawExcerpt) => ({
   caseId: 'capital',
   suiteName: 'smoke',
@@ -142,24 +144,95 @@ it('reads a legacy story receipt and request without admitting that request on w
     diagnostics: { storyTurns: [receipt] },
   };
 
+  const parsed = parseRecord(
+    caseRecordSchema,
+    { ...historical, rowId: 'row', runId: 'run', inputHash: 'hash', metrics: [] },
+    'case',
+  );
+
+  expect(parsed).toMatchObject({
+    ok: true,
+    value: {
+      request: { story: { turn_id: 'keep', turn_index: 1, history: [], corrections: [] } },
+      diagnostics: {},
+    },
+  });
+
+  if (!parsed.ok) throw new Error(parsed.violations.join(', '));
+  rememberAlphaStoryReceipts(parsed.value, historical.diagnostics);
+  expect(readStoryTurnReceipts(parsed.value)).toEqual([receipt]);
+  expect(parsed.value.diagnostics).not.toHaveProperty('alphaStoryReceipts');
+  expect(parseRecord(storedCaseExecutionSchema, historical, 'execution').ok).toBe(false);
+});
+
+it('converts alpha writer failure evidence and its receipt into one recorded turn', () => {
+  const base = executionWithExcerpt({ text: 'Paris', truncated: false });
+  const identity = { turn_id: 'retry', turn_index: 1, verdict: 'error' };
+  const error = { code: 'invalid_envelope', message: 'Writer returned no prompt.' };
+  const writer = { agent_id: 'customer' };
+  const path = '.attest/stories/1.json';
+
+  const historical = {
+    ...base,
+    rowId: 'row',
+    runId: 'run',
+    inputHash: 'hash',
+    metrics: [],
+    request: { ...base.request, story: { turn_id: 'retry', turn_index: 1, turns: [] } },
+    diagnostics: {
+      storyTurns: [{ ...identity, path }],
+      storyEvidence: [
+        {
+          ...identity,
+          artifacts: [],
+          metrics: [],
+          startedAt: base.startedAt,
+          durationMs: 1,
+          error,
+          generated: { writer, instructions: 'Try again', durationMs: 1, status: 'failed' },
+        },
+      ],
+    },
+  };
+
+  expect(parseRecord(caseRecordSchema, historical, 'case')).toMatchObject({
+    ok: true,
+    value: {
+      diagnostics: {
+        storyTurns: [{ ...identity, path, ended_by: 'writer_error', error, generated: { writer } }],
+      },
+    },
+  });
+});
+
+it('prefers full current turns over obsolete evidence in the same record', () => {
+  const base = executionWithExcerpt({ text: 'Paris', truncated: false });
+
+  const turn = {
+    turn_id: 'first',
+    turn_index: 0,
+    verdict: 'pass',
+    path: 'turn.json',
+    ended_by: 'output',
+    output: 'Paris',
+    started_at: base.startedAt,
+    duration_ms: 1,
+    artifacts: [],
+    metrics: [],
+  };
+
   expect(
     parseRecord(
       caseRecordSchema,
       {
-        ...historical,
+        ...base,
         rowId: 'row',
         runId: 'run',
         inputHash: 'hash',
         metrics: [],
+        diagnostics: { storyTurns: [turn], storyEvidence: [{ output: 'London' }] },
       },
       'case',
     ),
-  ).toMatchObject({
-    ok: true,
-    value: {
-      request: { story: { turn_id: 'keep', turn_index: 1, turns: [] } },
-      diagnostics: { storyTurns: [receipt] },
-    },
-  });
-  expect(parseRecord(storedCaseExecutionSchema, historical, 'execution').ok).toBe(false);
+  ).toMatchObject({ ok: true, value: { diagnostics: { storyTurns: [turn] } } });
 });

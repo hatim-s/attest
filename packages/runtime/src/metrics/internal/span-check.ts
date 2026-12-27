@@ -15,6 +15,17 @@ const orderSpans = (spans: readonly Span[]): Span[] =>
     })
     .map(({ span }) => span);
 
+/** Most names one failure lists, so a long trace still gives one readable line. */
+const NAME_LIMIT = 10;
+
+/** Joins names for a failure message and counts the ones it leaves out. */
+const listNames = (names: readonly string[]): string => {
+  if (names.length === 0) return 'none';
+  const omitted = names.length - NAME_LIMIT;
+
+  return `${names.slice(0, NAME_LIMIT).join(', ')}${omitted > 0 ? ` and ${omitted} more` : ''}`;
+};
+
 /** Applies stable span fields and partial exact attribute matching. */
 const spanMatchesFilter = (span: Span, filter: SpanFilter): boolean =>
   (filter.kind === undefined || span.kind === filter.kind) &&
@@ -27,7 +38,7 @@ const spanMatchesFilter = (span: Span, filter: SpanFilter): boolean =>
 
 /** Evaluates a declarative span filter, exact count, and chronological name sequence. */
 const evaluateSpansCheck = (check: LeafCheck<'spans'>, trace: Trace | null): CheckEvaluation => {
-  if (trace === null) return { passed: false, reason: 'no trace emitted' };
+  if (trace === null) return { passed: false, reason: 'no valid trace was recorded' };
 
   const candidates = orderSpans(trace.spans).filter(
     (span) => check.filter === undefined || spanMatchesFilter(span, check.filter),
@@ -49,17 +60,16 @@ const evaluateSpansCheck = (check: LeafCheck<'spans'>, trace: Trace | null): Che
     };
   }
 
-  if (
-    check.order !== undefined &&
-    !isDeepStrictEqual(
-      candidates.map((span) => span.name),
-      check.order,
-    )
-  ) {
-    return { passed: false, reason: 'span order did not match the expected sequence' };
+  const names = candidates.map((span) => span.name);
+
+  if (check.order !== undefined && !isDeepStrictEqual(names, check.order)) {
+    return {
+      passed: false,
+      reason: `expected span order ${listNames(check.order)}; got ${listNames(names)}`,
+    };
   }
 
   return { passed: true };
 };
 
-export { evaluateSpansCheck, orderSpans };
+export { evaluateSpansCheck, listNames, orderSpans };

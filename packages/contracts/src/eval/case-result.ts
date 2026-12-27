@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 
-import { turnWriterSchema } from '../project/resources/test.js';
+import { storyCorrectionSchema } from '../agent/protocol.js';
 import { jsonValueSchema, resourceIdSchema } from '../project/shared.js';
 import { nonnegativeIntegerSchema, timestampSchema } from '../schema/scalars.js';
 import { caseOutcomeSchema } from './execution.js';
@@ -103,6 +103,7 @@ const caseMetricDetailSchema = Schema.Union([
     score: Schema.Finite,
     pass: Schema.Boolean,
     failed_checks: Schema.Array(Schema.String),
+    corrections: Schema.optional(Schema.Array(storyCorrectionSchema)),
   }),
   Schema.Struct({
     ...caseMetricIdentityFields,
@@ -120,20 +121,46 @@ const caseErrorSchema = Schema.Struct({
   message: Schema.String,
 });
 
-/** One turn of a story. `generated_by` names the writer of a turn that no author wrote. */
-const caseTurnSchema = Schema.Struct({
+const generatedTurnSchema = Schema.Struct({
+  writer: Schema.Union([
+    Schema.Struct({ agent_id: resourceIdSchema }),
+    Schema.Struct({ model: Schema.NonEmptyString }),
+  ]),
+  instructions: Schema.String,
+});
+
+const caseTurnFields = {
   turn_id: Schema.NonEmptyString,
   turn_index: nonnegativeIntegerSchema,
   verdict: caseResultVerdictSchema,
   duration_ms: durationSchema,
-  generated_by: Schema.optional(
-    Schema.Struct({ writer: turnWriterSchema, instructions: Schema.String }),
-  ),
+  generated_by: Schema.optional(generatedTurnSchema),
   input: Schema.optional(jsonValueSchema),
   expected: Schema.optional(jsonValueSchema),
-  output: Schema.optional(jsonValueSchema),
-  error: Schema.optional(caseErrorSchema),
   metrics: Schema.Array(caseMetricDetailSchema),
+};
+
+/** One turn of a story, including how it ended. */
+const caseTurnSchema = Schema.Union([
+  Schema.Struct({ ...caseTurnFields, ended_by: Schema.Literal('output'), output: jsonValueSchema }),
+  Schema.Struct({
+    ...caseTurnFields,
+    ended_by: Schema.Literal('agent_error'),
+    error: caseErrorSchema,
+  }),
+  Schema.Struct({
+    ...caseTurnFields,
+    ended_by: Schema.Literal('writer_error'),
+    generated_by: generatedTurnSchema,
+    error: caseErrorSchema,
+  }),
+]);
+
+/** Something Attest noticed about a case that did not change its verdict by itself. */
+const caseWarningSchema = Schema.Struct({
+  code: Schema.NonEmptyString,
+  message: Schema.NonEmptyString,
+  path: Schema.optional(Schema.String),
 });
 
 /** Sizes a trace without repeating its payloads. */
@@ -146,9 +173,7 @@ const traceSummarySchema = Schema.Struct({
 });
 
 /**
- * One case as `attest show case` prints it. A run does not store `expected`, so it comes from the
- * project: `confirmed` means the authored case is unchanged since the run, `none` means it has no
- * expected value, and `unconfirmed` means it changed or is gone, so no value is given.
+ * One stored case as `attest show case` prints it.
  * For a story, `turns` holds every turn, and the fields beside it describe the last one.
  */
 const caseDetailSchema = Schema.Struct({
@@ -161,8 +186,10 @@ const caseDetailSchema = Schema.Struct({
   started_at: timestampSchema,
   duration_ms: durationSchema,
   attempt_count: nonnegativeIntegerSchema,
-  input: jsonValueSchema,
-  expected_state: Schema.Literals(['confirmed', 'none', 'unconfirmed']),
+  input: Schema.optional(jsonValueSchema),
+  warnings: Schema.Array(caseWarningSchema),
+  tags: Schema.optional(Schema.Array(Schema.String)),
+  folder: Schema.optional(Schema.String),
   expected: Schema.optional(jsonValueSchema),
   output: Schema.optional(jsonValueSchema),
   error: Schema.optional(caseErrorSchema),

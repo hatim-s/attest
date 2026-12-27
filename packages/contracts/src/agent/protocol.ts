@@ -24,14 +24,14 @@ const storyCorrectionSchema = Schema.Struct({
   instruction: Schema.String.check(Schema.isPattern(/\S/u)),
 });
 
-const storyTurnSchema = Schema.Struct({
+const storyContextSchema = Schema.Struct({
   ...storyTurnIdentitySchema.fields,
-  turns: storyTranscriptSchema,
+  history: storyTranscriptSchema,
 });
 
 const turnWriterInputSchema = Schema.Struct({
   instructions: Schema.String,
-  turns: storyTranscriptSchema,
+  history: storyTranscriptSchema,
   corrections: Schema.Array(storyCorrectionSchema),
 });
 
@@ -57,8 +57,8 @@ const agentRequestSchema = looseStruct({
   params: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
   story: Schema.optional(
     Schema.Struct({
-      ...storyTurnSchema.fields,
-      corrections: Schema.optional(Schema.Array(storyCorrectionSchema)),
+      ...storyContextSchema.fields,
+      corrections: Schema.Array(storyCorrectionSchema),
     }),
   ),
   callback: Schema.optional(agentCallbackSchema),
@@ -148,7 +148,7 @@ const isAgentErrorResponse = <Response extends object>(
   'error' in response && response.error !== undefined;
 
 export {
-  storyTurnSchema,
+  storyContextSchema,
   storyTurnIdentitySchema,
   storyCorrectionSchema,
   turnWriterInputSchema,

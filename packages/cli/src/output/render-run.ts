@@ -1,19 +1,20 @@
 import { formatPassGate } from '@attest/contracts';
 import type { RunShowResource } from '@attest/local';
 
+import { toTerminalLine } from '../commands/shared/terminal-text.js';
 import { renderCaseLine } from './render-case-line.js';
 
 /** Renders one stored run: its counts, the listed cases with their reasons, and what to run next. */
 const renderRun = (run: RunShowResource): string => {
   const { id, summary, cases, case_filter, omitted_cases, stories = [] } = run;
   const reason = run.reason?.code === 'hook_failed' ? run.reason.message : run.reason?.code;
-  const branch = run.gitBranch === undefined ? '' : ` on ${run.gitBranch}`;
+  const branch = run.gitBranch === undefined ? '' : ` on ${toTerminalLine(run.gitBranch)}`;
   const problem = cases.find(({ verdict }) => verdict !== 'pass') ?? cases[0];
 
   return [
     `Run ${id}`,
     `  status: ${run.status}`,
-    ...(reason === undefined ? [] : [`  reason: ${reason}`]),
+    ...(reason === undefined ? [] : [`  reason: ${toTerminalLine(reason)}`]),
     ...(run.agent_ids === undefined ? [] : [`  agents: ${run.agent_ids.join(', ')}`]),
     ...(run.pass_gates ?? []).map((gate) => `  ${gate.test_id}: ${formatPassGate(gate)}`),
     `  created: ${run.createdAt}`,
@@ -37,10 +38,10 @@ const renderRun = (run: RunShowResource): string => {
       ? []
       : [
           'Stories:',
-          ...stories.flatMap(({ test_id, case_id, story_turns }) => [
-            `  ${test_id}/${case_id}`,
-            ...story_turns.map(
-              (turn) => `    Turn ${turn.turn_index} ${turn.verdict}  ${turn.path}`,
+          ...stories.flatMap(({ test_id, case_id, turn_receipts }) => [
+            `  ${toTerminalLine(`${test_id}/${case_id}`)}`,
+            ...turn_receipts.map(
+              (turn) => `    Turn ${turn.turn_index} ${turn.verdict}  ${toTerminalLine(turn.path)}`,
             ),
           ]),
         ]),

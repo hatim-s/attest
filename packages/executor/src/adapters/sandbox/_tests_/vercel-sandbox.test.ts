@@ -552,7 +552,7 @@ describe('Vercel sandbox lifecycle', () => {
       error: { code: 'output_cap_exceeded' },
       diagnostics: {
         sandboxCompletionConfirmed: false,
-        stderrExcerpt: 'remote command diagnostic',
+        stderrExcerpt: { text: 'remote command diagnostic', cut: undefined },
       },
       rawExcerpt: {
         text: 'x'.repeat(256),

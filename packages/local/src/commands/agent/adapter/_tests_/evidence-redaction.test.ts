@@ -1,11 +1,19 @@
-import { AGENT_PROTOCOL, TRACE_SCHEMA_ID, type AgentRequest } from '@attest/contracts';
+import {
+  AGENT_PROTOCOL,
+  parseWithSchema,
+  TRACE_SCHEMA_ID,
+  traceSchema,
+  type AgentRequest,
+} from '@attest/contracts';
 import type { InvocationResult } from '@attest/executor';
 import { describe, expect, it } from 'vitest';
 
 import {
   redactAgentRequest,
+  redactAgentResponse,
   redactInvocation,
   redactMetricEvaluation,
+  redactTrace,
 } from '../evidence-redaction.js';
 
 describe('redactAgentRequest', () => {
@@ -19,7 +27,7 @@ describe('redactAgentRequest', () => {
       story: {
         turn_id: 'turn-1',
         turn_index: 1,
-        turns: [{ turn_id: 'first', input: 'secret-value', output: { token: 'secret-value' } }],
+        history: [{ turn_id: 'first', input: 'secret-value', output: { token: 'secret-value' } }],
         corrections: [{ id: 'size', instruction: 'secret-value' }],
       },
     };
@@ -33,13 +41,13 @@ describe('redactAgentRequest', () => {
       story: {
         turn_id: 'turn-1',
         turn_index: 1,
-        turns: [{ turn_id: 'first', input: '[REDACTED]', output: { token: '[REDACTED]' } }],
+        history: [{ turn_id: 'first', input: '[REDACTED]', output: { token: '[REDACTED]' } }],
         corrections: [{ id: 'size', instruction: '[REDACTED]' }],
       },
     });
   });
 
-  it('redacts payload text without corrupting protocol, warning, status, or trace fields', () => {
+  it('redacts payload text and agent-chosen names without corrupting protocol fields', () => {
     const timestamp = '2026-09-19T10:00:00.000Z';
 
     const warning = {
@@ -78,7 +86,7 @@ describe('redactAgentRequest', () => {
         warnings: [warning],
       },
       diagnostics: {
-        stderrExcerpt: 'secret-value',
+        stderrExcerpt: { text: 'secret-value', cut: undefined },
         httpStatus: 200,
         remoteJobId: 'ok',
         sandboxError: 'secret-value',
@@ -104,9 +112,9 @@ describe('redactAgentRequest', () => {
 
     expect(redacted.status).toBe('ok');
     expect(redacted.diagnostics).toEqual({
-      stderrExcerpt: '[REDACTED]',
+      stderrExcerpt: { text: '[REDACTED]', cut: undefined },
       httpStatus: 200,
-      remoteJobId: 'ok',
+      remoteJobId: '[REDACTED]',
       sandboxError: '[REDACTED]',
       lifecycleError: '[REDACTED]',
       sandboxCleanupConfirmed: false,
@@ -114,7 +122,7 @@ describe('redactAgentRequest', () => {
     });
     expect(redacted.rawExcerpt).toEqual({ text: '[REDACTED]', truncated: false });
     expect(redacted.warnings).toEqual([
-      { code: 'unknown_field', path: 'secret-value', message: '[REDACTED]' },
+      { code: 'unknown_field', path: '[REDACTED]', message: '[REDACTED]' },
     ]);
 
     if (redacted.status !== 'ok' || redacted.report?.ok !== true) throw new Error('unreachable');
@@ -124,9 +132,9 @@ describe('redactAgentRequest', () => {
     if (!('output' in response)) throw new Error('unreachable');
     expect(response.output).toEqual({ status: '[REDACTED]', token: '[REDACTED]' });
     expect(response.trace?.schema).toBe(TRACE_SCHEMA_ID);
-    expect(response.trace?.trace_id).toBe('trace-secret-value');
+    expect(response.trace?.trace_id).toBe('trace-[REDACTED]');
     expect(response.trace?.spans[0]).toMatchObject({
-      span_id: 'span-secret-value',
+      span_id: 'span-[REDACTED]',
       start_time: timestamp,
       end_time: timestamp,
       name: '[REDACTED]',
@@ -256,5 +264,155 @@ describe('redactMetricEvaluation', () => {
       details: { diagnostic: '[REDACTED]' },
       judgeIo: { response: '[REDACTED]' },
     });
+  });
+});
+
+describe('names an agent chooses', () => {
+  const first = 'sk-fake-aaaa1111';
+  const second = 'sk-fake-bbbb2222';
+
+  it('hides secrets used as object keys without losing an entry', () => {
+    const redacted = redactMetricEvaluation(
+      {
+        metricName: 'usage',
+        kind: 'exec',
+        status: 'evaluated',
+        pass: true,
+        score: 1,
+        durationMs: 1,
+        details: { [first]: 1, [second]: 2, '[REDACTED]': 3, [`key_${first}`]: { [second]: 4 } },
+      },
+      [first, second],
+    );
+
+    expect(redacted.details).toEqual({
+      '[REDACTED] (2)': 1,
+      '[REDACTED] (3)': 2,
+      '[REDACTED]': 3,
+      'key_[REDACTED]': { '[REDACTED]': 4 },
+    });
+  });
+
+  it('keeps a name that only contains a short secret and hides a name that equals it', () => {
+    const response = redactAgentResponse(
+      { protocol: AGENT_PROTOCOL, output: { token: 'ok', ok: true } },
+      ['ok'],
+    );
+
+    expect(response).toMatchObject({ output: { token: '[REDACTED]', '[REDACTED]': true } });
+  });
+
+  it('hides secrets in an error code', () => {
+    expect(
+      redactAgentResponse(
+        { protocol: AGENT_PROTOCOL, error: { code: first, message: `bad ${first}` } },
+        [first],
+      ),
+    ).toEqual({
+      protocol: AGENT_PROTOCOL,
+      error: { code: '[REDACTED]', message: 'bad [REDACTED]' },
+    });
+  });
+
+  it('hides secrets in trace attribute names and keeps span links valid', () => {
+    const time = '2026-09-19T10:00:00.000Z';
+    const span = { name: 's', kind: 'tool' as const, start_time: time, end_time: time };
+
+    const redacted = redactTrace(
+      {
+        schema: TRACE_SCHEMA_ID,
+        trace_id: 't',
+        spans: [
+          {
+            ...span,
+            span_id: first,
+            parent_span_id: null,
+            status: { code: 'ok' },
+            attributes: { [first]: 1, [second]: 2 },
+          },
+          { ...span, span_id: second, parent_span_id: first, status: { code: 'ok' } },
+        ],
+      },
+      [first, second],
+    );
+
+    expect(parseWithSchema(traceSchema, redacted).ok).toBe(true);
+    expect(redacted.spans[0]?.attributes).toEqual({ '[REDACTED]': 1, '[REDACTED] (2)': 2 });
+    expect(redacted.spans[1]?.parent_span_id).toBe(redacted.spans[0]?.span_id);
+    expect(JSON.stringify(redacted)).not.toContain('fake');
+  });
+});
+
+describe('numbers', () => {
+  it('hides a number that spells a bound value of 8 or more characters', () => {
+    const pin = 12345678;
+    const time = '2026-09-19T10:00:00.000Z';
+
+    const attempt: InvocationResult['attempts'][number] = {
+      status: 'ok',
+      raw: { pin, near: 123456789, short: 4711 },
+      report: {
+        ok: true,
+        value: {
+          protocol: AGENT_PROTOCOL,
+          output: [pin],
+          trace: {
+            schema: TRACE_SCHEMA_ID,
+            trace_id: 't',
+            spans: [
+              {
+                span_id: 's',
+                parent_span_id: null,
+                name: 's',
+                kind: 'tool',
+                start_time: time,
+                end_time: time,
+                status: { code: 'ok' },
+                attributes: { seen: pin, count: 4711 },
+              },
+            ],
+          },
+        },
+        warnings: [],
+      },
+      diagnostics: { remoteJobId: pin },
+      durationMs: pin,
+      warnings: [],
+    };
+
+    const { attempts } = redactInvocation({ ...attempt, attempts: [attempt] }, [
+      '12345678',
+      '4711',
+    ]);
+
+    expect(attempts).toMatchObject([
+      {
+        raw: { pin: '[REDACTED]', near: 123456789, short: 4711 },
+        report: {
+          value: {
+            output: ['[REDACTED]'],
+            trace: { spans: [{ attributes: { seen: '[REDACTED]', count: 4711 } }] },
+          },
+        },
+        diagnostics: { remoteJobId: '[REDACTED]' },
+        durationMs: pin,
+      },
+    ]);
+  });
+});
+
+describe('cut stdout excerpts', () => {
+  it('drops the start of a secret that the excerpt cap split', () => {
+    const attempt: InvocationResult['attempts'][number] = {
+      status: 'ok',
+      raw: null,
+      diagnostics: {},
+      durationMs: 1,
+      rawExcerpt: { text: 'xxxx sk-fake-aa', truncated: true, sha256: 'a'.repeat(64) },
+      warnings: [],
+    };
+
+    const redacted = redactInvocation({ ...attempt, attempts: [attempt] }, ['sk-fake-aaaa1111']);
+    expect(redacted.rawExcerpt?.text).toBe('xxxx ');
   });
 });

@@ -18,8 +18,9 @@ import {
 import { prepareProjectFile, resolveContainedPath } from '../../project/project-path.js';
 import { LocalError } from '../../errors/index.js';
 import { CancellationRegistry } from './eval-cancellation-registry.js';
+import { STATE_DIRECTORY } from '../../project/state-directory.js';
 
-const EVAL_REGISTRY_DIRECTORY = join('.attest', 'eval-runs');
+const EVAL_REGISTRY_DIRECTORY = join(STATE_DIRECTORY, 'eval-runs');
 
 const evalRegistryRecordSchema = stripStruct({
   ...processOwnerSchema.fields,

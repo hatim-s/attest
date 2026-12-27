@@ -26,7 +26,7 @@ import {
   type ExchangeOutcome,
 } from './mapped-http-execution.js';
 import { assertStaticUrlAuthority, type MaterializedHttpRequest } from './request-template.js';
-import { redactTransportText } from './redaction.js';
+import { redactTransportText } from '../../internal/redaction.js';
 import { parseRetryAfter } from './retry-after.js';
 import { requireSameOrigin } from './same-origin.js';
 

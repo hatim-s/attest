@@ -22,15 +22,18 @@ const boundaryCall = <A>(operation: () => Promise<A>) =>
 /** Opens the canonical store in place and verifies that its parent directory stayed put. */
 const openEvalProjectStore = Effect.fn('openEvalProjectStore')(
   function* (projectRoot: string, owner: StoreScope) {
+    const configuredPath = join(projectRoot, PROJECT_STORE_PATH);
+    const unsafe = `The run store at ${configuredPath} needs a regular file inside a non-symlinked .attest directory. Move the entry blocking that path, then retry.`;
+
     const storePath = yield* prepareProjectFile(projectRoot, PROJECT_STORE_PATH, {
       createDirectories: true,
       errorCode: 'run_failed',
-      message: 'The eval run store is not a safe project file.',
+      message: unsafe,
     }).pipe(
       Effect.mapError((error) =>
         error.cause === undefined
-          ? error
-          : runStoreError(join(projectRoot, PROJECT_STORE_PATH), error),
+          ? new LocalError('run_failed', unsafe, { path: configuredPath })
+          : runStoreError(configuredPath, error),
       ),
     );
 

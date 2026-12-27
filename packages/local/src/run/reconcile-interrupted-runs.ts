@@ -9,6 +9,7 @@ import {
 import { LocalError } from '../errors/index.js';
 import { errnoCode } from '../internal/errno-code.js';
 import { projectStorePath } from '../project/project-store-path.js';
+import { recoverStoryTurns } from './recover-story-turns.js';
 import { withStoreScope } from '../store/index.js';
 
 type RunHistoryRepair = { repaired: string[]; warnings: string[] };
@@ -52,6 +53,8 @@ const reconcileInterruptedRuns = Effect.fn('reconcileInterruptedRuns')(function*
             );
 
             if (run?.status === 'running') {
+              yield* recoverStoryTurns(root, run, store.runs);
+
               const saved = yield* store.runs
                 .finalizeRun(run.id, 'failed', { code: 'interrupted' })
                 .pipe(

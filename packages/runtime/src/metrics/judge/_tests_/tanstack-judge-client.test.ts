@@ -8,9 +8,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { JudgeCallOptions, JudgeRequest } from '../judge-client.js';
 import {
   callStructuredChat,
-  loadJudgeSdk,
+  loadModelSdk,
   type StructuredChatExecutor,
-} from '../internal/structured-output.js';
+} from '../../../model-call/structured-output.js';
 import { createTanstackJudgeClient } from '../tanstack-judge-client.js';
 import { deferred } from '../../../_tests_/support/deferred.js';
 import { TestFailure } from '../../../_tests_/support/test-failure.js';
@@ -144,8 +144,8 @@ describe('createTanstackJudgeClient', () => {
 
     await expect(Effect.runPromiseExit(score(execute)).then(valueFromExit)).rejects.toMatchObject({
       code: 'judge_provider_error',
-      message: 'Judge provider call failed: Foreign operation failed.',
-      details: { attempts: [{ error: 'Foreign operation failed.' }] },
+      message: 'The model provider call failed. Unknown error.',
+      details: { attempts: [{ error: 'The model provider call failed. Unknown error.' }] },
     });
   });
 
@@ -157,7 +157,12 @@ describe('createTanstackJudgeClient', () => {
     ).rejects.toMatchObject({
       code: 'judge_provider_error',
       details: {
-        attempts: [{ rawResponse: 'error:provider unavailable', error: 'provider unavailable' }],
+        attempts: [
+          {
+            rawResponse: 'error:provider unavailable',
+            error: 'The model provider call failed. provider unavailable',
+          },
+        ],
       },
     });
   });
@@ -185,11 +190,11 @@ describe('createTanstackJudgeClient', () => {
 
   it('reports a failed SDK load once, as a provider error', async () => {
     const execute: StructuredChatExecutor = () =>
-      loadJudgeSdk(() => Promise.reject(new TestFailure({ message: 'module not found' })));
+      loadModelSdk(() => Promise.reject(new TestFailure({ message: 'module not found' })));
 
     await expect(Effect.runPromiseExit(score(execute)).then(valueFromExit)).rejects.toMatchObject({
       code: 'judge_provider_error',
-      message: 'Judge SDK failed to load: module not found',
+      message: 'The model SDK could not load. module not found',
     });
   });
 
@@ -226,7 +231,7 @@ describe('createTanstackJudgeClient', () => {
 
     await expect(scoring).rejects.toMatchObject({
       code: 'judge_provider_error',
-      message: 'Judge request exceeded 60000 ms.',
+      message: 'The model request exceeded 60000 ms.',
       details: { attempts: [{ rawResponse: 'partial provider bytes' }] },
     });
   });

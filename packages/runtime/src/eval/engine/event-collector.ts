@@ -44,7 +44,7 @@ const createEventCollector = (
 
       // Very long stories can exceed the stream limit. The full index remains in show run. The
       // reason goes last, because it is short and says what the reader needs most.
-      for (const field of ['story_turns', 'metrics', 'reason'] as const) {
+      for (const field of ['turn_receipts', 'metrics', 'reason'] as const) {
         if (
           completeEvent.event === 'case_completed' &&
           Buffer.byteLength(JSON.stringify(completeEvent), 'utf8') > MAXIMUM_EVENT_BYTES

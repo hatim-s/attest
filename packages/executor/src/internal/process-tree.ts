@@ -596,7 +596,7 @@ const processCleanupWarnings = (cleanup: ProcessCleanup, label: string): Contrac
     warnings.push({
       code: 'process_cleanup_unconfirmed',
       path: '/transport',
-      message: `${label} process cleanup could not be confirmed.${suffix}`,
+      message: `${label} process cleanup could not be confirmed. Any answer Attest received was kept and is unchanged. A process may still be running.${suffix}`,
     });
   }
 

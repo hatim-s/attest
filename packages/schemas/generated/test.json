@@ -418,6 +418,7 @@
         },
         "name": {
           "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
           "type": "string"
         },
         "pass_gate": {
@@ -483,7 +484,7 @@
               "additionalProperties": false,
               "properties": {
                 "model": {
-                  "pattern": "^\\S+\\/\\S+$",
+                  "pattern": "^(?:anthropic|openai)\\/\\S+$",
                   "type": "string"
                 }
               },

@@ -35,7 +35,11 @@ import { LineSplitter, type SplitLines } from '../../internal/line-splitter.js';
 import { startTimer } from '../../internal/elapsed.js';
 import { createRawExcerpt } from '../../internal/raw-excerpt.js';
 import type { InvocationAttempt, InvocationResult } from '../../types.js';
-import { redactEventEvidence, redactTransportText } from '../http/redaction.js';
+import {
+  redactCutText,
+  redactEventEvidence,
+  redactTransportText,
+} from '../../internal/redaction.js';
 import { ManagedChild } from './managed-child.js';
 
 type JsonlBridgeAgentResource = AgentResource & {
@@ -656,7 +660,7 @@ class JsonlBridgeProcess {
   private diagnostics(): InvocationAttempt['diagnostics'] {
     const stderr = this.process.stderrExcerpt();
 
-    return stderr === undefined ? {} : { stderrExcerpt: redactTransportText(stderr, this.secrets) };
+    return stderr === undefined ? {} : { stderrExcerpt: redactCutText(stderr, this.secrets) };
   }
 
   private failSession(error: AgentInvocationError): void {

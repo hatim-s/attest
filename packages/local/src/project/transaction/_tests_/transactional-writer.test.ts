@@ -172,7 +172,11 @@ describe('transactional project writer', () => {
       code: 'project_changed',
       details: { current_hash: loaded.projectHash, expected_hash: '0'.repeat(64) },
     });
-    expectSnapshotsEqual(await snapshotProjectFiles(root), before);
+    // Taking the lock creates `.attest`, which git must ignore. Nothing else may change.
+    expectSnapshotsEqual(
+      await snapshotProjectFiles(root),
+      new Map([['.attest/.gitignore', Buffer.from('*\n')], ...before]),
+    );
   });
 
   it('rejects a candidate built from a stale snapshot even when the caller expects the current hash', async () => {

@@ -1,6 +1,8 @@
 import type { MetricOutcomes } from '@attest/contracts';
 import { formatScore } from '@attest/core';
 
+import { toTerminalLine } from '../commands/shared/terminal-text.js';
+
 type CaseLine = {
   test_id: string;
   case_id: string;
@@ -10,7 +12,7 @@ type CaseLine = {
 };
 
 const renderScore = (metric: MetricOutcomes[number]): string =>
-  `${metric.name} ${metric.status === 'evaluated' ? formatScore(metric.score) : 'error'}`;
+  `${toTerminalLine(metric.name)} ${metric.status === 'evaluated' ? formatScore(metric.score) : 'error'}`;
 
 /**
  * Drops the metrics that had no output to score. The case names the agent failure, and a metric
@@ -25,9 +27,9 @@ const renderCaseLine = ({ test_id, case_id, verdict, metrics = [], reason }: Cas
 
   return [
     `  ${verdict.toUpperCase().padEnd(5)}`,
-    `${test_id}/${case_id}`,
+    toTerminalLine(`${test_id}/${case_id}`),
     ...(scores.length === 0 ? [] : [`[${scores.join(', ')}]`]),
-    ...(reason === undefined ? [] : [reason]),
+    ...(reason === undefined ? [] : [toTerminalLine(reason)]),
   ].join('  ');
 };
 

@@ -74,15 +74,18 @@ evidence. Commander renders malformed arguments as usage text. Check a command w
 When an agent call fails, `attest agent test --output json` returns `invocation_failed` (exit 4).
 `details.invocation_code` names the cause:
 
-| `invocation_code`     | Cause                                                                    |
-| --------------------- | ------------------------------------------------------------------------ |
-| `spawn_failed`        | The process or sandbox could not start, or a native script was missing.  |
-| `nonzero_exit`        | The process exited with a non-zero code.                                 |
-| `timeout`             | An idle or attempt deadline passed.                                      |
-| `output_cap_exceeded` | stdout, a response body, an event or artifacts exceeded a limit.         |
-| `network`             | Transport or response-body I/O failed, or local cleanup was unconfirmed. |
-| `http_status`         | The endpoint returned a status the transport treats as failure.          |
-| `invalid_envelope`    | The output was not a valid envelope, event, or JSONL line.               |
+| `invocation_code`     | Cause                                                                   |
+| --------------------- | ----------------------------------------------------------------------- |
+| `spawn_failed`        | The process or sandbox could not start, or a native script was missing. |
+| `nonzero_exit`        | The process exited with a non-zero code.                                |
+| `timeout`             | An idle or attempt deadline passed.                                     |
+| `output_cap_exceeded` | stdout, a response body, an event or artifacts exceeded a limit.        |
+| `network`             | Transport or response-body I/O failed.                                  |
+| `missing_credentials` | The model provider's credentials are unavailable.                       |
+| `invalid_model`       | The model identifier or provider is invalid.                            |
+| `provider_error`      | The model provider or its SDK could not complete the request.           |
+| `http_status`         | The endpoint returned a status the transport treats as failure.         |
+| `invalid_envelope`    | The output was not a valid envelope, event, or JSONL line.              |
 
 An eval case can also end with these two codes. Neither says anything about the agent's output:
 
@@ -158,6 +161,7 @@ manual recovery.
 
 For a generated story turn, the recorded invocation code describes the writer failure. Agent
 writers keep their transport error code. An error envelope, a malformed prompt or a blank
-string uses `invalid_envelope`. Model provider failures use `timeout` or `network`.
-Look at the turn's `generated.status` to identify a writer failure. Other stories continue
+string uses `invalid_envelope`. Model writers report `missing_credentials`, `invalid_model`,
+`provider_error`, `timeout`, or `cancelled` as appropriate.
+Look at the turn's `ended_by: "writer_error"` to identify a writer failure. Other stories continue
 and the run exits 4.

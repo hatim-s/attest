@@ -103,7 +103,7 @@ describe('native process ownership', () => {
       if (!(failure instanceof ProcessCleanupError))
         throw new Error('Expected process cleanup error');
       expect(failure.exits.some(Exit.isFailure)).toBe(true);
-      expect(failure.diagnostics).toEqual({ stderrExcerpt: 'boom\n' });
+      expect(failure.diagnostics).toEqual({ stderrExcerpt: { text: 'boom\n', cut: undefined } });
       expect(failure.cause).toMatchObject({
         cleanupFailure: { code: 'network', message: failure.message },
       });

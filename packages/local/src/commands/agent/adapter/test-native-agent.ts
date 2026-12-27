@@ -15,6 +15,7 @@ import {
   AgentInvocationError,
   resolveTimeouts,
   redactTransportText,
+  toStoredDiagnostics,
   type InvocationResult,
 } from '@attest/executor/invoke';
 
@@ -23,12 +24,9 @@ import { caseInputMappingWarning } from '../authoring/case-input-mapping.js';
 import { validateNativeAgentResource } from '../authoring/resource-validation.js';
 import {
   redactAgentRequest,
-  redactAgentResponse,
-  redactInvocationDiagnostics,
+  redactInvocation,
   redactProbeValue,
-  redactStoredAttempt,
-  redactTrace,
-  redactWarnings,
+  toStoredAttempt,
 } from './evidence-redaction.js';
 import {
   invocationOutcome,
@@ -38,7 +36,7 @@ import {
   startupFailure,
 } from './invoke-resolved-agent.js';
 import { resolveNativeAgent } from './resolve-native-agent.js';
-import type { NativeAgentTestOptions } from './types.js';
+import type { NativeAgentTestOptions, ResolvedNativeAgent } from './types.js';
 
 const CONNECTION_TEST_RUN_ID = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
 
@@ -67,28 +65,31 @@ type ConnectionAttemptEvidence = {
   raw_excerpt?: JsonValue;
 };
 
+/** Copies redacted evidence into plain JSON without its absent fields. */
+// BOUNDARY: Agent extensions are open, so the evidence is converted to JSON before it is printed.
+const toJson = (value: unknown): JsonValue => redactProbeValue(value, []);
+
 const invocationAttempts = (attempts: InvocationResult['attempts']): JsonValue =>
   attempts.map((attempt, index) => {
     const evidence: ConnectionAttemptEvidence = {
       attempt: index + 1,
       duration_ms: attempt.durationMs,
       status: attempt.status,
-      diagnostics: redactProbeValue(attempt.diagnostics, []),
-      warnings: redactProbeValue(attempt.warnings, []),
+      diagnostics: toJson(toStoredDiagnostics(attempt.diagnostics)),
+      warnings: toJson(attempt.warnings),
     };
 
     if (attempt.status === 'invocation_error') evidence.invocation_code = attempt.error.code;
 
-    if (attempt.rawExcerpt !== undefined)
-      evidence.raw_excerpt = redactProbeValue(attempt.rawExcerpt, []);
+    if (attempt.rawExcerpt !== undefined) evidence.raw_excerpt = toJson(attempt.rawExcerpt);
 
     return evidence;
   });
 
-/** Redacts the full probe document and keeps its outcome fields typed for display. */
-const probeResponse = (response: AgentResponse, secrets: readonly string[]): ConnectionResponse => {
-  const redacted = redactProbeValue(response, secrets);
-  const { output, error, ...fields } = isJsonObject(redacted) ? redacted : {};
+/** Copies a redacted response into plain JSON and keeps its outcome fields typed for display. */
+const probeResponse = (response: AgentResponse): ConnectionResponse => {
+  const copied = toJson(response);
+  const { output, error, ...fields } = isJsonObject(copied) ? copied : {};
 
   if ('output' in response) return { ...fields, output: output ?? null };
 
@@ -98,7 +99,7 @@ const probeResponse = (response: AgentResponse, secrets: readonly string[]): Con
     ...fields,
     error: {
       ...errorFields,
-      message: redactTransportText(response.error.message, secrets),
+      message: response.error.message,
     },
   };
 };
@@ -114,35 +115,12 @@ const probeFailureHint = (transport: AgentResource['transport']): string => {
   return 'Repair the agent mapping or transport and retry `attest agent test`.';
 };
 
-/** Runs one supported adapter probe and returns only bounded, redacted evidence. */
-const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(function* (
+/** Calls the agent once and returns only the redacted result, so no caller can use the raw one. */
+const invokeRedacted = Effect.fn('invokeRedacted')(function* (
   options: NativeAgentTestOptions,
+  resolved: ResolvedNativeAgent,
+  request: AgentRequest,
 ) {
-  yield* validateNativeAgentResource(options.agent);
-  options.onProgress?.(`Testing agent ${options.agent.id}...`);
-
-  const resolved = yield* resolveNativeAgent(options.agent, options.projectRoot);
-
-  const request: AgentRequest = {
-    protocol: AGENT_PROTOCOL,
-    run_id: options.runId ?? CONNECTION_TEST_RUN_ID,
-    case_id: 'connection-test',
-    input: options.input,
-  };
-
-  if (
-    resolved.kind === 'vercel_sandbox' &&
-    (resolved.sandbox.artifacts?.length ?? 0) > 0 &&
-    resolved.sandbox.artifact_directory === undefined
-  ) {
-    return yield* new LocalError(
-      'project_invalid',
-      'Sandbox artifacts require artifact_directory outside an eval worker.',
-      { path: `/agents/${options.agent.id}/transport/sandbox/artifact_directory` },
-    );
-  }
-
-  const startedAt = new Date().toISOString();
   const managedStartupStarted = performance.now();
 
   const invocation = yield* Effect.catchCause(
@@ -214,76 +192,92 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
     },
   );
 
+  return redactInvocation(invocation, resolved.secrets);
+});
+
+/** Runs one supported adapter probe and returns only bounded, redacted evidence. */
+const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(function* (
+  options: NativeAgentTestOptions,
+) {
+  yield* validateNativeAgentResource(options.agent);
+  options.onProgress?.(`Testing agent ${options.agent.id}...`);
+
+  const resolved = yield* resolveNativeAgent(options.agent, options.projectRoot);
+
+  const request: AgentRequest = {
+    protocol: AGENT_PROTOCOL,
+    run_id: options.runId ?? CONNECTION_TEST_RUN_ID,
+    case_id: 'connection-test',
+    input: options.input,
+  };
+
+  if (
+    resolved.kind === 'vercel_sandbox' &&
+    (resolved.sandbox.artifacts?.length ?? 0) > 0 &&
+    resolved.sandbox.artifact_directory === undefined
+  ) {
+    return yield* new LocalError(
+      'project_invalid',
+      'Sandbox artifacts require artifact_directory outside an eval worker.',
+      { path: `/agents/${options.agent.id}/transport/sandbox/artifact_directory` },
+    );
+  }
+
+  const startedAt = new Date().toISOString();
+  const invocation = yield* invokeRedacted(options, resolved, request);
+
+  const execution = {
+    attempts: invocation.attempts.map(toStoredAttempt),
+    caseId: request.case_id,
+    diagnostics: toStoredDiagnostics(invocation.diagnostics),
+    durationMs: invocation.durationMs,
+    expectedMetrics: [],
+    request: redactAgentRequest(request, resolved.secrets),
+    startedAt,
+    suiteName: `agent:${options.agent.id}`,
+    warnings: invocation.warnings,
+  };
+
   if (invocation.status === 'invocation_error') {
-    const code = invocation.error.code === 'cancelled' ? 'cancelled' : 'invocation_failed';
+    const { code, message } = invocation.error;
+    const localCode = code === 'cancelled' ? 'cancelled' : 'invocation_failed';
     yield* options.onExecution?.({
-      attempts: invocation.attempts.map((attempt) =>
-        redactStoredAttempt(attempt, resolved.secrets),
-      ),
-      caseId: request.case_id,
-      diagnostics: redactInvocationDiagnostics(invocation.diagnostics, resolved.secrets),
-      durationMs: invocation.durationMs,
-      errorCode: invocation.error.code,
-      errorMessage: redactTransportText(invocation.error.message, resolved.secrets),
-      expectedMetrics: [],
+      ...execution,
+      errorCode: code,
+      errorMessage: message,
       outcome: invocationOutcome(invocation),
-      request: redactAgentRequest(request, resolved.secrets),
-      startedAt,
-      suiteName: `agent:${options.agent.id}`,
-      warnings: redactWarnings(invocation.warnings, resolved.secrets),
     }) ?? Effect.void;
 
-    return yield* new LocalError(
-      code,
-      `Agent connection test failed: ${redactTransportText(invocation.error.message, resolved.secrets)}`,
-      {
-        hint:
-          code === 'cancelled'
-            ? 'Retry when cancellation is no longer required.'
-            : redactTransportText(probeFailureHint(options.agent.transport), resolved.secrets),
-        retryable: invocation.error.retryable,
-        details: redactProbeValue(
-          {
-            attempt_count: invocation.attempts.length,
-            attempts: invocationAttempts(invocation.attempts),
-            diagnostics: invocation.diagnostics,
-            invocation_code: invocation.error.code,
-            raw_excerpt: invocation.rawExcerpt,
-          },
-          resolved.secrets,
-        ),
-      },
-    );
+    return yield* new LocalError(localCode, `Agent connection test failed: ${message}`, {
+      hint:
+        localCode === 'cancelled'
+          ? 'Retry when cancellation is no longer required.'
+          : redactTransportText(probeFailureHint(options.agent.transport), resolved.secrets),
+      retryable: invocation.error.retryable,
+      details: toJson({
+        attempt_count: invocation.attempts.length,
+        attempts: invocationAttempts(invocation.attempts),
+        diagnostics: execution.diagnostics,
+        invocation_code: code,
+        raw_excerpt: invocation.rawExcerpt,
+      }),
+    });
   }
 
   if (invocation.report === undefined || !invocation.report.ok) {
     return yield* new LocalError('internal_error', 'The adapter omitted its parse report.');
   }
 
+  const { value: response } = invocation.report;
+
   yield* options.onExecution?.({
-    attempts: invocation.attempts.map((attempt) => redactStoredAttempt(attempt, resolved.secrets)),
-    caseId: request.case_id,
-    diagnostics: redactInvocationDiagnostics(invocation.diagnostics, resolved.secrets),
-    durationMs: invocation.durationMs,
-    expectedMetrics: [],
+    ...execution,
     outcome: 'completed',
-    request: redactAgentRequest(request, resolved.secrets),
-    response: redactAgentResponse(invocation.report.value, resolved.secrets),
-    startedAt,
-    suiteName: `agent:${options.agent.id}`,
-    trace:
-      invocation.report.value.trace === undefined
-        ? undefined
-        : redactTrace(invocation.report.value.trace, resolved.secrets),
-    warnings: redactWarnings(invocation.warnings, resolved.secrets),
+    response,
+    trace: response.trace,
   }) ?? Effect.void;
 
-  const warnings: ConnectionWarning[] = redactWarnings(invocation.warnings, resolved.secrets).map(
-    (warning) => ({
-      ...warning,
-      path: redactTransportText(warning.path, resolved.secrets),
-    }),
-  );
+  const warnings: ConnectionWarning[] = [...invocation.warnings];
 
   const mappingWarning = caseInputMappingWarning(options.agent.transport);
 
@@ -293,8 +287,8 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
   const result: NativeAgentConnectionResult = {
     agent_id: redactTransportText(options.agent.id, resolved.secrets),
     attempt_count: invocation.attempts.length,
-    attempts: redactProbeValue(invocationAttempts(invocation.attempts), resolved.secrets),
-    response: probeResponse(invocation.report.value, resolved.secrets),
+    attempts: invocationAttempts(invocation.attempts),
+    response: probeResponse(response),
     transport: options.agent.transport.kind,
     warnings,
   };

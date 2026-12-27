@@ -252,7 +252,7 @@ const resolveEvalRun = (
       { agent, case: testCase, concurrency, source, test, test_id, turnWriter },
       configured_index,
     ) => {
-      const missing = missingTurnWriter(test, testCase);
+      const missing = request.first_turn_only ? undefined : missingTurnWriter(test, testCase);
 
       if (missing) throw new EvalResolutionError('project_invalid', missing.message, missing);
 

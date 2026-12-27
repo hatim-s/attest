@@ -1,6 +1,16 @@
 import * as Effect from 'effect/Effect';
 import { withStoreScope } from '../../../store/index.js';
-import { lstat, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -50,7 +60,7 @@ describe('openEvalProjectStore', () => {
 
     await expect(withEvalStore(projectRoot, async () => {})).rejects.toMatchObject({
       code: 'run_failed',
-      path: '.attest/runs.db',
+      path: join(projectRoot, '.attest', 'runs.db'),
     });
     expect(await readdir(outside)).toEqual([]);
   });
@@ -60,6 +70,7 @@ describe('openEvalProjectStore', () => {
 
     const runId = await withEvalStore(projectRoot, async (store) => {
       expect(await readdir(projectRoot)).toEqual(['.attest']);
+      expect(await readFile(join(projectRoot, '.attest', '.gitignore'), 'utf8')).toBe('*\n');
 
       const run = await executeB2(
         store.runs.createRun({

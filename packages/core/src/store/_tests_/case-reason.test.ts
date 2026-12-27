@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CASE_REASON_LIMIT } from '@attest/contracts';
 
-import { caseReason } from '../case-reason.js';
+import { caseReason, failedCheckReasons } from '../case-reason.js';
 import { toFailingCaseList } from '../case-lists.js';
 import type { StoredMetricEvaluation } from '../types.js';
 
@@ -150,11 +150,18 @@ describe('caseReason of a story', () => {
     turn_id,
     turn_index,
     artifacts: [],
-    startedAt: '2026-01-01T00:00:00.000Z',
-    durationMs: 1,
+    path: 'turn.json',
+    started_at: '2026-01-01T00:00:00.000Z',
+    duration_ms: 1,
   });
 
-  const passedTurn = { ...turn(0, 'first'), verdict: 'pass', output: 'a', metrics: [] } as const;
+  const passedTurn = {
+    ...turn(0, 'first'),
+    verdict: 'pass',
+    ended_by: 'output',
+    output: 'a',
+    metrics: [],
+  } as const;
 
   it('names the turn whose metric failed', () => {
     expect(
@@ -162,9 +169,15 @@ describe('caseReason of a story', () => {
         outcome: 'completed',
         response: { output: 'b' },
         diagnostics: {
-          storyEvidence: [
+          storyTurns: [
             passedTurn,
-            { ...turn(1, 'reason'), verdict: 'fail', output: 'b', metrics: [failed] },
+            {
+              ...turn(1, 'reason'),
+              verdict: 'fail',
+              ended_by: 'output',
+              output: 'b',
+              metrics: [failed],
+            },
           ],
         },
         expectedMetrics: ['1:exact'],
@@ -181,11 +194,12 @@ describe('caseReason of a story', () => {
         errorMessage: 'exited with code 1',
         diagnostics: {
           stderrExcerpt: 'Error: boom',
-          storyEvidence: [
+          storyTurns: [
             { ...passedTurn, verdict: 'fail', metrics: [failed] },
             {
               ...turn(1, 'reason'),
               verdict: 'error',
+              ended_by: 'agent_error',
               error: { code: 'nonzero_exit', message: 'exited with code 1' },
               metrics: [],
             },
@@ -254,5 +268,56 @@ describe('toFailingCaseList', () => {
     expect(Buffer.byteLength(JSON.stringify(list.failing_cases))).toBeLessThan(8 * 1024 + 32);
     expect(list.failing_cases.length + list.omitted_failing_cases).toBe(20);
     expect(list.omitted_failing_cases).toBeGreaterThan(0);
+  });
+});
+
+describe('assertion explanations', () => {
+  it('truncates values without splitting escaped control characters', () => {
+    const [reason] = failedCheckReasons({
+      details: {
+        checks: [
+          {
+            passed: false,
+            comparison: {
+              operator: 'equals',
+              path: '$.output',
+              actual: 'ok',
+              expected: 'x'.repeat(53) + '\u0001tail',
+            },
+          },
+        ],
+      },
+    });
+
+    expect(reason).toBe(`expected "${'x'.repeat(53)}...", got "ok"`);
+  });
+
+  it('explains contains and a forbidden match inside a failed any', () => {
+    expect(
+      failedCheckReasons({
+        details: {
+          checks: [
+            {
+              passed: false,
+              combinator: 'any',
+              children: [
+                {
+                  passed: false,
+                  comparison: {
+                    operator: 'contains',
+                    path: '$.output.text',
+                    actual: 'later',
+                    expected: 'days',
+                  },
+                },
+                { passed: false, match: { equals: { path: '$.output.status', value: 'pending' } } },
+              ],
+            },
+          ],
+        },
+      }),
+    ).toEqual([
+      'none matched (at $.output.text: "later" does not contain "days"; forbidden match: $.output.status equals "pending")',
+    ]);
   });
 });

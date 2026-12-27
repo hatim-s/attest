@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { resolveContainedPath } from '../project-path.js';
+import { ensureStateDirectory, STATE_DIRECTORY } from '../state-directory.js';
 import {
   currentProcessOwner,
   inspectProcessOwner,
@@ -45,7 +46,7 @@ const annotateProjectCleanup = <E>(primary: Cause.Cause<E>, cleanup: Cause.Cause
     { overwrite: true },
   );
 
-const PROJECT_LOCK_FILE = '.attest/project.lock';
+const PROJECT_LOCK_FILE = `${STATE_DIRECTORY}/project.lock`;
 
 const PROJECT_LOCK_SCHEMA = 'attest.project-lock';
 
@@ -84,9 +85,8 @@ const unsafeLockPath = () =>
   });
 
 /** Resolves the parent without following a symlinked .attest directory. */
-const projectLockPath = (root: string, createDirectories = false) =>
+const projectLockPath = (root: string) =>
   resolveContainedPath(root, dirname(PROJECT_LOCK_FILE), {
-    createDirectories,
     expect: 'directory',
     problem: unsafeLockPath,
   }).pipe(Effect.map((directory) => join(directory, basename(PROJECT_LOCK_FILE))));
@@ -308,7 +308,8 @@ const waitUntilUnlocked = Effect.fn('waitUntilUnlocked')(function* (
 const acquireProjectLock = Effect.fn('acquireProjectLock')(function* (
   root: string,
 ): Effect.fn.Return<ProjectLockHandle, ProjectLockFailure> {
-  const directory = yield* projectLockPath(root, true);
+  yield* ensureStateDirectory(root);
+  const directory = yield* projectLockPath(root);
   const token = randomUUID();
   const stage = join(dirname(directory), `.project-lock-${token}.tmp`);
   const ownerFile = `${token}.json`;

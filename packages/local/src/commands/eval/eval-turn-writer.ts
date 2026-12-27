@@ -5,6 +5,7 @@ import {
   isAgentErrorResponse,
   isString,
   type AgentRequest,
+  type ContractWarning,
   type InvocationErrorCode,
   type JsonValue,
   type TurnWriterInput,
@@ -12,14 +13,14 @@ import {
 import type { StoredStoryTurn } from '@attest/core';
 import {
   AgentInvocationError,
+  redactSecretJson,
   redactTransportText,
+  toStoredDiagnostics,
   type InvocationResult,
 } from '@attest/executor/invoke';
-import { writeModelTurn } from '@attest/runtime';
+import { writeModelTurn, type CaseExecution } from '@attest/runtime';
 
-import { redactInvocation } from '../agent/adapter/evidence-redaction.js';
-import { recoverOrdinary } from '../agent/adapter/lifecycle-cause.js';
-import { resolveNativeAgent } from '../agent/adapter/resolve-native-agent.js';
+import { redactInvocation, redactWarnings } from '../agent/adapter/evidence-redaction.js';
 import type { createEvalAgentInvocation } from './eval-agent-invocation.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 
@@ -28,9 +29,10 @@ type GeneratedTurn = NonNullable<StoredStoryTurn['generated']>;
 type WriterResult = {
   generated: GeneratedTurn;
   secrets: readonly string[];
+  warnings: readonly ContractWarning[];
 } & (
   | { output: JsonValue }
-  | { error: AgentInvocationError; evidence: Pick<InvocationResult, 'attempts' | 'diagnostics'> }
+  | { error: AgentInvocationError; evidence: Pick<CaseExecution, 'attempts' | 'diagnostics'> }
 );
 
 type WriterOptions = {
@@ -40,31 +42,11 @@ type WriterOptions = {
   input: TurnWriterInput;
   timeoutMs: number;
   signal: AbortSignal;
+  /** Values bound to the case's agents. A model writer's provider must not get them. */
+  boundSecrets: readonly string[];
   secrets: readonly string[];
   sandboxArtifactSegment: string;
   workerDirectory?: string;
-};
-
-/**
- * Reads the values bound to a writer without starting it. An unresolvable binding yields none here;
- * the same failure is reported on the first turn that needs the writer.
- */
-const resolveWriterSecrets = (writer: WriterOptions['writer'] | undefined, projectRoot: string) => {
-  if (writer === undefined) return Effect.succeed<readonly string[]>([]);
-
-  if ('model' in writer) {
-    const keys = [process.env.ANTHROPIC_API_KEY, process.env.OPENAI_API_KEY];
-
-    return Effect.succeed<readonly string[]>(keys.flatMap((key) => key || []));
-  }
-
-  return recoverOrdinary(
-    Effect.map(
-      resolveNativeAgent(writer.agent, projectRoot),
-      ({ secrets }): readonly string[] => secrets,
-    ),
-    () => Effect.succeed([]),
-  );
 };
 
 /** Dispatches the writer through the run's transport owner and redacts its durable receipt. */
@@ -78,12 +60,12 @@ const generateTurn = Effect.fn('generateTurn')(function* (
   const identity = 'model' in writer ? writer.model : writer.agent.id;
   const secrets = [...options.secrets];
   let usage: GeneratedTurn['usage'];
+  let warnings: ContractWarning[] = [];
 
-  const evidence = (status: GeneratedTurn['status']): GeneratedTurn => ({
+  const evidence = (): GeneratedTurn => ({
     writer: agent ? { agent_id: identity } : { model: identity },
     instructions: redactTransportText(input.instructions, secrets),
-    durationMs: performance.now() - started,
-    status,
+    duration_ms: performance.now() - started,
     usage,
   });
 
@@ -98,9 +80,10 @@ const generateTurn = Effect.fn('generateTurn')(function* (
       : { attempts: [], diagnostics: {} };
 
     return {
-      generated: evidence('failed'),
+      generated: evidence(),
       secrets,
-      evidence: { attempts, diagnostics },
+      warnings,
+      evidence: { attempts, diagnostics: toStoredDiagnostics(diagnostics) },
       error: new AgentInvocationError(
         code,
         redactTransportText(
@@ -114,11 +97,23 @@ const generateTurn = Effect.fn('generateTurn')(function* (
   let output: JsonValue;
 
   if ('model' in writer) {
-    const result = yield* Effect.result(writeModelTurn(writer.model, input, { signal, timeoutMs }));
+    const result = yield* Effect.result(
+      writeModelTurn({
+        model: writer.model,
+        input,
+        redact: (value) => redactSecretJson(value, options.boundSecrets),
+        signal,
+        timeoutMs,
+      }),
+    );
 
     if (Result.isFailure(result)) return failure(result.failure.code, result.failure.message);
     output = result.success.output;
-    usage = result.success.usage;
+    const tokens = result.success.usage;
+
+    if (tokens !== undefined) {
+      usage = { input_tokens: tokens.inputTokens, output_tokens: tokens.outputTokens };
+    }
   } else {
     const result = yield* invoke(
       { ...request, protocol: AGENT_PROTOCOL, input },
@@ -128,12 +123,13 @@ const generateTurn = Effect.fn('generateTurn')(function* (
         sandboxArtifactSegment: options.sandboxArtifactSegment,
         signal,
         workerDirectory: options.workerDirectory,
-        writer: true,
+        role: 'writer',
       },
     );
 
     secrets.push(...result.secrets);
     const invocation = result.invocation;
+    warnings = redactWarnings(invocation.warnings, secrets);
 
     if (invocation.status === 'invocation_error')
       return failure(
@@ -154,7 +150,7 @@ const generateTurn = Effect.fn('generateTurn')(function* (
   if (isString(output) && output.trim() === '')
     return failure('invalid_envelope', 'Writer returned a blank prompt.');
 
-  return { generated: evidence('completed'), output, secrets };
+  return { generated: evidence(), output, secrets, warnings };
 });
 
-export { generateTurn, resolveWriterSecrets, type WriterResult };
+export { generateTurn, type WriterResult };

@@ -21,6 +21,7 @@ import {
 } from '../../errors/cli-error.js';
 import { createCliFailureResult } from '../../output/cli-protocol.js';
 import type { CliIo } from '../shared/command-context.js';
+import { toTerminalLine } from '../shared/terminal-text.js';
 import { issueDiagnostics } from './eval-request.js';
 import { withRunDetails } from './executed-run.js';
 
@@ -66,14 +67,16 @@ const renderHumanProgress = (event: EvalEvent): string | undefined => {
     case 'case_started':
       return `[${event.data.configured_index + 1}] ${event.data.test_id}/${event.data.case_id} started.`;
     case 'case_completed': {
-      const { configured_index, test_id, case_id, verdict, story_turns } = event.data;
+      const { configured_index, test_id, case_id, verdict, turn_receipts } = event.data;
       const summary = `[${configured_index + 1}] ${test_id}/${case_id} ${verdict}.`;
 
-      if (story_turns === undefined) return summary;
+      if (turn_receipts === undefined) return summary;
 
       return [
         summary,
-        ...story_turns.map((turn) => `  Turn ${turn.turn_index} ${turn.verdict}  ${turn.path}`),
+        ...turn_receipts.map(
+          (turn) => `  Turn ${turn.turn_index} ${turn.verdict}  ${toTerminalLine(turn.path)}`,
+        ),
       ].join('\n');
     }
 
