@@ -92,7 +92,7 @@ const assertApplicableAuthoringFlags = Effect.fn('assertApplicableAuthoringFlags
   }
 });
 
-/** Builds the one readiness probe a background agent was given. */
+/** Builds the one readiness check a background agent was given. */
 const backgroundReadiness = Effect.fn('backgroundReadiness')(function* (
   fields: AgentAddFields,
 ): Effect.fn.Return<
@@ -398,7 +398,7 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
     if (readiness.length !== 1 || fields.invokeUrl === undefined) {
       return yield* new LocalError(
         'cli_missing_input',
-        'Background agents require invoke URL and exactly one readiness probe.',
+        'A background agent needs an invoke URL and exactly one readiness check.',
         {
           path: '--invoke-url',
           hint: 'Pass --invoke-url plus one of --readiness-http, --readiness-tcp, or --readiness-stderr.',

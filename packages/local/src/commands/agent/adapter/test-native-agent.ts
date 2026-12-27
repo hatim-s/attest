@@ -278,7 +278,7 @@ const invokeRedacted = Effect.fn('invokeRedacted')(function* (
   return redactInvocation(invocation, resolved.secrets);
 });
 
-/** Runs one supported adapter probe and returns only bounded, redacted evidence. */
+/** Tests one agent and returns only bounded, redacted evidence. */
 const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(function* (
   options: NativeAgentTestOptions,
 ) {
@@ -331,7 +331,7 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
       outcome: invocationOutcome(invocation),
     }) ?? Effect.void;
 
-    return yield* new LocalError(localCode, `Agent connection test failed: ${message}`, {
+    return yield* new LocalError(localCode, `Agent test failed: ${message}`, {
       hint:
         localCode === 'cancelled'
           ? 'Retry when cancellation is no longer required.'

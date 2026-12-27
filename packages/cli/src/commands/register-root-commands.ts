@@ -80,8 +80,8 @@ const viewScope = (options: ViewCommandOptions, registryPath: string): ViewScope
   return { kind: 'registry', registryPath };
 };
 
-/** Registers the run-store, trace, and protocol commands that sit directly under the root. */
-const registerRootCommands = ({
+/** Registers `web`, the local dashboard. */
+const registerWebCommand = ({
   io,
   program,
   registryPath,
@@ -92,9 +92,7 @@ const registerRootCommands = ({
   const web = addStoreOptions(
     program
       .command('web')
-      .description(
-        'Open the local dashboard over the project run store or every registered project.',
-      ),
+      .description('Open the local dashboard for this project, or for every registered project.'),
   )
     .option('--all', 'serve every project in the global registry')
     .option('--port <port>', 'loopback port; 0 chooses a free port', parsePort, 4412)
@@ -148,7 +146,10 @@ const registerRootCommands = ({
   setCliCommandHelpMetadata(web, {
     examples: ['attest web', 'attest web --all --no-open --port 0'],
   });
+};
 
+/** Registers `report`, which writes one run as an HTML file. */
+const registerReportCommand = ({ io, program, submit, workingDirectory }: CommandContext): void => {
   const report = addStoreOptions(
     program
       .command('report')
@@ -198,7 +199,10 @@ const registerRootCommands = ({
   setCliCommandHelpMetadata(report, {
     examples: ['attest report latest --output-file artifacts/run.html --output json'],
   });
+};
 
+/** Registers the `trace` group. */
+const registerTraceCommands = ({ io, program, submit, workingDirectory }: CommandContext): void => {
   const trace = program.command('trace').description('Convert and inspect trace data.');
 
   // It reads no project and asks nothing, so of the common options it takes only the format.
@@ -255,7 +259,10 @@ const registerRootCommands = ({
   setCliCommandHelpMetadata(traceConvert, {
     examples: ['attest trace convert export.json --output-file trace.json'],
   });
+};
 
+/** Registers `diff`, which compares two runs. */
+const registerDiffCommand = ({ io, program, submit, workingDirectory }: CommandContext): void => {
   const diffCommand = addStoreOptions(
     program.command('diff').description('Compare two persisted runs.'),
   )
@@ -297,7 +304,10 @@ const registerRootCommands = ({
       'attest diff 01ARZ3NDEKTSV4RRFFQ69G5FAA latest --output json',
     ],
   });
+};
 
+/** Registers `errors` and `help`, which describe the command line itself. */
+const registerProtocolCommands = ({ io, program, submit }: CommandContext): void => {
   const help = program
     .command('help [command...]')
     .description('Show human or machine-readable help for a registered command path.')
@@ -339,4 +349,10 @@ const registerRootCommands = ({
   });
 };
 
-export { registerRootCommands };
+export {
+  registerDiffCommand,
+  registerProtocolCommands,
+  registerReportCommand,
+  registerTraceCommands,
+  registerWebCommand,
+};

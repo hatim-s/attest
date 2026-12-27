@@ -64,7 +64,7 @@ Reference blockers can include the exact detach commands to run. Read every diag
 echo source values the error left out.
 
 Human output writes the code and message to stderr, followed by the path, diagnostics, and hint
-when available. For a failed connection test it includes any available redacted agent stderr and
+when available. For a failed `agent test` it includes any available redacted agent stderr and
 response excerpt. JSON output also includes `retryable`, the invocation code, and the attempt
 evidence. Commander renders malformed arguments as usage text. Check a command with
 `attest help <command> --output json` before calling it.
@@ -115,7 +115,7 @@ warnings are stored with the case evidence.
 | `transport_cleanup_unconfirmed` | Attest kept the response. A connection, sandbox, or temporary directory may remain.                       |
 | `output_truncated`              | Attest kept the output received before the provider reached its token limit.                              |
 | `process_observer_missing`      | Attest could not find `ps` on `PATH`. An eval run prints the warning once.                                |
-| `unmapped_input`                | The connection test sent a request with no mapping from the supplied case input.                          |
+| `unmapped_input`                | `agent test` sent a request with no mapping from the supplied case input.                                 |
 | `dropped_artifacts`             | The mapped HTTP response included artifacts that Attest could not preserve.                               |
 | `invalid_trace`                 | The response trace was dropped. Attest expects an `attest.trace` document in this field.                  |
 

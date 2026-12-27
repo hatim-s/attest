@@ -203,11 +203,11 @@ const renderShownResource = (result: ResourceShowResult): string => {
   }
 };
 
-/** Bounds a human probe preview while leaving the structured response intact. */
-const shortenProbeText = (text: string): string =>
+/** Shortens an agent's text for a person. JSON output keeps all of it. */
+const shortenPreview = (text: string): string =>
   text.length > 400 ? `${text.slice(0, 400)} [truncated]` : text;
 
-/** Shows the response and warnings from a connection test. */
+/** Shows the answer and warnings of `agent test`. */
 const renderAgentTestResult = ({
   agent_id: agentId,
   recorded_run_id: recordedRunId,
@@ -218,14 +218,14 @@ const renderAgentTestResult = ({
     response.error !== undefined
       ? [
           `Agent ${agentId} returned an error response.`,
-          `Agent error: ${shortenProbeText(JSON.stringify(response.error.message))}`,
+          `Agent error: ${shortenPreview(JSON.stringify(response.error.message))}`,
         ]
       : [
-          `Agent ${agentId} passed the connection test.`,
-          `Output: ${shortenProbeText(JSON.stringify(response.output))}`,
+          `Agent ${agentId} passed the test.`,
+          `Output: ${shortenPreview(JSON.stringify(response.output))}`,
         ];
 
-  for (const warning of warnings) lines.push(`Warning: ${shortenProbeText(warning.message)}`);
+  for (const warning of warnings) lines.push(`Warning: ${shortenPreview(warning.message)}`);
 
   if (recordedRunId !== undefined) lines.push(`Recorded run: ${recordedRunId}`);
 

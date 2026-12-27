@@ -26,7 +26,6 @@ import type { CommandContext } from './shared/command-context.js';
 import { renderCommandResult, renderResult } from './shared/command-result.js';
 import { localProject } from './shared/local-modules.js';
 import { localPrompt } from './shared/required-input.js';
-import { registerShowCommand } from './show/register-show-command.js';
 
 type ProjectInitCliOptions = MutationCliOptions & Pick<ProjectInitCommandOptions, 'name'>;
 
@@ -77,8 +76,8 @@ const registerProjectInit = (
   });
 };
 
-/** Registers the `project` group, the list and show readers, and schema output. */
-const registerProjectResourceCommands = (context: CommandContext): void => {
+/** Registers the `project` group and its shortcut `init`. */
+const registerProjectCommands = (context: CommandContext): void => {
   const project = context.program
     .command('project')
     .description('Initialize, inspect and register projects.');
@@ -165,7 +164,10 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
   setCliCommandHelpMetadata(project, {
     examples: ['attest project init', 'attest project show --output json', 'attest project list'],
   });
+};
 
+/** Registers `list`, which names the resources or runs of a project. */
+const registerListCommand = (context: CommandContext): void => {
   const list = addCommonOptions(
     context.program
       .command('list')
@@ -200,9 +202,10 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
   setCliCommandHelpMetadata(list, {
     examples: ['attest list tests', 'attest list runs --output json'],
   });
+};
 
-  registerShowCommand(context);
-
+/** Registers the `schema` group, which prints the JSON Schemas of the contracts. */
+const registerSchemaCommands = (context: CommandContext): void => {
   const schema = context.program
     .command('schema')
     .description('List or print generated contract JSON Schemas.');
@@ -248,4 +251,4 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
   });
 };
 
-export { registerProjectResourceCommands };
+export { registerListCommand, registerProjectCommands, registerSchemaCommands };

@@ -393,6 +393,12 @@ describe('runCli', () => {
     expect([...options.keys()]).toEqual(expect.arrayContaining(['output', 'project', 'dry-run']));
     expect(commands.map(({ usage }) => usage)).toContain('attest eval run [options] [test-id...]');
 
+    expect([...new Set(commands.map(({ usage }) => usage.split(' ')[1]))]).toEqual([
+      ...['project', 'init', 'agent', 'metric', 'test', 'eval'],
+      ...['list', 'show', 'diff', 'report', 'web'],
+      ...['trace', 'cloud', 'schema', 'help', 'errors'],
+    ]);
+
     for (const { usage } of commands) {
       const path = usage.split(' ').slice(1);
       const end = path.findIndex((word) => /^[[<]/u.test(word));

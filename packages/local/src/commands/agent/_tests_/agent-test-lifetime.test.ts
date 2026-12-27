@@ -70,7 +70,7 @@ describe('native probe lifetime', () => {
         ).then(valueFromExit),
       ).rejects.toMatchObject({
         code: 'invocation_failed',
-        message: 'Agent connection test failed: Invocation failed.',
+        message: 'Agent test failed: Invocation failed.',
       });
       expect(recorded).toHaveLength(1);
       expect(recorded[0]).toMatchObject({

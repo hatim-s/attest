@@ -131,7 +131,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
         hint:
           kind === 'jsonl_bridge'
             ? 'Set retries to zero; a sent bridge request is never replayed.'
-            : 'Use deterministic no-backoff retries for native per-case probes.',
+            : 'Retry a command agent without a delay: set the backoff kind to none.',
       },
     );
   }

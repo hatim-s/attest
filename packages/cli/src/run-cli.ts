@@ -15,8 +15,19 @@ import { registerCloudCommands } from './commands/cloud/register-cloud-commands.
 import { registerEvalCommands } from './commands/eval/eval-command.js';
 import { renderEvalFailureEvent, renderEvalResultLine } from './commands/eval/eval-output.js';
 import { registerMetricCommands } from './commands/metric/register-metric-commands.js';
-import { registerProjectResourceCommands } from './commands/register-project-resource-commands.js';
-import { registerRootCommands } from './commands/register-root-commands.js';
+import {
+  registerListCommand,
+  registerProjectCommands,
+  registerSchemaCommands,
+} from './commands/register-project-resource-commands.js';
+import {
+  registerDiffCommand,
+  registerProtocolCommands,
+  registerReportCommand,
+  registerTraceCommands,
+  registerWebCommand,
+} from './commands/register-root-commands.js';
+import { registerShowCommand } from './commands/show/register-show-command.js';
 import {
   createDefaultCliInteraction,
   type CliInteraction,
@@ -119,20 +130,28 @@ const createProgram = (
     .addOption(nonInteractiveOption());
 
   const commandContext = { ...context, program };
-  registerRootCommands(commandContext);
-  registerProjectResourceCommands(commandContext);
+  // Help lists the commands in this order: set up, build a test, run it, read results, the rest.
+  registerProjectCommands(commandContext);
   registerAgentCommands(commandContext);
   registerMetricCommands(commandContext);
   registerTestCommands(commandContext);
   registerEvalCommands(commandContext);
+  registerListCommand(commandContext);
+  registerShowCommand(commandContext);
+  registerDiffCommand(commandContext);
+  registerReportCommand(commandContext);
+  registerWebCommand(commandContext);
+  registerTraceCommands(commandContext);
   registerCloudCommands(commandContext);
+  registerSchemaCommands(commandContext);
+  registerProtocolCommands(commandContext);
   setCliCommandHelpMetadata(program, {
     examples: [
+      'attest init --name support',
+      'attest agent add bot --argv-json \'["node","agent.mjs"]\'',
+      'attest test add smoke --agent bot --cases cases.csv --check output-contains',
+      'attest eval run smoke',
       'attest help --output json',
-      'attest errors --output json',
-      'attest project init',
-      'attest list agents --output json',
-      'attest eval run --all --output jsonl',
     ],
   });
 

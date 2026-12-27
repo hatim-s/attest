@@ -25,20 +25,18 @@ type TestOptions = CommonCliOptions & {
   watch?: boolean;
 };
 
-/** Registers `agent test`, which probes one agent and can be cancelled by a signal. */
+/** Registers `agent test`, which sends one agent a request and can be cancelled by a signal. */
 const registerAgentTestCommand = (agent: Command, context: CommandContext): void => {
   const test = addCommonOptions(
     agent
       .command('test')
-      .description(
-        'Probe one native, managed-process, HTTP, polling, streaming, or WebSocket agent contract.',
-      )
+      .description('Test one agent: send it one input and show its answer.')
       .argument('[agent-id]', 'agent id'),
   )
     .option('--input <json>', 'test input; text that is not JSON is sent as text')
     .option('--input-file <path|->', 'read test input JSON from a file or stdin')
     .option('--from-json <path|->', 'read one agent.test request')
-    .option('--record', 'persist this probe as an eval run')
+    .option('--record', 'keep this test as a run')
     .option('--watch', 'show human transport progress')
     .action((agentId: string | undefined, options: TestOptions, leaf: Command) =>
       context.submit(
