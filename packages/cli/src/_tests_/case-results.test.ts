@@ -95,13 +95,14 @@ it('explains every case that did not pass, in the run and when it is read back',
           {
             case_id: 'no',
             verdict: 'fail',
-            metrics: [{ name: 'exact', status: 'evaluated', score: 0, pass: false }],
+            input_excerpt: 'no',
+            metrics: [{ metric_id: 'exact', status: 'evaluated', score: 0, pass: false }],
             reason: 'exact failed: expected "yes", got "no"',
           },
           {
             case_id: 'crash',
             verdict: 'error',
-            metrics: [{ name: 'exact', status: 'error', kind: 'skipped_no_output' }],
+            metrics: [{ metric_id: 'exact', status: 'error', kind: 'skipped_no_output' }],
             reason: 'nonzero_exit: CLI agent exited with code 3 (stderr: rejected [REDACTED])',
           },
           { test_id: 'first', case_id: 'shared', verdict: 'fail' },
@@ -137,6 +138,7 @@ it('explains every case that did not pass, in the run and when it is read back',
     'third/scripted',
   ]);
   expect(errorLine('crash')).toContain('first/crash  nonzero_exit');
+  expect(lines).toContain('         input: crash');
   expect(errorLine('scripted')).toContain('third/scripted  [script error]  script error');
 
   const scripted = await runCommand(root, ['show', 'case', 'scripted']);
@@ -150,7 +152,12 @@ it('explains every case that did not pass, in the run and when it is read back',
 
   const latest = await runJson(root, ['show', 'run', 'latest', '--cases', 'all']);
   expect(latest.document).toMatchObject({
-    result: { resource: { cases: [{ case_id: 'yes', verdict: 'pass' }], omitted_cases: 0 } },
+    result: {
+      resource: {
+        cases: [{ case_id: 'yes', input_excerpt: 'yes', verdict: 'pass' }],
+        omitted_cases: 0,
+      },
+    },
   });
 
   const crash = await runJson(root, ['show', 'case', 'crash']);

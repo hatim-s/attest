@@ -49,7 +49,8 @@ in an error has the same list in `error.details`, next to `run_id`, `status` and
   "test_id": "smoke",
   "case_id": "refund",
   "verdict": "error",
-  "metrics": [{ "name": "answer", "status": "error", "kind": "skipped_no_output" }],
+  "input_excerpt": "What is the refund window?",
+  "metrics": [{ "metric_id": "answer", "status": "error", "kind": "skipped_no_output" }],
   "reason": "nonzero_exit: CLI agent exited with code 1 (stderr: KeyError: 'boom')"
 }
 ```
@@ -74,8 +75,10 @@ attest show case refund-basic
 attest show case refund-basic --test refund --run 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json
 ```
 
-`show run` prints the counts and the cases that did not pass, each with its verdict, scores and
-reason, in the order the run selected them. JSON adds the duration. `--cases all` includes the passing
+`show run` prints the counts and the cases that did not pass, each with its verdict, scores, reason
+and input, in the order the run selected them. JSON adds the duration. The input is one line of the
+stored, redacted input, cut at 200 characters: `input_excerpt` in JSON. For a story it is the first
+turn that did not pass. `--cases all` includes the passing
 cases. The output holds up to 100 cases, and `omitted_cases` counts the rest. A metric that was
 skipped because the agent gave no output is left out of the printed scores. JSON lists it with
 `"kind": "skipped_no_output"`.
@@ -121,7 +124,8 @@ attest eval run refund safety --output human
 attest eval run --all --concurrency 4 --timeout 2m --output json
 ```
 
-Repeat `--case <case-id>` to select exact case ids. Repeat `--tag <tag>` to require every selected
+Repeat `--case <case-id>` to select exact case ids. `--case` is a filter, so it matches that id in
+every selected test. To run one case of one test, use `attest eval run <test-id> --case <case-id>`. Repeat `--tag <tag>` to require every selected
 tag. The resolver freezes selected tests and cases, resource hashes, project hash, configured
 order, effective concurrency/timeout/output, and optional Git metadata before execution.
 Detecting a dirty work tree needs Git 2.17 or later. With an older Git, the run records it as not dirty.
@@ -169,8 +173,10 @@ of exactly what ran.
 
 JSON requests use `folders`, `dataset_ids`, and `sample: {"count":25,"seed":"review-42"}`
 alongside existing `case_ids` and `tags`. Snapshots, run-start events, and successful results
-include `selection` with total, matched, and selected counts plus resolved sampling metadata.
-The total counts cases in the selected tests after dataset attachment filters. Excluded cases
+include `selection` with its counts and the resolved sampling metadata. In events and results,
+`available_cases` counts the cases of the selected tests after dataset attachment filters,
+`matched_cases` those that passed the other filters, and `selected_cases` those that run. The stored
+snapshot calls the first one `total_cases`. Excluded cases
 are not skipped executions. A passing subset run describes only its selected cases.
 
 When either run selects a subset of cases or the runs select different tests, baseline comparisons

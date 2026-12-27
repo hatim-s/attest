@@ -1,10 +1,9 @@
 import * as Schema from 'effect/Schema';
 
 import { nonnegativeIntegerSchema } from '../schema/scalars.js';
+import { caseResultVerdictSchema, metricNameFields } from './case-result.js';
 
 const passRateSchema = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }));
-
-const verdictSchema = Schema.Literals(['pass', 'fail', 'error']);
 
 const caseChangeKindSchema = Schema.Literals([
   'added',
@@ -17,7 +16,7 @@ const caseChangeKindSchema = Schema.Literals([
 
 /** How one metric moved between the two runs. A side without a score has none. */
 const metricChangeSchema = Schema.Struct({
-  name: Schema.NonEmptyString,
+  ...metricNameFields,
   baseline_score: Schema.optional(Schema.Finite),
   candidate_score: Schema.optional(Schema.Finite),
   delta: Schema.optional(Schema.Finite),
@@ -49,8 +48,8 @@ const runComparisonSchema = Schema.Struct({
       kind: caseChangeKindSchema,
       // The verdict flipped although the scores are the same.
       flakiness: Schema.optional(Schema.Literal('suspected')),
-      baseline_verdict: Schema.optional(verdictSchema),
-      candidate_verdict: Schema.optional(verdictSchema),
+      baseline_verdict: Schema.optional(caseResultVerdictSchema),
+      candidate_verdict: Schema.optional(caseResultVerdictSchema),
       metrics: Schema.Array(metricChangeSchema),
     }),
   ),

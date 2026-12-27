@@ -9,6 +9,9 @@ import { evalRunIdSchema } from './run.js';
 /** Longest reason, in UTF-16 units, so one always fits a terminal line and a JSONL event. */
 const CASE_REASON_LIMIT = 300;
 
+/** Longest input excerpt, in UTF-16 units. */
+const INPUT_EXCERPT_LIMIT = 200;
+
 /** Most cases a run result names; `attest show run` lists the rest. */
 const FAILING_CASE_LIMIT = 20;
 
@@ -17,32 +20,44 @@ const REGRESSED_CASE_LIMIT = 20;
 
 const caseReasonSchema = Schema.NonEmptyString.check(Schema.isMaxLength(CASE_REASON_LIMIT));
 
+const inputExcerptSchema = Schema.NonEmptyString.check(Schema.isMaxLength(INPUT_EXCERPT_LIMIT));
+
 const caseResultVerdictSchema = Schema.Literals(['pass', 'fail', 'error']);
 
 const durationSchema = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
+
+/** Names a metric result. `turn_id` is the story turn it graded, and is absent for any other case. */
+const metricNameFields = {
+  metric_id: Schema.NonEmptyString,
+  turn_id: Schema.optional(Schema.NonEmptyString),
+};
 
 /** What each metric concluded, without its text; an errored metric has a kind and no score. */
 const metricOutcomesSchema = Schema.Array(
   Schema.Union([
     Schema.Struct({
-      name: Schema.NonEmptyString,
+      ...metricNameFields,
       status: Schema.Literal('evaluated'),
       score: Schema.Finite,
       pass: Schema.Boolean,
     }),
     Schema.Struct({
-      name: Schema.NonEmptyString,
+      ...metricNameFields,
       status: Schema.Literal('error'),
       kind: Schema.NonEmptyString,
     }),
   ]),
 );
 
-/** Names one case that did not pass and says why in one line. A long list leaves out `metrics`. */
+/**
+ * Names one case that did not pass, with its input and the reason in one line each. A long list
+ * leaves out `metrics`, and then `input_excerpt`.
+ */
 const failingCaseSchema = Schema.Struct({
   test_id: resourceIdSchema,
   case_id: resourceIdSchema,
   verdict: Schema.Literals(['fail', 'error']),
+  input_excerpt: Schema.optional(inputExcerptSchema),
   metrics: Schema.optional(metricOutcomesSchema),
   reason: caseReasonSchema,
 });
@@ -86,12 +101,13 @@ const caseResultSchema = Schema.Struct({
   case_id: Schema.NonEmptyString,
   verdict: caseResultVerdictSchema,
   duration_ms: durationSchema,
+  input_excerpt: Schema.optional(inputExcerptSchema),
   metrics: metricOutcomesSchema,
   reason: Schema.optional(caseReasonSchema),
 });
 
 const caseMetricIdentityFields = {
-  name: Schema.NonEmptyString,
+  ...metricNameFields,
   kind: Schema.Literals(['assertion', 'exec', 'judge']),
   rationale: Schema.optional(Schema.String),
 };
@@ -214,12 +230,15 @@ type TraceSummary = typeof traceSummarySchema.Type;
 export {
   CASE_REASON_LIMIT,
   FAILING_CASE_LIMIT,
+  INPUT_EXCERPT_LIMIT,
   REGRESSED_CASE_LIMIT,
   baselineComparisonSchema,
   caseDetailSchema,
   caseReasonSchema,
   caseResultSchema,
+  caseResultVerdictSchema,
   failingCaseListSchema,
+  metricNameFields,
   metricOutcomesSchema,
   sampledCaseFields,
   type BaselineComparison,

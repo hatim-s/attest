@@ -40,9 +40,7 @@ const caseSelectionSchema = Schema.Struct({
   sample: Schema.optional(sampleRequestSchema),
 });
 
-/** Records selection coverage and the resolved sampling seed for an immutable run. */
-const caseSelectionSummarySchema = Schema.Struct({
-  total_cases: nonnegativeIntegerSchema,
+const selectionFields = {
   matched_cases: nonnegativeIntegerSchema,
   selected_cases: nonnegativeIntegerSchema,
   sample: Schema.optional(
@@ -52,6 +50,12 @@ const caseSelectionSummarySchema = Schema.Struct({
       algorithm: Schema.Literal('hash-rank-v1'),
     }),
   ),
+};
+
+/** Records selection coverage and the resolved sampling seed for an immutable run. */
+const caseSelectionSummarySchema = Schema.Struct({
+  total_cases: nonnegativeIntegerSchema,
+  ...selectionFields,
 }).check(
   Schema.makeFilter((value) =>
     value.selected_cases <= value.matched_cases && value.matched_cases <= value.total_cases
@@ -60,15 +64,34 @@ const caseSelectionSummarySchema = Schema.Struct({
   ),
 );
 
+/**
+ * The recorded selection as CLI results print it. `available_cases` counts the cases of the chosen
+ * tests before the filters, while `total_cases` always means the cases of the run itself.
+ */
+const selectionResultSchema = Schema.Struct({
+  available_cases: nonnegativeIntegerSchema,
+  ...selectionFields,
+}).check(
+  Schema.makeFilter((value) =>
+    value.selected_cases <= value.matched_cases && value.matched_cases <= value.available_cases
+      ? undefined
+      : 'Selected counts must not exceed matched or available counts.',
+  ),
+);
+
 type CaseSelection = typeof caseSelectionSchema.Type;
 
 type CaseSelectionSummary = typeof caseSelectionSummarySchema.Type;
+
+type SelectionResult = typeof selectionResultSchema.Type;
 
 export {
   uniqueValuesSchema,
   testIdListSchema,
   caseSelectionSchema,
   caseSelectionSummarySchema,
+  selectionResultSchema,
   type CaseSelection,
   type CaseSelectionSummary,
+  type SelectionResult,
 };

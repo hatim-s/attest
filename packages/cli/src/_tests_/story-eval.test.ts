@@ -163,24 +163,52 @@ it('keeps structured inputs intact and applies a metric override for just one tu
     result: {
       resource: {
         turns: [
-          { turn_id: 'first', metrics: [{ name: 'first' }, { name: 'second' }] },
+          { turn_id: 'first', metrics: [{ metric_id: 'first' }, { metric_id: 'second' }] },
           {
             turn_id: 'paint',
             input: { edit: 'paint' },
             expected: 'private-1',
             output: 'fixed',
-            metrics: [{ name: 'first' }, { name: 'second' }],
+            metrics: [{ metric_id: 'first' }, { metric_id: 'second' }],
           },
           {
             turn_id: 'keep',
             input: 'Keep it',
-            metrics: [{ name: 'first' }],
+            metrics: [{ metric_id: 'first' }],
             generated_by: { writer: { agent_id: 'customer' }, instructions: 'Keep it' },
           },
         ],
       },
     },
   });
+
+  // A list of cases says which turn each metric graded.
+  const graded = ['first', 'paint', 'keep'].flatMap((turn_id) =>
+    ['first', 'second'].map((metric_id) => ({ metric_id, turn_id })),
+  );
+
+  const shown = await runJson(root, ['show', 'run', 'latest']);
+  expect(shown.document).toMatchObject({
+    result: {
+      resource: {
+        cases: [
+          { case_id: 'structured', metrics: graded.slice(0, 5) },
+          { case_id: 'writer-correction', metrics: graded },
+        ],
+      },
+    },
+  });
+
+  const compared = await runJson(root, ['diff', 'latest', 'latest']);
+  expect(compared.document).toMatchObject({
+    result: {
+      cases: [
+        { case_id: 'structured', metrics: graded.slice(0, 5) },
+        { case_id: 'writer-correction', metrics: graded },
+      ],
+    },
+  });
+
   expect(corrected.document).toMatchObject({
     result: {
       resource: {

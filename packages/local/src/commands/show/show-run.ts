@@ -8,6 +8,7 @@ import {
 } from '@attest/contracts';
 import { evaluatePassGates } from '@attest/runtime';
 import {
+  caseInputExcerpt,
   caseReason,
   MAX_PAGE_LIMIT,
   readStoryTurnReceipts,
@@ -36,7 +37,8 @@ const toCaseResult = (record: CaseRecord): CaseResult => {
     case_id: record.caseId,
     verdict,
     duration_ms: record.durationMs,
-    metrics: toMetricOutcomes(record.metrics),
+    input_excerpt: caseInputExcerpt(record),
+    metrics: toMetricOutcomes(record.metrics, record.diagnostics.storyTurns),
   };
 
   return verdict === 'pass' ? result : { ...result, reason: caseReason(record) };

@@ -106,7 +106,7 @@ const renderHumanFinalResult = (
     ...(selection === undefined
       ? []
       : [
-          `  selection: ${selection.selected_cases} of ${selection.total_cases} cases, ${selection.matched_cases} matched`,
+          `  selection: ${selection.selected_cases} of ${selection.available_cases} cases, ${selection.matched_cases} matched`,
           ...(selection.sample === undefined ? [] : [`  sample seed: ${selection.sample.seed}`]),
           ...renderSampledCases(run),
         ]),

@@ -44,7 +44,7 @@ A normal evaluated failure is a successful protocol result with a failing verdic
         "test_id": "smoke",
         "case_id": "refund",
         "verdict": "fail",
-        "metrics": [{ "name": "answer", "status": "evaluated", "score": 0, "pass": false }],
+        "metrics": [{ "metric_id": "answer", "status": "evaluated", "score": 0, "pass": false }],
         "reason": "answer failed: value at $.output did not equal the expected value"
       }
     ],
@@ -86,7 +86,7 @@ A run that executed but had a case error, a timeout or a failed write returns a 
           "test_id": "smoke",
           "case_id": "refund",
           "verdict": "error",
-          "metrics": [{ "name": "answer", "status": "error", "kind": "skipped_no_output" }],
+          "metrics": [{ "metric_id": "answer", "status": "error", "kind": "skipped_no_output" }],
           "reason": "nonzero_exit: CLI agent exited with code 1 (stderr: KeyError: 'boom')"
         }
       ],

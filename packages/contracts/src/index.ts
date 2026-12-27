@@ -250,7 +250,7 @@ export type {
 
 export { caseSelectionSchema, testIdListSchema } from './eval/selection.js';
 
-export type { CaseSelection, CaseSelectionSummary } from './eval/selection.js';
+export type { CaseSelection, CaseSelectionSummary, SelectionResult } from './eval/selection.js';
 
 export {
   LATEST_RUN,
@@ -291,6 +291,7 @@ export type {
 export {
   CASE_REASON_LIMIT,
   FAILING_CASE_LIMIT,
+  INPUT_EXCERPT_LIMIT,
   REGRESSED_CASE_LIMIT,
   caseDetailSchema,
   caseResultSchema,

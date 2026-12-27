@@ -13,6 +13,7 @@ import type {
   InvocationErrorCode,
   TestCase,
   Trace,
+  MetricOutcomes,
 } from '@attest/contracts';
 import type {
   CaseVerdict,
@@ -90,6 +91,10 @@ type NormalizedEvalCaseResult = {
   started_at: string;
   duration_ms: number;
   metric_results: readonly StoredMetricEvaluation[];
+  /** The metric results as events and results print them. */
+  metrics: MetricOutcomes;
+  /** One short line of the stored input; absent when the case never got one. */
+  input_excerpt?: string;
   /** Says in one line why the case did not pass; absent when it did. */
   reason?: string;
 };

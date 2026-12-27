@@ -394,7 +394,7 @@ describe('runConfiguration', () => {
 
     if (started?.event !== 'run_started') throw new Error('Expected sampled run start.');
     expect(started.data.selection).toMatchObject({
-      total_cases: 13,
+      available_cases: 13,
       matched_cases: 6,
       selected_cases: 3,
     });

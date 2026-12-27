@@ -52,7 +52,7 @@ const renderMetric = (metric: CaseDetail['metrics'][number]): string[] => {
     const { kind, message, stderr_excerpt } = metric.error;
 
     return [
-      `  ERROR  ${metric.name} (${metric.kind})`,
+      `  ERROR  ${metric.metric_id} (${metric.kind})`,
       ...indent(`${kind}: ${clipHead(message)}`, 4),
       ...(stderr_excerpt === undefined
         ? []
@@ -62,7 +62,7 @@ const renderMetric = (metric: CaseDetail['metrics'][number]): string[] => {
   }
 
   return [
-    `  ${metric.pass ? 'PASS ' : 'FAIL '}  ${metric.name} (${metric.kind})  score ${formatScore(metric.score)}`,
+    `  ${metric.pass ? 'PASS ' : 'FAIL '}  ${metric.metric_id} (${metric.kind})  score ${formatScore(metric.score)}`,
     ...metric.failed_checks.flatMap((reason) => indent(`failed check: ${clipHead(reason)}`, 4)),
     ...(metric.corrections ?? []).flatMap(({ id, instruction }) =>
       indent(`correction ${id}: ${clipHead(instruction)}`, 4),

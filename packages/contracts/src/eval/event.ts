@@ -10,13 +10,14 @@ import { cliFailureResultSchema, cliSuccessResultSchema } from '../cli/protocol.
 import {
   baselineComparisonSchema,
   caseReasonSchema,
+  caseResultVerdictSchema,
   failingCaseListSchema,
   metricOutcomesSchema,
   sampledCaseFields,
 } from './case-result.js';
 import { caseOutcomeSchema, storyTurnReceiptsSchema } from './execution.js';
 import { evalRunIdSchema } from './run.js';
-import { caseSelectionSummarySchema } from './selection.js';
+import { selectionResultSchema } from './selection.js';
 import { resourceIdSchema, sha256Schema } from '../project/shared.js';
 import { CLI_EVENT_SCHEMA_ID } from '../schema/identifiers.js';
 
@@ -70,7 +71,7 @@ const evalRunStartedEventSchema = evalEventVariant(
   Schema.Struct({
     run_id: evalRunIdSchema,
     snapshot_hash: sha256Schema,
-    selection: Schema.optional(caseSelectionSummarySchema),
+    selection: Schema.optional(selectionResultSchema),
     total_cases: nonnegativeIntegerSchema,
     concurrency: positiveIntegerSchema,
     timeout_ms: positiveIntegerSchema,
@@ -97,7 +98,7 @@ const evalCaseCompletedEventSchema = evalEventVariant(
     completion_index: nonnegativeIntegerSchema,
     turn_receipts: Schema.optional(storyTurnReceiptsSchema),
     outcome: caseOutcomeSchema,
-    verdict: Schema.Literals(['pass', 'fail', 'error']),
+    verdict: caseResultVerdictSchema,
     // Absent when the metrics do not fit the event.
     metrics: Schema.optional(metricOutcomesSchema),
     // Absent on a passing case.
@@ -121,7 +122,7 @@ const evalRunResultPayloadFields = {
   snapshot_hash: sha256Schema,
   status: Schema.Literal('completed'),
   summary: evalRunSummarySchema,
-  selection: Schema.optional(caseSelectionSummarySchema),
+  selection: Schema.optional(selectionResultSchema),
   ...sampledCaseFields,
   baseline_run_id: Schema.optional(evalRunIdSchema),
   baseline_comparison: Schema.optional(baselineComparisonSchema),

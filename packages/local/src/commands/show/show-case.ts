@@ -3,11 +3,13 @@ import * as Schema from 'effect/Schema';
 import { parseWithSchemaSync, type CaseDetail, type CaseTurn } from '@attest/contracts';
 import {
   caseReason,
+  createMetricNamer,
   failedCheckReasons,
   metricStderr,
   StoreError,
   summarizeCaseRecord,
   type CaseRecord,
+  type MetricName,
   type RunStore,
   type StoredMetricEvaluation,
   type StoredStoryTurn,
@@ -124,9 +126,12 @@ const locateCase = Effect.fn('locateCase')(function* (store: RunStore, query: Ca
     );
 });
 
-const toMetricDetail = (metric: StoredMetricEvaluation): CaseDetail['metrics'][number] => {
+const toMetricDetail = (
+  metric: StoredMetricEvaluation,
+  name: MetricName,
+): CaseDetail['metrics'][number] => {
   const identity = {
-    name: metric.metricName,
+    ...name,
     kind: metric.kind,
     rationale: metric.rationale,
   };
@@ -156,7 +161,7 @@ const toTurn = (turn: StoredStoryTurn): CaseTurn => {
     duration_ms: turn.duration_ms,
     input: turn.input,
     expected: turn.expected,
-    metrics: turn.metrics.map(toMetricDetail),
+    metrics: turn.metrics.map((metric) => toMetricDetail(metric, { metric_id: metric.metricName })),
   };
 
   const generated = turn.generated;
@@ -206,6 +211,7 @@ const showCase = Effect.fn('showCase')(function* (root: string, query: CaseQuery
       const { storyTurns, caseDefinition } = record.diagnostics;
 
       const { verdict } = summarizeCaseRecord(record);
+      const nameMetric = createMetricNamer(storyTurns);
 
       return {
         run_id: record.runId,
@@ -226,7 +232,9 @@ const showCase = Effect.fn('showCase')(function* (root: string, query: CaseQuery
         ...toOutcome(record),
         lifecycle_error: record.diagnostics.lifecycleError,
         stderr_excerpt: record.diagnostics.stderrExcerpt,
-        metrics: record.metrics.map(toMetricDetail),
+        metrics: record.metrics.map((metric) =>
+          toMetricDetail(metric, nameMetric(metric.metricName)),
+        ),
       } satisfies CaseDetail;
     }),
   );

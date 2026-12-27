@@ -73,7 +73,8 @@ const agentOutcomeBranches = () => [
 
 const agentResponseRules = 'the agent response carries exactly one of output or error';
 
-const selectionRules = 'selection counts satisfy selected_cases <= matched_cases <= total_cases';
+const selectionRules = (whole: 'available_cases' | 'total_cases') =>
+  `selection counts satisfy selected_cases <= matched_cases <= ${whole}`;
 
 const agentResourceRules = [
   'polling needs exactly one status URL source, ordered intervals, and disjoint terminal values',
@@ -186,7 +187,7 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
     {
       schema: evalRunSchema,
       invariants: runtimeOnly(
-        `${selectionRules}, and selection.selected_cases equals the selected case count`,
+        `${selectionRules('total_cases')}, and selection.selected_cases equals the selected case count`,
       ),
     },
   ],
@@ -196,7 +197,7 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
       documentId: CLI_EVENT_SCHEMA_ID,
       schema: evalEventSchema,
       invariants: runtimeOnly(
-        `${selectionRules}; sequencing across a stream is checked by the stream parser`,
+        `${selectionRules('available_cases')}; sequencing across a stream is checked by the stream parser`,
       ),
     },
   ],

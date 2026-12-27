@@ -76,9 +76,11 @@ Every command follows these rules, and a new command must too.
 
 - JSON fields are snake_case. The field name ends in its unit or kind: `_ms`, `_count`, `_hash`,
   `_at`, `_path`.
-- One thing has one name. A run is `run_id`, a test `test_id`, a case `case_id`, the number of cases
-  in a run `total_cases`, and the hash of what a run executed `snapshot_hash`. Several ids are
+- One thing has one name. A run is `run_id`, a test `test_id`, a case `case_id`, a metric
+  `metric_id`, a story turn `turn_id`, and the hash of what a run executed `snapshot_hash`. Several ids are
   `test_ids`. Two runs side by side are `baseline_` and `candidate_`.
+- `total_cases` counts the cases of the run, or of the test in a list of tests. `available_cases`
+  counts the cases of the selected tests before the filters.
 - An authored resource document keeps `id`, because the document is the resource. A field that
   points to it from elsewhere is `agent_id`, `test_id`, `metric_id` or `dataset_id`.
 - `list` returns `{ "items": [...] }` and adds `resource_type`. `show` returns `resource_type` and
