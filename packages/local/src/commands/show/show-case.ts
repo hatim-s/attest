@@ -1,11 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import {
-  parseWithSchemaSync,
-  type CaseDetail,
-  type CaseTurn,
-  type TestCase,
-} from '@attest/contracts';
+import { parseWithSchemaSync, type CaseDetail, type CaseTurn } from '@attest/contracts';
 import {
   caseReason,
   failedCheckReasons,
@@ -19,17 +14,9 @@ import {
 } from '@attest/core';
 
 import { LocalError } from '../../errors/index.js';
-import {
-  redactCaseDefinition,
-  redactProbeValue,
-  sensitiveFieldValues,
-} from '../agent/adapter/evidence-redaction.js';
-import { resolveWriterSecrets } from '../eval/eval-turn-writer.js';
-import { loadCommandProject } from '../project/load-command-project.js';
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
 import { missingRun, resolveRunId } from '../run-store/resolve-run-id.js';
 import { withRunNotFound } from '../run-store/run-not-found.js';
-import { expectedAtTurn, unchangedCase } from './unchanged-case.js';
 import { summarizeTrace } from './summarize-trace.js';
 
 type CaseQuery = { id: string; runId?: string; testId?: string };
@@ -148,6 +135,7 @@ const toMetricDetail = (metric: StoredMetricEvaluation): CaseDetail['metrics'][n
     ? {
         ...identity,
         status: metric.status,
+        corrections: metric.corrections,
         score: metric.score,
         pass: metric.pass,
         failed_checks: failedCheckReasons(metric),
@@ -159,16 +147,7 @@ const toMetricDetail = (metric: StoredMetricEvaluation): CaseDetail['metrics'][n
       };
 };
 
-type LegacyCase = { definition: TestCase; secrets: readonly string[] };
-
-/** Redacts the project's fallback expectation before presentation. */
-const legacyExpected = ({ definition, secrets }: LegacyCase, index: number) => {
-  const expected = expectedAtTurn(definition, index);
-
-  return expected === undefined ? undefined : redactProbeValue(expected, secrets);
-};
-
-const toTurn = (turn: StoredStoryTurn, authored: LegacyCase | undefined): CaseTurn => ({
+const toTurn = (turn: StoredStoryTurn): CaseTurn => ({
   turn_id: turn.turn_id,
   turn_index: turn.turn_index,
   verdict: turn.verdict,
@@ -179,43 +158,10 @@ const toTurn = (turn: StoredStoryTurn, authored: LegacyCase | undefined): CaseTu
       ? undefined
       : { writer: turn.generated.writer, instructions: turn.generated.instructions },
   input: turn.input,
-  expected: authored === undefined ? turn.expected : legacyExpected(authored, turn.turn_index),
+  expected: turn.expected,
   ...('error' in turn ? { error: turn.error } : { output: turn.output }),
   metrics: turn.metrics.map(toMetricDetail),
 });
-
-/** Pairs the stored evidence with the authored case, when that case is still the one that ran. */
-const readAuthored = (
-  record: CaseRecord,
-  authored: LegacyCase | undefined,
-): Pick<
-  CaseDetail,
-  'expected' | 'expected_state' | 'expected_source' | 'tags' | 'folder' | 'turns'
-> => {
-  const { storyTurns, caseDefinition } = record.diagnostics;
-  const lastTurn = (storyTurns ?? record.diagnostics.alphaStoryReceipts)?.at(-1)?.turn_index ?? 0;
-
-  const metadata =
-    authored === undefined
-      ? caseDefinition
-      : redactCaseDefinition(authored.definition, authored.secrets);
-
-  const expected =
-    authored === undefined ? caseDefinition?.expected : legacyExpected(authored, lastTurn);
-
-  const source =
-    caseDefinition !== undefined ? 'record' : authored === undefined ? undefined : 'project';
-
-  return {
-    expected_state:
-      source === undefined ? 'unconfirmed' : expected === undefined ? 'none' : 'confirmed',
-    expected_source: source,
-    tags: metadata?.tags,
-    folder: metadata?.folder,
-    expected,
-    turns: storyTurns?.map((turn) => toTurn(turn, authored)),
-  };
-};
 
 /** Reads the agent's output or its error, whichever the case ended in. */
 const toOutcome = (record: CaseRecord): Pick<CaseDetail, 'error' | 'output' | 'trace'> => {
@@ -233,42 +179,6 @@ const toOutcome = (record: CaseRecord): Pick<CaseDetail, 'error' | 'output' | 't
   };
 };
 
-/** Reads the old authored case only when its content hash still matches. */
-const loadLegacyCase = Effect.fn('loadLegacyCase')(function* (
-  root: string,
-  store: RunStore,
-  record: CaseRecord,
-) {
-  const project = yield* loadCommandProject({
-    project: root,
-    workingDirectory: root,
-    recover: false,
-  }).pipe(Effect.catch(() => Effect.succeed(undefined)));
-
-  if (project === undefined) return;
-  const definition = unchangedCase(project, yield* store.getRun(record.runId), record);
-
-  if (definition === undefined) return;
-  const test = project.tests.find(({ id }) => id === record.suiteName);
-  const agent = project.agents.find(({ id }) => id === test?.agent_id);
-  const writer = test?.turn_writer;
-
-  const writerAgent =
-    writer && 'agent_id' in writer
-      ? project.agents.find(({ id }) => id === writer.agent_id)
-      : undefined;
-
-  const writerConfig = writer && 'model' in writer ? writer : writerAgent && { agent: writerAgent };
-
-  const secrets = [
-    ...(yield* resolveWriterSecrets(agent && { agent }, root)),
-    ...(yield* resolveWriterSecrets(writerConfig, root)),
-    ...sensitiveFieldValues(parseWithSchemaSync(Schema.Json, definition)),
-  ];
-
-  return { definition, secrets } satisfies LegacyCase;
-});
-
 /** Reads everything one stored case holds, except its raw attempts and trace spans. */
 const showCase = Effect.fn('showCase')(function* (root: string, query: CaseQuery) {
   const detail = yield* withRunNotFound(
@@ -277,10 +187,7 @@ const showCase = Effect.fn('showCase')(function* (root: string, query: CaseQuery
         Effect.gen(function* () {
           const record = yield* locateCase(store, query);
 
-          const authored =
-            record.diagnostics.caseDefinition === undefined
-              ? yield* loadLegacyCase(root, store, record)
-              : undefined;
+          const { storyTurns, caseDefinition } = record.diagnostics;
 
           const { verdict } = summarizeCaseRecord(record);
 
@@ -295,7 +202,11 @@ const showCase = Effect.fn('showCase')(function* (root: string, query: CaseQuery
             duration_ms: record.durationMs,
             attempt_count: record.attempts.length,
             input: record.request.input,
-            ...readAuthored(record, authored),
+            expected: caseDefinition?.expected,
+            tags: caseDefinition?.tags,
+            folder: caseDefinition?.folder,
+            turns: storyTurns?.map(toTurn),
+            warnings: caseDefinition === undefined ? ['Case definition was not recorded.'] : [],
             ...toOutcome(record),
             lifecycle_error: record.diagnostics.lifecycleError,
             stderr_excerpt: record.diagnostics.stderrExcerpt,

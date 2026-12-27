@@ -311,7 +311,18 @@ it('hides a value bound to the turn writer from turns recorded before the writer
       '--env',
       'KEY=STORY_WRITER_KEY',
     ],
-    ['test', 'add', 'talk', '--agent', 'leaky', '--turn-writer-agent', 'customer'],
+    ['metric', 'add', 'reply', '--preset', 'output-equals', '--value-from', '$.input', '--yes'],
+    [
+      'test',
+      'add',
+      'talk',
+      '--agent',
+      'leaky',
+      '--turn-writer-agent',
+      'customer',
+      '--metric',
+      'reply',
+    ],
     ['test', 'case', 'add', 'talk', '--id', 'one', '--input', '"Hi"', '--turn', turn],
   ]) {
     const setup = await runJson(root, args);
@@ -321,7 +332,7 @@ it('hides a value bound to the turn writer from turns recorded before the writer
   const run = await runCommand(root, ['eval', 'run', 'talk', '--output', 'jsonl']);
   const [completed] = completedCases(run.output);
   const receipts = completed?.data.story_turns ?? [];
-  expect(receipts).toHaveLength(2);
+  expect(receipts, run.output.join('\n')).toHaveLength(2);
 
   for (const { path } of receipts) {
     const stored = await readFile(join(root, path), 'utf8');
@@ -331,4 +342,96 @@ it('hides a value bound to the turn writer from turns recorded before the writer
 
   const database = await readFile(join(root, '.attest/runs.db'));
   expect(database.includes(secret)).toBe(false);
+});
+
+it('redacts a metric secret echoed through the next turn and keeps the corrections', async () => {
+  const secret = 'story-metric-secret-4417';
+  vi.stubEnv('STORY_METRIC_KEY', secret);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const root = await createEmptyProject();
+  await writeFile(
+    join(root, 'echo.mjs'),
+    `
+import { readFileSync } from 'node:fs';
+const { protocol, input, story } = JSON.parse(readFileSync(0, 'utf8'));
+if (story.corrections.length) throw new Error('Received duplicate corrections.');
+console.log(JSON.stringify({ protocol, output: input }));`,
+  );
+  await writeFile(
+    join(root, 'corrections.mjs'),
+    `
+console.log(JSON.stringify({ score: 1, pass: true,
+  corrections: [{ id: 'retry', instruction: process.env.KEY }] }));`,
+  );
+  const argv = (file: string) => JSON.stringify([process.execPath, file]);
+
+  for (const args of [
+    ['agent', 'add', 'echo', '--argv-json', argv('./echo.mjs')],
+    [
+      'metric',
+      'add',
+      'feedback',
+      '--preset',
+      'command',
+      '--argv-json',
+      argv('./corrections.mjs'),
+      '--env',
+      'KEY=STORY_METRIC_KEY',
+      '--yes',
+    ],
+    ['metric', 'add', 'exact', '--preset', 'output-equals', '--value-from', '$.expected', '--yes'],
+    ['test', 'add', 'talk', '--agent', 'echo', '--metric', 'feedback', '--metric', 'exact'],
+    [
+      'test',
+      'case',
+      'add',
+      'talk',
+      '--id',
+      'one',
+      '--input',
+      '"Hi"',
+      '--expected',
+      '"Hi"',
+      '--turn',
+      JSON.stringify({ id: 'next', input: 'Try again', expected: 'Ok' }),
+    ],
+  ]) {
+    const setup = await runJson(root, args);
+    expect(setup.exitCode, JSON.stringify(setup.document)).toBe(0);
+  }
+
+  const run = await runJson(root, ['eval', 'run', 'talk', '--junit', 'result.xml']);
+  const details = await runJson(root, ['show', 'case', 'one']);
+  expect(run.exitCode).toBe(1);
+  expect(details.exitCode).toBe(0);
+
+  const correction = { id: 'retry', instruction: '[REDACTED]' };
+  expect(details.document).toMatchObject({
+    result: {
+      resource: {
+        turns: [
+          {
+            metrics: expect.arrayContaining([
+              expect.objectContaining({ name: 'feedback', corrections: [correction] }),
+            ]),
+          },
+          {
+            metrics: expect.arrayContaining([
+              expect.objectContaining({ name: 'feedback', corrections: [correction] }),
+            ]),
+          },
+        ],
+      },
+    },
+  });
+
+  for (const evidence of [
+    JSON.stringify(run.document),
+    JSON.stringify(details.document),
+    await readFile(join(root, 'result.xml'), 'utf8'),
+  ]) {
+    expect(evidence).not.toContain(secret);
+  }
 });

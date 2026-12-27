@@ -161,7 +161,7 @@ it('explains every case that did not pass, in the run and when it is read back',
         input: 'crash',
         error: { code: 'nonzero_exit' },
         stderr_excerpt: 'rejected [REDACTED]\n',
-        expected_state: 'none',
+        warnings: [],
       },
     },
   });
@@ -212,7 +212,7 @@ it('prints the recorded expected value after the authored case changes', async (
   await runJson(root, ['eval', 'run', 'first']);
 
   expect((await runJson(root, ['show', 'case', 'answer'])).document).toMatchObject({
-    result: { resource: { expected_state: 'confirmed', expected: 'authored-before' } },
+    result: { resource: { warnings: [], expected: 'authored-before' } },
   });
 
   await runJson(root, ['test', 'case', 'remove', 'first', 'answer', '--yes']);
@@ -223,8 +223,7 @@ it('prints the recorded expected value after the authored case changes', async (
     result: {
       resource: {
         input: 'yes',
-        expected_state: 'confirmed',
-        expected_source: 'record',
+        warnings: [],
         expected: 'authored-before',
       },
     },

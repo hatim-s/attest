@@ -171,18 +171,21 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
         ...sensitiveFieldValues(parseWithSchemaSync(Schema.Json, payload.case)),
       ];
 
-      let execution = yield* caseExecutionFrom(redactInvocation(invocation, secrets), {
-        ...base,
-        request: redactAgentRequest(request, secrets),
-      });
+      const redactExecution = (values: readonly string[]) =>
+        caseExecutionFrom(redactInvocation(invocation, values), {
+          ...base,
+          request: redactAgentRequest(request, values),
+        }).pipe(
+          Effect.map((execution): CaseExecution => ({
+            ...execution,
+            diagnostics: {
+              ...execution.diagnostics,
+              caseDefinition: redactCaseDefinition(payload.case, values),
+            },
+          })),
+        );
 
-      execution = {
-        ...execution,
-        diagnostics: {
-          ...execution.diagnostics,
-          caseDefinition: redactCaseDefinition(payload.case, secrets),
-        },
-      };
+      let execution = yield* redactExecution(secrets);
       outcome = execution.outcome;
 
       if (execution.diagnostics.sandboxCleanupConfirmed === false) {
@@ -208,14 +211,25 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
         (error) => Effect.fail(new EvalCaseStageError('after_agent', execution, [], error)),
       );
 
-      const { metrics, corrections } = yield* metricEvaluator.evaluate({
-        environment: context.environment,
-        original,
-        payload,
-        runId,
-        secrets,
-        signal,
-      });
+      const {
+        metrics,
+        corrections,
+        secrets: gradingSecrets,
+      } = yield* recoverOrdinary(
+        metricEvaluator.evaluate({
+          environment: context.environment,
+          original,
+          payload,
+          runId,
+          secrets,
+          signal,
+        }),
+        (error) => Effect.fail(new EvalCaseStageError('after_agent', execution, [], error)),
+      );
+
+      if (story !== undefined && gradingSecrets.length > secrets.length) {
+        execution = yield* redactExecution(gradingSecrets);
+      }
 
       yield* recoverOrdinary(
         Effect.gen(function* () {
@@ -238,7 +252,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
           ? original.response.output
           : undefined;
 
-      return { execution, metrics, output, secrets, corrections };
+      return { execution, metrics, output, secrets: gradingSecrets, corrections };
     });
 
     return yield* Effect.uninterruptibleMask((restore) =>

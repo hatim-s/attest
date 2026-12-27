@@ -30,18 +30,8 @@ const clipTail = (text: string): string =>
 const renderValue = (value: JsonValue): string[] =>
   indent(clipHead(isString(value) ? value : JSON.stringify(value, undefined, 2)));
 
-const renderExpected = ({ expected, expected_state, expected_source }: CaseDetail): string[] => {
-  const heading =
-    expected_source === 'project' ? 'Expected from project (older run):' : 'Expected:';
-
-  if (expected !== undefined) return [heading, ...renderValue(expected)];
-
-  return [
-    expected_state === 'none'
-      ? `${heading} none authored`
-      : 'Expected: unknown. The project file that holds this case changed since the run.',
-  ];
-};
+const renderExpected = ({ expected }: CaseDetail): string[] =>
+  expected === undefined ? [] : ['Expected:', ...renderValue(expected)];
 
 const renderOutcome = ({ error, output }: Pick<CaseDetail, 'error' | 'output'>): string[] => {
   if (error !== undefined) {
@@ -73,6 +63,9 @@ const renderMetric = (metric: CaseDetail['metrics'][number]): string[] => {
   return [
     `  ${metric.pass ? 'PASS ' : 'FAIL '}  ${metric.name} (${metric.kind})  score ${metric.score}`,
     ...metric.failed_checks.flatMap((reason) => indent(`failed check: ${clipHead(reason)}`, 4)),
+    ...(metric.corrections ?? []).flatMap(({ id, instruction }) =>
+      indent(`correction ${id}: ${clipHead(instruction)}`, 4),
+    ),
     ...rationale,
   ];
 };
@@ -112,12 +105,7 @@ const renderEvidence = (detail: CaseDetail): string[] =>
         ...renderOutcome(detail),
         ...renderMetrics(detail.metrics),
       ]
-    : [
-        ...(detail.expected_source === 'project'
-          ? ['Story expectations read from the project for this older run.']
-          : []),
-        ...detail.turns.flatMap(renderTurn),
-      ];
+    : detail.turns.flatMap(renderTurn);
 
 const renderTrace = ({ trace }: CaseDetail): string => {
   if (trace === undefined) return 'Trace: none';
@@ -137,6 +125,7 @@ const renderCaseDetail = (detail: CaseDetail): string => {
     ...(reason === undefined ? [] : [`  reason: ${reason}`]),
     `  started: ${detail.started_at}`,
     `  duration: ${Math.round(detail.duration_ms)} ms, attempts: ${detail.attempt_count}`,
+    ...detail.warnings,
     ...renderEvidence(detail),
     ...(lifecycle_error === undefined
       ? []

@@ -482,7 +482,11 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
     secrets: agentSecrets,
     signal,
   }: EvaluateCaseMetricsOptions): Effect.Effect<
-    { metrics: StoredMetricEvaluation[]; corrections: StoryCorrection[] },
+    {
+      metrics: StoredMetricEvaluation[];
+      corrections: StoryCorrection[];
+      secrets: readonly string[];
+    },
     Error
   > =>
     Effect.gen(function* () {
@@ -501,6 +505,7 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
             ),
           ),
           corrections: [],
+          secrets: agentSecrets,
         };
 
       let request: AgentRequest = {
@@ -517,10 +522,7 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
       /** Runs one attached metric and redacts its evidence. */
       const evaluateAttached = (
         resolvedMetric: ResolvedEvalCaseInput['metrics'][number],
-      ): Effect.Effect<
-        { metric: StoredMetricEvaluation; corrections: readonly StoryCorrection[] },
-        Error
-      > =>
+      ): Effect.Effect<MetricRun, Error> =>
         Effect.gen(function* () {
           const { metric, threshold } = resolvedMetric;
           const { definition } = metric;
@@ -559,27 +561,18 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
             });
           }
 
-          const scored = applyAttachedThreshold(run.evaluation, threshold);
-
-          if (scored.status === 'error')
-            return {
-              metric: redactMetricEvaluation(scored, [...agentSecrets, ...run.secrets]),
-              corrections: [],
-            };
-
-          const { corrections, ...evidence } = scored;
-
-          return {
-            metric: redactMetricEvaluation(evidence, [...agentSecrets, ...run.secrets]),
-            corrections: corrections ?? [],
-          };
+          return { ...run, evaluation: applyAttachedThreshold(run.evaluation, threshold) };
         });
 
       const evaluated = yield* evaluateInLanes(payload.metrics, evaluateAttached);
+      const secrets = [...new Set([...agentSecrets, ...evaluated.flatMap((run) => run.secrets)])];
 
       return {
-        metrics: evaluated.map(({ metric }) => metric),
-        corrections: evaluated.flatMap(({ corrections }) => corrections),
+        metrics: evaluated.map(({ evaluation }) => redactMetricEvaluation(evaluation, secrets)),
+        corrections: evaluated.flatMap(({ evaluation }) =>
+          evaluation.status === 'evaluated' ? (evaluation.corrections ?? []) : [],
+        ),
+        secrets,
       };
     });
 

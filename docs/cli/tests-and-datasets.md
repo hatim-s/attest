@@ -167,9 +167,9 @@ attest show case follow-up --output json
 ```
 
 Only the preceding turn's corrections carry forward. Attest takes the first instruction per id,
-in metric order. It appends corrections to authored strings and includes them in
-`story.corrections`. Authored objects and other JSON values stay intact. Generated turns send
-corrections to the writer, then pass the writer's output to the tested agent. Attest delivers
+in metric order. A string turn gets corrections appended to its input. Other authored JSON turns
+get them in `story.corrections` with the input intact. A generated turn sends corrections only to
+the writer, then passes the writer's output to the tested agent. Attest delivers
 messages as written and redacts the stored evidence. Graders see the current expectation and
 the earlier inputs and outputs. The agent and writer see the history of actual messages.
 
@@ -178,7 +178,7 @@ A writer, agent, or required metric error stops its story and the run exits 4. O
 continue. Use `--first-turn-only` to grade just `first`.
 
 `show case` reports the stored input, expectation, output or error, and metrics for each turn.
-For older runs it identifies any expectation read from the current project. The JSONL event
+Older runs without a stored definition display a warning. The JSONL event
 `case_completed.data.story_turns` and `show run --output json` list verdicts and receipt paths.
 Attest writes each receipt before dispatching the next turn. The database keeps full evidence
 under `diagnostics.storyTurns`.

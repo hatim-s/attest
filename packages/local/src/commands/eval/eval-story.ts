@@ -94,7 +94,7 @@ const resolveTurnInput = Effect.fn('resolveTurnInput')(function* ({
     return {
       generated: undefined,
       current: { ...base, input: authoredInput(followup.input, corrections) },
-      metadata: { ...story, corrections },
+      metadata: isString(followup.input) ? story : { ...story, corrections },
     };
   }
 
@@ -212,7 +212,10 @@ const executeStory = Effect.fn('executeStory')(function* ({
     const name = (id: string) => `${turnIndex}:${id}`;
     expectedMetrics.push(...execution.expectedMetrics.map(name));
     metrics.push(
-      ...result.metrics.map((metric) => ({ ...metric, metricName: name(metric.metricName) })),
+      ...result.metrics.map((metric) => ({
+        ...('corrections' in metric ? Struct.omit(metric, ['corrections']) : metric),
+        metricName: name(metric.metricName),
+      })),
     );
 
     if (

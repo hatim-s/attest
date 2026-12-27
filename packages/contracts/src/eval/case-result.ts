@@ -1,5 +1,6 @@
 import * as Schema from 'effect/Schema';
 
+import { storyCorrectionSchema } from '../agent/protocol.js';
 import { turnWriterReferenceSchema } from '../project/resources/test.js';
 import { jsonValueSchema, resourceIdSchema } from '../project/shared.js';
 import { nonnegativeIntegerSchema, timestampSchema } from '../schema/scalars.js';
@@ -103,6 +104,7 @@ const caseMetricDetailSchema = Schema.Union([
     score: Schema.Finite,
     pass: Schema.Boolean,
     failed_checks: Schema.Array(Schema.String),
+    corrections: Schema.optional(Schema.Array(storyCorrectionSchema)),
   }),
   Schema.Struct({
     ...caseMetricIdentityFields,
@@ -147,8 +149,7 @@ const traceSummarySchema = Schema.Struct({
 });
 
 /**
- * One stored case as `attest show case` prints it. An older case can fall back to the authored
- * expectation when the resource hash matches.
+ * One stored case as `attest show case` prints it.
  * For a story, `turns` holds every turn, and the fields beside it describe the last one.
  */
 const caseDetailSchema = Schema.Struct({
@@ -162,8 +163,7 @@ const caseDetailSchema = Schema.Struct({
   duration_ms: durationSchema,
   attempt_count: nonnegativeIntegerSchema,
   input: jsonValueSchema,
-  expected_state: Schema.Literals(['confirmed', 'none', 'unconfirmed']),
-  expected_source: Schema.optional(Schema.Literals(['record', 'project'])),
+  warnings: Schema.Array(Schema.String),
   tags: Schema.optional(Schema.Array(Schema.String)),
   folder: Schema.optional(Schema.String),
   expected: Schema.optional(jsonValueSchema),

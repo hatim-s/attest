@@ -11,7 +11,7 @@ import {
   type Trace,
   type TestCase,
 } from '@attest/contracts';
-import { failedCheckReasons, type StoredAttempt, type StoredMetricEvaluation } from '@attest/core';
+import type { StoredAttempt, StoredMetricEvaluation } from '@attest/core';
 import {
   AgentInvocationError,
   redactTransportText,
@@ -479,15 +479,14 @@ const redactMetricEvaluation = (
     };
   }
 
-  const redacted = { ...evaluation, ...evidence };
-
-  if (redacted.kind === 'assertion' && !redacted.pass) {
-    const reasons = failedCheckReasons(redacted);
-
-    if (reasons.length > 0) return { ...redacted, rationale: reasons.join('; ') };
-  }
-
-  return redacted;
+  return {
+    ...evaluation,
+    ...evidence,
+    corrections: evaluation.corrections?.map(({ id, instruction }) => ({
+      id: redactTransportText(id, secrets),
+      instruction: redactTransportText(instruction, secrets),
+    })),
+  };
 };
 
 export {
