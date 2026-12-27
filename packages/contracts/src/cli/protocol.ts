@@ -74,58 +74,54 @@ const cliEventSchema = Schema.Struct({
   data: jsonValueSchema,
 });
 
+// Help leaves out what is empty, false or the default, because agents pay for every byte of it.
+
 const cliHelpArgumentSchema = Schema.Struct({
-  name: Schema.NonEmptyString,
   usage: Schema.NonEmptyString,
-  description: Schema.String,
-  required: Schema.Boolean,
-  variadic: Schema.Boolean,
-  choices: Schema.Array(jsonValueSchema),
-  default: Schema.NullOr(jsonValueSchema),
+  description: Schema.optional(Schema.NonEmptyString),
+  choices: Schema.optional(Schema.Array(jsonValueSchema)),
+  default: Schema.optional(jsonValueSchema),
 });
 
 const cliHelpOptionSchema = Schema.Struct({
-  name: Schema.NonEmptyString,
   flags: Schema.NonEmptyString,
-  description: Schema.String,
-  value_name: Schema.NullOr(Schema.NonEmptyString),
-  required: Schema.Boolean,
-  repeatable: Schema.Boolean,
-  choices: Schema.Array(jsonValueSchema),
-  default: Schema.NullOr(jsonValueSchema),
-  conflicts: Schema.Array(Schema.NonEmptyString),
-  implies: Schema.Array(Schema.NonEmptyString),
+  description: Schema.NonEmptyString,
+  required: Schema.optional(Schema.Literal(true)),
+  repeatable: Schema.optional(Schema.Literal(true)),
+  choices: Schema.optional(Schema.Array(jsonValueSchema)),
+  default: Schema.optional(jsonValueSchema),
+  conflicts: Schema.optional(Schema.Array(Schema.NonEmptyString)),
+  implies: Schema.optional(Schema.Array(Schema.NonEmptyString)),
 });
 
-/** Recursively describes one command and every currently registered child command. */
-const cliHelpCommandFields = {
+const cliHelpCommandSchema = Schema.Struct({
   path: Schema.Array(Schema.NonEmptyString),
-  name: Schema.NonEmptyString,
-  summary: Schema.String,
   usage: Schema.NonEmptyString,
-  arguments: Schema.Array(cliHelpArgumentSchema),
-  options: Schema.Array(cliHelpOptionSchema),
-  aliases: Schema.Array(Schema.NonEmptyString),
-  alias_for: Schema.NullOr(cliCommandSchema),
-  request_schema: Schema.NullOr(Schema.NonEmptyString),
-  examples: Schema.Array(Schema.NonEmptyString),
-  constraints: Schema.Array(Schema.NonEmptyString),
+  summary: Schema.NonEmptyString,
+  alias_for: Schema.optional(cliCommandSchema),
+  arguments: Schema.optional(Schema.Array(cliHelpArgumentSchema)),
+  options: Schema.optional(Schema.Array(cliHelpOptionSchema)),
+  constraints: Schema.optional(Schema.Array(Schema.NonEmptyString)),
+  request_schema: Schema.optional(Schema.NonEmptyString),
+  examples: Schema.optional(Schema.Array(Schema.NonEmptyString)),
   presets: Schema.optional(Schema.Array(metricPresetSchema)),
-};
-
-type CliHelpCommandNode = Schema.Struct.Type<typeof cliHelpCommandFields> & {
-  readonly subcommands: readonly CliHelpCommandNode[];
-};
-
-const cliHelpCommandSchema: Schema.Codec<CliHelpCommandNode> = Schema.Struct({
-  ...cliHelpCommandFields,
-  subcommands: Schema.Array(Schema.suspend(() => cliHelpCommandSchema)),
 });
 
-/** Defines the command tree carried by a successful help result. */
+/** One line of the command index. */
+const cliHelpIndexEntrySchema = Schema.Struct({
+  usage: Schema.NonEmptyString,
+  summary: Schema.NonEmptyString,
+});
+
+/**
+ * Describes one command in full. A command group, `attest` itself included, also lists every
+ * command below it. `common_options` holds the options that many commands share.
+ */
 const cliHelpSchema = Schema.Struct({
   schema: Schema.Literal(CLI_HELP_SCHEMA_ID),
   command: cliHelpCommandSchema,
+  common_options: Schema.optional(Schema.Array(cliHelpOptionSchema)),
+  commands: Schema.optional(Schema.Array(cliHelpIndexEntrySchema)),
 });
 
 /** Defines one stable catalog entry including the repair and process-status contract. */
@@ -173,7 +169,6 @@ export {
   cliExitCodeSchema,
   cliFailureResultSchema,
   cliHelpArgumentSchema,
-  cliHelpCommandSchema,
   cliHelpOptionSchema,
   cliHelpSchema,
   cliResultSchema,

@@ -3,7 +3,7 @@ import { COMMAND_REQUEST_SCHEMA_ID } from '@attest/contracts';
 import type { MetricTestCommandOptions } from '@attest/local/metric';
 import type { Command } from 'commander';
 
-import { setCliCommandHelpMetadata } from '../../help/command-help.js';
+import { setMutationHelp } from '../../help/command-help.js';
 import {
   addCommonOptions,
   outputFormat,
@@ -73,18 +73,12 @@ const registerMetricTestCommand = (metric: Command, context: CommandContext): vo
       ),
     );
 
-  setCliCommandHelpMetadata(testCommand, {
+  setMutationHelp(testCommand, {
     examples: [
       'attest metric test exact --fixture ./fixtures/case-result.json --output json',
       'attest metric test exact --fixture - --output json',
       'attest metric test --from-json ./metric-test.json --output json',
     ],
-    requestSchema: COMMAND_REQUEST_SCHEMA_ID,
-    options: {
-      output: { implies: ['non-interactive'] },
-      fixture: { conflicts: ['from-json'] },
-      'from-json': { conflicts: ['metric-id', 'fixture'], implies: ['non-interactive'] },
-    },
   });
 };
 

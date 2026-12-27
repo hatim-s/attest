@@ -46,10 +46,13 @@ const warningCodeSchema = Schema.Literals([
   'process_observer_missing',
 ]);
 
+/** How a case or a story turn ended. */
+const caseVerdictSchema = Schema.Literals(['pass', 'fail', 'error']);
+
 const storyTurnReceiptsSchema = Schema.Array(
   Schema.Struct({
     ...storyTurnIdentitySchema.fields,
-    verdict: Schema.Literals(['pass', 'fail', 'error']),
+    verdict: caseVerdictSchema,
     path: Schema.NonEmptyString,
   }),
 );
@@ -83,6 +86,7 @@ type WarningCode = typeof warningCodeSchema.Type;
 export {
   storyTurnReceiptsSchema,
   caseOutcomeSchema,
+  caseVerdictSchema,
   invocationDiagnosticsSchema,
   invocationErrorCodeSchema,
   warningCodeSchema,

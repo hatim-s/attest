@@ -126,6 +126,7 @@ export {
   isBoolean,
   isJsonObject,
   rawExcerptSchema,
+  resourceIdSchema,
 } from './project/shared.js';
 
 export type { JsonValue, RawExcerpt, SecretReference } from './project/shared.js';
@@ -181,7 +182,10 @@ export { authoringTestCaseSchema, testCaseSchema } from './project/resources/cas
 
 export type { TestCase } from './project/resources/case.js';
 
-export { datasetResourceSchema } from './project/resources/dataset.js';
+export {
+  datasetImportDestinationSchema,
+  datasetResourceSchema,
+} from './project/resources/dataset.js';
 
 export type { DatasetImportMapping, DatasetResource } from './project/resources/dataset.js';
 
@@ -226,7 +230,7 @@ export {
   importConflictPolicySchema,
   importDedupePolicySchema,
   importFormatSchema,
-  importSyncPolicySchema,
+  testCheckSchema,
 } from './cli/command-request/test.js';
 
 export type {
@@ -234,11 +238,12 @@ export type {
   ImportConflictPolicy,
   ImportDedupePolicy,
   ImportFormat,
-  ImportSyncPolicy,
+  TestCheck,
 } from './cli/command-request/test.js';
 
 export {
   caseOutcomeSchema,
+  caseVerdictSchema,
   invocationDiagnosticsSchema,
   storyTurnReceiptsSchema,
   invocationErrorCodeSchema,
@@ -254,11 +259,13 @@ export type {
 
 export { caseSelectionSchema, testIdListSchema } from './eval/selection.js';
 
-export type { CaseSelection, CaseSelectionSummary } from './eval/selection.js';
+export type { CaseSelection, CaseSelectionSummary, SelectionResult } from './eval/selection.js';
 
 export {
+  LATEST_RUN,
   evalOutputModeSchema,
   evalRunEffectiveCommandSchema,
+  evalRunIdSchema,
   evalRunRequestSchema,
   evalRunSchema,
   evalRunSnapshotSchema,
@@ -294,7 +301,9 @@ export type {
 export {
   CASE_REASON_LIMIT,
   FAILING_CASE_LIMIT,
+  INPUT_EXCERPT_LIMIT,
   REGRESSED_CASE_LIMIT,
+  TOOL_CALL_LIMIT,
   caseDetailSchema,
   caseResultSchema,
 } from './eval/case-result.js';
@@ -310,6 +319,25 @@ export type {
   SampledCaseList,
   TraceSummary,
 } from './eval/case-result.js';
+
+export { changeResultSchema } from './cli/change-result.js';
+
+export type {
+  ChangeResult,
+  ChangedResource,
+  FieldChange,
+  ImportSummary,
+  ResourceReference,
+  SemanticOperation,
+} from './cli/change-result.js';
+
+export { runComparisonSchema } from './eval/run-comparison.js';
+
+export type { RunComparison } from './eval/run-comparison.js';
+
+export { runDetailSchema, runFailureReasonSchema, storedRunSchema } from './eval/stored-run.js';
+
+export type { CaseFilter, RunDetail, RunFailureReason, StoredRun } from './eval/stored-run.js';
 
 export { evalEventStreamSchema } from './eval/event-stream.js';
 

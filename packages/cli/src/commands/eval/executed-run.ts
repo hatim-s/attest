@@ -3,7 +3,6 @@ import {
   isJsonObject,
   parseWithSchema,
   type BaselineComparison,
-  type CaseSelectionSummary,
   type EvalEvent,
   type EvalFinalResultData,
   type EvalRunFailureDetails,
@@ -11,6 +10,7 @@ import {
   type EvalRunSummary,
   type FailingCaseList,
   type SampledCaseList,
+  type SelectionResult,
 } from '@attest/contracts';
 import { toFailingCaseList } from '@attest/core';
 
@@ -21,7 +21,7 @@ type ExecutedRun = FailingCaseList &
   SampledCaseList & {
     runId: string;
     summary: EvalRunSummary;
-    selection: CaseSelectionSummary | undefined;
+    selection: SelectionResult | undefined;
     comparison: BaselineComparison | undefined;
     pass_gates?: readonly EvalPassGateResult[];
   };
@@ -83,7 +83,7 @@ const withRunDetails = (
 
   if (completed?.event !== 'run_completed') return failure;
 
-  // The replaced result is the only place that has the sampled cases and the comparison.
+  // The replaced result is the only place that has the inputs, the sampled cases and the comparison.
   const replaced = events.findLast((event) => event.event === 'result');
   const run = replaced?.event === 'result' ? executedRun(replaced.data, events) : undefined;
 
@@ -95,9 +95,14 @@ const withRunDetails = (
     baseline_comparison: run?.comparison,
     sampled_cases: run?.sampled_cases,
     omitted_sampled_cases: run?.omitted_sampled_cases,
-    ...toFailingCaseList(
-      events.flatMap((event) => (event.event === 'case_completed' ? [event.data] : [])),
-    ),
+    ...(run === undefined
+      ? toFailingCaseList(
+          events.flatMap((event) => (event.event === 'case_completed' ? [event.data] : [])),
+        )
+      : {
+          failing_cases: run.failing_cases,
+          omitted_failing_cases: run.omitted_failing_cases,
+        }),
   };
 
   const { details } = failure.error;

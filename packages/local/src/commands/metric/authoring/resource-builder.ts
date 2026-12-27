@@ -11,9 +11,11 @@ import {
 } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 
-import { LocalError } from '../../../errors/index.js';
+import { LocalError, type CallerPath } from '../../../errors/index.js';
 import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
+import { invalidRequest } from '../../shared/invalid-request.js';
 import { parseJsonText } from '../../../internal/source-text.js';
+import { parseJsonFlag } from '../../shared/read-value-flag.js';
 import type { Mutable } from '../../shared/authored-object.js';
 import { parseArgvJson, parseDuration } from '../../shared/authoring-parsing.js';
 import {
@@ -21,7 +23,7 @@ import {
   parseAttributes,
   parseChoice,
   parseFiniteNumber,
-  parseJsonValue,
+  parseJudgeThreshold,
   parseNonnegativeInteger,
   parsePathValueMatchers,
   parseOptionalSecretBindings,
@@ -32,7 +34,7 @@ import type { MetricAddFields } from './types.js';
 import { assertSafeMetricResource } from './validation.js';
 import { parseProcessEnvironment } from '../../shared/secret-bindings.js';
 
-const AUTHORED_FIELD_FLAGS: Readonly<Partial<Record<keyof MetricAddFields, string>>> = {
+const AUTHORED_FIELD_FLAGS: Readonly<Partial<Record<keyof MetricAddFields, CallerPath>>> = {
   argContains: '--arg-contains',
   argEquals: '--arg-equals',
   argExists: '--arg-exists',
@@ -103,7 +105,7 @@ const assertOnlyFields = Effect.fn('assertOnlyFields')(function* (
   fields: MetricAddFields,
   allowed: ReadonlySet<keyof MetricAddFields>,
 ) {
-  const unsupported: string[] = [];
+  const unsupported: CallerPath[] = [];
 
   for (const [field, flag] of Object.entries(AUTHORED_FIELD_FLAGS)) {
     // SAFETY: AUTHORED_FIELD_FLAGS contains only keys declared by MetricAddFields.
@@ -195,7 +197,7 @@ const buildAssertionCheck = Effect.fn('buildAssertionCheck')(function* (
       const comparison =
         fields.value === undefined
           ? { path, value_from: fields.valueFrom ?? '$.expected' }
-          : { path, value: yield* parseJsonValue(fields.value, '--value') };
+          : { path, value: yield* parseJsonFlag(fields.value, '--value') };
 
       return fields.preset === 'output-equals' ? { equals: comparison } : { contains: comparison };
     }
@@ -326,9 +328,7 @@ const createMetricResource = Effect.fn('createMetricResource')(function* (fields
         fields,
       ),
       threshold:
-        fields.threshold === undefined
-          ? 0.8
-          : yield* parseFiniteNumber(fields.threshold, '--threshold'),
+        fields.threshold === undefined ? 0.8 : yield* parseJudgeThreshold(fields.threshold),
     };
   } else if (fields.preset === 'command') {
     yield* assertOnlyFields(
@@ -390,7 +390,7 @@ const createMetricResource = Effect.fn('createMetricResource')(function* (fields
     if (query !== undefined) request.query = query;
 
     if (fields.bodyJson !== undefined)
-      request.body = yield* parseJsonValue(fields.bodyJson, '--body-json');
+      request.body = yield* parseJsonFlag(fields.bodyJson, '--body-json');
 
     if (fields.rationalePointer !== undefined)
       extraction.rationale_pointer = fields.rationalePointer;
@@ -459,16 +459,20 @@ const createMetricResource = Effect.fn('createMetricResource')(function* (fields
     }
   }
 
-  const parsed = parseWithSchema(metricResourceSchema, {
+  const document = {
     schema: METRIC_RESOURCE_SCHEMA_ID,
     id: fields.metricId,
     name: fields.name?.trim() || fields.metricId,
     definition,
-  });
+  };
+
+  const parsed = parseWithSchema(metricResourceSchema, document);
 
   if (!parsed.ok) {
-    return yield* new LocalError('cli_usage', 'Metric values do not match the resource schema.', {
-      details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
+    return yield* invalidRequest({
+      command: 'metric.add',
+      document,
+      issues: parsed.error.issues,
     });
   }
 

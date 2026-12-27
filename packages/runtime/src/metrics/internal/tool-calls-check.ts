@@ -2,17 +2,11 @@ import { isJsonValue, isString } from '@attest/contracts';
 import { isDeepStrictEqual } from 'node:util';
 
 import type { JsonValue, Span, ToolArgumentMatcher, Trace } from '@attest/contracts';
+import { listToolSpans, toolName } from '@attest/core';
 
 import { resolveValuePath } from '../evaluation-document.js';
-import type { CheckEvaluation, LeafCheck } from './leaf-check.js';
-import { listNames, orderSpans } from './span-check.js';
-
-/** Uses the OTel semantic tool name when present and falls back to the human span name. */
-const toolName = (span: Span): string => {
-  const semanticName = span.attributes?.['gen_ai.tool.name'];
-
-  return isString(semanticName) ? semanticName : span.name;
-};
+import { NO_TRACE_REASON, type CheckEvaluation, type LeafCheck } from './leaf-check.js';
+import { listNames } from './span-check.js';
 
 /** Parses the standardized JSON-string argument attribute, then falls back to structured span input. */
 const readToolArguments = (span: Span): JsonValue | undefined => {
@@ -66,9 +60,9 @@ const evaluateToolCallsCheck = (
   check: LeafCheck<'tool_calls'>,
   trace: Trace | null,
 ): CheckEvaluation => {
-  if (trace === null) return { passed: false, reason: 'no valid trace was recorded' };
+  if (trace === null) return { passed: false, reason: NO_TRACE_REASON };
 
-  const chronologicalTools = orderSpans(trace.spans.filter((span) => span.kind === 'tool'));
+  const chronologicalTools = listToolSpans(trace.spans);
 
   const candidates =
     check.name === undefined

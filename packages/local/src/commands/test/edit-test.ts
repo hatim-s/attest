@@ -32,8 +32,7 @@ const editTest = Effect.fn('editTest')(function* (
     request.pass_gate === undefined
   ) {
     return yield* new LocalError('cli_usage', `No changes to test ${request.test_id}.`, {
-      path: request.test_id,
-      hint: `Pass --agent, --name, --add-metric, --remove-metric, a pass gate flag, --turn-writer-agent, or --turn-writer-model. Run attest test show ${request.test_id} to see its settings.`,
+      hint: `Pass --agent, --name, --add-metric, --remove-metric, a pass gate flag, --turn-writer-agent, or --turn-writer-model. Run \`attest show test ${request.test_id}\` to see its settings.`,
     });
   }
 
@@ -62,16 +61,17 @@ const editTest = Effect.fn('editTest')(function* (
   const additions = new Set<string>();
   const removals = new Set<string>();
 
-  for (const id of request.add_metrics ?? []) {
-    yield* findResource('metric', project.metrics, id);
+  for (const [index, id] of (request.add_metrics ?? []).entries()) {
+    const path = `/add_metrics/${index}` as const;
+    yield* findResource('metric', project.metrics, id, path);
 
     if (attached.has(id) || additions.has(id)) {
       return yield* new LocalError(
         'project_invalid',
         `Metric ${id} is already attached to test ${test.id}.`,
         {
-          path: id,
-          hint: `Review the attachments with attest test show ${test.id}. Use --add-metric for a new attachment and --remove-metric for an existing one.`,
+          path,
+          hint: `Review the attachments with \`attest show test ${test.id}\`. Use --add-metric for a new attachment and --remove-metric for an existing one.`,
         },
       );
     }
@@ -79,16 +79,17 @@ const editTest = Effect.fn('editTest')(function* (
     additions.add(id);
   }
 
-  for (const id of request.remove_metrics ?? []) {
-    yield* findResource('metric', project.metrics, id);
+  for (const [index, id] of (request.remove_metrics ?? []).entries()) {
+    const path = `/remove_metrics/${index}` as const;
+    yield* findResource('metric', project.metrics, id, path);
 
     if (!attached.has(id) || removals.has(id)) {
       return yield* new LocalError(
         'project_invalid',
         `Metric ${id} is not attached to test ${test.id}.`,
         {
-          path: id,
-          hint: `Review the attachments with attest test show ${test.id}. Use --add-metric for a new attachment and --remove-metric for an existing one.`,
+          path,
+          hint: `Review the attachments with \`attest show test ${test.id}\`. Use --add-metric for a new attachment and --remove-metric for an existing one.`,
         },
       );
     }

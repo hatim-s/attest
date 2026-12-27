@@ -2,19 +2,18 @@
 
 ## Copy-paste example
 
-Create a test and import one direct JSONL case:
+Create a test with one direct JSONL case and a metric that compares the output with `expected`:
 
 ```sh
 printf '%s\n' '{"id":"refund-basic","input":"refund policy","expected":"refund policy"}' > cases.jsonl
-attest test add smoke --agent support --metric exact --output json
-attest test case import smoke ./cases.jsonl --output json
+attest test add smoke --agent support --cases ./cases.jsonl --check output-equals --output json
 attest test case list smoke --output json
 ```
 
 ## Prerequisites
 
 - Run inside an Attest project.
-- The example expects existing agent `support` and metric `exact` resources.
+- The example expects an existing agent `support`.
 - Use UTF-8 CSV, JSON, or JSONL input. Stdin imports must include `--format` when the format cannot
   be inferred from a filename.
 
@@ -29,8 +28,9 @@ dataset's data and metadata files and updates the manifest. See
 
 Each command prints one [`attest.cli-result`](../reference/schemas.md#attestcli-result). An
 import's `result` holds read, inserted, updated, and skipped row counts, plus each dedupe decision.
-A `test case import` that reads more than 100 rows adds the `direct_case_count_high` warning. The
-check counts that one import's rows, not the test's total, and the command still succeeds.
+An import of more than 100 rows into a test adds the `direct_case_count_high` warning. The check
+counts that one import's rows, not the test's total, and the command still succeeds. A CSV import
+without `--map` that leaves columns out adds `columns_ignored` with their names.
 
 ## Cleanup
 
@@ -47,10 +47,22 @@ tags filter a dataset to rows containing every configured tag.
 
 ```sh
 attest test add smoke --agent support --metric exact --output json
-attest test case add smoke --id ping --input '"ping"' --expected '"pong"' --tag fast
+attest test case add smoke ping --input '"ping"' --expected '"pong"' --tag fast
 attest test dataset add smoke regression --name "Regression set"
 attest test dataset attach smoke shared --tag billing
 ```
+
+`--input` and `--expected` take JSON. Text that is not JSON and does not start with `{`, `[` or `"` is
+read as plain text, so `--input hello` and `--input '"hello"'` are the same. The result then has the
+warning `value_read_as_text`. `--input 42` stays a number.
+
+`test add --cases <file>` imports the cases in the same transaction, so a bad row leaves no
+half-made test behind. It takes the same `--format`, `--map`, `--parse-json` and
+`--records-pointer` flags as `test case import`. `--check output-equals` or
+`--check output-contains` attaches the metric with that id and adds it when the project has none.
+If a metric with that id makes a different comparison, the command fails and changes nothing. It
+also fails when no case has an `expected` value, and warns when only some lack one. In a
+`test.add` request these are `case_import: { source, options }` and `check`.
 
 Case ids may be explicit. When omitted, Attest derives a stable id from logical case content; the
 fingerprint excludes dataset identity, so moving a case between a direct test and a dataset or
@@ -118,7 +130,7 @@ attest project init .
 attest agent add support --argv-json '["node","./agent.mjs"]'
 attest metric add exact --assert-json '{"equals":{"path":"$.output","value_from":"$.expected"}}'
 attest test add refunds --agent support --metric exact
-attest test case add refunds --id basic --input '"I want a refund."' \
+attest test case add refunds basic --input '"I want a refund."' \
   --expected '"What happened?"' \
   --turn '{"id":"reason","input":{"reason":"broken"},"expected":"Refund approved."}'
 attest eval run refunds --case basic --output jsonl
@@ -156,7 +168,7 @@ attest agent add customer --argv-json '["node","./writer.mjs"]'
 attest metric add corrections --preset command --argv-json '["node","./corrections.mjs"]' --yes
 attest test add refunds-with-writer --agent support --metric exact --metric corrections
 attest test edit refunds-with-writer --turn-writer-agent customer
-attest test case add refunds-with-writer --id follow-up --input '"I want a refund."' \
+attest test case add refunds-with-writer follow-up --input '"I want a refund."' \
   --expected '"What happened?"' \
   --turn '{"id":"deadline","generate":"How long will the refund take?","expected":"30 days"}' \
   --turn '{"id":"repair","input":"Please check that again.","expected":"30 days"}' \
@@ -187,18 +199,18 @@ under `diagnostics.storyTurns`.
 ## Interactive import
 
 The import wizard follows the [prompt rules](./index.md#prompts-and-non-interactive-runs). It reads
-the source once, detects its format, and validates every row. For CSV without `--map`, it proposes
-mappings only from exact header names:
+the source once, detects its format, and validates every row. For a CSV without `--map` and without
+an `input` column, it proposes a mapping from these headers. Case does not matter:
 
-| Case field | CSV headers it matches, in priority order |
-| ---------- | ----------------------------------------- |
-| `id`       | `id`, `external_id`                       |
-| `input`    | `input`, `prompt`, `question`             |
-| `expected` | `expected`, `ideal`, `answer`             |
-| `params`   | `params`, `parameters`                    |
-| `tags`     | `tags`                                    |
+| Case field | CSV headers it recognizes, in priority order     |
+| ---------- | ------------------------------------------------ |
+| `id`       | `id`, `external_id`, `case_id`                   |
+| `input`    | `input`, `prompt`, `question`                    |
+| `expected` | `expected`, `ideal`, `answer`, `expected_output` |
+| `folder`   | `folder`                                         |
+| `tags`     | `tags`                                           |
 
-Accepting the proposal does not write. Attest prints a semantic dry run, then asks
+Without prompts, the error suggests the same mapping as `--map` flags. Accepting the proposal does not write. Attest prints a semantic dry run, then asks
 `Apply this import? [y/N]`. The write is bound to that preview's project hash. `--yes` skips the
 confirmation but does not infer missing mappings.
 
@@ -213,7 +225,6 @@ attest test case import smoke ./cases.csv \
   --map input.question=prompt \
   --map expected=answer \
   --key external_id \
-  --sync upsert \
   --on-conflict update \
   --output json
 ```
@@ -226,11 +237,10 @@ For an agent-authored request, use one strict `attest.command-request` document:
   "command": "test.dataset.import",
   "test_id": "smoke",
   "source": "./cases.jsonl",
-  "as": "regression",
+  "dataset_id": "regression",
   "import": {
     "format": "jsonl",
     "mapping": [{ "destination": "input", "source": "/prompt" }],
-    "sync": "append",
     "on_conflict": "error"
   }
 }
@@ -245,34 +255,38 @@ attest test dataset import --from-json ./dataset-import.json --output json
 
 ## CSV, JSON, and JSONL mapping
 
-| Format | Default records               | Mapping source syntax | Notes                                                                                                                                    |
-| ------ | ----------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| CSV    | Header row plus data rows     | Exact header name     | At least one explicit or accepted guided mapping is required. RFC 4180 quoting, escaped quotes, CRLF, and quoted newlines are supported. |
-| JSON   | Top-level array               | RFC 6901 JSON Pointer | `--records-pointer` may select a nested array.                                                                                           |
-| JSONL  | One object per non-empty line | RFC 6901 JSON Pointer | Diagnostics retain physical line numbers.                                                                                                |
+| Format | Default records               | Mapping source syntax | Notes                                                                                                          |
+| ------ | ----------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------- |
+| CSV    | Header row plus data rows     | Exact header name     | An `input` column needs no mapping. RFC 4180 quoting, escaped quotes, CRLF, and quoted newlines are supported. |
+| JSON   | Top-level array               | RFC 6901 JSON Pointer | `--records-pointer` may select a nested array.                                                                 |
+| JSONL  | One object per non-empty line | RFC 6901 JSON Pointer | Diagnostics retain physical line numbers.                                                                      |
 
 Destinations are canonical case fields or nested fields such as `input.question`. Use repeated
-`--map destination=source`. Use repeated `--parse-json <source>` when a source string should be
-decoded as JSON before assignment. Unsafe prototype-mutating destinations and overlapping parent
+`--map destination=source`. Use repeated `--parse-json <source>` when a CSV column holds
+JSON. JSON and JSONL values already have their types, so the flag fails for those sources. Unsafe prototype-mutating destinations and overlapping parent
 and child destinations are rejected.
 
-Without mappings, JSON and JSONL objects are treated as canonical case candidates. Every row is
+Without mappings, JSON and JSONL objects are treated as canonical case candidates. A CSV with a
+column named exactly `input` maps `id`, `input`, `expected`, `folder` and `tags` by name. The first
+`--map` turns that off, so map every column you want. An empty `id`, `folder` or `tags` cell leaves
+the field out, and a `tags` cell lists tags as `a,b` or `a;b`. A source without records fails, in
+every format. Every row is
 validated before any write. Malformed JSONL, invalid rows, missing mappings, and collisions are
 aggregated in stable source order; diagnostics contain locations and repair hints but not source
 values.
 
-## Identity, dedupe, and synchronization
+## Identity, dedupe, and existing cases
 
 `--key <source>` derives identity from a source field. `--dedupe id|key|content` explicitly keeps
 the first within-import duplicate for that basis and reports the decision. Without `--dedupe`, a
 duplicate is an error.
 
-`--sync append` is the default. Its default `--on-conflict error` prevents silent replacement;
-`skip` retains the existing case and `update` replaces the matching case. `--sync upsert` requires
-an explicit mapped id or `--key`; it updates matches in stable order and never deletes existing
-rows absent from the source.
+`--on-conflict` says what happens to a case that already exists. `error` is the default and writes
+nothing, `skip` keeps the existing case, and `update` replaces it. `update` needs a mapped id or
+`--key`, because Attest must know which case each record is. No choice deletes a case that the
+source leaves out.
 
-Updating an existing dataset requires `--sync upsert`. When other tests share the dataset, Attest
+To import into a dataset that exists, pass `--on-conflict update`. When other tests share the dataset, Attest
 previews every affected test, and `yes: true` skips only the final confirmation. If a generated or
 explicit id collides with a direct case or an attached dataset case, the whole import fails and
 nothing is written.

@@ -174,7 +174,7 @@ The registry file is written atomically with mode `0600` inside a directory crea
 `0700`. A registry path with a symlinked ancestor directory is rejected. A missing file reads as an
 empty registry; a malformed one fails with the `registry_invalid` error code.
 A registry that other users can read or write also fails with `registry_invalid`. Updates take a
-short-lived `projects.json.lock` beside the file, so two `attest init` or `attest projects add`
+short-lived `projects.json.lock` beside the file, so two `attest init` or `attest project register`
 calls that overlap both land.
 
 See [CLI guide](../cli/index.md#project-registry-and-dashboard) for the commands that maintain it.
@@ -184,11 +184,16 @@ See [CLI guide](../cli/index.md#project-registry-and-dashboard) for the commands
 Artifacts selected by a caller are outside the fixed authored tree:
 
 - `attest eval run --junit <path>` writes JUnit XML atomically.
-- `attest report <run-id> --html <path>` writes a self-contained HTML report and refuses to
+- `attest report <run-id> --output-file <path>` writes a self-contained HTML report and refuses to
   replace it without `--force`.
-- `attest trace convert <input> --output <path>` writes normalized `attest.trace` JSON and
+- `attest trace convert <input> --output-file <path>` writes normalized `attest.trace` JSON and
   also refuses replacement without `--force`.
 - `attest web` serves a read snapshot; it does not author project resources.
+
+A path typed as a flag may point anywhere you can write. A relative one starts from the folder the
+command runs in. Each file is written to a temporary name and then renamed, and a path whose last
+name is a symbolic link is refused. A path that a file names, such as `junit_path` in a `--from-json`
+request, must stay inside the project.
 
 These paths are not added to `attest.project.json` and do not affect the project hash.
 

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CASE_REASON_LIMIT } from '@attest/contracts';
+import { AGENT_PROTOCOL, CASE_REASON_LIMIT, INPUT_EXCERPT_LIMIT } from '@attest/contracts';
 
 import { caseReason, failedCheckReasons } from '../case-reason.js';
+import { caseInputExcerpt } from '../case-input.js';
 import { toFailingCaseList } from '../case-lists.js';
+import { createMetricNamer } from '../metric-names.js';
 import type { StoredMetricEvaluation } from '../types.js';
 
 const completed = (
@@ -33,6 +35,32 @@ const crashed = (stderrExcerpt: string, errorMessage = 'CLI agent exited with co
       },
     ],
   });
+
+const failedMetric = {
+  metricName: 'exact',
+  kind: 'assertion',
+  status: 'evaluated',
+  score: 0,
+  pass: false,
+  rationale: 'not equal',
+} as const;
+
+const storyTurn = (turn_index: number, turn_id: string) => ({
+  turn_id,
+  turn_index,
+  artifacts: [],
+  path: 'turn.json',
+  started_at: '2026-01-01T00:00:00.000Z',
+  duration_ms: 1,
+});
+
+const passedTurn = {
+  ...storyTurn(0, 'first'),
+  verdict: 'pass',
+  ended_by: 'output',
+  output: 'a',
+  metrics: [],
+} as const;
 
 describe('caseReason', () => {
   it.each([
@@ -137,32 +165,6 @@ describe('caseReason', () => {
 });
 
 describe('caseReason of a story', () => {
-  const failed = {
-    metricName: 'exact',
-    kind: 'assertion',
-    status: 'evaluated',
-    score: 0,
-    pass: false,
-    rationale: 'not equal',
-  } as const;
-
-  const turn = (turn_index: number, turn_id: string) => ({
-    turn_id,
-    turn_index,
-    artifacts: [],
-    path: 'turn.json',
-    started_at: '2026-01-01T00:00:00.000Z',
-    duration_ms: 1,
-  });
-
-  const passedTurn = {
-    ...turn(0, 'first'),
-    verdict: 'pass',
-    ended_by: 'output',
-    output: 'a',
-    metrics: [],
-  } as const;
-
   it('names the turn whose metric failed', () => {
     expect(
       caseReason({
@@ -172,16 +174,16 @@ describe('caseReason of a story', () => {
           storyTurns: [
             passedTurn,
             {
-              ...turn(1, 'reason'),
+              ...storyTurn(1, 'reason'),
               verdict: 'fail',
               ended_by: 'output',
               output: 'b',
-              metrics: [failed],
+              metrics: [failedMetric],
             },
           ],
         },
         expectedMetrics: ['1:exact'],
-        metrics: [{ ...failed, metricName: '1:exact' }],
+        metrics: [{ ...failedMetric, metricName: '1:exact' }],
       }),
     ).toBe('turn "reason": exact failed: not equal');
   });
@@ -195,9 +197,9 @@ describe('caseReason of a story', () => {
         diagnostics: {
           stderrExcerpt: 'Error: boom',
           storyTurns: [
-            { ...passedTurn, verdict: 'fail', metrics: [failed] },
+            { ...passedTurn, verdict: 'fail', metrics: [failedMetric] },
             {
-              ...turn(1, 'reason'),
+              ...storyTurn(1, 'reason'),
               verdict: 'error',
               ended_by: 'agent_error',
               error: { code: 'nonzero_exit', message: 'exited with code 1' },
@@ -206,11 +208,57 @@ describe('caseReason of a story', () => {
           ],
         },
         expectedMetrics: ['0:exact'],
-        metrics: [{ ...failed, metricName: '0:exact' }],
+        metrics: [{ ...failedMetric, metricName: '0:exact' }],
       }),
     ).toBe(
       'turn "reason": nonzero_exit: exited with code 1 (stderr: Error: boom); turn "first": exact failed: not equal',
     );
+  });
+});
+
+describe('createMetricNamer', () => {
+  it('takes the turn from the stored turns and leaves other names whole', () => {
+    const story = createMetricNamer([{ ...passedTurn, metrics: [failedMetric] }]);
+
+    expect(story('0:exact')).toEqual({ metric_id: 'exact', turn_id: 'first' });
+    // The next turn failed after its grading, so it was never stored.
+    expect(story('1:exact')).toEqual({ metric_id: 'exact' });
+    expect(createMetricNamer(undefined)('0:exact')).toEqual({ metric_id: '0:exact' });
+  });
+});
+
+describe('caseInputExcerpt', () => {
+  const request = {
+    protocol: AGENT_PROTOCOL,
+    run_id: 'run',
+    case_id: 'case',
+    input: { question: 'a\nb' },
+  };
+
+  it('prints structured input on one line and cuts a long one', () => {
+    expect(caseInputExcerpt({ diagnostics: {}, request })).toBe('{"question":"a\\nb"}');
+    expect(
+      caseInputExcerpt({ diagnostics: {}, request: { ...request, input: 'x'.repeat(5000) } }),
+    ).toHaveLength(INPUT_EXCERPT_LIMIT);
+    expect(caseInputExcerpt({ diagnostics: {}, request: null })).toBeUndefined();
+  });
+
+  it('shows the turn of a story that did not pass', () => {
+    const wrong = {
+      ...storyTurn(1, 'reason'),
+      verdict: 'fail',
+      ended_by: 'output',
+      output: 'b',
+      input: 'Why?',
+      metrics: [failedMetric],
+    } as const;
+
+    expect(
+      caseInputExcerpt({
+        diagnostics: { storyTurns: [{ ...passedTurn, input: 'Hello' }, wrong] },
+        request,
+      }),
+    ).toBe('Why?');
   });
 });
 
@@ -223,7 +271,7 @@ describe('toFailingCaseList', () => {
         configured_index: index,
         verdict: 'fail',
         metrics: Array.from({ length: metricCount }, (_unused, metric) => ({
-          name: `metric-${metric}`,
+          metric_id: `metric-${metric}`,
           status: 'evaluated',
           score: 0,
           pass: false,

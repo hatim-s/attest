@@ -3902,66 +3902,6 @@
     {
       "additionalProperties": false,
       "properties": {
-        "command": {
-          "enum": [
-            "project.unlock"
-          ],
-          "type": "string"
-        },
-        "dry_run": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "if_project_hash": {
-          "anyOf": [
-            {
-              "pattern": "^[a-f0-9]{64}$",
-              "type": "string"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "schema": {
-          "enum": [
-            "attest.command-request"
-          ],
-          "type": "string"
-        },
-        "stale": {
-          "enum": [
-            true
-          ],
-          "type": "boolean"
-        },
-        "yes": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "not": {}
-            }
-          ]
-        }
-      },
-      "required": [
-        "schema",
-        "command",
-        "stale"
-      ],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": {
         "agent": {
           "$ref": "#/$defs/AgentResource"
         },
@@ -4029,7 +3969,7 @@
     {
       "additionalProperties": false,
       "properties": {
-        "as": {
+        "agent_id": {
           "maxLength": 200,
           "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
           "type": "string"
@@ -4114,7 +4054,7 @@
         "schema",
         "command",
         "source",
-        "as",
+        "agent_id",
         "source_type"
       ],
       "type": "object"
@@ -4122,6 +4062,11 @@
     {
       "additionalProperties": false,
       "properties": {
+        "agent_id": {
+          "maxLength": 200,
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+          "type": "string"
+        },
         "allow_literals": {
           "anyOf": [
             {
@@ -4135,11 +4080,6 @@
               "not": {}
             }
           ]
-        },
-        "as": {
-          "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-          "type": "string"
         },
         "bearer_env": {
           "anyOf": [
@@ -4566,7 +4506,7 @@
         "schema",
         "command",
         "source",
-        "as",
+        "agent_id",
         "source_type",
         "extraction"
       ],
@@ -4575,6 +4515,11 @@
     {
       "additionalProperties": false,
       "properties": {
+        "agent_id": {
+          "maxLength": 200,
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+          "type": "string"
+        },
         "allow_literals": {
           "anyOf": [
             {
@@ -4588,11 +4533,6 @@
               "not": {}
             }
           ]
-        },
-        "as": {
-          "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-          "type": "string"
         },
         "bearer_env": {
           "anyOf": [
@@ -5089,7 +5029,7 @@
         "schema",
         "command",
         "source",
-        "as",
+        "agent_id",
         "source_type",
         "extraction",
         "polling"
@@ -5099,6 +5039,11 @@
     {
       "additionalProperties": false,
       "properties": {
+        "agent_id": {
+          "maxLength": 200,
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+          "type": "string"
+        },
         "allow_literals": {
           "anyOf": [
             {
@@ -5112,11 +5057,6 @@
               "not": {}
             }
           ]
-        },
-        "as": {
-          "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-          "type": "string"
         },
         "bearer_env": {
           "anyOf": [
@@ -5548,7 +5488,7 @@
         "schema",
         "command",
         "source",
-        "as",
+        "agent_id",
         "source_type",
         "stream_format"
       ],
@@ -5731,6 +5671,155 @@
     {
       "additionalProperties": false,
       "properties": {
+        "case_import": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "options": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "dedupe": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "id",
+                            "key",
+                            "content"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    },
+                    "format": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "csv",
+                            "json",
+                            "jsonl"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    },
+                    "key": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    },
+                    "mapping": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "destination": {
+                                "pattern": "^(?:id|input(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)*|expected(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)*|params(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)+|story|tags|folder|metric_overrides)$",
+                                "type": "string"
+                              },
+                              "source": {
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "destination",
+                              "source"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    },
+                    "on_conflict": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "error",
+                            "skip",
+                            "update"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    },
+                    "parse_json": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    },
+                    "records_pointer": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "source": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source",
+                "options"
+              ],
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "check": {
+          "anyOf": [
+            {
+              "enum": [
+                "output-equals",
+                "output-contains"
+              ],
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "command": {
           "enum": [
             "test.add"
@@ -6256,20 +6345,6 @@
                   "not": {}
                 }
               ]
-            },
-            "sync": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "append",
-                    "upsert"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "not": {}
-                }
-              ]
             }
           },
           "type": "object"
@@ -6549,15 +6624,15 @@
     {
       "additionalProperties": false,
       "properties": {
-        "as": {
-          "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-          "type": "string"
-        },
         "command": {
           "enum": [
             "test.dataset.import"
           ],
+          "type": "string"
+        },
+        "dataset_id": {
+          "maxLength": 200,
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
           "type": "string"
         },
         "dry_run": {
@@ -6691,20 +6766,6 @@
                   "not": {}
                 }
               ]
-            },
-            "sync": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "append",
-                    "upsert"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "not": {}
-                }
-              ]
             }
           },
           "type": "object"
@@ -6752,7 +6813,7 @@
         "command",
         "test_id",
         "source",
-        "as",
+        "dataset_id",
         "import"
       ],
       "type": "object"
@@ -7479,11 +7540,6 @@
     {
       "additionalProperties": false,
       "properties": {
-        "as": {
-          "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-          "type": "string"
-        },
         "command": {
           "enum": [
             "metric.import"
@@ -7510,6 +7566,11 @@
               "not": {}
             }
           ]
+        },
+        "metric_id": {
+          "maxLength": 200,
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+          "type": "string"
         },
         "name": {
           "anyOf": [
@@ -7565,7 +7626,7 @@
         "command",
         "source",
         "source_type",
-        "as"
+        "metric_id"
       ],
       "type": "object"
     },
@@ -7758,6 +7819,12 @@
               "type": "string"
             },
             {
+              "enum": [
+                "latest"
+              ],
+              "type": "string"
+            },
+            {
               "not": {}
             }
           ]
@@ -7848,12 +7915,6 @@
               "not": {}
             }
           ]
-        },
-        "output": {
-          "enum": [
-            "human"
-          ],
-          "type": "string"
         },
         "sample": {
           "anyOf": [
@@ -7944,8 +8005,7 @@
       "required": [
         "schema",
         "command",
-        "test_ids",
-        "output"
+        "test_ids"
       ],
       "type": "object"
     },
@@ -7974,6 +8034,12 @@
           "anyOf": [
             {
               "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "latest"
+              ],
               "type": "string"
             },
             {
@@ -8067,12 +8133,6 @@
               "not": {}
             }
           ]
-        },
-        "output": {
-          "enum": [
-            "human"
-          ],
-          "type": "string"
         },
         "sample": {
           "anyOf": [
@@ -8154,413 +8214,7 @@
       "required": [
         "schema",
         "command",
-        "all",
-        "output"
-      ],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": {
-        "agent_id": {
-          "anyOf": [
-            {
-              "maxLength": 200,
-              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-              "type": "string"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "baseline_run_id": {
-          "anyOf": [
-            {
-              "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
-              "type": "string"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "case_ids": {
-          "anyOf": [
-            {
-              "items": {
-                "maxLength": 200,
-                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-                "type": "string"
-              },
-              "minItems": 1,
-              "type": "array"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "command": {
-          "enum": [
-            "eval.run"
-          ],
-          "type": "string"
-        },
-        "concurrency": {
-          "anyOf": [
-            {
-              "exclusiveMinimum": 0,
-              "maximum": 256,
-              "type": "integer"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "dataset_ids": {
-          "anyOf": [
-            {
-              "items": {
-                "maxLength": 200,
-                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-                "type": "string"
-              },
-              "minItems": 1,
-              "type": "array"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "first_turn_only": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "folders": {
-          "anyOf": [
-            {
-              "items": {
-                "minLength": 1,
-                "pattern": "^(?!\\.{1,2}(?:\\/|$))[^\\s/\\\\](?:[^/\\\\]*[^\\s/\\\\])?(?:\\/(?!\\.{1,2}(?:\\/|$))[^\\s/\\\\](?:[^/\\\\]*[^\\s/\\\\])?)*(?![\\s\\S])",
-                "type": "string"
-              },
-              "minItems": 1,
-              "type": "array"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "junit_path": {
-          "anyOf": [
-            {
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "output": {
-          "enum": [
-            "json",
-            "jsonl"
-          ],
-          "type": "string"
-        },
-        "sample": {
-          "anyOf": [
-            {
-              "additionalProperties": false,
-              "properties": {
-                "count": {
-                  "exclusiveMinimum": 0,
-                  "maximum": 9007199254740991,
-                  "type": "integer"
-                },
-                "seed": {
-                  "anyOf": [
-                    {
-                      "maxLength": 200,
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    {
-                      "not": {}
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "count"
-              ],
-              "type": "object"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "schema": {
-          "enum": [
-            "attest.command-request"
-          ],
-          "type": "string"
-        },
-        "tags": {
-          "anyOf": [
-            {
-              "items": {
-                "minLength": 1,
-                "type": "string"
-              },
-              "minItems": 1,
-              "type": "array"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "test_ids": {
-          "items": {
-            "maxLength": 200,
-            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-            "type": "string"
-          },
-          "minItems": 1,
-          "type": "array"
-        },
-        "timeout_ms": {
-          "anyOf": [
-            {
-              "exclusiveMinimum": 0,
-              "maximum": 9007199254740991,
-              "type": "integer"
-            },
-            {
-              "not": {}
-            }
-          ]
-        }
-      },
-      "required": [
-        "schema",
-        "command",
-        "test_ids",
-        "output"
-      ],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": {
-        "agent_id": {
-          "anyOf": [
-            {
-              "maxLength": 200,
-              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-              "type": "string"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "all": {
-          "enum": [
-            true
-          ],
-          "type": "boolean"
-        },
-        "baseline_run_id": {
-          "anyOf": [
-            {
-              "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
-              "type": "string"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "case_ids": {
-          "anyOf": [
-            {
-              "items": {
-                "maxLength": 200,
-                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-                "type": "string"
-              },
-              "minItems": 1,
-              "type": "array"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "command": {
-          "enum": [
-            "eval.run"
-          ],
-          "type": "string"
-        },
-        "concurrency": {
-          "anyOf": [
-            {
-              "exclusiveMinimum": 0,
-              "maximum": 256,
-              "type": "integer"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "dataset_ids": {
-          "anyOf": [
-            {
-              "items": {
-                "maxLength": 200,
-                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-                "type": "string"
-              },
-              "minItems": 1,
-              "type": "array"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "first_turn_only": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "folders": {
-          "anyOf": [
-            {
-              "items": {
-                "minLength": 1,
-                "pattern": "^(?!\\.{1,2}(?:\\/|$))[^\\s/\\\\](?:[^/\\\\]*[^\\s/\\\\])?(?:\\/(?!\\.{1,2}(?:\\/|$))[^\\s/\\\\](?:[^/\\\\]*[^\\s/\\\\])?)*(?![\\s\\S])",
-                "type": "string"
-              },
-              "minItems": 1,
-              "type": "array"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "junit_path": {
-          "anyOf": [
-            {
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "output": {
-          "enum": [
-            "json",
-            "jsonl"
-          ],
-          "type": "string"
-        },
-        "sample": {
-          "anyOf": [
-            {
-              "additionalProperties": false,
-              "properties": {
-                "count": {
-                  "exclusiveMinimum": 0,
-                  "maximum": 9007199254740991,
-                  "type": "integer"
-                },
-                "seed": {
-                  "anyOf": [
-                    {
-                      "maxLength": 200,
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    {
-                      "not": {}
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "count"
-              ],
-              "type": "object"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "schema": {
-          "enum": [
-            "attest.command-request"
-          ],
-          "type": "string"
-        },
-        "tags": {
-          "anyOf": [
-            {
-              "items": {
-                "minLength": 1,
-                "type": "string"
-              },
-              "minItems": 1,
-              "type": "array"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "timeout_ms": {
-          "anyOf": [
-            {
-              "exclusiveMinimum": 0,
-              "maximum": 9007199254740991,
-              "type": "integer"
-            },
-            {
-              "not": {}
-            }
-          ]
-        }
-      },
-      "required": [
-        "schema",
-        "command",
-        "all",
-        "output"
+        "all"
       ],
       "type": "object"
     },
@@ -8583,16 +8237,19 @@
             }
           ]
         },
-        "output": {
-          "enum": [
-            "human",
-            "json"
-          ],
-          "type": "string"
-        },
         "run_id": {
-          "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
-          "type": "string"
+          "anyOf": [
+            {
+              "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
+              "type": "string"
+            },
+            {
+              "enum": [
+                "latest"
+              ],
+              "type": "string"
+            }
+          ]
         },
         "schema": {
           "enum": [
@@ -8604,8 +8261,7 @@
       "required": [
         "schema",
         "command",
-        "run_id",
-        "output"
+        "run_id"
       ],
       "type": "object"
     }

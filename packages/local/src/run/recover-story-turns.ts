@@ -30,7 +30,7 @@ const readReceipt = Effect.fn('readStoryReceipt')(function* (
 
   const source = yield* Effect.tryPromise({
     try: () => readFile(file, 'utf8'),
-    catch: (cause) => new LocalError('project_read_failed', message, { path, cause }),
+    catch: (cause) => new LocalError('project_read_failed', message, { file: path, cause }),
   }).pipe(
     Effect.catchIf(
       (error) => errnoCode(error.cause) === 'ENOENT',

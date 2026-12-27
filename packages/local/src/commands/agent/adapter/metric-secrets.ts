@@ -35,7 +35,7 @@ const readSecretReference = (
       if (value === undefined) {
         return yield* Effect.fail(
           new LocalError('invocation_failed', 'A referenced environment secret is missing.', {
-            path: reference.from_env,
+            details: { environment_variable: reference.from_env },
             hint: 'Set the referenced environment variable and retry the connection test.',
           }),
         );
@@ -49,7 +49,7 @@ const readSecretReference = (
     if (!isProjectPath(projectRoot, candidate)) {
       return yield* Effect.fail(
         new LocalError('invocation_failed', 'A secret file is outside the project.', {
-          path: reference.from_file,
+          file: reference.from_file,
           hint: 'Use a project-contained secret file or an environment reference.',
         }),
       );
@@ -81,7 +81,7 @@ const readSecretReference = (
       Effect.mapError(
         (cause) =>
           new LocalError('invocation_failed', 'A referenced secret file is unavailable.', {
-            path: reference.from_file,
+            file: reference.from_file,
             hint: 'Use a project-contained regular file with group/world permissions removed.',
             cause,
           }),

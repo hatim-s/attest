@@ -65,7 +65,13 @@ const readRecordedEvalRun = (configJson: string) => {
     isJsonObject(config.effective_command.request)
   ) {
     const { create_only: oldSnapshotMode, ...snapshot } = config.snapshot;
-    const { create_only: oldRequestMode, ...request } = config.effective_command.request;
+
+    const { create_only: oldRequestMode, ...oldRequest } = config.effective_command.request;
+
+    // A request used to hold the output format, which `resolved` records too.
+    const request = Object.fromEntries(
+      Object.entries(oldRequest).filter(([field]) => field !== 'output'),
+    );
 
     return parseWithSchemaSync(evalRunSchema, {
       ...config,

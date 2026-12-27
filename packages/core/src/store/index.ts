@@ -27,6 +27,10 @@ export {
 
 export { formatScore } from '../records/format-score.js';
 
+export { caseInputExcerpt } from './case-input.js';
+
+export { createMetricNamer, type MetricName } from './metric-names.js';
+
 export {
   askedCorrections,
   correctionRoute,
@@ -73,8 +77,6 @@ export {
   caseRecordSchema,
   diffCaseSchema,
   runRecordSchema,
-  runFailureReasonSchema,
-  type RunFailureReason,
   storedCaseExecutionSchema,
   storedStoryTurnSchema,
   storedMetricEvaluationSchema,

@@ -1,3 +1,4 @@
+import type { CallerPath } from '@attest/local';
 import * as Effect from 'effect/Effect';
 import type { MetricAddFields } from '@attest/local/metric';
 
@@ -57,7 +58,7 @@ const promptPresetFields = <Options extends GuidedMetricFields>(
 
     const evidence = options.path ?? '$.output';
 
-    const require = (path: string, question: string) =>
+    const require = (path: CallerPath, question: string) =>
       requiredInput(undefined, { path, question }, prompt);
 
     switch (options.preset) {

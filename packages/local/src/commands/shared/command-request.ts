@@ -6,9 +6,9 @@ import {
   type CommandRequest,
 } from '@attest/contracts';
 
-import { LocalError } from '../../errors/index.js';
-import { schemaIssueDiagnostics } from '../../internal/schema-issue-diagnostics.js';
+import { LocalError, type CallerPath } from '../../errors/index.js';
 import { parseJsonText, readSourceText } from '../../internal/source-text.js';
+import { invalidRequest } from './invalid-request.js';
 
 type CommandRequestFor<TCommand extends CommandRequest['command']> = Extract<
   CommandRequest,
@@ -31,16 +31,14 @@ const parseCommandRequest = Effect.fn('parseCommandRequest')(
   function* <TCommand extends CommandRequest['command']>(
     command: TCommand,
     value: unknown,
-    path: string | undefined,
+    source: CallerPath | undefined,
   ) {
     const parsed = parseWithSchema(commandRequestSchema, value);
 
     if (!parsed.ok) {
-      return yield* new LocalError('cli_usage', 'The command request does not match its schema.', {
-        path,
-        hint: `Run \`attest help ${command.replaceAll('.', ' ')} --output json\` and repair the input.`,
-        details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
-      });
+      const { issues } = parsed.error;
+
+      return yield* invalidRequest({ command, document: value, issues, source });
     }
 
     if (parsed.value.command !== command) {

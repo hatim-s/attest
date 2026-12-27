@@ -6,7 +6,7 @@ import {
 } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
-import { LocalError } from '../../errors/index.js';
+import { LocalError, type CallerPath } from '../../errors/index.js';
 import { schemaIssueDiagnostics } from '../../internal/schema-issue-diagnostics.js';
 import { parseSecretBindings } from '../shared/secret-bindings.js';
 import { parseDuration } from '../shared/authoring-parsing.js';
@@ -82,7 +82,7 @@ const CURL_MAPPING_DIAGNOSTICS: ReadonlySet<string> = new Set([
 /** Maps header or query secret bindings to environment names; names match case-insensitively. */
 const parseEnvironmentBindings = Effect.fn('parseEnvironmentBindings')(function* (
   values: readonly string[] | undefined,
-  path: string,
+  path: CallerPath,
 ) {
   if (values === undefined || values.length === 0) return undefined;
   const bindings = Object.entries(yield* parseSecretBindings(values, path));
@@ -121,7 +121,7 @@ const parseBodyMappings = Effect.fn('parseBodyMappings')(function* (values: read
 /** Parses a safe integer flag value that must be at least `options.min`. */
 const parseInteger = Effect.fn('parseInteger')(function* (
   value: string,
-  path: string,
+  path: CallerPath,
   options: { min: number },
 ) {
   const parsed = Number(value);
@@ -191,7 +191,7 @@ const createCurlImportRequest = Effect.fn('createCurlImportRequest')(function* (
     command: 'agent.import',
     source: fields.source,
     source_type: 'curl',
-    as: fields.agentId,
+    agent_id: fields.agentId,
     bearer_env: fields.bearerEnv,
   };
 

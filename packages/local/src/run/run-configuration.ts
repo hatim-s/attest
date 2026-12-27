@@ -9,8 +9,10 @@ import * as Effect from 'effect/Effect';
 import {
   parseWithSchemaSync,
   EVAL_RUN_SCHEMA_ID,
+  LATEST_RUN,
   evalRunSchema,
   type EvalEvent,
+  type EvalOutputMode,
   type EvalRunRequest,
 } from '@attest/contracts';
 import type { StoreError } from '@attest/core';
@@ -28,7 +30,6 @@ import {
   registerEvalRun,
   unregisterEvalRun,
 } from '../commands/eval/eval-cancellation.js';
-import { prepareOutputFile, preflightOutputFile } from '../internal/output-path.js';
 import { prepareProjectFile } from '../project/project-path.js';
 import { EvalEventQueue } from '../commands/eval/eval-event-source.js';
 import {
@@ -37,8 +38,14 @@ import {
   createEvalPersistenceAdapter,
 } from '../commands/eval/eval-persistence.js';
 import { resolveEvalRun } from '../commands/eval/eval-resolver.js';
+import {
+  preflightOutputFile,
+  resolveProjectOutputPath,
+  resolveTypedOutputPath,
+} from '../commands/shared/output-path.js';
 import { metricSandboxIsolation } from '../commands/eval/metric-sandbox.js';
 import { loadCommandProject } from '../commands/project/load-command-project.js';
+import { findBaselineRun } from './find-baseline-run.js';
 import { readGitMetadata } from './git-metadata.js';
 import { reportRunHistory, type RunHistoryNotice } from './reconcile-interrupted-runs.js';
 import { readStoredRun } from './read-stored-run.js';
@@ -46,13 +53,40 @@ import { readStoredRun } from './read-stored-run.js';
 type RunConfigurationOptions = {
   onRepair?: RunHistoryNotice;
   onProgress?: (event: EvalEvent) => Effect.Effect<void>;
-  allowExternalJUnit?: boolean;
   argv: readonly string[];
+  /**
+   * Where the request's JUnit path came from. A path typed as a flag may leave the project; one from
+   * a request file, the default, may not, because people share such files.
+   */
+  junitPathOrigin?: 'flag' | 'file';
+  /** The output format of the call, recorded with the run. Defaults to human. */
+  output?: EvalOutputMode;
   project?: string;
   signal: AbortSignal;
   terminalFailure: EvalTerminalFailureFactory;
   workingDirectory: string;
 };
+
+/** Resolves the JUnit path by the rules of its origin and proves that its folder takes a new file. */
+const prepareJUnitFile = Effect.fn('prepareJUnitFile')(function* (
+  path: string,
+  projectRoot: string,
+  { junitPathOrigin, workingDirectory }: RunConfigurationOptions,
+) {
+  const file = {
+    label: 'JUnit',
+    source: junitPathOrigin === 'flag' ? '--junit' : '/junit_path',
+  } as const;
+
+  const destination =
+    junitPathOrigin === 'flag'
+      ? yield* resolveTypedOutputPath(workingDirectory, path, file)
+      : yield* resolveProjectOutputPath(projectRoot, path, { ...file, flag: '--junit' });
+
+  yield* preflightOutputFile(destination, file);
+
+  return destination;
+});
 
 /** Runs one immutable snapshot through resolver, engine, adapters, store, artifacts, and events. */
 const runConfiguration = Effect.fn('runConfiguration')(function* (
@@ -71,9 +105,39 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
   // Git only needs the project root, so it runs beside resolution. It must be joined before the
   // run writes into the project, or those files would mark the work tree dirty.
   const [git, resolved] = yield* Effect.all(
-    [readGitMetadata(project.root), resolveEvalRun(project, request, { argv: options.argv })],
+    [
+      readGitMetadata(project.root),
+      resolveEvalRun(project, request, { argv: options.argv, output: options.output }),
+    ],
     { concurrency: 2 },
   );
+
+  const storePath = yield* prepareProjectFile(project.root, PROJECT_STORE_PATH, {
+    errorCode: 'run_failed',
+    message: 'The eval run store is not a safe project file.',
+  });
+
+  yield* reportRunHistory(project.root, options.onRepair);
+
+  let { effectiveCommand } = resolved;
+
+  // Confirm the baseline exists before any candidate side effect.
+  if (request.baseline_run_id === LATEST_RUN) {
+    const baseline_run_id = yield* findBaselineRun(storePath, resolved.snapshot.selected_test_ids);
+
+    effectiveCommand = {
+      ...effectiveCommand,
+      resolved: { ...effectiveCommand.resolved, baseline_run_id },
+    };
+  } else if (request.baseline_run_id !== undefined) {
+    yield* readStoredRun(storePath, request.baseline_run_id, '/baseline_run_id');
+  }
+
+  // The file is written after the last case, so a wrong path must fail before any case is paid for.
+  const destination =
+    request.junit_path === undefined
+      ? undefined
+      : yield* prepareJUnitFile(request.junit_path, project.root, options);
 
   const identity = createRunIdentity();
 
@@ -83,34 +147,11 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
     created_at: identity.createdAt,
     snapshot_hash: resolved.snapshotHash,
     snapshot: resolved.snapshot,
-    effective_command: resolved.effectiveCommand,
+    effective_command: effectiveCommand,
   };
 
   if (git !== undefined) runCandidate = { ...runCandidate, git: git };
   const run = parseWithSchemaSync(evalRunSchema, runCandidate);
-
-  const storePath = yield* prepareProjectFile(project.root, PROJECT_STORE_PATH, {
-    errorCode: 'run_failed',
-    message: 'The eval run store is not a safe project file.',
-  });
-
-  yield* reportRunHistory(project.root, options.onRepair);
-
-  // Confirm the baseline exists before any candidate side effect.
-  const baselineRunId = resolved.effectiveCommand.resolved.baseline_run_id;
-
-  if (baselineRunId !== undefined) yield* readStoredRun(storePath, baselineRunId);
-
-  const junitPath = resolved.effectiveCommand.resolved.junit_path;
-  const allowExternalJUnit = options.allowExternalJUnit === true;
-
-  const destination =
-    junitPath === undefined
-      ? undefined
-      : yield* prepareOutputFile(project.root, junitPath, allowExternalJUnit);
-
-  if (junitPath !== undefined && destination !== undefined)
-    yield* preflightOutputFile(junitPath, destination);
 
   const application = yield* EvalApplication;
   const store = yield* applicationStore(project.root);

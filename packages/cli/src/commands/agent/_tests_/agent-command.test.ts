@@ -5,11 +5,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  parseWithSchemaSync,
   AGENT_PROTOCOL,
   isJsonObject,
   isString,
-  cliHelpSchema,
   type AgentResource,
   type JsonValue,
 } from '@attest/contracts';
@@ -23,6 +21,7 @@ import {
   runCommand,
   runJson,
   snapshotTree,
+  runHelp,
 } from '../../../_tests_/support/cli-test-support.js';
 import { projectResources } from '../../../_tests_/support/project-fixture.js';
 import type { CliInteraction } from '../../shared/cli-interaction.js';
@@ -80,6 +79,46 @@ const canonicalWebSocketAgent = (id: string): AgentResource => ({
 afterEach(() => {
   if (originalWebSocketToken === undefined) delete process.env.ATTEST_WS_TOKEN;
   else process.env.ATTEST_WS_TOKEN = originalWebSocketToken;
+});
+
+it.each([
+  [
+    'add',
+    [
+      'Choose one transport',
+      'Running a command',
+      'Environment and secrets',
+      'Reading the reply',
+      'Streams',
+      'Background and JSONL',
+      'WebSocket',
+      'Callback',
+      'Timeouts',
+      'Saving and output',
+    ],
+  ],
+  [
+    'import',
+    [
+      'What to import',
+      'Secrets in a cURL request',
+      'Mapping the request and reply',
+      'Polling',
+      'Timeouts, retries and limits',
+      'Saving and output',
+    ],
+  ],
+])('groups every option of agent %s in its help', async (verb, groups) => {
+  const { errors, output } = await runCommand(process.cwd(), ['agent', verb, '--help']);
+  const headings = [...output, ...errors].join('').matchAll(/^(\S.*):\n {2}/gmu);
+
+  // An option added outside a group would show up under Commander's own `Options` heading.
+  expect([...headings].map(([, heading]) => heading)).toEqual([
+    'Arguments',
+    ...groups,
+    'Notes',
+    'Examples',
+  ]);
 });
 
 describe('agent commands', () => {
@@ -184,9 +223,9 @@ describe('agent commands', () => {
     expect(refused.document).toMatchObject({
       error: {
         message: 'Agent support already exists.',
-        hint: 'Choose a new agent id or pass --replace (replace: true in JSON).',
       },
     });
+    expect(refused.document).toHaveProperty('error.hint', expect.stringContaining('--replace'));
     const before = await snapshotTree(root);
     const preview = await runJson(root, [...add, '--replace', '--dry-run']);
 
@@ -568,7 +607,7 @@ describe('agent commands', () => {
       command: 'agent.import',
       source: '-',
       source_type: 'json',
-      as: 'stdin-agent',
+      agent_id: 'stdin-agent',
     });
 
     const conflict = await runJson(root, ['agent', 'import', '--from-json', '-'], {
@@ -727,18 +766,8 @@ describe('agent commands', () => {
   it('renames references and removes a referenced agent only with --cascade and --yes', async () => {
     const root = await createFixtureProject();
     expect(
-      (
-        await runJson(root, [
-          'test',
-          'case',
-          'add',
-          'refund',
-          '--id',
-          'direct',
-          '--input',
-          '"example"',
-        ])
-      ).exitCode,
+      (await runJson(root, ['test', 'case', 'add', 'refund', 'direct', '--input', '"example"']))
+        .exitCode,
     ).toBe(0);
 
     const renamed = await runJson(root, ['agent', 'rename', 'support', 'support-renamed']);
@@ -749,9 +778,12 @@ describe('agent commands', () => {
     expect(blocked.document).toMatchObject({
       error: {
         code: 'project_invalid',
-        hint: 'Reassign the agent with `attest test edit refund --agent <other>`, then retry. Pass `--cascade` (`cascade: true` in JSON) to delete the dependent tests.',
       },
     });
+    expect(blocked.document).toHaveProperty(
+      'error.hint',
+      expect.stringMatching(/`attest test edit refund --agent <other>`.*`--cascade`/u),
+    );
 
     const humanPreview = await runCommand(root, [
       'agent',
@@ -769,7 +801,10 @@ describe('agent commands', () => {
     const before = await snapshotTree(root);
     const unconfirmed = await runJson(root, ['agent', 'remove', 'support-renamed', '--cascade']);
     expect(unconfirmed.exitCode).toBe(2);
-    expect(unconfirmed.document).toMatchObject({ error: { code: 'cli_usage', path: '--yes' } });
+    expect(unconfirmed.document).toMatchObject({
+      error: { code: 'cli_missing_input', path: '--yes' },
+    });
+
     const questions: string[] = [];
 
     const denied = await runCommand(root, ['agent', 'remove', 'support-renamed', '--cascade'], {
@@ -794,8 +829,8 @@ describe('agent commands', () => {
 
     expect(removed.exitCode).toBe(0);
     expect(removed.document).toMatchObject({
+      warnings: [{ code: 'dependent_test_removed', message: deletion }],
       result: {
-        warnings: [deletion],
         operations: [
           { op: 'remove', resource: { type: 'agent', id: 'support-renamed' } },
           { op: 'detach', resource: { type: 'dataset', id: 'refunds' } },
@@ -1121,44 +1156,37 @@ describe('agent commands', () => {
       env: { TOKEN: { from_env: 'BRIDGE_TOKEN' } },
     });
 
-    const helpOptions = async (command: string) => {
-      const help = await runJson(root, ['help', 'agent', command]);
-
-      if (!help.document.ok) throw new Error(`Expected agent ${command} help.`);
-      const { options } = parseWithSchemaSync(cliHelpSchema, help.document.result).command;
-
-      return new Map(options.map((option) => [option.name, option]));
-    };
+    const helpOptions = async (command: string) =>
+      (await runHelp(root, ['agent', command])).options;
 
     const add = await helpOptions('add');
-    expect(add.get('env')?.conflicts).toContain('stream-url');
-    expect(add.get('header-env')?.conflicts).toContain('jsonl-command');
-    expect(add.get('incremental-output-mode')?.implies).toContain('incremental-output-pointer');
+    expect(add.get('env')?.conflicts).toContain('--stream-url');
+    expect(add.get('header-env')?.conflicts).toContain('--jsonl-command');
+    expect(add.get('incremental-output-mode')?.implies).toContain('--incremental-output-pointer');
     expect(add.get('sandbox-json')?.conflicts).toEqual([
-      'from-json',
-      'native-http',
-      'background-command',
-      'jsonl-command',
-      'stream-url',
-      'websocket-url',
-      'callback-trigger-url',
-      'fresh-cwd',
+      '--native-http',
+      '--background-command',
+      '--jsonl-command',
+      '--stream-url',
+      '--websocket-url',
+      '--callback-trigger-url',
+      '--fresh-cwd',
     ]);
-    expect(add.get('native-http')?.conflicts).toContain('sandbox-json');
+    expect(add.get('native-http')?.conflicts).toContain('--sandbox-json');
     expect(add.get('websocket-url')?.conflicts).toEqual(
       expect.arrayContaining([
-        'argv-json',
-        'native-command',
-        'native-http',
-        'background-command',
-        'jsonl-command',
-        'stream-url',
+        '--argv-json',
+        '--native-command',
+        '--native-http',
+        '--background-command',
+        '--jsonl-command',
+        '--stream-url',
       ]),
     );
     expect(add.get('connection-mode')?.choices).toEqual(['serial', 'multiplexed']);
-    expect(add.get('connection-mode')?.implies).toContain('websocket-url');
+    expect(add.get('connection-mode')?.implies).toContain('--websocket-url');
     expect(add.get('acknowledgement-value')?.repeatable).toBe(true);
-    expect(add.get('attempt-timeout')?.implies).toContain('websocket-url');
+    expect(add.get('attempt-timeout')?.implies).toContain('--websocket-url');
 
     const importOptions = await helpOptions('import');
 

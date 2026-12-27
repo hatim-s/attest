@@ -165,8 +165,20 @@ const METRIC_PRESETS = [
   },
 ] satisfies MetricPreset[];
 
+/** True for a preset that works as it is, because it compares the output with the expected value. */
+const comparesWithExpected = ({ definition, required_inputs: inputs }: MetricPreset): boolean =>
+  inputs.length === 0 &&
+  definition.kind === 'assertion' &&
+  definition.assertions.some((check) => {
+    if (!('equals' in check) && !('contains' in check)) return false;
+    const operand = 'equals' in check ? check.equals : check.contains;
+
+    return 'value_from' in operand && operand.value_from === '$.expected';
+  });
+
 export {
   METRIC_PRESETS,
+  comparesWithExpected,
   metricPresetIdSchema,
   metricPresetSchema,
   type MetricPreset,

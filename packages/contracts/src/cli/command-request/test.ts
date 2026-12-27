@@ -2,6 +2,7 @@ import * as Struct from 'effect/Struct';
 import * as Schema from 'effect/Schema';
 
 import { mutationRequestSchema } from './envelope.js';
+import { METRIC_PRESETS, comparesWithExpected } from '../../metric/presets.js';
 import { authoringTestCaseSchema } from '../../project/resources/case.js';
 import {
   datasetImportMappingSchema,
@@ -16,8 +17,6 @@ const importDedupePolicySchema = Schema.Literals(['id', 'key', 'content']);
 
 const importConflictPolicySchema = Schema.Literals(['error', 'skip', 'update']);
 
-const importSyncPolicySchema = Schema.Literals(['append', 'upsert']);
-
 /** Encodes the complete deterministic CSV/JSON/JSONL import policy shared by case and dataset imports. */
 const caseImportOptionsSchema = Schema.Struct({
   format: Schema.optional(importFormatSchema),
@@ -27,11 +26,20 @@ const caseImportOptionsSchema = Schema.Struct({
   key: Schema.optional(Schema.NonEmptyString),
   dedupe: Schema.optional(importDedupePolicySchema),
   on_conflict: Schema.optional(importConflictPolicySchema),
-  sync: Schema.optional(importSyncPolicySchema),
 });
 
+/** The metric presets that need nothing but the expected value of each case. */
+const testCheckSchema = Schema.Literals(
+  METRIC_PRESETS.filter(comparesWithExpected).map(({ id }) => id),
+);
+
+/** Adds a test and, in the same transaction, the cases and the metric that it needs to run. */
 const testAddRequestSchema = mutationRequestSchema('test.add', {
   test: testResourceSchema,
+  case_import: Schema.optional(
+    Schema.Struct({ source: Schema.NonEmptyString, options: caseImportOptionsSchema }),
+  ),
+  check: Schema.optional(testCheckSchema),
 });
 
 const testCaseAddRequestSchema = mutationRequestSchema('test.case.add', {
@@ -70,7 +78,7 @@ const testDatasetAddRequestSchema = mutationRequestSchema('test.dataset.add', {
 const testDatasetImportRequestSchema = mutationRequestSchema('test.dataset.import', {
   test_id: resourceIdSchema,
   source: Schema.NonEmptyString,
-  as: resourceIdSchema,
+  dataset_id: resourceIdSchema,
   name: Schema.optional(displayNameSchema),
   import: caseImportOptionsSchema,
 });
@@ -117,22 +125,22 @@ const testRemoveRequestSchema = mutationRequestSchema('test.remove', {
 
 type CaseImportOptions = typeof caseImportOptionsSchema.Type;
 
+type TestCheck = typeof testCheckSchema.Type;
+
 type ImportFormat = typeof importFormatSchema.Type;
 
 type ImportDedupePolicy = typeof importDedupePolicySchema.Type;
 
 type ImportConflictPolicy = typeof importConflictPolicySchema.Type;
 
-type ImportSyncPolicy = typeof importSyncPolicySchema.Type;
-
 export {
   caseImportOptionsSchema,
   importConflictPolicySchema,
   importDedupePolicySchema,
   importFormatSchema,
-  importSyncPolicySchema,
   testAddRequestSchema,
   testCaseAddRequestSchema,
+  testCheckSchema,
   testCaseImportRequestSchema,
   testCaseRemoveRequestSchema,
   testCaseRenameRequestSchema,
@@ -146,8 +154,8 @@ export {
   testRemoveRequestSchema,
   testRenameRequestSchema,
   type CaseImportOptions,
+  type TestCheck,
   type ImportConflictPolicy,
   type ImportDedupePolicy,
   type ImportFormat,
-  type ImportSyncPolicy,
 };

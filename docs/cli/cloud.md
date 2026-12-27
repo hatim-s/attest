@@ -42,6 +42,8 @@ outputs, traces, metrics, and inline artifacts present in those records. It does
 additional files. Review this evidence before uploading. The server limits bundles to 16 MiB.
 The CLI allows two minutes for an upload, compared with 30 seconds for JSON control requests.
 
+Every cloud result names its run `run_id` and its project `project_id`.
+
 Human output is the dashboard URL. Structured output contains `url` and `unchanged`. Uploading
 the same bundle again succeeds with `unchanged: true`. Different content for an existing run ID
 fails with `run_conflict`. These upload failures print the server message and exit non-zero.
@@ -62,8 +64,8 @@ attest cloud token list
 attest cloud token revoke TOKEN_ID
 ```
 
-Create prints the `atp_` secret once. Store it in your CI secret manager. List returns token
-metadata; revoke disables future use. All three commands reject environment credentials locally
+Create prints the `atp_` secret once. Store it in your CI secret manager. List returns the
+`token_id` and dates of each token in `items`; revoke disables future use. All three commands reject environment credentials locally
 with `token_scope`. Unset both cloud environment variables to use your saved device session.
 
 In CI, set the following pair and upload a finished run:
@@ -84,7 +86,7 @@ Project tokens permit result uploads to their project and token identity lookup 
 
 Push uploads an immutable revision containing the project manifest, its referenced resources and datasets, and explicitly referenced metric code. It does not scan the project directory, read `.env`, resolve secret references, or include `.attest`, credentials, caches, or unrelated files. Known credential-bearing request fields must use environment secret references. The upload JSON, including its envelope, must fit in 5 MiB. Alpha files must be UTF-8 text.
 
-Inspect case data, request templates, and custom metric source before passing `--no-secrets`. Structural validation cannot identify every secret in arbitrary text or code. The acknowledgement is required when file bytes change; pushing an unchanged synchronized revision does not require it again.
+Inspect case data, request templates, and custom metric source before passing `--confirm-no-secrets`. Structural validation cannot identify every secret in arbitrary text or code. The acknowledgement is required when file bytes change; pushing an unchanged synchronized revision does not require it again.
 
 Custom metrics use a self-contained TypeScript or Python entrypoint under `attest/metrics/code/`. Supported commands are `bun attest/metrics/code/name.ts`, `python3 attest/metrics/code/name.py`, or `python attest/metrics/code/name.py`. Cloud alpha does not install project dependencies, accept extra command arguments, or copy arbitrary local imports. Unsupported source dependencies fail preflight or isolated execution. Custom code runs in the cloud's isolated metric environment when execution is enabled.
 
@@ -96,6 +98,6 @@ The first pull into a linked directory can accept identical files or absent file
 
 `cloud run` submits the linked revision and returns immediately. It prints a retry key before submission. If the response is lost, repeat the same command with `--idempotency-key KEY` to retrieve the same submission instead of starting another run. Changing selection or revision requires a new key.
 
-Use `cloud status RUN_ID` to check progress. `cloud events RUN_ID --after CURSOR` fetches persisted events and returns `next_cursor`. Save that cursor and use it on the next request; reconnecting never resubmits agent calls. `cloud cancel RUN_ID` requests remote cancellation. Closing the CLI does not cancel a submitted run.
+Use `cloud status RUN_ID` to check progress, and `cloud result RUN_ID` for the summary once the run has finished. `cloud events RUN_ID --after CURSOR` fetches persisted events and returns `next_cursor`. Save that cursor and use it on the next request; reconnecting never resubmits agent calls. `cloud cancel RUN_ID` requests remote cancellation. Closing the CLI does not cancel a submitted run.
 
 Project definitions and datasets persist as saved revisions. For hosted execution, per-run raw inputs, outputs, traces, and artifacts expire five days after finalization. Run summaries remain available after evidence expires. This expiry does not describe uploaded local run bundles. `--output json` uses the CLI's standard structured success and error envelopes.

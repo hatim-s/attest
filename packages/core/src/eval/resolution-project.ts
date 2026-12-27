@@ -1,12 +1,14 @@
 import { AttestError, type ProjectResources, type JsonValue } from '@attest/contracts';
+import type { JsonObject } from 'effect/Schema';
 
 type EvalResolutionErrorCode =
   'cli_usage' | 'project_invalid' | 'project_changed' | 'resource_not_found';
 
 type EvalResolutionErrorOptions = ErrorOptions & {
-  details?: JsonValue;
+  details?: JsonObject;
   hint?: string;
-  path?: string;
+  /** The request field that is at fault. */
+  path?: `/${string}`;
 };
 
 /** Carries pure evaluation resolution failure details without assigning CLI exit behavior. */
@@ -14,7 +16,7 @@ class EvalResolutionError extends AttestError {
   readonly code: EvalResolutionErrorCode;
   readonly details: JsonValue | undefined;
   readonly hint: string | undefined;
-  readonly path: string | undefined;
+  readonly path: `/${string}` | undefined;
 
   constructor(
     code: EvalResolutionErrorCode,

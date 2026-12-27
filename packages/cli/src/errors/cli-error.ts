@@ -7,7 +7,12 @@ import {
   type CliExitCode,
   type JsonValue,
 } from '@attest/contracts';
-import { LocalError, classifyForeignFailure, type LocalInfrastructureFailure } from '@attest/local';
+import {
+  LocalError,
+  classifyForeignFailure,
+  type CallerPath,
+  type LocalInfrastructureFailure,
+} from '@attest/local';
 import { StoreError } from '@attest/core';
 import { CommanderError } from 'commander';
 import * as Cause from 'effect/Cause';
@@ -22,7 +27,7 @@ import {
 } from '../commands/shared/terminal-text.js';
 
 type AttestCliErrorOptions = ErrorOptions & {
-  path?: string;
+  path?: CallerPath;
   hint?: string;
   details?: JsonValue;
 };
@@ -35,7 +40,7 @@ type SerializedCliFailure = {
 /** A failure the CLI expects, carrying only fields that are safe to print or serialize. */
 class AttestCliError extends AttestError {
   readonly code: CliErrorCode;
-  readonly path: string | undefined;
+  readonly path: CallerPath | undefined;
   readonly hint: string | undefined;
   readonly details: JsonValue | undefined;
 
@@ -168,7 +173,7 @@ const excerptLines = (label: string, excerpt: string): string[] => [
 ];
 
 const invocationEvidenceSchema = stripStruct({
-  diagnostics: Schema.optional(stripStruct({ stderrExcerpt: Schema.optional(Schema.String) })),
+  diagnostics: Schema.optional(stripStruct({ stderr_excerpt: Schema.optional(Schema.String) })),
   raw_excerpt: Schema.optional(stripStruct({ text: Schema.String })),
 });
 
@@ -185,6 +190,8 @@ const diagnosticSchema = Schema.Union([
   }),
 ]);
 
+const fileDetailsSchema = stripStruct({ file: Schema.String });
+
 const MAXIMUM_DIAGNOSTIC_LINES = 10;
 
 /** Reads optional invocation excerpts and validation diagnostics from CLI error details. */
@@ -194,7 +201,7 @@ const renderDiagnosticLines = ({ code, message: summary, details }: CliError): s
 
     if (evidence.ok) {
       const { diagnostics, raw_excerpt: rawExcerpt } = evidence.value;
-      const stderr = diagnostics?.stderrExcerpt;
+      const stderr = diagnostics?.stderr_excerpt;
       const lines = stderr?.trim() ? excerptLines('Agent stderr', stderr) : [];
 
       if (rawExcerpt?.text.trim()) lines.push(...excerptLines('Response excerpt', rawExcerpt.text));
@@ -238,6 +245,11 @@ const renderCliError = (error: CliError): string => {
   const lines = [`${error.code}: ${toTerminalBlock(error.message)}`];
 
   if (error.path !== undefined) lines.push(`Path: ${toTerminalLine(error.path)}`);
+  const about = parseWithSchema(fileDetailsSchema, error.details);
+
+  // Most messages already name their file.
+  if (about.ok && !error.message.includes(about.value.file))
+    lines.push(`File: ${toTerminalLine(about.value.file)}`);
   lines.push(...renderDiagnosticLines(error));
 
   if (error.hint !== undefined) lines.push(`Hint: ${toTerminalBlock(error.hint)}`);

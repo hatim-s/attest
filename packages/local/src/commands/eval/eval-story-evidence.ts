@@ -95,7 +95,7 @@ const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
         mode: 0o600,
         flush: true,
       }),
-    catch: (cause) => new LocalError('output_write_failed', message, { path, cause }),
+    catch: (cause) => new LocalError('output_write_failed', message, { file: path, cause }),
   });
 
   return evidence;

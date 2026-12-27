@@ -1,6 +1,6 @@
 import { createLock } from './internal/promise-lock.js';
 import { canonicalTime } from '@attest/core/records';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchemaSync, type RunFailureReason } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -28,7 +28,6 @@ import {
   type AttestStore,
   type CaseSummary,
   type RunIdentity,
-  type RunFailureReason,
   type RunMetadata,
   type RunRecord,
   type RunStatus,

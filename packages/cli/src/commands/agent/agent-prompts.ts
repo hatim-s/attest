@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import type { CallerPath } from '@attest/local';
 import { AttestCliError } from '../../errors/cli-error.js';
 import { ask, requiredInput, type PromptContext } from '../shared/required-input.js';
 
@@ -13,7 +14,8 @@ type ChoicePrompt<Choice extends string> = {
   question: string;
   choices: readonly [Choice, ...Choice[]];
   fallback: Choice;
-  path: string;
+  /** The flag that answers the same question, when there is one. */
+  path?: CallerPath;
 };
 
 /** Returns a flag value, or asks with a documented default. */
@@ -56,14 +58,12 @@ const promptChoice = Effect.fn('promptChoice')(function* <const Choice extends s
   return yield* new AttestCliError(
     'cli_usage',
     `${question} must be one of ${choices.join(', ')}.`,
-    {
-      path,
-    },
+    { path },
   );
 });
 
 /** Asks for a required wizard value and retains the flag in missing-input diagnostics. */
-const promptRequired = (context: PromptContext, path: string, question: string) =>
+const promptRequired = (context: PromptContext, path: CallerPath, question: string) =>
   requiredInput(undefined, { path, question: `${question}: ` }, context);
 
 /** Asks for a list and leaves an empty answer undefined for the caller's own default. */

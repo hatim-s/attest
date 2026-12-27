@@ -14,7 +14,6 @@ import {
   isString,
   isNumber,
   isBoolean,
-  cliHelpSchema,
   cliResultSchema,
   evalCancelResultSchema,
   evalEventSchema,
@@ -36,6 +35,7 @@ import {
   runCommand as executeCommand,
   temporaryDirectory,
   type CliRun,
+  runHelp,
 } from '../../../_tests_/support/cli-test-support.js';
 import { getCliErrorDefinition } from '../../../errors/error-catalog.js';
 import { runCli as executeCli } from '../../../run-cli.js';
@@ -323,8 +323,8 @@ describe('eval request normalization', () => {
       timeout_ms: 60000,
       baseline_run_id: BASELINE_ID,
       junit_path: 'artifacts/eval.xml',
-      output: 'json',
     });
+    expect(run.mock.calls[0]?.[1].output).toBe('json');
     expect(run.mock.calls[0]?.[1].signal).toBeInstanceOf(AbortSignal);
     expect(harness.exitCode).toBe(1);
     expect(harness.output).toHaveLength(1);
@@ -334,16 +334,15 @@ describe('eval request normalization', () => {
       result: { verdict: 'fail' },
     });
   });
-  it('normalizes a complete stdin JSON request without mixing flag values', async () => {
+  it('runs a complete stdin JSON request in the format the call asks for', async () => {
     const request: EvalRunRequest = {
       schema: COMMAND_REQUEST_SCHEMA_ID,
       command: 'eval.run',
       all: true,
       concurrency: 3,
-      output: 'jsonl',
     };
 
-    const harness = await parse(['eval', 'run', '--from-json', '-'], {
+    const harness = await parse(['eval', 'run', '--from-json', '-', '--output', 'jsonl'], {
       readStdin: () => Promise.resolve(JSON.stringify(request)),
     });
 
@@ -364,7 +363,6 @@ describe('eval request normalization', () => {
     expect(prompt.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
     expect(run.mock.calls[0]?.[0]).toMatchObject({
       command: 'eval.run',
-      output: 'human',
       test_ids: ['refund', 'returns'],
     });
   });
@@ -375,7 +373,6 @@ describe('eval request normalization', () => {
       schema: COMMAND_REQUEST_SCHEMA_ID,
       command: 'eval.run',
       all: true,
-      output: 'human',
     });
   });
 });
@@ -400,7 +397,7 @@ describe('eval errors and no-write preflight', () => {
     {
       argv: ['eval', 'run', 'refund', '--concurrency', '100000', '--output', 'json'],
       code: 'cli_usage',
-      message: 'The eval run request does not match its schema.',
+      message: '`--concurrency` takes at most 256.',
     },
   ])('emits stable $code for $message', async ({ argv, code, message }) => {
     const harness = await parse(argv);
@@ -430,7 +427,9 @@ describe('eval errors and no-write preflight', () => {
       ok: false,
       error: {
         code: 'cli_usage',
-        details: { conflicting_fields: ['--all', '--output', '<test-id>'] },
+        path: '<test-id>',
+        hint: 'Remove <test-id> and --all, or put them in the file.',
+        details: { conflicting_fields: ['<test-id>', '--all'] },
       },
     });
     expect(run).not.toHaveBeenCalled();
@@ -442,15 +441,14 @@ describe('eval errors and no-write preflight', () => {
     expect(run).not.toHaveBeenCalled();
     expect(await readdir(root)).toEqual([]);
   });
-  it('uses a structured mode observed inside an invalid JSON request', async () => {
-    const harness = await parse(['eval', 'run', '--from-json', '-'], {
+  it('refuses a request that watches while the call asks for JSONL', async () => {
+    const harness = await parse(['eval', 'run', '--from-json', '-', '--output', 'jsonl'], {
       readStdin: () =>
         Promise.resolve(
           JSON.stringify({
             schema: COMMAND_REQUEST_SCHEMA_ID,
             command: 'eval.run',
             all: true,
-            output: 'jsonl',
             watch: true,
           }),
         ),
@@ -462,7 +460,10 @@ describe('eval errors and no-write preflight', () => {
     ).toMatchObject({
       sequence: 0,
       event: 'result',
-      data: { exit_code: 2, result: { ok: false, command: 'eval.run' } },
+      data: {
+        exit_code: 2,
+        result: { ok: false, command: 'eval.run', error: { path: '/watch' } },
+      },
     });
   });
 });
@@ -491,7 +492,7 @@ describe('eval output and sequencing', () => {
       '[2] refund/delayed started.',
     ]);
     expect(harness.output.at(-1)).toContain(
-      `Next:\n  attest show run ${RUN_ID}\n  attest report ${RUN_ID}\n  attest web --no-open\nCompare with a baseline run:\n  attest diff <base-run-id> ${RUN_ID}`,
+      `Next:\n  attest show run ${RUN_ID}\n  attest report ${RUN_ID}\n  attest web --no-open\nCompare with a baseline run:\n  attest diff <baseline-run-id> ${RUN_ID}`,
     );
     expect(harness.output.at(-1)).not.toContain('\n  attest diff\n');
     expect(harness.output.at(-1)?.split('\n').at(-1)).toBe('Result: PASS (exit 0)');
@@ -635,7 +636,7 @@ describe('eval output and sequencing', () => {
     expect(parseWithSchemaSync(cliResultSchema, JSON.parse(harness.output[0]!))).toMatchObject({
       ok: false,
       command: 'eval.run',
-      error: { code: 'run_failed', path: '/events/1/sequence' },
+      error: { code: 'run_failed', details: { sequence: 7 } },
     });
   });
 });
@@ -657,7 +658,6 @@ describe('eval cancellation command', () => {
         schema: COMMAND_REQUEST_SCHEMA_ID,
         command: 'eval.cancel',
         run_id: RUN_ID,
-        output: 'json',
       },
       { project: '/tmp/demo', workingDirectory: process.cwd() },
     );
@@ -674,12 +674,15 @@ describe('eval cancellation command', () => {
         schema: COMMAND_REQUEST_SCHEMA_ID,
         command: 'eval.cancel',
         run_id: RUN_ID,
-        output: 'human',
       }),
     );
-    const harness = await parse(['eval', 'cancel', '--from-json', 'cancel.json'], {}, root);
+    const request = ['eval', 'cancel', '--from-json', 'cancel.json'];
+    const human = await parse(request, {}, root);
     expect(cancel.mock.calls[0]?.[0]).toMatchObject({ command: 'eval.cancel', run_id: RUN_ID });
-    expect(harness.output).toEqual([`Run ${RUN_ID}: cancellation requested.`]);
+    expect(human.output).toEqual([`Run ${RUN_ID}: cancellation requested.`]);
+
+    const json = await parse([...request, '--output', 'json'], {}, root);
+    expect(JSON.parse(json.output[0]!)).toEqual(cancellationSuccess());
   });
   it('rejects missing and overlapping run ids before cancellation dispatch', async () => {
     const missing = await parse(['eval', 'cancel', '--output', 'json']);
@@ -701,7 +704,7 @@ describe('eval cancellation command', () => {
     expect(parseWithSchemaSync(cliResultSchema, JSON.parse(overlapping.output[0]!))).toMatchObject({
       error: {
         code: 'cli_usage',
-        details: { conflicting_fields: ['--output', '<run-id>'] },
+        details: { conflicting_fields: ['<run-id>'] },
       },
     });
     expect(cancel).not.toHaveBeenCalled();
@@ -734,33 +737,21 @@ const parsePtyEvidence = (text: string) => {
 
 describe('eval command grammar and terminal behavior', () => {
   it('publishes structured help metadata without registering a top-level run alias', async () => {
-    const root = await parse(['help', '--output', 'json']);
-    const rootHelp = parseWithSchemaSync(cliResultSchema, JSON.parse(root.output[0]!));
+    const root = await runHelp(process.cwd(), []);
+    const usages = root.commands?.map(({ usage }) => usage) ?? [];
+    expect(usages.some((usage) => usage.startsWith('attest eval run '))).toBe(true);
+    expect(usages.some((usage) => usage.startsWith('attest run '))).toBe(false);
 
-    if (!rootHelp.ok) throw new Error('Expected root help.');
-    const subcommands = parseWithSchemaSync(cliHelpSchema, rootHelp.result).command.subcommands;
-    expect(subcommands.some(({ name }) => name === 'eval')).toBe(true);
-    expect(subcommands.some(({ name }) => name === 'run')).toBe(false);
-    const harness = await parse(['help', 'eval', 'run', '--output', 'json']);
-    const document = parseWithSchemaSync(cliResultSchema, JSON.parse(harness.output[0]!));
-
-    if (!document.ok) throw new Error('Expected eval run help.');
-    const help = parseWithSchemaSync(cliHelpSchema, document.result);
-    expect(help.command).toMatchObject({
+    const { command, options } = await runHelp(process.cwd(), ['eval', 'run']);
+    expect(command).toMatchObject({
       path: ['eval', 'run'],
       request_schema: COMMAND_REQUEST_SCHEMA_ID,
-      arguments: [{ name: 'test-id', variadic: true, required: false }],
+      arguments: [{ usage: '[test-id...]' }],
     });
-    expect(help.command.options.find(({ name }) => name === 'case')).toMatchObject({
-      repeatable: true,
-      conflicts: ['from-json'],
-    });
-    expect(help.command.options.find(({ name }) => name === 'watch')?.conflicts).toEqual([
-      'from-json',
-      'output=json',
-      'output=jsonl',
-    ]);
-    expect(help.command.constraints).toContain('--watch is available only with human output.');
+    expect(options.get('case')).toMatchObject({ repeatable: true });
+    expect(options.get('watch')?.conflicts).toEqual(['--output json', '--output jsonl']);
+    expect(options.get('output')?.choices).toEqual(['human', 'json', 'jsonl']);
+    expect(command.constraints).toContain('--watch is available only with human output.');
   });
   it('returns 130 and restores terminal modes after SIGINT in the real wizard PTY', async () => {
     const root = await createFixtureProject();

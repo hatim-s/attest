@@ -37,7 +37,7 @@ const agentImportFields = {
   ...mutationRequestFields('agent.import'),
   source: Schema.NonEmptyString,
   replace: Schema.optional(Schema.Boolean),
-  as: resourceIdSchema,
+  agent_id: resourceIdSchema,
   name: Schema.optional(displayNameSchema),
 };
 

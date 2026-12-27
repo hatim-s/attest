@@ -25,7 +25,7 @@ const detail: CaseDetail = {
   stderr_excerpt: `\u001b[31mError\u001b[0m: ${FORGED}`,
   metrics: [
     {
-      name: 'quality',
+      metric_id: 'quality',
       kind: 'judge',
       status: 'evaluated',
       score: 0,
@@ -77,7 +77,7 @@ describe('a story', () => {
   const generated_by = { writer: { agent_id: 'customer' }, instructions: 'Ask again' };
 
   const asking = (...ids: string[]): Turn['metrics'][number] => ({
-    name: 'tone',
+    metric_id: 'tone',
     kind: 'exec',
     status: 'evaluated',
     score: 0,

@@ -1,40 +1,9 @@
-import type { ProjectResources } from '@attest/contracts';
+import type { ProjectResources, SemanticOperation } from '@attest/contracts';
 
-type ProjectResourceKind = 'agent' | 'dataset' | 'metric' | 'project' | 'test';
-
-type SemanticOperationKind = 'add' | 'attach' | 'detach' | 'remove' | 'rename' | 'update';
-
-type FieldChangeKind = 'add' | 'remove' | 'update';
-
-type SemanticFieldChange = {
-  change: FieldChangeKind;
-  path: string;
-};
-
-type SemanticReference = {
-  id: string;
-  path: string;
-  type: 'agent' | 'dataset' | 'metric';
-};
-
-type SemanticResourceIdentity = {
-  id: string;
-  type: ProjectResourceKind;
-};
-
-type SemanticProjectOperation = {
-  changes: readonly SemanticFieldChange[];
-  new_content_hash?: string;
-  old_content_hash?: string;
-  op: SemanticOperationKind;
-  previous_id?: string;
-  references_added: readonly SemanticReference[];
-  references_removed: readonly SemanticReference[];
-  resource: SemanticResourceIdentity;
-};
+type ProjectResourceKind = SemanticOperation['resource']['type'];
 
 type SemanticProjectDiff = {
-  operations: readonly SemanticProjectOperation[];
+  operations: readonly SemanticOperation[];
   warnings: readonly string[];
 };
 
@@ -66,8 +35,5 @@ export {
   type ProjectMutationResult,
   type ProjectRenameHint,
   type ProjectResourceKind,
-  type SemanticFieldChange,
   type SemanticProjectDiff,
-  type SemanticProjectOperation,
-  type SemanticReference,
 };

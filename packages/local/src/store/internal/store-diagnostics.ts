@@ -85,6 +85,6 @@ const storeProblemMessage = (path: string, cause: Error, operation = 'open'): st
 };
 
 const runStoreError = (path: string, cause: Error): LocalError =>
-  new LocalError('run_failed', storeProblemMessage(path, cause), { path, cause });
+  new LocalError('run_failed', storeProblemMessage(path, cause), { file: path, cause });
 
 export { runStoreError, storeProblemMessage };

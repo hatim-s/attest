@@ -1,5 +1,5 @@
-import * as Effect from 'effect/Effect';
 import type { Command } from 'commander';
+import * as Effect from 'effect/Effect';
 import type {
   RunViewCommandOptions,
   ViewScope,
@@ -9,34 +9,34 @@ import type {
 
 import { AttestCliError } from '../errors/cli-error.js';
 import { createCliErrorCatalog, renderCliErrorCatalog } from '../errors/error-catalog.js';
-import { createCliHelp, renderCliHelp, setCliCommandHelpMetadata } from '../help/command-help.js';
-import { renderDiffSummary } from '../output/render-output.js';
+import { createCliHelp, setCliCommandHelpMetadata } from '../help/command-help.js';
+import { findCommand } from '../help/command-path.js';
+import { renderRunComparison } from '../output/render-output.js';
 import { openBrowser } from '../view/open-browser.js';
-import { commonOption, outputOption } from './shared/cli-options.js';
+import {
+  addCommonOptions,
+  commonOption,
+  outputFormat,
+  outputOption,
+  type CommonCliOptions,
+} from './shared/cli-options.js';
 import type { CommandContext } from './shared/command-context.js';
 import { renderResult } from './shared/command-result.js';
 import { localRuns } from './shared/local-modules.js';
 
-type DiffCommandOptions = {
-  output: 'human' | 'json';
-  store?: string;
-};
+type StoreOptions = CommonCliOptions & { store?: string };
 
-type ViewCommandOptions = Required<Pick<RunViewCommandOptions, 'port'>> & {
-  all?: boolean;
-  open: boolean;
-  store?: string;
-};
+type ViewCommandOptions = StoreOptions &
+  Required<Pick<RunViewCommandOptions, 'port'>> & {
+    all?: boolean;
+    open: boolean;
+  };
 
-type ReportCommandOptions = Pick<RunReportCommandOptions, 'force'> & {
-  html?: RunReportCommandOptions['outputPath'];
-  output: 'human' | 'json';
-  store: string;
-};
+type ReportCommandOptions = StoreOptions &
+  Pick<RunReportCommandOptions, 'force'> & { outputFile?: string };
 
-type TraceConvertCommandOptions = Pick<RunTraceConvertCommandOptions, 'force' | 'traceId'> & {
-  output?: RunTraceConvertCommandOptions['outputPath'];
-};
+type TraceConvertCommandOptions = CommonCliOptions &
+  Pick<RunTraceConvertCommandOptions, 'force' | 'traceId'> & { outputFile?: string };
 
 type ProtocolCommandOptions = {
   output: 'human' | 'json';
@@ -55,9 +55,16 @@ const parsePort = (value: string): number => {
   return port;
 };
 
-/** `--all` serves the registry; otherwise the project store, `.attest/runs.db` by default. */
+/** Adds the common options, and `--store` for a run store outside a project. */
+const addStoreOptions = (command: Command): Command =>
+  addCommonOptions(
+    command.option('--store <path>', "run store file to read instead of the project's own"),
+  );
+
+/** `--all` serves the registry; otherwise one store, the discovered project's by default. */
 const viewScope = (options: ViewCommandOptions, registryPath: string): ViewScope => {
-  if (options.all !== true) return { kind: 'store', storePath: options.store };
+  if (options.all !== true)
+    return { kind: 'store', project: options.project, storePath: options.store };
 
   if (options.store !== undefined) {
     throw new AttestCliError(
@@ -82,10 +89,13 @@ const registerRootCommands = ({
   submit,
   workingDirectory,
 }: CommandContext): void => {
-  program
-    .command('web')
-    .description('Open the local dashboard over the project run store or every registered project.')
-    .option('--store <path>', 'SQLite run store path (default: .attest/runs.db)')
+  const web = addStoreOptions(
+    program
+      .command('web')
+      .description(
+        'Open the local dashboard over the project run store or every registered project.',
+      ),
+  )
     .option('--all', 'serve every project in the global registry')
     .option('--port <port>', 'loopback port; 0 chooses a free port', parsePort, 4412)
     .option('--no-open', 'do not launch a browser')
@@ -104,7 +114,14 @@ const registerRootCommands = ({
                   ? 'http://attest.localhost/'
                   : url;
 
-              io.output(`Attest web: ${address}\nPress Ctrl+C to stop.`);
+              io.output(
+                renderResult(
+                  'web',
+                  outputFormat(options),
+                  { url: address },
+                  () => `Attest web: ${address}\nPress Ctrl+C to stop.`,
+                ),
+              );
 
               if (options.open) await openBrowser(address);
             },
@@ -128,14 +145,18 @@ const registerRootCommands = ({
       ),
     );
 
-  const report = program
-    .command('report')
-    .description('Write a self-contained HTML report for one persisted run.')
+  setCliCommandHelpMetadata(web, {
+    examples: ['attest web', 'attest web --all --no-open --port 0'],
+  });
+
+  const report = addStoreOptions(
+    program
+      .command('report')
+      .description('Write a self-contained HTML report for one persisted run.'),
+  )
     .argument('<run-id>', 'run id to export, or `latest`')
-    .option('--store <path>', 'SQLite run store path', '.attest/runs.db')
-    .option('--html <path>', 'HTML file to write (default: attest-report-<run-id>.html)')
+    .option('--output-file <path>', 'HTML file to write (default: attest-report-<run-id>.html)')
     .option('--force', 'replace an existing report')
-    .addOption(commonOption(outputOption().default('human')))
     .action((runId: string, options: ReportCommandOptions) =>
       submit(
         Effect.gen(function* () {
@@ -143,10 +164,10 @@ const registerRootCommands = ({
 
           const result = yield* runReportCommand({
             onRepair: io.error,
-            allowExternalOutput: options.html !== undefined,
             force: options.force,
-            outputPath: options.html,
+            outputPath: options.outputFile,
             runId,
+            project: options.project,
             storePath: options.store,
             workingDirectory,
           });
@@ -154,14 +175,14 @@ const registerRootCommands = ({
           io.output(
             renderResult(
               'report',
-              options.output,
+              outputFormat(options),
               {
                 run_id: result.runId,
-                html_path: result.outputPath,
-                case_count: result.caseCount,
-                total_case_count: result.totalCaseCount,
+                output_path: result.outputPath,
+                total_cases: result.totalCaseCount,
+                omitted_cases: result.totalCaseCount - result.caseCount,
               },
-              ({ case_count, html_path }) => `Wrote ${case_count}-case report to ${html_path}`,
+              ({ output_path }) => `Wrote ${result.caseCount}-case report to ${output_path}`,
             ),
           );
 
@@ -175,18 +196,19 @@ const registerRootCommands = ({
     );
 
   setCliCommandHelpMetadata(report, {
-    examples: ['attest report latest --html artifacts/run.html --output json'],
-    options: { output: { implies: ['non-interactive'] } },
+    examples: ['attest report latest --output-file artifacts/run.html --output json'],
   });
 
-  program
-    .command('trace')
-    .description('Convert and inspect trace data.')
+  const trace = program.command('trace').description('Convert and inspect trace data.');
+
+  // It reads no project and asks nothing, so of the common options it takes only the format.
+  const traceConvert = trace
     .command('convert')
     .description('Convert OTLP JSON or JSONL exports to attest.trace JSON.')
+    .addOption(commonOption(outputOption()))
     .argument('<input>', 'OTLP JSON or JSONL input path')
     .option('--trace-id <trace-id>', 'trace id to select from a multi-trace export')
-    .option('-o, --output <path>', 'Attest trace output path')
+    .option('--output-file <path>', 'trace file to write; without it the trace goes to stdout')
     .option('--force', 'replace an existing output file')
     .action((inputPath: string, options: TraceConvertCommandOptions) =>
       submit(
@@ -196,30 +218,50 @@ const registerRootCommands = ({
           const result = yield* runTraceConvertCommand({
             force: options.force,
             inputPath,
-            outputPath: options.output,
+            outputPath: options.outputFile,
             traceId: options.traceId,
             workingDirectory,
           });
 
-          for (const warning of result.warnings) io.error(`Warning: ${warning}`);
+          const { json, outputPath, trace, warnings } = result;
+          const converted = { trace_id: trace.trace_id, span_count: trace.spans.length };
+          const format = outputFormat(options);
+
+          // The trace itself goes to stdout, so a warning there would break the document.
+          if (format === 'human')
+            for (const { message } of warnings) io.error(`Warning: ${message}`);
 
           io.output(
-            result.outputPath === undefined
-              ? result.json
-              : `Wrote ${result.spanCount}-span trace ${result.traceId} to ${result.outputPath}`,
+            renderResult(
+              'trace.convert',
+              format,
+              outputPath === undefined
+                ? { ...converted, trace }
+                : { ...converted, output_path: outputPath },
+              ({ span_count, trace_id }) =>
+                outputPath === undefined
+                  ? json
+                  : `Wrote ${span_count}-span trace ${trace_id} to ${outputPath}`,
+              warnings,
+            ),
           );
         }),
       ),
     );
 
-  const diffCommand = program
-    .command('diff')
-    .description('Compare two persisted runs.')
-    .argument('<base-run-id>', 'baseline run id, or `latest`')
+  setCliCommandHelpMetadata(trace, {
+    examples: ['attest trace convert export.json --output-file trace.json'],
+  });
+  setCliCommandHelpMetadata(traceConvert, {
+    examples: ['attest trace convert export.json --output-file trace.json'],
+  });
+
+  const diffCommand = addStoreOptions(
+    program.command('diff').description('Compare two persisted runs.'),
+  )
+    .argument('<baseline-run-id>', 'baseline run id, or `latest`')
     .argument('<candidate-run-id>', 'candidate run id, or `latest`')
-    .option('--store <path>', 'SQLite run store path', '.attest/runs.db')
-    .addOption(commonOption(outputOption().default('human')))
-    .action((baseRunId: string, candidateRunId: string, options: DiffCommandOptions) =>
+    .action((baseRunId: string, candidateRunId: string, options: StoreOptions) =>
       submit(
         Effect.gen(function* () {
           const { compareLocalRuns } = yield* localRuns;
@@ -228,18 +270,18 @@ const registerRootCommands = ({
             onRepair: io.error,
             baseRunId,
             candidateRunId,
+            project: options.project,
             storePath: options.store,
             workingDirectory,
           });
 
-          io.output(renderResult('diff', options.output, diff, renderDiffSummary));
+          io.output(renderResult('diff', outputFormat(options), diff, renderRunComparison));
         }),
       ),
     );
 
   setCliCommandHelpMetadata(diffCommand, {
-    examples: ['attest diff <base-run-id> latest --output json'],
-    options: { output: { implies: ['non-interactive'] } },
+    examples: ['attest diff <baseline-run-id> latest --output json'],
   });
 
   const help = program
@@ -249,12 +291,11 @@ const registerRootCommands = ({
     .action((commandPath: string[], options: ProtocolCommandOptions) =>
       submit(
         Effect.sync(() => {
+          const command = findCommand(program, commandPath);
+
           io.output(
-            renderResult(
-              'help',
-              options.output,
-              createCliHelp(program, commandPath),
-              renderCliHelp,
+            renderResult('help', options.output, createCliHelp(command), () =>
+              command.helpInformation().trimEnd(),
             ),
           );
         }),
@@ -262,8 +303,7 @@ const registerRootCommands = ({
     );
 
   setCliCommandHelpMetadata(help, {
-    examples: ['attest help test case import --output json'],
-    options: { output: { implies: ['non-interactive'] } },
+    examples: ['attest help --output json', 'attest help test case import --output json'],
   });
 
   const errors = program
@@ -282,7 +322,6 @@ const registerRootCommands = ({
 
   setCliCommandHelpMetadata(errors, {
     examples: ['attest errors --output json'],
-    options: { output: { implies: ['non-interactive'] } },
   });
 };
 

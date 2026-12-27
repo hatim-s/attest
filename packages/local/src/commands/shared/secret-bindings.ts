@@ -2,14 +2,17 @@ import * as Effect from 'effect/Effect';
 
 import { environmentNameSchema, parseWithSchema } from '@attest/contracts';
 
-import { LocalError } from '../../errors/index.js';
+import { LocalError, type CallerPath } from '../../errors/index.js';
+
+const isEnvironmentName = (value: string): boolean =>
+  parseWithSchema(environmentNameSchema, value).ok;
 
 /** Names one value of a repeatable flag by its position, never by its text. */
 const flagPosition = (path: string, index: number, values: readonly string[]): string =>
   values.length === 1 ? path : `${path} number ${String(index + 1)}`;
 
 type PairFormat = {
-  path: string;
+  path: CallerPath;
   /** What a user types after the flag, such as `NAME=VARIABLE_NAME`. */
   expected: string;
   /** Keeps an empty value and the spaces around one, which a setting may need. */
@@ -53,20 +56,24 @@ const parseNameValuePairs = (values: readonly string[], format: PairFormat) =>
 /**
  * Parses repeatable `NAME=VARIABLE_NAME` flags into environment secret references. Only the
  * environment variable name is stored; the secret value is read at invocation time. A source that
- * is no variable name is probably the secret itself, so it is refused without being repeated.
+ * is no variable name is probably the secret itself, so it is refused without being repeated. For
+ * `--env` the target is a variable too, so a bare `NAME` means `NAME=NAME`, as in Docker.
  */
 const parseSecretBindings = Effect.fn('parseSecretBindings')(function* (
   values: readonly string[],
-  path: string,
+  path: CallerPath,
 ) {
-  const pairs = yield* parsePairs(values, {
+  const bindings =
+    path === '--env'
+      ? values.map((value) => (isEnvironmentName(value) ? `${value}=${value}` : value))
+      : values;
+
+  const pairs = yield* parsePairs(bindings, {
     path,
     expected: 'NAME=VARIABLE_NAME, where VARIABLE_NAME is an environment variable that is set',
   });
 
-  const refused = pairs.findIndex(
-    ({ content }) => !parseWithSchema(environmentNameSchema, content).ok,
-  );
+  const refused = pairs.findIndex(({ content }) => !isEnvironmentName(content));
 
   if (refused >= 0)
     return yield* new LocalError(

@@ -3,7 +3,7 @@ import * as Fiber from 'effect/Fiber';
 import type * as Scope from 'effect/Scope';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import { evalCancelRequestSchema, parseWithSchema, stripStruct } from '@attest/contracts';
+import { evalRunIdSchema, parseWithSchema, stripStruct } from '@attest/contracts';
 import { randomUUID } from 'node:crypto';
 import { readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -116,7 +116,7 @@ const registerEvalRun = Effect.fn('registerEvalRun')(function* (
     Effect.mapError(
       (error) =>
         new LocalError('run_failed', 'Could not publish the eval cancellation registry.', {
-          path: EVAL_REGISTRY_DIRECTORY,
+          file: EVAL_REGISTRY_DIRECTORY,
           cause: error.cause,
         }),
     ),
@@ -254,7 +254,7 @@ const interruptedEvalRegistrations = Effect.fn('interruptedEvalRegistrations')(f
       expect: 'directory',
       problem: () =>
         new LocalError('run_failed', 'The eval cancellation registry is unsafe.', {
-          path: EVAL_REGISTRY_DIRECTORY,
+          file: EVAL_REGISTRY_DIRECTORY,
         }),
     });
 
@@ -268,10 +268,7 @@ const interruptedEvalRegistrations = Effect.fn('interruptedEvalRegistrations')(f
     runIds = entries.flatMap((entry) => {
       if (!entry.endsWith('.json')) return [];
 
-      const parsed = parseWithSchema(
-        evalCancelRequestSchema.fields.run_id,
-        basename(entry, '.json'),
-      );
+      const parsed = parseWithSchema(evalRunIdSchema, basename(entry, '.json'));
 
       return parsed.ok ? [parsed.value] : [];
     });
@@ -312,7 +309,7 @@ const signalRegisteredEvalRun = Effect.fn('signalRegisteredEvalRun')(function* (
       'run_failed',
       `Run ${runId} is owned by live PID ${record.pid} on ${record.hostname}.`,
       {
-        path,
+        file: path,
         hint: `Run attest eval cancel ${runId} to ask the owner to stop.`,
       },
     );
@@ -355,7 +352,10 @@ const signalRegisteredEvalRun = Effect.fn('signalRegisteredEvalRun')(function* (
     return yield* new LocalError(
       'run_failed',
       `PID ${record.pid} on ${record.hostname} did not acknowledge cancellation of run ${runId}.`,
-      { path, hint: `If you know the owner is gone, run attest eval cancel ${runId} --force.` },
+      {
+        file: path,
+        hint: `If you know the owner is gone, run attest eval cancel ${runId} --force.`,
+      },
     );
   }
 

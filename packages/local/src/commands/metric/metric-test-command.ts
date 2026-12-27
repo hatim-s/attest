@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import * as Struct from 'effect/Struct';
 import type { StoredMetricEvaluation } from '@attest/core';
 import type { MetricContext } from '@attest/runtime';
 
@@ -21,13 +22,12 @@ type MetricTestCommandOptions = MetricReadCommandOptions & {
   signal?: AbortSignal;
 };
 
-/** Drops the timing so repeated fixture runs produce identical results. */
-const withoutDuration = (evaluation: StoredMetricEvaluation) => {
-  const { durationMs: _duration, ...evidence } = evaluation;
-  void _duration;
-
-  return evidence;
-};
+/**
+ * Drops the timing, so repeated fixture runs produce identical results, and the stored name, which
+ * the result gives as `metric_id`.
+ */
+const toEvidence = (evaluation: StoredMetricEvaluation) =>
+  Struct.omit(evaluation, ['durationMs', 'metricName']);
 
 /** Tests assertions or trusted argv locally; judge and HTTP definitions remain inspection-only. */
 const runMetricTestCommand = Effect.fn('runMetricTestCommand')(function* (
@@ -88,14 +88,14 @@ const runMetricTestCommand = Effect.fn('runMetricTestCommand')(function* (
     signal: options.signal,
   }).pipe(Effect.mapError(classifyForeignFailure));
 
-  const redacted = redactProbeValue(withoutDuration(evaluation), secrets);
+  const redacted = redactProbeValue(toEvidence(evaluation), secrets);
 
   if (evaluation.status === 'error') {
     return yield* new LocalError(
       'metric_infrastructure_failed',
       'Metric fixture execution failed.',
       {
-        path: metric.id,
+        path: '<metric-id>',
         hint: 'Inspect the redacted local evaluation details and repair the executable fixture.',
         details: { evaluation: redacted },
       },
@@ -109,7 +109,7 @@ const runMetricTestCommand = Effect.fn('runMetricTestCommand')(function* (
       'metric_fixture_mismatch',
       'Metric result did not match the fixture.',
       {
-        path: metric.id,
+        path: '<metric-id>',
         hint: 'Inspect the deterministic evaluation and repair the metric or expected_pass value.',
         details: {
           actual_pass: passed,

@@ -16,7 +16,6 @@ import { confirmRemoval } from './confirm-removal.js';
 import { runConfirmedDatasetImport, runGuidedImport } from './dataset-import-flow.js';
 import {
   IMPORT_CONSTRAINTS,
-  IMPORT_OPTION_HELP,
   addImportOptions,
   importRequestFields,
   type ImportCliOptions,
@@ -86,7 +85,11 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
           { path: '<source>', question: 'CSV/JSON/JSONL source: ' },
           prompt,
         ),
-        as: yield* requiredInput(options.as, { path: '--as', question: 'Dataset id: ' }, prompt),
+        dataset_id: yield* requiredInput(
+          options.as,
+          { path: '--as', question: 'Dataset id: ' },
+          prompt,
+        ),
         import: importRequestFields(options),
       };
 
@@ -115,13 +118,12 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
     examples: [
       'attest test dataset import smoke ./cases.jsonl --as regression',
       'attest test dataset import smoke ./cases.csv --as regression --map input.question=prompt',
-      'printf \'%s\\n\' \'{"schema":"attest.command-request","command":"test.dataset.import","test_id":"smoke","source":"./cases.jsonl","as":"regression","import":{"format":"jsonl","mapping":[{"destination":"input","source":"/prompt"}],"sync":"append","on_conflict":"error"}}\' | attest test dataset import --from-json - --output json',
+      'attest test dataset import --from-json ./import.json --output json',
     ],
     constraints: [
       ...IMPORT_CONSTRAINTS,
-      'An existing dataset id requires sync=upsert; shared updates always show a semantic dry-run preview, and yes=true bypasses only its confirmation prompt.',
+      'To change a dataset that exists, pass --on-conflict update. Attest shows the change and asks first. --yes skips the question.',
     ],
-    options: IMPORT_OPTION_HELP,
   });
 
   const datasetAttach = addMutationOptions(

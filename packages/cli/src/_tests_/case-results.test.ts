@@ -96,13 +96,14 @@ it('explains every case that did not pass, in the run and when it is read back',
           {
             case_id: 'no',
             verdict: 'fail',
-            metrics: [{ name: 'exact', status: 'evaluated', score: 0, pass: false }],
+            input_excerpt: 'no',
+            metrics: [{ metric_id: 'exact', status: 'evaluated', score: 0, pass: false }],
             reason: 'exact failed: expected "yes", got "no"',
           },
           {
             case_id: 'crash',
             verdict: 'error',
-            metrics: [{ name: 'exact', status: 'error', kind: 'skipped_no_output' }],
+            metrics: [{ metric_id: 'exact', status: 'error', kind: 'skipped_no_output' }],
             reason: 'nonzero_exit: CLI agent exited with code 3 (stderr: rejected [REDACTED])',
           },
           { test_id: 'first', case_id: 'shared', verdict: 'fail' },
@@ -138,6 +139,7 @@ it('explains every case that did not pass, in the run and when it is read back',
     'third/scripted',
   ]);
   expect(errorLine('crash')).toContain('first/crash  nonzero_exit');
+  expect(lines).toContain('         input: crash');
   expect(errorLine('scripted')).toContain('third/scripted  [script error]  script error');
 
   const scripted = await runCommand(root, ['show', 'case', 'scripted']);
@@ -149,9 +151,22 @@ it('explains every case that did not pass, in the run and when it is read back',
     result: { sampled_cases: [{ test_id: 'first', case_id: 'yes' }], omitted_sampled_cases: 0 },
   });
 
+  const runs = await runJson(root, ['list', 'runs']);
+  expect(runs.document).toMatchObject({
+    result: { items: [{ test_ids: ['first'] }, { test_ids: ['first', 'second', 'third'] }] },
+  });
+  expect((await runCommand(root, ['list', 'runs'])).output.join('\n')).toMatch(
+    /^ {2}\S+ {2}completed {2}\S+Z {2}first\n {2}\S+ {2}failed {2}\S+Z {2}first, second, third$/u,
+  );
+
   const latest = await runJson(root, ['show', 'run', 'latest', '--cases', 'all']);
   expect(latest.document).toMatchObject({
-    result: { resource: { cases: [{ case_id: 'yes', verdict: 'pass' }], omitted_cases: 0 } },
+    result: {
+      resource: {
+        cases: [{ case_id: 'yes', input_excerpt: 'yes', verdict: 'pass' }],
+        omitted_cases: 0,
+      },
+    },
   });
 
   const crash = await runJson(root, ['show', 'case', 'crash']);
@@ -187,7 +202,7 @@ it('explains every case that did not pass, in the run and when it is read back',
 }, 120_000);
 
 const addAnswer = (expected: string) => [
-  ...['test', 'case', 'add', 'first', '--id', 'answer', '--input', '"yes"'],
+  ...['test', 'case', 'add', 'first', 'answer', '--input', '"yes"'],
   ...['--expected', JSON.stringify(expected)],
 ];
 
@@ -245,12 +260,12 @@ it('compares a run with the baseline it was given', async () => {
 
   const { result } = parseWithSchemaSync(
     stripStruct({
-      result: stripStruct({ resource: stripStruct({ id: Schema.String }) }),
+      result: stripStruct({ resource: stripStruct({ run_id: Schema.String }) }),
     }),
     latest.document,
   );
 
-  const baseline = result.resource.id;
+  const baseline = result.resource.run_id;
   await writeFile(join(root, 'agent.mjs'), agent.replace('output: input', "output: 'changed'"));
 
   const run = await runCommand(root, ['eval', 'run', 'first', '--baseline', baseline]);
@@ -269,7 +284,7 @@ it('compares a run with the baseline it was given', async () => {
         baseline_comparison: {
           baseline_run_id: baseline,
           counts: { regressed: 1 },
-          newly_errored: 1,
+          newly_errored_count: 1,
           regressed_cases: [{ test_id: 'first', case_id: 'answer' }],
         },
       },
@@ -281,16 +296,7 @@ it('says which field is too long', async () => {
   const root = await createAnswerProject();
   const long = 'a'.repeat(201);
 
-  const added = await runCommand(root, [
-    'test',
-    'case',
-    'add',
-    'first',
-    '--id',
-    long,
-    '--input',
-    '1',
-  ]);
+  const added = await runCommand(root, ['test', 'case', 'add', 'first', long, '--input', '1']);
 
   expect(added.exitCode).toBe(2);
   expect(added.errors.join('\n')).toContain('/case/id: must have at most 200 characters');
@@ -313,9 +319,15 @@ it('names the option or command a usage error was probably after', async () => {
   const option = await runCommand(process.cwd(), ['agent', 'add', 'x', '--url', 'http://h/']);
   expect(option.exitCode).toBe(2);
   expect(option.errors.join('\n')).toContain('--native-http <url>');
-  expect(option.errors.join('\n')).toContain('attest help agent add --output json');
+  expect(option.errors.join('\n')).toContain('attest agent add --help');
 
   const command = await runJson(process.cwd(), ['shw']);
   expect(command.document).toMatchObject({ error: { code: 'cli_usage' } });
   expect(command.output.join('')).toContain('Did you mean `attest show`');
+
+  const choice = await runCommand(process.cwd(), ['show', 'cases', 'x']);
+  expect(choice.errors.join('\n')).toContain('Did you mean `case`');
+
+  const swallowed = await runJson(process.cwd(), ['show', 'case', 'x', '--run']);
+  expect(swallowed.document).toMatchObject({ error: { path: '--run' } });
 });

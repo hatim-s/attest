@@ -47,7 +47,7 @@ const renderMetric = (metric: CaseDetail['metrics'][number]): string[] => {
     const { kind, message, stderr_excerpt } = metric.error;
 
     return [
-      `  ERROR  ${toTerminalLine(metric.name)} (${metric.kind})`,
+      `  ERROR  ${metric.metric_id} (${metric.kind})`,
       ...indent(`${kind}: ${clipHead(message)}`, 4),
       ...(stderr_excerpt === undefined
         ? []
@@ -57,7 +57,7 @@ const renderMetric = (metric: CaseDetail['metrics'][number]): string[] => {
   }
 
   return [
-    `  ${metric.pass ? 'PASS ' : 'FAIL '}  ${toTerminalLine(metric.name)} (${metric.kind})  score ${formatScore(metric.score)}`,
+    `  ${metric.pass ? 'PASS ' : 'FAIL '}  ${metric.metric_id} (${metric.kind})  score ${formatScore(metric.score)}`,
     ...metric.failed_checks.flatMap((reason) => indent(`failed check: ${clipHead(reason)}`, 4)),
     ...(metric.corrections ?? []).flatMap(({ id, instruction }) =>
       indent(`correction ${id}: ${clipHead(instruction)}`, 4),
@@ -95,7 +95,7 @@ const renderCorrections = ({ metrics }: CaseTurn, next: CaseTurn | undefined): s
   const asked = askedCorrections(
     metrics.flatMap((metric) =>
       metric.status === 'evaluated'
-        ? [{ metricName: metric.name, corrections: metric.corrections }]
+        ? [{ metricName: metric.metric_id, corrections: metric.corrections }]
         : [],
     ),
   );
@@ -153,11 +153,19 @@ const renderEvidence = (detail: CaseDetail): string[] =>
       ]
     : renderStory(detail.turns, detail);
 
-const renderTrace = ({ trace }: CaseDetail): string => {
-  if (trace === undefined) return 'Trace: none';
+const renderTrace = ({ trace }: CaseDetail): string[] => {
+  if (trace === undefined) return ['Trace: none'];
+  const { omitted_tool_calls: omitted, tool_calls: tools } = trace;
   const kinds = Object.entries(trace.spans_by_kind).map(([kind, count]) => `${count} ${kind}`);
 
-  return `Trace: ${trace.span_count} spans, ${trace.error_span_count} failed, ${Math.round(trace.duration_ms)} ms (${kinds.join(', ')})`;
+  return [
+    `Trace: ${trace.span_count} spans, ${trace.error_span_count} failed, ${Math.round(trace.duration_ms)} ms (${kinds.join(', ')})`,
+    ...(tools.length === 0
+      ? []
+      : [
+          `  tools: ${toTerminalLine(tools.join(', '))}${omitted > 0 ? `, and ${omitted} more` : ''}`,
+        ]),
+  ];
 };
 
 /** Renders one stored case so a person can see why it ended the way it did. */
@@ -179,7 +187,7 @@ const renderCaseDetail = (detail: CaseDetail): string => {
     ...(stderr_excerpt === undefined
       ? []
       : ['Stderr excerpt:', ...indent(clipTail(stderr_excerpt))]),
-    renderTrace(detail),
+    ...renderTrace(detail),
     'Next:',
     `  attest show run ${run_id}`,
     `  attest report ${run_id}`,

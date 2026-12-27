@@ -1,7 +1,14 @@
 import * as Effect from 'effect/Effect';
-import type { CaseResult } from '@attest/contracts';
+import {
+  parseWithSchemaSync,
+  runDetailSchema,
+  type CaseFilter,
+  type CaseResult,
+  type RunDetail,
+} from '@attest/contracts';
 import { evaluatePassGates } from '@attest/runtime';
 import {
+  caseInputExcerpt,
   caseReason,
   MAX_PAGE_LIMIT,
   readStoryTurnReceipts,
@@ -13,11 +20,9 @@ import {
   type RunStore,
 } from '@attest/core';
 
-import { toSafeRunSummary } from '../list/list-command.js';
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
-import { missingRun, resolveRunId } from '../run-store/resolve-run-id.js';
-import { withRunNotFound } from '../run-store/run-not-found.js';
-import type { CaseFilter, RunShowResource } from '../shared/command-result.js';
+import { missingRun, resolveRun } from '../run-store/resolve-run.js';
+import { toStoredRun } from '../run-store/to-stored-run.js';
 import { recordedEvalRun } from './recorded-eval-run.js';
 
 /** Bounds the output and the per-case reads. The dashboard and the report page through the rest. */
@@ -32,14 +37,15 @@ const toCaseResult = (record: CaseRecord): CaseResult => {
     case_id: record.caseId,
     verdict,
     duration_ms: record.durationMs,
-    metrics: toMetricOutcomes(record.metrics),
+    input_excerpt: caseInputExcerpt(record),
+    metrics: toMetricOutcomes(record.metrics, record.diagnostics.storyTurns),
   };
 
   return verdict === 'pass' ? result : { ...result, reason: caseReason(record) };
 };
 
 /** Lists the turns of the stories among the listed cases. It never includes prompts or outputs. */
-const toStories = (records: readonly CaseRecord[]): NonNullable<RunShowResource['stories']> =>
+const toStories = (records: readonly CaseRecord[]): NonNullable<RunDetail['stories']> =>
   records.flatMap((record) => {
     const turnReceipts = readStoryTurnReceipts(record);
 
@@ -108,7 +114,7 @@ const listRunCases = Effect.fn('listRunCases')(function* (
   };
 
   let result: Pick<
-    RunShowResource,
+    RunDetail,
     'case_filter' | 'cases' | 'omitted_cases' | 'stories' | 'pass_gates'
   > = listed;
 
@@ -133,25 +139,20 @@ const showRun = Effect.fn('showRun')(function* (
   root: string,
   options: { id: string; cases: CaseFilter },
 ) {
-  const run = yield* withRunNotFound(
-    () =>
-      withReadonlyRunStore(root, (store) =>
-        Effect.gen(function* () {
-          const id = yield* resolveRunId(store, options.id);
-          const stored = yield* store.getRun(id);
+  const run = yield* withReadonlyRunStore(root, (store) =>
+    Effect.gen(function* () {
+      const stored = yield* resolveRun(store, options.id, '<id>');
 
-          return {
-            ...toSafeRunSummary(stored),
-            ...(yield* listRunCases(store, stored, options.cases)),
-          } satisfies RunShowResource;
-        }),
-      ),
-    () => missingRun(options.id),
+      return {
+        ...toStoredRun(stored),
+        ...(yield* listRunCases(store, stored, options.cases)),
+      };
+    }),
   );
 
-  if (run === undefined) return yield* missingRun(options.id);
+  if (run === undefined) return yield* missingRun(options.id, '<id>');
 
-  return run;
+  return parseWithSchemaSync(runDetailSchema, run);
 });
 
 export { showRun };

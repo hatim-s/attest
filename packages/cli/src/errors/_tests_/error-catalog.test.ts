@@ -10,7 +10,7 @@ describe('CLI error contracts', () => {
   it('serializes expected errors identically for human and JSON boundaries', () => {
     const failure = serializeCliError(
       new AttestCliError('project_changed', 'The project changed.', {
-        path: 'attest.project.json',
+        path: '--if-project-hash',
         hint: 'Retry with the current hash.',
         details: { current_hash: 'a'.repeat(64) },
       }),
@@ -20,7 +20,7 @@ describe('CLI error contracts', () => {
       error: {
         code: 'project_changed',
         message: 'The project changed.',
-        path: 'attest.project.json',
+        path: '--if-project-hash',
         hint: 'Retry with the current hash.',
         retryable: true,
         details: { current_hash: 'a'.repeat(64) },
@@ -29,7 +29,7 @@ describe('CLI error contracts', () => {
     });
     expect(renderCliError(failure.error)).toBe(
       'project_changed: The project changed.\n' +
-        'Path: attest.project.json\n' +
+        'Path: --if-project-hash\n' +
         'Hint: Retry with the current hash.',
     );
   });
@@ -67,7 +67,7 @@ it.each([
   [
     'a local error by its catalog code',
     new LocalError('project_locked', 'The project is locked.', {
-      path: '.attest/project.lock',
+      file: '.attest/project.lock',
       hint: 'Wait for the other process.',
       details: { lock_state: 'held' },
     }),
@@ -75,10 +75,9 @@ it.each([
       error: {
         code: 'project_locked',
         message: 'The project is locked.',
-        path: '.attest/project.lock',
         hint: 'Wait for the other process.',
         retryable: true,
-        details: { lock_state: 'held' },
+        details: { lock_state: 'held', file: '.attest/project.lock' },
       },
       exitCode: 3,
     },

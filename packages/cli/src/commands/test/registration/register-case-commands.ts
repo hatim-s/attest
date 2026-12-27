@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import type { JsonValue } from '@attest/contracts';
 import type { Command } from 'commander';
 
-import { setMutationHelp } from '../../../help/command-help.js';
+import { setCliCommandHelpMetadata, setMutationHelp } from '../../../help/command-help.js';
 import {
   addCommonOptions,
   addMutationOptions,
@@ -21,7 +21,6 @@ import { confirmRemoval } from './confirm-removal.js';
 import { runGuidedImport } from './dataset-import-flow.js';
 import {
   IMPORT_CONSTRAINTS,
-  IMPORT_OPTION_HELP,
   addImportOptions,
   importRequestFields,
   type ImportCliOptions,
@@ -31,7 +30,6 @@ import { registerTestMutationAction, runAndRenderTestMutation } from './run-test
 type CaseAddOptions = MutationCliOptions & {
   expected?: string;
   folder?: string;
-  id?: string;
   input?: string;
   params?: string;
   tag?: string[];
@@ -55,9 +53,9 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
 
   const caseAdd = addMutationOptions(testCase.command('add').description('Add one direct case.'))
     .argument('[test-id]', 'test id')
-    .option('--id <case-id>', 'case id; generated from logical content when omitted')
-    .option('--input <json>', 'case input JSON')
-    .option('--expected <json>', 'optional expected JSON')
+    .argument('[case-id]', 'case id; made from the content when omitted')
+    .option('--input <json>', 'case input; text that is not JSON is read as text')
+    .option('--expected <json>', 'expected value; text that is not JSON is read as text')
     .option('--params <json>', 'optional params object JSON')
     .option('--folder <folder>', 'logical case folder, such as billing/refunds')
     .option('--tag <tag>', 'case tag', collect)
@@ -65,25 +63,29 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
 
   registerTestMutationAction(caseAdd, context, {
     command: 'test.case.add',
-    build: function* ([testId], options: CaseAddOptions, prompt) {
-      const { parseJsonFlag, validateCommandRequest } = yield* localTest;
+    build: function* ([testId, caseId], options: CaseAddOptions, prompt) {
+      const { parseJsonFlag, readValueFlag, validateCommandRequest } = yield* localTest;
 
       const inputText = yield* requiredInput(
         options.input,
-        { path: '--input', question: 'Case input JSON: ' },
+        { path: '--input', question: 'Case input, JSON or text: ' },
         prompt,
       );
 
-      const input = yield* parseJsonFlag(inputText, '--input');
+      const input = yield* readValueFlag(inputText, '--input');
       const authoredCase: AuthoredCaseDraft = { input };
 
-      if (options.id !== undefined) authoredCase.id = options.id;
+      if (caseId !== undefined) authoredCase.id = caseId;
 
       if (options.expected !== undefined)
-        authoredCase.expected = yield* parseJsonFlag(options.expected, '--expected');
+        authoredCase.expected = yield* readValueFlag(options.expected, '--expected');
 
       if (options.params !== undefined)
-        authoredCase.params = yield* parseJsonFlag(options.params, '--params');
+        authoredCase.params = yield* parseJsonFlag(
+          options.params,
+          '--params',
+          '{"name":"your text"}',
+        );
 
       if (options.tag !== undefined) authoredCase.tags = options.tag;
 
@@ -91,7 +93,10 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
 
       if (options.turn !== undefined) {
         authoredCase.story = {
-          turns: yield* Effect.forEach(options.turn, (turn) => parseJsonFlag(turn, '--turn')),
+          // Turn ids are unique in a story, so each example has the number of its flag.
+          turns: yield* Effect.forEach(options.turn, (turn, index) =>
+            parseJsonFlag(turn, '--turn', `{"id":"follow-up-${index + 1}","input":"your text"}`),
+          ),
         };
       }
 
@@ -101,10 +106,23 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
         case: authoredCase,
       });
     },
+    execute: function* ({ request, options }) {
+      const { plainTextWarnings } = yield* localTest;
+
+      const warnings = plainTextWarnings({
+        '--input': options.input,
+        '--expected': options.expected,
+      });
+
+      yield* runAndRenderTestMutation(request, options, context, warnings);
+    },
   });
 
   setMutationHelp(caseAdd, {
-    examples: ['attest test case add smoke --input \'{"question":"ping"}\''],
+    examples: [
+      'attest test case add smoke refund --input "refund policy" --expected "30 days"',
+      'attest test case add smoke --input \'{"question":"ping"}\'',
+    ],
   });
 
   const caseImport = addImportOptions(
@@ -141,13 +159,12 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
       'attest test case import smoke ./cases.jsonl',
       'attest test case import smoke ./cases.csv --map input.question=prompt --key external_id',
       'attest test case import smoke - --format jsonl --output json',
-      'printf \'%s\\n\' \'{"schema":"attest.command-request","command":"test.case.import","test_id":"smoke","source":"./cases.csv","import":{"format":"csv","mapping":[{"destination":"input","source":"prompt"}],"sync":"append","on_conflict":"error"}}\' | attest test case import --from-json - --output json',
+      'attest test case import --from-json ./import.json --output json',
     ],
     constraints: IMPORT_CONSTRAINTS,
-    options: IMPORT_OPTION_HELP,
   });
 
-  addCommonOptions(testCase.command('list').description('List direct cases.'))
+  const list = addCommonOptions(testCase.command('list').description('List direct cases.'))
     .argument('[test-id]', 'test id')
     .action((testId: string | undefined, options: CommonCliOptions) =>
       context.submit(
@@ -171,7 +188,9 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
       ),
     );
 
-  addCommonOptions(testCase.command('show').description('Show one direct case.'))
+  setCliCommandHelpMetadata(list, { examples: ['attest test case list smoke'] });
+
+  const show = addCommonOptions(testCase.command('show').description('Show one direct case.'))
     .argument('[test-id]', 'test id')
     .argument('[case-id]', 'direct case id')
     .action((testId: string | undefined, caseId: string | undefined, options: CommonCliOptions) =>
@@ -204,6 +223,8 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
         }),
       ),
     );
+
+  setCliCommandHelpMetadata(show, { examples: ['attest test case show smoke refund-basic'] });
 
   const caseRename = addMutationOptions(
     testCase.command('rename').description('Rename a direct case.'),

@@ -1,7 +1,5 @@
-import { finishWithRelease } from '../../internal/lifecycle-cause.js';
 import * as Effect from 'effect/Effect';
-import { createHash, randomUUID } from 'node:crypto';
-import { open, rename, unlink } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 
 import { AGENT_PROTOCOL, EVAL_RUN_SCHEMA_ID, type AgentRequest } from '@attest/contracts';
 import { diffRuns, StoreError, type AttestStore, type StoredCaseExecution } from '@attest/core';
@@ -19,6 +17,7 @@ import { LocalError } from '../../errors/index.js';
 import { PROJECT_STORE_PATH } from '../../project/project-store-path.js';
 import { storeProblemMessage } from '../../store/internal/store-diagnostics.js';
 import { redactAgentRequest, redactCaseDefinition } from '../agent/adapter/evidence-redaction.js';
+import { publishOutputFile } from '../shared/publish-output-file.js';
 import { resolveCaseSecrets } from './eval-case-secrets.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 
@@ -169,67 +168,20 @@ const verifyJUnitPayload = Effect.fn('verifyJUnitPayload')(function* (payload: E
   }
 });
 
-/** Publishes JUnit through a synced sibling temporary file and one atomic rename. */
+/** Publishes the JUnit file after checking its integrity metadata. */
 const createEvalArtifactWriter = (outputPath: string): EvalArtifactWriter => ({
   writeJUnitAtomically: (_path, payload) =>
     Effect.uninterruptibleMask(() =>
       Effect.gen(function* () {
         yield* verifyJUnitPayload(payload);
 
-        const temporaryPath = `${outputPath}.${randomUUID()}.tmp`;
-
-        const io = <A>(operation: () => Promise<A>) =>
-          Effect.tryPromise({
-            try: operation,
-            catch: (cause) =>
-              new LocalError(
-                'output_write_failed',
-                `Could not write JUnit output to ${outputPath}.`,
-                {
-                  path: outputPath,
-                  cause,
-                  hint: 'Check free space and directory permissions, or pass a writable file path to --junit.',
-                },
-              ),
-          });
-
-        // The stage is owned before open; acquisition remains masked through handle installation.
-        let handle: Awaited<ReturnType<typeof open>> | undefined;
-        let published = false;
-
-        const primary = yield* Effect.exit(
-          Effect.gen(function* () {
-            handle = yield* io(() => open(temporaryPath, 'wx', 0o600));
-            const opened = handle;
-            yield* io(() => opened.writeFile(payload.contents, 'utf8'));
-            yield* io(() => opened.sync());
-            yield* io(() => opened.close());
-            handle = undefined;
-            yield* io(() => rename(temporaryPath, outputPath));
-            published = true;
-          }),
-        );
-
-        const closed = yield* Effect.exit(
-          handle === undefined ? Effect.void : io(() => handle!.close()),
-        );
-
-        const removed = yield* Effect.exit(
-          published
-            ? Effect.void
-            : io(() => unlink(temporaryPath)).pipe(
-                Effect.catchIf(
-                  (error) => {
-                    const cause = error.cause;
-
-                    return cause instanceof Error && 'code' in cause && cause.code === 'ENOENT';
-                  },
-                  () => Effect.void,
-                ),
-              ),
-        );
-
-        return yield* finishWithRelease(primary, [closed, removed]);
+        // A CI job writes the same path on every run, so an older file is replaced.
+        yield* publishOutputFile({
+          contents: payload.contents,
+          force: true,
+          label: 'JUnit',
+          outputPath,
+        });
       }),
     ),
 });

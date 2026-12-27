@@ -24,7 +24,7 @@ type ReadonlyRunStoreFileOptions = {
 
 const unsafeStore = (path: string): LocalError =>
   new LocalError('project_read_failed', 'The project run store is not a safe file.', {
-    path,
+    file: path,
   });
 
 const toSafeStoreError = (cause: unknown, path: string): LocalError => {
@@ -37,7 +37,7 @@ const toSafeStoreError = (cause: unknown, path: string): LocalError => {
       : `Could not read the run store at ${path}, so check its file and directory permissions.`;
 
   return new LocalError('project_read_failed', message, {
-    path,
+    file: path,
     details: { store_code: storeCode },
     cause,
   });

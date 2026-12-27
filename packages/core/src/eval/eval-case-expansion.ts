@@ -229,7 +229,7 @@ const ungradedTestDiagnostic = (test: TestResource, testCase?: TestCase) => {
   return overrides.some(({ enabled }) => enabled === false)
     ? {
         message: `Case ${test.id}/${testCase.id} has no grading metric after applying metric_overrides.`,
-        hint: `Run attest test show ${test.id} to review the attached metrics, then enable one in the case or turn overrides.`,
+        hint: `Run \`attest show test ${test.id}\` to review the attached metrics, then enable one in the case or turn overrides.`,
       }
     : { message: `Case ${test.id}/${testCase.id} has no grading metric.`, hint: attachHint };
 };

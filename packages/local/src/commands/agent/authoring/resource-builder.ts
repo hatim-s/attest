@@ -1,6 +1,8 @@
 import {
   AGENT_RESOURCE_SCHEMA_ID,
   mapsInput,
+  parseWithSchema,
+  resourceIdSchema,
   type AgentResource,
   type HttpRequestTemplate,
   type StreamFormat,
@@ -8,8 +10,9 @@ import {
 import * as Effect from 'effect/Effect';
 
 import { parseJsonText } from '../../../internal/source-text.js';
-import { LocalError } from '../../../errors/index.js';
+import { LocalError, type CallerPath } from '../../../errors/index.js';
 import type { Mutable } from '../../shared/authored-object.js';
+import { invalidRequest } from '../../shared/invalid-request.js';
 import { parseArgvJson, parseDuration } from '../../shared/authoring-parsing.js';
 import {
   parseJsonValues,
@@ -43,7 +46,7 @@ const assertApplicableAuthoringFlags = Effect.fn('assertApplicableAuthoringFlags
   selected: TransportSelection,
 ) {
   const allowed = TRANSPORT_AUTHORING_FIELDS[selected];
-  const incompatibleOptions: string[] = [];
+  const incompatibleOptions: CallerPath[] = [];
 
   // SAFETY: AGENT_ADD_FLAGS lists exactly the authored AgentAddFields keys.
   for (const field of Object.keys(AGENT_ADD_FLAGS) as (keyof AgentAddFields)[]) {
@@ -506,6 +509,14 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
     resource.redaction = {
       headers: fields.headerEnv.map((binding) => binding.slice(0, binding.indexOf('='))),
     };
+  }
+
+  const id = parseWithSchema(resourceIdSchema, resource.id);
+
+  if (!id.ok) {
+    const issues = id.error.issues.map((issue) => ({ ...issue, path: ['id'] }));
+
+    return yield* invalidRequest({ command: 'agent.add', document: resource, issues });
   }
 
   return yield* validateAssembledAgent(resource, 'Agent values do not match the resource schema.');

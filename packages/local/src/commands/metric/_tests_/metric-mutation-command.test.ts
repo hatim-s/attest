@@ -238,7 +238,7 @@ describe('runMetricMutationCommand', () => {
             command: 'metric.import',
             source: '-',
             source_type: 'json',
-            as: 'import-secret',
+            metric_id: 'import-secret',
           },
           JSON.stringify(unsafeHttp),
         ),

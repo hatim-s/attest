@@ -1,5 +1,5 @@
 {
-  "$comment": "Runtime-only invariants: selection counts satisfy selected_cases <= matched_cases <= total_cases; sequencing across a stream is checked by the stream parser.",
+  "$comment": "Runtime-only invariants: selection counts satisfy selected_cases <= matched_cases <= available_cases; sequencing across a stream is checked by the stream parser.",
   "$defs": {},
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "anyOf": [
@@ -23,6 +23,11 @@
                 {
                   "additionalProperties": false,
                   "properties": {
+                    "available_cases": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
                     "matched_cases": {
                       "maximum": 9007199254740991,
                       "minimum": 0,
@@ -66,15 +71,10 @@
                       "maximum": 9007199254740991,
                       "minimum": 0,
                       "type": "integer"
-                    },
-                    "total_cases": {
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
                     }
                   },
                   "required": [
-                    "total_cases",
+                    "available_cases",
                     "matched_cases",
                     "selected_cases"
                   ],
@@ -240,7 +240,7 @@
                       {
                         "additionalProperties": false,
                         "properties": {
-                          "name": {
+                          "metric_id": {
                             "minLength": 1,
                             "type": "string"
                           },
@@ -255,10 +255,21 @@
                               "evaluated"
                             ],
                             "type": "string"
+                          },
+                          "turn_id": {
+                            "anyOf": [
+                              {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              {
+                                "not": {}
+                              }
+                            ]
                           }
                         },
                         "required": [
-                          "name",
+                          "metric_id",
                           "status",
                           "score",
                           "pass"
@@ -272,7 +283,7 @@
                             "minLength": 1,
                             "type": "string"
                           },
-                          "name": {
+                          "metric_id": {
                             "minLength": 1,
                             "type": "string"
                           },
@@ -281,10 +292,21 @@
                               "error"
                             ],
                             "type": "string"
+                          },
+                          "turn_id": {
+                            "anyOf": [
+                              {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              {
+                                "not": {}
+                              }
+                            ]
                           }
                         },
                         "required": [
-                          "name",
+                          "metric_id",
                           "status",
                           "kind"
                         ],
@@ -653,7 +675,7 @@
                                   ],
                                   "type": "object"
                                 },
-                                "newly_errored": {
+                                "newly_errored_count": {
                                   "maximum": 9007199254740991,
                                   "minimum": 0,
                                   "type": "integer"
@@ -691,7 +713,7 @@
                               "required": [
                                 "baseline_run_id",
                                 "counts",
-                                "newly_errored",
+                                "newly_errored_count",
                                 "regressed_cases",
                                 "omitted_regressed_cases"
                               ],
@@ -724,6 +746,18 @@
                                     "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                     "type": "string"
                                   },
+                                  "input_excerpt": {
+                                    "anyOf": [
+                                      {
+                                        "maxLength": 200,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      {
+                                        "not": {}
+                                      }
+                                    ]
+                                  },
                                   "metrics": {
                                     "anyOf": [
                                       {
@@ -732,7 +766,7 @@
                                             {
                                               "additionalProperties": false,
                                               "properties": {
-                                                "name": {
+                                                "metric_id": {
                                                   "minLength": 1,
                                                   "type": "string"
                                                 },
@@ -747,10 +781,21 @@
                                                     "evaluated"
                                                   ],
                                                   "type": "string"
+                                                },
+                                                "turn_id": {
+                                                  "anyOf": [
+                                                    {
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "not": {}
+                                                    }
+                                                  ]
                                                 }
                                               },
                                               "required": [
-                                                "name",
+                                                "metric_id",
                                                 "status",
                                                 "score",
                                                 "pass"
@@ -764,7 +809,7 @@
                                                   "minLength": 1,
                                                   "type": "string"
                                                 },
-                                                "name": {
+                                                "metric_id": {
                                                   "minLength": 1,
                                                   "type": "string"
                                                 },
@@ -773,10 +818,21 @@
                                                     "error"
                                                   ],
                                                   "type": "string"
+                                                },
+                                                "turn_id": {
+                                                  "anyOf": [
+                                                    {
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "not": {}
+                                                    }
+                                                  ]
                                                 }
                                               },
                                               "required": [
-                                                "name",
+                                                "metric_id",
                                                 "status",
                                                 "kind"
                                               ],
@@ -981,6 +1037,11 @@
                             {
                               "additionalProperties": false,
                               "properties": {
+                                "available_cases": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
                                 "matched_cases": {
                                   "maximum": 9007199254740991,
                                   "minimum": 0,
@@ -1024,15 +1085,10 @@
                                   "maximum": 9007199254740991,
                                   "minimum": 0,
                                   "type": "integer"
-                                },
-                                "total_cases": {
-                                  "maximum": 9007199254740991,
-                                  "minimum": 0,
-                                  "type": "integer"
                                 }
                               },
                               "required": [
-                                "total_cases",
+                                "available_cases",
                                 "matched_cases",
                                 "selected_cases"
                               ],
@@ -1299,7 +1355,7 @@
                                   ],
                                   "type": "object"
                                 },
-                                "newly_errored": {
+                                "newly_errored_count": {
                                   "maximum": 9007199254740991,
                                   "minimum": 0,
                                   "type": "integer"
@@ -1337,7 +1393,7 @@
                               "required": [
                                 "baseline_run_id",
                                 "counts",
-                                "newly_errored",
+                                "newly_errored_count",
                                 "regressed_cases",
                                 "omitted_regressed_cases"
                               ],
@@ -1368,6 +1424,18 @@
                                 "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                 "type": "string"
                               },
+                              "input_excerpt": {
+                                "anyOf": [
+                                  {
+                                    "maxLength": 200,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  {
+                                    "not": {}
+                                  }
+                                ]
+                              },
                               "metrics": {
                                 "anyOf": [
                                   {
@@ -1376,7 +1444,7 @@
                                         {
                                           "additionalProperties": false,
                                           "properties": {
-                                            "name": {
+                                            "metric_id": {
                                               "minLength": 1,
                                               "type": "string"
                                             },
@@ -1391,10 +1459,21 @@
                                                 "evaluated"
                                               ],
                                               "type": "string"
+                                            },
+                                            "turn_id": {
+                                              "anyOf": [
+                                                {
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "not": {}
+                                                }
+                                              ]
                                             }
                                           },
                                           "required": [
-                                            "name",
+                                            "metric_id",
                                             "status",
                                             "score",
                                             "pass"
@@ -1408,7 +1487,7 @@
                                               "minLength": 1,
                                               "type": "string"
                                             },
-                                            "name": {
+                                            "metric_id": {
                                               "minLength": 1,
                                               "type": "string"
                                             },
@@ -1417,10 +1496,21 @@
                                                 "error"
                                               ],
                                               "type": "string"
+                                            },
+                                            "turn_id": {
+                                              "anyOf": [
+                                                {
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "not": {}
+                                                }
+                                              ]
                                             }
                                           },
                                           "required": [
-                                            "name",
+                                            "metric_id",
                                             "status",
                                             "kind"
                                           ],
@@ -1613,6 +1703,11 @@
                             {
                               "additionalProperties": false,
                               "properties": {
+                                "available_cases": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
                                 "matched_cases": {
                                   "maximum": 9007199254740991,
                                   "minimum": 0,
@@ -1656,15 +1751,10 @@
                                   "maximum": 9007199254740991,
                                   "minimum": 0,
                                   "type": "integer"
-                                },
-                                "total_cases": {
-                                  "maximum": 9007199254740991,
-                                  "minimum": 0,
-                                  "type": "integer"
                                 }
                               },
                               "required": [
-                                "total_cases",
+                                "available_cases",
                                 "matched_cases",
                                 "selected_cases"
                               ],

@@ -8,7 +8,7 @@ import {
 } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
-import { LocalError } from '../../errors/index.js';
+import { LocalError, type RequestPointer } from '../../errors/index.js';
 import { isSensitiveFieldName } from '../../internal/redaction.js';
 import { isLiteralTemplateValue } from '../../internal/template-value.js';
 
@@ -49,7 +49,7 @@ type ProcessArgv = {
   argv: readonly string[];
   /** Names the owner in the message, such as `Agent`. */
   owner: 'Agent' | 'Hook' | 'Metric';
-  path: string;
+  path: RequestPointer;
 };
 
 /** Refuses a command that carries a credential, because process listings show every argument. */
@@ -77,7 +77,7 @@ const assertSafeArgv = Effect.fn('assertSafeArgv')(function* ({ argv, owner, pat
  */
 const assertSafeEnvironment = Effect.fn('assertSafeEnvironment')(function* (
   environment: Readonly<Record<string, string | SecretReference>> | undefined,
-  path: string,
+  path: RequestPointer,
 ) {
   for (const [name, value] of Object.entries(environment ?? {})) {
     if (!isLiteralTemplateValue(value)) continue;

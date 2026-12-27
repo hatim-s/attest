@@ -12,6 +12,9 @@ type CheckEvaluation = {
   };
 };
 
+/** A check on tools or spans cannot pass without evidence, whatever the agent did. */
+const NO_TRACE_REASON = 'no valid trace was recorded';
+
 /** Selects one leaf check's payload by its key, for example `LeafCheck<'regex'>`. */
 type LeafCheck<Key extends string> = LeafAssertionCheck extends infer Check
   ? Check extends Record<Key, infer Payload>
@@ -19,4 +22,4 @@ type LeafCheck<Key extends string> = LeafAssertionCheck extends infer Check
     : never
   : never;
 
-export { type CheckEvaluation, type LeafCheck };
+export { NO_TRACE_REASON, type CheckEvaluation, type LeafCheck };

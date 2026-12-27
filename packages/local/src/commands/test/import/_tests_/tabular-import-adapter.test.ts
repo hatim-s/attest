@@ -109,6 +109,23 @@ describe('runTabularImportAdapter', () => {
   });
 });
 
+describe('format options', () => {
+  it.each([
+    ['cases.jsonl', { parse_json: ['/tags'] }, '/import/parse_json'],
+    ['cases.json', { parse_json: ['/tags'] }, '/import/parse_json'],
+    ['cases.csv', { records_pointer: '/cases' }, '/import/records_pointer'],
+  ])(
+    'refuses an option that %s cannot use before it opens the file',
+    async (source, importOptions, path) => {
+      // The file does not exist, so reading it first would report that instead.
+      expect(await importFailure({ importOptions, source })).toMatchObject({
+        code: 'cli_usage',
+        path,
+      });
+    },
+  );
+});
+
 describe('collectBoundedImportSource', () => {
   it('stops reading before consuming bytes beyond the hard cap', async () => {
     let consumedPastLimit = false;

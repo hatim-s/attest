@@ -8,16 +8,19 @@ validates with. When this page and a schema disagree, the schema is right.
 ```sh
 attest schema list --output json
 attest schema print attest.command-request --output json
-attest schema print agent.json --output json
+attest schema print attest.agent --output json
 ```
 
-`schema list` returns one `attest.cli-result` whose `result.items` entries contain the printable
-`id` and generated `file`. `schema print` accepts that id or filename and returns
-`result: { file, id, schema }`. In human mode, `schema print` writes the raw JSON Schema.
+`schema list` returns one `attest.cli-result` whose `result.items` entries contain the `id` and the
+generated `file`. The id is `attest.` and the file name, which is also the `schema` value that most
+documents carry. The schemas of a command's `result` describe data inside an `attest.cli-result`, so
+that data has no `schema` value of its own. Some schemas share that value with others, so their entry adds it as `document_id`.
+`attest.agent-invocation` documents, for example, have the schemas `attest.agent-request` and
+`attest.agent-response`.
 
-Only `attest.command-request`, `attest.metric-preset`, and
-`attest.metric-test-fixture` currently have symbolic print aliases. Other documents are printed
-by generated filename even when their in-document `schema` discriminator is an `attest.*` value.
+`schema print` accepts `attest.agent`, `agent.json` or `agent`, and returns
+`result: { id, file, schema }`. A `document_id` that several schemas share fails and names them. In
+human mode, `schema print` writes the raw JSON Schema.
 
 ## Canonical authored resources
 
@@ -83,7 +86,8 @@ A failure contains only `schema`, `ok: false`, `command`, and `error`:
 }
 ```
 
-`code` is stable. `message` is for humans. `path`, `hint`, and `details` are optional. JSON mode
+`code` is stable. `message` is for humans. `path`, `hint`, and `details` are optional. `path` names the flag, argument or request field at
+fault, as the [naming rules](../cli/index.md#naming-rules) say. JSON mode
 prints failures to stdout like successes. See [Errors](./errors.md) for every code.
 
 ### `attest.cli-event`
@@ -108,9 +112,7 @@ attest help metric add --output json
 attest help eval run --output json
 ```
 
-The help command object exposes arguments, options, defaults, choices, conflicts, implied flags,
-repeatability, request schema id, examples, aliases, constraints, and metric
-presets where applicable.
+Each document describes one command. A field that is empty, false or a default is absent.
 
 ## Agent and metric execution protocols
 
@@ -120,7 +122,7 @@ presets where applicable.
 | `attest.agent-invocation`  | [agent-response.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent-response.json)     | Agent adapter back to Attest.                    |
 | `attest.agent-completion`  | [agent-completion.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent-completion.json) | Async agent to Attest's callback URL.            |
 | `attest.metric-evaluation` | [metric-request.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-request.json)     | Attest to an executable or normalized metric.    |
-| `attest.metric-evaluation` | [metric-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-result.json)       | Metric back to Attest with score/pass evidence.  |
+| none                       | [metric-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-result.json)       | Metric back to Attest with score/pass evidence.  |
 | `attest.trace`             | [trace.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/trace.json)                       | Normalized trace evidence used by trace metrics. |
 
 The shared discriminator names a protocol family; request and response/result schemas remain
@@ -148,9 +150,19 @@ agent request/response semantics.
 | [eval-run.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/eval-run.json)                       | Immutable persisted run snapshot and effective command.                                |
 | [eval-event.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/eval-event.json)                   | Eval-specific `attest.cli-event` union and final result consistency.                   |
 
+## Command result schemas
+
+These describe data inside the `result` of an `attest.cli-result`.
+
+| Generated schema                                                                                                  | Where it appears                                                            |
+| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| [change-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/change-result.json)   | `result` of every command that changes authored files, such as `agent add`. |
+| [run-detail.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/run-detail.json)         | `result.resource` of `attest show run`.                                     |
+| [run-comparison.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/run-comparison.json) | `result` of `attest diff`.                                                  |
+
 ## Validation rules for agents
 
-Pick a schema with `schema list` instead of building a filename from a discriminator. Validating
+Read the `schema` value of a document and print the schema with that id. Validating
 before a call does not replace handling the CLI's failure, because project hashes and cross-resource
 checks depend on current files. See [Repair steps for agents](./errors.md#repair-steps-for-agents).
 

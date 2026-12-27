@@ -1,7 +1,5 @@
-import { stripStruct } from '@attest/contracts';
+import { caseVerdictSchema, stripStruct } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
-
-import { caseVerdictSchema } from '../records/projection-schemas.js';
 
 /** Exhaustive transition classification for a case across two runs. */
 const caseTransitionKindSchema = Schema.Literals([

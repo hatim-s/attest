@@ -81,7 +81,7 @@ const OWNER_FILE = /^[a-f0-9-]{36}\.json$/iu;
 
 const unsafeLockPath = () =>
   new ProjectTransactionError('project_invalid', 'Unsafe project lock path.', {
-    path: PROJECT_LOCK_FILE,
+    file: PROJECT_LOCK_FILE,
   });
 
 /** Resolves the parent without following a symlinked .attest directory. */
@@ -156,7 +156,7 @@ const readProjectLock = Effect.fn('readProjectLock')(function* (root: string) {
         read.cause,
         (cause) =>
           new ProjectTransactionError('project_locked', 'Could not inspect the project lock.', {
-            path: PROJECT_LOCK_FILE,
+            file: PROJECT_LOCK_FILE,
             cause,
           }),
       ),
@@ -184,7 +184,7 @@ const lockConflict = (inspection: ProjectLockConflict, now: number) => {
 
   if (inspection.state === 'invalid')
     return new ProjectTransactionError('project_locked', 'The project lock is malformed.', {
-      path: PROJECT_LOCK_FILE,
+      file: PROJECT_LOCK_FILE,
       hint: 'Inspect .attest/project.lock and remove it only after confirming no mutation is active.',
       details,
     });
@@ -201,7 +201,7 @@ const lockConflict = (inspection: ProjectLockConflict, now: number) => {
   return new ProjectTransactionError(
     inspection.state === 'stale' ? 'project_lock_stale' : 'project_locked',
     `Project lock belongs to PID ${pid} on ${hostname} (${Number.isFinite(age) ? `${age}s old` : 'unknown age'}).`,
-    { path, hint: guidance, details: { ...details, lock: inspection.metadata } },
+    { file: path, hint: guidance, details: { ...details, lock: inspection.metadata } },
   );
 };
 
@@ -267,7 +267,7 @@ const waitUntilUnlocked = Effect.fn('waitUntilUnlocked')(function* (
               'project_lock_stale',
               'Could not reclaim the stale project lock.',
               {
-                path: PROJECT_LOCK_FILE,
+                file: PROJECT_LOCK_FILE,
                 hint: 'Check write access to the .attest directory, then retry.',
                 cause,
               },
@@ -361,7 +361,7 @@ const acquireProjectLock = Effect.fn('acquireProjectLock')(function* (
                 'project_locked',
                 'Another process acquired the project lock.',
                 {
-                  path: PROJECT_LOCK_FILE,
+                  file: PROJECT_LOCK_FILE,
                   cause: published.failure,
                 },
               ),
@@ -373,7 +373,7 @@ const acquireProjectLock = Effect.fn('acquireProjectLock')(function* (
               'project_transaction_failed',
               'Could not publish the project lock.',
               {
-                path: PROJECT_LOCK_FILE,
+                file: PROJECT_LOCK_FILE,
                 cause: published.failure,
               },
             ),
@@ -400,7 +400,7 @@ const confirmLockOwner = Effect.fn('confirmLockOwner')(function* (lock: ProjectL
   ) {
     return yield* Effect.fail(
       new ProjectTransactionError('project_locked', 'Project lock ownership changed.', {
-        path: PROJECT_LOCK_FILE,
+        file: PROJECT_LOCK_FILE,
         details: { lock_state: inspection.state },
       }),
     );

@@ -1,5 +1,4 @@
 import * as Effect from 'effect/Effect';
-import { COMMAND_REQUEST_SCHEMA_ID } from '@attest/contracts';
 import type { ProjectInitCommandOptions, ListResourceType } from '@attest/local/project';
 import { Argument, type Command } from 'commander';
 
@@ -21,7 +20,8 @@ import {
   type CommonCliOptions,
   type MutationCliOptions,
 } from './shared/cli-options.js';
-import { registerMutationAction } from './shared/command-request.js';
+import { registerProjectRegistryCommands } from './project/register-project-registry-commands.js';
+import { assertNoRequestOverlap, registerMutationAction } from './shared/command-request.js';
 import type { CommandContext } from './shared/command-context.js';
 import { renderCommandResult, renderResult } from './shared/command-result.js';
 import { localProject } from './shared/local-modules.js';
@@ -43,6 +43,8 @@ const registerProjectInit = (
         Effect.gen(function* () {
           const prompt = promptContext(options, context.interaction, context.signal);
           const { runProjectInitCommand } = yield* localProject;
+
+          if (options.fromJson !== undefined) yield* assertNoRequestOverlap(command);
 
           const result = yield* runProjectInitCommand({
             directory,
@@ -70,27 +72,16 @@ const registerProjectInit = (
       'attest project init --from-json ./request.json --output json',
       'attest project init --dry-run --non-interactive --output json',
     ],
-    requestSchema: COMMAND_REQUEST_SCHEMA_ID,
-    options: {
-      output: { implies: ['non-interactive'] },
-      project: { conflicts: ['directory', 'from-json'] },
-      name: { conflicts: ['from-json'] },
-      'dry-run': { conflicts: ['from-json'] },
-      yes: { conflicts: ['from-json'] },
-      'if-project-hash': { conflicts: ['from-json'] },
-      'from-json': {
-        conflicts: ['directory', 'project', 'name', 'dry-run', 'yes', 'if-project-hash'],
-        implies: ['non-interactive'],
-      },
-    },
+    readsRequest: true,
+    options: { project: { conflicts: ['directory'] } },
   });
 };
 
-/** Registers project init, show, and validate, the list and show readers, and schema output. */
+/** Registers the `project` group, the list and show readers, and schema output. */
 const registerProjectResourceCommands = (context: CommandContext): void => {
   const project = context.program
     .command('project')
-    .description('Initialize and inspect a project.');
+    .description('Initialize, inspect and register projects.');
 
   registerProjectInit(
     project.command('init').description('Initialize one canonical Attest project.'),
@@ -144,7 +135,7 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
   ] as const;
 
   for (const { description, name, operation } of inspections) {
-    addCommonOptions(project.command(name).description(description)).action(
+    const inspection = addCommonOptions(project.command(name).description(description)).action(
       (options: CommonCliOptions) =>
         context.submit(
           Effect.gen(function* () {
@@ -161,13 +152,25 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
           }),
         ),
     );
+
+    setCliCommandHelpMetadata(inspection, {
+      examples: [
+        `attest project ${name}`,
+        `attest --project ./evals project ${name} --output json`,
+      ],
+    });
   }
 
+  registerProjectRegistryCommands(project, context);
   setCliCommandHelpMetadata(project, {
-    examples: ['attest project init', 'attest project show --output json'],
+    examples: ['attest project init', 'attest project show --output json', 'attest project list'],
   });
 
-  addCommonOptions(context.program.command('list').description('List project resources.'))
+  const list = addCommonOptions(
+    context.program
+      .command('list')
+      .description('List the agents, tests, datasets, metrics or runs of a project.'),
+  )
     .addArgument(
       new Argument('<resource>', 'resource collection').choices([
         'agents',
@@ -194,13 +197,17 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
       ),
     );
 
+  setCliCommandHelpMetadata(list, {
+    examples: ['attest list tests', 'attest list runs --output json'],
+  });
+
   registerShowCommand(context);
 
   const schema = context.program
     .command('schema')
     .description('List or print generated contract JSON Schemas.');
 
-  schema
+  const schemaList = schema
     .command('list')
     .description('List registered contract schema ids.')
     .addOption(commonOption(outputOption()))
@@ -214,10 +221,13 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
         ),
       );
     });
-  schema
+
+  setCliCommandHelpMetadata(schemaList, { examples: ['attest schema list --output json'] });
+
+  const schemaPrint = schema
     .command('print')
     .description('Print one registered contract JSON Schema.')
-    .argument('<schema-id>', 'schema id or generated filename')
+    .argument('<schema-id>', 'schema id such as attest.agent, or its short name agent')
     .addOption(commonOption(outputOption()))
     .action((schemaId: string, options: CommonCliOptions) => {
       context.io.output(
@@ -229,11 +239,12 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
         ),
       );
     });
+
+  setCliCommandHelpMetadata(schemaPrint, {
+    examples: ['attest schema print attest.agent', 'attest schema print attest.case --output json'],
+  });
   setCliCommandHelpMetadata(schema, {
-    examples: [
-      'attest schema list --output json',
-      `attest schema print ${COMMAND_REQUEST_SCHEMA_ID} --output json`,
-    ],
+    examples: ['attest schema list', 'attest schema print attest.agent --output json'],
   });
 };
 

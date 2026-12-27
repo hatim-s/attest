@@ -24,7 +24,7 @@ const listSources = Effect.fn('listSources')(function* (root: string, directory:
     expect: 'directory',
     problem: (kind) =>
       new ProjectTransactionError('project_invalid', `Unsafe resource directory (${kind}).`, {
-        path: directory,
+        file: directory,
       }),
   });
 

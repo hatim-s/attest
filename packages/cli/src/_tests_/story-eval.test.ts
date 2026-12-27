@@ -110,7 +110,7 @@ it('grades only the first turn for each selected story and saves its single turn
   expect(show.document).toMatchObject({
     result: {
       resource: {
-        labels: { first_turn_only: 'true' },
+        first_turn_only: true,
         stories: completed.map(() => ({ turn_receipts: [{ turn_id: 'first' }] })),
       },
     },
@@ -170,24 +170,52 @@ it('keeps structured inputs intact and applies a metric override for just one tu
     result: {
       resource: {
         turns: [
-          { turn_id: 'first', metrics: [{ name: 'first' }, { name: 'second' }] },
+          { turn_id: 'first', metrics: [{ metric_id: 'first' }, { metric_id: 'second' }] },
           {
             turn_id: 'paint',
             input: { edit: 'paint' },
             expected: 'private-1',
             output: 'fixed',
-            metrics: [{ name: 'first' }, { name: 'second' }],
+            metrics: [{ metric_id: 'first' }, { metric_id: 'second' }],
           },
           {
             turn_id: 'keep',
             input: 'Keep it',
-            metrics: [{ name: 'first' }],
+            metrics: [{ metric_id: 'first' }],
             generated_by: { writer: { agent_id: 'customer' }, instructions: 'Keep it' },
           },
         ],
       },
     },
   });
+
+  // A list of cases says which turn each metric graded.
+  const graded = ['first', 'paint', 'keep'].flatMap((turn_id) =>
+    ['first', 'second'].map((metric_id) => ({ metric_id, turn_id })),
+  );
+
+  const shown = await runJson(root, ['show', 'run', 'latest']);
+  expect(shown.document).toMatchObject({
+    result: {
+      resource: {
+        cases: [
+          { case_id: 'structured', metrics: graded.slice(0, 5) },
+          { case_id: 'writer-correction', metrics: graded },
+        ],
+      },
+    },
+  });
+
+  const compared = await runJson(root, ['diff', 'latest', 'latest']);
+  expect(compared.document).toMatchObject({
+    result: {
+      cases: [
+        { case_id: 'structured', metrics: graded.slice(0, 5) },
+        { case_id: 'writer-correction', metrics: graded },
+      ],
+    },
+  });
+
   expect(corrected.document).toMatchObject({
     result: {
       resource: {
@@ -259,9 +287,12 @@ it('rejects a missing writer before dispatch and accepts the repair as a command
       error: {
         code: 'project_invalid',
         details: { test_id: 'refund', case_id: 'repair' },
-        hint: 'Run `attest test edit refund --turn-writer-model <provider/model>` or pass `--turn-writer-agent <agent-id>`.',
       },
     });
+    expect(run.document).toHaveProperty(
+      'error.hint',
+      expect.stringContaining('`attest test edit refund --turn-writer-model <provider/model>`'),
+    );
   }
 
   await expect(readFile(join(root, 'repair.log'))).rejects.toHaveProperty('code', 'ENOENT');
@@ -291,7 +322,7 @@ it('rejects a missing writer before dispatch and accepts the repair as a command
   expect((await runJson(root, ['project', 'validate'])).exitCode).toBe(0);
 
   expect((await runJson(root, ['agent', 'rename', 'customer', 'shopper'])).exitCode).toBe(0);
-  expect((await runJson(root, ['test', 'show', 'refund'])).document).toMatchObject({
+  expect((await runJson(root, ['show', 'test', 'refund'])).document).toMatchObject({
     result: { resource: { turn_writer: { agent_id: 'shopper' } } },
   });
   expect((await runJson(root, ['agent', 'remove', 'shopper', '--yes'])).document).toMatchObject({
@@ -338,7 +369,7 @@ it('hides a value bound to the turn writer from turns recorded before the writer
       '--metric',
       'reply',
     ],
-    ['test', 'case', 'add', 'talk', '--id', 'one', '--input', '"Hi"', '--turn', turn],
+    ['test', 'case', 'add', 'talk', 'one', '--input', '"Hi"', '--turn', turn],
   ]) {
     const setup = await runJson(root, args);
     expect(setup.exitCode, JSON.stringify(setup.document)).toBe(0);
@@ -403,7 +434,6 @@ console.log(JSON.stringify({ score: 1, pass: true,
       'case',
       'add',
       'talk',
-      '--id',
       'one',
       '--input',
       '"Hi"',
@@ -528,7 +558,7 @@ it('keeps the turn a hook broke, with what it had by then', async () => {
         input: 'Keep it',
         output: 'fixed',
         error: hookError('after_evaluation'),
-        metrics: [{ name: 'first' }, { name: 'second' }],
+        metrics: [{ metric_id: 'first' }, { metric_id: 'second' }],
         generated_by: { writer: { agent_id: 'customer' } },
       },
     ],

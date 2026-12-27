@@ -145,7 +145,6 @@ describe('toEvalRunDocument', () => {
   const fields = {
     schema: COMMAND_REQUEST_SCHEMA_ID,
     command: 'eval.run',
-    output: 'jsonl',
   } as const;
 
   it.each<[RunStartRequest, EvalRunRequest]>([
@@ -197,6 +196,8 @@ describe('createRunLauncher', { timeout: 20_000 }, () => {
       '--project',
       root,
       '--non-interactive',
+      '--output',
+      'jsonl',
       '--from-json',
       '-',
     ]);
@@ -217,7 +218,7 @@ describe('createRunLauncher', { timeout: 20_000 }, () => {
       details: {
         code: 'resource_not_found',
         message: 'Test nope was not found.',
-        hint: 'Run attest test list.',
+        hint: 'Run attest list tests.',
         retryable: false,
       },
     });

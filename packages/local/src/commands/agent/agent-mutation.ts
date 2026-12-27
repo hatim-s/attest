@@ -1,6 +1,12 @@
 import * as Effect from 'effect/Effect';
 import { isString, mapsInput, parseWithSchemaSync } from '@attest/contracts';
-import type { AgentResource, JsonValue, ProjectResources } from '@attest/contracts';
+import type {
+  AgentResource,
+  ChangeResult,
+  CliWarning,
+  JsonValue,
+  ProjectResources,
+} from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import { REDACTED } from '@attest/executor/invoke';
 import { dirname, isAbsolute, resolve } from 'node:path';
@@ -8,7 +14,9 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { LocalError } from '../../errors/index.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
 import { candidateFromLoadedProject, loadCommandProject } from '../project/load-command-project.js';
-import type { CommandResult, MutationResult } from '../shared/command-result.js';
+import type { CommandResult } from '../shared/command-result.js';
+import { confirmationRequired } from '../shared/confirmation-required.js';
+import { nextCommand } from '../shared/next-command.js';
 import { executeProjectMutation } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
 import { upsertDefinition } from '../shared/resource-lookup.js';
@@ -18,23 +26,25 @@ import { executableExists, inspectNativeCommand } from './adapter/native-command
 import type { AgentMutationCommandOptions, AgentMutationRequest, AgentRequest } from './types.js';
 
 type AgentMutationOptions = {
+  /** The id the agent has after the mutation, or had before its removal. */
+  agentId: string;
   candidate: ProjectResources;
   confirmation: {
     definitionPreview?: JsonValue;
     interactive: boolean;
-    nextCommand?: string;
     prompt?: Prompt;
     requireExplicit: boolean;
   };
   loaded: LoadedProject;
   renames?: readonly { from: string; to: string; type: 'agent' }[];
   request: Pick<AgentMutationRequest, 'command' | 'dry_run' | 'if_project_hash' | 'yes'>;
-  warnings?: readonly string[];
+  warnings?: CliWarning[];
   notes?: readonly string[];
 };
 
 /** Previews, confirms, and publishes one agent mutation with the rendered semantic diff. */
 const mutationResult = Effect.fn('mutationResult')(function* ({
+  agentId,
   candidate,
   confirmation,
   loaded,
@@ -74,7 +84,7 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
   const result = yield* executeProjectMutation({
     loaded,
     request,
-    mutation: { candidate, renames, warnings },
+    mutation: { candidate, renames, warnings: warnings?.map(({ message }) => message) },
     confirm: (preview) =>
       Effect.gen(function* () {
         if (request.yes === true) return;
@@ -89,44 +99,38 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
             return yield* new LocalError('cancelled', 'Project mutation was not confirmed.');
           }
         } else if (confirmation.requireExplicit === true) {
-          return yield* new LocalError(
-            'cli_usage',
-            'This destructive mutation requires confirmation.',
-            {
-              path: '--yes',
-              hint: 'Review `--dry-run --output json`, then pass `--yes` (\`yes: true\` in JSON) to apply the exact cascade.',
-              details: {
-                operations: parseWithSchemaSync(Schema.Json, preview.diff.operations),
-              },
-            },
+          return yield* confirmationRequired(
+            `Removing agent ${agentId} also changes other resources, so it needs confirmation.`,
+            { operations: parseWithSchemaSync(Schema.Json, preview.diff.operations) },
           );
         }
       }),
   });
 
-  const mutationPayload: MutationResult = {
+  const resource = { type: 'agent' as const, id: agentId };
+
+  let changeResult: ChangeResult = {
     committed: result.committed,
     dry_run: request.dry_run === true,
+    resource,
     operations: result.diff.operations,
-    warnings: result.diff.warnings,
   };
 
-  if (notes !== undefined && notes.length > 0) mutationPayload.notes = notes;
+  if (notes !== undefined && notes.length > 0) changeResult = { ...changeResult, notes };
 
-  if (confirmation.definitionPreview !== undefined) {
-    mutationPayload.import_preview = confirmation.definitionPreview;
-  }
+  if (confirmation.definitionPreview !== undefined)
+    changeResult = { ...changeResult, definition_preview: confirmation.definitionPreview };
 
-  if (!(request.dry_run === true || confirmation.nextCommand === undefined)) {
-    mutationPayload.next_command = confirmation.nextCommand;
-  }
+  if (request.dry_run !== true)
+    changeResult = { ...changeResult, next_command: nextCommand(candidate, resource) };
 
   return {
     operation: 'mutation' as const,
     projectHashAfter: result.projectHashAfter,
     projectHashBefore: result.projectHashBefore,
-    result: mutationPayload,
-  } satisfies CommandResult<'mutation', MutationResult>;
+    result: changeResult,
+    warnings,
+  } satisfies CommandResult<'mutation', ChangeResult>;
 });
 
 /** Describes local native startup without reading runtime credentials or running the agent. */
@@ -145,7 +149,7 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
         ]
       : [];
 
-  const warnings: string[] = [];
+  const warnings: CliWarning[] = [];
 
   if (!argv[0].includes('{{') && (isAbsolute(argv[0]) || transport.env?.PATH === undefined)) {
     const found = yield* Effect.promise(() =>
@@ -155,7 +159,11 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
       ),
     );
 
-    if (!found) warnings.push('The executable could not be found at its path or on PATH.');
+    if (!found)
+      warnings.push({
+        code: 'executable_not_found',
+        message: 'The executable could not be found at its path or on PATH.',
+      });
   }
 
   if (missingScript !== undefined) {
@@ -163,9 +171,10 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
     const script = redacted ? REDACTED : transport.argv[1];
     const directory = redacted ? (cwd ?? projectRoot) : dirname(missingScript);
 
-    warnings.push(
-      `The script ${JSON.stringify(script)} could not be found from ${JSON.stringify(directory)}.`,
-    );
+    warnings.push({
+      code: 'script_not_found',
+      message: `The script ${JSON.stringify(script)} could not be found from ${JSON.stringify(directory)}.`,
+    });
   }
 
   return { notes, warnings };
@@ -176,7 +185,7 @@ const saveAgentResource = Effect.fn('saveAgentResource')(function* (
   options: AgentMutationCommandOptions<AgentRequest<'agent.add' | 'agent.import'>>,
   agent: AgentResource,
   definitionPreview: JsonValue | undefined,
-  importWarnings: readonly string[] = [],
+  importWarnings: readonly CliWarning[] = [],
 ) {
   const { request } = options;
 
@@ -210,9 +219,11 @@ const saveAgentResource = Effect.fn('saveAgentResource')(function* (
   const warnings = [...importWarnings, ...startup.warnings];
   const mappingWarning = caseInputMappingWarning(transport);
 
-  if (mappingWarning !== undefined) warnings.push(mappingWarning);
+  if (mappingWarning !== undefined)
+    warnings.push({ code: 'case_input_not_mapped', message: mappingWarning });
 
   return yield* mutationResult({
+    agentId: agent.id,
     loaded,
     candidate: { ...candidate, agents },
     request,
@@ -221,7 +232,6 @@ const saveAgentResource = Effect.fn('saveAgentResource')(function* (
     confirmation: {
       definitionPreview,
       interactive: options.interactive,
-      nextCommand: `attest agent test ${agent.id}`,
       prompt: options.prompt,
       requireExplicit: false,
     },

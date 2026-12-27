@@ -52,7 +52,7 @@ const importJson = (root: string, source: string, as: string) =>
     command: 'agent.import',
     source,
     source_type: 'json',
-    as,
+    agent_id: as,
   });
 
 const websocketAgent = (
@@ -149,7 +149,7 @@ describe('agent import', () => {
       pollMaximumInterval: '5ms',
     });
 
-    expect(imported.result.import_preview).toMatchObject({
+    expect(imported.result.definition_preview).toMatchObject({
       request: { headers: { Authorization: '[from_env:ATTEST_CURL_POLLING_SECRET]' } },
     });
     expect(JSON.stringify(imported)).not.toContain(secret);
@@ -180,25 +180,25 @@ describe('agent import', () => {
       "curl 'https://agent.example/run?locale=en&key=theme-fake' -H 'X-Trace: trace-fake' -H 'X-Auth-Key: secret-fake'",
     );
 
-    const { result } = await importCurl(root, {
+    const { result, warnings } = await importCurl(root, {
       agentId: 'literal',
       source: 'literal.curl',
       allowLiteral: ['key'],
       headerEnv: ['X-Auth-Key=CURL_AUTH_KEY'],
     });
 
-    expect(result.warnings).toEqual([
+    expect(warnings?.map(({ message }) => message)).toEqual([
       expect.stringContaining('header values as plain text: "X-Trace".'),
       expect.stringContaining('query values as plain text: "locale", "key".'),
       expect.stringContaining('No request field is mapped to the case input.'),
     ]);
-    expect(result.import_preview).toMatchObject({
+    expect(result.definition_preview).toMatchObject({
       request: {
         headers: { 'X-Trace': 'trace-fake', 'X-Auth-Key': '[from_env:CURL_AUTH_KEY]' },
         query: { locale: 'en', key: 'theme-fake' },
       },
     });
-    expect(result.warnings?.join()).not.toContain('fake');
+    expect(JSON.stringify(warnings)).not.toContain('fake');
 
     // The saved agent loads again: every later check accepts what the user allowed.
     const { agents } = valueFromExit(await Effect.runPromiseExit(loadProject({ project: root })));

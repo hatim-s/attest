@@ -95,7 +95,7 @@ describe('portable project resolution', () => {
 
     const run = resolveEvalRun(
       project,
-      { schema: COMMAND_REQUEST_SCHEMA_ID, command: 'eval.run', all: true, output: 'json' },
+      { schema: COMMAND_REQUEST_SCHEMA_ID, command: 'eval.run', all: true },
       { argv: ['attest', 'cloud', 'run'] },
     );
 

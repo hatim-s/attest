@@ -33,7 +33,7 @@ const runConfirmedDatasetImport = (
       request.source,
       context.workingDirectory,
       context.interaction.readImportStdin,
-      request.import.format,
+      request.import,
     );
 
     const preview = yield* runTestMutation(
@@ -64,7 +64,7 @@ const runConfirmedDatasetImport = (
     });
 
     const committed = yield* runTestMutation(confirmed, options, context, prepared.source);
-    const affectedTests = preview.result.affected_tests ?? [];
+    const affectedTests = preview.result.affected_test_ids ?? [];
 
     const result =
       affectedTests.length < 2
@@ -74,7 +74,7 @@ const runConfirmedDatasetImport = (
             result: {
               ...committed.result,
               shared_dataset_preview: {
-                affected_tests: affectedTests,
+                affected_test_ids: affectedTests,
                 import: preview.result.import ?? null,
                 operations: preview.result.operations,
                 project_hash_after: projectHashAfter,
@@ -86,22 +86,6 @@ const runConfirmedDatasetImport = (
     context.io.output(renderCommandResult('test.dataset.import', outputFormat(options), result));
   });
 
-/** Proposes mappings only from CSV headers that exactly match a well-known field name. */
-const suggestedCsvMappings = (headers: readonly string[]): DatasetImportMapping[] => {
-  const sourceFor = (...candidates: string[]): string | undefined =>
-    candidates.find((candidate) => headers.includes(candidate));
-
-  return [
-    ['id', sourceFor('id', 'external_id')],
-    ['input', sourceFor('input', 'prompt', 'question')],
-    ['expected', sourceFor('expected', 'ideal', 'answer')],
-    ['params', sourceFor('params', 'parameters')],
-    ['tags', sourceFor('tags')],
-  ].flatMap(([destination, source]) =>
-    destination === undefined || source === undefined ? [] : [{ destination, source }],
-  );
-};
-
 const confirmed = (answer: string): boolean => {
   const normalized = answer.trim().toLowerCase();
 
@@ -111,25 +95,21 @@ const confirmed = (answer: string): boolean => {
 type SuggestedMappingsInput = {
   request: ImportRequest;
   csvHeaders: readonly string[];
+  suggestions: readonly DatasetImportMapping[];
   prompt: PromptContext;
   context: CommandContext;
 };
 
 /** Fills in CSV mappings from the headers after the user accepts them; null when declined. */
-const withSuggestedMappings = ({ request, csvHeaders, prompt, context }: SuggestedMappingsInput) =>
+const withSuggestedMappings = ({
+  request,
+  csvHeaders,
+  suggestions,
+  prompt,
+  context,
+}: SuggestedMappingsInput) =>
   Effect.gen(function* () {
     const { validateCommandRequest } = yield* localTest;
-
-    const suggestions = suggestedCsvMappings(csvHeaders);
-
-    if (suggestions.length === 0) {
-      return yield* Effect.fail(
-        new AttestCliError('cli_missing_input', 'No safe CSV field mappings were detected.', {
-          path: '--map',
-          hint: `Detected headers: ${csvHeaders.join(', ') || '<none>'}. Pass explicit --map destination=header options.`,
-        }),
-      );
-    }
 
     const proposal = suggestions.map(({ destination, source }) => `${destination}=${source}`);
 
@@ -169,14 +149,17 @@ const runGuidedImport = (
       request.source,
       context.workingDirectory,
       context.interaction.readImportStdin,
-      request.import.format,
+      request.import,
     );
 
-    const needsMappings = prepared.format === 'csv' && (request.import.mapping?.length ?? 0) === 0;
+    const { csvHeaders, suggestedMappings: suggestions } = prepared;
+    const unmapped = (request.import.mapping?.length ?? 0) === 0;
 
-    const guided = needsMappings
-      ? yield* withSuggestedMappings({ request, csvHeaders: prepared.csvHeaders, prompt, context })
-      : request;
+    // Without a likely `input` column the import itself fails and lists the columns.
+    const guided =
+      unmapped && suggestions.some(({ destination }) => destination === 'input')
+        ? yield* withSuggestedMappings({ request, csvHeaders, suggestions, prompt, context })
+        : request;
 
     if (guided === null) return;
 

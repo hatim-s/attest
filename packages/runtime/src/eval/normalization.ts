@@ -1,5 +1,12 @@
-import { isAgentErrorResponse, type EvalRunSummary, type FailingCaseList } from '@attest/contracts';
 import {
+  isAgentErrorResponse,
+  type CaseSelectionSummary,
+  type EvalRunSummary,
+  type FailingCaseList,
+  type SelectionResult,
+} from '@attest/contracts';
+import {
+  caseInputExcerpt,
   caseReason,
   computeCaseVerdict,
   summarizeVerdicts,
@@ -40,6 +47,8 @@ const normalizeCaseResult = (
   completionIndex: number,
 ): NormalizedEvalCaseResult => {
   const verdict = classifyCaseVerdict(execution, metrics);
+  // The stored projection keeps a live result the same as the one read back later.
+  const stored = toStoredCaseExecution(execution);
 
   return {
     test_id: resolvedCase.test_id,
@@ -51,11 +60,9 @@ const normalizeCaseResult = (
     started_at: execution.startedAt,
     duration_ms: execution.durationMs,
     metric_results: metrics,
-    // Read from the stored projection, so a live reason matches the one read back later.
-    reason:
-      verdict === 'pass'
-        ? undefined
-        : caseReason({ ...toStoredCaseExecution(execution), metrics: [...metrics] }),
+    metrics: toMetricOutcomes(metrics, stored.diagnostics.storyTurns),
+    input_excerpt: caseInputExcerpt(stored),
+    reason: verdict === 'pass' ? undefined : caseReason({ ...stored, metrics: [...metrics] }),
   };
 };
 
@@ -80,6 +87,7 @@ const normalizeInfrastructureFailure = (
     started_at: failure.startedAt,
     duration_ms: 0,
     metric_results: [],
+    metrics: [],
     reason: caseReason({
       outcome,
       errorCode: failure.error.code,
@@ -93,9 +101,13 @@ const normalizeInfrastructureFailure = (
 
 /** Lists the cases of a live run that did not pass. */
 const failingCasesOf = (cases: readonly NormalizedEvalCaseResult[]): FailingCaseList =>
-  toFailingCaseList(
-    cases.map((entry) => ({ ...entry, metrics: toMetricOutcomes(entry.metric_results) })),
-  );
+  toFailingCaseList(cases);
+
+/** Prints a recorded selection with the names CLI results use. The stored record keeps its own. */
+const toSelectionResult = ({
+  total_cases,
+  ...selection
+}: CaseSelectionSummary): SelectionResult => ({ available_cases: total_cases, ...selection });
 
 /** Projects core's run totals onto the snake_case event summary. */
 const summarizeEvalCases = (
@@ -120,4 +132,5 @@ export {
   normalizeCaseResult,
   normalizeInfrastructureFailure,
   summarizeEvalCases,
+  toSelectionResult,
 };

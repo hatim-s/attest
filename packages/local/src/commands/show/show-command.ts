@@ -1,11 +1,12 @@
 import { reportRunHistory, type RunHistoryNotice } from '../../run/reconcile-interrupted-runs.js';
 import * as Effect from 'effect/Effect';
-import type { JsonValue } from '@attest/contracts';
+import type { CaseFilter, JsonValue } from '@attest/contracts';
 
 import type { LoadedProject } from '../../project/project-loader/index.js';
-import type { CaseFilter, CommandResult, ResourceShowResult } from '../shared/command-result.js';
+import type { CommandResult, ResourceShowResult } from '../shared/command-result.js';
 import { loadCommandProject } from '../project/load-command-project.js';
-import { missingResource } from '../shared/resource-lookup.js';
+import { findResource } from '../shared/resource-lookup.js';
+import { findDataset } from '../test/test-resources.js';
 import { redactAgentResource, redactMetricResource } from './redact-resource.js';
 import { showCase, type CaseQuery } from './show-case.js';
 import { discoverProject } from '../../project/discover-project.js';
@@ -32,27 +33,19 @@ const showAuthored = Effect.fn('showAuthored')(function* (
   type: AuthoredResourceType,
   id: string,
 ) {
-  if (type === 'agent') {
-    const resource = project.agents.find((candidate) => candidate.id === id);
+  switch (type) {
+    case 'agent':
+      return redactAgentResource(yield* findResource(type, project.agents, id, '<id>'));
+    case 'metric':
+      return redactMetricResource(yield* findResource(type, project.metrics, id, '<id>'));
+    case 'test':
+      return yield* findResource(type, project.tests, id, '<id>');
+    case 'dataset': {
+      const { cases, metadata } = yield* findDataset(project, id, '<id>');
 
-    if (resource !== undefined) return redactAgentResource(resource);
-  } else if (type === 'test') {
-    const resource = project.tests.find((candidate) => candidate.id === id);
-
-    if (resource !== undefined) return resource;
-  } else if (type === 'metric') {
-    const resource = project.metrics.find((candidate) => candidate.id === id);
-
-    if (resource !== undefined) return redactMetricResource(resource);
-  } else {
-    const resource = project.datasets.find(({ metadata }) => metadata.id === id);
-
-    if (resource !== undefined) {
-      return { metadata: resource.metadata, cases: resource.cases } satisfies JsonValue;
+      return { metadata, cases } satisfies JsonValue;
     }
   }
-
-  return yield* missingResource(type, id);
 });
 
 const showResource = Effect.fn('showResource')(function* (

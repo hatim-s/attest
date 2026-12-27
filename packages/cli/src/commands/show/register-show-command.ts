@@ -21,11 +21,15 @@ const showTarget = Effect.fn('showTarget')(function* (
   id: string,
   options: ShowCliOptions,
 ) {
-  const misplaced = [
+  const scopedFlags = [
     { flag: '--cases', value: options.cases, resource: 'run' },
     { flag: '--run', value: options.run, resource: 'case' },
     { flag: '--test', value: options.test, resource: 'case' },
-  ].find(({ value, resource }) => value !== undefined && resource !== resourceType);
+  ] as const;
+
+  const misplaced = scopedFlags.find(
+    ({ value, resource }) => value !== undefined && resource !== resourceType,
+  );
 
   if (misplaced !== undefined)
     return yield* new AttestCliError(

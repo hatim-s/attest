@@ -201,8 +201,19 @@ const parseImportSource = (
     );
   }
 
+  if (parsed.rowsSeen === 0 && parsed.diagnostics.length === 0) {
+    parsed.diagnostics.push(
+      importDiagnostic({
+        code: 'no_records',
+        message: 'The source has no cases.',
+        hint: 'Add at least one case, or check that this is the right file.',
+      }),
+    );
+  }
+
   return {
     diagnostics: parsed.diagnostics,
+    headers: parsed.headers,
     records: parsed.records.slice(0, limits.maxRows),
     rowsSeen: parsed.rowsSeen,
     sourceHash,

@@ -2,11 +2,13 @@ import { stripStruct, looseStruct } from '@attest/contracts';
 import {
   agentErrorSchema,
   agentRequestSchema,
+  caseVerdictSchema,
   storyCorrectionSchema,
   invocationDiagnosticsSchema,
   invocationErrorCodeSchema,
   inlineArtifactSchema,
   rawExcerptSchema,
+  runFailureReasonSchema,
   traceSchema,
   warningCodeSchema,
   type RawExcerpt,
@@ -15,7 +17,6 @@ import * as Schema from 'effect/Schema';
 import * as SchemaGetter from 'effect/SchemaGetter';
 import { recordedAgentRequestSchema, recordedStoryDiagnostics } from './recorded-alpha-runs.js';
 import { indexedTimestampSchema } from '../../records/dashboard-schemas.js';
-import { caseVerdictSchema } from '../../records/projection-schemas.js';
 
 const isoTimestampSchema = Schema.String.check(
   Schema.makeFilter(
@@ -235,13 +236,6 @@ const runRecordBaseSchema = stripStruct({
   coverage: Schema.optional(runCoverageSchema),
 });
 
-const runFailureReasonSchema = Schema.Union([
-  Schema.Struct({ code: Schema.Literal('interrupted') }),
-  Schema.Struct({ code: Schema.Literal('hook_failed'), message: nonemptyStringSchema }),
-]);
-
-type RunFailureReason = typeof runFailureReasonSchema.Type;
-
 const runRecordSchema = Schema.Union([
   stripStruct({
     ...runRecordBaseSchema.from.schema.fields,
@@ -336,8 +330,6 @@ export {
   type CaseRecord,
   type DiffCase,
   type RunMetadata,
-  runFailureReasonSchema,
-  type RunFailureReason,
   type RunRecord,
   type RunSummary,
   type RunCoverage,

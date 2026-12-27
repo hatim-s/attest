@@ -17,7 +17,7 @@ const HOSTS = {
   local: {
     where: 'on this machine',
     description:
-      'A project shows up here once it is registered. Run attest init in a new project, or attest projects add <dir> for one that already has a manifest.',
+      'A project shows up here once it is registered. Run attest init in a new project, or attest project register <dir> for one that already has a manifest.',
     command: 'attest init',
   },
   cloud: {

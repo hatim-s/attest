@@ -1,19 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import type { Span, SpanFilter, Trace } from '@attest/contracts';
+import { orderSpans } from '@attest/core';
 
-import type { CheckEvaluation, LeafCheck } from './leaf-check.js';
-
-/** Orders spans by start instant, keeping document order for equal or unparseable timestamps. */
-const orderSpans = (spans: readonly Span[]): Span[] =>
-  spans
-    .map((span, index) => ({ span, index, startedAt: Date.parse(span.start_time) }))
-    .sort((left, right) => {
-      const difference = left.startedAt - right.startedAt;
-
-      return difference === 0 || Number.isNaN(difference) ? left.index - right.index : difference;
-    })
-    .map(({ span }) => span);
+import { NO_TRACE_REASON, type CheckEvaluation, type LeafCheck } from './leaf-check.js';
 
 /** Most names one failure lists, so a long trace still gives one readable line. */
 const NAME_LIMIT = 10;
@@ -38,7 +28,7 @@ const spanMatchesFilter = (span: Span, filter: SpanFilter): boolean =>
 
 /** Evaluates a declarative span filter, exact count, and chronological name sequence. */
 const evaluateSpansCheck = (check: LeafCheck<'spans'>, trace: Trace | null): CheckEvaluation => {
-  if (trace === null) return { passed: false, reason: 'no valid trace was recorded' };
+  if (trace === null) return { passed: false, reason: NO_TRACE_REASON };
 
   const candidates = orderSpans(trace.spans).filter(
     (span) => check.filter === undefined || spanMatchesFilter(span, check.filter),
@@ -72,4 +62,4 @@ const evaluateSpansCheck = (check: LeafCheck<'spans'>, trace: Trace | null): Che
   return { passed: true };
 };
 
-export { evaluateSpansCheck, listNames, orderSpans };
+export { evaluateSpansCheck, listNames };

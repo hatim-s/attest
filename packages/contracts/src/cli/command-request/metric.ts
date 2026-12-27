@@ -13,7 +13,7 @@ const metricImportRequestSchema = mutationRequestSchema('metric.import', {
   source: Schema.NonEmptyString,
   replace: Schema.optional(Schema.Boolean),
   source_type: Schema.Literal('json'),
-  as: resourceIdSchema,
+  metric_id: resourceIdSchema,
   name: Schema.optional(displayNameSchema),
 });
 

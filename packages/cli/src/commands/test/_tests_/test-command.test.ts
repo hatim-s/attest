@@ -7,7 +7,6 @@ import {
   parseWithSchemaSync,
   COMMAND_REQUEST_SCHEMA_ID,
   TEST_RESOURCE_SCHEMA_ID,
-  cliHelpSchema,
   cliResultSchema,
   type CommandRequest,
 } from '@attest/contracts';
@@ -19,6 +18,7 @@ import {
   runCommand,
   runJson,
   snapshotTree,
+  runHelp,
 } from '../../../_tests_/support/cli-test-support.js';
 import { fixtureAgent } from '../../../_tests_/support/project-fixture.js';
 
@@ -52,7 +52,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
     expect(
       (await runJson(root, ['test', 'edit', 'refund', '--min-pass-rate', '7.2%'])).exitCode,
     ).toBe(0);
-    const shown = await runJson(root, ['test', 'show', 'refund']);
+    const shown = await runJson(root, ['show', 'test', 'refund']);
     expect(shown.document).toMatchObject({
       result: { resource: { pass_gate: { minimum_pass_rate: 0.072, maximum_failed_cases: 2 } } },
     });
@@ -70,7 +70,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       ['agent', 'add', 'alternate', '--native-command', 'node alternate.mjs'],
       ['metric', 'add', 'format', '--preset', 'output-equals'],
       ['metric', 'add', 'details', '--preset', 'output-equals'],
-      ['test', 'case', 'add', 'refund', '--id', 'direct', '--input', '"example"'],
+      ['test', 'case', 'add', 'refund', 'direct', '--input', '"example"'],
     ];
 
     for (const argv of setup) expect((await runJson(root, argv)).exitCode).toBe(0);
@@ -185,7 +185,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
 
     const commands = [
       ['test', 'add', 'smoke', '--agent', 'support'],
-      ['test', 'case', 'add', 'smoke', '--id', 'ping', '--input', '{"question":"ping"}'],
+      ['test', 'case', 'add', 'smoke', 'ping', '--input', '{"question":"ping"}'],
     ];
 
     for (const argv of commands) expect((await runJson(root, argv)).exitCode).toBe(0);
@@ -193,10 +193,17 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
     expect((await runJson(root, ['test', 'case', 'list', 'smoke'])).document).toMatchObject({
       ok: true,
       command: 'test.case.list',
-      result: { test_id: 'smoke', items: [{ id: 'ping' }] },
+      result: { resource_type: 'case', test_id: 'smoke', items: [{ id: 'ping' }] },
     });
     expect((await runJson(root, ['test', 'case', 'show', 'smoke', 'ping'])).document).toMatchObject(
-      { ok: true, result: { case: { id: 'ping', input: { question: 'ping' } } } },
+      {
+        ok: true,
+        result: {
+          resource_type: 'case',
+          test_id: 'smoke',
+          resource: { id: 'ping', input: { question: 'ping' } },
+        },
+      },
     );
 
     const renames = [
@@ -207,6 +214,68 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
     ];
 
     for (const argv of renames) expect((await runJson(root, argv)).exitCode).toBe(0);
+  });
+
+  it('adds a test with its cases and its check in one transaction', async () => {
+    const root = await createFixtureProject();
+    await writeFile(join(root, 'faq.csv'), 'id,input,expected,note\nq1,hi,hi,x\nq2,yo,yo,y\n');
+    await writeFile(join(root, 'odd.csv'), 'Question,Answer\nhi,hi\n');
+    const addFaq = ['test', 'add', 'faq', '--agent', 'support', '--check', 'output-equals'];
+    const before = await snapshotTree(root);
+
+    const unmapped = await runJson(root, [...addFaq, '--cases', 'odd.csv']);
+
+    expect(unmapped.document).toMatchObject({
+      error: {
+        path: '--cases',
+        details: { file: 'odd.csv', diagnostics: [{ code: 'mapping_required' }] },
+      },
+    });
+    expect(JSON.stringify(unmapped.document)).toContain(
+      '--map input=Question --map expected=Answer',
+    );
+    expect(await snapshotTree(root)).toEqual(before);
+
+    expect((await runJson(root, [...addFaq, '--cases', 'faq.csv'])).document).toMatchObject({
+      result: {
+        import: { counts: { inserted: 2 } },
+        next_command: 'attest eval run faq',
+        resource: { id: 'faq', type: 'test' },
+      },
+      warnings: [{ code: 'columns_ignored' }],
+    });
+
+    // The metric exists now, so a second test shares it.
+    const shared = await runJson(root, ['test', 'add', 'faq-2', ...addFaq.slice(3)]);
+
+    expect(shared.document).toMatchObject({
+      result: { next_command: 'attest test case import faq-2 <file>' },
+    });
+
+    const { metrics, tests } = valueFromExit(
+      await Effect.runPromiseExit(loadProject({ project: root })),
+    );
+
+    expect(metrics.filter(({ id }) => id === 'output-equals')).toHaveLength(1);
+    expect(
+      tests.flatMap(({ id, metrics: attached }) => (id.startsWith('faq') ? attached : [])),
+    ).toEqual([{ metric_id: 'output-equals' }, { metric_id: 'output-equals' }]);
+  });
+
+  it('refuses a check whose metric id is taken by another comparison', async () => {
+    const root = await createFixtureProject();
+    const metric = ['metric', 'add', 'output-equals', '--preset', 'output-equals'];
+    await runJson(root, [...metric, '--value', '"hi"']);
+
+    const refused = await runJson(root, [
+      ...['test', 'add', 'faq', '--agent', 'support'],
+      ...['--check', 'output-equals'],
+    ]);
+
+    expect(refused.document).toMatchObject({
+      ok: false,
+      error: { code: 'project_invalid', path: '--check' },
+    });
   });
 
   it('reports non-TTY missing input and rejects overlapping request sources', async () => {
@@ -233,7 +302,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
         exitCode: 2,
         document: {
           ok: false,
-          error: { code: 'cli_usage', message: 'Command request sources overlap.' },
+          error: { code: 'cli_usage', message: '--from-json already holds the whole request.' },
         },
       });
     }
@@ -241,24 +310,14 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
 
   it('publishes machine help for the tabular import surface', async () => {
     const root = await createFixtureProject();
-    const help = await runJson(root, ['help', 'test', 'case', 'import']);
-
-    if (!help.document.ok) throw new Error('Expected structured import help.');
-    const { command } = parseWithSchemaSync(cliHelpSchema, help.document.result);
-    expect(command.path).toEqual(['test', 'case', 'import']);
+    const { command, options } = await runHelp(root, ['test', 'case', 'import']);
     expect(command.request_schema).toBe(COMMAND_REQUEST_SCHEMA_ID);
-
-    const option = (name: string) => command.options.find((entry) => entry.name === name);
-    expect(option('map')).toMatchObject({ repeatable: true });
-    expect(option('parse-json')).toMatchObject({ repeatable: true });
-    expect(option('sync')).toMatchObject({ default: 'append' });
-    expect(option('on-conflict')).toMatchObject({ default: 'error' });
-    expect(option('records-pointer')).toBeDefined();
-    expect(option('format')).toMatchObject({ choices: ['csv', 'json', 'jsonl'] });
-    expect(command.examples.some((example) => example.includes('attest.command-request'))).toBe(
-      true,
+    expect(options.get('map')).toMatchObject({ repeatable: true });
+    expect(options.get('parse-json')).toMatchObject({ repeatable: true });
+    expect(options.get('format')).toMatchObject({ choices: ['csv', 'json', 'jsonl'] });
+    expect(command.constraints).toContain(
+      '--on-conflict update needs to know which case each record is, so map id or pass --key.',
     );
-    expect(command.constraints).toContain('upsert requires an explicit mapped id or --key source.');
   });
 
   it('serializes repeated human and JSON dry runs deterministically', async () => {
@@ -294,8 +353,8 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       'tags',
       '--key',
       'external_id',
-      '--sync',
-      'upsert',
+      '--on-conflict',
+      'update',
       '--dry-run',
     ];
 
@@ -326,15 +385,15 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       '--output',
       'json',
       '--non-interactive',
-      'test',
       'list',
+      'tests',
     ]);
 
     expect(listed.exitCode).toBe(0);
     expect(listed.errors).toEqual([]);
     expect(parseWithSchemaSync(cliResultSchema, JSON.parse(listed.output[0] ?? ''))).toMatchObject({
       ok: true,
-      command: 'test.list',
+      command: 'list',
     });
 
     const missing = await runCommand(root, [
@@ -351,7 +410,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       {
         ok: false,
         command: 'test.dataset.attach',
-        error: { hint: 'Run `attest list datasets` to inspect available ids.' },
+        error: { hint: 'Existing datasets: refunds.' },
       },
     );
   });
@@ -409,7 +468,10 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       { stdin: cases },
     );
 
-    expect(stdinImport.document).toMatchObject({ ok: true, result: { imported_case_count: 2 } });
+    expect(stdinImport.document).toMatchObject({
+      ok: true,
+      result: { import: { counts: { inserted: 2 } } },
+    });
 
     const path = join(root, 'mapped-request.json');
     await writeFile(
@@ -432,7 +494,6 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       document: {
         ok: true,
         result: {
-          imported_case_count: 1,
           import: { format: 'csv', counts: { inserted: 1, read: 1 } },
         },
       },
@@ -442,7 +503,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
   it('shows redacted aggregate import diagnostics in human mode', async () => {
     const root = await createFixtureProject();
     const source = join(root, 'invalid-private.csv');
-    await writeFile(source, 'parameters,secret\nnot-an-array,private-prompt\n');
+    await writeFile(source, 'topic,secret\nbilling/../x,private-prompt\n');
 
     const imported = await runCommand(root, [
       'test',
@@ -451,14 +512,13 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       'refund',
       source,
       '--map',
-      'tags=parameters',
+      'folder=topic',
     ]);
 
     expect(imported.exitCode).toBe(1);
     const rendered = imported.errors.join('\n');
-    expect(rendered).toContain('row 2, source parameters, destination /tags');
-    expect(rendered).toContain('MissingKey');
-    expect(rendered).toContain('AnyOf');
+    expect(rendered).toContain('row 2, topic to /folder: ');
+    expect(rendered).toContain('row 2, /input: Missing key.');
     expect(rendered).not.toContain('private-prompt');
   });
 
@@ -536,7 +596,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       expect(result.exitCode).toBe(0);
       expect(result.output).toHaveLength(2);
       expect(result.output[0]).toContain('Dry run:');
-      expect(result.output[1]).toContain('Updated');
+      expect(result.output[1]).toContain('Imported');
       const loaded = valueFromExit(await Effect.runPromiseExit(loadProject({ project: root })));
 
       const cases =
@@ -610,7 +670,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       document: {
         ok: true,
         command: 'test.dataset.import',
-        result: { committed: true, imported_case_count: 1 },
+        result: { committed: true, import: { counts: { inserted: 1 } } },
       },
     });
     const loaded = valueFromExit(await Effect.runPromiseExit(loadProject({ project: root })));
@@ -641,16 +701,16 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       source,
       '--as',
       'shared',
-      '--sync',
-      'upsert',
+      '--on-conflict',
+      'update',
       '--yes',
     ]);
 
     expect(confirmed.exitCode).toBe(0);
     const human = confirmed.output.join('\n');
     expect(human).toContain('Shared dataset update preview:');
-    expect(human).toContain('Dry run: would update dataset shared.');
-    expect(human).toContain('Affected consumer tests: shared-owner, shared-reader.');
+    expect(human).toContain('Dry run: would import dataset shared.');
+    expect(human).toContain('Affected tests: shared-owner, shared-reader.');
     expect(human).toContain('Confirmed shared dataset update:');
   });
 });

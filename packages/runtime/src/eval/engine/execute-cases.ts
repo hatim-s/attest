@@ -4,7 +4,6 @@ import * as Exit from 'effect/Exit';
 import * as Queue from 'effect/Queue';
 import { observe, ordinaryError, retainedCauses } from '../lifecycle.js';
 import { AttestError, type EvalRun } from '@attest/contracts';
-import { toMetricOutcomes } from '@attest/core';
 
 import { EvalEngineError, safeErrorMessage } from '../errors.js';
 import { normalizeCaseResult, normalizeInfrastructureFailure } from '../normalization.js';
@@ -159,7 +158,7 @@ const recordSettledCase = <Payload>(
           recorded: Exit.isFailure(stored) ? false : undefined,
           outcome: record.normalized.outcome,
           verdict: record.normalized.verdict,
-          metrics: toMetricOutcomes(record.normalized.metric_results),
+          metrics: record.normalized.metrics,
           reason: record.normalized.reason,
           turn_receipts:
             record.kind === 'executed'

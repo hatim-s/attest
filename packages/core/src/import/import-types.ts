@@ -5,7 +5,6 @@ import {
   type ImportConflictPolicy,
   type ImportDedupePolicy,
   type ImportFormat,
-  type ImportSyncPolicy,
   type JsonValue,
   type TestCase,
 } from '@attest/contracts';
@@ -18,6 +17,7 @@ interface ImportLocation {
 
 /** Every diagnostic the import engine emits, plus the native schema issue codes from case validation. */
 type ImportDiagnosticCode =
+  | 'case_identity_required'
   | 'csv_column_count'
   | 'csv_header_missing'
   | 'dedupe_key_required'
@@ -35,16 +35,14 @@ type ImportDiagnosticCode =
   | 'mapping_destination_conflict'
   | 'mapping_destination_unsafe'
   | 'mapping_required'
-  | 'parse_json_format'
+  | 'no_records'
   | 'record_not_object'
   | 'records_not_array'
-  | 'records_pointer_format'
   | 'records_pointer_missing'
   | 'resolved_case_collision'
   | 'source_field_missing'
   | 'source_key_missing'
   | 'source_pointer_required'
-  | 'upsert_identity_required'
   | SchemaDecodeError['issues'][number]['code'];
 
 /** One import problem located by source field and destination, never by authored value. */
@@ -95,7 +93,6 @@ interface TabularImportRequest {
   parseJsonSources?: readonly string[];
   recordsPointer?: string;
   source: string | Uint8Array;
-  sync?: ImportSyncPolicy;
 }
 
 /** One parsed source record: a JSON object, or a CSV row keyed by header. */
@@ -104,6 +101,8 @@ type SourceRecord = ImportLocation & { value: { [field: string]: JsonValue } };
 /** Parsed records plus how many the source held, which may exceed the records kept. */
 interface ParsedRecords {
   diagnostics: ImportDiagnostic[];
+  /** The CSV header row; JSON sources have none. */
+  headers?: readonly string[];
   records: SourceRecord[];
   rowsSeen: number;
 }
@@ -124,7 +123,7 @@ interface DedupedRows {
   skipped: number;
 }
 
-/** The target case list after applying sync and conflict policy, with one decision per row. */
+/** The target case list after applying the conflict policy, with one decision per row. */
 interface ReconciledImport {
   cases: TestCase[];
   counts: ImportCounts;
@@ -136,6 +135,10 @@ type RedactedValue = null | string | RedactedValue[] | { [key: string]: Redacted
 
 type TabularImportResult = ReconciledImport & {
   format: ImportFormat;
+  /** Columns that no mapping read, when the header chose the mappings. */
+  ignoredColumns: string[];
+  /** The mappings applied, including the ones the CSV header chose. */
+  mappings: readonly DatasetImportMapping[];
   preview: Array<Record<string, RedactedValue>>;
   sourceHash: string;
 };

@@ -118,6 +118,10 @@ describe('public schema decoding', () => {
   });
 });
 
+const baselineSchema = Schema.String.check(
+  Schema.isPattern(/^[0-9]+$/u, { message: 'must be a run id' }),
+);
+
 describe('native diagnostic invariants', () => {
   it('retains native causes and reports empty unions', () => {
     const failure = parseWithSchema(Schema.Union([]), 'anything');
@@ -125,6 +129,22 @@ describe('native diagnostic invariants', () => {
     if (failure.ok) throw new Error('Expected empty union rejection');
     expect(failure.error.cause).toBeInstanceOf(Schema.SchemaError);
     expect(failure.error.issues).toEqual([expect.objectContaining({ code: 'AnyOf', path: [] })]);
+  });
+  it('reports only the union branch the input was written for', () => {
+    const selection = { test_ids: Schema.Array(Schema.String), baseline_run_id: baselineSchema };
+
+    const schema = Schema.Union([
+      Schema.Struct({ ...selection, output: Schema.optional(Schema.Literal('human')) }),
+      Schema.Struct({ all: Schema.Literal(true), baseline_run_id: baselineSchema }),
+      Schema.Struct({ ...selection, output: Schema.Literal('json') }),
+    ]);
+
+    const failure = parseWithSchema(schema, { test_ids: ['smoke'], baseline_run_id: '' });
+
+    if (failure.ok) throw new Error('Expected union rejection');
+    expect(formatContractIssues(failure.error.issues)).toEqual([
+      { path: 'baseline_run_id', message: 'must be a run id' },
+    ]);
   });
   it('keeps every independent authored refinement path', () => {
     const schema = Schema.Struct({ value: Schema.String }).check(

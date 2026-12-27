@@ -35,7 +35,7 @@ const hasRecoveryArtifacts = Effect.fn('hasRecoveryArtifacts')(function* (root: 
         new ProjectTransactionError(
           'project_recovery_required',
           'The project transaction directory is not safe to inspect.',
-          { path: TRANSACTIONS_DIRECTORY },
+          { file: TRANSACTIONS_DIRECTORY },
         ),
       );
 
@@ -59,7 +59,7 @@ const recoverProjectForCommand = Effect.fn('recoverProjectForCommand')(function*
           'project_recovery_required',
           'The project has an interrupted transaction that requires recovery.',
           {
-            path: TRANSACTIONS_DIRECTORY,
+            file: TRANSACTIONS_DIRECTORY,
             hint: 'Run a non-dry-run project command to recover before previewing changes.',
           },
         ),

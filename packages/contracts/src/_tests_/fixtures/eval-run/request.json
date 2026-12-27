@@ -7,6 +7,5 @@
   "concurrency": 2,
   "timeout_ms": 60000,
   "baseline_run_id": "01ARZ3NDEKTSV4RRFFQ69G5FAA",
-  "junit_path": "artifacts/refund.xml",
-  "output": "jsonl"
+  "junit_path": "artifacts/refund.xml"
 }

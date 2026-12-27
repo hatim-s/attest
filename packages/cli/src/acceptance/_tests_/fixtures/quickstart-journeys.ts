@@ -139,7 +139,7 @@ const quickstartJourneys: Journeys = {
             'attest report $RUN_ID',
             'attest web --no-open',
             'Compare with a baseline run:',
-            'attest diff <base-run-id> $RUN_ID',
+            'attest diff <baseline-run-id> $RUN_ID',
           ],
           artifacts_present: ['.attest/runs.db'],
         },
@@ -159,8 +159,8 @@ const quickstartJourneys: Journeys = {
           output: 'json',
           command: 'help',
           result_schema: 'attest.cli-help',
-          help_usage: 'attest diff [options] <base-run-id> <candidate-run-id>',
-          help_arguments: ['base-run-id', 'candidate-run-id'],
+          help_usage: 'attest diff [options] <baseline-run-id> <candidate-run-id>',
+          help_arguments: ['<baseline-run-id>', '<candidate-run-id>'],
           no_write: true,
         },
         {
@@ -319,7 +319,7 @@ const quickstartJourneys: Journeys = {
         },
         {
           id: 'write-report',
-          argv: ['report', '$RUN_ID', '--html', 'artifacts/agent-run.html'],
+          argv: ['report', '$RUN_ID', '--output-file', 'artifacts/agent-run.html'],
           exit_code: 0,
           output: 'human',
           required_stdout: ['2-case report', 'artifacts/agent-run.html'],

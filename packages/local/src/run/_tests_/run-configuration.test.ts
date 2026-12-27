@@ -193,12 +193,15 @@ const createEvalProject = async (options: EvalProjectOptions = {}): Promise<stri
 };
 
 /** Builds the eval run operation for one selection; callers choose which application runs it. */
-const evalRun = (root: string, selection: Partial<EvalRunRequest>) =>
+const evalRun = (
+  root: string,
+  selection: Partial<EvalRunRequest>,
+  overrides: Partial<Parameters<typeof runConfiguration>[1]> = {},
+) =>
   runConfiguration(
     parseWithSchemaSync(evalRunRequestSchema, {
       schema: COMMAND_REQUEST_SCHEMA_ID,
       command: 'eval.run',
-      output: 'json',
       ...selection,
     }),
     {
@@ -206,6 +209,7 @@ const evalRun = (root: string, selection: Partial<EvalRunRequest>) =>
       signal: new AbortController().signal,
       terminalFailure,
       workingDirectory: root,
+      ...overrides,
     },
   );
 
@@ -395,7 +399,7 @@ describe('runConfiguration', () => {
 
     if (started?.event !== 'run_started') throw new Error('Expected sampled run start.');
     expect(started.data.selection).toMatchObject({
-      total_cases: 13,
+      available_cases: 13,
       matched_cases: 6,
       selected_cases: 3,
     });
@@ -560,7 +564,6 @@ describe('runConfiguration', () => {
     const request = parseWithSchemaSync(evalRunRequestSchema, {
       schema: COMMAND_REQUEST_SCHEMA_ID,
       command: 'eval.run',
-      output: 'json',
       test_ids: ['smoke'],
     });
 
@@ -597,8 +600,26 @@ describe('runConfiguration', () => {
     expect(junit).toContain('<testsuite name="smoke" tests="1"');
     expect(junit).not.toMatch(/\n\n$/u);
 
-    const second = await runEval(root, { test_ids: ['smoke'], baseline_run_id: first.runId });
-    expect(second.final.exit_code).toBe(0);
+    const second = await runEval(root, { test_ids: ['smoke'], baseline_run_id: 'latest' });
+    expect(second.final).toMatchObject({
+      exit_code: 0,
+      result: { result: { baseline_run_id: first.runId } },
+    });
+
+    const cancelled = await Effect.runPromiseExit(
+      withEvalApplication(
+        cancelConfiguration(
+          {
+            schema: COMMAND_REQUEST_SCHEMA_ID,
+            command: 'eval.cancel',
+            run_id: 'latest',
+          },
+          { workingDirectory: root },
+        ),
+      ),
+    ).then(valueFromExit);
+
+    expect(cancelled).toMatchObject({ runId: second.runId, status: 'already_terminal' });
 
     const store = await openStore(join(root, '.attest', 'runs.db'));
 
@@ -632,6 +653,80 @@ describe('runConfiguration', () => {
     expect(await readdir(join(root, '.attest', 'eval-runs'))).toEqual([]);
   }, 15_000);
 
+  it('writes a typed JUnit path from the working folder, outside the project too', async () => {
+    const root = await createEvalProject();
+    const outside = await temporaryDirectory('attest-junit-outside-');
+
+    const outcome = await collectEval(
+      await evalApplicationFixture(
+        evalRun(
+          root,
+          { test_ids: ['smoke'], junit_path: 'ci/smoke.xml' },
+          { junitPathOrigin: 'flag', project: root, workingDirectory: outside },
+        ),
+      ),
+    );
+
+    expect(outcome.final.exit_code).toBe(0);
+    expect(await readdir(join(outside, 'ci'))).toEqual(['smoke.xml']);
+  });
+
+  it('keeps a JUnit path from a request file inside the project before any agent call', async () => {
+    const outside = await temporaryDirectory('attest-junit-outside-');
+    const markerPath = join(outside, 'agent-invoked');
+    const root = await createEvalProject({ agentSource: markerAgent(markerPath) });
+    await symlink(outside, join(root, 'linked'));
+
+    for (const path of ['../smoke.xml', join(outside, 'smoke.xml')]) {
+      await expect(
+        startEval(root, { test_ids: ['smoke'], junit_path: path }),
+      ).rejects.toMatchObject({
+        code: 'output_write_failed',
+        message: `The JUnit path ${path} has to be inside the project folder, because it comes from a file.`,
+        hint: 'Write a path such as artifacts/smoke.xml. To write anywhere else, pass --junit <path> on the command line.',
+        path: '/junit_path',
+      });
+    }
+
+    await expect(
+      startEval(root, { test_ids: ['smoke'], junit_path: 'linked/smoke.xml' }),
+    ).rejects.toMatchObject({ code: 'output_write_failed', path: '/junit_path' });
+    expect(await readdir(outside)).toEqual([]);
+  });
+
+  it.each(['flag', 'file'] as const)(
+    'refuses to write JUnit over a file of the project when a %s names it',
+    async (junitPathOrigin) => {
+      const root = await createEvalProject();
+      const manifest = await readFile(join(root, 'attest.project.json'), 'utf8');
+
+      for (const path of [
+        'attest.project.json',
+        'ATTEST.PROJECT.JSON',
+        'attest/tests/smoke.json',
+        '.attest/runs.db',
+      ]) {
+        await expect(
+          evalApplicationFixture(
+            evalRun(
+              root,
+              { test_ids: ['smoke'], junit_path: path },
+              { junitPathOrigin, project: root, workingDirectory: root },
+            ),
+          ),
+        ).rejects.toMatchObject({
+          code: 'output_write_failed',
+          hint:
+            'Pass a path outside attest.project.json, attest, .attest, such as artifacts/' +
+            path.split('/').at(-1) +
+            '.',
+        });
+      }
+
+      expect(await readFile(join(root, 'attest.project.json'), 'utf8')).toBe(manifest);
+    },
+  );
+
   it('keeps successful run events when releasing the store fails', async () => {
     const root = await createEvalProject();
 
@@ -659,22 +754,25 @@ describe('runConfiguration', () => {
     });
   }, 15_000);
 
-  it('rejects a missing baseline before agent, run-store, or registry side effects', async () => {
-    const root = await temporaryDirectory('attest-run-configuration-marker-');
-    const markerPath = join(root, 'agent-invoked');
-    const project = await createEvalProject({ agentSource: markerAgent(markerPath) });
+  it.each(['01ARZ3NDEKTSV4RRFFQ69G5FAA', 'latest'])(
+    'rejects the missing baseline %s before agent, run-store, or registry side effects',
+    async (baseline) => {
+      const root = await temporaryDirectory('attest-run-configuration-marker-');
+      const markerPath = join(root, 'agent-invoked');
+      const project = await createEvalProject({ agentSource: markerAgent(markerPath) });
 
-    await expect(
-      startEval(project, { test_ids: ['smoke'], baseline_run_id: '01ARZ3NDEKTSV4RRFFQ69G5FAA' }),
-    ).rejects.toMatchObject({ code: 'resource_not_found' });
-    await expect(access(markerPath)).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(access(join(project, '.attest', 'runs.db'))).rejects.toMatchObject({
-      code: 'ENOENT',
-    });
-    await expect(access(join(project, '.attest', 'eval-runs'))).rejects.toMatchObject({
-      code: 'ENOENT',
-    });
-  });
+      await expect(
+        startEval(project, { test_ids: ['smoke'], baseline_run_id: baseline }),
+      ).rejects.toMatchObject({ code: 'resource_not_found' });
+      await expect(access(markerPath)).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(access(join(project, '.attest', 'runs.db'))).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
+      await expect(access(join(project, '.attest', 'eval-runs'))).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
+    },
+  );
 
   it('rejects a symlinked eval storage boundary before agent or outside-project writes', async () => {
     const outside = await temporaryDirectory('attest-eval-storage-outside-');
@@ -685,7 +783,7 @@ describe('runConfiguration', () => {
 
     await expect(startEval(root, { test_ids: ['smoke'] })).rejects.toMatchObject({
       code: 'project_invalid',
-      path: '.attest/project.lock',
+      details: { file: '.attest/project.lock' },
     });
     expect(await readdir(outside)).toEqual([]);
   });
@@ -811,7 +909,6 @@ describe('runConfiguration', () => {
               schema: COMMAND_REQUEST_SCHEMA_ID,
               command: 'eval.cancel',
               run_id: firstRunId,
-              output: 'json',
             },
             { workingDirectory: project },
           ),
@@ -881,7 +978,6 @@ it('keeps an eval alive after its action scope returns and joins it before datab
             parseWithSchemaSync(evalRunRequestSchema, {
               schema: COMMAND_REQUEST_SCHEMA_ID,
               command: 'eval.run',
-              output: 'json',
               all: true,
             }),
             {
@@ -931,7 +1027,6 @@ it('native root interruption cancels as input and joins evidence before propagat
                 parseWithSchemaSync(evalRunRequestSchema, {
                   schema: COMMAND_REQUEST_SCHEMA_ID,
                   command: 'eval.run',
-                  output: 'json',
                   all: true,
                 }),
                 {

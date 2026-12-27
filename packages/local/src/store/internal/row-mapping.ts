@@ -1,4 +1,4 @@
-import { runFailureReasonSchema } from '@attest/core';
+import { runFailureReasonSchema } from '@attest/contracts';
 import { isString, parseWithSchema, parseWithSchemaSync, stripStruct } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import type { JsonValue } from '@attest/contracts';

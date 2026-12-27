@@ -1,7 +1,7 @@
 import { argvSchema, isJsonArray, isString, parseWithSchema } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
-import { LocalError } from '../../errors/index.js';
+import { LocalError, type CallerPath } from '../../errors/index.js';
 import { parseJsonText } from '../../internal/source-text.js';
 
 /** Parses an unambiguous JSON argv array. */
@@ -31,7 +31,7 @@ const parseArgvJson = Effect.fn('parseArgvJson')(function* (value: string) {
 });
 
 /** Parses a positive duration expressed as milliseconds, seconds, or minutes. */
-const parseDuration = Effect.fn('parseDuration')(function* (value: string, path: string) {
+const parseDuration = Effect.fn('parseDuration')(function* (value: string, path: CallerPath) {
   const match = /^(\d+)(ms|s|m)$/u.exec(value);
   const amount = match?.[1] === undefined ? 0 : Number(match[1]);
   const unit = match?.[2];
@@ -39,9 +39,17 @@ const parseDuration = Effect.fn('parseDuration')(function* (value: string, path:
   const milliseconds = amount * multiplier;
 
   if (!Number.isSafeInteger(milliseconds) || milliseconds <= 0) {
-    return yield* new LocalError('cli_usage', 'Duration must be a positive value.', {
+    const digits = /^\s*(\d+)/u.exec(value)?.[1];
+    const example = digits === undefined || Number(digits) === 0 ? '5' : digits;
+
+    const problem =
+      match === null
+        ? `"${value}" ${value === digits ? 'has no unit' : 'is not a duration'}.`
+        : `"${value}" is not a usable duration.`;
+
+    return yield* new LocalError('cli_usage', problem, {
       path,
-      hint: 'Use an integer followed by ms, s, or m, such as `60s`.',
+      hint: `Write a whole number above zero and its unit, such as ${path} ${example}s, 500ms or 2m.`,
     });
   }
 

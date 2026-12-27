@@ -1,18 +1,20 @@
-import { access, mkdir, mkdtemp, readFile, readdir, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
 import { AGENT_PROTOCOL } from '@attest/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { openTestStore as openStore, run as executeB1 } from '../../store/_tests_/b1-fixture.js';
 
+import { writeProjectManifest } from '../../project/_tests_/write-project-manifest.js';
 import { runReportCommand } from '../run-report-command.js';
 
 const directories: string[] = [];
 
 /** Creates one persisted run whose payload exercises inline-script escaping. */
 const createRunFixture = async (directory: string): Promise<string> => {
+  await writeProjectManifest(directory);
   await mkdir(join(directory, '.attest'), { recursive: true });
   const store = await openStore(join(directory, '.attest', 'runs.db'));
 
@@ -93,48 +95,54 @@ describe('runReportCommand', () => {
     ).resolves.toMatchObject({ caseCount: 1 });
   });
 
-  it('writes to an explicitly requested path outside the project', async () => {
+  it('writes a typed path outside the project but never through a symlinked name', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-report-command-'));
     const outside = await mkdtemp(join(tmpdir(), 'attest-report-outside-'));
     directories.push(directory, outside);
     const runId = await createRunFixture(directory);
-    const outputPath = join(outside, 'run.html');
 
-    const report = await executeB1(
-      runReportCommand({
-        outputPath,
-        allowExternalOutput: true,
-        runId,
-        workingDirectory: directory,
-      }),
-    );
+    const report = (outputPath: string, force = false) =>
+      executeB1(runReportCommand({ force, outputPath, runId, workingDirectory: directory }));
 
-    expect(report.outputPath).toBe(outputPath);
-    expect(await readFile(outputPath, 'utf8')).toContain('window.__ATTEST_BOOTSTRAP__=');
+    const absolute = join(outside, 'ci', 'run.html');
+    await expect(report(absolute)).resolves.toMatchObject({ outputPath: absolute });
+    await expect(
+      report(relative(directory, join(outside, 'relative.html'))),
+    ).resolves.toBeDefined();
+    expect((await readdir(outside)).sort()).toEqual(['ci', 'relative.html']);
+    expect(await readdir(join(outside, 'ci'))).toEqual(['run.html']);
+
+    const target = join(outside, 'target.txt');
+    await writeFile(target, 'keep');
+    await symlink(target, join(outside, 'link.html'));
+
+    for (const force of [false, true]) {
+      await expect(report(join(outside, 'link.html'), force)).rejects.toMatchObject({
+        code: 'output_write_failed',
+      });
+    }
+
+    expect(await readFile(target, 'utf8')).toBe('keep');
   });
 
-  it('rejects a symlinked report output directory before outside-boundary writes', async () => {
+  it('refuses to replace a file of a project, also of another one', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-report-command-'));
-    const outside = await mkdtemp(join(tmpdir(), 'attest-report-outside-'));
-    directories.push(directory, outside);
+    const other = await mkdtemp(join(tmpdir(), 'attest-report-other-'));
+    directories.push(directory, other);
     const runId = await createRunFixture(directory);
-    await symlink(outside, join(directory, 'reports'));
+    const manifest = join(other, 'attest.project.json');
+    await writeFile(manifest, 'keep');
 
-    await expect(
-      executeB1(
-        runReportCommand({ outputPath: 'reports/run.html', runId, workingDirectory: directory }),
-      ),
-    ).rejects.toMatchObject({ code: 'output_write_failed', path: 'reports/run.html' });
     await expect(
       executeB1(
         runReportCommand({
-          outputPath: 'reports/../escaped.html',
+          force: true,
+          outputPath: manifest,
           runId,
           workingDirectory: directory,
         }),
       ),
-    ).rejects.toMatchObject({ code: 'output_write_failed' });
-    expect(await readdir(outside)).toEqual([]);
-    await expect(access(join(directory, 'escaped.html'))).rejects.toMatchObject({ code: 'ENOENT' });
+    ).rejects.toMatchObject({ code: 'output_write_failed', path: '--output-file' });
+    expect(await readFile(manifest, 'utf8')).toBe('keep');
   });
 });

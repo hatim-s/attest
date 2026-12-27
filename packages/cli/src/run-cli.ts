@@ -15,7 +15,6 @@ import { registerCloudCommands } from './commands/cloud/register-cloud-commands.
 import { registerEvalCommands } from './commands/eval/eval-command.js';
 import { renderEvalFailureEvent, renderEvalResultLine } from './commands/eval/eval-output.js';
 import { registerMetricCommands } from './commands/metric/register-metric-commands.js';
-import { registerProjectsCommands } from './commands/projects/register-projects-commands.js';
 import { registerProjectResourceCommands } from './commands/register-project-resource-commands.js';
 import { registerRootCommands } from './commands/register-root-commands.js';
 import {
@@ -23,12 +22,10 @@ import {
   type CliInteraction,
 } from './commands/shared/cli-interaction.js';
 import {
-  commonOutputMode,
   inheritCommonOptions,
   nonInteractiveOption,
   outputOption,
   projectOption,
-  recoverOutputMode,
 } from './commands/shared/cli-options.js';
 import {
   resolveAttestPaths,
@@ -37,8 +34,10 @@ import {
   type CommandProgram,
   type CliServices,
 } from './commands/shared/command-context.js';
+import { assertOptionValues, readArgv } from './commands/shared/read-argv.js';
 import { toTerminalText } from './commands/shared/terminal-text.js';
 import { registerTestCommands } from './commands/test/registration/register-test-commands.js';
+import { toCallerPath } from './errors/caller-path.js';
 import {
   AttestCliError,
   renderCliError,
@@ -47,9 +46,18 @@ import {
   type CliFailure,
   type SerializedCliFailure,
 } from './errors/cli-error.js';
-import { resultCommandName, setCliCommandHelpMetadata } from './help/command-help.js';
-import { suggestUsage } from './help/suggest-usage.js';
-import { createCliFailureResult, serializeCliResult } from './output/cli-protocol.js';
+import {
+  createCliHelp,
+  formatHelp,
+  resultCommandName,
+  setCliCommandHelpMetadata,
+} from './help/command-help.js';
+import { explainUsageError } from './help/suggest-usage.js';
+import {
+  createCliFailureResult,
+  createCliSuccessResult,
+  serializeCliResult,
+} from './output/cli-protocol.js';
 
 const require = createRequire(import.meta.url);
 
@@ -77,14 +85,14 @@ const terminalSafeIo = (io: CliIo): CliIo => {
   };
 };
 
-type CliProgram = { failingCommand: () => Command; program: Command };
+type CliProgram = { failingCommand: () => Command | undefined; program: Command };
 
 type CliCompletion = { publish: (failure?: SerializedCliFailure) => number };
 
 /** Builds the public command tree; the returned leaf getter names the command that failed. */
 const createProgram = (
   context: Omit<CommandContext, 'program'>,
-  writeCommanderError: (message: string) => void,
+  writeCommander: (message: string) => void,
 ): CliProgram => {
   // SAFETY: This package's checked-in manifest owns the required name and version fields.
   const packageMetadata = require('../package.json') as PackageMetadata;
@@ -94,10 +102,10 @@ const createProgram = (
     .enablePositionalOptions()
     .description('Run reproducible evaluations for CLI and HTTP AI agents.')
     .version(packageMetadata.version)
-    .showHelpAfterError()
-    // suggestUsage names the closest options and commands in every output mode.
+    .configureHelp({ formatHelp })
+    // explainUsageError names the closest options and commands in every output mode.
     .showSuggestionAfterError(false)
-    .configureOutput({ writeOut: context.io.output, writeErr: writeCommanderError })
+    .configureOutput({ writeOut: writeCommander, writeErr: writeCommander })
     .addOption(projectOption())
     .addOption(outputOption())
     .addOption(nonInteractiveOption());
@@ -106,7 +114,6 @@ const createProgram = (
   registerRootCommands(commandContext);
   registerProjectResourceCommands(commandContext);
   registerAgentCommands(commandContext);
-  registerProjectsCommands(commandContext);
   registerMetricCommands(commandContext);
   registerTestCommands(commandContext);
   registerEvalCommands(commandContext);
@@ -121,7 +128,7 @@ const createProgram = (
     ],
   });
 
-  let failing = program;
+  let failing: Command | undefined;
 
   const trackFailures = (command: Command): void => {
     command.exitOverride((error) => {
@@ -226,8 +233,8 @@ const runCliApplication = (
 
     const { io } = options;
     const workingDirectory = options.workingDirectory ?? process.cwd();
-    // Commander's own usage errors wait until the failing command's output mode is known.
-    const commanderErrors: string[] = [];
+    // The help and version text that Commander prints waits until the output mode is known.
+    const commanderOutput: string[] = [];
 
     const { failingCommand, program } = createProgram(
       {
@@ -254,39 +261,46 @@ const runCliApplication = (
         )),
         workingDirectory,
       },
-      (message) => commanderErrors.push(message),
+      (message) => commanderOutput.push(message),
     );
 
-    const reportFailure = (reported: SerializedCliFailure, usageError?: CommanderError): number => {
-      const leaf = failingCommand();
-      const suggestion = usageError === undefined ? undefined : suggestUsage(usageError, leaf);
+    const reading = readArgv(program, argv);
 
-      const failure =
-        suggestion === undefined
-          ? reported
-          : { ...reported, error: { ...reported.error, ...suggestion } };
+    const reportFailure = (reported: SerializedCliFailure, usageError?: CommanderError): number => {
+      const leaf = failingCommand() ?? reading.leaf;
+
+      const failure = {
+        ...reported,
+        error:
+          usageError === undefined
+            ? { ...reported.error, path: toCallerPath(reported.error.path, leaf) }
+            : { ...reported.error, ...explainUsageError(usageError, leaf) },
+      };
 
       const command = resultCommandName(leaf);
+      const { output } = reading;
 
-      const output = commonOutputMode(program, leaf) ?? recoverOutputMode({ program, leaf, argv });
-
-      if (output === 'json' || (output === 'jsonl' && command !== 'eval.run')) {
-        io.output(serializeCliResult(createCliFailureResult(command, failure.error)));
-      } else if (output === 'jsonl') {
+      if (output === 'jsonl' && command === 'eval.run') {
         io.output(renderEvalFailureEvent(failure));
-      } else if (suggestion !== undefined) {
-        // The hint is shorter than the full help Commander wrote, so the error stays in view.
-        io.error(`${failure.error.message}\n${suggestion.hint}`);
-      } else if (usageError !== undefined) {
-        commanderErrors.forEach(io.error);
+      } else if (output !== undefined) {
+        io.output(serializeCliResult(createCliFailureResult(command, failure.error)));
+      } else if (usageError?.code === 'commander.help') {
+        commanderOutput.forEach(io.error);
       } else {
         io.error(renderCliError(failure.error));
 
-        if (leaf.parent?.name() === 'eval') io.output(renderEvalResultLine(failure.exitCode));
+        if (usageError === undefined && leaf.parent?.name() === 'eval')
+          io.output(renderEvalResultLine(failure.exitCode));
       }
 
       return failure.exitCode;
     };
+
+    /** Answers `--version` or `--help` with the document their commands would return. */
+    const answerInformation = (information: CommanderError) =>
+      information.code === 'commander.version'
+        ? createCliSuccessResult('version', { version: program.version() })
+        : createCliSuccessResult('help', createCliHelp(failingCommand() ?? program));
 
     completion.publish = (failure) => {
       return failure === undefined ? 0 : reportFailure(failure);
@@ -296,7 +310,10 @@ const runCliApplication = (
       // Parsing rejects with Commander usage errors and option validation; anything else is a
       // defect. Both reach the same report through `Cause.squash`.
       tryPromiseClassify(
-        () => program.parseAsync(argv, { from: 'user' }),
+        async () => {
+          assertOptionValues(reading);
+          await program.parseAsync(argv, { from: 'user' });
+        },
         (error) =>
           error instanceof CommanderError || error instanceof AttestCliError ? error : undefined,
       ),
@@ -348,7 +365,12 @@ const runCliApplication = (
 
       const error = Cause.squash(executed.cause);
 
-      if (error instanceof CommanderError && error.exitCode === 0) return Effect.succeed(0);
+      if (error instanceof CommanderError && error.exitCode === 0) {
+        if (reading.output === undefined) commanderOutput.forEach(io.output);
+        else io.output(serializeCliResult(answerInformation(error)));
+
+        return Effect.succeed(0);
+      }
 
       const failure = serializeCliCause(executed.cause);
       // Commander already owns this primary failure; a later store release cannot replace it.

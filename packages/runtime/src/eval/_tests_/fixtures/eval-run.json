@@ -29,8 +29,7 @@
     "request": {
       "schema": "attest.command-request",
       "command": "eval.run",
-      "test_ids": ["refund"],
-      "output": "jsonl"
+      "test_ids": ["refund"]
     },
     "resolved": { "concurrency": 2, "timeout_ms": 60000, "output": "jsonl", "watch": false }
   }

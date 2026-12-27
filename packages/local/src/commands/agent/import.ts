@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import type { AgentResource, JsonValue } from '@attest/contracts';
+import type { AgentResource, CliWarning, JsonValue } from '@attest/contracts';
 
 import { discoverProject } from '../../project/discover-project.js';
 import { redactAgentResource } from '../show/redact-resource.js';
@@ -21,7 +21,7 @@ type ImportedCurlPreview = {
 type ImportedAgent = {
   agent: AgentResource;
   preview?: JsonValue;
-  warnings: readonly string[];
+  warnings: readonly CliWarning[];
 };
 
 /** Builds the imported agent and the redacted preview shown before confirmation. */
@@ -32,7 +32,7 @@ const importAgentResource = Effect.fn('importAgentResource')(function* (
   if (request.source_type === 'json') {
     const agent = yield* readImportedAgentResource(
       request.source,
-      request.as,
+      request.agent_id,
       request.name,
       options.workingDirectory,
       options.readStdin,

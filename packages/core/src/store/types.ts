@@ -1,4 +1,5 @@
 import type * as Effect from 'effect/Effect';
+import type { RunFailureReason } from '@attest/contracts';
 import type { StoreError } from './store-error.js';
 import type {
   EvalPage,
@@ -23,7 +24,6 @@ import type {
   DiffCase,
   RunMetadata,
   RunRecord,
-  RunFailureReason,
   RunSummary,
   RunCoverage,
   StoredAttempt,

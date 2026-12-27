@@ -69,8 +69,7 @@ describe('runTraceConvertCommand', () => {
     await expect(failure()).resolves.toContain(`${traceId}, ${other}). Pass --trace-id`);
     await expect(failure('a'.repeat(32))).resolves.toContain('was not present');
     await expect(executeB1(convert(other))).resolves.toMatchObject({
-      spanCount: 1,
-      traceId: other,
+      trace: { trace_id: other, spans: [{ name: 'agent.run' }] },
     });
   });
 
@@ -109,5 +108,22 @@ describe('runTraceConvertCommand', () => {
         }),
       ),
     ).rejects.toMatchObject({ code: 'output_exists' });
+  });
+
+  it.each([
+    ['no spans', { resourceSpans: [] }],
+    ['no export', {}],
+  ])('reports a file with %s as a failed conversion', async (_, document) => {
+    const directory = await mkdtemp(join(tmpdir(), 'attest-trace-empty-'));
+    directories.push(directory);
+    await writeFile(join(directory, 'trace.json'), JSON.stringify(document));
+
+    await expect(
+      executeB1(runTraceConvertCommand({ inputPath: 'trace.json', workingDirectory: directory })),
+    ).rejects.toMatchObject({
+      code: 'trace_convert_failed',
+      path: '<input>',
+      details: { file: 'trace.json' },
+    });
   });
 });

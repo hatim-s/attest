@@ -71,13 +71,27 @@ type ConnectionAttemptEvidence = {
 // BOUNDARY: Agent extensions are open, so the evidence is converted to JSON before it is printed.
 const toJson = (value: unknown): JsonValue => redactProbeValue(value, []);
 
+/** Stored records keep camelCase names. A command result uses snake_case for the same fields. */
+const diagnosticsResult = (
+  diagnostics: InvocationResult['diagnostics'],
+): Record<string, JsonValue> => {
+  const stored = toJson(toStoredDiagnostics(diagnostics));
+
+  return Object.fromEntries(
+    Object.entries(isJsonObject(stored) ? stored : {}).map(([name, value]) => [
+      name.replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`),
+      value,
+    ]),
+  );
+};
+
 const invocationAttempts = (attempts: InvocationResult['attempts']): JsonValue =>
   attempts.map((attempt, index) => {
     const evidence: ConnectionAttemptEvidence = {
       attempt: index + 1,
       duration_ms: attempt.durationMs,
       status: attempt.status,
-      diagnostics: toJson(toStoredDiagnostics(attempt.diagnostics)),
+      diagnostics: diagnosticsResult(attempt.diagnostics),
       warnings: toJson(attempt.warnings),
     };
 
@@ -275,7 +289,7 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
       details: toJson({
         attempt_count: invocation.attempts.length,
         attempts: invocationAttempts(invocation.attempts),
-        diagnostics: execution.diagnostics,
+        diagnostics: diagnosticsResult(invocation.diagnostics),
         invocation_code: code,
         raw_excerpt: invocation.rawExcerpt,
       }),

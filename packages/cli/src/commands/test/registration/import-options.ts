@@ -1,8 +1,9 @@
 import {
+  datasetImportDestinationSchema,
   importConflictPolicySchema,
   importDedupePolicySchema,
   importFormatSchema,
-  importSyncPolicySchema,
+  parseWithSchema,
   type CommandRequest,
   type DatasetImportMapping,
 } from '@attest/contracts';
@@ -21,33 +22,34 @@ type ImportCliOptions = MutationCliOptions & {
   onConflict?: ImportPolicy['on_conflict'];
   parseJson?: string[];
   recordsPointer?: string;
-  sync?: ImportPolicy['sync'];
 };
 
 /** Import rules shown in both case and dataset command help. */
 const IMPORT_CONSTRAINTS = [
+  'A CSV with an `input` column needs no --map; `id`, `expected`, `folder` and `tags` columns map too.',
   'CSV mapping sources are exact header names; JSON and JSONL mapping sources are RFC 6901 pointers.',
-  'sync defaults to append and on-conflict defaults to error.',
-  'upsert requires an explicit mapped id or --key source.',
+  '--on-conflict update needs to know which case each record is, so map id or pass --key.',
 ];
 
-/** Help defaults local applies when the import policy leaves them out. */
-const IMPORT_OPTION_HELP = {
-  'on-conflict': { default: 'error' },
-  sync: { default: 'append' },
-};
-
-/** Adds the mutation options plus the CSV, JSON, and JSONL import policy flags. */
-const addImportOptions = (command: Command): Command =>
-  addMutationOptions(command)
+/** Adds the flags that say how to read a CSV, JSON or JSONL source. */
+const addImportSourceOptions = (command: Command): Command =>
+  command
     .addOption(
-      new Option('--format <format>', 'stdin or explicit import format').choices(
+      new Option('--format <format>', 'format of the source (default: its file extension)').choices(
         importFormatSchema.literals,
       ),
     )
-    .option('--map <destination=source>', 'explicit field mapping; repeatable', collect)
-    .option('--parse-json <source>', 'parse one structured CSV column as JSON; repeatable', collect)
-    .option('--records-pointer <pointer>', 'RFC 6901 pointer to a JSON records array')
+    .option(
+      '--map <destination=source>',
+      'case field to fill from a source field; repeatable',
+      collect,
+    )
+    .option('--parse-json <source>', 'CSV column that holds JSON; repeatable', collect)
+    .option('--records-pointer <pointer>', 'RFC 6901 pointer to a JSON records array');
+
+/** Adds the mutation options, the source flags and the policy for cases that already exist. */
+const addImportOptions = (command: Command): Command =>
+  addImportSourceOptions(addMutationOptions(command))
     .option('--key <source>', 'stable source key for incremental imports')
     .addOption(
       new Option('--dedupe <basis>', 'within-import dedupe basis').choices(
@@ -55,17 +57,16 @@ const addImportOptions = (command: Command): Command =>
       ),
     )
     .addOption(
-      new Option('--on-conflict <policy>', 'existing-case conflict policy').choices(
-        importConflictPolicySchema.literals,
-      ),
-    )
-    .addOption(
-      new Option('--sync <policy>', 'incremental import policy').choices(
-        importSyncPolicySchema.literals,
-      ),
+      new Option(
+        '--on-conflict <policy>',
+        'what to do with a case that exists (default: error)',
+      ).choices(importConflictPolicySchema.literals),
     );
 
-/** Splits one `destination=source` mapping at its first equals sign. */
+const isDestination = (field: string): boolean =>
+  parseWithSchema(datasetImportDestinationSchema, field).ok;
+
+/** Splits one `destination=source` mapping at its first equals sign and checks the case field. */
 const parseMapping = (value: string): DatasetImportMapping => {
   const separator = value.indexOf('=');
 
@@ -76,7 +77,19 @@ const parseMapping = (value: string): DatasetImportMapping => {
     });
   }
 
-  return { destination: value.slice(0, separator), source: value.slice(separator + 1) };
+  const destination = value.slice(0, separator);
+  const source = value.slice(separator + 1);
+
+  if (!isDestination(destination)) {
+    throw new AttestCliError('cli_usage', `${destination} is not a case field.`, {
+      path: '--map',
+      hint: isDestination(source)
+        ? `The case field comes first. Write --map ${source}=${destination}.`
+        : 'Write --map <case field>=<source>. Case fields: id, input, expected, params.<name>, story, tags, folder, metric_overrides.',
+    });
+  }
+
+  return { destination, source };
 };
 
 /** Maps the import flags onto the request's `import` policy. */
@@ -98,15 +111,13 @@ const importRequestFields = (options: ImportCliOptions): ImportPolicy => {
 
   if (options.onConflict !== undefined) policy = { ...policy, on_conflict: options.onConflict };
 
-  if (options.sync !== undefined) policy = { ...policy, sync: options.sync };
-
   return policy;
 };
 
 export {
   IMPORT_CONSTRAINTS,
-  IMPORT_OPTION_HELP,
   addImportOptions,
+  addImportSourceOptions,
   importRequestFields,
   type ImportCliOptions,
 };

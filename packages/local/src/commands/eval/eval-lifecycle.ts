@@ -44,7 +44,7 @@ const resolveHookArgv = Effect.fn('resolveHookArgv')(function* (
         'project_invalid',
         'Eval hook argument path escapes the project.',
         {
-          path: argument,
+          file: argument,
         },
       );
     }
@@ -71,7 +71,7 @@ const resolveWorkerDirectory = Effect.fn('resolveWorkerDirectory')(function* (
     return yield* new LocalError(
       'project_invalid',
       'Eval worker directory must include {worker_index} when worker count exceeds one.',
-      { path: template },
+      { file: template },
     );
   }
 
@@ -86,7 +86,7 @@ const resolveWorkerDirectory = Effect.fn('resolveWorkerDirectory')(function* (
       'project_invalid',
       `Eval worker directory escapes the project: ${relative}`,
       {
-        path: relative,
+        file: relative,
       },
     );
   }
@@ -104,7 +104,7 @@ const prepareWorkerDirectory = (projectRoot: string, directory: string) =>
       new LocalError(
         'project_invalid',
         'Eval worker directory escapes the project through a symbolic link.',
-        { path: directory },
+        { file: directory },
       ),
   });
 

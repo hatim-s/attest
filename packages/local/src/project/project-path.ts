@@ -157,7 +157,7 @@ const prepareProjectFile = Effect.fn('prepareProjectFile')(function* (
   options: PrepareProjectFileOptions,
 ) {
   const unsafe = (): LocalError =>
-    new LocalError(options.errorCode, options.message, { path: configuredPath });
+    new LocalError(options.errorCode, options.message, { file: configuredPath });
 
   const prepare = options.createDirectories
     ? ensureStateDirectoryFor(projectRoot, configuredPath)
@@ -176,7 +176,7 @@ const prepareProjectFile = Effect.fn('prepareProjectFile')(function* (
       error instanceof LocalError
         ? error
         : new LocalError(options.errorCode, options.message, {
-            path: configuredPath,
+            file: configuredPath,
             cause: error,
           }),
     ),

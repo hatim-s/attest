@@ -12,7 +12,7 @@ import {
   type EvalEvent,
   type EvalEventStream,
 } from '@attest/contracts';
-import { classifyForeignFailure } from '@attest/local';
+import { classifyForeignFailure, schemaIssueDiagnostics } from '@attest/local';
 
 import {
   AttestCliError,
@@ -22,7 +22,6 @@ import {
 import { createCliFailureResult } from '../../output/cli-protocol.js';
 import type { CliIo } from '../shared/command-context.js';
 import { toTerminalLine } from '../shared/terminal-text.js';
-import { issueDiagnostics } from './eval-request.js';
 import { withRunDetails } from './executed-run.js';
 
 type EvalEventSource = AsyncIterable<EvalEvent> | Iterable<EvalEvent>;
@@ -244,7 +243,7 @@ const collectEvalEvents = (source: EvalEventSource, options: CollectEvalEventsOp
             if (event.sequence !== events.length) {
               return yield* Effect.fail(
                 new AttestCliError('run_failed', 'Eval event sequence is not deterministic.', {
-                  path: `/events/${events.length}/sequence`,
+                  details: { sequence: event.sequence },
                   hint: `Expected sequence ${events.length}; the dispatcher must emit contiguous zero-based events.`,
                 }),
               );
@@ -282,7 +281,7 @@ const collectEvalEvents = (source: EvalEventSource, options: CollectEvalEventsOp
           return yield* Effect.fail(
             new AttestCliError('run_failed', 'Eval event stream is out of order or incomplete.', {
               hint: 'Repair dispatcher event ordering and terminal result metadata.',
-              details: { diagnostics: issueDiagnostics(parsed.error.issues) },
+              details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
             }),
           );
         }

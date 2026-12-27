@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { contentHash, hashProjectManifest } from '@attest/core';
-import type { ProjectManifest, ProjectResources } from '@attest/contracts';
+import type { ProjectManifest, ProjectResources, SemanticOperation } from '@attest/contracts';
 
 import {
   findMissingProjectTurnWriter,
@@ -15,7 +15,6 @@ import { ProjectTransactionError } from './project-transaction-error.js';
 import { scanAuthoredProject } from './scan-authored-project.js';
 import { prepareTransaction, recoverProjectTransactions } from './transaction-journal.js';
 import { runPreparedTransaction } from './transactional-writer.js';
-import type { SemanticProjectOperation } from './transaction-types.js';
 
 const manifestResources = (manifest: ProjectManifest) => [
   { type: 'agent' as const, entries: manifest.resources.agents },
@@ -25,10 +24,7 @@ const manifestResources = (manifest: ProjectManifest) => [
 ];
 
 /** Compares the old commitments with disk. Old authored field values are not in the manifest. */
-const manifestChanges = (
-  before: ProjectManifest,
-  after: ProjectManifest,
-): SemanticProjectOperation[] =>
+const manifestChanges = (before: ProjectManifest, after: ProjectManifest): SemanticOperation[] =>
   manifestResources(before).flatMap(({ type, entries }) => {
     const old = new Map(
       entries.map((entry) => [

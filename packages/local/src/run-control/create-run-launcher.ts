@@ -1,9 +1,5 @@
 import * as Effect from 'effect/Effect';
-import {
-  parseWithSchema,
-  COMMAND_REQUEST_SCHEMA_ID,
-  evalCancelRequestSchema,
-} from '@attest/contracts';
+import { parseWithSchema, COMMAND_REQUEST_SCHEMA_ID, evalRunIdSchema } from '@attest/contracts';
 import { StoreError, type ProjectCatalog, type RunControl } from '@attest/core';
 
 import { LocalError } from '../errors/local-error.js';
@@ -85,7 +81,7 @@ const createRunLauncher = Effect.fn('createRunLauncher')(function* ({
     cancelRun: Effect.fn('launcher.cancelRun')(function* (projectKey, runId) {
       const root = yield* projectRoot(projectKey);
       // Run ids name registry files; validate before resolving a registry path.
-      const parsed = parseWithSchema(evalCancelRequestSchema.fields.run_id, runId);
+      const parsed = parseWithSchema(evalRunIdSchema, runId);
 
       if (!parsed.ok)
         return yield* Effect.fail(new StoreError('RUN_NOT_FOUND', `Run ${runId} was not found.`));
@@ -95,7 +91,6 @@ const createRunLauncher = Effect.fn('createRunLauncher')(function* ({
           schema: COMMAND_REQUEST_SCHEMA_ID,
           command: 'eval.cancel',
           run_id: parsed.value,
-          output: 'json',
         },
         { project: root, workingDirectory: root },
       ).pipe(

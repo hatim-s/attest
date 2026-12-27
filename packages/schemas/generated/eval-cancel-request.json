@@ -19,16 +19,19 @@
         }
       ]
     },
-    "output": {
-      "enum": [
-        "human",
-        "json"
-      ],
-      "type": "string"
-    },
     "run_id": {
-      "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
-      "type": "string"
+      "anyOf": [
+        {
+          "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
+          "type": "string"
+        },
+        {
+          "enum": [
+            "latest"
+          ],
+          "type": "string"
+        }
+      ]
     },
     "schema": {
       "enum": [
@@ -40,8 +43,7 @@
   "required": [
     "schema",
     "command",
-    "run_id",
-    "output"
+    "run_id"
   ],
   "type": "object"
 }

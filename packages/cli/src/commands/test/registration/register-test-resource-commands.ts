@@ -1,24 +1,28 @@
 import * as Effect from 'effect/Effect';
-import { TEST_RESOURCE_SCHEMA_ID, type TestResource } from '@attest/contracts';
+import {
+  TEST_RESOURCE_SCHEMA_ID,
+  testCheckSchema,
+  type TestCheck,
+  type TestResource,
+} from '@attest/contracts';
 import { Option, type Command } from 'commander';
 
 import { AttestCliError } from '../../../errors/cli-error.js';
 import { setMutationHelp } from '../../../help/command-help.js';
 import {
-  addCommonOptions,
   addMutationOptions,
   collect,
   mutationRequestFields,
-  outputFormat,
-  promptContext,
-  type CommonCliOptions,
   type MutationCliOptions,
 } from '../../shared/cli-options.js';
 import type { CommandContext } from '../../shared/command-context.js';
-import { localTest } from '../../shared/local-modules.js';
-import { renderCommandResult } from '../../shared/command-result.js';
 import { requiredInput } from '../../shared/required-input.js';
 import { confirmRemoval } from './confirm-removal.js';
+import {
+  addImportSourceOptions,
+  importRequestFields,
+  type ImportCliOptions,
+} from './import-options.js';
 import { registerTestMutationAction, runAndRenderTestMutation } from './run-test-mutation.js';
 
 type WriterOptions = MutationCliOptions & {
@@ -28,11 +32,37 @@ type WriterOptions = MutationCliOptions & {
   turnWriterModel?: string;
 };
 
-type TestAddOptions = WriterOptions & {
-  agent?: string;
-  metric?: string[];
-  name?: string;
-};
+type CaseSourceOptions = Pick<ImportCliOptions, 'format' | 'map' | 'parseJson' | 'recordsPointer'>;
+
+type TestAddOptions = WriterOptions &
+  CaseSourceOptions & {
+    agent?: string;
+    cases?: string;
+    check?: TestCheck;
+    metric?: string[];
+    name?: string;
+  };
+
+/** Reads the cases to import with the test. The source flags mean nothing without `--cases`. */
+const caseImportFromFlags = Effect.fn('caseImportFromFlags')(function* (options: TestAddOptions) {
+  const { cases, format, map, parseJson, recordsPointer } = options;
+  const source: CaseSourceOptions = { format, map, parseJson, recordsPointer };
+
+  if (cases !== undefined) return { source: cases, options: importRequestFields(source) };
+
+  if (Object.values(source).some((value) => value !== undefined)) {
+    return yield* new AttestCliError(
+      'cli_usage',
+      'These flags describe a case file, but there is none.',
+      {
+        path: '--cases',
+        hint: 'Add --cases <file>, or drop --map, --format, --parse-json and --records-pointer.',
+      },
+    );
+  }
+
+  return undefined;
+});
 
 type TestEditOptions = WriterOptions & {
   clearPassGate?: boolean;
@@ -91,6 +121,7 @@ const passGateFromFlags = Effect.fn('passGateFromFlags')(function* ({
       return yield* new AttestCliError(
         'cli_usage',
         `--min-pass-rate must be 0 to 1 or a percentage.${suggestion}`,
+        { path: '--min-pass-rate' },
       );
     }
 
@@ -104,6 +135,7 @@ const passGateFromFlags = Effect.fn('passGateFromFlags')(function* ({
       return yield* new AttestCliError(
         'cli_usage',
         '--max-failures must be a non-negative integer.',
+        { path: '--max-failures' },
       );
 
     gate = { ...gate, maximum_failed_cases: value };
@@ -116,11 +148,24 @@ const passGateFromFlags = Effect.fn('passGateFromFlags')(function* ({
 const registerTestResourceCommands = (test: Command, context: CommandContext): void => {
   const add = addPassGateOptions(
     addWriterOptions(
-      addMutationOptions(test.command('add').description('Add a test bound to one agent.'))
-        .argument('[test-id]', 'test id')
-        .option('--agent <agent-id>', 'existing agent id')
-        .option('--name <name>', 'test display name')
-        .option('--metric <metric-id>', 'attached metric id', collect),
+      addImportSourceOptions(
+        addMutationOptions(
+          test
+            .command('add')
+            .description('Add a test bound to one agent, with its cases and metrics.'),
+        )
+          .argument('[test-id]', 'test id')
+          .option('--agent <agent-id>', 'existing agent id')
+          .option('--name <name>', 'test display name')
+          .option('--metric <metric-id>', 'attached metric id', collect)
+          .addOption(
+            new Option(
+              '--check <preset>',
+              'compare the output with the expected value of each case; adds the metric if it is missing',
+            ).choices(testCheckSchema.literals),
+          )
+          .option('--cases <file>', 'CSV, JSON or JSONL file of cases to import, or -'),
+      ),
     ),
   );
 
@@ -148,13 +193,16 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
           datasets: [],
           metrics: (options.metric ?? []).map((metric_id) => ({ metric_id })),
         },
+        case_import: yield* caseImportFromFlags(options),
+        check: options.check,
       };
     },
   });
 
   setMutationHelp(add, {
     examples: [
-      'attest test add smoke --agent support',
+      'attest test add faq --agent support --cases ./faq.csv --check output-equals',
+      'attest test add faq --agent support --cases ./faq.csv --map input=question --map expected=answer --check output-contains',
       'attest test add --from-json ./test-add.json --output json',
     ],
   });
@@ -200,46 +248,6 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
       'attest test edit --from-json ./test-edit.json --output json',
     ],
   });
-
-  addCommonOptions(test.command('list').description('List tests.')).action(
-    (options: CommonCliOptions) =>
-      context.submit(
-        Effect.gen(function* () {
-          const { runTestListCommand } = yield* localTest;
-
-          const result = yield* runTestListCommand({
-            project: options.project,
-            workingDirectory: context.workingDirectory,
-          });
-
-          context.io.output(renderCommandResult('test.list', outputFormat(options), result));
-        }),
-      ),
-  );
-
-  addCommonOptions(test.command('show').description('Show one test.'))
-    .argument('[test-id]', 'test id')
-    .action((testId: string | undefined, options: CommonCliOptions) =>
-      context.submit(
-        Effect.gen(function* () {
-          const id = yield* requiredInput(
-            testId,
-            { path: '<test-id>', question: 'Test id: ' },
-            promptContext(options, context.interaction, context.signal),
-          );
-
-          const { runTestShowCommand } = yield* localTest;
-
-          const result = yield* runTestShowCommand({
-            project: options.project,
-            testId: id,
-            workingDirectory: context.workingDirectory,
-          });
-
-          context.io.output(renderCommandResult('test.show', outputFormat(options), result));
-        }),
-      ),
-    );
 
   const rename = addMutationOptions(test.command('rename').description('Rename one test.'))
     .argument('[test-id]', 'current test id')

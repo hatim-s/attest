@@ -1,6 +1,10 @@
-import type { Trace, TraceSummary } from '@attest/contracts';
+import { TOOL_CALL_LIMIT, type Trace, type TraceSummary } from '@attest/contracts';
+import { listToolSpans, toolName } from '@attest/core';
 
-/** Sizes a trace: its spans by kind, how many failed, and the time from first start to last end. */
+/**
+ * Sizes a trace: its spans by kind, how many failed, the time from first start to last end, and the
+ * tools it called.
+ */
 const summarizeTrace = ({ trace_id, spans }: Trace): TraceSummary => {
   const spansByKind: Record<string, number> = {};
   let start = Infinity;
@@ -12,12 +16,16 @@ const summarizeTrace = ({ trace_id, spans }: Trace): TraceSummary => {
     end = Math.max(end, Date.parse(span.end_time));
   }
 
+  const toolCalls = listToolSpans(spans).map(toolName);
+
   return {
     trace_id,
     span_count: spans.length,
     error_span_count: spans.filter(({ status }) => status.code === 'error').length,
     duration_ms: spans.length === 0 ? 0 : end - start,
     spans_by_kind: spansByKind,
+    tool_calls: toolCalls.slice(0, TOOL_CALL_LIMIT),
+    omitted_tool_calls: Math.max(0, toolCalls.length - TOOL_CALL_LIMIT),
   };
 };
 

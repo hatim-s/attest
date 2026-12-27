@@ -1,9 +1,11 @@
 import {
+  LATEST_RUN,
   parseWithSchemaSync,
   evalRunEffectiveCommandSchema,
   evalAgentCompatibility,
   evalRunSnapshotSchema,
   type AgentResource,
+  type EvalOutputMode,
   type EvalRunEffectiveCommand,
   type EvalRunRequest,
   type EvalRunSelectedCase,
@@ -37,6 +39,8 @@ type EvalResolverOptions = {
   argv: readonly string[];
   defaultConcurrency?: number;
   expectedProjectHash?: string;
+  /** The output format of the call, recorded with the run. Defaults to human, as the CLI does. */
+  output?: EvalOutputMode;
 };
 
 type ResolvedEvalCaseInput = {
@@ -123,6 +127,7 @@ const resolveEvalRun = (
       'resource_not_found',
       'No tests are defined for `--all` selection.',
       {
+        hint: 'Add one with `attest test add`.',
         details: { resource_type: 'test' },
       },
     );
@@ -133,7 +138,7 @@ const resolveEvalRun = (
   if (missingTestIds.length > 0) {
     throw new EvalResolutionError(
       'resource_not_found',
-      'One or more selected test ids do not exist.',
+      `Selected test ids do not exist: ${missingTestIds.join(', ')}.`,
       {
         details: { missing_ids: missingTestIds, resource_type: 'test' },
       },
@@ -172,7 +177,7 @@ const resolveEvalRun = (
       'resource_not_found',
       `Agent ${request.agent_id} was not found.`,
       {
-        path: request.agent_id,
+        path: '/agent_id',
         hint:
           availableIds.length === 0
             ? 'Add an agent first.'
@@ -203,8 +208,8 @@ const resolveEvalRun = (
 
     if (incompatibility !== undefined)
       throw new EvalResolutionError('project_invalid', incompatibility.message, {
-        path: `/agents/${agent.id}/${incompatibility.fields.join('/')}`,
         hint: incompatibility.hint,
+        details: { agent_id: agent.id, field: `/${incompatibility.fields.join('/')}` },
       });
 
     const testConcurrency =
@@ -233,6 +238,21 @@ const resolveEvalRun = (
     }
   });
 
+  if (candidates.length === 0) {
+    const [testId = '<test-id>'] = selectedTestIds;
+
+    throw new EvalResolutionError(
+      'resource_not_found',
+      selectedTestIds.length === 1
+        ? `Test ${testId} has no cases.`
+        : 'None of the selected tests has a case.',
+      {
+        path: 'test_ids' in request ? '/test_ids' : '/all',
+        hint: `Add one with \`attest test case add ${testId} --input <json>\`, or import a file with \`attest test case import ${testId} <file>\`.`,
+      },
+    );
+  }
+
   let selection: ReturnType<typeof selectCases<EvalCaseCandidate>>;
 
   try {
@@ -242,7 +262,7 @@ const resolveEvalRun = (
     throw new EvalResolutionError(
       error.code === 'invalid_selection' ? 'cli_usage' : 'resource_not_found',
       error.message,
-      { details: error.details },
+      { details: error.details, hint: error.hint },
     );
   }
 
@@ -366,8 +386,8 @@ const resolveEvalRun = (
   let resolved: EvalRunEffectiveCommand['resolved'] = {
     agent_ids: [...new Set(selectedTests.map(({ agent }) => agent.id))].sort(),
     concurrency,
-    output: request.output,
-    watch: 'watch' in request ? (request.watch ?? false) : false,
+    output: options.output ?? 'human',
+    watch: request.watch ?? false,
   };
 
   if (timeoutMs !== undefined) resolved = { ...resolved, timeout_ms: timeoutMs };
@@ -380,7 +400,8 @@ const resolveEvalRun = (
 
   if (execution !== undefined) resolved = { ...resolved, execution };
 
-  if (request.baseline_run_id !== undefined)
+  // The host turns `latest` into an id, because only it can read the stored runs.
+  if (request.baseline_run_id !== undefined && request.baseline_run_id !== LATEST_RUN)
     resolved = { ...resolved, baseline_run_id: request.baseline_run_id };
 
   if (request.junit_path !== undefined) resolved = { ...resolved, junit_path: request.junit_path };

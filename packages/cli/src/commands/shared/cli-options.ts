@@ -1,7 +1,10 @@
-import { COMMAND_REQUEST_SCHEMA_ID, type EvalOutputMode } from '@attest/contracts';
-import { Command, CommanderError, Option } from 'commander';
+import type { CallerPath } from '@attest/local';
+import { optionFlag } from '../../errors/caller-path.js';
+import { COMMAND_REQUEST_SCHEMA_ID } from '@attest/contracts';
+import { Option, type Command } from 'commander';
 
 import { AttestCliError } from '../../errors/cli-error.js';
+import { commandLine } from '../../help/command-path.js';
 import type { CliInteraction } from './cli-interaction.js';
 import type { PromptContext } from './required-input.js';
 
@@ -18,10 +21,7 @@ type MutationCliOptions = CommonCliOptions & {
   yes?: boolean;
 };
 
-/**
- * Leaf options that may also be written before the command path. Tracking the Option objects
- * keeps `trace convert -o <path>` out of the root `--output` inheritance.
- */
+/** Leaf options that may also be written before the command path. */
 const commonOptions = new WeakSet<Option>();
 
 /** Marks a leaf option as one the root `--project`, `--output`, or `--non-interactive` feeds. */
@@ -31,51 +31,47 @@ const commonOption = (option: Option): Option => {
   return option;
 };
 
-/** Context flags that can accompany a resource mutation request. */
+/** The options that may stand next to `--from-json`. They are about the call, not the request. */
 const REQUEST_CONTEXT_OPTIONS: ReadonlySet<string> = new Set([
-  'from-json',
-  'non-interactive',
-  'output',
   'project',
+  'output',
+  'non-interactive',
 ]);
 
 /** Mutation controls are carried by the document but are not resource authoring fields. */
 const REQUEST_CONTROL_OPTIONS: ReadonlySet<string> = new Set([
   ...REQUEST_CONTEXT_OPTIONS,
+  'from-json',
   'dry-run',
   'if-project-hash',
   'yes',
 ]);
 
-/** Names the arguments and options a user authors a request with, in registration order. */
-const authoredFieldNames = (command: Command): string[] => [
-  ...command.registeredArguments.map((argument) => argument.name()),
+/** Reports the options that many commands share, which help describes apart from a command's own. */
+const isSharedOption = (option: Option): boolean => REQUEST_CONTROL_OPTIONS.has(option.name());
+
+/** Names the flags of one command that may stand next to its `--from-json`. */
+const requestContextFlags = (command: Command): CallerPath[] =>
+  command.options.filter((option) => REQUEST_CONTEXT_OPTIONS.has(option.name())).map(optionFlag);
+
+/**
+ * Lists the arguments and flags given next to `--from-json` that the request itself holds, as the
+ * caller typed them. Commander keeps authored arguments, including empty strings, apart from
+ * defaults.
+ */
+const requestOverlaps = (command: Command): CallerPath[] => [
+  ...command.registeredArguments
+    .filter((_, index) => index < command.args.length)
+    .map((argument): CallerPath => `<${argument.name()}>`),
   ...command.options
-    .map((option) => option.name())
-    .filter((name) => !REQUEST_CONTROL_OPTIONS.has(name)),
+    .filter(
+      (option) => option.name() !== 'from-json' && !REQUEST_CONTEXT_OPTIONS.has(option.name()),
+    )
+    .filter((option) =>
+      ['cli', 'implied'].includes(command.getOptionValueSource(option.attributeName()) ?? ''),
+    )
+    .map(optionFlag),
 ];
-
-/** Commander retains authored arguments, including empty strings, separately from defaults. */
-const authoredFieldPresence = (
-  command: Command,
-  excludedOptions: ReadonlySet<string> = REQUEST_CONTEXT_OPTIONS,
-): ReadonlySet<string> => {
-  const fields = new Set<string>();
-
-  for (const [index, argument] of command.registeredArguments.entries()) {
-    if (index < command.args.length) fields.add(argument.name());
-  }
-
-  for (const option of command.options) {
-    const source = command.getOptionValueSource(option.attributeName());
-
-    if (!excludedOptions.has(option.name()) && (source === 'cli' || source === 'implied')) {
-      fields.add(option.name());
-    }
-  }
-
-  return fields;
-};
 
 /** Collects a repeatable option; help reports every option parsed by it as repeatable. */
 const collect = (value: string, previous: string[] | undefined): string[] => [
@@ -89,7 +85,7 @@ const projectOption = (): Option =>
 
 /** Builds an `--output` format option; eval run adds `jsonl` to the default choices. */
 const outputOption = (
-  description = 'output format',
+  description = 'output format; json never prompts',
   choices: readonly string[] = ['human', 'json'],
 ): Option => new Option('--output <format>', description).choices(choices);
 
@@ -97,6 +93,9 @@ const outputOption = (
 const nonInteractiveOption = (
   description = 'disable prompts and fail when required input is missing',
 ): Option => new Option('--non-interactive', description);
+
+/** Commander puts its own help option outside every group, unless a command sets it again. */
+const HELP_OPTION = ['-h, --help', 'display help for command'] as const;
 
 /** Adds the common project, output, and prompt controls used by resource commands. */
 const addCommonOptions = (command: Command): Command =>
@@ -115,9 +114,19 @@ const addMutationOptions = (command: Command): Command =>
 
 /**
  * Copies common flags written before the command path onto the leaf, so actions read one
- * options object. The same flag in both positions is ambiguous and rejected.
+ * options object. The same flag in both positions is ambiguous and rejected, and so is a
+ * `--project` for a command that reads no project, which would otherwise be ignored.
  */
 const inheritCommonOptions = (program: Command, leaf: Command): void => {
+  if (
+    program.getOptionValueSource('project') === 'cli' &&
+    !leaf.options.some((option) => option.name() === 'project')
+  )
+    throw new AttestCliError('cli_usage', `${commandLine(leaf)} does not take --project.`, {
+      path: '--project',
+      hint: 'Leave out --project. This command reads no project.',
+    });
+
   for (const option of leaf.options) {
     if (!commonOptions.has(option)) continue;
     const name = option.attributeName();
@@ -125,90 +134,17 @@ const inheritCommonOptions = (program: Command, leaf: Command): void => {
     if (program.getOptionValueSource(name) !== 'cli') continue;
 
     if (leaf.getOptionValueSource(name) === 'cli') {
-      throw new AttestCliError('cli_usage', `Common option ${option.long} was provided twice.`, {
-        path: option.long,
-      });
+      throw new AttestCliError(
+        'cli_usage',
+        `Common option ${optionFlag(option)} was provided twice.`,
+        {
+          path: optionFlag(option),
+        },
+      );
     }
 
     leaf.setOptionValueWithSource(name, program.getOptionValue(name), 'implied');
   }
-};
-
-const commonOutputOption = (command: Command): Option | undefined =>
-  command.options.find(
-    (option) => commonOptions.has(option) && option.attributeName() === 'output',
-  );
-
-/** Recovers error output using only registered option arity, without running command actions. */
-const recoverOutputMode = ({
-  program,
-  leaf,
-  argv,
-}: {
-  program: Command;
-  leaf: Command;
-  argv: readonly string[];
-}): EvalOutputMode | undefined => {
-  if (commonOutputOption(leaf) === undefined && leaf !== program && leaf.commands.length === 0) {
-    return undefined;
-  }
-
-  const hierarchy: Command[] = [];
-
-  for (let command: Command | null = leaf; command !== null; command = command.parent) {
-    hierarchy.unshift(command);
-  }
-
-  const recovery = new Command()
-    .enablePositionalOptions()
-    .exitOverride()
-    .configureOutput({ writeOut: () => undefined, writeErr: () => undefined });
-
-  let recoveredLeaf = recovery;
-
-  for (const command of hierarchy) {
-    const recovered = command === program ? recovery : new Command();
-    recovered.name(command.name()).aliases(command.aliases()).allowUnknownOption();
-    recovered.allowExcessArguments();
-
-    for (const option of command.options.length > 0 ? command.options : program.options) {
-      recovered.addOption(new Option(option.flags));
-    }
-
-    if (recovered !== recovery) recoveredLeaf.addCommand(recovered);
-    recoveredLeaf = recovered;
-  }
-
-  try {
-    recovery.parse([...argv], { from: 'user' });
-  } catch (error) {
-    if (!(error instanceof CommanderError)) throw error;
-  }
-
-  const output =
-    recoveredLeaf.opts<{ output?: EvalOutputMode }>().output ??
-    recovery.opts<{ output?: EvalOutputMode }>().output;
-
-  return output === 'json' || output === 'jsonl' ? output : undefined;
-};
-
-/** Finds the leaf's common `--output` value; undefined for commands without one. */
-const commonOutputMode = (program: Command, leaf: Command): string | undefined => {
-  const output = commonOutputOption(leaf);
-
-  if (output === undefined) return undefined;
-  const leafValue = leaf.opts<{ output?: EvalOutputMode }>().output;
-  const source = leaf.getOptionValueSource('output');
-
-  // Commander may fail before the preAction hook copied a root-position `--output`.
-  const inherited =
-    source === undefined || source === 'default'
-      ? program.opts<{ output?: EvalOutputMode }>().output
-      : undefined;
-
-  const value = inherited ?? leafValue;
-
-  return value === 'human' || value === 'json' || value === 'jsonl' ? value : undefined;
 };
 
 const outputFormat = (options: CommonCliOptions): 'human' | 'json' => options.output ?? 'human';
@@ -258,21 +194,21 @@ const mutationRequestFields = <TCommand extends string>(
 };
 
 export {
+  HELP_OPTION,
   addCommonOptions,
   addMutationOptions,
-  authoredFieldNames,
-  authoredFieldPresence,
   collect,
   commonOption,
-  commonOutputMode,
   inheritCommonOptions,
+  isSharedOption,
   mutationRequestFields,
   nonInteractiveOption,
   outputFormat,
   outputOption,
   projectOption,
-  recoverOutputMode,
   promptContext,
+  requestContextFlags,
+  requestOverlaps,
   type CommonCliOptions,
   type MutationCliOptions,
 };

@@ -40,7 +40,6 @@ const structuredTestRequest = {
   timeout_ms: 60_000,
   baseline_run_id: '01ARZ3NDEKTSV4RRFFQ69G5FAA',
   junit_path: 'artifacts/refund.xml',
-  output: 'jsonl',
 } as const satisfies EvalRunRequest;
 
 const failedResult = {
@@ -55,18 +54,17 @@ const failedResult = {
 } as const;
 
 describe('eval run request contract', () => {
-  it('accepts exact test/case/tag selection and every execution/output field', () => {
+  it('accepts exact test/case/tag selection and every execution field', () => {
     expect(parseWithSchema(evalRunRequestSchema, structuredTestRequest).ok).toBe(true);
     expect(parseWithSchema(commandRequestSchema, structuredTestRequest).ok).toBe(true);
   });
 
-  it('accepts all-selection and human watch while excluding watch from machine output', () => {
+  it('accepts all-selection with watch, and leaves the output format to the call', () => {
     expect(
       parseWithSchema(evalRunRequestSchema, {
         schema: 'attest.command-request',
         command: 'eval.run',
         all: true,
-        output: 'human',
         watch: true,
       }).ok,
     ).toBe(true);
@@ -76,7 +74,6 @@ describe('eval run request contract', () => {
         command: 'eval.run',
         all: true,
         output: 'json',
-        watch: true,
       }).ok,
     ).toBe(false);
   });
@@ -86,7 +83,6 @@ describe('eval run request contract', () => {
       parseWithSchema(evalRunRequestSchema, {
         schema: 'attest.command-request',
         command: 'eval.run',
-        output: 'json',
       }).ok,
     ).toBe(false);
     expect(

@@ -108,9 +108,10 @@ Unknown attributes are allowed and preserved.
 `attest trace convert export.json` reads an OTLP/HTTP JSON export and prints this envelope.
 It also reads collector files with one OTLP export per line and groups spans that share
 a trace ID. When a file has multiple traces, the error lists the IDs for use with
-`--trace-id`. Warnings for skipped attributes go to stderr.
+`--trace-id`. Warnings for skipped attributes go to stderr, and with `--output json` into the
+`warnings` of the result.
 
-Use `--output trace.json` to write a file. If the file exists, the command reports
+Use `--output-file trace.json` to write a file. If the file exists, the command reports
 `output_exists`. Pass `--force` to replace it. Structured OTLP attributes are stored
 as JSON text in scalar Attest attributes. GenAI messages and tool arguments and results
 populate the structured span input and output. Vercel AI SDK, LangSmith, and

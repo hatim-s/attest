@@ -5,8 +5,10 @@ import {
   isString,
   type JsonValue,
 } from '@attest/contracts';
+import { clip, toSingleLine } from '../internal/single-line.js';
 import { formatScore } from '../records/format-score.js';
 import type { StoredStoryTurn } from './internal/record-schema.js';
+import { storyMetricPrefix } from './metric-names.js';
 import type { CaseRecord, StoredMetricEvaluation } from './types.js';
 
 type CompletedCaseRecord = Extract<CaseRecord, { outcome: 'completed' }>;
@@ -31,23 +33,6 @@ const UNKNOWN_REASON = 'No failed check was recorded.';
 const STDERR_NOISE = /^(?:[\s\p{P}\p{S}]*|Node\.js v\S+|Bun v\S+.*)$/u;
 
 const STACK_FRAME = /^\s+at |^\s+File "/u;
-
-/** Flattens text to one printable line, so stored output cannot move a terminal's cursor. */
-const toSingleLine = (text: string): string =>
-  text
-    .replaceAll(/\p{Cc}\[[0-?]*[ -/]*[@-~]/gu, '')
-    .replaceAll(/[\p{Cc}\p{Cf}\s]+/gu, ' ')
-    .trim();
-
-const clip = (text: string, limit: number): string => {
-  if (text.length <= limit) return text;
-
-  // A cut inside a surrogate pair would leave half a character.
-  return `${text
-    .slice(0, limit - 3)
-    .replace(/[\uD800-\uDBFF]$/u, '')
-    .trimEnd()}...`;
-};
 
 /**
  * Picks the line of stderr most likely to name the error. Python ends with it, while Node.js prints
@@ -211,8 +196,7 @@ const describeTurns = (
     .filter(({ verdict }) => verdict !== 'pass')
     .toSorted((left, right) => Number(right.verdict === 'error') - Number(left.verdict === 'error'))
     .map((turn) => {
-      // The case names a turn's metrics `<turn index>:<metric>`.
-      const prefix = `${turn.turn_index}:`;
+      const prefix = storyMetricPrefix(turn.turn_index);
 
       const why =
         'error' in turn

@@ -736,7 +736,7 @@ describe('executeResolvedEvalPlan', () => {
               baseline_comparison: {
                 baseline_run_id: BASELINE_RUN_ID,
                 counts: { regressed: 1 },
-                newly_errored: 0,
+                newly_errored_count: 0,
                 regressed_cases: [{ test_id: 'refund', case_id: 'fails' }],
               },
             },

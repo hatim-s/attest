@@ -16,10 +16,10 @@ Concepts:
 
 Machine discovery:
 
-- `attest help --output json` — command tree
-- `attest help <namespace> <verb> --output json` — focused command contract
+- `attest help --output json` — index of every command with its usage
+- `attest help <command> --output json` — options, constraints and examples of one command
 - `attest schema list --output json` — available schema ids
-- `attest schema print <schema-id> --output json` — authoritative JSON Schema
+- `attest schema print attest.agent --output json` — JSON Schema for the id a document carries
 - `attest errors --output json` — stable error registry and repairs
 
 Reference:
@@ -59,12 +59,12 @@ Machine output:
 
 - Discovery, project, resource, and eval JSON is one `attest.cli-result` document.
 - JSON help is in `result`; a printed JSON Schema is in `result.schema`.
-- Use `help --output json` for machine discovery; `--help` prints terminal text.
+- `--output json` always returns the envelope, for usage errors and `--help` too.
 - Eval JSONL uses `attest.cli-event` per line; the final event is `result`.
 - Eval JSONL parser and preflight failures emit one result event, including `data.exit_code`.
 - An eval that did not pass lists `failing_cases` with a one-line `reason`, in `result` at exit 1 and in `error.details` at exit 4.
 - `show run latest` lists the cases of a run; `show case <case-id>` prints one case in full.
 - `latest` works in place of a run id in `show`, `report`, `diff` and `cloud upload`.
-- `report --html` selects the report file. `trace convert --output` selects a file, not a format, and prints a raw trace without one.
+- `--output` is always the format. `report` and `trace convert` write a file to `--output-file`.
 - Mutation requests use `attest.command-request`.
 - Prefer `error.code`, schema ids, and project hashes over prose parsing.

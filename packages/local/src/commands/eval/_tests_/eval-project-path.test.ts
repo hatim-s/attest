@@ -60,7 +60,7 @@ describe('openEvalProjectStore', () => {
 
     await expect(withEvalStore(projectRoot, async () => {})).rejects.toMatchObject({
       code: 'run_failed',
-      path: join(projectRoot, '.attest', 'runs.db'),
+      details: { file: join(projectRoot, '.attest', 'runs.db') },
     });
     expect(await readdir(outside)).toEqual([]);
   });
@@ -110,7 +110,7 @@ describe('openEvalProjectStore', () => {
 
     await expect(withEvalStore(root, async () => {})).rejects.toMatchObject({
       code: 'run_failed',
-      path,
+      details: { file: path },
       message: `The run store at ${path} is damaged, so restore it from a backup or move it aside.`,
     });
   });

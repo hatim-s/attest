@@ -18,19 +18,22 @@ attest eval run smoke --timeout 60s --output jsonl
 
 - Run inside a valid Attest project with at least one test, agent, metric, and resolved case.
 - Set every environment variable that the selected agents and metrics reference.
-- The project-local `.attest` path and requested JUnit parent must be safe, writable paths.
+- The project-local `.attest` path must be a real folder, and you must be able to write to the
+  folder of the JUnit file.
 
 ## Expected files
 
 The first evaluation creates `.attest/runs.db` and may use SQLite `-wal` and `-shm` sidecars. The
 run stores its immutable snapshot, effective command, case attempts, metric results, and summary.
-Attest checks the JUnit destination before it starts any cases. `--junit` and
-`attest report --html` accept absolute paths and paths outside the project.
-A `junit_path` in a JSON request must stay inside the project.
+Attest checks that it can write the JUnit file before it starts any cases.
 
 `--junit artifacts/smoke.xml` atomically writes that JUnit file for every run that recorded a case,
-including one that errored, timed out or was cancelled. Active runs temporarily register under
-`.attest/eval-runs/`; owned registry files are removed after termination.
+including one that errored, timed out or was cancelled. It replaces an existing file without asking.
+The path may be outside the project, and a relative one starts from the current folder. A
+`junit_path` in a `--from-json` request starts from the project folder and must stay inside it,
+because people share such files. Neither may name `attest.project.json` or anything in `attest/` or
+`.attest/`. Active runs temporarily register under `.attest/eval-runs/`; owned registry files are
+removed after termination.
 
 ## Expected stdout
 
@@ -48,7 +51,8 @@ in an error has the same list in `error.details`, next to `run_id`, `status` and
   "test_id": "smoke",
   "case_id": "refund",
   "verdict": "error",
-  "metrics": [{ "name": "answer", "status": "error", "kind": "skipped_no_output" }],
+  "input_excerpt": "What is the refund window?",
+  "metrics": [{ "metric_id": "answer", "status": "error", "kind": "skipped_no_output" }],
   "reason": "nonzero_exit: CLI agent exited with code 1 (stderr: KeyError: 'boom')"
 }
 ```
@@ -69,20 +73,30 @@ If it closes while writing only terminal output, the exit code still follows the
 ## Inspect a run and its cases
 
 ```sh
+attest list runs
 attest show run latest
 attest show run latest --cases all --output json
 attest show case refund-basic
 attest show case refund-basic --test refund --run 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json
 ```
 
-`show run` prints the counts and the cases that did not pass, each with its verdict, scores and
-reason, in the order the run selected them. JSON adds the duration. `--cases all` includes the passing
+`list runs` prints each stored run, newest first: its id, status, UTC creation time and the tests it
+covered. JSON calls them `run_id`, `status`, `created_at` and `test_ids`. A run that something other
+than its cases ended also has a `reason`: `{ "code": "interrupted" }` when its process is gone, or
+`hook_failed` with a `message`.
+
+`show run` prints the counts and the cases that did not pass, each with its verdict, scores, reason
+and input, in the order the run selected them. JSON adds the duration. The input is one line of the
+stored, redacted input, cut at 200 characters: `input_excerpt` in JSON. For a story it is the first
+turn that did not pass. `--cases all` includes the passing
 cases. The output holds up to 100 cases, and `omitted_cases` counts the rest. A metric that was
 skipped because the agent gave no output is left out of the printed scores. JSON lists it with
 `"kind": "skipped_no_output"`.
 
 `show case` prints the input, output or error, expected value, stderr excerpt, metrics with their
-rationale, failed checks and the stderr of a crashed metric command, and a trace summary. For a [story](./tests-and-datasets.md#stories) it
+rationale, failed checks and the stderr of a crashed metric command, and a trace summary. The summary names
+up to 20 tools in the order they were called: `tool_calls` in JSON, and `omitted_tool_calls` counts
+the rest. For a [story](./tests-and-datasets.md#stories) it
 prints every turn in order, with its own input, output and metrics, and names the writer of a
 generated turn. It also says where corrections went, and at which turn the story stopped and why. Without `--run` it reads the newest run that has the case. When several tests in that
 run have the case id, it exits 2 and lists the test ids to pass to `--test`.
@@ -122,7 +136,8 @@ attest eval run refund safety --output human
 attest eval run --all --concurrency 4 --timeout 2m --output json
 ```
 
-Repeat `--case <case-id>` to select exact case ids. Repeat `--tag <tag>` to require every selected
+Repeat `--case <case-id>` to select exact case ids. `--case` is a filter, so it matches that id in
+every selected test. To run one case of one test, use `attest eval run <test-id> --case <case-id>`. Repeat `--tag <tag>` to require every selected
 tag. The resolver freezes selected tests and cases, resource hashes, project hash, configured
 order, effective concurrency/timeout/output, and optional Git metadata before execution.
 Concurrency and explicit worker counts accept values from 1 to 256, including project and test defaults.
@@ -152,7 +167,7 @@ input and expected value. Attest saves the `first` turn, including its metrics a
 Use `"first_turn_only": true` in an `eval.run` request passed to `--from-json`. The setting is
 saved in the request and included in the snapshot hash, so a complete run of the same cases
 has a different hash. In `attest show run <run-id> --output json`, look for
-`result.resource.labels.first_turn_only` set to `"true"` and the single turn in each story.
+`result.resource.first_turn_only` set to `true` and the single turn in each story.
 
 ### Sample and organize cases
 
@@ -183,8 +198,10 @@ of exactly what ran.
 
 JSON requests use `folders`, `dataset_ids`, and `sample: {"count":25,"seed":"review-42"}`
 alongside existing `case_ids` and `tags`. Snapshots, run-start events, and successful results
-include `selection` with total, matched, and selected counts plus resolved sampling metadata.
-The total counts cases in the selected tests after dataset attachment filters. Excluded cases
+include `selection` with its counts and the resolved sampling metadata. In events and results,
+`available_cases` counts the cases of the selected tests after dataset attachment filters,
+`matched_cases` those that passed the other filters, and `selected_cases` those that run. The stored
+snapshot calls the first one `total_cases`. Excluded cases
 are not skipped executions. A passing subset run describes only its selected cases.
 
 When either run selects a subset of cases or the runs select different tests, baseline comparisons
@@ -208,8 +225,7 @@ attest diff <first-run-id> <second-run-id>
 Use the run ids printed by the two commands. The override applies to every
 selected test for that run. The test definitions stay as saved. The run result
 and `attest show run <run-id>` identify the agent tested. JSON output lists tested
-agents in `agent_ids`, excluding story turn writers. Stored run labels hold the
-same ids as comma-separated text. To compare against the
+agents in `agent_ids`, excluding story turn writers. To compare against the
 first run while running the second, pass `--baseline <first-run-id>`.
 Both comparisons match cases by test id and case id.
 
@@ -230,17 +246,17 @@ For a strict command request:
   "test_ids": ["smoke"],
   "case_ids": ["refund-basic"],
   "concurrency": 2,
-  "timeout_ms": 60000,
-  "output": "jsonl"
+  "timeout_ms": 60000
 }
 ```
 
 ```sh
-attest eval run --from-json ./eval-run.json
+attest eval run --from-json ./eval-run.json --output jsonl
 ```
 
-The request must set exactly one of a non-empty `test_ids` or `all: true`. `watch` is valid only with
-human output. Use the optional `agent_id` field to override the agent under test.
+The request must set exactly one of a non-empty `test_ids` or `all: true`. The output format is not
+part of a request, so pass `--output` as for any other command. `watch` is valid only with human
+output. Use the optional `agent_id` field to override the agent under test.
 
 ## Exit and result semantics
 
@@ -267,12 +283,17 @@ the JSON result:
 
 ```sh
 attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json
+attest eval cancel latest
+attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --force
 ```
+
+`latest` is the newest run that is still going. When none is, it is the newest finished run, and the
+status says so.
 
 The successful result status is `cancellation_requested`, `already_cancelled`, or
 `already_terminal`. If the owner exited while a run was active, `eval cancel` marks
 the run failed with reason `interrupted` and returns status `interrupted`. The
-next `eval run` or command that reads run history also finalizes runs whose owners
+next `eval run`, or any command that reads run history, also finalizes runs whose owners
 are proven gone. Completed cases stay readable. If a story was in progress, Attest
 recovers its finished turns from their saved receipts. Cross-process cancellation
 writes a run-scoped request under `.attest/eval-runs`. The active runner
@@ -289,24 +310,29 @@ The strict request is:
 {
   "schema": "attest.command-request",
   "command": "eval.cancel",
-  "run_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
-  "output": "json"
+  "run_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 }
 ```
 
+Add `"force": true` for what `--force` does.
+
 ```sh
-attest eval cancel --from-json ./eval-cancel.json
+attest eval cancel --from-json ./eval-cancel.json --output json
 ```
 
 Cancellation requires a run id and supports human or JSON output, not JSONL.
 
 ## Baselines and artifacts
 
-Compare during execution by passing an existing run id:
+Compare during execution by passing an existing run id, or `latest`:
 
 ```sh
 attest eval run smoke --baseline 01ARZ3NDEKTSV4RRFFQ69G5FAA --output json
+attest eval run smoke --baseline latest
 ```
+
+`latest` is the newest completed run of exactly the same tests. Cancelled and failed runs do not
+count, because they stopped partway. The result names the run it chose in `baseline_run_id`.
 
 Human output prints the comparison above the `Result:` line:
 
@@ -330,7 +356,7 @@ ended in an error:
     "still_passing": 7,
     "still_failing": 0
   },
-  "newly_errored": 1,
+  "newly_errored_count": 1,
   "regressed_cases": [
     { "test_id": "smoke", "case_id": "refund" },
     { "test_id": "smoke", "case_id": "returns" }
@@ -340,7 +366,7 @@ ended in an error:
 ```
 
 `counts` has the names `attest diff` uses, and a case that passed before and now fails or errors is
-`regressed`. `newly_errored` counts the cases that error now and did not in the baseline, so a case
+`regressed`. `newly_errored_count` counts the cases that error now and did not in the baseline, so a case
 can be in both. The list holds up to 20 cases or 1.5 KiB.
 
 The candidate is fully recorded before the stored baseline diff is calculated, and a case that
@@ -348,14 +374,16 @@ errored does not prevent the diff. A cancelled run has no diff. For later inspec
 
 ```sh
 attest diff 01ARZ3NDEKTSV4RRFFQ69G5FAA 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json
-attest report 01ARZ3NDEKTSV4RRFFQ69G5FAV --html artifacts/run.html
+attest report 01ARZ3NDEKTSV4RRFFQ69G5FAV --output-file artifacts/run.html
 attest web --no-open --port 0
 ```
 
-`diff`, `report`, and `web` default to `.attest/runs.db`; pass `--store <path>` to select another
-store. `report` writes `attest-report-<run-id>.html` unless `--html` names another path, and refuses
-to replace an existing file unless `--force` is explicit. JUnit is written through a verified,
-atomically renamed temporary file.
+`diff`, `report`, and `web` read the run store of the project, from any of its subfolders. Pass
+`--store <path>` to read another store file, which must exist. `web` creates the store of a project
+that has none, and nothing outside a project. `report` writes `attest-report-<run-id>.html` into the
+current folder unless `--output-file` names another path, and refuses to replace an existing file
+unless `--force` is explicit. JUnit replaces an existing file. Both are written to a temporary file
+first and then renamed, so a reader never sees half a file.
 
 JUnit marks a failed case with `<failure>` and an errored case with `<error>`, and uses the case
 reason as the message. If the file cannot be written, the run exits 4 and the error names the run's
@@ -365,7 +393,6 @@ before a CI run that may stop that early.
 
 ## Read surfaces and routes
 
-`attest list runs` prints the run ID, status, and UTC creation time.
 `attest web` serves one project. `attest web --all` serves every project in the global
 registry on the same port, and cannot be combined with `--store`. The default
 is port 4412. If it is busy, Attest chooses a free port and prints the address.

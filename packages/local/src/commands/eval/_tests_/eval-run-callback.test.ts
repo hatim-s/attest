@@ -177,7 +177,7 @@ const createCallbackProject = async (origin: string): Promise<string> => {
         command: 'agent.import',
         source: 'agent.json',
         source_type: 'json',
-        as: 'coder',
+        agent_id: 'coder',
       },
       workingDirectory: root,
     }),
@@ -239,7 +239,6 @@ test('runs a callback agent, persists inline artifacts only, and scores them as 
       parseWithSchemaSync(evalRunRequestSchema, {
         schema: COMMAND_REQUEST_SCHEMA_ID,
         command: 'eval.run',
-        output: 'json',
         test_ids: ['smoke'],
       }),
       {
@@ -301,7 +300,7 @@ test('runs a callback agent, persists inline artifacts only, and scores them as 
     result: {
       agent_id: 'coder',
       transport: 'callback',
-      attempts: [{ status: 'ok', diagnostics: { httpStatus: 202 } }],
+      attempts: [{ status: 'ok', diagnostics: { http_status: 202 } }],
       response: { output: 'Wrote answer.ts' },
     },
   });
@@ -403,7 +402,6 @@ test('completes two hooked cases and prints and stores the missing ps warning on
       parseWithSchemaSync(evalRunRequestSchema, {
         schema: COMMAND_REQUEST_SCHEMA_ID,
         command: 'eval.run',
-        output: 'json',
         test_ids: ['smoke'],
       }),
       {

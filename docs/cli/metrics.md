@@ -68,6 +68,9 @@ attest metric add --from-json ./metric-add.json --output json
 attest metric import --from-json ./metric-import.json --output json
 ```
 
+Judge scores go from 0 to 1, so `--threshold` refuses any other number. For a rubric with another
+scale, write the metric as JSON and pass it with `--from-json`.
+
 ## Presets
 
 `attest help metric add --output json` returns the preset objects, including their version,
@@ -126,9 +129,10 @@ attest metric add remote-score \
 
 Use `--corrections-pointer /corrections` to read story corrections from an HTTP result.
 
-Only environment-variable names are persisted for `--env`, `--header-env`, and `--query-env`. For an
-executable metric, `--env-literal LOG_LEVEL=debug` saves a setting as plain text that is never
-redacted. See [variables, secrets and settings](agents.md#variables-secrets-and-settings).
+Only environment-variable names are persisted for `--env`, `--header-env`, and `--query-env`.
+`--env NAME` is short for `--env NAME=NAME`. For an executable metric,
+`--env-literal LOG_LEVEL=debug` saves a setting as plain text that is never redacted. See
+[variables, secrets and settings](agents.md#variables-secrets-and-settings).
 Authoring never calls a judge or HTTP endpoint. `metric test` and `eval run` do.
 
 ## Which metrics see secrets

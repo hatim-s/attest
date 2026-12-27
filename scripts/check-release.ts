@@ -186,7 +186,7 @@ const checkCli = async (directory: string, version: string): Promise<void> => {
   assert.equal(evaluation.result.verdict, 'pass');
   assert(isString(evaluation.result.run_id));
   assert.ok(evaluation.result.run_id);
-  projectCli('report', evaluation.result.run_id, '--html', 'report.html');
+  projectCli('report', evaluation.result.run_id, '--output-file', 'report.html');
   assert.match(await readFile(join(projectDirectory, 'report.html'), 'utf8'), /<html/);
 };
 

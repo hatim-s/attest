@@ -11,7 +11,7 @@ import type { RunDiff } from './types.js';
 const toBaselineComparison = ({ summary, transitions }: RunDiff): BaselineComparison => ({
   baseline_run_id: summary.baseRunId,
   counts: summary.counts,
-  newly_errored: countChanges(transitions).newlyErrored,
+  newly_errored_count: countChanges(transitions).newlyErrored,
   ...takeRegressedCases(
     transitions.flatMap(({ kind, suiteName, caseId }) =>
       kind === 'regressed' ? [{ test_id: suiteName, case_id: caseId }] : [],

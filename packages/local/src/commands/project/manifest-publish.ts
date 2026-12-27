@@ -94,7 +94,7 @@ const publishProjectManifest = Effect.fn('publishProjectManifest')(function* (
         'project_recovery_required',
         'Initialization failed and temporary publication state could not be removed.',
         {
-          path: manifestPath,
+          file: manifestPath,
           hint: 'Preserve the target directory and reconcile its manifest and temporary files.',
           cause: { primary: cause, cleanup },
         },
@@ -104,7 +104,7 @@ const publishProjectManifest = Effect.fn('publishProjectManifest')(function* (
   if (cause.reasons.some((reason) => Cause.isFailReason(reason) && reason.error.code === 'EEXIST'))
     return yield* Effect.fail(
       new LocalError('init_conflict', 'Another process initialized this project first.', {
-        path: manifestPath,
+        file: manifestPath,
         hint: 'Inspect the existing project before retrying.',
         cause,
       }),
@@ -130,7 +130,7 @@ const rollbackPublishedManifest = Effect.fn('rollbackPublishedManifest')(functio
         new LocalError(
           'project_recovery_required',
           'The published manifest changed before initialization rollback.',
-          { path: manifestPath },
+          { file: manifestPath },
         ),
       );
     yield* anchoredCall('unlink', manifestPath, () => fs.unlink(manifestPath));

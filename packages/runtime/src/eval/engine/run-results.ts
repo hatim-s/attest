@@ -12,11 +12,12 @@ import {
   type EvalRunSummary,
   type FailingCaseList,
   type SampledCaseList,
+  type SelectionResult,
 } from '@attest/contracts';
 
 import { toSampledCaseList } from '@attest/core';
 
-import { summarizeEvalCases } from '../normalization.js';
+import { summarizeEvalCases, toSelectionResult } from '../normalization.js';
 import type { RunFailure } from './run-failures.js';
 import type {
   EvalExecutionResult,
@@ -72,8 +73,10 @@ const completedResult = ({
     warnings,
   };
 
-  let additions: Pick<EvalRun['snapshot'], 'selection'> &
-    Pick<EvalRun['effective_command']['resolved'], 'baseline_run_id' | 'junit_path'> = {};
+  let additions: { selection?: SelectionResult } & Pick<
+    EvalRun['effective_command']['resolved'],
+    'baseline_run_id' | 'junit_path'
+  > = {};
 
   const payload = {
     agent_ids: run.effective_command.resolved.agent_ids,
@@ -87,7 +90,7 @@ const completedResult = ({
   };
 
   if (run.snapshot.selection !== undefined)
-    additions = { ...additions, selection: run.snapshot.selection };
+    additions = { ...additions, selection: toSelectionResult(run.snapshot.selection) };
 
   if (run.effective_command.resolved.baseline_run_id !== undefined)
     additions = { ...additions, baseline_run_id: run.effective_command.resolved.baseline_run_id };

@@ -210,12 +210,12 @@ const request = (fields: Partial<EvalRunRequest> = {}): EvalRunRequest =>
     schema: COMMAND_REQUEST_SCHEMA_ID,
     command: 'eval.run',
     test_ids: ['alpha'],
-    output: 'json',
     ...fields,
   });
 
 const options = {
   argv: ['eval', 'run', 'alpha', '--output', 'json'],
+  output: 'json',
 } as const;
 
 const captureResolutionError = (operation: () => void): EvalResolutionError => {
@@ -353,7 +353,6 @@ describe('eval resolver', () => {
       timeout_ms: 90_000,
       baseline_run_id: BASELINE_RUN_ID,
       junit_path: 'artifacts/eval.xml',
-      output: 'human',
       watch: true,
     } as const satisfies EvalRunRequest;
 
@@ -509,7 +508,6 @@ describe('eval resolver', () => {
       schema: COMMAND_REQUEST_SCHEMA_ID,
       command: 'eval.run',
       all: true,
-      output: 'json',
     } as const satisfies EvalRunRequest;
 
     expect(
@@ -521,7 +519,8 @@ describe('eval resolver', () => {
     );
 
     expect(tagError.code).toBe('resource_not_found');
-    expect(tagError.message).toContain('No cases matched');
+    expect(tagError.message).toBe('No cases matched the eval selection.');
+    expect(tagError.hint).toContain('Asked for tag nonexistent.');
   });
 
   it('is order-stable across non-semantic loaded collection reordering', () => {

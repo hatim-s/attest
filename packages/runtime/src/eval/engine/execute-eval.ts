@@ -9,7 +9,7 @@ import { EvalEngineError, isCleanupUncertain } from '../errors.js';
 import { withEvalHooks } from '../hooks.js';
 import { evaluatePassGates } from '../pass-gates.js';
 import { createEvalJUnitPayload } from '../junit.js';
-import { failingCasesOf, summarizeEvalCases } from '../normalization.js';
+import { failingCasesOf, summarizeEvalCases, toSelectionResult } from '../normalization.js';
 import type {
   EvalCaseRecord,
   EvalCaseRunner,
@@ -148,7 +148,8 @@ const executeOwned = <Payload>(
 
     if (timeoutMs !== undefined) data = { ...data, timeout_ms: timeoutMs };
 
-    if (run.snapshot.selection) data = { ...data, selection: run.snapshot.selection };
+    if (run.snapshot.selection)
+      data = { ...data, selection: toSelectionResult(run.snapshot.selection) };
 
     const started = yield* attempt('start', () => collector.emit({ event: 'run_started', data }));
 

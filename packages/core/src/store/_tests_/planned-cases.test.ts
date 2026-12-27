@@ -18,6 +18,16 @@ it('parses public snapshots, preserves selected zero counts, and rejects contrad
   );
 
   expect(plannedSuiteCases(EVAL_RUN_SCHEMA_ID, JSON.stringify(fixture))?.get('refund')).toBe(2);
+
+  const { effective_command: command } = fixture;
+
+  // Runs stored before the output format left the request stay readable.
+  const old = {
+    ...fixture,
+    effective_command: { ...command, request: { ...command.request, output: 'jsonl' } },
+  };
+
+  expect(plannedSuiteCases(EVAL_RUN_SCHEMA_ID, JSON.stringify(old))?.get('refund')).toBe(2);
   fixture = {
     ...fixture,
     snapshot: {

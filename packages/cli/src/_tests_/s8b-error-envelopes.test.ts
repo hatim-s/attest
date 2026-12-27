@@ -23,7 +23,7 @@ describe('CLI error envelopes', () => {
       expect(result.document.error).toMatchObject({
         code: 'run_failed',
         message: `Could not open the run store at ${path}, so run attest project validate and retry the command.`,
-        path,
+        details: { file: path },
       });
       expect(JSON.stringify(result.document.error)).not.toContain('secret store path');
     } finally {
@@ -42,7 +42,7 @@ describe('CLI error envelopes', () => {
     expect(result.document.error).toMatchObject({
       code: 'run_failed',
       message: `The run store at ${path} needs a regular file inside a non-symlinked .attest directory. Move the entry blocking that path, then retry.`,
-      path,
+      details: { file: path },
     });
   });
 });

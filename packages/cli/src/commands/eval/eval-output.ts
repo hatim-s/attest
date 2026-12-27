@@ -59,11 +59,11 @@ const renderSampledCases = ({ sampled_cases, omitted_sampled_cases }: ExecutedRu
 /** Says how the run compares with its baseline, and names the cases that passed there. */
 const renderComparison = ({ comparison, runId }: ExecutedRun): string[] => {
   if (comparison === undefined) return [];
-  const { baseline_run_id, counts, newly_errored } = comparison;
+  const { baseline_run_id, counts, newly_errored_count } = comparison;
   const { regressed_cases, omitted_regressed_cases } = comparison;
 
   return [
-    `Compared with ${baseline_run_id}: ${changePhrase({ counts, newlyErrored: newly_errored })}`,
+    `Compared with ${baseline_run_id}: ${changePhrase({ counts, newlyErrored: newly_errored_count })}`,
     ...regressed_cases.map(({ test_id, case_id }) => `  regressed: ${test_id}/${case_id}`),
     ...(omitted_regressed_cases === 0
       ? []
@@ -79,7 +79,7 @@ const renderComparison = ({ comparison, runId }: ExecutedRun): string[] => {
  */
 const renderDiffHint = ({ comparison, runId }: ExecutedRun): string[] =>
   comparison === undefined
-    ? ['Compare with a baseline run:', `  attest diff <base-run-id> ${runId}`]
+    ? ['Compare with a baseline run:', `  attest diff <baseline-run-id> ${runId}`]
     : [`  attest diff ${comparison.baseline_run_id} ${runId}`];
 
 /**
@@ -106,7 +106,7 @@ const renderHumanFinalResult = (
     ...(selection === undefined
       ? []
       : [
-          `  selection: ${selection.selected_cases} of ${selection.total_cases} cases, ${selection.matched_cases} matched`,
+          `  selection: ${selection.selected_cases} of ${selection.available_cases} cases, ${selection.matched_cases} matched`,
           ...(selection.sample === undefined ? [] : [`  sample seed: ${selection.sample.seed}`]),
           ...renderSampledCases(run),
         ]),

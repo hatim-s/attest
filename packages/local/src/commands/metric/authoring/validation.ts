@@ -8,7 +8,7 @@ import {
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
-import { LocalError } from '../../../errors/index.js';
+import { LocalError, type RequestPointer } from '../../../errors/index.js';
 import { isSensitiveFieldName } from '../../../internal/redaction.js';
 import {
   SECRET_REFERENCE_HINT,
@@ -88,7 +88,7 @@ const assertSafeMetricResource = Effect.fn('assertSafeMetricResource')(function*
     }
   }
 
-  const pending: Array<{ path: string; value: JsonValue }> =
+  const pending: Array<{ path: RequestPointer; value: JsonValue }> =
     request.body === undefined
       ? []
       : [{ path: '/metric/definition/request/body', value: request.body }];

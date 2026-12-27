@@ -1,5 +1,6 @@
 import { AttestError } from '@attest/contracts';
-import { StoreError, type RunFailureReason } from '@attest/core';
+import type { RunFailureReason } from '@attest/contracts';
+import { StoreError } from '@attest/core';
 import type * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';

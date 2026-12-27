@@ -138,7 +138,7 @@ examples, and request schema.
 
 `--env NAME=VARIABLE_NAME` gives the agent process a variable `NAME`. Attest saves only
 `VARIABLE_NAME` and reads its value when the agent runs. `--header-env Authorization=AGENT_TOKEN`
-does the same for an HTTP header. The part after `=` must be the name of a variable. Attest refuses a
+does the same for an HTTP header. `--env NAME` is short for `--env NAME=NAME`. The part after `=` must be the name of a variable. Attest refuses a
 value there, such as `ghp_` and 36 letters, without printing it, so a secret pasted there is not
 saved. The same check covers `from_env` in a file you edit by hand.
 
@@ -262,10 +262,14 @@ Probe with an inline JSON value, a file, stdin, or a complete command request:
 
 ```sh
 attest agent test support --input '{"question":"ping"}' --output json
+attest agent test support --input hello
 attest agent test support --input-file ./input.json --output json
 attest agent test support --input-file - --output json
 attest agent test --from-json ./agent-test.json --output json
 ```
+
+`--input` takes JSON. Text that is not JSON and does not start with `{`, `[` or `"` is read as plain
+text, and the result has the warning `value_read_as_text`.
 
 `--watch` is human-only. `--record` stores the probe as a run in `.attest/runs.db`. A probe without
 it does not write to the run store. Configured sandbox artifact export can still write files. For rename and remove, see [Rename and remove](./index.md#rename-and-remove).

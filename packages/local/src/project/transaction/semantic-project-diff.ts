@@ -1,6 +1,13 @@
 import { escapeJsonPointerSegment, isJsonArray, parseWithSchemaSync } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
-import type { ProjectResources, JsonValue, TestCase } from '@attest/contracts';
+import type {
+  FieldChange,
+  JsonValue,
+  ProjectResources,
+  ResourceReference,
+  SemanticOperation,
+  TestCase,
+} from '@attest/contracts';
 
 import { contentHash, canonicalStringify, datasetMetadataForHash } from '@attest/core';
 
@@ -10,10 +17,7 @@ import { ProjectTransactionError } from './project-transaction-error.js';
 import type {
   ProjectRenameHint,
   ProjectResourceKind,
-  SemanticFieldChange,
   SemanticProjectDiff,
-  SemanticProjectOperation,
-  SemanticReference,
 } from './transaction-types.js';
 
 type ResourceValue = JsonValue & { id: string };
@@ -47,7 +51,7 @@ const diffIdentityArray = (
   before: readonly JsonValue[],
   after: readonly JsonValue[],
   path: string,
-): SemanticFieldChange[] | undefined => {
+): FieldChange[] | undefined => {
   if (!path.endsWith('/cases') || before.length + after.length === 0) return undefined;
   const beforeRecords = identityValues(before);
   const afterRecords = identityValues(after);
@@ -82,7 +86,7 @@ const diffIdentityArray = (
 };
 
 /** Produces deterministic field-level changes without including authored values. */
-const diffJsonFields = (before: JsonValue, after: JsonValue, path = ''): SemanticFieldChange[] => {
+const diffJsonFields = (before: JsonValue, after: JsonValue, path = ''): FieldChange[] => {
   if (Object.is(before, after)) {
     return [];
   }
@@ -91,7 +95,7 @@ const diffJsonFields = (before: JsonValue, after: JsonValue, path = ''): Semanti
     const identityChanges = diffIdentityArray(before, after, path);
 
     if (identityChanges !== undefined) return identityChanges;
-    const changes: SemanticFieldChange[] = [];
+    const changes: FieldChange[] = [];
     const length = Math.max(before.length, after.length);
 
     for (let index = 0; index < length; index += 1) {
@@ -133,8 +137,8 @@ const diffJsonFields = (before: JsonValue, after: JsonValue, path = ''): Semanti
   return [{ change: 'update', path: path || '' }];
 };
 
-const referencesForProject = (project: ProjectResources): SemanticReference[] => {
-  const references: SemanticReference[] = [];
+const referencesForProject = (project: ProjectResources): ResourceReference[] => {
+  const references: ResourceReference[] = [];
 
   const addCaseRefs = (cases: readonly TestCase[], prefix: string) =>
     cases.forEach((testCase, caseIndex) => {
@@ -168,7 +172,7 @@ const referencesForProject = (project: ProjectResources): SemanticReference[] =>
   );
 };
 
-const referenceKey = ({ id, path, type }: SemanticReference): string => `${type}:${id}:${path}`;
+const referenceKey = ({ id, path, type }: ResourceReference): string => `${type}:${id}:${path}`;
 
 const diffReferences = (before: ProjectResources, after: ProjectResources) => {
   const oldReferences = referencesForProject(before);
@@ -215,10 +219,10 @@ const valuesByKind = (
 };
 
 const referencesForResource = (
-  references: readonly SemanticReference[],
+  references: readonly ResourceReference[],
   kind: ProjectResourceKind,
   id: string,
-): SemanticReference[] =>
+): ResourceReference[] =>
   references.filter((reference) =>
     kind === 'test' ? reference.path.startsWith(`/tests/${id}/`) : reference.id === id,
   );
@@ -228,9 +232,9 @@ type OperationOptions = {
   before?: JsonValue;
   id: string;
   kind: ProjectResourceKind;
-  op: SemanticProjectOperation['op'];
+  op: SemanticOperation['op'];
   previousId?: string;
-  references: { added: readonly SemanticReference[]; removed: readonly SemanticReference[] };
+  references: { added: readonly ResourceReference[]; removed: readonly ResourceReference[] };
 };
 
 const makeOperation = ({
@@ -241,8 +245,8 @@ const makeOperation = ({
   op,
   previousId,
   references,
-}: OperationOptions): SemanticProjectOperation => {
-  const assembledFields: SemanticProjectOperation = {
+}: OperationOptions): SemanticOperation => {
+  let operation: SemanticOperation = {
     changes:
       before === undefined || after === undefined ? [] : diffJsonFields(before, after).sort(byPath),
     op,
@@ -251,25 +255,19 @@ const makeOperation = ({
     resource: { id, type: kind },
   };
 
-  if (!(after === undefined)) {
-    assembledFields.new_content_hash = contentHash(after);
-  }
+  if (after !== undefined) operation = { ...operation, new_content_hash: contentHash(after) };
 
-  if (before !== undefined) {
-    assembledFields.old_content_hash = contentHash(before);
-  }
+  if (before !== undefined) operation = { ...operation, old_content_hash: contentHash(before) };
 
-  if (!(previousId === undefined)) {
-    assembledFields.previous_id = previousId;
-  }
+  if (previousId !== undefined) operation = { ...operation, previous_id: previousId };
 
-  return assembledFields;
+  return operation;
 };
 
-const byPath = (left: SemanticFieldChange, right: SemanticFieldChange): number =>
+const byPath = (left: FieldChange, right: FieldChange): number =>
   left.path.localeCompare(right.path);
 
-const operationKey = (operation: SemanticProjectOperation): string =>
+const operationKey = (operation: SemanticOperation): string =>
   `${operation.resource.type}:${operation.resource.id}:${operation.op}`;
 
 /** Computes the stable semantic model shared by preview and commit results. */
@@ -279,7 +277,7 @@ const createSemanticProjectDiff = (
   options: { renames?: readonly ProjectRenameHint[]; warnings?: readonly string[] } = {},
 ): SemanticProjectDiff => {
   const references = diffReferences(before, after);
-  const operations: SemanticProjectOperation[] = [];
+  const operations: SemanticOperation[] = [];
   const renameKeys = new Set<string>();
 
   for (const rename of options.renames ?? []) {

@@ -9,6 +9,10 @@ import { ReleaseFailure } from '../../../_tests_/support/release-failure.js';
 import { LocalError } from '../../../errors/index.js';
 import { CommandCleanup, withCommandCleanup } from '../command-cleanup.js';
 import { readCommandRequest } from '../command-request.js';
+import { parseDuration } from '../authoring-parsing.js';
+import { parseJsonFlag, plainTextWarnings, readValueFlag } from '../read-value-flag.js';
+import { parseSecretBindings } from '../secret-bindings.js';
+import { valueFromExit } from '../../../internal/effect-exit.js';
 
 /** Extracts the owned typed failure without flattening runtime defects. */
 const failure = <A, E>(exit: Exit.Exit<A, E>) => {
@@ -173,5 +177,53 @@ describe('native command failure and cleanup precedence', () => {
 
     expect(Cause.hasDies(cause)).toBe(false);
     expect(cause.reasons.find(Cause.isFailReason)?.error).toMatchObject({ code: 'cli_usage' });
+  });
+});
+
+const read = <A>(program: Effect.Effect<A, LocalError>): Promise<A> =>
+  Effect.runPromiseExit(program).then((exit) => valueFromExit(exit));
+
+describe('flag values', () => {
+  it('reads a case value as text only when it cannot be meant as JSON', async () => {
+    expect(await read(readValueFlag('hello', '--input'))).toBe('hello');
+    expect(await read(readValueFlag('42', '--input'))).toBe(42);
+    expect(await read(readValueFlag('"42"', '--input'))).toBe('42');
+
+    for (const value of ["{'q': 'hi'}", '[1,', '"open', ' ']) {
+      await expect(read(readValueFlag(value, '--input'))).rejects.toMatchObject({
+        path: '--input',
+      });
+    }
+
+    expect(plainTextWarnings({ '--input': 'hello', '--expected': '42' })).toEqual([
+      { code: 'value_read_as_text', message: '--input is not JSON, so it was read as text.' },
+    ]);
+  });
+
+  it('shows how to write JSON for a flag without repeating what was typed', async () => {
+    const failure = read(parseJsonFlag('review-fake-token', '--value'));
+    await expect(failure).rejects.toHaveProperty('message', '--value is not valid JSON.');
+    await expect(failure).rejects.toHaveProperty(
+      'hint',
+      expect.stringContaining(`--value '"your text"'`),
+    );
+  });
+
+  it('says what is wrong with a duration', async () => {
+    const failure = read(parseDuration('30', '--timeout'));
+    await expect(failure).rejects.toHaveProperty('message', '"30" has no unit.');
+    await expect(failure).rejects.toHaveProperty('hint', expect.stringContaining('--timeout 30s'));
+    await expect(read(parseDuration('0s', '--timeout'))).rejects.toMatchObject({
+      message: '"0s" is not a usable duration.',
+    });
+  });
+
+  it('reads a bare environment name as itself for --env only', async () => {
+    expect(await read(parseSecretBindings(['MODE', 'KEY=OTHER'], '--env'))).toEqual({
+      MODE: { from_env: 'MODE' },
+      KEY: { from_env: 'OTHER' },
+    });
+    await expect(read(parseSecretBindings(['not-a-name'], '--env'))).rejects.toThrow();
+    await expect(read(parseSecretBindings(['MODE'], '--header-env'))).rejects.toThrow();
   });
 });

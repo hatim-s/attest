@@ -4,13 +4,7 @@ import { access, mkdir, readFile, readdir, readlink, unlink, writeFile } from 'n
 import { join } from 'node:path';
 import { hostname } from 'node:os';
 
-import {
-  parseWithSchemaSync,
-  cliHelpSchema,
-  isJsonObject,
-  isJsonValue,
-  type JsonValue,
-} from '@attest/contracts';
+import { isJsonObject, isJsonValue, type JsonValue } from '@attest/contracts';
 import { DEFAULT_PAGE_LIMIT } from '@attest/core/records';
 import { applyProjectMutation, loadProject } from '@attest/local/project';
 import { openStore, withStoreScope } from '@attest/local/store';
@@ -21,6 +15,7 @@ import {
   runCommand,
   runJson,
   temporaryDirectory,
+  runHelp,
 } from './support/cli-test-support.js';
 import { fixtureAgent, projectResources } from './support/project-fixture.js';
 
@@ -198,12 +193,8 @@ describe('project commands', () => {
     expect(alias.exitCode).toBe(0);
     expect(alias.document).toMatchObject({ ok: true, command: 'project.init' });
 
-    const help = await runJson(parent, ['help', 'init']);
-
-    if (!help.document.ok) throw new Error('Expected init help.');
-    expect(parseWithSchemaSync(cliHelpSchema, help.document.result).command.alias_for).toBe(
-      'project.init',
-    );
+    const help = await runHelp(parent, ['init']);
+    expect(help.command.alias_for).toBe('project.init');
   });
 
   it('reports an expected-project-hash conflict without writing', async () => {
@@ -256,15 +247,15 @@ describe('project commands', () => {
     const cases = [
       {
         argv: ['project', 'init', 'positional', '--project', 'flag-project'],
-        expected: ['directory', 'project'],
+        expected: ['--project', '<directory>'],
       },
       {
         argv: ['project', 'init', 'positional', '--from-json', requestPath],
-        expected: ['directory'],
+        expected: ['<directory>'],
       },
       {
         argv: ['project', 'init', '--from-json', '-', '--name', 'Flag Name', '--dry-run'],
-        expected: ['dry-run', 'name'],
+        expected: ['--dry-run', '--name'],
       },
     ];
 
@@ -278,18 +269,10 @@ describe('project commands', () => {
 
     expect((await readdir(parent)).sort()).toEqual(['request.json']);
 
-    const help = await runJson(parent, ['help', 'project', 'init']);
-
-    if (!help.document.ok) throw new Error('Expected project init help.');
-    const { options } = parseWithSchemaSync(cliHelpSchema, help.document.result).command;
-    expect(options.find(({ name }) => name === 'from-json')?.conflicts).toEqual([
-      'directory',
-      'project',
-      'name',
-      'dry-run',
-      'yes',
-      'if-project-hash',
-    ]);
+    const help = await runHelp(parent, ['project', 'init']);
+    expect(help.command.constraints).toContain(
+      '--from-json replaces every other argument and option except --project, --output, --non-interactive.',
+    );
   });
 
   it('lists and shows canonical resources, then returns aggregate validation diagnostics', async () => {
@@ -428,7 +411,7 @@ describe('project commands', () => {
     expect(listed.exitCode).toBe(0);
     expect(listed.document).toMatchObject({
       ok: true,
-      result: { items: [...ids].reverse().map((id) => ({ id })) },
+      result: { resource_type: 'run', items: [...ids].reverse().map((id) => ({ run_id: id })) },
     });
   });
 
@@ -478,7 +461,7 @@ describe('project commands', () => {
     expect(result.errors.join('\n')).toContain(run.id);
     expect(JSON.parse(result.output[0] ?? '')).toMatchObject({
       ok: true,
-      result: { items: [{ id: run.id, status: 'failed' }] },
+      result: { items: [{ run_id: run.id, status: 'failed', reason: { code: 'interrupted' } }] },
     });
     const shown = await runJson(root, ['show', 'run', run.id]);
     expect(shown.document).toMatchObject({

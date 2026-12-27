@@ -32,7 +32,7 @@ const openEvalProjectStore = Effect.fn('openEvalProjectStore')(
     }).pipe(
       Effect.mapError((error) =>
         error.cause === undefined
-          ? new LocalError('run_failed', unsafe, { path: configuredPath })
+          ? new LocalError('run_failed', unsafe, { file: configuredPath })
           : runStoreError(configuredPath, error),
       ),
     );
@@ -41,7 +41,7 @@ const openEvalProjectStore = Effect.fn('openEvalProjectStore')(
 
     const changed = () =>
       new LocalError('run_failed', 'The eval store directory changed during opening.', {
-        path: storePath,
+        file: storePath,
       });
 
     const before = yield* boundaryCall(() => lstat(directory, { bigint: true }));

@@ -1,12 +1,20 @@
 import * as Effect from 'effect/Effect';
-import type { CommandRequest, MetricResource, ProjectResources, TestCase } from '@attest/contracts';
+import type {
+  ChangeResult,
+  CommandRequest,
+  MetricResource,
+  ProjectResources,
+  SemanticOperation,
+  TestCase,
+} from '@attest/contracts';
 
 import { ungradedTestWarnings } from '../test/ungraded-test-warnings.js';
 import { LocalError } from '../../errors/index.js';
 import { caseMetricReferences } from '../../project/case-metric-references.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
-import type { SemanticProjectOperation } from '../../project/transaction/index.js';
-import type { CommandResult, MutationResult } from '../shared/command-result.js';
+import type { CommandResult } from '../shared/command-result.js';
+import { confirmationRequired } from '../shared/confirmation-required.js';
+import { nextCommand } from '../shared/next-command.js';
 import { executeProjectMutation, loadMutationProject } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
 import { assertNewId, findResource, upsertDefinition } from '../shared/resource-lookup.js';
@@ -133,7 +141,7 @@ const buildMetricMutation = Effect.fn('buildMetricMutation')(function* (
     case 'metric.import': {
       const metric = yield* readImportedMetricResource(
         request.source,
-        request.as,
+        request.metric_id,
         request.name,
         options.workingDirectory,
         options.readStdin,
@@ -170,7 +178,7 @@ const buildMetricMutation = Effect.fn('buildMetricMutation')(function* (
 
       if (references.length > 0 && request.detach !== true) {
         return yield* new LocalError('project_invalid', 'Referenced metrics cannot be removed.', {
-          path: request.metric_id,
+          path: '/metric_id',
           hint: 'Detach the metric from every test and case, or pass `--detach` explicitly.',
           details: { reference_paths: references },
         });
@@ -196,7 +204,7 @@ const buildMetricMutation = Effect.fn('buildMetricMutation')(function* (
   }
 });
 
-const renderOperations = (operations: readonly SemanticProjectOperation[]): string =>
+const renderOperations = (operations: readonly SemanticOperation[]): string =>
   operations
     .map((operation) => {
       const previous = operation.previous_id === undefined ? '' : ` from ${operation.previous_id}`;
@@ -238,30 +246,30 @@ const runMetricMutationCommand = Effect.fn('runMetricMutationCommand')(function*
             return yield* new LocalError('cancelled', 'Metric mutation was not confirmed.');
           }
         } else if (destructive) {
-          return yield* new LocalError(
-            'cli_missing_input',
-            'Metric removal requires confirmation.',
-            {
-              path: '--yes',
-              hint: 'Pass --yes, set `yes: true`, or preview with --dry-run.',
-            },
+          return yield* confirmationRequired(
+            `Removing metric ${built.metric.id} needs confirmation.`,
           );
         }
       }),
   });
 
   const dryRun = options.request.dry_run === true;
+  const resource = { id: built.metric.id, type: 'metric' as const };
+
+  let result: ChangeResult = {
+    committed: mutation.committed,
+    dry_run: dryRun,
+    resource,
+    operations: mutation.diff.operations,
+  };
+
+  if (!dryRun) result = { ...result, next_command: nextCommand(built.candidate, resource) };
 
   return {
     operation: 'mutation' as const,
     projectHashBefore: mutation.projectHashBefore,
     projectHashAfter: mutation.projectHashAfter,
-    result: {
-      committed: mutation.committed,
-      dry_run: dryRun,
-      resource: { id: built.metric.id, type: 'metric' as const },
-      operations: mutation.diff.operations,
-    },
+    result,
     warnings: [
       ...(built.warnings ?? []).map((message) => ({ code: 'metric_references_detached', message })),
       ...(options.request.command === 'metric.remove' && options.request.detach === true
@@ -273,7 +281,7 @@ const runMetricMutationCommand = Effect.fn('runMetricMutationCommand')(function*
           )
         : []),
     ],
-  } satisfies CommandResult<'mutation', MutationResult>;
+  } satisfies CommandResult<'mutation', ChangeResult>;
 });
 
 export { runMetricMutationCommand, type MetricAuthoringRequest, type MetricMutationCommandOptions };
