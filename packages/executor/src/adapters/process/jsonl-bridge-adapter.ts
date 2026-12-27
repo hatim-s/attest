@@ -87,6 +87,7 @@ type BridgeLifetime = {
   deadlineAt?: number;
   eventCount: number;
   totalEvidenceBytes: number;
+  restartsBeforeWrite: number;
 };
 
 /** Owns one native process generation and settles every request sent to it. */
@@ -109,6 +110,7 @@ class JsonlBridgeProcess {
   private readonly callerAbort = (): void =>
     this.failSession(new AgentInvocationError('cancelled', 'JSONL bridge run was cancelled.'));
   private oversizedLine = false;
+  private wroteRequest = false;
   private sequence = 0;
   private runTimer?: NodeJS.Timeout;
 
@@ -187,9 +189,15 @@ class JsonlBridgeProcess {
     session.writer = yield* Effect.forever(
       Effect.gen(function* () {
         const { frame, signal } = yield* Queue.take(session.writes);
-        yield* process
-          .writeLine(frame, signal)
-          .pipe(Effect.catch((error) => Effect.sync(() => session.failSession(error))));
+        yield* process.writeLine(frame, signal).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              session.wroteRequest = true;
+              lifetime.restartsBeforeWrite = 0;
+            }),
+          ),
+          Effect.catch((error) => Effect.sync(() => session.failSession(error))),
+        );
       }),
     ).pipe(Effect.interruptible, Effect.forkIn(scope));
     session.reader = yield* Effect.forever(
@@ -248,6 +256,17 @@ class JsonlBridgeProcess {
   /** A framing overflow requires a fresh process before another request can be sent. */
   get needsRestart(): boolean {
     return this.oversizedLine;
+  }
+
+  /** Gives an unsolicited overflow one fresh process before opening circuit for this run. */
+  allowRestart(): boolean {
+    if (this.wroteRequest) return true;
+
+    if (this.lifetime.restartsBeforeWrite > 0) return false;
+
+    this.lifetime.restartsBeforeWrite += 1;
+
+    return true;
   }
 
   /** Owns settlement until acknowledgement or fallback; undefined means no request was sent. */
@@ -404,7 +423,13 @@ class JsonlBridgeProcess {
 
     if (overflow) {
       this.oversizedLine = true;
-      this.failSession(capError('JSONL bridge line exceeds its event byte cap.'));
+
+      const message =
+        this.pending.size > 1
+          ? `JSONL bridge line exceeds its event byte cap. All ${this.pending.size} in-flight requests failed.`
+          : 'JSONL bridge line exceeds its event byte cap.';
+
+      this.failSession(capError(message));
     }
   }
 
@@ -695,6 +720,7 @@ const startJsonlBridgeAgent = Effect.fn('startJsonlBridgeAgent')(function* (
     deadlineAt: runMs === undefined ? undefined : performance.now() + runMs,
     eventCount: 0,
     totalEvidenceBytes: 0,
+    restartsBeforeWrite: 0,
   };
 
   const start = () => Scope.provide(JsonlBridgeProcess.start(agent, options, lifetime), parent);
@@ -722,10 +748,18 @@ const startJsonlBridgeAgent = Effect.fn('startJsonlBridgeAgent')(function* (
           return current.failure(new AgentInvocationError('network', 'JSONL bridge is closed.'), 0);
 
         if (current.needsRestart) {
-          yield* restartLock.withPermit(
+          const overflow = yield* restartLock.withPermit(
             Effect.uninterruptible(
               Effect.gen(function* () {
                 if (closed || aborted() || !current.needsRestart) return;
+
+                if (!current.allowRestart()) {
+                  return current.failure(
+                    capError('JSONL bridge exceeded its line cap again before writing a request.'),
+                    0,
+                  );
+                }
+
                 // Start the replacement only after the old process and its readers have settled.
                 yield* closeProcess(current);
 
@@ -734,6 +768,7 @@ const startJsonlBridgeAgent = Effect.fn('startJsonlBridgeAgent')(function* (
             ),
           );
 
+          if (overflow !== undefined) return overflow;
           continue;
         }
 

@@ -91,7 +91,9 @@ If a JSONL bridge emits a line over its byte limit, Attest fails the affected
 requests and closes that process. Later cases start a fresh bridge once cleanup
 is confirmed. A multiplexed bridge can have several requests in flight when
 this happens. Attest fails those requests because it cannot safely match the
-oversized line to a request or replay work the process may have performed.
+oversized line to a request or replay work the process may have performed. If the
+replacement also overflows before accepting a request, Attest stops restarting
+the bridge for that run.
 
 The callback flags also set the fetch templates and the receiver:
 
