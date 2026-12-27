@@ -118,6 +118,25 @@ describe('mapped HTTP adapter', () => {
     });
   });
 
+  it('warns about a top-level OTLP trace without an extraction pointer', async () => {
+    const fixture = await startServer((_incoming, response) => {
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({ data: { result: 'answer' }, trace: { resourceSpans: [] } }));
+    });
+
+    const result = await Effect.runPromise(
+      invokeMappedHttpAgent(directAgent(fixture.origin), request),
+    );
+
+    expect(result.status).toBe('ok');
+    expect(result.warnings).toContainEqual(
+      expect.objectContaining({
+        code: 'invalid_trace',
+        message: 'Dropped an OTLP trace. Expected an attest.trace document.',
+      }),
+    );
+  });
+
   it('caps hostile response bodies before parsing', async () => {
     const fixture = await startServer((_incoming, response) => {
       response.setHeader('content-type', 'application/json');

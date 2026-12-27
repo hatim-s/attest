@@ -21,6 +21,7 @@ export {
   parseAgentCompletion,
   parseAgentRequest,
   parseAgentResponse,
+  droppedOtlpTraceWarning,
   parseMetricRequest,
   parseMetricResult,
   parseTrace,

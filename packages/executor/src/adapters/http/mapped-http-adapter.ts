@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { withHttpSignal } from './http-effects.js';
 import {
+  droppedOtlpTraceWarning,
   isJsonArray,
   isJsonObject,
   parseAgentResponse,
@@ -142,6 +143,18 @@ const invokeMappedHttpAgent = Effect.fn('http.invokeMapped')(function* (
           }
 
           const warnings = [...report.warnings];
+          const trace = isJsonObject(response.raw) ? response.raw.trace : undefined;
+
+          if (
+            agent.transport.extraction.trace_pointer === undefined &&
+            isJsonObject(trace) &&
+            trace.schema !== 'attest.trace'
+          ) {
+            const warning = droppedOtlpTraceWarning(trace);
+
+            if (warning !== undefined) warnings.push(warning);
+          }
+
           const artifacts = isJsonObject(response.raw) ? response.raw.artifacts : undefined;
 
           if (

@@ -1,3 +1,4 @@
+import type { JsonValue } from '../project/shared.js';
 import * as Predicate from 'effect/Predicate';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
@@ -97,12 +98,24 @@ const reportUnknownAgentResponseFields = (candidate: unknown): ContractWarning[]
     }));
 };
 
-/** Names OTLP exports explicitly when the agent used the Attest trace slot. */
-const reportInvalidTrace = (issues: ContractIssue[], otlp: boolean): ContractWarning => ({
+/** Reports the dropped trace warning shared by native and mapped response parsing. */
+const droppedOtlpTraceWarning = (candidate: JsonValue | undefined): ContractWarning | undefined => {
+  if (
+    !Predicate.isObject(candidate) ||
+    (!Object.hasOwn(candidate, 'resourceSpans') && !Object.hasOwn(candidate, 'resource_spans'))
+  )
+    return undefined;
+
+  return {
+    path: 'trace',
+    message: 'Dropped an OTLP trace. Expected an attest.trace document.',
+    code: 'invalid_trace',
+  };
+};
+
+const reportInvalidTrace = (issues: ContractIssue[]): ContractWarning => ({
   path: 'trace',
-  message: otlp
-    ? 'Dropped an OTLP trace. Expected an attest.trace document.'
-    : `Dropped an invalid trace. ${issues.map((issue) => `${issue.path}: ${issue.message}`).join('; ')}`,
+  message: `Dropped an invalid trace. ${issues.map((issue) => `${issue.path}: ${issue.message}`).join('; ')}`,
   code: 'invalid_trace',
 });
 
@@ -138,14 +151,13 @@ const parseAgentResponse = (candidate: unknown): ParseReport<AgentResponse> => {
   const parsedTrace = parseTrace(trace);
 
   if (!parsedTrace.ok) {
-    const otlp =
-      Predicate.isObject(trace) &&
-      (Object.hasOwn(trace, 'resourceSpans') || Object.hasOwn(trace, 'resource_spans'));
-
     return {
       ok: true,
       value: response,
-      warnings: [...warnings, reportInvalidTrace(parsedTrace.error, otlp)],
+      warnings: [
+        ...warnings,
+        droppedOtlpTraceWarning(trace) ?? reportInvalidTrace(parsedTrace.error),
+      ],
     };
   }
 
@@ -199,6 +211,7 @@ export {
   parseMetricRequest,
   parseMetricResult,
   parseTrace,
+  droppedOtlpTraceWarning,
   type ContractIssue,
   type ContractWarning,
   type ParseReport,
