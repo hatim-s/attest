@@ -20,7 +20,8 @@ import { nextCommand } from '../shared/next-command.js';
 import { executeProjectMutation } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
 import { upsertDefinition } from '../shared/resource-lookup.js';
-import { caseInputMappingWarning } from './authoring/case-input-mapping.js';
+import { caseInputMappingWarning, importedInputRepair } from './authoring/case-input-mapping.js';
+import { curlImportCommand } from './curl-import-command.js';
 import { createBaseEnvironment } from './adapter/resolve-native-agent.js';
 import { executableExists, inspectNativeCommand } from './adapter/native-command-paths.js';
 import type { AgentMutationCommandOptions, AgentMutationRequest, AgentRequest } from './types.js';
@@ -40,6 +41,8 @@ type AgentMutationOptions = {
   request: Pick<AgentMutationRequest, 'command' | 'dry_run' | 'if_project_hash' | 'yes'>;
   warnings?: CliWarning[];
   notes?: readonly string[];
+  /** The next step, when the agent needs a repair before the usual one makes sense. */
+  repairCommand?: string;
 };
 
 /** Previews, confirms, and publishes one agent mutation with the rendered semantic diff. */
@@ -52,6 +55,7 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
   request,
   warnings,
   notes,
+  repairCommand,
 }: AgentMutationOptions) {
   const renderPreview = (
     preview: Effect.Success<ReturnType<typeof executeProjectMutation>>,
@@ -122,7 +126,10 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
     changeResult = { ...changeResult, definition_preview: confirmation.definitionPreview };
 
   if (request.dry_run !== true)
-    changeResult = { ...changeResult, next_command: nextCommand(candidate, resource) };
+    changeResult = {
+      ...changeResult,
+      next_command: repairCommand ?? nextCommand(candidate, resource),
+    };
 
   return {
     operation: 'mutation' as const,
@@ -230,9 +237,14 @@ const saveAgentResource = Effect.fn('saveAgentResource')(function* (
 
   const warnings = [...importWarnings, ...startup.warnings];
 
-  const mappingWarning = caseInputMappingWarning(transport, {
-    imported: request.command === 'agent.import',
-  });
+  const repair =
+    request.command === 'agent.import' && request.source_type === 'curl'
+      ? importedInputRepair(transport, (mapBody) =>
+          curlImportCommand(request, { mapBody, project: options.project }),
+        )
+      : undefined;
+
+  const mappingWarning = repair?.warning ?? caseInputMappingWarning(transport);
 
   if (mappingWarning !== undefined)
     warnings.push({ code: 'case_input_not_mapped', message: mappingWarning });
@@ -244,6 +256,7 @@ const saveAgentResource = Effect.fn('saveAgentResource')(function* (
     request,
     warnings,
     notes: startup.notes,
+    repairCommand: repair?.command,
     confirmation: {
       definitionPreview,
       interactive: options.interactive,

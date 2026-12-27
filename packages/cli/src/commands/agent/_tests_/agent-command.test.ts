@@ -106,7 +106,9 @@ it('leads from a URL to the import, and says which field each option names', asy
   );
   expect(document).toHaveProperty(
     'warnings.0.message',
-    expect.stringContaining('Add `--map-body /question=`'),
+    expect.stringContaining(
+      '`attest agent import api.curl --as api --map-body /question= --replace`',
+    ),
   );
 
   // The pasted value may be a secret, so the message names the body field only.

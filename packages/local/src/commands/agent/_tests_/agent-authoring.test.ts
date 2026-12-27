@@ -191,7 +191,9 @@ describe('agent import', () => {
     expect(warnings?.map(({ message }) => message)).toEqual([
       expect.stringContaining('header values as plain text: "X-Trace".'),
       expect.stringContaining('query values as plain text: "locale", "key".'),
-      'Every case would send the same request. Write `{{input}}` in the request body or URL where the case input belongs.',
+      expect.stringMatching(
+        /^Every case would send the same request\. Write `\{\{input\}\}` .* belongs, then run `.* --replace`\.$/u,
+      ),
     ]);
     expect(result.definition_preview).toMatchObject({
       request: {
@@ -204,6 +206,64 @@ describe('agent import', () => {
     // The saved agent loads again: every later check accepts what the user allowed.
     const { agents } = valueFromExit(await Effect.runPromiseExit(loadProject({ project: root })));
     expect(agents.find(({ id }) => id === 'literal')).toBeDefined();
+  });
+
+  it('gives the whole import command when nothing reads the case input', async () => {
+    const root = await createAgentProject();
+    await writeFile(
+      join(root, 'my chat'),
+      `curl https://agent.example/chat -H 'Authorization: Bearer secret-fake' --json '{"lang":"en","chat":{"question":"Hi"}}'`,
+    );
+
+    const fields = {
+      agentId: 'chat',
+      attemptTimeout: '2m',
+      bearerEnv: 'CHAT_TOKEN',
+      responsePointer: '/data/reply',
+      retries: '2',
+      retryDelay: '1s',
+      source: 'my chat',
+    };
+
+    const { result, warnings } = await importCurl(root, fields);
+
+    const command = `attest agent import 'my chat' --type curl --as chat --project ${root} --bearer-env CHAT_TOKEN --map-body /chat/question= --response-pointer /data/reply --attempt-timeout 120000ms --retries 2 --retry-delay 1000ms --replace`;
+
+    expect(result.next_command).toBe(command);
+    expect(warnings?.at(-1)?.message).toBe(
+      `Every case would send the same request. To put the case input in the \`/chat/question\` field, run \`${command}\`.`,
+    );
+    expect(JSON.stringify(warnings)).not.toContain('secret-fake');
+
+    const repaired = await importCurl(root, {
+      ...fields,
+      mapBody: ['/chat/question='],
+      replace: true,
+    });
+
+    expect(repaired.warnings?.map(({ code }) => code)).not.toContain('case_input_not_mapped');
+    expect(repaired.result.next_command).toContain('attest agent test chat');
+  });
+
+  it('repairs an import in JSON when no flags can repeat it', async () => {
+    const root = await createAgentProject();
+    await writeFile(
+      join(root, 'chat.curl'),
+      `curl https://agent.example/chat --json '{"question":"Hi"}'`,
+    );
+
+    const { result, warnings } = await importAgent(root, {
+      schema: COMMAND_REQUEST_SCHEMA_ID,
+      command: 'agent.import',
+      source: 'chat.curl',
+      source_type: 'curl',
+      agent_id: 'chat',
+      extraction: { result_pointer: '/answer' },
+      limits: { artifact_count: 2 },
+    });
+
+    expect(warnings?.at(-1)?.message).toContain('to `placeholders` in the request');
+    expect(result.next_command).toContain('attest agent test chat');
   });
 
   it('reads a project-contained cURL body file and rejects outside, symlinked, and oversized ones', async () => {

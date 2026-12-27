@@ -86,36 +86,72 @@ const missingInputField = ({ transport }: AgentResource, input: JsonValue): stri
 /** Field names that chat and question APIs give to the text of a user. */
 const TEXT_FIELD = /^(?:content|input|message|prompt|query|question|text)$/iu;
 
-/** Finds the body field that most likely holds the text of a user. */
-const findTextField = (body: JsonValue | undefined, path: string[] = []): string[] | undefined => {
-  if (!isJsonObject(body) && !isJsonArray(body)) return undefined;
+/** Finds the first text in a document whose field has one of these names. */
+const findTextField = (
+  document: JsonValue | undefined,
+  names: RegExp,
+  path: string[] = [],
+): string[] | undefined => {
+  if (!isJsonObject(document) && !isJsonArray(document)) return undefined;
 
-  for (const [name, value] of Object.entries(body)) {
+  for (const [name, value] of Object.entries(document)) {
     const found =
-      isString(value) && TEXT_FIELD.test(name)
+      isString(value) && names.test(name)
         ? [...path, name]
-        : findTextField(value, [...path, name]);
+        : findTextField(value, names, [...path, name]);
 
     if (found !== undefined) return found;
   }
 };
 
-/** Warns when a mapped request sends the same input-independent data for every case. */
-const caseInputMappingWarning = (
+const SAME_REQUEST = 'Every case would send the same request.';
+
+const WRITE_INPUT = 'Write `{{input}}` in the request body or URL where the case input belongs';
+
+/** Whether a mapped request sends the same data for every case, because nothing reads the input. */
+const ignoresCaseInput = (transport: Transport): boolean =>
+  mappedRequest(transport) !== undefined && mappedInputPointers(transport).length === 0;
+
+/** Warns when a mapped request sends the same data for every case. */
+const caseInputMappingWarning = (transport: Transport): string | undefined =>
+  ignoresCaseInput(transport) ? `${SAME_REQUEST} ${WRITE_INPUT}.` : undefined;
+
+/**
+ * Repairs an import whose request ignores the case input. The agent is saved by then, so the
+ * command replaces it. `importCommand` writes the import again, with a value for `--map-body`, or
+ * returns nothing for a request that only JSON can express.
+ */
+const importedInputRepair = (
   transport: Transport,
-  { imported = false }: { imported?: boolean } = {},
-): string | undefined => {
-  const request = mappedRequest(transport);
+  importCommand: (mapBody: string | undefined) => string | undefined,
+): { command: string | undefined; warning: string } | undefined => {
+  if (!ignoresCaseInput(transport)) return undefined;
+  const field = findTextField(mappedRequest(transport)?.body, TEXT_FIELD);
+  const target = field === undefined ? undefined : toJsonPointer(field);
+  const command = importCommand(target === undefined ? undefined : `${target}=`);
 
-  if (request === undefined || mappedInputPointers(transport).length > 0) return undefined;
-  const field = imported ? findTextField(request.body) : undefined;
+  if (target === undefined) {
+    const again =
+      command === undefined ? 'import it again with `replace` set to true' : `run \`${command}\``;
 
-  const fix =
-    field === undefined
-      ? 'Write `{{input}}` in the request body or URL where the case input belongs.'
-      : `Add \`--map-body ${shellWord(`${toJsonPointer(field)}=`)}\` to put the case input in the \`${field.join('/')}\` field.`;
+    return { command, warning: `${SAME_REQUEST} ${WRITE_INPUT}, then ${again}.` };
+  }
 
-  return `Every case would send the same request. ${fix}`;
+  const repair =
+    command === undefined
+      ? `add \`${JSON.stringify({ target_pointer: target, input_pointer: '' })}\` to \`placeholders\` in the request and set \`replace\` to true`
+      : `run \`${command}\``;
+
+  return {
+    command,
+    warning: `${SAME_REQUEST} To put the case input in the \`${target}\` field, ${repair}.`,
+  };
 };
 
-export { agentTestCommand, caseInputMappingWarning, missingInputField };
+export {
+  agentTestCommand,
+  caseInputMappingWarning,
+  findTextField,
+  importedInputRepair,
+  missingInputField,
+};
