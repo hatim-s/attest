@@ -11,6 +11,7 @@ import { formatCount } from '../../lib/format.js';
 import { useTargetHref } from '../frame/use-target-href.js';
 import { EvalHead } from './eval-head.js';
 import { EvalRunsTable } from './eval-runs-table.js';
+import { NoEvalRuns } from './no-eval-runs.js';
 import { EvalTrendPanel } from './eval-trend-panel.js';
 import '../../styles/compact/pages.css';
 import '../../styles/compact/runs.css';
@@ -58,14 +59,7 @@ const EvalRunsPage = () => {
         />
       );
 
-    if (runs.length === 0)
-      return (
-        <EmptyState
-          title="No runs yet"
-          description={`A run sends each case of ${suiteName} to the agent and records its output, steps and checks.`}
-          command={source.kind === 'local' ? `attest eval run ${suiteName}` : undefined}
-        />
-      );
+    if (runs.length === 0) return <NoEvalRuns projectKey={projectKey} suiteName={suiteName} />;
 
     return (
       <>

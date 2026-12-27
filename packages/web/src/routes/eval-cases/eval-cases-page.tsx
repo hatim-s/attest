@@ -8,6 +8,7 @@ import { useRemainingPages } from '../../api/queries/remaining-pages.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
 import { MoreRows, ROW_STEP } from '../../components/more-rows.js';
 import { formatCount, shortRunId } from '../../lib/format.js';
+import { NoEvalRuns } from '../eval/no-eval-runs.js';
 import { EvalHead } from '../eval/eval-head.js';
 import {
   CASE_FILTERS,
@@ -80,6 +81,8 @@ const EvalCasesPage = () => {
         cells: item.cells,
         standing: caseStanding(runs, item.cells),
       }));
+
+    if (runs.length === 0) return <NoEvalRuns projectKey={projectKey} suiteName={suiteName} />;
 
     if (all.length === 0)
       return (

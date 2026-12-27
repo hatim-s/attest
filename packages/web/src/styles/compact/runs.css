@@ -573,6 +573,22 @@
   .attest-compact .attest-alist li {
     grid-template-columns: 34px minmax(0, 1fr) 96px;
   }
+  .attest-compact .attest-disc .attest-alist li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .attest-compact .attest-disc .attest-alist li > :is(.attest-why, :last-child) {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .attest-compact .attest-disc .attest-alist li > .attest-why {
+    grid-row: 2;
+  }
+  .attest-compact .attest-table .attest-meter {
+    width: 100%;
+    min-width: 72px;
+    /* Forty gaps would leave the marks no width of their own. */
+    gap: 0;
+  }
   .attest-compact .attest-alist .attest-why {
     grid-column: 2 / -1;
     grid-row: 2;

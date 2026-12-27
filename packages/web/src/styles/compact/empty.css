@@ -20,6 +20,8 @@
   overflow-x: auto;
   padding: 8px 12px;
   margin: 12px auto;
+  width: fit-content;
+  text-align: left;
   max-width: 100%;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

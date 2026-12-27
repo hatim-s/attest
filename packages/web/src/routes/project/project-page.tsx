@@ -10,6 +10,7 @@ import { formatCount } from '../../lib/format.js';
 import { NewRunButton } from '../new-run/new-run-button.js';
 import { ActivityPanel } from './activity-panel.js';
 import { EvalsTable } from './evals-table.js';
+import { FirstSteps } from './first-steps.js';
 import { PassRatePanel } from './pass-rate-panel.js';
 import {
   PROJECT_RANGES,
@@ -125,11 +126,7 @@ const ProjectPage = () => {
           />
         )
       ) : items.length === 0 ? (
-        <EmptyState
-          title="No runs yet"
-          description="An eval shows up here once a run records its results."
-          command={source.kind === 'local' ? 'attest eval run' : undefined}
-        />
+        <FirstSteps projectKey={projectKey} />
       ) : (
         <EvalsTable projectKey={projectKey} evals={evals.data} />
       )}
