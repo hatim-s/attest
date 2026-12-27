@@ -1,4 +1,5 @@
 import { openBunSqliteHandle } from './bun-sqlite-handle.js';
+import { loadNodeSqlite } from './load-node-sqlite.js';
 import type { SqliteHandle } from './sqlite-handle.js';
 import { createStatementCache } from './statement-cache.js';
 
@@ -13,13 +14,9 @@ const openNodeSqliteHandle = async (
 ): Promise<SqliteHandle | undefined> => {
   if (process.versions.bun !== undefined) return openBunSqliteHandle(path, options);
 
-  let sqliteModule: typeof import('node:sqlite');
+  const sqliteModule = loadNodeSqlite();
 
-  try {
-    sqliteModule = await import('node:sqlite');
-  } catch {
-    return undefined;
-  }
+  if (sqliteModule === undefined) return undefined;
 
   const database = new sqliteModule.DatabaseSync(path, { readOnly: options.readOnly });
   // StatementSync has no finalize method. database.close() finalizes every live statement, and
