@@ -5,10 +5,11 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { justBashIsolation, type JustBashIsolationOptions } from '../just-bash.js';
 import { caseContext } from './support/case-context.js';
 
-it('keeps execution limits aligned with just-bash', () => {
-  expectTypeOf<JustBashIsolationOptions['executionLimits']>().toEqualTypeOf<
-    BashOptions['executionLimits']
-  >();
+it('keeps the supported execution limits aligned with just-bash', () => {
+  type Limits = NonNullable<JustBashIsolationOptions['executionLimits']>;
+  type BashLimits = NonNullable<BashOptions['executionLimits']>;
+
+  expectTypeOf<Limits>().toEqualTypeOf<Pick<BashLimits, keyof Limits>>();
 });
 
 describe('just-bash case isolation', () => {

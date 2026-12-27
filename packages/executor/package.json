@@ -36,11 +36,6 @@
     "test:bun": "bun test ./src/_tests_/portability.check.mjs",
     "prepublishOnly": "node ../../scripts/block-source-publish.mjs"
   },
-  "devDependencies": {
-    "vitest": "^3",
-    "fast-check": "^4.9.0",
-    "just-bash": "3.4.2"
-  },
   "files": [
     "dist",
     "LICENSE",
@@ -62,7 +57,7 @@
   },
   "description": "Agent invocation, transports, and isolated case environments.",
   "peerDependencies": {
-    "just-bash": "3.4.2"
+    "just-bash": "^3.4.2"
   },
   "peerDependenciesMeta": {
     "just-bash": {
@@ -77,5 +72,10 @@
   "homepage": "https://github.com/hatim-s/attest#readme",
   "bugs": {
     "url": "https://github.com/hatim-s/attest/issues"
+  },
+  "devDependencies": {
+    "vitest": "^3",
+    "fast-check": "^4.9.0",
+    "just-bash": "3.4.2"
   }
 }
