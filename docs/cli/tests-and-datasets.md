@@ -56,6 +56,24 @@ Case ids may be explicit. When omitted, Attest derives a stable id from logical 
 fingerprint excludes dataset identity, so moving a case between a direct test and a dataset or
 renaming a dataset does not change the generated id.
 
+## Edit a test
+
+Use `test edit` to change a test's agent, name, attached metrics, or turn writer. It
+keeps direct cases, dataset attachments, and settings you leave out. Repeat
+`--add-metric` or `--remove-metric` for multiple metrics. The command rejects
+duplicate additions, missing attachments, unknown ids, and edits that change nothing.
+
+```sh
+attest test edit smoke --agent support-v2 --name "Support smoke" \
+  --add-metric accuracy --remove-metric old-check --dry-run
+```
+
+Use `--if-project-hash` to guard against intervening edits. To send a
+`test.edit` request with `--from-json`, use `test_id` and the fields you want to
+change, such as `agent_id`, `name`, `add_metrics`, or `remove_metrics`.
+You can also set individual fields under `defaults` and `pass_gate` in JSON.
+A metric with a case override must stay attached while the override exists.
+
 ## Stories
 
 A story runs and grades several turns as one case. Turn zero uses the case's authored `input`

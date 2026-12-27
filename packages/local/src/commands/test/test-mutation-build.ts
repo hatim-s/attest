@@ -13,6 +13,7 @@ import { type LoadedProject } from '../../project/project-loader/index.js';
 import type { ProjectMutationRequest } from '../../project/transaction/index.js';
 import { candidateFromLoadedProject } from '../project/load-command-project.js';
 import { assertNewId, findResource, missingResource } from '../shared/resource-lookup.js';
+import { editTest } from './edit-test.js';
 import { runTabularImportAdapter } from './import/tabular-import-adapter.js';
 import {
   assertDatasetRemovable,
@@ -89,10 +90,10 @@ const buildMutation = Effect.fn('buildMutation')(function* (
     }
 
     case 'test.edit': {
-      const test = yield* findResource('test', candidate.tests, request.test_id);
+      const test = yield* editTest(candidate, request);
 
       return {
-        candidate: replaceTest(candidate, { ...test, turn_writer: request.turn_writer }),
+        candidate: replaceTest(candidate, test),
         resource: { id: test.id, type: 'test' as const },
       } satisfies MutationBuildResult;
     }

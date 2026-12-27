@@ -2,7 +2,6 @@ import * as Effect from 'effect/Effect';
 import { TEST_RESOURCE_SCHEMA_ID } from '@attest/contracts';
 import { Option, type Command } from 'commander';
 
-import { AttestCliError } from '../../../errors/cli-error.js';
 import { setMutationHelp } from '../../../help/command-help.js';
 import {
   addCommonOptions,
@@ -30,6 +29,13 @@ type TestAddOptions = WriterOptions & {
   agent?: string;
   metric?: string[];
   name?: string;
+};
+
+type TestEditOptions = WriterOptions & {
+  agent?: string;
+  name?: string;
+  addMetric?: string[];
+  removeMetric?: string[];
 };
 
 /** Both authoring commands accept the same mutually exclusive writer flags. */
@@ -101,29 +107,37 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
 
   const edit = addWriterOptions(
     addMutationOptions(
-      test.command('edit').description('Set the writer for generated story turns.'),
-    ).argument('[test-id]', 'test id'),
+      test.command('edit').description('Edit a test in place and keep its cases and datasets.'),
+    )
+      .argument('[test-id]', 'test id')
+      .option('--agent <agent-id>', 'change the agent under test')
+      .option('--name <name>', 'change the test display name')
+      .option('--add-metric <metric-id>', 'attach an existing metric', collect)
+      .option('--remove-metric <metric-id>', 'remove an attached metric', collect),
   );
 
   registerTestMutationAction(edit, context, {
     command: 'test.edit',
-    build: function* ([testId], options: WriterOptions, prompt) {
-      const writer = writerFromFlags(options);
-
-      if (writer === undefined)
-        return yield* new AttestCliError('cli_missing_input', 'Choose a turn writer.', {
-          hint: 'Pass --turn-writer-agent <id> or --turn-writer-model <provider/model>.',
-        });
-
+    build: function* ([testId], options: TestEditOptions, prompt) {
       return {
         ...mutationRequestFields('test.edit', options),
         test_id: yield* requiredInput(testId, { path: '<test-id>', question: 'Test id: ' }, prompt),
-        turn_writer: writer,
+        agent_id: options.agent,
+        name: options.name?.trim(),
+        add_metrics: options.addMetric,
+        remove_metrics: options.removeMetric,
+        turn_writer: writerFromFlags(options),
       };
     },
   });
 
-  setMutationHelp(edit, { examples: ['attest test edit smoke --turn-writer-agent customer'] });
+  setMutationHelp(edit, {
+    examples: [
+      'attest test edit smoke --agent support-v2 --add-metric accuracy --dry-run',
+      'attest test edit smoke --turn-writer-agent customer',
+      'attest test edit --from-json ./test-edit.json --output json',
+    ],
+  });
 
   addCommonOptions(test.command('list').description('List tests.')).action(
     (options: CommonCliOptions) =>
