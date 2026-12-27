@@ -51,7 +51,7 @@ const coreForbidden = [
 // Exact file paths only. New roots need a concrete lifecycle owner.
 const effectRoots = [
   {
-    files: ['scripts/fixtures/verify-consumer.ts'],
+    files: ['scripts/fixtures/verify-consumer.ts', 'scripts/fixtures/verify-client.ts'],
     operations: ['Effect.runPromise'],
     owner: 'packed SDK consumer process',
   },

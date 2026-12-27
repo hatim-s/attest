@@ -230,6 +230,8 @@ const checkRelease = async (): Promise<void> => {
         'effect@4.1.2',
       ]);
       await checkPublicPackages(npmProject);
+      await install('npm', npmProject, registry.url, ['effect@4.2.2']);
+      await runConsumerFixture(npmProject, 'verify-client');
       console.log(
         `Release ${version} passed npm and pnpm installation, evaluation, reports, SQLite, dashboard and public API checks.`,
       );
