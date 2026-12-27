@@ -64,17 +64,13 @@
     "kysely": "^0.29.4",
     "ulid": "^3.0.2",
     "@attest/executor": "workspace:*",
-    "@attest/api": "workspace:*",
-    "effect": "4.1.2"
+    "@attest/api": "workspace:*"
   },
   "scripts": {
     "build": "effect-tsgo tsc@7.0.2 --build tsconfig.build.json",
     "test": "vitest run --maxWorkers=1",
     "typecheck": "effect-tsgo tsc@7.0.2 --noEmit -p tsconfig.json",
     "prepublishOnly": "node ../../scripts/block-source-publish.mjs"
-  },
-  "devDependencies": {
-    "vitest": "^3"
   },
   "files": [
     "dist",
@@ -104,5 +100,12 @@
   "homepage": "https://github.com/hatim-s/attest#readme",
   "bugs": {
     "url": "https://github.com/hatim-s/attest/issues"
+  },
+  "peerDependencies": {
+    "effect": "4.1.2"
+  },
+  "devDependencies": {
+    "vitest": "^3",
+    "effect": "4.1.2"
   }
 }

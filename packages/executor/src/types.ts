@@ -4,7 +4,7 @@ import type { AgentInvocationError } from './errors.js';
 
 /** Describes the two native transports that use the shared envelope invoker. */
 type NativeAgentTarget =
-  { type: 'cli'; command: readonly string[] } | { type: 'http'; url: string };
+  { type: 'cli'; command: readonly string[]; cwd?: string } | { type: 'http'; url: string };
 
 /** Controls a single agent invocation; timeouts and caps come from resolved config defaults. */
 type InvokeOptions = {
@@ -19,13 +19,15 @@ type InvokeOptions = {
    * forwarded, including PATH. When unset, the agent gets only the host's absolute PATH entries.
    */
   env?: Record<string, string>;
+  /** Runtime secret values to remove from CLI diagnostic evidence. */
+  secrets?: readonly string[];
   /** Runtime-only native HTTP headers resolved from authored secret references. */
   httpHeaders?: Record<string, string>;
   /** Host-owned guarded HTTP I/O, used instead of the global fetch implementation. */
   httpFetch?: (url: string, init: RequestInit) => Promise<Response>;
   /**
-   * CLI cwd shared with lifecycle hooks, kept after the attempt. When unset, every attempt gets a
-   * fresh directory under the system temporary directory that is removed afterwards.
+   * CLI cwd shared with lifecycle hooks and kept after the attempt. Overrides the target cwd.
+   * Each attempt still gets a fresh directory for its default HOME and TMPDIR.
    */
   workingDirectory?: string;
   /** SIGTERM→SIGKILL grace window in milliseconds (spec: 5 000). */

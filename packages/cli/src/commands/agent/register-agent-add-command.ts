@@ -37,6 +37,7 @@ type RenamedAddFields =
 type AddOptions = MutationCliOptions &
   Omit<AgentAddFields, RenamedAddFields> & {
     acknowledgementValue?: string[];
+    replace?: boolean;
     cancelGrace?: string;
     subprotocol?: string;
     terminalValue?: string[];
@@ -106,6 +107,7 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
       )
       .argument('[agent-id]', 'agent id'),
   )
+    .option('--replace', 'replace the definition, reset omitted fields, and keep test references')
     .option('--name <name>', 'agent display name; defaults to the id')
     .option('--native-command <command>', 'native CLI command tokenized into an argv array')
     .option('--argv-json <json>', 'unambiguous native CLI argv JSON array')
@@ -158,7 +160,10 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
       'accepted acknowledgement JSON value; repeatable',
       collect,
     )
-    .option('--cwd <path>', 'project-relative process working directory')
+    .option(
+      '--cwd <path>',
+      'project-relative process directory. Native CLI defaults to a fresh temporary directory. Use --cwd . for the project root. Eval worker directories take precedence.',
+    )
     .option('--readiness-http <url>', 'background HTTP readiness endpoint')
     .option('--readiness-tcp <host:port>', 'background TCP readiness endpoint')
     .option('--readiness-stderr <regex>', 'background stderr readiness regex')
@@ -201,6 +206,7 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
 
       return {
         ...mutationRequestFields('agent.add', options),
+        replace: options.replace,
         agent: yield* (yield* localAgent).createAgentResource(guided),
       };
     },

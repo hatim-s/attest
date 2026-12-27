@@ -198,11 +198,29 @@ const dispatch = Effect.fn('dispatch')(function* (
     }
 
     case 'direct': {
+      if (
+        resolved.target.type === 'cli' &&
+        resolved.missingScriptPosition !== undefined &&
+        options.workerDirectory === undefined
+      ) {
+        const script = resolved.target.command[resolved.missingScriptPosition];
+
+        return startupFailure(
+          new AgentInvocationError(
+            'spawn_failed',
+            `The CLI script ${JSON.stringify(script)} could not be found relative to the configured project directory.`,
+            { retryable: false },
+          ),
+          0,
+        );
+      }
+
       const invocation: Parameters<typeof invokeAgent>[2] = {
         env: resolved.env,
         httpHeaders: resolved.headers,
         outputCapBytes: responseBytes,
         retries,
+        secrets: resolved.secrets,
         signal: options.signal,
         timeoutMs: options.attemptTimeoutMs,
       };
@@ -243,6 +261,29 @@ const invokeResolvedAgent = (
     (result) => enforceArtifactLimits(result, options.agent.limits),
   );
 
+/** Restores a completed, valid response when only process confirmation failed. */
+const recoverCompletedProcessInvocation = (error: Error) => {
+  if (!(error instanceof ProcessCleanupError)) return undefined;
+  const completed = error.completed;
+
+  if (completed?.status !== 'ok' || completed.report?.ok !== true) return undefined;
+  const warnings = error.confirmationWarnings();
+
+  if (warnings === undefined) return undefined;
+
+  const attempt = { ...completed, warnings: [...completed.warnings, ...warnings] };
+
+  const result: InvocationResult = {
+    ...attempt,
+    attempts: [
+      ...completed.attempts.slice(0, -1),
+      { ...(completed.attempts.at(-1) ?? completed), warnings: attempt.warnings },
+    ],
+  };
+
+  return { result, warnings };
+};
+
 /** Projects operational startup or completed-attempt cleanup failures into recordable evidence. */
 const startupFailure = (
   cause: unknown,
@@ -276,7 +317,11 @@ const startupFailure = (
     const error = new AgentInvocationError(
       completed.status === 'invocation_error' ? completed.error.code : cause.code,
       completed.status === 'invocation_error' ? completed.error.message : cause.message,
-      { cause, applicationStarted: true },
+      {
+        cause,
+        applicationStarted: true,
+        retryable: completed.status === 'invocation_error' ? completed.error.retryable : undefined,
+      },
     );
 
     const failed = {
@@ -333,7 +378,11 @@ const startupFailure = (
       error: new AgentInvocationError(
         primary?.code ?? 'network',
         primary === undefined ? message : `${primary.message} ${message}`,
-        { cause, applicationStarted: true },
+        {
+          cause,
+          applicationStarted: true,
+          retryable: primary?.retryable,
+        },
       ),
       diagnostics: completed.diagnostics,
       durationMs: completed.durationMs,
@@ -379,6 +428,7 @@ export {
   invocationOutcome,
   invokeResolvedAgent,
   startAgentRuntime,
+  recoverCompletedProcessInvocation,
   startupFailure,
   type AgentRuntime,
 };

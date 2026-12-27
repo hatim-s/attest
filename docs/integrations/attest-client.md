@@ -7,11 +7,15 @@ handler ships with it, so a `pi` coding agent can be evaluated without writing g
 
 ## Copy-paste example
 
-Install the client and the matching version of Effect in your agent project.
+Install the client in your agent project. It brings Effect 4.1.2 for its runner and
+protocols.
 
 ```sh
-npm install @attest/client@alpha effect@4.1.2
+npm install @attest/client@alpha
 ```
+
+The examples below import Effect directly. In a new runner project, run
+`npm install effect@4.1.2` to use the same version as the runner.
 
 ```ts
 import { Effect } from 'effect';

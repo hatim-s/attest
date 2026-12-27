@@ -139,7 +139,7 @@ type AgentErrorResponse = Extract<AgentResponse, { error: unknown }>;
 
 /**
  * An error envelope completes the transport but carries no output, so metrics skip it and the
- * case verdict is an error rather than a failure. Generic so a stored record, which types only the
+ * case receives a failing verdict. Generic so a stored record, which types only the
  * envelope's error field, reads the same rule as a live response.
  */
 const isAgentErrorResponse = <Response extends object>(

@@ -1,6 +1,7 @@
 import { AGENT_PROTOCOL, type RawExcerpt } from '@attest/contracts';
 import { describe, expect, it } from 'vitest';
 
+import { caseRecordVerdict } from '../../case-summary.js';
 import { caseRecordSchema, storedCaseExecutionSchema } from '../record-schema.js';
 import { parseRecord } from '../record-validation.js';
 
@@ -65,6 +66,26 @@ describe('stored attempt excerpts', () => {
       ).ok,
     ).toBe(false);
   });
+});
+
+it('keeps a historical stored error verdict for an agent error envelope', () => {
+  const parsed = parseRecord(
+    caseRecordSchema,
+    {
+      ...executionWithExcerpt({ text: '', truncated: false }),
+      response: { protocol: AGENT_PROTOCOL, error: { message: 'Agent declined.' } },
+      rowId: 'row',
+      runId: 'run',
+      inputHash: 'hash',
+      metrics: [],
+      verdict: 'error',
+    },
+    'case',
+  );
+
+  if (!parsed.ok) throw new Error('Expected a stored case.');
+  expect(caseRecordVerdict(parsed.value)).toBe('error');
+  expect(caseRecordVerdict({ ...parsed.value, verdict: undefined })).toBe('fail');
 });
 
 describe('stored response artifacts', () => {

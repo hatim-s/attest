@@ -11,4 +11,6 @@ const projectUnlockRequestSchema = mutationRequestSchema('project.unlock', {
   stale: Schema.Literal(true),
 });
 
-export { projectInitRequestSchema, projectUnlockRequestSchema };
+const projectSyncRequestSchema = mutationRequestSchema('project.sync', {});
+
+export { projectSyncRequestSchema, projectInitRequestSchema, projectUnlockRequestSchema };

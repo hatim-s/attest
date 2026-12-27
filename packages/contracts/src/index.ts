@@ -21,6 +21,7 @@ export {
   parseAgentCompletion,
   parseAgentRequest,
   parseAgentResponse,
+  droppedOtlpTraceWarning,
   parseMetricRequest,
   parseMetricResult,
   parseTrace,
@@ -141,6 +142,8 @@ export {
 export { projectManifestSchema } from './project/manifest.js';
 
 export type { ProjectManifest } from './project/manifest.js';
+
+export { evalAgentCompatibility } from './project/eval-agent-compatibility.js';
 
 export { projectResourcesSchema } from './project/resources-snapshot.js';
 
@@ -278,6 +281,7 @@ export {
 
 export type {
   EvalEvent,
+  EvalPassGateResult,
   EvalFinalResultData,
   EvalRunFailureDetails,
   EvalRunSummary,
@@ -325,3 +329,12 @@ export { looseStruct, stripStruct } from './schema/objects.js';
 export type { SchemaDiagnostic } from './internal/issues.js';
 
 export { DEFAULT_REQUEST_BYTES } from './agent/request-limits.js';
+
+export { formatPassGate } from './eval/format-pass-gate.js';
+
+export {
+  requestPlaceholders,
+  hasUnknownRequestPlaceholder,
+  type RequestPlaceholder,
+  hasCaseInputPlaceholder,
+} from './agent/request-placeholders.js';

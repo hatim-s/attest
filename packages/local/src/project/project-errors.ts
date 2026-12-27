@@ -18,12 +18,7 @@ type ProjectDiagnostic = {
 type ProjectLoadErrorOptions = ErrorOptions & {
   hint?: string;
   path?: string;
-  summaryOnly?: boolean;
 };
-
-/** Formats one diagnostic without including authored values or parser excerpts. */
-const formatProjectDiagnostic = ({ code, message, path, source }: ProjectDiagnostic): string =>
-  `${source}${path === undefined ? '' : `:${path}`} [${code}] ${message}`;
 
 /** Carries every safe, source-addressed failure found while reading one project. */
 class ProjectLoadError extends LocalError {
@@ -42,8 +37,6 @@ class ProjectLoadError extends LocalError {
         .localeCompare([right.source, right.path ?? '', right.code, right.message].join('\0')),
     );
 
-    const detail = sorted.map(formatProjectDiagnostic).join('\n');
-
     const safeDiagnostics = sorted.map(
       ({ code: diagnosticCode, message, path, source }): ProjectDiagnostic => {
         const assembledFields: ProjectDiagnostic = {
@@ -60,7 +53,7 @@ class ProjectLoadError extends LocalError {
       },
     );
 
-    super(code, options?.summaryOnly || detail.length === 0 ? summary : `${summary}\n${detail}`, {
+    super(code, summary, {
       cause: options?.cause,
       hint: options?.hint,
       path: options?.path,

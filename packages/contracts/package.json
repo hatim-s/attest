@@ -16,13 +16,7 @@
     "test": "vitest run",
     "prepublishOnly": "node ../../scripts/block-source-publish.mjs"
   },
-  "dependencies": {
-    "effect": "4.1.2"
-  },
-  "devDependencies": {
-    "ajv": "^8",
-    "ajv-formats": "^3"
-  },
+  "dependencies": {},
   "files": [
     "dist",
     "LICENSE",
@@ -51,5 +45,13 @@
     "ai-agents",
     "agent-evaluation",
     "protocol"
-  ]
+  ],
+  "peerDependencies": {
+    "effect": "4.1.2"
+  },
+  "devDependencies": {
+    "ajv": "^8",
+    "ajv-formats": "^3",
+    "effect": "4.1.2"
+  }
 }

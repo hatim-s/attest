@@ -41,6 +41,7 @@ type CurlImportFields = {
   pollSuccess?: readonly string[];
   queryEnv?: readonly string[];
   remoteJobIdPointer?: string;
+  replace?: boolean;
   requestCapBytes?: string;
   responseCapBytes?: string;
   responsePointer: string;
@@ -305,6 +306,8 @@ const createCurlImportRequest = Effect.fn('createCurlImportRequest')(function* (
       };
     candidate = { ...candidate, limits: limits };
   }
+
+  if (options.replace !== undefined) candidate = { ...candidate, replace: options.replace };
 
   if (options.dryRun !== undefined) candidate = { ...candidate, dry_run: options.dryRun };
 

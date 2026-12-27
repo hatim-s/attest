@@ -1,3 +1,4 @@
+import { formatPassGate } from '@attest/contracts';
 import {
   parseWithSchemaSync,
   evalFinalResultDataSchema,
@@ -100,9 +101,12 @@ const renderHumanFinalResult = (
   if (run === undefined) return resultLine;
   const { runId, selection, summary } = run;
   const [first] = run.failing_cases;
+  const completed = data.result.ok ? data.result.result : undefined;
 
   return [
     `Run ${runId}`,
+    ...(completed?.agent_ids === undefined ? [] : [`  agents: ${completed.agent_ids.join(', ')}`]),
+    ...(run.pass_gates ?? []).map((gate) => `  ${gate.test_id}: ${formatPassGate(gate)}`),
     `  cases: ${summary.total_cases}`,
     ...(selection === undefined
       ? []

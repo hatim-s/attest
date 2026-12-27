@@ -109,7 +109,7 @@ The runner spawns your command once per invocation:
 - **stdin**: the request envelope as a single JSON document.
 - **stdout**: MUST be exactly one JSON response envelope. All logging goes to **stderr** (surfaced in reports, never parsed).
 - **exit code**: `0` when a valid envelope was written (even if it contains `error`). Any other exit code is an **invocation error**.
-- **cwd**: a fresh temporary directory per invocation. Do not rely on persistent local state.
+- **cwd**: a fresh temporary directory per invocation by default. Use `--cwd .` for the project root or `--cwd <path>` for a directory inside the project. A configured eval worker directory takes precedence. Attest resolves arguments starting with `./` or `../` against the project root. When `cwd` is unset, Attest also resolves existing project file arguments containing a slash or extension. Other relative arguments are passed as written.
 - **environment**: the runner synthesizes `HOME` and `TMPDIR` beneath the per-attempt directory, inherits `PATH` after filtering it to absolute entries, and sets `LC_ALL=C` for a stable locale. Variables listed in the agent's `transport.env` map forward their real values, and those values override the synthesized ones. It also sets `ATTEST_RUN_ID`, `ATTEST_CASE_ID`, and `ATTEST_PROTOCOL`. Nothing else from the parent environment leaks through.
 
 ## HTTP transport
@@ -219,9 +219,13 @@ reports each one as a warning.
 
 ### Process cleanup confirmation
 
-A CLI attempt cannot be retried when descendant observations or final verification are unavailable, or known descendants remain alive. The completed attempt is retained in a typed cleanup failure. An empty PID list alone does not confirm cleanup: an unavailable `ps` observation can produce no identities while an escaped descendant still runs. Identity checks remain mandatory before signalling; uncertainty never authorizes killing an arbitrary PID or a group whose direct child is no longer owned.
+A CLI attempt cannot be retried when descendant observation or final verification is unavailable, or known descendants remain alive. When the command exited zero and returned a valid envelope, Attest keeps the response and records a cleanup warning. The warning includes the PIDs of any unreaped or unverified descendants. An empty PID list does not confirm cleanup when process observation was unavailable.
 
-CLI execution requires a `ps` implementation supporting the requested process identity fields, including `lstart` (macOS `ps` or a compatible Linux procps installation). Hosts without it fail CLI cleanup verification; an empty observation is not substituted for the missing tool.
+Attest uses `ps` with the process start time and command fields on macOS and compatible Linux installations. If `ps` is missing, Attest prints a warning once per eval run. It still signals a live process group it owns. After the leader exits, Attest checks group membership and process identity before signaling. The sweep reserves time after the grace period to verify survivors and send SIGKILL.
+
+Termination is best effort. A descendant that starts its own process group and reparents before
+Attest observes it can outlive the invocation. Attest reports known surviving or unverified PIDs
+in the cleanup warning. A process it never observed has no PID to report.
 
 On macOS, simultaneous CLI launches can slow down `ps` even when the agent exits successfully. The snapshots taken at launch and first output can each use up to five seconds, including time reserved to reap the observer. A request to terminate the agent cancels any wait beyond the usual two seconds. Attest waits for the original snapshot because a later query could miss a child whose parent already exited.
 

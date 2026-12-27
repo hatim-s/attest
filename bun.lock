@@ -31,11 +31,14 @@
       "dependencies": {
         "@attest/contracts": "workspace:*",
         "@attest/core": "workspace:*",
-        "effect": "4.1.2",
         "hono": "^4.13.0",
       },
       "devDependencies": {
+        "effect": "4.1.2",
         "vitest": "^3",
+      },
+      "peerDependencies": {
+        "effect": "4.1.2",
       },
     },
     "packages/cli": {
@@ -61,24 +64,22 @@
       "version": "0.1.0-alpha.0",
       "dependencies": {
         "@attest/contracts": "workspace:*",
+        "effect": "4.1.2",
       },
       "devDependencies": {
-        "effect": "4.1.2",
         "vitest": "^3",
-      },
-      "peerDependencies": {
-        "effect": "4.1.2",
       },
     },
     "packages/contracts": {
       "name": "@attest/contracts",
       "version": "0.1.0-alpha.0",
-      "dependencies": {
-        "effect": "4.1.2",
-      },
       "devDependencies": {
         "ajv": "^8",
         "ajv-formats": "^3",
+        "effect": "4.1.2",
+      },
+      "peerDependencies": {
+        "effect": "4.1.2",
       },
     },
     "packages/core": {
@@ -86,10 +87,13 @@
       "version": "0.1.0-alpha.0",
       "dependencies": {
         "@attest/contracts": "workspace:*",
-        "effect": "4.1.2",
       },
       "devDependencies": {
+        "effect": "4.1.2",
         "vitest": "^3",
+      },
+      "peerDependencies": {
+        "effect": "4.1.2",
       },
     },
     "packages/executor": {
@@ -99,14 +103,15 @@
         "@attest/contracts": "workspace:*",
         "@types/async-retry": "1.4.9",
         "@vercel/sandbox": "3.3.0",
-        "effect": "4.1.2",
       },
       "devDependencies": {
+        "effect": "4.1.2",
         "fast-check": "^4.9.0",
         "just-bash": "3.4.2",
         "vitest": "^3",
       },
       "peerDependencies": {
+        "effect": "4.1.2",
         "just-bash": "^3.4.2",
       },
       "optionalPeers": [
@@ -124,13 +129,16 @@
         "@attest/runtime": "workspace:*",
         "@attest/web": "workspace:*",
         "@hono/node-server": "^2.1.0",
-        "effect": "4.1.2",
         "hono": "^4.13.0",
         "kysely": "^0.29.4",
         "ulid": "^3.0.2",
       },
       "devDependencies": {
+        "effect": "4.1.2",
         "vitest": "^3",
+      },
+      "peerDependencies": {
+        "effect": "4.1.2",
       },
     },
     "packages/runtime": {
@@ -144,11 +152,14 @@
         "@tanstack/ai-anthropic": "0.16.4",
         "@tanstack/ai-openai": "0.18.0",
         "ajv": "^8.20.0",
-        "effect": "4.1.2",
       },
       "devDependencies": {
+        "effect": "4.1.2",
         "fast-check": "^4.9.0",
         "vitest": "^3",
+      },
+      "peerDependencies": {
+        "effect": "4.1.2",
       },
     },
     "packages/schemas": {

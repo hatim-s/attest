@@ -1,3 +1,4 @@
+import { createRunWarnings } from './run-warnings.js';
 import type * as Scope from 'effect/Scope';
 import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
@@ -9,6 +10,7 @@ import {
   AGENT_PROTOCOL,
   isAgentErrorResponse,
   type AgentRequest,
+  type ContractWarning,
   type EvalRun,
 } from '@attest/contracts';
 import type { CacheStore } from '@attest/core';
@@ -79,9 +81,16 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
   run: EvalRun,
   transports: { invokeSandbox?: typeof invokeVercelSandboxAgent } = {},
 ): Effect.fn.Return<EvalCaseRunner<ResolvedEvalCaseInput>, never, Scope.Scope> {
-  const agentInvocation = yield* createEvalAgentInvocation(projectRoot, transports.invokeSandbox);
+  const runWarnings = createRunWarnings();
+
+  const agentInvocation = yield* createEvalAgentInvocation(
+    projectRoot,
+    transports.invokeSandbox,
+    runWarnings,
+  );
+
   const metricEvaluator = createEvalMetricEvaluator(projectRoot, cacheStore);
-  const lifecycle = createEvalLifecycle(projectRoot, run);
+  const lifecycle = createEvalLifecycle(projectRoot, run, runWarnings);
 
   /** Executes one case and retains raw runner evidence alongside its metric evaluations. */
   const executeCase = Effect.fn('executeCase')(function* (
@@ -96,6 +105,12 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
       case_id: payload.case_id,
       test_id: payload.test_id,
       worker_index: context.workerIndex,
+    };
+
+    const hookWarnings: ContractWarning[] = [];
+
+    const onWarning = (warning: ContractWarning): void => {
+      hookWarnings.push(warning);
     };
 
     let workerDirectory: string | undefined;
@@ -183,6 +198,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
         Effect.gen(function* () {
           yield* lifecycle.runCasePhase('after_agent', {
             context: hookContext,
+            onWarning,
             directory: workerDirectory,
             outcome: execution.outcome,
             signal,
@@ -205,6 +221,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
         Effect.gen(function* () {
           yield* lifecycle.runCasePhase('after_evaluation', {
             context: hookContext,
+            onWarning,
             directory: workerDirectory,
             outcome: execution.outcome,
             signal,
@@ -232,6 +249,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
               workerDirectory = yield* lifecycle.prepareCase(hookContext);
               yield* lifecycle.runCasePhase('before_case', {
                 context: hookContext,
+                onWarning,
                 directory: workerDirectory,
                 signal,
               });
@@ -279,6 +297,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
         const released = yield* Effect.exit(
           lifecycle.runCasePhase('after_case', {
             context: hookContext,
+            onWarning,
             directory: workerDirectory,
             outcome,
           }),
@@ -295,7 +314,12 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
             return appendLifecycleFailure(primary.value, reason.error);
         }
 
-        return yield* finishWithRelease(primary, [released]);
+        const result = yield* finishWithRelease(primary, [released]);
+
+        if (hookWarnings.length > 0)
+          result.execution.warnings = [...result.execution.warnings, ...hookWarnings];
+
+        return result;
       }),
     );
   });

@@ -55,7 +55,7 @@ const validateResponseEnvelope = (
 ): InvocationAttempt => {
   const report = parseAgentResponse(attempt.raw);
 
-  if (report.ok) return { ...attempt, report, warnings: report.warnings };
+  if (report.ok) return { ...attempt, report, warnings: [...attempt.warnings, ...report.warnings] };
 
   return {
     status: 'invocation_error',
@@ -79,7 +79,7 @@ const isRetryableInvocationError = (
 
   if (error.applicationStarted === true) return false;
 
-  if (error.code === 'cancelled') return false;
+  if (error.retryable === false || error.code === 'cancelled') return false;
 
   if (error.code !== 'http_status') return true;
 
@@ -113,7 +113,7 @@ const invokeWithRetries = Effect.fn('invokeWithRetries')(function* <E, R>(
     const transportAttempt = withAttemptEvidence(exit.value);
 
     const attempt =
-      transportAttempt.status === 'ok'
+      transportAttempt.status === 'ok' && transportAttempt.report === undefined
         ? validateResponseEnvelope(transportAttempt)
         : transportAttempt;
 
@@ -136,5 +136,6 @@ export {
   getInvocationPriorAttempts,
   invokeWithRetries,
   retryBudgetSchema,
+  validateResponseEnvelope,
   type InvocationAttemptFactory,
 };

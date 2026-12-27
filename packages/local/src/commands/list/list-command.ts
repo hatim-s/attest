@@ -39,6 +39,15 @@ const toSafeRunSummary = (run: RunRecord): RunListItem => {
 
   if (run.labels !== undefined) {
     assembledFields = { ...assembledFields, labels: run.labels };
+
+    if (run.labels.agent_ids !== undefined)
+      assembledFields = {
+        ...assembledFields,
+        agent_ids: run.labels.agent_ids
+          .split(',')
+          .map((id) => id.trim())
+          .filter(Boolean),
+      };
   }
 
   if (run.summary !== undefined) {

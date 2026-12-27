@@ -1,4 +1,4 @@
-import { expandTestCases, missingTurnWriter } from '@attest/core';
+import { findMissingProjectTurnWriter } from '../../project/project-loader/project-validation.js';
 import { LocalError } from '../../errors/index.js';
 import * as Effect from 'effect/Effect';
 import type {
@@ -6,6 +6,7 @@ import type {
   ProjectShowResult,
   ProjectValidateResult,
 } from '../shared/command-result.js';
+import { ungradedTestWarnings } from '../test/ungraded-test-warnings.js';
 import { loadCommandProject } from './load-command-project.js';
 
 type ProjectInspectionOptions = {
@@ -43,15 +44,10 @@ const runProjectValidateCommand = Effect.fn('runProjectValidateCommand')(functio
     workingDirectory: options.workingDirectory,
   });
 
-  const datasets = new Map(loaded.datasets.map((dataset) => [dataset.metadata.id, dataset]));
+  const missing = findMissingProjectTurnWriter(loaded);
 
-  for (const test of loaded.tests) {
-    for (const { case: testCase } of expandTestCases(test, datasets)) {
-      const missing = missingTurnWriter(test, testCase);
-
-      if (missing) return yield* new LocalError('project_invalid', missing.message, missing);
-    }
-  }
+  if (missing !== undefined)
+    return yield* new LocalError('project_invalid', missing.message, missing);
 
   const counts = {
     agents: loaded.agents.length,
@@ -65,6 +61,7 @@ const runProjectValidateCommand = Effect.fn('runProjectValidateCommand')(functio
     projectHashBefore: loaded.projectHash,
     projectHashAfter: loaded.projectHash,
     result: { valid: true as const, project_hash: loaded.projectHash, counts },
+    warnings: ungradedTestWarnings(loaded),
   } satisfies CommandResult<'project-validate', ProjectValidateResult>;
 });
 

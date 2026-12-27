@@ -60,7 +60,14 @@ const renderMutation = (
 
   const lines = [
     mutationHeader(command, result),
+    ...(result.notes ?? []).map((note) => `Note: ${note}`),
     ...(result.warnings ?? []).map((warning) => `Warning: ${warning}`),
+    ...(result.sync_preview === undefined
+      ? []
+      : [
+          `Manifest hash before: ${result.sync_preview.manifest_hash_before}`,
+          `Authored project hash: ${result.sync_preview.authored_project_hash}`,
+        ]),
     ...(result.affected_tests === undefined
       ? []
       : [`Affected consumer tests: ${result.affected_tests.join(', ')}.`]),
@@ -143,6 +150,35 @@ const renderShownResource = (result: ResourceShowResult): string => {
   }
 };
 
+/** Bounds a human probe preview while leaving the structured response intact. */
+const shortenProbeText = (text: string): string =>
+  text.length > 400 ? `${text.slice(0, 400)} [truncated]` : text;
+
+/** Shows the response and warnings from a connection test. */
+const renderAgentTestResult = ({
+  agent_id: agentId,
+  recorded_run_id: recordedRunId,
+  response,
+  warnings,
+}: Extract<ApplicationCommandResult, { operation: 'agent-test' }>['result']): string => {
+  const lines =
+    response.error !== undefined
+      ? [
+          `Agent ${agentId} returned an error response.`,
+          `Agent error: ${shortenProbeText(JSON.stringify(response.error.message))}`,
+        ]
+      : [
+          `Agent ${agentId} passed the connection test.`,
+          `Output: ${shortenProbeText(JSON.stringify(response.output))}`,
+        ];
+
+  for (const warning of warnings) lines.push(`Warning: ${shortenProbeText(warning.message)}`);
+
+  if (recordedRunId !== undefined) lines.push(`Recorded run: ${recordedRunId}`);
+
+  return lines.join('\n');
+};
+
 const renderHumanCommandResult = (
   command: string,
   commandResult: ApplicationCommandResult,
@@ -189,12 +225,8 @@ const renderHumanCommandResult = (
       return renderShownResource(commandResult.result);
     case 'test-case-show':
       return JSON.stringify(commandResult.result.case, undefined, 2);
-    case 'agent-test': {
-      const { agent_id: agentId, recorded_run_id: recordedRunId } = commandResult.result;
-
-      return `Agent ${agentId} passed the connection test.${recordedRunId === undefined ? '' : `\nRecorded run: ${recordedRunId}`}`;
-    }
-
+    case 'agent-test':
+      return renderAgentTestResult(commandResult.result);
     case 'metric-test': {
       const result = commandResult.result;
 
@@ -231,6 +263,11 @@ const renderCommandResult = (
 ): string =>
   output === 'json'
     ? serializeCliResult(createCliSuccessResult(command, commandResult.result, commandResult))
-    : renderHumanCommandResult(command, commandResult);
+    : [
+        renderHumanCommandResult(command, commandResult),
+        ...(commandResult.warnings ?? []).flatMap(({ message, hint }) =>
+          hint === undefined ? [`Warning: ${message}`] : [`Warning: ${message}`, `Hint: ${hint}`],
+        ),
+      ].join('\n');
 
 export { renderCommandResult, renderResult };

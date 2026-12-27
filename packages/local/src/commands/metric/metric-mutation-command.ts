@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import type { CommandRequest, MetricResource, ProjectResources, TestCase } from '@attest/contracts';
 
+import { ungradedTestWarnings } from '../test/ungraded-test-warnings.js';
 import { LocalError } from '../../errors/index.js';
 import { caseMetricReferences } from '../../project/case-metric-references.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
@@ -8,7 +9,7 @@ import type { SemanticProjectOperation } from '../../project/transaction/index.j
 import type { CommandResult, MutationResult } from '../shared/command-result.js';
 import { executeProjectMutation, loadMutationProject } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
-import { assertNewId, findResource } from '../shared/resource-lookup.js';
+import { assertNewId, findResource, upsertDefinition } from '../shared/resource-lookup.js';
 import { candidateFromLoadedProject } from '../project/load-command-project.js';
 import { redactMetricResource } from '../show/redact-resource.js';
 import { assertSafeMetricResource, readImportedMetricResource } from './authoring/index.js';
@@ -114,15 +115,22 @@ const buildMetricMutation = Effect.fn('buildMetricMutation')(function* (
   let candidate = candidateFromLoadedProject(loaded);
 
   switch (request.command) {
-    case 'metric.add':
+    case 'metric.add': {
       yield* assertSafeMetricResource(request.metric);
-      yield* assertNewId('metric', candidate.metrics, request.metric.id);
-      candidate = { ...candidate, metrics: [...candidate.metrics, request.metric] };
+
+      const metrics = yield* upsertDefinition(
+        'metric',
+        candidate.metrics,
+        request.metric,
+        request.replace,
+      );
+
+      candidate = { ...candidate, metrics };
 
       return { candidate, metric: request.metric } satisfies MutationBuildResult;
-    case 'metric.import': {
-      yield* assertNewId('metric', candidate.metrics, request.as);
+    }
 
+    case 'metric.import': {
       const metric = yield* readImportedMetricResource(
         request.source,
         request.as,
@@ -131,7 +139,8 @@ const buildMetricMutation = Effect.fn('buildMetricMutation')(function* (
         options.readStdin,
       );
 
-      candidate = { ...candidate, metrics: [...candidate.metrics, metric] };
+      const metrics = yield* upsertDefinition('metric', candidate.metrics, metric, request.replace);
+      candidate = { ...candidate, metrics };
 
       return { candidate, metric } satisfies MutationBuildResult;
     }
@@ -253,7 +262,17 @@ const runMetricMutationCommand = Effect.fn('runMetricMutationCommand')(function*
       resource: { id: built.metric.id, type: 'metric' as const },
       operations: mutation.diff.operations,
     },
-    warnings: built.warnings?.map((message) => ({ code: 'metric_references_detached', message })),
+    warnings: [
+      ...(built.warnings ?? []).map((message) => ({ code: 'metric_references_detached', message })),
+      ...(options.request.command === 'metric.remove' && options.request.detach === true
+        ? ungradedTestWarnings(
+            built.candidate,
+            loaded.tests
+              .filter((test) => test.metrics.some(({ metric_id }) => metric_id === built.metric.id))
+              .map(({ id }) => id),
+          )
+        : []),
+    ],
   } satisfies CommandResult<'mutation', MutationResult>;
 });
 

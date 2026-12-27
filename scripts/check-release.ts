@@ -12,6 +12,9 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 
 const execFileAsync = promisify(execFile);
 
+/** Stops a hung child. A busy machine can need minutes to compile, so this is no speed check. */
+const HANG_LIMIT_MS = 300_000;
+
 /** Checks package manifests in both npm's tree and pnpm's virtual store. */
 const checkInstallScripts = async (directory: string): Promise<number> => {
   const modules = join(directory, 'node_modules');
@@ -71,7 +74,7 @@ const install = async (
   await execFileAsync(
     manager,
     [...flags, '--ignore-scripts', '--registry', registry, '-D', ...dependencies],
-    { cwd: directory, timeout: 180_000 },
+    { cwd: directory, timeout: HANG_LIMIT_MS },
   );
   const elapsed = (performance.now() - started) / 1000;
   const count = await checkInstallScripts(directory);
@@ -98,7 +101,7 @@ const runExample = (directory: string, workingDirectory: string, commands: strin
       npm_config_update_notifier: 'false',
     },
     encoding: 'utf8',
-    timeout: 120_000,
+    timeout: HANG_LIMIT_MS,
   });
 
 /** Runs the packed README through a passing evaluation. */
@@ -140,7 +143,7 @@ const checkCli = async (directory: string, version: string): Promise<void> => {
   const projectDirectory = join(directory, 'demo');
 
   const runCli = (...args: string[]): string =>
-    execFileSync(cli, args, { cwd: directory, encoding: 'utf8', env, timeout: 30_000 });
+    execFileSync(cli, args, { cwd: directory, encoding: 'utf8', env, timeout: HANG_LIMIT_MS });
 
   assert.equal(runCli('--version').trim(), version);
   assert.match(runCli('--help'), /Usage: attest/);
@@ -160,7 +163,12 @@ const checkCli = async (directory: string, version: string): Promise<void> => {
   );
 
   const projectCli = (...args: string[]): string =>
-    execFileSync(cli, args, { cwd: projectDirectory, encoding: 'utf8', env, timeout: 30_000 });
+    execFileSync(cli, args, {
+      cwd: projectDirectory,
+      encoding: 'utf8',
+      env,
+      timeout: HANG_LIMIT_MS,
+    });
 
   for (const args of [
     ['agent', 'add', 'support', '--argv-json', '["node","./agent.mjs"]', '--timeout', '5s'],
@@ -186,7 +194,7 @@ const checkCli = async (directory: string, version: string): Promise<void> => {
 const runConsumerFixture = async (directory: string, fixture: string): Promise<void> => {
   const source = join(root, 'scripts/fixtures', `${fixture}.ts`);
   await cp(source, join(directory, `${fixture}.ts`));
-  const options = { cwd: directory, stdio: 'inherit' as const, timeout: 60_000 };
+  const options = { cwd: directory, stdio: 'inherit' as const, timeout: HANG_LIMIT_MS };
 
   execFileSync(
     'node',
@@ -214,7 +222,11 @@ const checkPublicPackages = async (directory: string): Promise<void> => {
     join(directory, 'verify.cjs'),
     "require('node:assert/strict').equal(typeof require('@attest/contracts').parseWithSchema, 'function');\n",
   );
-  execFileSync('node', ['verify.cjs'], { cwd: directory, stdio: 'inherit', timeout: 30_000 });
+  execFileSync('node', ['verify.cjs'], {
+    cwd: directory,
+    stdio: 'inherit',
+    timeout: HANG_LIMIT_MS,
+  });
 };
 
 /** Checks both clean CLI installs before adding the standalone public packages for SDK checks. */
@@ -225,7 +237,7 @@ const checkRelease = async (): Promise<void> => {
     const pnpm = spawnSync('pnpm', ['--version'], {
       cwd: directory,
       encoding: 'utf8',
-      timeout: 30_000,
+      timeout: HANG_LIMIT_MS,
     });
 
     if (pnpm.error || pnpm.status !== 0)
@@ -260,14 +272,12 @@ const checkRelease = async (): Promise<void> => {
       await checkPublicPackages(npmProject);
       await runConsumerFixture(npmProject, 'verify-client');
 
-      // Keep the CLI and the client usable together with a single Effect release.
-      const incompatibleProject = join(directory, 'incompatible-client');
-      await mkdir(incompatibleProject);
-      await writeFile(join(incompatibleProject, 'package.json'), '{"private":true}\n');
-      await assert.rejects(
-        install('npm', incompatibleProject, registry.url, ['@attest/client@alpha', 'effect@4.2.2']),
-        /ERESOLVE/,
-      );
+      const effect3Project = join(directory, 'npm-effect3');
+      await mkdir(effect3Project);
+      await writeFile(join(effect3Project, 'package.json'), '{"private":true,"type":"module"}\n');
+      await install('npm', effect3Project, registry.url, ['@attest/cli@alpha', 'effect@3']);
+      await checkCli(effect3Project, version);
+
       console.log(
         `Release ${version} passed npm and pnpm installation, evaluation, reports, SQLite, dashboard and public API checks.`,
       );

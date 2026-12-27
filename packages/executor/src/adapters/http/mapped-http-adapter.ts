@@ -1,6 +1,9 @@
 import * as Effect from 'effect/Effect';
 import { withHttpSignal } from './http-effects.js';
 import {
+  droppedOtlpTraceWarning,
+  isJsonArray,
+  isJsonObject,
   parseAgentResponse,
   tryOwned,
   type AgentRequest,
@@ -9,10 +12,7 @@ import {
 
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import {
-  DEFAULT_ATTEMPT_MS,
-  DEFAULT_CONNECT_MS,
-  DEFAULT_FIRST_BYTE_MS,
-  DEFAULT_IDLE_MS,
+  resolveTimeouts,
   DEFAULT_REQUEST_BYTES,
   DEFAULT_RESPONSE_BYTES,
 } from '../../internal/agent-defaults.js';
@@ -23,6 +23,7 @@ import {
   attemptFromError,
   extractAgentResponse,
   extractRemoteJobId,
+  mappingError,
   runDirect,
 } from './mapped-http-execution.js';
 import { runPolling } from './mapped-http-polling.js';
@@ -55,18 +56,19 @@ const invokeMappedHttpAgent = Effect.fn('http.invokeMapped')(function* (
   options: MappedHttpInvokeOptions = {},
 ): Effect.fn.Return<InvocationResult, AgentInvocationError> {
   const invocationDuration = startTimer();
+  const timeouts = resolveTimeouts(agent.timeouts);
 
   return yield* withHttpSignal(
-    agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
+    timeouts.attemptMs,
     [options.signal, options.deadlineSignal],
     (signal) =>
       Effect.gen(function* () {
         const policy = {
           attemptSignal: signal,
           callerSignal: options.signal,
-          connectTimeoutMs: agent.timeouts?.connect_ms ?? DEFAULT_CONNECT_MS,
-          firstByteTimeoutMs: agent.timeouts?.first_byte_ms ?? DEFAULT_FIRST_BYTE_MS,
-          responseBodyTimeoutMs: agent.timeouts?.idle_ms ?? DEFAULT_IDLE_MS,
+          connectTimeoutMs: timeouts.connectMs,
+          firstByteTimeoutMs: timeouts.firstByteMs,
+          responseBodyTimeoutMs: timeouts.idleMs,
           responseCapBytes: agent.limits?.response_bytes ?? DEFAULT_RESPONSE_BYTES,
           secrets: options.secrets ?? [],
         };
@@ -125,22 +127,47 @@ const invokeMappedHttpAgent = Effect.fn('http.invokeMapped')(function* (
           const remoteJobId =
             completed.remoteJobId ??
             (yield* tryOwned(AgentInvocationError, () =>
-              extractRemoteJobId(response.raw, agent.transport.extraction.remote_job_id_pointer),
+              extractRemoteJobId(response, agent.transport.extraction.remote_job_id_pointer),
             ));
 
           const normalized = yield* tryOwned(AgentInvocationError, () =>
-            extractAgentResponse(response.raw, agent.transport.extraction, options.secrets ?? []),
+            extractAgentResponse(response, agent.transport.extraction, options.secrets ?? []),
           );
 
           const report = parseAgentResponse(normalized);
 
           if (!report.ok) {
             return yield* Effect.fail(
-              new AgentInvocationError(
-                'invalid_envelope',
-                'Mapped HTTP extraction is not a valid agent response.',
-              ),
+              mappingError(response, 'Mapped HTTP extraction is not a valid agent response.'),
             );
+          }
+
+          const warnings = [...report.warnings];
+          const trace = isJsonObject(response.raw) ? response.raw.trace : undefined;
+
+          if (
+            agent.transport.extraction.trace_pointer === undefined &&
+            isJsonObject(trace) &&
+            trace.schema !== 'attest.trace'
+          ) {
+            const warning = droppedOtlpTraceWarning(trace);
+
+            if (warning !== undefined) warnings.push(warning);
+          }
+
+          const artifacts = isJsonObject(response.raw) ? response.raw.artifacts : undefined;
+
+          if (
+            artifacts !== undefined &&
+            artifacts !== null &&
+            (!isJsonArray(artifacts) || artifacts.length > 0)
+          ) {
+            warnings.push({
+              path: '/artifacts',
+              code: 'dropped_artifacts',
+              message:
+                'Mapped HTTP dropped the response artifacts. Use a native agent response to keep artifacts.',
+            });
           }
 
           const attempt: InvocationAttempt = {
@@ -152,7 +179,7 @@ const invokeMappedHttpAgent = Effect.fn('http.invokeMapped')(function* (
             },
             durationMs: completed.durationMs,
             rawExcerpt: response.rawExcerpt,
-            warnings: report.warnings,
+            warnings,
           };
 
           if (remoteJobId !== undefined) attempt.diagnostics.remoteJobId = remoteJobId;

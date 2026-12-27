@@ -1,6 +1,6 @@
 import { valueFromExit } from '@attest/local';
 import * as Effect from 'effect/Effect';
-import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
@@ -21,7 +21,7 @@ import {
   runJson,
   temporaryDirectory,
 } from './support/cli-test-support.js';
-import { projectResources } from './support/project-fixture.js';
+import { fixtureAgent, projectResources } from './support/project-fixture.js';
 
 const hasSourceDiagnostics = (
   value: JsonValue | undefined,
@@ -35,6 +35,80 @@ const hasSourceDiagnostics = (
   );
 
 describe('project commands', () => {
+  it('syncs edited, added, and removed resources after a write-free preview', async () => {
+    const root = await createFixtureProject();
+    const manifest = join(root, 'attest.project.json');
+    const before = await readFile(manifest, 'utf8');
+    const agent = fixtureAgent;
+    const edited = JSON.stringify({ ...agent, name: 'Edited outside Attest' });
+
+    await writeFile(join(root, 'attest/agents/support.json'), edited);
+    await writeFile(
+      join(root, 'attest/agents/alternate.json'),
+      JSON.stringify({ ...agent, id: 'alternate' }),
+    );
+    await unlink(join(root, 'attest/tests/refund.json'));
+    const dryRun = await runJson(root, ['project', 'sync', '--dry-run']);
+
+    expect(dryRun.document).toMatchObject({
+      ok: true,
+      result: {
+        operations: [
+          { op: 'add', resource: { type: 'agent', id: 'alternate' } },
+          { op: 'update', resource: { type: 'agent', id: 'support' } },
+          { op: 'remove', resource: { type: 'test', id: 'refund' } },
+        ],
+      },
+    });
+    expect(await readFile(manifest, 'utf8')).toBe(before);
+
+    const committed = await runJson(root, ['project', 'sync', '--from-json', '-'], {
+      stdin: JSON.stringify({
+        schema: 'attest.command-request',
+        command: 'project.sync',
+        yes: true,
+      }),
+    });
+
+    expect(committed.exitCode).toBe(0);
+    expect((await runJson(root, ['project', 'validate'])).exitCode).toBe(0);
+    expect(await readFile(join(root, 'attest/agents/support.json'), 'utf8')).toBe(edited);
+  });
+
+  it('binds sync to the reviewed authored hash and diagnoses a missing dataset half', async () => {
+    const root = await createFixtureProject();
+    const before = await runJson(root, ['project', 'show']);
+    const source = join(root, 'attest/agents/support.json');
+    await writeFile(source, JSON.stringify({ ...fixtureAgent, name: 'First edit' }));
+    const preview = await runJson(root, ['project', 'sync', '--dry-run']);
+
+    expect(preview.document).toMatchObject({
+      ok: true,
+      project_hash_before: before.document.ok ? before.document.project_hash_after : '',
+    });
+
+    if (!preview.document.ok || !preview.document.project_hash_after)
+      throw new Error('Expected a sync preview hash.');
+
+    await writeFile(source, JSON.stringify({ ...fixtureAgent, name: 'Later edit' }));
+
+    const stale = await runJson(root, [
+      'project',
+      'sync',
+      '--yes',
+      '--if-project-hash',
+      preview.document.project_hash_after,
+    ]);
+
+    expect(stale.document).toMatchObject({ error: { code: 'project_changed' } });
+    await unlink(join(root, 'attest/datasets/refunds.jsonl'));
+    const half = await runCommand(root, ['project', 'sync', '--dry-run']);
+    expect(half.exitCode).toBe(1);
+    expect(half.errors.join('\n')).toContain(
+      'attest/datasets/refunds.jsonl: Dataset file is missing.',
+    );
+  });
+
   it('initializes, shows, validates, and lists an empty project', async () => {
     const parent = await temporaryDirectory('attest-project-');
     const init = await runJson(parent, ['project', 'init', 'demo', '--name', 'Demo']);
