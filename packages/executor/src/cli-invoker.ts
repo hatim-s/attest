@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { AgentInvocationError, abortedError } from './errors.js';
+import { redactTransportText } from './adapters/http/redaction.js';
 import { DEFAULT_TERMINATION_GRACE_MS } from './internal/agent-defaults.js';
 import { BoundedTail } from './internal/bounded-tail.js';
 import { startTimer } from './internal/elapsed.js';
@@ -66,6 +67,7 @@ type InvocationCapture = {
 type CaptureOptions = {
   outputCapBytes: number;
   signal: AbortSignal | undefined;
+  secrets: readonly string[];
 };
 
 /** Builds stdout evidence; a hash of every received byte accompanies any truncated excerpt. */
@@ -90,6 +92,33 @@ const createStdoutExcerpt = (
   return { ...rawExcerpt, truncated: true, sha256: payloadHash.digest('hex') };
 };
 
+/** Retains overlap for secrets that start just before the visible stderr tail. */
+const captureStderr = (secrets: readonly string[]) => {
+  const longestSecret = secrets.reduce(
+    (length, secret) => Math.max(length, Buffer.byteLength(secret)),
+    0,
+  );
+  // JSON escaping can use six characters per byte. Allow room for redaction markers in the overlap.
+  const overlap = longestSecret * 6 * '[REDACTED]'.length;
+  const incoming = new BoundedTail(STDERR_EXCERPT_BYTES + overlap);
+
+  return {
+    append: (chunk: Buffer) => incoming.append(chunk),
+    text: (): string | undefined => {
+      const text = incoming.text();
+
+      if (text === undefined || overlap === 0) return text;
+      const redacted = redactTransportText(text, secrets);
+      const visible = new BoundedTail(STDERR_EXCERPT_BYTES);
+
+      // Discard the overlap if the window itself began partway through a credential.
+      visible.append(Buffer.from(incoming.truncated ? redacted.slice(overlap) : redacted));
+
+      return visible.text();
+    },
+  };
+};
+
 /** Captures bounded bytes and publishes one-time receipts without starting native operations. */
 const captureInvocation = (child: ChildProcess, options: CaptureOptions): InvocationCapture => {
   const { outputCapBytes, signal } = options;
@@ -98,7 +127,7 @@ const captureInvocation = (child: ChildProcess, options: CaptureOptions): Invoca
   const payloadHash = createHash('sha256');
   let stdoutBytes = 0;
   let evidenceBytes = 0;
-  const stderrTail = new BoundedTail(STDERR_EXCERPT_BYTES);
+  const stderrTail = captureStderr(options.secrets);
   let terminalResolved = false;
   let stdoutStarted = false;
   const terminal = Deferred.makeUnsafe<TerminalEvent>();
@@ -293,6 +322,7 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
       const capture = captureInvocation(child, {
         outputCapBytes: options.outputCapBytes,
         signal: options.signal,
+        secrets: options.secrets ?? [],
       });
 
       const snapshots: ProcessIdentity[] = [];

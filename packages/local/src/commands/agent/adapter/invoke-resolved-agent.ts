@@ -220,6 +220,7 @@ const dispatch = Effect.fn('dispatch')(function* (
         httpHeaders: resolved.headers,
         outputCapBytes: responseBytes,
         retries,
+        secrets: resolved.secrets,
         signal: options.signal,
         timeoutMs: options.attemptTimeoutMs,
       };

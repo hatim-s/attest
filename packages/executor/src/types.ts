@@ -19,6 +19,8 @@ type InvokeOptions = {
    * forwarded, including PATH. When unset, the agent gets only the host's absolute PATH entries.
    */
   env?: Record<string, string>;
+  /** Runtime secret values to remove from CLI diagnostic evidence. */
+  secrets?: readonly string[];
   /** Runtime-only native HTTP headers resolved from authored secret references. */
   httpHeaders?: Record<string, string>;
   /** Host-owned guarded HTTP I/O, used instead of the global fetch implementation. */

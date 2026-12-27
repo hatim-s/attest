@@ -239,6 +239,20 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
     }
   }, 15_000);
 
+  it('redacts a stderr secret that crosses the last 4 KiB boundary', async () => {
+    const secret = 'sensitive-prefix-SFX987';
+    const attempt = await runCliAgent(
+      createInlineTarget(
+        "process.stdin.resume(); process.stdin.on('end', () => { console.error(process.env.TEST_SECRET + 'a'.repeat(4089)); process.exit(1); });",
+      ),
+      request,
+      createOptions({ env: createEnvironment({ TEST_SECRET: secret }), secrets: [secret] }),
+    );
+
+    expect(requireInvocationError(attempt).diagnostics.stderrExcerpt).not.toContain('SFX987');
+    expect(attempt.diagnostics.stderrExcerpt).toContain('a'.repeat(4089));
+  }, 15_000);
+
   it('writes the request and returns canonical parsed output', async () => {
     const attempt = await runCliAgent(createCanonicalTarget('happy'), request, createOptions());
 
