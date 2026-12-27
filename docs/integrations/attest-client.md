@@ -7,6 +7,12 @@ handler ships with it, so a `pi` coding agent can be evaluated without writing g
 
 ## Copy-paste example
 
+Install the client and its matching version of Effect in your agent project.
+
+```sh
+npm install @attest/client@alpha effect@4.1.2
+```
+
 ```ts
 import { Effect } from 'effect';
 import { createAgentRunner } from '@attest/client';

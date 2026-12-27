@@ -69,7 +69,7 @@ const packRelease = async (): Promise<void> => {
         await cp(join(source, 'README.md'), join(staged, 'README.md'));
       } catch (error) {
         if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error;
-        await cp(resolve(root, 'README.md'), join(staged, 'README.md'));
+        throw new Error(`Missing README.md for ${manifest.name}.`, { cause: error });
       }
 
       for (const dependencies of [manifest.dependencies, manifest.optionalDependencies]) {
