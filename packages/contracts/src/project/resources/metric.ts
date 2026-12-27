@@ -38,6 +38,7 @@ const metricResultExtractionSchema = Schema.Struct({
   pass_pointer: jsonPointerSchema,
   rationale_pointer: Schema.optional(jsonPointerSchema),
   details_pointer: Schema.optional(jsonPointerSchema),
+  corrections_pointer: Schema.optional(jsonPointerSchema),
 });
 
 const httpMetricSchema = Schema.Struct({

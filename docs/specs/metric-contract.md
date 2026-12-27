@@ -132,6 +132,8 @@ attest metric add scorer --preset command --argv-json '["node","./score.mjs"]' -
 
 An HTTP metric (`kind: http`) sends the request as the JSON body. JSON pointers read `score` and
 `pass` from the response. `rationale_pointer` and `details_pointer` are optional.
+Set `corrections_pointer` to read story corrections from an array of `{id, instruction}` objects.
+Without this pointer, Attest ignores corrections in the HTTP response.
 Each case sends up to 4 judge and HTTP metric requests at once, so your endpoint can receive the
 run's concurrency limit times 4 requests at once. A rate-limit or other error response is a metric
 error.

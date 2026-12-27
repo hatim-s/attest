@@ -96,7 +96,6 @@ const httpMetricResultSchema = stripStruct({
   score: Schema.Finite,
   pass: Schema.Boolean,
   rationale: Schema.optional(Schema.String),
-  corrections: Schema.optional(Schema.Array(storyCorrectionSchema)),
   details: Schema.optional(Schema.Json),
 });
 
@@ -300,12 +299,30 @@ const extractHttpMetricResult = (
   const read = (pointer: string | undefined) =>
     pointer === undefined ? undefined : readUntrustedJsonPointer(output, pointer);
 
+  const pointer = definition.extraction.corrections_pointer;
+  const corrections =
+    pointer === undefined
+      ? undefined
+      : parseWithSchema(Schema.Array(storyCorrectionSchema), read(pointer));
+
+  if (corrections?.ok === false) {
+    return {
+      metricName: metricId,
+      kind: 'exec',
+      status: 'error',
+      error: {
+        kind: 'exec_malformed_output',
+        message: 'HTTP metric corrections_pointer did not select a valid corrections array.',
+      },
+      durationMs,
+    };
+  }
+
   const result = parseWithSchema(httpMetricResultSchema, {
     score: read(definition.extraction.score_pointer),
     pass: read(definition.extraction.pass_pointer),
     rationale: read(definition.extraction.rationale_pointer),
     details: read(definition.extraction.details_pointer),
-    corrections: read('/corrections'),
   });
 
   if (!result.ok) {
@@ -321,7 +338,14 @@ const extractHttpMetricResult = (
     };
   }
 
-  return { metricName: metricId, kind: 'exec', status: 'evaluated', durationMs, ...result.value };
+  return {
+    metricName: metricId,
+    kind: 'exec',
+    status: 'evaluated',
+    durationMs,
+    ...result.value,
+    corrections: corrections?.value,
+  };
 };
 
 type EvaluateHttpMetricOptions = {
