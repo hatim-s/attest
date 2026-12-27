@@ -4,6 +4,7 @@ import { observe, ordinaryError } from '../lifecycle.js';
 import {
   CLI_EVENT_SCHEMA_ID,
   CLI_RESULT_SCHEMA_ID,
+  type BaselineComparison,
   type EvalEvent,
   type EvalFinalResultData,
   type EvalRun,
@@ -38,6 +39,8 @@ type RunResultFacts = {
   run: Readonly<EvalRun>;
   summary: EvalRunSummary;
   failingCases: FailingCaseList;
+  /** Absent without a baseline, and when the diff could not be made. */
+  comparison: { baseline_comparison: BaselineComparison } | undefined;
   terminalFailure: EvalTerminalFailureFactory;
 };
 
@@ -46,7 +49,12 @@ const sampledCasesOf = ({ snapshot }: Readonly<EvalRun>): SampledCaseList | unde
   snapshot.selection?.sample === undefined ? undefined : toSampledCaseList(snapshot.selected_cases);
 
 /** Builds the completed pass/fail envelope shared by JSON and the final JSONL event. */
-const completedResult = ({ run, summary, failingCases }: RunResultFacts): EvalFinalResultData => {
+const completedResult = ({
+  run,
+  summary,
+  failingCases,
+  comparison,
+}: RunResultFacts): EvalFinalResultData => {
   const verdict = summary.failed_cases === 0 ? 'pass' : 'fail';
 
   const sharedResult = {
@@ -66,6 +74,7 @@ const completedResult = ({ run, summary, failingCases }: RunResultFacts): EvalFi
     snapshot_hash: run.snapshot_hash,
     status: 'completed' as const,
     summary,
+    ...comparison,
     ...sampledCasesOf(run),
   };
 
@@ -140,8 +149,16 @@ const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFina
 
   if (status === 'completed') return completedResult(facts);
 
-  const { run, summary, failingCases, terminalFailure } = facts;
-  const details = { run_id: run.run_id, status, summary, ...sampledCasesOf(run), ...failingCases };
+  const { run, summary, failingCases, comparison, terminalFailure } = facts;
+
+  const details = {
+    run_id: run.run_id,
+    status,
+    summary,
+    ...comparison,
+    ...sampledCasesOf(run),
+    ...failingCases,
+  };
 
   if (
     status === 'failed' &&
@@ -175,7 +192,7 @@ const undeliveredResult = ({
   });
 
 /** Creates a contract-shaped result-only response for failures before orchestration starts. */
-const preOrchestrationFailure = <Payload, BaselineDiff>(
+const preOrchestrationFailure = <Payload>(
   run: Readonly<EvalRun>,
   failure: {
     time: string;
@@ -183,7 +200,7 @@ const preOrchestrationFailure = <Payload, BaselineDiff>(
     finalResult: EvalFinalResultData;
     onEvent: ExecuteEvalOptions['onEvent'];
   },
-): Effect.Effect<EvalExecutionResult<Payload, BaselineDiff>, Error> =>
+): Effect.Effect<EvalExecutionResult<Payload>, Error> =>
   Effect.gen(function* () {
     const event: EvalEvent = {
       schema: CLI_EVENT_SCHEMA_ID,

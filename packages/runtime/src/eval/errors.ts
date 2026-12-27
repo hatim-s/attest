@@ -21,7 +21,7 @@ type EvalEngineReason =
 const EVAL_ENGINE_MESSAGES = {
   event_count_cap: 'Eval event count cap was exceeded.',
   event_byte_cap: 'Eval event byte cap was exceeded.',
-  cancelled_before_admission: 'Eval case cancelled before admission.',
+  cancelled_before_admission: 'The run ended before this case started.',
   owner_interrupted: 'Eval owner interrupted.',
   deadline_exceeded: 'Eval run deadline exceeded.',
   worker_unusable: 'An earlier case on this worker failed, so this case did not run.',

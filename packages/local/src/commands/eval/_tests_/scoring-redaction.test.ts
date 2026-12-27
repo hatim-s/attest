@@ -126,7 +126,12 @@ const createRoot = async (token: string): Promise<string> => {
   return root;
 };
 
-const readRun = async () => {
+const readRun = async ({
+  test_id,
+  case_id,
+  configured_index,
+  source,
+}: ResolvedEvalCase<ResolvedEvalCaseInput>) => {
   const fixture = await readFile(new URL('./fixtures/eval-run.json', import.meta.url), 'utf8');
   let run = parseWithSchemaSync(evalRunSchema, JSON.parse(fixture));
   run = {
@@ -134,6 +139,11 @@ const readRun = async () => {
     effective_command: {
       ...run.effective_command,
       resolved: { ...run.effective_command.resolved, execution: undefined },
+    },
+    snapshot: {
+      ...run.snapshot,
+      selected_test_ids: [test_id],
+      selected_cases: [{ configured_index, test_id, case_id, source }],
     },
   };
 
@@ -192,24 +202,7 @@ const runAndRecord = async (
   store: Awaited<ReturnType<typeof openStore>>,
   resolvedCase: ResolvedEvalCase<ResolvedEvalCaseInput>,
 ) => {
-  const inputRun = await readRun();
-
-  const run = {
-    ...inputRun,
-    snapshot: {
-      ...inputRun.snapshot,
-      selected_test_ids: [resolvedCase.test_id],
-      selected_cases: [
-        {
-          configured_index: resolvedCase.configured_index,
-          test_id: resolvedCase.test_id,
-          case_id: resolvedCase.case_id,
-          source: resolvedCase.source,
-        },
-      ],
-    },
-  };
-
+  const run = await readRun(resolvedCase);
   const runner = await acquireNative(createEvalCaseRunner(root, store.cache, run));
 
   const result = await runNative(
@@ -220,7 +213,7 @@ const runAndRecord = async (
 
   await runNative(runner.cleanup?.(run.run_id) ?? Effect.void);
 
-  const persistence = createEvalPersistenceAdapter(store);
+  const persistence = createEvalPersistenceAdapter(store, { cases: [], projectRoot: root });
   await runNative(persistence.createRun(run));
   await runNative(
     persistence.recordCase(run.run_id, {
@@ -319,8 +312,9 @@ test('concurrent identical judge cases share one provider call', async () => {
   const provider = await startJudgeProvider();
   const root = await createRoot('ok');
   const evaluator = createEvalMetricEvaluator(root, emptyCache);
-  const { payload } = tokenCase([JUDGE_METRIC]);
-  const run = await readRun();
+  const resolvedCase = tokenCase([JUDGE_METRIC]);
+  const { payload } = resolvedCase;
+  const run = await readRun(resolvedCase);
   const signal = new AbortController().signal;
 
   const original: CaseExecution = {
@@ -368,6 +362,66 @@ const acquireNative = async <A, E extends Error>(operation: Effect.Effect<A, E, 
 
   return runNative(Scope.provide(operation, scope));
 };
+
+test('a case that never started is stored as redacted as one that ran', async () => {
+  vi.stubEnv('NEVER_STARTED_TOKEN', 'agent-secret-41');
+  onTestFinished(() => void vi.unstubAllEnvs());
+  const root = await createRoot('ok');
+  const store = await openStore(join(root, 'runs.db'));
+
+  try {
+    const { payload, ...identity } = tokenCase([]);
+
+    const resolvedCase: ResolvedEvalCase<ResolvedEvalCaseInput> = {
+      ...identity,
+      payload: {
+        ...payload,
+        agent: {
+          ...payload.agent,
+          transport: {
+            kind: 'native_cli',
+            lifecycle: 'per_case',
+            argv: [process.execPath, './agent.mjs'],
+            env: { TOKEN: { from_env: 'NEVER_STARTED_TOKEN' } },
+          },
+        },
+        case: { id: 'token-case', input: { token: 'field-secret-7', note: 'use agent-secret-41' } },
+      },
+    };
+
+    const persistence = createEvalPersistenceAdapter(store, { cases: [], projectRoot: root });
+    const run = await readRun(resolvedCase);
+    await runNative(persistence.createRun(run));
+    await runNative(
+      persistence.recordCase(run.run_id, {
+        kind: 'infrastructure_error',
+        resolved_case: resolvedCase,
+        error: {
+          code: 'cancelled',
+          message: 'Rejected field-secret-7 and agent-secret-41.',
+          public_message: 'Rejected.',
+        },
+        normalized: {
+          test_id: resolvedCase.test_id,
+          case_id: resolvedCase.case_id,
+          configured_index: 0,
+          completion_index: 0,
+          outcome: 'cancelled',
+          verdict: 'error',
+          started_at: run.created_at,
+          duration_ms: 0,
+          metric_results: [],
+        },
+      }),
+    );
+
+    const stored = await executeB2(store.runs.getCase(run.run_id, 'token-test', 'token-case'));
+    expect(stored.request.input).toEqual({ token: REDACTED, note: `use ${REDACTED}` });
+    expect(stored).toMatchObject({ errorMessage: `Rejected ${REDACTED} and ${REDACTED}.` });
+  } finally {
+    await store.close();
+  }
+});
 
 test('publishes only verified JUnit bytes and leaves no stage after rejection', async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'attest-junit-native-')));

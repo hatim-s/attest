@@ -100,7 +100,7 @@ const toCaseRecord = <Payload>(
   const printable = reason instanceof AttestError || reason instanceof EvalEngineError;
 
   const error = {
-    code: settled.cancelledAtSettlement ? ('cancelled' as const) : ('invalid_envelope' as const),
+    code: settled.cancelledAtSettlement ? ('cancelled' as const) : ('case_runner_failed' as const),
     message,
     public_message: printable
       ? message

@@ -7,6 +7,7 @@ import * as Schema from 'effect/Schema';
 
 import { cliFailureResultSchema, cliSuccessResultSchema } from '../cli/protocol.js';
 import {
+  baselineComparisonSchema,
   caseReasonSchema,
   failingCaseListSchema,
   metricOutcomesSchema,
@@ -34,6 +35,7 @@ const evalRunFailureDetailsSchema = Schema.Struct({
   run_id: evalRunIdSchema,
   status: Schema.Literals(['failed', 'cancelled']),
   summary: evalRunSummarySchema,
+  baseline_comparison: Schema.optional(baselineComparisonSchema),
   ...sampledCaseFields,
   ...failingCaseListSchema.fields,
 });
@@ -107,6 +109,7 @@ const evalRunResultPayloadFields = {
   selection: Schema.optional(caseSelectionSummarySchema),
   ...sampledCaseFields,
   baseline_run_id: Schema.optional(evalRunIdSchema),
+  baseline_comparison: Schema.optional(baselineComparisonSchema),
   junit_path: Schema.optional(Schema.NonEmptyString),
 };
 

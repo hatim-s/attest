@@ -142,7 +142,11 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
           return yield* executeResolvedEvalPlan(
             plan,
             runner,
-            createEvalPersistenceAdapter(store, resolved.cases, storePath),
+            createEvalPersistenceAdapter(store, {
+              cases: resolved.cases,
+              storePath,
+              projectRoot: project.root,
+            }),
             {
               artifacts: createEvalArtifactWriter(project.root, allowExternalJUnit),
               baseline: createEvalBaselineAdapter(store),

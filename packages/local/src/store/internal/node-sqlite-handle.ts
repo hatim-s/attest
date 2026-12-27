@@ -9,18 +9,15 @@ interface NodeSqliteHandleOptions {
   readOnly?: boolean;
 }
 
-/** Opens node:sqlite lazily so unsupported Node runtimes can use the libsql fallback. */
+/** Loads the built-in SQLite driver for the current runtime. */
 const openNodeSqliteHandle = async (
   path: string,
   options: NodeSqliteHandleOptions = {},
-): Promise<SqliteHandle | undefined> => {
+): Promise<SqliteHandle> => {
   if (process.versions.bun !== undefined) return openBunSqliteHandle(path, options);
 
-  const sqliteModule = loadNodeSqlite();
-
-  if (sqliteModule === undefined) return undefined;
-
-  const database = new sqliteModule.DatabaseSync(path, { readOnly: options.readOnly });
+  const { DatabaseSync } = loadNodeSqlite();
+  const database = new DatabaseSync(path, { readOnly: options.readOnly });
   const transactionState: NodeTransactionObservation = database;
   // StatementSync has no finalize method. database.close() finalizes every live statement, and
   // garbage collection finalizes the ones the cache evicts.

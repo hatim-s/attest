@@ -136,7 +136,7 @@ file belongs in version control. See [cloud commands](../cli/cloud.md) for sync 
 ## Global user state
 
 `~/.attest` holds everything Attest keeps per user instead of per project. Set
-`ATTEST_HOME` to use another directory; see [environment variables](../ENV.md#attest-home-directory).
+`ATTEST_HOME` to use another directory; see [environment variables](https://github.com/hatim-s/attest/blob/main/docs/ENV.md#attest-home-directory).
 
 ### Project registry
 

@@ -128,7 +128,7 @@ attest agent add support-remote \
   --output json
 ```
 
-This is remote execution and requires network access. See [environment variables](../ENV.md#vercel-sandbox-credentials)
+This is remote execution and requires network access. See [environment variables](https://github.com/hatim-s/attest/blob/main/docs/ENV.md#vercel-sandbox-credentials)
 for credentials and [native agents](../integrations/native.md) for file mappings,
 artifact export, and transfer limits.
 

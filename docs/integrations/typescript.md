@@ -2,18 +2,17 @@
 
 Use `@attest/contracts` to type and validate your agent's protocol. Use the CLI's
 JSON interface when an application or coding agent needs to author projects and run
-evaluations. Alpha packages use ESM and require Node.js 22.15 or newer.
+evaluations. Alpha packages use ESM and support Node.js 22.15 through 22.x, Node.js 23.4 or newer, and Bun 1.4 or newer.
 
-Install the supplied alpha archives as described in the [README](../../README.md).
-The examples below run in that installation directory. Declare `@attest/contracts`
-as a direct dependency when your own package imports it.
+Run `npm install -D @attest/cli@alpha` and `npm install @attest/contracts@alpha`.
+Run the examples in that installation directory.
 
 ## Write a native agent
 
 Save this as `agent.ts` in a Bun project with `@attest/contracts` installed:
 
 ```typescript
-import { agentRequestSchema, type AgentResponse } from '@attest/contracts';
+import { agentRequestSchema, parseWithSchemaSync, type AgentResponse } from '@attest/contracts';
 
 /** Reads one invocation and returns its input as the agent output. */
 async function main() {
@@ -22,7 +21,7 @@ async function main() {
   for await (const chunk of process.stdin) input += chunk;
 
   // stdin is untyped input; validate it once at the protocol boundary.
-  const request = agentRequestSchema.parse(JSON.parse(input));
+  const request = parseWithSchemaSync(agentRequestSchema, JSON.parse(input));
   const response = {
     protocol: 'attest.agent-invocation',
     output: request.input,
@@ -80,7 +79,7 @@ failure returns `ok: false`. Do not treat every nonzero exit as malformed output
 `@attest/core` exposes domain records, comparison, imports, and case selection.
 `@attest/executor` invokes agents; `@attest/runtime` schedules evaluations and metrics.
 `@attest/local` owns project files, SQLite, reports, and the local dashboard. See the
-[architecture guide](../ARCHITECTURE.md) for package entry points and dependency rules.
+[architecture guide](https://github.com/hatim-s/attest/blob/main/docs/ARCHITECTURE.md) for package entry points and dependency rules.
 These APIs and the in-process CLI API can change during the alpha; pin matching package versions. Discover the
 installed CLI contract with `attest help --output json` when building automation.
 

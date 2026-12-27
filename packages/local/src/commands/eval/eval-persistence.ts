@@ -8,7 +8,6 @@ import {
   diffRuns,
   StoreError,
   type AttestStore,
-  type RunDiff,
   type StoredCaseExecution,
 } from '@attest/core';
 import {
@@ -19,17 +18,22 @@ import {
   type EvalPersistenceAdapter,
 } from '@attest/runtime';
 
+import { redactTransportText } from '@attest/executor/invoke';
+
 import { LocalError } from '../../errors/index.js';
 import { PROJECT_STORE_PATH } from '../../project/project-store-path.js';
 import { storeProblemMessage } from '../../store/internal/store-diagnostics.js';
 import { prepareOutputFile } from '../../internal/output-path.js';
+import { redactAgentRequest } from '../agent/adapter/evidence-redaction.js';
+import { resolveCaseSecrets } from './eval-case-secrets.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 
 /** Binds immutable eval records and raw runner evidence to the existing SQLite run-store schema. */
 const createEvalPersistenceAdapter = (
   store: AttestStore,
-  cases: readonly ResolvedEvalCaseInput[] = [],
-  storePath = PROJECT_STORE_PATH,
+  { cases, projectRoot, storePath = PROJECT_STORE_PATH }: {
+    cases: readonly ResolvedEvalCaseInput[]; projectRoot: string; storePath?: string;
+  },
 ): EvalPersistenceAdapter<ResolvedEvalCaseInput> => {
   const describeFailure = (error: StoreError) =>
     new StoreError('WRITE_FAILED', storeProblemMessage(storePath, error), { cause: error });
@@ -94,16 +98,18 @@ const createEvalPersistenceAdapter = (
           request = { ...request, params: payload.case.params };
         }
 
+        const secrets = yield* resolveCaseSecrets(payload, projectRoot);
+
         const skippedExecution: StoredCaseExecution = {
           attempts: [],
           caseId: payload.case_id,
           diagnostics: {},
           durationMs: record.normalized.duration_ms,
           errorCode: record.error.code,
-          errorMessage: record.error.message,
+          errorMessage: redactTransportText(record.error.message, secrets),
           expectedMetrics: payload.metrics.map(({ metric }) => metric.id),
           outcome: record.normalized.outcome === 'cancelled' ? 'cancelled' : 'invocation_error',
-          request,
+          request: redactAgentRequest(request, secrets),
           startedAt: record.normalized.started_at,
           suiteName: payload.test_id,
           warnings: [],
@@ -119,7 +125,7 @@ const createEvalPersistenceAdapter = (
 };
 
 /** Uses the existing run-store diff engine after the candidate run has been fully recorded. */
-const createEvalBaselineAdapter = (store: AttestStore): EvalBaselineAdapter<RunDiff> => ({
+const createEvalBaselineAdapter = (store: AttestStore): EvalBaselineAdapter => ({
   diffRuns: ({ baselineRunId, candidateRunId }) =>
     Effect.gen(function* () {
       return yield* diffRuns(store.runs, baselineRunId, candidateRunId);

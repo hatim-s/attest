@@ -79,6 +79,13 @@ When an agent call fails, `attest agent test --output json` returns `invocation_
 | `http_status`         | The endpoint returned a status the transport treats as failure.          |
 | `invalid_envelope`    | The output was not a valid envelope, event, or JSONL line.               |
 
+An eval case can also end with these two codes. Neither says anything about the agent's output:
+
+| Code                 | Cause                                                                       |
+| -------------------- | --------------------------------------------------------------------------- |
+| `cancelled`          | The run ended before the case finished, or before it started.               |
+| `case_runner_failed` | Attest could not run the case, or an earlier case left its worker unusable. |
+
 Ctrl-C or SIGTERM returns the top-level `cancelled` error with exit 130. List the installed
 grammar and catalog with `attest help agent add --output json` and `attest errors --output json`.
 

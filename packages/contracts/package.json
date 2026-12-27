@@ -7,7 +7,7 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     }
   },
   "scripts": {
@@ -16,13 +16,7 @@
     "test": "vitest run",
     "prepublishOnly": "node ../../scripts/block-source-publish.mjs"
   },
-  "dependencies": {
-    "effect": "4.1.2"
-  },
-  "devDependencies": {
-    "ajv": "^8",
-    "ajv-formats": "^3"
-  },
+  "dependencies": {},
   "files": [
     "dist",
     "LICENSE",
@@ -44,7 +38,20 @@
     "tag": "alpha"
   },
   "engines": {
-    "node": ">=22.15.0",
+    "node": "^22.15.0 || >=23.4.0",
     "bun": ">=1.4"
+  },
+  "keywords": [
+    "ai-agents",
+    "agent-evaluation",
+    "protocol"
+  ],
+  "peerDependencies": {
+    "effect": "4.1.2"
+  },
+  "devDependencies": {
+    "ajv": "^8",
+    "ajv-formats": "^3",
+    "effect": "4.1.2"
   }
 }

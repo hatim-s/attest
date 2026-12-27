@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import {
   parseWithSchema,
   COMMAND_REQUEST_SCHEMA_ID,
+  IDENTIFIER_LIMIT,
   isJsonObject,
   evalCancelRequestSchema,
   evalRunRequestSchema,
@@ -177,6 +178,15 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
 
   if (fields.seed !== undefined && fields.sample === undefined) {
     return yield* new AttestCliError('cli_usage', '`--seed` requires `--sample`.');
+  }
+
+  // The request schema has the same limit, but its error cannot name the option.
+  if (fields.seed !== undefined && fields.seed.length > IDENTIFIER_LIMIT) {
+    return yield* new AttestCliError(
+      'cli_usage',
+      `\`--seed\` must have at most ${IDENTIFIER_LIMIT} characters.`,
+      { path: '--seed' },
+    );
   }
 
   const output = fields.output ?? 'human';

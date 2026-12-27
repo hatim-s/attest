@@ -2,20 +2,16 @@ import { run as runEffect, openFixture, openReadonlyFixture } from './store-fixt
 import { withStoreScope } from '../internal/store-scope.js';
 import * as Effect from 'effect/Effect';
 import { valueFromExit } from '../../internal/effect-exit.js';
-import { stripStruct } from '@attest/contracts';
-import { parseWithSchema, parseWithSchemaSync } from '@attest/contracts';
 import { copyFile, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import * as Schema from 'effect/Schema';
 import { Kysely } from 'kysely';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createSqliteDialect } from '../internal/kysely-sqlite-dialect.js';
-import { openLibsqlHandle } from '../internal/libsql-handle.js';
 import { openNodeSqliteHandle } from '../internal/node-sqlite-handle.js';
 import { openSqliteHandle } from '../internal/open-sqlite-handle.js';
 import type { SqliteHandle } from '../internal/sqlite-handle.js';
@@ -65,13 +61,6 @@ const expectMutationReturning = async (handle: SqliteHandle): Promise<void> => {
       .executeTakeFirstOrThrow(),
   ).resolves.toEqual({ id: 1, name: 'updated' });
   await database.destroy();
-};
-
-const isLibsqlUnavailable = (cause: unknown): boolean => {
-  const parsed = parseWithSchema(stripStruct({ code: Schema.optional(Schema.String) }), cause);
-  const code = parsed.ok ? parsed.value.code : undefined;
-
-  return code === 'ERR_MODULE_NOT_FOUND' || code === 'ERR_DLOPEN_FAILED';
 };
 
 /**
@@ -181,6 +170,7 @@ describe('SQLite store database', () => {
     expect(rows).toEqual([
       { version: 1, name: 'initial' },
       { version: 2, name: 'dashboard-totals' },
+      { version: 3, name: 'open-error-codes' },
     ]);
   });
 
@@ -192,7 +182,7 @@ describe('SQLite store database', () => {
     const handle = valueFromExit(await Effect.runPromiseExit(openSqliteHandle(path)));
     const rows = await handle.prepare('SELECT version FROM schema_migrations').all();
     await handle.close();
-    expect(rows).toEqual([{ version: 1 }, { version: 2 }]);
+    expect(rows).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }]);
   });
 
   it('rejects a schema version newer than this attest build', async () => {
@@ -324,27 +314,13 @@ describe('SQLite store database', () => {
     ]);
   });
 
-  it('returns inserted rows through the node:sqlite handle', async ({ skip }) => {
+  it('returns inserted rows through the node:sqlite handle', async () => {
     const path = await temporaryDatabasePath();
-    const handle = await openNodeSqliteHandle(path);
-
-    if (!handle) {
-      skip();
-
-      return;
-    }
-
-    await expectMutationReturning(handle);
+    await expectMutationReturning(await openNodeSqliteHandle(path));
   });
 
-  it('accepts cleanup after SQLite has already rolled back the transaction', async ({ skip }) => {
+  it('accepts cleanup after SQLite has already rolled back the transaction', async () => {
     const handle = await openNodeSqliteHandle(await temporaryDatabasePath());
-
-    if (!handle) {
-      skip();
-
-      return;
-    }
 
     try {
       await handle.exec('CREATE TABLE items (id INTEGER PRIMARY KEY)');
@@ -356,44 +332,5 @@ describe('SQLite store database', () => {
     } finally {
       await handle.close();
     }
-  });
-
-  it('runs WAL, transactions, rollback, and RETURNING through forced libsql', async ({ skip }) => {
-    const path = await temporaryDatabasePath();
-    let handle: SqliteHandle;
-
-    try {
-      handle = await openLibsqlHandle(path);
-    } catch (error) {
-      if (isLibsqlUnavailable(error)) {
-        skip();
-
-        return;
-      }
-
-      throw error;
-    }
-
-    await handle.exec('PRAGMA journal_mode=WAL');
-    valueFromExit(await Effect.runPromiseExit(migrateToLatest(handle)));
-    expect(await handle.prepare('SELECT version FROM schema_migrations').all()).toEqual([
-      { version: 1 },
-      { version: 2 },
-    ]);
-    await handle.exec('CREATE TABLE transaction_items (id INTEGER PRIMARY KEY)');
-    await handle.begin();
-    await handle.prepare('INSERT INTO transaction_items (id) VALUES (?)').run(1);
-    await handle.commit();
-    await handle.begin();
-    await handle.prepare('INSERT INTO transaction_items (id) VALUES (?)').run(2);
-    await handle.rollback();
-    expect(await handle.prepare('SELECT id FROM transaction_items').all()).toEqual([{ id: 1 }]);
-    expect(
-      parseWithSchemaSync(
-        stripStruct({ journal_mode: Schema.String }),
-        (await handle.prepare('PRAGMA journal_mode').all())[0],
-      ).journal_mode,
-    ).toBe('wal');
-    await expectMutationReturning(handle);
   });
 });

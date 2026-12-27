@@ -87,6 +87,7 @@ type RunShowResource = RunListItem & {
   cases: readonly CaseResult[];
   /** Matching cases left out of `cases`. */
   omitted_cases: number;
+  /** The turns of the stories among `cases`. Present only for a run that has stories. */
   stories?: readonly {
     test_id: string;
     case_id: string;

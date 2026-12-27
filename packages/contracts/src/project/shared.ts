@@ -3,7 +3,14 @@ import * as Schema from 'effect/Schema';
 
 import { canonicalJson } from '../internal/canonical-json.js';
 
-const resourceIdSchema = Schema.String.check(
+/** Longest id or sample seed, so one eval event always has room for the ones it names. */
+const IDENTIFIER_LIMIT = 200;
+
+const identifierLengthCheck = Schema.isMaxLength(IDENTIFIER_LIMIT, {
+  message: `must have at most ${IDENTIFIER_LIMIT} characters`,
+});
+
+const resourceIdSchema = Schema.String.check(identifierLengthCheck).check(
   Schema.isPattern(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u, { message: 'must be a lowercase slug' }),
 );
 
@@ -179,6 +186,7 @@ const isJsonObject = (value: JsonValue | undefined): value is Record<string, Jso
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
 export {
+  IDENTIFIER_LIMIT,
   caseFolderSchema,
   checkPollingSchedule,
   durationMillisecondsSchema,
@@ -196,6 +204,7 @@ export {
   pollingStatusFields,
   relativePathSchema,
   requestIdSchema,
+  identifierLengthCheck,
   resourceIdSchema,
   retryPolicySchema,
   secretReferenceSchema,
