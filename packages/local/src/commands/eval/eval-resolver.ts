@@ -9,13 +9,22 @@ import {
 } from '@attest/core';
 import type { LoadedProject } from '../../project/project-loader/index.js';
 import { LocalError, type LocalErrorOptions } from '../../errors/index.js';
+import { assertSafeArgv } from '../shared/process-credentials.js';
 
-/** Maps domain resolution failures into the local application's error contract. */
+/**
+ * Resolves a run and maps domain failures into the local application's error contract. Hook
+ * commands are checked first, so a run with a credential in one stops before anything starts.
+ */
 const resolveEvalRun = Effect.fn('resolveEvalRun')(function* (
   project: LoadedProject,
   request: EvalRunRequest,
   options: EvalResolverOptions,
 ) {
+  const hooks = Object.entries(project.project.defaults?.eval?.hooks ?? {});
+
+  for (const [phase, { argv }] of hooks)
+    yield* assertSafeArgv({ argv, owner: 'Hook', path: `/defaults/eval/hooks/${phase}/argv` });
+
   return yield* tryOwned(
     EvalResolutionError,
     () => resolve(project, request, options),

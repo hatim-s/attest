@@ -43,9 +43,10 @@ import {
 import { diffRuns } from '@attest/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { resolveEvalRun } from '../../commands/eval/eval-resolver.js';
 import { candidateFromLoadedProject } from '../../commands/project/load-command-project.js';
 import { runProjectInitCommand } from '../../commands/project/project-init-command.js';
-import { REDACTED } from '../../internal/redaction.js';
+import { REDACTED } from '@attest/executor/invoke';
 import { loadProject } from '../../project/project-loader/index.js';
 import { applyProjectMutation } from '../../project/transaction/transactional-writer.js';
 import { openTestStore as openStore, run as executeB2 } from '../../store/_tests_/b1-fixture.js';
@@ -481,6 +482,31 @@ describe('runConfiguration', () => {
     } finally {
       await store.close();
     }
+  }, 30_000);
+
+  it('refuses a hook command that carries a credential before anything runs', async () => {
+    const root = await createEvalProject();
+    const loaded = valueFromExit(await Effect.runPromiseExit(loadProject({ project: root })));
+    const before_run = { argv: ['node', './secret-hooks/a.mjs', '--token', 'FAKE'] };
+
+    const project: typeof loaded = {
+      ...loaded,
+      project: { ...loaded.project, defaults: { eval: { hooks: { before_run } } } },
+    };
+
+    const request = parseWithSchemaSync(evalRunRequestSchema, {
+      schema: COMMAND_REQUEST_SCHEMA_ID,
+      command: 'eval.run',
+      output: 'json',
+      test_ids: ['smoke'],
+    });
+
+    await expect(
+      Effect.runPromiseExit(resolveEvalRun(project, request, { argv: [] })).then(valueFromExit),
+    ).rejects.toMatchObject({
+      message: 'Hook argv cannot contain credential-like literals.',
+      path: '/defaults/eval/hooks/before_run/argv/3',
+    });
   }, 30_000);
 
   it('runs through resolver, engine, runner, store, baseline, and JUnit', async () => {

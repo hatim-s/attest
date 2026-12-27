@@ -12,15 +12,19 @@ const agentFailure = (record: CaseRecord): string | undefined =>
 /**
  * Why the case did not pass, in the same words the terminal prints, then what a crashed agent
  * wrote to stderr. The reason is one bounded line, so a longer error message follows in full. When
- * only checks failed, the page lists them with their reasons, so this says nothing.
+ * only checks failed, a single exchange lists them right below, so this says nothing. A story
+ * always gets its reason, which names the turns that did not pass.
  */
 const CaseFailure = ({
   record,
   checksListed,
+  errorInTurn,
 }: {
   record: CaseRecord;
-  /** Whether the page lists at least one failed check. */
+  /** Whether the page lists at least one failed check right below. */
   checksListed: boolean;
+  /** Whether a story turn below holds the error message and stderr in full. */
+  errorInTurn: boolean;
 }) => {
   const message = agentFailure(record);
 
@@ -34,10 +38,10 @@ const CaseFailure = ({
       <p className="attest-note" data-tone="error">
         {reason}
       </p>
-      {message !== undefined && !quotesMessage(reason, message) && (
+      {!errorInTurn && message !== undefined && !quotesMessage(reason, message) && (
         <ValueBlock title="Error message" value={message} format="log" />
       )}
-      {message !== undefined && stderr !== undefined && stderr.trim() !== '' && (
+      {!errorInTurn && message !== undefined && stderr !== undefined && stderr.trim() !== '' && (
         <ValueBlock title="Agent stderr" value={stderr} format="log" />
       )}
     </>

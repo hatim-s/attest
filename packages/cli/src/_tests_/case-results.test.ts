@@ -17,7 +17,8 @@ if (input === 'crash') {
 }
 // The second case ends after later ones, so completion order differs from selected order.
 if (input === 'no') await new Promise((resolve) => setTimeout(resolve, 1500));
-console.log(JSON.stringify({ protocol, output: input }));`;
+// An invalid trace is dropped with a warning, and the answer still counts.
+console.log(JSON.stringify({ protocol, output: input, trace: input === 'no' ? {} : undefined }));`;
 
 const script = `throw new TypeError('no rubric for ' + process.env.TOKEN);`;
 
@@ -164,6 +165,11 @@ it('explains every case that did not pass, in the run and when it is read back',
         warnings: [],
       },
     },
+  });
+
+  const warned = await runJson(root, ['show', 'case', 'no']);
+  expect(warned.document).toMatchObject({
+    result: { resource: { output: 'no', warnings: [{ code: 'invalid_trace', path: 'trace' }] } },
   });
 
   const ambiguous = await runJson(root, ['show', 'case', 'shared']);

@@ -13,10 +13,12 @@ import {
 import type { StoredStoryTurn } from '@attest/core';
 import {
   AgentInvocationError,
+  redactSecretJson,
   redactTransportText,
+  toStoredDiagnostics,
   type InvocationResult,
 } from '@attest/executor/invoke';
-import { writeModelTurn } from '@attest/runtime';
+import { writeModelTurn, type CaseExecution } from '@attest/runtime';
 
 import { redactInvocation, redactWarnings } from '../agent/adapter/evidence-redaction.js';
 import type { createEvalAgentInvocation } from './eval-agent-invocation.js';
@@ -30,7 +32,7 @@ type WriterResult = {
   warnings: readonly ContractWarning[];
 } & (
   | { output: JsonValue }
-  | { error: AgentInvocationError; evidence: Pick<InvocationResult, 'attempts' | 'diagnostics'> }
+  | { error: AgentInvocationError; evidence: Pick<CaseExecution, 'attempts' | 'diagnostics'> }
 );
 
 type WriterOptions = {
@@ -40,6 +42,8 @@ type WriterOptions = {
   input: TurnWriterInput;
   timeoutMs: number;
   signal: AbortSignal;
+  /** Values bound to the case's agents. A model writer's provider must not get them. */
+  boundSecrets: readonly string[];
   secrets: readonly string[];
   sandboxArtifactSegment: string;
   workerDirectory?: string;
@@ -79,7 +83,7 @@ const generateTurn = Effect.fn('generateTurn')(function* (
       generated: evidence(),
       secrets,
       warnings,
-      evidence: { attempts, diagnostics },
+      evidence: { attempts, diagnostics: toStoredDiagnostics(diagnostics) },
       error: new AgentInvocationError(
         code,
         redactTransportText(
@@ -94,7 +98,13 @@ const generateTurn = Effect.fn('generateTurn')(function* (
 
   if ('model' in writer) {
     const result = yield* Effect.result(
-      writeModelTurn({ model: writer.model, input, signal, timeoutMs }),
+      writeModelTurn({
+        model: writer.model,
+        input,
+        redact: (value) => redactSecretJson(value, options.boundSecrets),
+        signal,
+        timeoutMs,
+      }),
     );
 
     if (Result.isFailure(result)) return failure(result.failure.code, result.failure.message);

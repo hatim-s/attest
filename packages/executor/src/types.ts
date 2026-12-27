@@ -7,6 +7,7 @@ import type {
 } from '@attest/contracts';
 
 import type { AgentInvocationError } from './errors.js';
+import type { CutText } from './internal/cut-text.js';
 
 /** Describes the two native transports that use the shared envelope invoker. */
 type NativeAgentTarget =
@@ -49,8 +50,8 @@ type InvokeAgentOptions = InvokeOptions & {
 
 /** Transport-level metadata recorded for one invocation attempt. */
 type InvocationDiagnostics = {
-  /** Last 4 KB of stderr for CLI agents; surfaced in reports, never parsed. */
-  stderrExcerpt?: string;
+  /** Up to 4 KB of an agent's stderr. It becomes marked text when it is redacted for storage. */
+  stderrExcerpt?: CutText;
   exitCode?: number;
   httpStatus?: number;
   /** Bounded provider correlation id extracted from an authored response mapping. */

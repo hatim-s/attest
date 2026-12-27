@@ -1,10 +1,19 @@
 import { ValueBlock } from '../../components/values/value-block.js';
+import type { MarkedValue } from '../../components/values/compare-values.js';
 import type { CaseOutput } from './case-output.js';
 
 /** The agent's answer under a title, or the reason there is none. */
-const OutputBlock = ({ title, output }: { title: string; output: CaseOutput }) =>
+const OutputBlock = ({
+  title,
+  output,
+  marked,
+}: {
+  title: string;
+  output: CaseOutput;
+  marked?: MarkedValue;
+}) =>
   output.kind === 'value' ? (
-    <ValueBlock title={title} value={output.value} />
+    <ValueBlock title={title} value={output.value} marked={marked} />
   ) : (
     <section className="attest-value" aria-label={title}>
       <div className="attest-value-h">

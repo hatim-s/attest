@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { JsonValue } from '@attest/contracts';
 import { CopyButton } from './copy-button.js';
+import type { MarkedValue } from './compare-values.js';
 import { copyText, readValue } from './read-value.js';
 
 /**
@@ -12,13 +13,29 @@ const FoldBox = ({ label, children }: { label: string; children: ReactNode }) =>
   const content = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [long, setLong] = useState(false);
+  const measured = useRef(false);
 
   useLayoutEffect(() => {
     if (box.current === null || content.current === null || open) return;
 
     const outer = box.current;
     const inner = content.current;
-    const measure = () => setLong(inner.scrollHeight > outer.clientHeight + 1);
+
+    const measure = () => {
+      setLong(inner.scrollHeight > outer.clientHeight + 1);
+
+      if (measured.current || outer.clientHeight === 0) return;
+      measured.current = true;
+      const mark = inner.querySelector('mark');
+
+      // A first difference below the cut would look like no difference at all.
+      if (
+        mark !== null &&
+        mark.getBoundingClientRect().bottom > outer.getBoundingClientRect().bottom
+      )
+        setOpen(true);
+    };
+
     measure();
 
     // The width decides how text wraps, and a box inside a closed disclosure has no size yet.
@@ -79,15 +96,30 @@ const ValueContent = ({ value }: { value: JsonValue }) => {
   );
 };
 
+/** A value next to the one it is compared with, with the parts that differ marked. */
+const MarkedContent = ({ format, pieces }: MarkedValue) => {
+  const content = pieces.map(({ text, differs }, index) =>
+    differs ? <mark key={index}>{text}</mark> : text,
+  );
+
+  return format === 'json' ? (
+    <pre className="attest-json">{content}</pre>
+  ) : (
+    <p className="attest-text">{content}</p>
+  );
+};
+
 type ValueBlockProps = {
   title: string;
   value: JsonValue;
+  /** The same value with its differences marked, when there is something to compare it with. */
+  marked?: MarkedValue;
   /** Program output keeps its line layout, so it is monospace even though it is a string. */
   format?: 'value' | 'log';
 };
 
 /** A titled recorded value with a Copy button, cut short until somebody opens it. */
-const ValueBlock = ({ title, value, format = 'value' }: ValueBlockProps) => (
+const ValueBlock = ({ title, value, marked, format = 'value' }: ValueBlockProps) => (
   <section className="attest-value" aria-label={title}>
     <div className="attest-value-h">
       <h3>{title}</h3>
@@ -96,8 +128,10 @@ const ValueBlock = ({ title, value, format = 'value' }: ValueBlockProps) => (
     <FoldBox label={title.toLowerCase()}>
       {format === 'log' ? (
         <pre className="attest-json">{copyText(value)}</pre>
-      ) : (
+      ) : marked === undefined || value === '' ? (
         <ValueContent value={value} />
+      ) : (
+        <MarkedContent {...marked} />
       )}
     </FoldBox>
   </section>

@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 import type { ProjectResources } from '../project/resources-snapshot.js';
 import type { HttpRequestTemplate } from '../project/resources/agent-transports.js';
 import { isString, type SecretReference } from '../project/shared.js';
+import { looksLikeToken } from '../project/token-text.js';
 
 const credentialKey =
   /(?:^|[-_])(?:authorization|cookie|secret|password|api[-_]?key)(?:$|[-_])|^token$/iu;
@@ -35,12 +36,17 @@ const refinePortableCredentials = (
   };
 
   const checkEnvironment = (
-    env: Record<string, SecretReference> | undefined,
+    env: Record<string, string | SecretReference> | undefined,
     path: (string | number)[],
   ) => {
-    for (const [key, reference] of Object.entries(env ?? {}))
-      if ('from_file' in reference)
+    for (const [key, value] of Object.entries(env ?? {})) {
+      if (isString(value)) {
+        if (credentialKey.test(key) || looksLikeToken(value))
+          report([...path, key], 'credential variables must use environment references');
+      } else if ('from_file' in value) {
         report([...path, key], 'portable secrets must use environment references');
+      }
+    }
   };
 
   const checkFields = (

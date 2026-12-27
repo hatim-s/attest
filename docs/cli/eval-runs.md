@@ -101,7 +101,7 @@ See [cloud commands](cloud.md) for session setup, CI credentials, token scope, a
 ## Cleanup
 
 ```sh
-rm -f artifacts/smoke.xml .attest/runs.db .attest/runs.db-shm .attest/runs.db-wal
+rm -f artifacts/smoke.xml .attest/.gitignore .attest/runs.db .attest/runs.db-shm .attest/runs.db-wal
 rmdir artifacts .attest/eval-runs .attest 2>/dev/null || true
 ```
 
@@ -359,10 +359,18 @@ the right page. Dashboard routes:
 - `/projects/<key>/evals/<eval>/runs/<run-id>`: one run of the eval. `q` searches its case ids
   and `compare=<run-id>` opens the comparison with that run.
 - `/projects/<key>/evals/<eval>/runs/<run-id>/cases/<case-id>`: one case in one run.
+  For a story, `#turn-<turn-id>` at the end opens one turn and scrolls to it.
 
 The read API mirrors them under `/api/projects` and `/api/projects/<key>/runs`. An unknown key
 returns `PROJECT_NOT_FOUND`. A file from `attest report` serves the same routes from its one-run
 snapshot without network access.
+
+The page of one case in one run shows the expected value next to the output and marks where they
+differ: word by word for two texts, line by line for two JSON values. Key order does not count. A
+story shows its turns in order. Turns that did not pass start open, and a list on top links to every
+turn. Each turn has its input, output or error, expected value and checks, plus who wrote a
+generated input and where any corrections went. Steps, stderr and warnings are from the last turn
+that ran. Runs from before Attest saved turns and expected values show the input, output and checks.
 
 On the Test cases tab, Failing means the case failed or errored in the newest run of the window
 that has a result for every planned case. Flaky means its result changed and changed back on the

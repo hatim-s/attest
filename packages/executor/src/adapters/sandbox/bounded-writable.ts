@@ -1,7 +1,8 @@
 import { createHash, type Hash } from 'node:crypto';
 import { Writable } from 'node:stream';
 
-import { BoundedTail } from '../../internal/bounded-tail.js';
+import { BoundedTail } from '../../internal/bounded-text.js';
+import type { CutText } from '../../internal/cut-text.js';
 
 /** Captures a bounded stdout prefix, hashes all received bytes, and aborts at the cap. */
 class BoundedOutputWritable extends Writable {
@@ -71,8 +72,8 @@ class BoundedTailWritable extends Writable {
     callback();
   }
 
-  text(): string | undefined {
-    return this.tail.text();
+  read(): CutText | undefined {
+    return this.tail.read();
   }
 }
 

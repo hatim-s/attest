@@ -156,6 +156,13 @@ const caseTurnSchema = Schema.Union([
   }),
 ]);
 
+/** Something Attest noticed about a case that did not change its verdict by itself. */
+const caseWarningSchema = Schema.Struct({
+  code: Schema.NonEmptyString,
+  message: Schema.NonEmptyString,
+  path: Schema.optional(Schema.String),
+});
+
 /** Sizes a trace without repeating its payloads. */
 const traceSummarySchema = Schema.Struct({
   trace_id: Schema.String,
@@ -180,7 +187,7 @@ const caseDetailSchema = Schema.Struct({
   duration_ms: durationSchema,
   attempt_count: nonnegativeIntegerSchema,
   input: Schema.optional(jsonValueSchema),
-  warnings: Schema.Array(Schema.String),
+  warnings: Schema.Array(caseWarningSchema),
   tags: Schema.optional(Schema.Array(Schema.String)),
   folder: Schema.optional(Schema.String),
   expected: Schema.optional(jsonValueSchema),

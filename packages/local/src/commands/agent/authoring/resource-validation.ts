@@ -11,6 +11,11 @@ import { LocalError } from '../../../errors/index.js';
 import { isSensitiveFieldName } from '../../../internal/redaction.js';
 import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
 import {
+  SECRET_REFERENCE_HINT,
+  assertSafeArgv,
+  assertSafeEnvironment,
+} from '../../shared/process-credentials.js';
+import {
   assertSafeHttpTemplate,
   findLiteralSensitiveEntry,
   findSensitiveBodyField,
@@ -171,18 +176,9 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
       }
     }
 
-    const sensitivePosition = argv.findIndex((argument) => isSensitiveFieldName(argument));
-
-    if (sensitivePosition >= 0) {
-      return yield* new LocalError(
-        'project_invalid',
-        'Native argv cannot contain credential-like literals.',
-        {
-          path: `/agent/transport/argv/${sensitivePosition}`,
-          hint: 'Pass credentials through an environment secret reference.',
-        },
-      );
-    }
+    const argvField = transport.kind === 'background_cli' ? 'start_argv' : 'argv';
+    yield* assertSafeArgv({ argv, owner: 'Agent', path: `/agent/transport/${argvField}` });
+    yield* assertSafeEnvironment(transport.env, '/agent/transport/env');
 
     if (transport.kind === 'jsonl_bridge') return;
 
@@ -296,7 +292,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
         'Sensitive WebSocket headers must use references.',
         {
           path: `/agent/transport/headers/${literalHeader}`,
-          hint: 'Use `{ "from_env": "VARIABLE_NAME" }`; literal secrets are never authored.',
+          hint: SECRET_REFERENCE_HINT,
         },
       );
     }

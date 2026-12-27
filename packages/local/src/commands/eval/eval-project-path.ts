@@ -11,6 +11,7 @@ import { errnoCode } from '../../internal/errno-code.js';
 import { openStore, type StoreScope } from '../../store/index.js';
 import { runCleanupSteps } from '../../store/internal/read-cleanup.js';
 import { resolveContainedPath } from '../../project/project-path.js';
+import { ensureStateDirectory, STATE_DIRECTORY } from '../../project/state-directory.js';
 
 type CapturedAliases = {
   reverse?: Awaited<ReturnType<typeof lstat>>;
@@ -88,14 +89,22 @@ const openEvalProjectStore = Effect.fn('openEvalProjectStore')(function* (
   projectRoot: string,
   owner: StoreScope,
 ) {
+  const message = 'The eval run store is not a safe project file.';
+
+  // Every eval run opens its store first, so this covers the run registry and story receipts too.
+  yield* ensureStateDirectory(projectRoot).pipe(
+    Effect.mapError(
+      (cause) => new LocalError('run_failed', message, { path: PROJECT_STORE_PATH, cause }),
+    ),
+  );
+
   const storePath = yield* prepareEvalProjectFile(projectRoot, PROJECT_STORE_PATH, {
-    createDirectories: true,
     errorCode: 'run_failed',
-    message: 'The eval run store is not a safe project file.',
+    message,
   });
 
   const directory = dirname(storePath);
-  const captureTarget = `.attest-${randomUUID()}.opening`;
+  const captureTarget = `${STATE_DIRECTORY}-${randomUUID()}.opening`;
   const capturedDirectory = join(dirname(directory), captureTarget);
 
   return yield* owner.run(

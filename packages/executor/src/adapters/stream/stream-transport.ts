@@ -10,7 +10,7 @@ import { RAW_EXCERPT_CHARACTERS, createRawExcerpt } from '../../internal/raw-exc
 import type { MaterializedHttpRequest } from '../http/request-template.js';
 import { createResponseBodyCollector } from '../http/response-body-evidence.js';
 import { parseRetryAfter } from '../http/retry-after.js';
-import { redactTransportText } from '../http/redaction.js';
+import { redactCutText } from '../../internal/redaction.js';
 import { SseParser, type StreamEvent } from './sse-parser.js';
 import { streamDrainMemo } from './stream-drain.js';
 import type { StreamAgentResource, StreamInvokeOptions } from './stream-adapter.js';
@@ -199,14 +199,17 @@ const consumeResponse = Effect.fn('stream.consume')(function* (
     if (terminal !== undefined)
       return yield* tryOwned(AgentInvocationError, () => completed(terminal));
 
-    const partial = options.extractTerminal.partial();
+    const partial = redactCutText(
+      { text: options.extractTerminal.partial(), cut: 'end' },
+      options.secrets,
+    ).text;
 
     return yield* Effect.fail(
       new AgentInvocationError(
         'invalid_envelope',
         partial === ''
           ? 'Streaming response closed without a terminal result.'
-          : `Streaming response closed without a terminal result. Text so far: ${JSON.stringify(redactTransportText(partial, options.secrets).slice(0, RAW_EXCERPT_CHARACTERS))}`,
+          : `Streaming response closed without a terminal result. Text so far: ${JSON.stringify(partial.slice(0, RAW_EXCERPT_CHARACTERS))}`,
       ),
     );
   });
@@ -257,9 +260,9 @@ const rejectedBodyExcerpt = Effect.fn('stream.rejectedBodyExcerpt')(function* (
 
   const observed = yield* Effect.result(sample.pipe(Effect.timeout(300)));
 
-  return observed._tag === 'Success' && observed.success !== undefined
-    ? observed.success
-    : collector.excerpt(collector.finish().toString('utf8'));
+  if (observed._tag === 'Failure') return collector.interrupted();
+
+  return observed.success ?? collector.excerpt(collector.finish().toString('utf8'));
 });
 
 /** Performs one DNS-pinned stream request and returns only after terminal extraction. */

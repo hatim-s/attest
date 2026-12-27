@@ -1,4 +1,3 @@
-import { stripVTControlCharacters } from 'node:util';
 import {
   AttestError,
   isString,
@@ -16,6 +15,11 @@ import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 
 import { getCliErrorDefinition, type CliErrorCode } from './error-catalog.js';
+import {
+  toTerminalBlock,
+  toTerminalLine,
+  toTerminalText,
+} from '../commands/shared/terminal-text.js';
 
 type AttestCliErrorOptions = ErrorOptions & {
   path?: string;
@@ -158,8 +162,7 @@ const serializeCliCause = (cause: Cause.Cause<CliFailure>): SerializedCliFailure
 /** Formats an already redacted excerpt for human terminals. */
 const excerptLines = (label: string, excerpt: string): string[] => [
   `${label}:`,
-  ...stripVTControlCharacters(excerpt)
-    .replaceAll('\r', '')
+  ...toTerminalText(excerpt)
     .trim()
     .split('\n')
     .map((line) => `  ${line}`),
@@ -211,14 +214,15 @@ const renderDiagnosticLines = ({ code, message: summary, details }: CliError): s
 
       if (!item.ok) return [];
 
-      if (isString(item.value)) return [`  ${item.value}`];
+      if (isString(item.value)) return [`  ${toTerminalLine(item.value)}`];
       const { source, path, message } = item.value;
 
       // A single issue often repeats the summary line above it.
       if (message === summary) return [];
-      const address = [source, path].filter(Boolean).join(':');
+      const address = toTerminalLine([source, path].filter(Boolean).join(':'));
+      const text = toTerminalLine(message);
 
-      return [address.length === 0 ? `  ${message}` : `  ${address}: ${message}`];
+      return [address.length === 0 ? `  ${text}` : `  ${address}: ${text}`];
     }),
   );
 
@@ -232,12 +236,12 @@ const renderDiagnosticLines = ({ code, message: summary, details }: CliError): s
 
 /** Renders the error message, path, available evidence, and hint for stderr. */
 const renderCliError = (error: CliError): string => {
-  const lines = [`${error.code}: ${error.message}`];
+  const lines = [`${error.code}: ${toTerminalBlock(error.message)}`];
 
-  if (error.path !== undefined) lines.push(`Path: ${error.path}`);
+  if (error.path !== undefined) lines.push(`Path: ${toTerminalLine(error.path)}`);
   lines.push(...renderDiagnosticLines(error));
 
-  if (error.hint !== undefined) lines.push(`Hint: ${error.hint}`);
+  if (error.hint !== undefined) lines.push(`Hint: ${toTerminalBlock(error.hint)}`);
 
   return lines.join('\n');
 };

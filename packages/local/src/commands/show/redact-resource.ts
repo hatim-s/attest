@@ -1,6 +1,6 @@
 import type { AgentResource, MetricResource, JsonValue } from '@attest/contracts';
 
-import { REDACTED } from '../../internal/redaction.js';
+import { REDACTED } from '@attest/executor/invoke';
 
 /** Removes userinfo and every literal query value from one display-only URL. */
 const redactUrl = (value: string): string => {

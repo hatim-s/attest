@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 
 import { evalExecutionConfigSchema } from './eval-execution.js';
 import {
+  displayNameSchema,
   durationMillisecondsSchema,
   projectIdSchema,
   relativePathSchema,
@@ -73,7 +74,7 @@ const reportNonCanonicalManifestPath = (
 const projectManifestStructure = Schema.Struct({
   schema: Schema.Literal(PROJECT_SCHEMA_ID),
   project_id: projectIdSchema,
-  name: Schema.NonEmptyString,
+  name: displayNameSchema,
   defaults: Schema.optional(projectDefaultsSchema),
   resources: Schema.Struct({
     agents: Schema.Array(agentManifestEntrySchema),

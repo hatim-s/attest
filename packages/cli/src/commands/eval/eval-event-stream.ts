@@ -21,6 +21,7 @@ import {
 } from '../../errors/cli-error.js';
 import { createCliFailureResult } from '../../output/cli-protocol.js';
 import type { CliIo } from '../shared/command-context.js';
+import { toTerminalLine } from '../shared/terminal-text.js';
 import { issueDiagnostics } from './eval-request.js';
 import { withRunDetails } from './executed-run.js';
 
@@ -71,7 +72,9 @@ const renderHumanProgress = (event: EvalEvent): string | undefined => {
 
       return [
         summary,
-        ...turn_receipts.map((turn) => `  Turn ${turn.turn_index} ${turn.verdict}  ${turn.path}`),
+        ...turn_receipts.map(
+          (turn) => `  Turn ${turn.turn_index} ${turn.verdict}  ${toTerminalLine(turn.path)}`,
+        ),
       ].join('\n');
     }
 

@@ -209,7 +209,7 @@ Attest sends `POST` with the native request envelope as JSON and requires a nati
 ## Security and redaction
 
 - Foreground commands are argv arrays, not shell programs. Attest does not expand pipes, redirects, command substitutions, or environment variables in argv.
-- `cwd` must be project-relative and resolve inside the project. The child receives a minimal environment plus only values explicitly referenced with repeatable `--env TARGET=SOURCE_ENV`.
+- `cwd` must be project-relative and resolve inside the project. The child receives a minimal environment plus only values explicitly referenced with repeatable `--env NAME=VARIABLE_NAME` or set with `--env-literal NAME=VALUE`.
 - Never pass credentials as argv literals. They can appear in process listings and command diagnostics. Use `--env` or `--header-env` references.
 - stdout and HTTP bodies are bounded. Unknown response fields are warnings. Attest bounds raw evidence and stderr excerpts and redacts secret values before probe output or persistence.
 - Native HTTP endpoints follow the [network rules](./curl-and-http.md#security-and-redaction).

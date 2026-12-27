@@ -197,6 +197,12 @@ const toOutcome = (record: CaseRecord): Pick<CaseDetail, 'error' | 'output' | 't
   };
 };
 
+/** Runs from before Attest stored case definitions cannot show what was expected. */
+const MISSING_DEFINITION_WARNING = {
+  code: 'case_definition_missing',
+  message: 'Case definition was not recorded.',
+};
+
 /** Reads everything one stored case holds, except its raw attempts and trace spans. */
 const showCase = Effect.fn('showCase')(function* (root: string, query: CaseQuery) {
   const detail = yield* withRunNotFound(
@@ -224,7 +230,10 @@ const showCase = Effect.fn('showCase')(function* (root: string, query: CaseQuery
             tags: caseDefinition?.tags,
             folder: caseDefinition?.folder,
             turns: storyTurns?.map(toTurn),
-            warnings: caseDefinition === undefined ? ['Case definition was not recorded.'] : [],
+            warnings: [
+              ...record.warnings,
+              ...(caseDefinition === undefined ? [MISSING_DEFINITION_WARNING] : []),
+            ],
             ...toOutcome(record),
             lifecycle_error: record.diagnostics.lifecycleError,
             stderr_excerpt: record.diagnostics.stderrExcerpt,

@@ -13,9 +13,10 @@ import { errnoCode } from '../../internal/errno-code.js';
 import { isProcessPresent, type ProcessPresenceFailure } from '../../internal/process-presence.js';
 import { LocalError } from '../../errors/index.js';
 import { CancellationRegistry } from './eval-cancellation-registry.js';
+import { STATE_DIRECTORY } from '../../project/state-directory.js';
 import { prepareEvalProjectFile } from './eval-project-path.js';
 
-const EVAL_REGISTRY_DIRECTORY = join('.attest', 'eval-runs');
+const EVAL_REGISTRY_DIRECTORY = join(STATE_DIRECTORY, 'eval-runs');
 
 const evalRegistryRecordSchema = stripStruct({
   pid: Schema.Finite.check(

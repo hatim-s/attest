@@ -12,8 +12,10 @@ import {
   streamFormatSchema,
 } from '../../project/resources/agent-transports.js';
 import {
+  displayNameSchema,
   jsonPointerSchema,
   checkPollingSchedule,
+  environmentNameSchema,
   pollingStatusFields,
   resourceIdSchema,
   retryPolicySchema,
@@ -36,7 +38,7 @@ const agentImportFields = {
   source: Schema.NonEmptyString,
   replace: Schema.optional(Schema.Boolean),
   as: resourceIdSchema,
-  name: Schema.optional(Schema.NonEmptyString),
+  name: Schema.optional(displayNameSchema),
 };
 
 const agentImportRequestSchema = Schema.Union([
@@ -52,8 +54,10 @@ const agentImportRequestSchema = Schema.Union([
         }),
       ),
     ),
-    header_env: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyString)),
-    query_env: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyString)),
+    header_env: Schema.optional(Schema.Record(Schema.String, environmentNameSchema)),
+    query_env: Schema.optional(Schema.Record(Schema.String, environmentNameSchema)),
+    /** Header, query and body names the user keeps as literals although they look like secrets. */
+    allow_literals: Schema.optional(Schema.Array(Schema.NonEmptyString)),
     extraction: responseExtractionSchema,
     polling: Schema.optional(curlPollingImportSchema),
     stream_format: Schema.optional(streamFormatSchema),

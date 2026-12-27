@@ -15,7 +15,7 @@ import { createRawExcerpt } from '../../internal/raw-excerpt.js';
 import { retryBackoffDelay } from '../../internal/retry-backoff.js';
 import type { InvocationAttempt, InvocationResult } from '../../types.js';
 import { materializeHttpRequest, resolveRequestTemplate } from '../http/request-template.js';
-import { redactTransportText } from '../http/redaction.js';
+import { redactTransportText } from '../../internal/redaction.js';
 import {
   keepCompletedReply,
   transportCleanupWarning,

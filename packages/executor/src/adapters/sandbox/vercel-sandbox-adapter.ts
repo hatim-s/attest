@@ -123,7 +123,7 @@ const invokeSandboxAttempt = Effect.fn('invokeSandboxAttempt')(function* (
             const capMessage = `Sandbox stdout exceeded the ${String(invocation.responseBytes)}-byte output cap`;
 
             const stderrDiagnostics = (): InvocationDiagnostics => {
-              const stderrExcerpt = stderr.text();
+              const stderrExcerpt = stderr.read();
 
               return stderrExcerpt === undefined ? {} : { stderrExcerpt };
             };

@@ -9,6 +9,7 @@ import {
 } from '@attest/runtime';
 
 import { LocalError } from '../../errors/index.js';
+import { STATE_DIRECTORY } from '../../project/state-directory.js';
 import { prepareEvalProjectFile } from './eval-project-path.js';
 import type { WriterResult } from './eval-turn-writer.js';
 
@@ -22,7 +23,7 @@ const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
   { execution, metrics }: EvalCaseRunnerResult,
   generated?: WriterResult,
 ) {
-  const path = `.attest/stories/${runId}/${execution.suiteName}/${execution.caseId}/${identity.turn_index}.json`;
+  const path = `${STATE_DIRECTORY}/stories/${runId}/${execution.suiteName}/${execution.caseId}/${identity.turn_index}.json`;
   const message = 'Could not store story turn evidence.';
 
   const file = yield* prepareEvalProjectFile(projectRoot, path, {

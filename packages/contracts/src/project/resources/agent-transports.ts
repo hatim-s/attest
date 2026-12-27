@@ -8,7 +8,8 @@ import {
   checkPollingSchedule,
   pollingStatusFields,
   relativePathSchema,
-  secretReferenceSchema,
+  processEnvironmentSchema,
+  templateValueSchema,
 } from '../shared.js';
 import { reportDuplicates } from '../../internal/duplicates.js';
 import { webSocketTransportSchema } from '../../agent/websocket-contract.js';
@@ -16,8 +17,6 @@ import { webSocketTransportSchema } from '../../agent/websocket-contract.js';
 const httpUrlTemplateSchema = Schema.String.check(
   Schema.isPattern(/^https?:\/\/\S+$/u, { message: 'must be an HTTP or HTTPS URL template' }),
 );
-
-const templateValueSchema = Schema.Union([Schema.String, secretReferenceSchema]);
 
 /** Builds a foreign HTTP request before normalization at the runner boundary. */
 const httpRequestTemplateSchema = Schema.Struct({
@@ -67,8 +66,6 @@ const responseExtractionSchema = Schema.Struct({
 const argvSchema = Schema.Array(Schema.String)
   .check(Schema.isMinLength(1).abort())
   .pipe(Schema.refine((argv): argv is readonly [string, ...string[]] => argv.length > 0));
-
-const processEnvironmentSchema = Schema.Record(Schema.String, secretReferenceSchema);
 
 const literalRelativePathSchema = relativePathSchema.check(
   Schema.isPattern(/^[^*?\[\]{}]+$/u, { message: 'must not contain glob metacharacters' }),

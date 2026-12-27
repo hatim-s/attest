@@ -18,10 +18,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { AgentInvocationError, abortedError } from './errors.js';
-import { redactTransportText } from './adapters/http/redaction.js';
 import { DEFAULT_TERMINATION_GRACE_MS } from './internal/agent-defaults.js';
-import { BoundedTail } from './internal/bounded-tail.js';
+import { BoundedTail } from './internal/bounded-text.js';
+import { decodeHead, type CutText } from './internal/cut-text.js';
 import { startTimer } from './internal/elapsed.js';
+import { redactCutText } from './internal/redaction.js';
 import { createFailedAttempt } from './internal/failed-attempt.js';
 import {
   RAW_EXCERPT_CHARACTERS,
@@ -62,7 +63,7 @@ type InvocationCapture = {
   terminal: Deferred.Deferred<TerminalEvent>;
   firstStdout: Deferred.Deferred<void>;
   readRawExcerpt: (forceTruncated?: boolean) => RawExcerpt;
-  readStderrExcerpt: () => string | undefined;
+  readStderrExcerpt: () => CutText | undefined;
   readStdout: () => string;
 };
 
@@ -80,46 +81,16 @@ const createStdoutExcerpt = (
   payloadHash: Hash,
   forceTruncated: boolean,
 ): RawExcerpt => {
-  const evidence = Buffer.concat(evidenceChunks, evidenceByteCount).toString('utf8');
-
-  const truncated =
-    forceTruncated ||
-    payloadByteCount > evidenceByteCount ||
-    evidence.length > RAW_EXCERPT_CHARACTERS;
+  const bytes = Buffer.concat(evidenceChunks, evidenceByteCount);
+  const cut = forceTruncated || payloadByteCount > evidenceByteCount;
+  const evidence = cut ? decodeHead(bytes) : bytes.toString('utf8');
+  const truncated = cut || evidence.length > RAW_EXCERPT_CHARACTERS;
 
   const rawExcerpt = createRawExcerpt(evidence);
 
   if (!truncated) return rawExcerpt;
 
   return { ...rawExcerpt, truncated: true, sha256: payloadHash.digest('hex') };
-};
-
-/** Retains overlap for secrets that start just before the visible stderr tail. */
-const captureStderr = (secrets: readonly string[]) => {
-  const longestSecret = secrets.reduce(
-    (length, secret) => Math.max(length, Buffer.byteLength(secret)),
-    0,
-  );
-
-  // JSON escaping can use six characters per byte. Allow room for redaction markers in the overlap.
-  const overlap = longestSecret * 6 * '[REDACTED]'.length;
-  const incoming = new BoundedTail(STDERR_EXCERPT_BYTES + overlap);
-
-  return {
-    append: (chunk: Buffer) => incoming.append(chunk),
-    text: (): string | undefined => {
-      const text = incoming.text();
-
-      if (text === undefined || overlap === 0) return text;
-      const redacted = redactTransportText(text, secrets);
-      const visible = new BoundedTail(STDERR_EXCERPT_BYTES);
-
-      // Discard the overlap if the window itself began partway through a credential.
-      visible.append(Buffer.from(incoming.truncated ? redacted.slice(overlap) : redacted));
-
-      return visible.text();
-    },
-  };
 };
 
 /** Captures bounded bytes and publishes one-time receipts without starting native operations. */
@@ -130,7 +101,7 @@ const captureInvocation = (child: ChildProcess, options: CaptureOptions): Invoca
   const payloadHash = createHash('sha256');
   let stdoutBytes = 0;
   let evidenceBytes = 0;
-  const stderrTail = captureStderr(options.secrets);
+  const stderrTail = new BoundedTail(STDERR_EXCERPT_BYTES);
   let terminalResolved = false;
   let stdoutStarted = false;
   const terminal = Deferred.makeUnsafe<TerminalEvent>();
@@ -221,7 +192,11 @@ const captureInvocation = (child: ChildProcess, options: CaptureOptions): Invoca
     readStdout: () => Buffer.concat(stdoutChunks, stdoutBytes).toString('utf8'),
     readRawExcerpt: (forceTruncated = false) =>
       createStdoutExcerpt(evidenceChunks, stdoutBytes, evidenceBytes, payloadHash, forceTruncated),
-    readStderrExcerpt: () => stderrTail.text(),
+    readStderrExcerpt: () => {
+      const tail = stderrTail.read();
+
+      return tail === undefined ? undefined : redactCutText(tail, options.secrets);
+    },
   };
 };
 
@@ -299,7 +274,7 @@ const resolveCliEnvironment = Effect.fn('cli.resolveEnvironment')(function* (
 });
 
 const describeProcessExit = (
-  stderrExcerpt: string | undefined,
+  stderrExcerpt: CutText | undefined,
   unreapedProcessIds: readonly number[],
   exitCode: number | undefined,
 ): InvocationDiagnostics => {
