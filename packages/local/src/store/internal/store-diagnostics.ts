@@ -2,12 +2,13 @@ import { StoreError } from '@attest/core';
 import { LocalError } from '../../errors/index.js';
 import { errnoCode } from '../../internal/errno-code.js';
 
-type StoreProblem = 'damaged' | 'newer' | 'older' | 'full' | 'readonly';
+type StoreProblem = 'damaged' | 'newer' | 'older' | 'full' | 'readonly' | 'busy';
 
-/** Classifies native Node, Bun and libsql error codes without printing driver messages. */
+/** Classifies native Node and Bun error codes without printing driver messages. */
 // BOUNDARY: SQLite drivers and filesystem calls supply different untrusted error representations.
-const storeProblem = (cause: unknown): StoreProblem | undefined => {
-  if (!(cause instanceof Error)) return undefined;
+const storeProblem = (cause: unknown, seen = new Set<Error>()): StoreProblem | undefined => {
+  if (!(cause instanceof Error) || seen.has(cause)) return undefined;
+  seen.add(cause);
   const systemCode = errnoCode(cause);
 
   const sqliteCode =
@@ -20,6 +21,14 @@ const storeProblem = (cause: unknown): StoreProblem | undefined => {
 
     if (cause.code === 'CORRUPT_DATA') return 'damaged';
   }
+
+  if (
+    systemCode?.startsWith('SQLITE_BUSY') ||
+    systemCode?.startsWith('SQLITE_LOCKED') ||
+    sqliteCode === 5 ||
+    sqliteCode === 6
+  )
+    return 'busy';
 
   if (systemCode === 'ENOSPC' || systemCode === 'SQLITE_FULL' || sqliteCode === 13) return 'full';
 
@@ -40,7 +49,15 @@ const storeProblem = (cause: unknown): StoreProblem | undefined => {
   )
     return 'damaged';
 
-  const underlying = storeProblem(cause.cause);
+  if (cause instanceof AggregateError) {
+    for (const member of cause.errors) {
+      const nested = storeProblem(member, seen);
+
+      if (nested !== undefined) return nested;
+    }
+  }
+
+  const underlying = storeProblem(cause.cause, seen);
 
   if (underlying !== undefined) return underlying;
 
@@ -48,7 +65,7 @@ const storeProblem = (cause: unknown): StoreProblem | undefined => {
 };
 
 /** Names the affected store and the action a caller can take. */
-const storeProblemMessage = (path: string, cause: Error): string => {
+const storeProblemMessage = (path: string, cause: Error, operation = 'open'): string => {
   switch (storeProblem(cause)) {
     case 'damaged':
       return `The run store at ${path} is damaged, so restore it from a backup or move it aside.`;
@@ -60,8 +77,10 @@ const storeProblemMessage = (path: string, cause: Error): string => {
       return `The disk is full, so free space before retrying the run store at ${path}.`;
     case 'readonly':
       return `The run store at ${path} is not writable, so give Attest write access to its file and directory.`;
+    case 'busy':
+      return `The run store at ${path} is busy, so wait for the other writer and retry the command.`;
     case undefined:
-      return `Could not access the run store at ${path}, so check its file and directory permissions.`;
+      return `Could not ${operation} the run store at ${path}, so run attest project validate and retry the command.`;
   }
 };
 

@@ -6,47 +6,10 @@ import { dirname, join } from 'node:path';
 import { StoreError } from '@attest/core';
 
 import { PROJECT_STORE_PATH } from '../../project/project-store-path.js';
-import { LocalError, type LocalErrorCode } from '../../errors/index.js';
+import { LocalError } from '../../errors/index.js';
 import { runStoreError } from '../../store/internal/store-diagnostics.js';
 import { openStore, type StoreScope } from '../../store/index.js';
-import { resolveContainedPath } from '../../project/project-path.js';
-
-type PrepareEvalProjectFileOptions = {
-  allowAbsolute?: boolean;
-  createDirectories?: boolean;
-  errorCode: LocalErrorCode;
-  message: string;
-};
-
-/**
- * Resolves one project-controlled file for eval state or output, creating missing parent
- * directories when asked. Every failure, including filesystem errors, becomes the caller's
- * error so no path detail beyond the configured value reaches the user.
- */
-const prepareEvalProjectFile = Effect.fn('prepareEvalProjectFile')(function* (
-  projectRoot: string,
-  configuredPath: string,
-  options: PrepareEvalProjectFileOptions,
-) {
-  const unsafe = (): LocalError =>
-    new LocalError(options.errorCode, options.message, { path: configuredPath });
-
-  return yield* resolveContainedPath(projectRoot, configuredPath, {
-    allowAbsolute: options.allowAbsolute,
-    createDirectories: options.createDirectories,
-    expect: 'file',
-    problem: unsafe,
-  }).pipe(
-    Effect.mapError((error) =>
-      error instanceof LocalError
-        ? error
-        : new LocalError(options.errorCode, options.message, {
-            path: configuredPath,
-            cause: error,
-          }),
-    ),
-  );
-});
+import { prepareProjectFile } from '../../project/project-path.js';
 
 /** Keeps filesystem failures in the store's typed error channel. */
 const boundaryCall = <A>(operation: () => Promise<A>) =>
@@ -59,7 +22,7 @@ const boundaryCall = <A>(operation: () => Promise<A>) =>
 /** Opens the canonical store in place and verifies that its parent directory stayed put. */
 const openEvalProjectStore = Effect.fn('openEvalProjectStore')(
   function* (projectRoot: string, owner: StoreScope) {
-    const storePath = yield* prepareEvalProjectFile(projectRoot, PROJECT_STORE_PATH, {
+    const storePath = yield* prepareProjectFile(projectRoot, PROJECT_STORE_PATH, {
       createDirectories: true,
       errorCode: 'run_failed',
       message: 'The eval run store is not a safe project file.',
@@ -100,4 +63,4 @@ const openEvalProjectStore = Effect.fn('openEvalProjectStore')(
     ),
 );
 
-export { openEvalProjectStore, prepareEvalProjectFile };
+export { openEvalProjectStore };

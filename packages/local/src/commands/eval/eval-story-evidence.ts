@@ -9,7 +9,7 @@ import {
 } from '@attest/runtime';
 
 import { LocalError } from '../../errors/index.js';
-import { prepareEvalProjectFile } from './eval-project-path.js';
+import { prepareProjectFile } from '../../project/project-path.js';
 
 type TurnIdentity = Pick<NonNullable<AgentRequest['story']>, 'turn_id' | 'turn_index'>;
 
@@ -23,7 +23,7 @@ const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
   const path = `.attest/stories/${execution.request.run_id}/${execution.suiteName}/${execution.caseId}/${identity.turn_index}.json`;
   const message = 'Could not store story turn evidence.';
 
-  const file = yield* prepareEvalProjectFile(projectRoot, path, {
+  const file = yield* prepareProjectFile(projectRoot, path, {
     createDirectories: true,
     errorCode: 'output_write_failed',
     message,

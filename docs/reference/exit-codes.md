@@ -97,7 +97,7 @@ A run that executed but had a case error, a timeout or a failed write returns a 
 ```
 
 A failure before the run starts has no `run_id` in `error.details`. A damaged,
-newer, full, or read-only run store fails the eval with `run_failed`. The message
+newer, full, busy, or read-only run store fails the eval with `run_failed`. The message
 names the store and the action to take. Read commands use `project_read_failed`
 when they cannot read the store.
 

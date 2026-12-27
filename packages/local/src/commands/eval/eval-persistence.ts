@@ -18,7 +18,6 @@ import { redactTransportText } from '@attest/executor/invoke';
 import { LocalError } from '../../errors/index.js';
 import { PROJECT_STORE_PATH } from '../../project/project-store-path.js';
 import { storeProblemMessage } from '../../store/internal/store-diagnostics.js';
-import { prepareOutputFile } from '../../internal/output-path.js';
 import { redactAgentRequest } from '../agent/adapter/evidence-redaction.js';
 import { resolveCaseSecrets } from './eval-case-secrets.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
@@ -36,10 +35,20 @@ const createEvalPersistenceAdapter = (
     storePath?: string;
   },
 ): EvalPersistenceAdapter<ResolvedEvalCaseInput> => {
-  const describeFailure = <E extends Error>(error: E) =>
-    error instanceof StoreError
-      ? new StoreError('WRITE_FAILED', storeProblemMessage(storePath, error), { cause: error })
-      : error;
+  const describeFailure =
+    (operation: string) =>
+    <E extends Error>(error: E) => {
+      if (
+        !(error instanceof StoreError) ||
+        error.code === 'RUN_START_FAILED' ||
+        error.code === 'PROJECT_UNLOADABLE'
+      )
+        return error;
+
+      return new StoreError(error.code, storeProblemMessage(storePath, error, operation), {
+        cause: error,
+      });
+    };
 
   return {
     createRun: (run) =>
@@ -80,7 +89,7 @@ const createEvalPersistenceAdapter = (
 
         yield* store.runs
           .createRun(createdRun, { id: run.run_id, createdAt: run.created_at })
-          .pipe(Effect.mapError(describeFailure));
+          .pipe(Effect.mapError(describeFailure('start a run in')));
       }),
     recordCase: (runId, record) =>
       Effect.gen(function* () {
@@ -123,10 +132,12 @@ const createEvalPersistenceAdapter = (
         };
 
         yield* store.runs.recordCase(runId, skippedExecution, []);
-      }).pipe(Effect.mapError(describeFailure)),
+      }).pipe(Effect.mapError(describeFailure('record a case in'))),
     finalizeRun: (runId, status, _summary, reason) =>
       Effect.gen(function* () {
-        yield* store.runs.finalizeRun(runId, status, reason).pipe(Effect.mapError(describeFailure));
+        yield* store.runs
+          .finalizeRun(runId, status, reason)
+          .pipe(Effect.mapError(describeFailure('finalize a run in')));
       }),
   };
 };
@@ -156,16 +167,12 @@ const verifyJUnitPayload = Effect.fn('verifyJUnitPayload')(function* (payload: E
 });
 
 /** Publishes JUnit through a synced sibling temporary file and one atomic rename. */
-const createEvalArtifactWriter = (
-  projectRoot: string,
-  allowExternal = false,
-): EvalArtifactWriter => ({
-  writeJUnitAtomically: (path, payload) =>
+const createEvalArtifactWriter = (outputPath: string): EvalArtifactWriter => ({
+  writeJUnitAtomically: (_path, payload) =>
     Effect.uninterruptibleMask(() =>
       Effect.gen(function* () {
         yield* verifyJUnitPayload(payload);
 
-        const outputPath = yield* prepareOutputFile(projectRoot, path, allowExternal);
         const temporaryPath = `${outputPath}.${randomUUID()}.tmp`;
 
         const io = <A>(operation: () => Promise<A>) =>
@@ -175,7 +182,11 @@ const createEvalArtifactWriter = (
               new LocalError(
                 'output_write_failed',
                 `Could not write JUnit output to ${outputPath}.`,
-                { path: outputPath, cause },
+                {
+                  path: outputPath,
+                  cause,
+                  hint: 'Check free space and directory permissions, or pass a writable file path to --junit.',
+                },
               ),
           });
 

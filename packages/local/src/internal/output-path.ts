@@ -7,7 +7,11 @@ import { isProjectPath, resolveContainedPath } from '../project/project-path.js'
 import { errnoCode } from './errno-code.js';
 
 const outputError = (path: string, cause?: unknown): LocalError =>
-  new LocalError('output_write_failed', `Could not write output to ${path}.`, { path, cause });
+  new LocalError('output_write_failed', `Could not write output to ${path}.`, {
+    path,
+    cause,
+    hint: 'Check free space and directory permissions, or pass a writable file path to --junit or --html.',
+  });
 
 /** Resolves an output file, allowing an explicit CLI path to leave the project. */
 const prepareOutputFile = Effect.fn('prepareOutputFile')(function* (

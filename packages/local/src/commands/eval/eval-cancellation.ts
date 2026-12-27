@@ -15,10 +15,9 @@ import {
   inspectProcessOwner,
   processOwnerSchema,
 } from '../../internal/process-presence.js';
-import { resolveContainedPath } from '../../project/project-path.js';
+import { prepareProjectFile, resolveContainedPath } from '../../project/project-path.js';
 import { LocalError } from '../../errors/index.js';
 import { CancellationRegistry } from './eval-cancellation-registry.js';
-import { prepareEvalProjectFile } from './eval-project-path.js';
 
 const EVAL_REGISTRY_DIRECTORY = join('.attest', 'eval-runs');
 
@@ -91,7 +90,7 @@ const registerEvalRun = Effect.fn('registerEvalRun')(function* (
   const service = yield* Effect.serviceOption(CancellationRegistry);
   const localControllers = Option.getOrUndefined(service);
 
-  const path = yield* prepareEvalProjectFile(
+  const path = yield* prepareProjectFile(
     projectRoot,
     join(EVAL_REGISTRY_DIRECTORY, `${runId}.json`),
     {
@@ -221,7 +220,7 @@ const readRegistryRecord = Effect.fn('readRegistryRecord')(function* (
   projectRoot: string,
   runId: string,
 ) {
-  const path = yield* prepareEvalProjectFile(
+  const path = yield* prepareProjectFile(
     projectRoot,
     join(EVAL_REGISTRY_DIRECTORY, `${runId}.json`),
     {

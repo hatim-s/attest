@@ -13,7 +13,7 @@ import { withReadCleanup } from '../store/internal/read-cleanup.js';
 import { errnoCode } from '../internal/errno-code.js';
 import { LocalError } from '../errors/index.js';
 import { prepareOutputFile } from '../internal/output-path.js';
-import { prepareEvalProjectFile } from '../commands/eval/eval-project-path.js';
+import { prepareProjectFile } from '../project/project-path.js';
 import { withReadonlyRunStoreFile } from '../commands/run-store/readonly-run-store.js';
 import { resolveRunId } from '../commands/run-store/resolve-run-id.js';
 import { withRunNotFound } from '../commands/run-store/run-not-found.js';
@@ -39,7 +39,7 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
 ) {
   const configuredStorePath = options.storePath ?? PROJECT_STORE_PATH;
 
-  const storePath = yield* prepareEvalProjectFile(options.workingDirectory, configuredStorePath, {
+  const storePath = yield* prepareProjectFile(options.workingDirectory, configuredStorePath, {
     allowAbsolute: true,
     errorCode: 'project_read_failed',
     message: 'The report run store is not a safe project file.',

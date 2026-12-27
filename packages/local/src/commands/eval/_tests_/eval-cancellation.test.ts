@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run } from '../../../store/_tests_/b1-fixture.js';
 import { currentProcessOwner } from '../../../internal/process-presence.js';
-import * as projectPath from '../eval-project-path.js';
+import * as projectPath from '../../../project/project-path.js';
 import { expect, test, vi } from 'vitest';
 import { CancellationRegistry } from '../eval-cancellation-registry.js';
 import {
@@ -65,7 +65,7 @@ test('registry publication keeps the base message and relative path', async () =
   try {
     const path = join(root, 'blocked.json');
     await mkdir(path);
-    vi.spyOn(projectPath, 'prepareEvalProjectFile').mockReturnValueOnce(Effect.succeed(path));
+    vi.spyOn(projectPath, 'prepareProjectFile').mockReturnValueOnce(Effect.succeed(path));
 
     const exit = await Effect.runPromiseExit(
       Effect.scoped(registerEvalRun(root, 'blocked')).pipe(

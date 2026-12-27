@@ -22,7 +22,7 @@ describe('CLI error envelopes', () => {
       if (result.document.ok) throw new Error('Expected recording to fail.');
       expect(result.document.error).toMatchObject({
         code: 'run_failed',
-        message: `Could not access the run store at ${path}, so check its file and directory permissions.`,
+        message: `Could not open the run store at ${path}, so run attest project validate and retry the command.`,
         path,
       });
       expect(JSON.stringify(result.document.error)).not.toContain('secret store path');
@@ -41,7 +41,7 @@ describe('CLI error envelopes', () => {
     if (result.document.ok) throw new Error('Expected recording to fail.');
     expect(result.document.error).toMatchObject({
       code: 'run_failed',
-      message: `Could not access the run store at ${path}, so check its file and directory permissions.`,
+      message: `Could not open the run store at ${path}, so run attest project validate and retry the command.`,
       path,
     });
   });
