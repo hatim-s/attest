@@ -1,9 +1,8 @@
 import { stripVTControlCharacters } from 'node:util';
 import {
   AttestError,
-  isJsonArray,
-  isJsonObject,
-  isString,
+  parseWithSchema,
+  stripStruct,
   type CliError,
   type CliExitCode,
   type JsonValue,
@@ -13,6 +12,7 @@ import { StoreError } from '@attest/core';
 import { CommanderError } from 'commander';
 import * as Cause from 'effect/Cause';
 import * as Result from 'effect/Result';
+import * as Schema from 'effect/Schema';
 
 import { getCliErrorDefinition, type CliErrorCode } from './error-catalog.js';
 
@@ -164,39 +164,51 @@ const excerptLines = (label: string, excerpt: string): string[] => [
     .map((line) => `  ${line}`),
 ];
 
-/** Renders an error for stderr as code, message, path, and hint lines, never a stack. */
+const invocationEvidenceSchema = stripStruct({
+  diagnostics: Schema.optional(stripStruct({ stderrExcerpt: Schema.optional(Schema.String) })),
+  raw_excerpt: Schema.optional(stripStruct({ text: Schema.String })),
+});
+
+const diagnosticListSchema = stripStruct({
+  diagnostics: Schema.Array(
+    Schema.Union([
+      Schema.String,
+      stripStruct({ message: Schema.String, path: Schema.optional(Schema.String) }),
+    ]),
+  ),
+});
+
+/** Reads optional invocation excerpts and validation diagnostics from CLI error details. */
+const renderDiagnosticLines = ({ code, details }: CliError): string[] => {
+  if (code === 'invocation_failed') {
+    const evidence = parseWithSchema(invocationEvidenceSchema, details);
+
+    if (evidence.ok) {
+      const { diagnostics, raw_excerpt: rawExcerpt } = evidence.value;
+      const stderr = diagnostics?.stderrExcerpt;
+      const lines = stderr?.trim() ? excerptLines('Agent stderr', stderr) : [];
+
+      if (rawExcerpt?.text.trim()) lines.push(...excerptLines('Response excerpt', rawExcerpt.text));
+      return lines;
+    }
+  }
+
+  const list = parseWithSchema(diagnosticListSchema, details);
+  if (!list.ok) return [];
+
+  return list.value.diagnostics.slice(0, 10).map((item) => {
+    if (typeof item === 'string') return `  ${item}`;
+
+    return `  ${item.path === undefined ? '' : `${item.path}: `}${item.message}`;
+  });
+};
+
+/** Renders the error message, path, available evidence, and hint for stderr. */
 const renderCliError = (error: CliError): string => {
   const lines = [`${error.code}: ${error.message}`];
 
   if (error.path !== undefined) lines.push(`Path: ${error.path}`);
-
-  if (isJsonObject(error.details)) {
-    const { diagnostics, raw_excerpt: rawExcerpt } = error.details;
-
-    if (error.code === 'invocation_failed') {
-      const stderr = isJsonObject(diagnostics) ? diagnostics.stderrExcerpt : undefined;
-
-      if (isString(stderr) && stderr.trim() !== '')
-        lines.push(...excerptLines('Agent stderr', stderr));
-
-      if (isJsonObject(rawExcerpt) && isString(rawExcerpt.text) && rawExcerpt.text.trim() !== '')
-        lines.push(...excerptLines('Response excerpt', rawExcerpt.text));
-    }
-
-    if (isJsonArray(diagnostics)) {
-      for (const diagnostic of diagnostics.slice(0, 10)) {
-        if (isString(diagnostic)) {
-          lines.push(`  ${diagnostic}`);
-          continue;
-        }
-
-        if (!isJsonObject(diagnostic) || !isString(diagnostic.message)) continue;
-        const path = isString(diagnostic.path) ? diagnostic.path : undefined;
-
-        lines.push(`  ${path === undefined ? '' : `${path}: `}${diagnostic.message}`);
-      }
-    }
-  }
+  lines.push(...renderDiagnosticLines(error));
 
   if (error.hint !== undefined) lines.push(`Hint: ${error.hint}`);
 

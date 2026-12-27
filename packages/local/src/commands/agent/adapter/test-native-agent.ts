@@ -5,11 +5,14 @@ import { finishWithRelease } from '../../../internal/lifecycle-cause.js';
 import {
   AGENT_PROTOCOL,
   type AgentRequest,
+  type AgentResponse,
+  type ContractWarning,
   type AgentResource,
   type JsonValue,
 } from '@attest/contracts';
 import {
   AgentInvocationError,
+  resolveTimeouts,
   redactTransportText,
   type InvocationResult,
 } from '@attest/executor/invoke';
@@ -38,15 +41,16 @@ import type { NativeAgentTestOptions } from './types.js';
 
 const CONNECTION_TEST_RUN_ID = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
 
-const DEFAULT_TIMEOUT_MS = 60_000;
+type ConnectionWarning =
+  ContractWarning | { code: 'unmapped_input'; path: string; message: string };
 
 type NativeAgentConnectionResult = {
   agent_id: string;
   attempt_count: number;
   attempts: JsonValue;
-  response: JsonValue;
+  response: AgentResponse;
   transport: AgentResource['transport']['kind'];
-  warnings: JsonValue;
+  warnings: ConnectionWarning[];
 };
 
 type ConnectionAttemptEvidence = {
@@ -130,7 +134,7 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
               restore(
                 invokeResolvedAgent(runtime, request, {
                   agent: options.agent,
-                  attemptTimeoutMs: options.agent.timeouts?.attempt_ms ?? DEFAULT_TIMEOUT_MS,
+                  attemptTimeoutMs: resolveTimeouts(options.agent.timeouts).attemptMs,
                   projectRoot: options.projectRoot,
                   sandboxArtifactSegment: 'connection-test',
                   signal: options.signal,
@@ -252,23 +256,36 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
     warnings: redactWarnings(invocation.warnings, resolved.secrets),
   }) ?? Effect.void;
 
-  const warnings = [...invocation.warnings];
+  const warnings: ConnectionWarning[] = redactWarnings(invocation.warnings, resolved.secrets).map(
+    (warning) => ({
+      ...warning,
+      path: redactTransportText(warning.path, resolved.secrets),
+    }),
+  );
   const mappingWarning = caseInputMappingWarning(options.agent.transport);
 
-  const displayedWarnings: JsonValue[] = warnings.map((warning) =>
-    redactProbeValue(warning, resolved.secrets),
-  );
-
   if (mappingWarning !== undefined)
-    displayedWarnings.push({ code: 'unmapped_input', path: '/transport', message: mappingWarning });
+    warnings.push({ code: 'unmapped_input', path: '/transport', message: mappingWarning });
+
+  const response = redactAgentResponse(invocation.report.value, resolved.secrets);
+  const displayedResponse: AgentResponse =
+    'error' in response && response.error.code !== undefined
+      ? {
+          ...response,
+          error: {
+            ...response.error,
+            code: redactTransportText(response.error.code, resolved.secrets),
+          },
+        }
+      : response;
 
   const result: NativeAgentConnectionResult = {
     agent_id: redactTransportText(options.agent.id, resolved.secrets),
     attempt_count: invocation.attempts.length,
     attempts: redactProbeValue(invocationAttempts(invocation.attempts), resolved.secrets),
-    response: redactProbeValue(invocation.report.value, resolved.secrets),
+    response: displayedResponse,
     transport: options.agent.transport.kind,
-    warnings: displayedWarnings,
+    warnings,
   };
 
   options.onProgress?.(`Agent ${options.agent.id} completed.`);

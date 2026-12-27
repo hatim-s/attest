@@ -1,4 +1,3 @@
-import { isJsonArray, isJsonObject, isString } from '@attest/contracts';
 import type {
   ApplicationCommandResult,
   MutationImportResult,
@@ -132,6 +131,30 @@ const renderResourceList = (result: ResourceListResult): string => {
 const shortenProbeText = (text: string): string =>
   text.length > 400 ? `${text.slice(0, 400)} [truncated]` : text;
 
+/** Shows the response and warnings from a connection test. */
+const renderAgentTestResult = ({
+  agent_id: agentId,
+  recorded_run_id: recordedRunId,
+  response,
+  warnings,
+}: Extract<ApplicationCommandResult, { operation: 'agent-test' }>['result']): string => {
+  const lines =
+    'error' in response
+      ? [
+          `Agent ${agentId} returned an error response.`,
+          `Agent error: ${shortenProbeText(JSON.stringify(response.error.message))}`,
+        ]
+      : [
+          `Agent ${agentId} passed the connection test.`,
+          `Output: ${shortenProbeText(JSON.stringify(response.output))}`,
+        ];
+
+  for (const warning of warnings) lines.push(`Warning: ${shortenProbeText(warning.message)}`);
+  if (recordedRunId !== undefined) lines.push(`Recorded run: ${recordedRunId}`);
+
+  return lines.join('\n');
+};
+
 const renderHumanCommandResult = (
   command: string,
   commandResult: ApplicationCommandResult,
@@ -178,40 +201,8 @@ const renderHumanCommandResult = (
       return JSON.stringify(commandResult.result.resource, undefined, 2);
     case 'test-case-show':
       return JSON.stringify(commandResult.result.case, undefined, 2);
-    case 'agent-test': {
-      const {
-        agent_id: agentId,
-        recorded_run_id: recordedRunId,
-        response,
-        warnings,
-      } = commandResult.result;
-
-      const lines: string[] = [];
-      const payload = isJsonObject(response) ? response : undefined;
-      const agentError = payload?.error;
-
-      if (isJsonObject(agentError) && isString(agentError.message)) {
-        lines.push(`Agent ${agentId} returned an error response.`);
-        lines.push(`Agent error: ${shortenProbeText(JSON.stringify(agentError.message))}`);
-      } else {
-        lines.push(`Agent ${agentId} passed the connection test.`);
-
-        if (payload !== undefined && Object.hasOwn(payload, 'output'))
-          lines.push(`Output: ${shortenProbeText(JSON.stringify(payload.output))}`);
-      }
-
-      if (isJsonArray(warnings)) {
-        for (const warning of warnings) {
-          if (isJsonObject(warning) && isString(warning.message))
-            lines.push(`Warning: ${shortenProbeText(warning.message)}`);
-        }
-      }
-
-      if (recordedRunId !== undefined) lines.push(`Recorded run: ${recordedRunId}`);
-
-      return lines.join('\n');
-    }
-
+    case 'agent-test':
+      return renderAgentTestResult(commandResult.result);
     case 'metric-test': {
       const result = commandResult.result;
 
