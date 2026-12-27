@@ -91,16 +91,10 @@ const normalizeInfrastructureFailure = (
   };
 };
 
-/** Lists the cases that did not pass in configured order, bounded to what one event can carry. */
+/** Lists the cases of a live run that did not pass. */
 const failingCasesOf = (cases: readonly NormalizedEvalCaseResult[]): FailingCaseList =>
   toFailingCaseList(
-    [...cases]
-      .sort((left, right) => left.configured_index - right.configured_index)
-      .flatMap(({ test_id, case_id, verdict, metric_results, reason }) =>
-        verdict === 'pass' || reason === undefined
-          ? []
-          : [{ test_id, case_id, verdict, metrics: toMetricOutcomes(metric_results), reason }],
-      ),
+    cases.map((entry) => ({ ...entry, metrics: toMetricOutcomes(entry.metric_results) })),
   );
 
 /** Projects core's run totals onto the snake_case event summary. */

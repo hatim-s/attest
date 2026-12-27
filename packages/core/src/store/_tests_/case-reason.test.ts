@@ -206,6 +206,7 @@ describe('toFailingCaseList', () => {
       Array.from({ length: count }, (_, index) => ({
         test_id: 't',
         case_id: `c-${index}`,
+        configured_index: index,
         verdict: 'fail',
         metrics: Array.from({ length: metricCount }, (_unused, metric) => ({
           name: `metric-${metric}`,
@@ -223,6 +224,20 @@ describe('toFailingCaseList', () => {
     expect(list.failing_cases.map(({ case_id }) => case_id).slice(0, 2)).toEqual(['c-0', 'c-1']);
     expect(list.failing_cases).toHaveLength(20);
     expect(list.omitted_failing_cases).toBe(30);
+  });
+
+  it('sorts the cases, skips passing ones and counts one that has no reason', () => {
+    const finished = { test_id: 't', reason: 'wrong' } as const;
+
+    const list = toFailingCaseList([
+      { ...finished, case_id: 'last', configured_index: 3, verdict: 'fail' },
+      { ...finished, case_id: 'passed', configured_index: 0, verdict: 'pass' },
+      { ...finished, case_id: 'first', configured_index: 1, verdict: 'error' },
+      { ...finished, case_id: 'silent', configured_index: 2, verdict: 'error', reason: undefined },
+    ]);
+
+    expect(list.failing_cases.map(({ case_id }) => case_id)).toEqual(['first', 'last']);
+    expect(list.omitted_failing_cases).toBe(1);
   });
 
   it('drops the scores before it drops a case', () => {

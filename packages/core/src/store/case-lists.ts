@@ -35,12 +35,33 @@ const takeWithin = <Entry>(
   return taken;
 };
 
+/** One finished case of a run, whether it passed or not. */
+type FinishedCase = {
+  test_id: string;
+  case_id: string;
+  configured_index: number;
+  verdict: 'pass' | FailingCase['verdict'];
+  metrics?: MetricOutcomes | undefined;
+  reason?: string | undefined;
+};
+
 /**
- * Bounds the cases that did not pass to what one event can carry, keeping the given order. Scores
- * go before a case does, because the reason already says what failed.
+ * Lists the cases that did not pass in configured order, bounded to what one event can carry.
+ * Scores go before a case does, because the reason already says what failed. A case without a
+ * reason has nothing to say, so it is only counted.
  */
-const toFailingCaseList = (cases: readonly FailingCase[]): FailingCaseList => {
+const toFailingCaseList = (finished: readonly FinishedCase[]): FailingCaseList => {
   const limits = { count: FAILING_CASE_LIMIT, bytes: FAILING_CASE_BYTES };
+  const failing = finished.filter(({ verdict }) => verdict !== 'pass');
+
+  const cases = failing
+    .toSorted((left, right) => left.configured_index - right.configured_index)
+    .flatMap(({ test_id, case_id, verdict, metrics, reason }): FailingCase[] =>
+      verdict === 'pass' || reason === undefined
+        ? []
+        : [{ test_id, case_id, verdict, metrics, reason }],
+    );
+
   const scored = takeWithin(cases, limits);
 
   const listed =
@@ -56,7 +77,7 @@ const toFailingCaseList = (cases: readonly FailingCase[]): FailingCaseList => {
           limits,
         );
 
-  return { failing_cases: listed, omitted_failing_cases: cases.length - listed.length };
+  return { failing_cases: listed, omitted_failing_cases: failing.length - listed.length };
 };
 
 /** Bounds the case ids a sample picked in the same way. */

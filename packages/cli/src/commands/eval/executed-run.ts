@@ -22,27 +22,6 @@ type ExecutedRun = FailingCaseList &
     selection: CaseSelectionSummary | undefined;
   };
 
-/** Lists the cases that did not pass from their completion events, in configured order. */
-const failingCasesFromEvents = (events: readonly EvalEvent[]): FailingCaseList =>
-  toFailingCaseList(
-    events
-      .flatMap((event) => (event.event === 'case_completed' ? [event.data] : []))
-      .sort((left, right) => left.configured_index - right.configured_index)
-      .flatMap(({ test_id, case_id, verdict, metrics, reason }) =>
-        verdict === 'pass'
-          ? []
-          : [
-              {
-                test_id,
-                case_id,
-                verdict,
-                metrics,
-                reason: reason ?? 'The event left out the reason.',
-              },
-            ],
-      ),
-  );
-
 /** Reads the run out of a final result, or nothing when the failure came before the run. */
 const executedRun = (
   { result }: EvalFinalResultData,
@@ -94,17 +73,25 @@ const withRunDetails = (
 
   if (completed?.event !== 'run_completed') return failure;
 
-  const run: EvalRunFailureDetails = {
+  // The replaced result is the only place that names the sampled cases.
+  const replaced = events.findLast((event) => event.event === 'result');
+  const run = replaced?.event === 'result' ? executedRun(replaced.data, events) : undefined;
+
+  const executed: EvalRunFailureDetails = {
     run_id: completed.data.run_id,
     status: 'failed',
     summary: completed.data.summary,
-    ...failingCasesFromEvents(events),
+    sampled_cases: run?.sampled_cases,
+    omitted_sampled_cases: run?.omitted_sampled_cases,
+    ...toFailingCaseList(
+      events.flatMap((event) => (event.event === 'case_completed' ? [event.data] : [])),
+    ),
   };
 
   const { details } = failure.error;
   const existing = isJsonObject(details) ? details : undefined;
 
-  return { ...failure, error: { ...failure.error, details: { ...existing, ...run } } };
+  return { ...failure, error: { ...failure.error, details: { ...existing, ...executed } } };
 };
 
 export { executedRun, withRunDetails, type ExecutedRun };
