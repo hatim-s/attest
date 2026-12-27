@@ -32,7 +32,7 @@ const caseExecutionToMetricContext = (
       story:
         story === undefined
           ? undefined
-          : { turn_id: story.turn_id, turn_index: story.turn_index, turns: story.turns },
+          : { turn_id: story.turn_id, turn_index: story.turn_index, history: story.history },
       output: execution.response.output,
       trace,
       artifacts: [...(execution.response.artifacts ?? [])],

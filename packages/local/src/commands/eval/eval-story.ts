@@ -1,13 +1,8 @@
 import * as Effect from 'effect/Effect';
 import * as Struct from 'effect/Struct';
 import {
-  AGENT_PROTOCOL,
-  isJsonObject,
   isString,
-  parseWithSchema,
-  storyCorrectionSchema,
   type AgentRequest,
-  type InvocationDiagnostics,
   type JsonValue,
   type StoryCorrection,
   type TestCase,
@@ -16,18 +11,16 @@ import {
 import type { StoredMetricEvaluation, StoredStoryTurn } from '@attest/core';
 import type { EvalCaseRunnerResult } from '@attest/runtime';
 
-import { redactAgentRequest } from '../agent/adapter/evidence-redaction.js';
 import { recordStoryTurn } from './eval-story-evidence.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 import type { WriterResult } from './eval-turn-writer.js';
 
 type Story = NonNullable<AgentRequest['story']>;
 
-type TurnResult = EvalCaseRunnerResult & { output?: JsonValue; secrets: readonly string[] };
+type TurnResult = EvalCaseRunnerResult & { output?: JsonValue; secrets: readonly string[]; corrections: readonly StoryCorrection[] };
 
 type ExecuteStoryOptions = {
   projectRoot: string;
-  runId: string;
   payload: ResolvedEvalCaseInput;
   turns: NonNullable<TestCase['story']>['turns'];
   /** Values bound to the turn writer. Turns recorded before it first runs must hide them too. */
@@ -46,25 +39,15 @@ type ExecuteStoryOptions = {
 };
 
 /** Takes the first explicit correction for each id from the immediately preceding grades. */
-const storyCorrections = (metrics: readonly StoredMetricEvaluation[]): StoryCorrection[] => {
-  const corrections = new Map<string, StoryCorrection>();
+const storyCorrections = (entries: readonly StoryCorrection[]): StoryCorrection[] => {
+  const seen = new Set<string>();
 
-  for (const { status, details } of metrics) {
-    if (status !== 'evaluated' || !isJsonObject(details) || !Array.isArray(details.storyFeedback))
-      continue;
+  return entries.filter(({ id }) => {
+    if (seen.has(id)) return false;
+    seen.add(id);
 
-    for (const item of details.storyFeedback) {
-      const parsed = parseWithSchema(storyCorrectionSchema, item);
-
-      if (parsed.ok && !corrections.has(parsed.value.id))
-        corrections.set(parsed.value.id, {
-          id: parsed.value.id,
-          instruction: parsed.value.instruction.trim(),
-        });
-    }
-  }
-
-  return [...corrections.values()];
+    return true;
+  });
 };
 
 /** Applies corrections to an authored string, keeping structured authored input intact. */
@@ -81,28 +64,27 @@ const authoredInput = (input: JsonValue, corrections: readonly StoryCorrection[]
 /** One worker owns the whole story, including generation and durable per-turn evidence. */
 const executeStory = Effect.fn('executeStory')(function* ({
   projectRoot,
-  runId,
   payload,
   turns,
   writerSecrets,
   runTurn,
   writeTurn,
 }: ExecuteStoryOptions): Effect.fn.Return<EvalCaseRunnerResult, Error> {
-  const receipts: NonNullable<InvocationDiagnostics['storyTurns']>[number][] = [];
-  const storyEvidence: StoredStoryTurn[] = [];
-  const transcript: Story['turns'][number][] = [];
+  const storyTurns: StoredStoryTurn[] = [];
+  const transcript: Story['history'][number][] = [];
   const metrics: StoredMetricEvaluation[] = [];
   const expectedMetrics: string[] = [];
   const first = Struct.omit(payload.case, ['story']);
   const started = performance.now();
   const startedAt = new Date().toISOString();
+  let lastRequest: AgentRequest | undefined;
   let corrections: StoryCorrection[] = [];
   let secrets = writerSecrets;
 
   for (let turnIndex = 0; ; turnIndex++) {
     const followup = turns[turnIndex - 1];
     const turnId = followup?.id ?? 'first';
-    const story: Story = { turn_id: turnId, turn_index: turnIndex, turns: [...transcript] };
+    const story: Story = { turn_id: turnId, turn_index: turnIndex, history: [...transcript], corrections: [] };
     const turnStartedAt = new Date().toISOString();
     const turnStarted = performance.now();
 
@@ -111,7 +93,7 @@ const executeStory = Effect.fn('executeStory')(function* ({
         ? yield* writeTurn(
             turnId,
             turnIndex,
-            { instructions: followup.generate, turns: story.turns, corrections },
+            { instructions: followup.generate, history: story.history, corrections },
             secrets,
           )
         : undefined;
@@ -122,22 +104,14 @@ const executeStory = Effect.fn('executeStory')(function* ({
     let effectiveInput: JsonValue;
 
     if (generated && 'error' in generated) {
+      if (lastRequest === undefined) return yield* Effect.die(new Error('Writer ran before the first turn.'));
       effectiveInput = null;
       result = {
         execution: {
           caseId: payload.case_id,
           suiteName: payload.test_id,
           caseDefinition: first,
-          request: redactAgentRequest(
-            {
-              protocol: AGENT_PROTOCOL,
-              run_id: runId,
-              case_id: payload.case_id,
-              story,
-              input: null,
-            },
-            secrets,
-          ),
+          request: lastRequest,
           outcome: 'invocation_error',
           invocationError: generated.error,
           ...generated.evidence,
@@ -147,6 +121,7 @@ const executeStory = Effect.fn('executeStory')(function* ({
           durationMs: performance.now() - turnStarted,
         },
         metrics: [],
+        corrections: [],
         secrets,
       };
     } else {
@@ -158,7 +133,7 @@ const executeStory = Effect.fn('executeStory')(function* ({
           : first.input;
 
       const metadata =
-        authored && !isString(followup.input) && corrections.length
+        authored && corrections.length
           ? { ...story, corrections }
           : story;
 
@@ -181,7 +156,7 @@ const executeStory = Effect.fn('executeStory')(function* ({
 
     const { execution, output } = result;
 
-    const { receipt, evidence } = yield* recordStoryTurn(
+    const evidence = yield* recordStoryTurn(
       projectRoot,
       { turn_id: turnId, turn_index: turnIndex },
       {
@@ -192,32 +167,32 @@ const executeStory = Effect.fn('executeStory')(function* ({
         },
         metrics: result.metrics,
       },
-      generated?.generated,
+      generated,
     );
 
-    receipts.push(receipt);
-    storyEvidence.push(evidence);
+    storyTurns.push(evidence);
+    lastRequest = execution.request;
     const name = (id: string) => `${turnIndex}:${id}`;
     expectedMetrics.push(...execution.expectedMetrics.map(name));
     metrics.push(
       ...result.metrics.map((metric) => ({ ...metric, metricName: name(metric.metricName) })),
     );
 
-    if (turnIndex === turns.length || output === undefined || receipt.verdict === 'error') {
+    if (turnIndex === turns.length || output === undefined || evidence.verdict === 'error') {
       return {
         execution: {
           ...execution,
           startedAt,
           durationMs: performance.now() - started,
           expectedMetrics,
-          diagnostics: { ...execution.diagnostics, storyTurns: receipts, storyEvidence },
+          diagnostics: { ...execution.diagnostics, storyTurns },
         },
         metrics,
       };
     }
 
     transcript.push({ turn_id: turnId, input: effectiveInput, output });
-    corrections = storyCorrections(result.metrics);
+    corrections = storyCorrections(result.corrections);
     secrets = result.secrets;
   }
 });

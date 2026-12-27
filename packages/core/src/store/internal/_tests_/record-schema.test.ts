@@ -136,8 +136,8 @@ it('reads a legacy story receipt and request without admitting that request on w
   ).toMatchObject({
     ok: true,
     value: {
-      request: { story: { turn_id: 'keep', turn_index: 1, turns: [] } },
-      diagnostics: { storyTurns: [receipt] },
+      request: { story: { turn_id: 'keep', turn_index: 1, history: [], corrections: [] } },
+      diagnostics: { alphaStoryReceipts: [receipt] },
     },
   });
   expect(parseRecord(storedCaseExecutionSchema, historical, 'execution').ok).toBe(false);

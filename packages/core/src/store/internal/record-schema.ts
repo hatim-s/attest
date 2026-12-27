@@ -2,6 +2,8 @@ import { stripStruct, looseStruct } from '@attest/contracts';
 import {
   agentErrorSchema,
   agentRequestSchema,
+  storyCorrectionSchema,
+  storyTurnsSchema,
   invocationDiagnosticsSchema,
   invocationErrorCodeSchema,
   inlineArtifactSchema,
@@ -12,7 +14,11 @@ import {
   type RawExcerpt,
 } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
-import { recordedAgentRequestSchema } from './recorded-story.js';
+import * as SchemaGetter from 'effect/SchemaGetter';
+import {
+  recordedAgentRequestSchema,
+  normalizeAlphaStoryDiagnostics,
+} from './recorded-alpha-runs.js';
 import { indexedTimestampSchema } from '../../records/dashboard-schemas.js';
 import { caseVerdictSchema } from '../../records/projection-schemas.js';
 
@@ -78,6 +84,7 @@ const storedMetricEvaluationSchema = Schema.Union([
     status: Schema.Literal('evaluated'),
     score: Schema.Finite,
     pass: Schema.Boolean,
+    corrections: Schema.optional(Schema.Array(storyCorrectionSchema)),
   }),
   Schema.Struct({
     ...metricBase,
@@ -90,6 +97,7 @@ const storedStoryTurnFields = {
   turn_id: nonemptyStringSchema,
   turn_index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   verdict: caseVerdictSchema,
+  path: Schema.NonEmptyString,
   input: Schema.optional(Schema.Json),
   artifacts: Schema.Array(inlineArtifactSchema),
   metrics: Schema.Array(storedMetricEvaluationSchema),
@@ -100,7 +108,6 @@ const storedStoryTurnFields = {
       writer: turnWriterSchema,
       instructions: Schema.String,
       durationMs: durationSchema,
-      status: Schema.Literals(['completed', 'failed']),
       usage: Schema.optional(
         Schema.Struct({
           inputTokens: Schema.optional(Schema.Finite),
@@ -113,14 +120,41 @@ const storedStoryTurnFields = {
 
 /** Resolved turn evidence stored in the case diagnostics JSON and exported with the case. */
 const storedStoryTurnSchema = Schema.Union([
-  Schema.Struct({ ...storedStoryTurnFields, output: Schema.Json }),
-  Schema.Struct({ ...storedStoryTurnFields, error: agentErrorSchema }),
+  Schema.Struct({
+    ...storedStoryTurnFields,
+    outcome: Schema.Literal('completed'),
+    output: Schema.Json,
+  }),
+  Schema.Struct({
+    ...storedStoryTurnFields,
+    outcome: Schema.Literal('agent_failed'),
+    error: agentErrorSchema,
+  }),
+  Schema.Struct({
+    ...storedStoryTurnFields,
+    outcome: Schema.Literal('writer_failed'),
+    error: agentErrorSchema,
+    generated: storedStoryTurnFields.generated.schema,
+  }),
 ]);
 
 const caseDiagnosticsSchema = stripStruct({
   ...invocationDiagnosticsSchema.from.schema.fields,
-  storyEvidence: Schema.optional(Schema.Array(storedStoryTurnSchema)),
+  storyTurns: Schema.optional(Schema.Array(storedStoryTurnSchema)),
 });
+
+const recordedCaseDiagnosticsSchema = Schema.Unknown.pipe(
+  Schema.decodeTo(Schema.Unknown, {
+    decode: SchemaGetter.transform(normalizeAlphaStoryDiagnostics),
+    encode: SchemaGetter.passthrough(),
+  }),
+  Schema.decodeTo(
+    stripStruct({
+      ...caseDiagnosticsSchema.from.schema.fields,
+      alphaStoryReceipts: storyTurnsSchema,
+    }),
+  ),
+);
 
 const executionBase = {
   caseId: nonemptyStringSchema,
@@ -198,6 +232,7 @@ const runRecordSchema = Schema.Union([
 
 const caseRecordFields = {
   request: recordedAgentRequestSchema,
+  diagnostics: recordedCaseDiagnosticsSchema,
   rowId: nonemptyStringSchema,
   runId: nonemptyStringSchema,
   inputHash: nonemptyStringSchema,

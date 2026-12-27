@@ -50,7 +50,6 @@ const storyTurnsSchema = Schema.optional(
  * so a hostile hook or sandbox cannot grow a stored record without bound.
  */
 const invocationDiagnosticsSchema = stripStruct({
-  storyTurns: storyTurnsSchema,
   stderrExcerpt: Schema.optional(Schema.String),
   exitCode: Schema.optional(safeIntegerSchema),
   httpStatus: Schema.optional(safeIntegerSchema),

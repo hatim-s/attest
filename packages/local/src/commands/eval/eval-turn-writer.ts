@@ -79,11 +79,10 @@ const generateTurn = Effect.fn('generateTurn')(function* (
   const secrets = [...options.secrets];
   let usage: GeneratedTurn['usage'];
 
-  const evidence = (status: GeneratedTurn['status']): GeneratedTurn => ({
+  const evidence = (): GeneratedTurn => ({
     writer: agent ? { agent_id: identity } : { model: identity },
     instructions: redactTransportText(input.instructions, secrets),
     durationMs: performance.now() - started,
-    status,
     usage,
   });
 
@@ -98,7 +97,7 @@ const generateTurn = Effect.fn('generateTurn')(function* (
       : { attempts: [], diagnostics: {} };
 
     return {
-      generated: evidence('failed'),
+      generated: evidence(),
       secrets,
       evidence: { attempts, diagnostics },
       error: new AgentInvocationError(
@@ -154,7 +153,7 @@ const generateTurn = Effect.fn('generateTurn')(function* (
   if (isString(output) && output.trim() === '')
     return failure('invalid_envelope', 'Writer returned a blank prompt.');
 
-  return { generated: evidence('completed'), output, secrets };
+  return { generated: evidence(), output, secrets };
 });
 
 export { generateTurn, resolveWriterSecrets, type WriterResult };

@@ -150,11 +150,18 @@ describe('caseReason of a story', () => {
     turn_id,
     turn_index,
     artifacts: [],
+    path: 'turn.json',
     startedAt: '2026-01-01T00:00:00.000Z',
     durationMs: 1,
   });
 
-  const passedTurn = { ...turn(0, 'first'), verdict: 'pass', output: 'a', metrics: [] } as const;
+  const passedTurn = {
+    ...turn(0, 'first'),
+    verdict: 'pass',
+    outcome: 'completed',
+    output: 'a',
+    metrics: [],
+  } as const;
 
   it('names the turn whose metric failed', () => {
     expect(
@@ -162,9 +169,15 @@ describe('caseReason of a story', () => {
         outcome: 'completed',
         response: { output: 'b' },
         diagnostics: {
-          storyEvidence: [
+          storyTurns: [
             passedTurn,
-            { ...turn(1, 'reason'), verdict: 'fail', output: 'b', metrics: [failed] },
+            {
+              ...turn(1, 'reason'),
+              verdict: 'fail',
+              outcome: 'completed',
+              output: 'b',
+              metrics: [failed],
+            },
           ],
         },
         expectedMetrics: ['1:exact'],
@@ -181,11 +194,12 @@ describe('caseReason of a story', () => {
         errorMessage: 'exited with code 1',
         diagnostics: {
           stderrExcerpt: 'Error: boom',
-          storyEvidence: [
+          storyTurns: [
             { ...passedTurn, verdict: 'fail', metrics: [failed] },
             {
               ...turn(1, 'reason'),
               verdict: 'error',
+              outcome: 'agent_failed',
               error: { code: 'nonzero_exit', message: 'exited with code 1' },
               metrics: [],
             },

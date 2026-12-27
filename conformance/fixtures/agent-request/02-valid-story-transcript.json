@@ -14,7 +14,8 @@
     "story": {
       "turn_id": "population",
       "turn_index": 1,
-      "turns": [
+      "corrections": [],
+      "history": [
         {
           "turn_id": "first",
           "input": "What is the capital of France?",

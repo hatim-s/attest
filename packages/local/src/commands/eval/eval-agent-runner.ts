@@ -183,7 +183,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
         (error) => Effect.fail(new EvalCaseStageError('after_agent', execution, [], error)),
       );
 
-      const metrics = yield* metricEvaluator.evaluate({
+      const { metrics, corrections } = yield* metricEvaluator.evaluate({
         environment: context.environment,
         original,
         payload,
@@ -212,7 +212,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
           ? original.response.output
           : undefined;
 
-      return { execution, metrics, output, secrets };
+      return { execution, metrics, output, secrets, corrections };
     });
 
     return yield* Effect.uninterruptibleMask((restore) =>
@@ -235,7 +235,6 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
 
               const story = yield* executeStory({
                 projectRoot,
-                runId,
                 payload,
                 turns: run.snapshot.first_turn_only ? [] : payload.case.story.turns,
                 writerSecrets: yield* resolveWriterSecrets(payload.turnWriter, projectRoot),

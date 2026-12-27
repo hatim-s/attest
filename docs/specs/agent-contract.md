@@ -28,16 +28,17 @@ The runner invokes your agent once per ordinary case or once per turn in a [stor
 | `story`    | object        | stories only | Current turn identity and the transcript so far.            |
 | `callback` | object        | optional     | Sent only by the [callback transport](#callback-transport). |
 
-A story starts with `{"turn_id":"first","turn_index":0,"turns":[]}` in `story`. Follow-up
+A story starts with `{"turn_id":"first","turn_index":0,"history":[],"corrections":[]}` in `story`. Follow-up
 requests keep the same `run_id` and `case_id`, increment `story.turn_index`, and use the
-authored id as `story.turn_id`. Each entry in `story.turns` has `turn_id`, `input` and
+authored id as `story.turn_id`. Each entry in `story.history` has `turn_id`, `input` and
 `output` from an earlier invocation, in order. JSON null is valid for inputs and outputs.
-An authored non-string input can also carry `story.corrections`, an array of
-`{ "id": string, "instruction": string }` entries from the preceding turn.
+Every story request carries `story.corrections`. Authored turns receive corrections from the
+preceding turn. Generated turns send corrections to the writer and carry an empty array in the
+tested agent request.
 Expectations, grades and pending turns stay outside this envelope.
 
 An agent used as a turn writer receives a regular invocation with
-`{ "instructions", "turns", "corrections" }` as its input. It returns the next input as its
+`{ "instructions", "history", "corrections" }` as its input. It returns the next input as its
 usual `output`. Attest accepts any JSON output, with nonblank content required for strings.
 A writer failure ends that story and uses the existing invocation code that describes the cause.
 An error envelope or unusable output uses `invalid_envelope`. Model provider failures use

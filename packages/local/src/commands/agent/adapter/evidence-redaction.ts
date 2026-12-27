@@ -199,12 +199,12 @@ const redactAgentRequest = (request: AgentRequest, secrets: readonly string[]): 
     redacted.story = {
       turn_id: request.story.turn_id,
       turn_index: request.story.turn_index,
-      turns: request.story.turns.map(({ turn_id, input, output }) => ({
+      history: request.story.history.map(({ turn_id, input, output }) => ({
         turn_id,
         input: redactProbeValue(input, secrets),
         output: redactProbeValue(output, secrets),
       })),
-      corrections: request.story.corrections?.map(({ id, instruction }) => ({
+      corrections: request.story.corrections.map(({ id, instruction }) => ({
         id: redactTransportText(id, secrets),
         instruction: redactTransportText(instruction, secrets),
       })),

@@ -117,15 +117,13 @@ Direct cases and JSONL dataset rows use the same shape. Rename `story.edits` to 
 in existing project files. Writers live on tests so different tests can reuse the same dataset
 with different writers.
 
-A grader can return `details.storyFeedback` with instructions for the next turn.
+A grader can return `corrections` with instructions for the next turn.
 
 ```json
 {
   "score": 0,
   "pass": false,
-  "details": {
-    "storyFeedback": [{ "id": "city", "instruction": "Restore Paris as the destination." }]
-  }
+  "corrections": [{ "id": "city", "instruction": "Restore Paris as the destination." }]
 }
 ```
 

@@ -4,7 +4,10 @@ import {
   agentRequestSchema,
   evalRunSchema,
   isJsonObject,
+  isJsonArray,
+  parseWithSchema,
   looseStruct,
+  storyCorrectionSchema,
   parseWithSchemaSync,
   type AgentRequest,
 } from '@attest/contracts';
@@ -16,13 +19,28 @@ const oldStoryRequest = looseStruct({
   story: Schema.Struct({
     turn_id: Schema.NonEmptyString,
     turn_index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    turns: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          turn_id: Schema.String,
+          input: Schema.Json,
+          output: Schema.Json,
+        }),
+      ),
+    ),
+    corrections: Schema.optional(Schema.Array(storyCorrectionSchema)),
     previous_output: Schema.optional(Schema.Json),
   }),
 }).pipe(
   Schema.decodeTo(Schema.toType(agentRequestSchema), {
     decode: SchemaGetter.transform(({ story, ...request }): AgentRequest => ({
       ...request,
-      story: { turn_id: story.turn_id, turn_index: story.turn_index, turns: [] },
+      story: {
+        turn_id: story.turn_id,
+        turn_index: story.turn_index,
+        history: story.turns ?? [],
+        corrections: story.corrections ?? [],
+      },
     })),
     encode: SchemaGetter.transform(({ story, ...request }) => ({
       ...request,
@@ -63,4 +81,41 @@ const readRecordedEvalRun = (configJson: string) => {
   return parseWithSchemaSync(evalRunSchema, config);
 };
 
-export { recordedAgentRequestSchema, readRecordedEvalRun };
+/** Remove once pre-release story databases have been retired. */
+const normalizeAlphaStoryDiagnostics = (value: unknown): unknown => {
+  const json = parseWithSchema(Schema.Json, value);
+
+  if (!json.ok || !isJsonObject(json.value)) return value;
+  const { storyEvidence, storyTurns, ...fields } = json.value;
+
+  if (isJsonArray(storyEvidence)) {
+    const receipts = isJsonArray(storyTurns) ? storyTurns : [];
+
+    return {
+      ...fields,
+      storyTurns: storyEvidence.map((entry, index) => {
+        if (!isJsonObject(entry)) return entry;
+        const { generated, ...turn } = entry;
+        const receipt = receipts[index];
+        const path = isJsonObject(receipt) ? receipt.path : undefined;
+        const generation = isJsonObject(generated) ? generated : undefined;
+        const { status, ...writer } = generation ?? {};
+
+        return {
+          ...turn,
+          path,
+          generated: generation === undefined ? undefined : writer,
+          outcome:
+            status === 'failed' ? 'writer_failed' : 'error' in turn ? 'agent_failed' : 'completed',
+        };
+      }),
+    };
+  }
+
+  return isJsonArray(storyTurns) &&
+    storyTurns.some((turn) => isJsonObject(turn) && !('outcome' in turn))
+    ? { ...fields, alphaStoryReceipts: storyTurns }
+    : value;
+};
+
+export { normalizeAlphaStoryDiagnostics, recordedAgentRequestSchema, readRecordedEvalRun };

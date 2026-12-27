@@ -10,6 +10,7 @@ import {
 
 import { LocalError } from '../../errors/index.js';
 import { prepareEvalProjectFile } from './eval-project-path.js';
+import type { WriterResult } from './eval-turn-writer.js';
 
 type TurnIdentity = Pick<NonNullable<AgentRequest['story']>, 'turn_id' | 'turn_index'>;
 
@@ -18,7 +19,7 @@ const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
   projectRoot: string,
   identity: TurnIdentity,
   { execution, metrics }: EvalCaseRunnerResult,
-  generated?: StoredStoryTurn['generated'],
+  generated?: WriterResult,
 ) {
   const path = `.attest/stories/${execution.request.run_id}/${execution.suiteName}/${execution.caseId}/${identity.turn_index}.json`;
   const message = 'Could not store story turn evidence.';
@@ -32,35 +33,41 @@ const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
   const verdict = classifyCaseVerdict(execution, metrics);
   const response = execution.outcome === 'completed' ? execution.response : undefined;
 
-  const outcome =
-    execution.outcome !== 'completed'
-      ? {
-          error: {
-            code: execution.invocationError.code,
-            message: execution.invocationError.message,
-          },
-        }
-      : isAgentErrorResponse(execution.response)
-        ? { error: execution.response.error }
-        : { output: execution.response.output };
-
-  const evidence: StoredStoryTurn = {
+  const fields = {
     ...identity,
-    ...outcome,
     verdict,
-    input: generated?.status === 'failed' ? undefined : execution.request.input,
+    path,
+    input: execution.request.input,
     artifacts: response?.artifacts ?? [],
     metrics,
     startedAt: execution.startedAt,
     durationMs: execution.durationMs,
-    generated,
+    generated: generated?.generated,
   };
+
+  let evidence: StoredStoryTurn;
+
+  if (generated && 'error' in generated) {
+    const { code, message } = generated.error;
+    evidence = { ...fields, input: undefined, outcome: 'writer_failed', error: { code, message }, generated: generated.generated };
+  } else if (execution.outcome !== 'completed') {
+    const { code, message } = execution.invocationError;
+    evidence = { ...fields, outcome: 'agent_failed', error: { code, message } };
+  } else if (isAgentErrorResponse(execution.response)) {
+    evidence = { ...fields, outcome: 'agent_failed', error: execution.response.error };
+  } else {
+    evidence = { ...fields, outcome: 'completed', output: execution.response.output };
+  }
+
+  const receipt = evidence.outcome === 'writer_failed'
+    ? { ...evidence, diagnostics: generated && 'error' in generated ? generated.evidence.diagnostics : undefined }
+    : { ...evidence, execution: toStoredCaseExecution(execution) };
 
   yield* Effect.tryPromise({
     try: () =>
       writeFile(
         file,
-        JSON.stringify({ ...evidence, execution: toStoredCaseExecution(execution) }),
+        JSON.stringify(receipt),
         {
           flag: 'wx',
           mode: 0o600,
@@ -70,7 +77,7 @@ const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
     catch: (cause) => new LocalError('output_write_failed', message, { path, cause }),
   });
 
-  return { receipt: { ...identity, verdict, path }, evidence };
+  return evidence;
 });
 
 export { recordStoryTurn };

@@ -145,12 +145,12 @@ const describeTurns = (
     });
 
 const describeCase = (evidence: CaseReasonEvidence): string => {
-  const { stderrExcerpt, lifecycleError, storyEvidence } = evidence.diagnostics;
+  const { stderrExcerpt, lifecycleError, storyTurns } = evidence.diagnostics;
 
   if (evidence.outcome === 'completed' && lifecycleError !== undefined)
     return `lifecycle: ${lifecycleError}`;
 
-  const turns = storyEvidence === undefined ? [] : describeTurns(storyEvidence, evidence);
+  const turns = storyTurns === undefined ? [] : describeTurns(storyTurns, evidence);
 
   if (turns.length > 0) return turns.join('; ');
 

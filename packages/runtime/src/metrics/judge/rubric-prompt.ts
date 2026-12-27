@@ -13,7 +13,7 @@ const MAXIMUM_TRACE_SPANS = 50;
  * Versions judge prompt framing and structured-output policy for cache invalidation.
  * Bump whenever either changes so stale verdicts cannot replay.
  */
-const JUDGE_PROMPT_VERSION = 2;
+const JUDGE_PROMPT_VERSION = 3;
 
 const MAXIMUM_STRUCTURED_OUTPUT_ATTEMPTS = 2;
 
@@ -52,9 +52,9 @@ const buildJudgePrompt = (request: JudgeRequest): BuildJudgePromptResult => {
     `Expected:\n\`\`\`json\n${formatJsonBlock(request.document.expected)}\n\`\`\``,
   ];
 
-  if (request.document.turns?.length) {
+  if (request.document.history?.length) {
     sections.push(
-      `Conversation so far:\n\`\`\`json\n${formatJsonBlock(request.document.turns)}\n\`\`\``,
+      `Conversation so far:\n\`\`\`json\n${formatJsonBlock(request.document.history)}\n\`\`\``,
     );
   }
 

@@ -207,7 +207,8 @@ it('stores a writer error on its turn while a concurrent story passes', async ()
 
   expect(finalTurn).toMatchObject({ turn_id: 'keep', turn_index: 2, verdict: 'error' });
   expect(JSON.parse(await readFile(join(root, finalTurn!.path), 'utf8'))).toMatchObject({
-    generated: { status: 'failed', writer: { agent_id: 'customer' } },
+    outcome: 'writer_failed',
+    generated: { writer: { agent_id: 'customer' } },
     error: {
       code: 'invalid_envelope',
       message: 'Turn writer customer failed for turn keep: Scripted writer outage',

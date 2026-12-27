@@ -11,7 +11,7 @@ type JudgeRequest = {
     input: JsonValue;
     output: JsonValue | undefined;
     expected: JsonValue | undefined;
-    turns?: NonNullable<MetricRequest['case']['story']>['turns'];
+    history?: NonNullable<MetricRequest['case']['story']>['history'];
     traceSummary: string | undefined;
   };
 };

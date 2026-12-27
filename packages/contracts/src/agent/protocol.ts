@@ -26,12 +26,12 @@ const storyCorrectionSchema = Schema.Struct({
 
 const storyTurnSchema = Schema.Struct({
   ...storyTurnIdentitySchema.fields,
-  turns: storyTranscriptSchema,
+  history: storyTranscriptSchema,
 });
 
 const turnWriterInputSchema = Schema.Struct({
   instructions: Schema.String,
-  turns: storyTranscriptSchema,
+  history: storyTranscriptSchema,
   corrections: Schema.Array(storyCorrectionSchema),
 });
 
@@ -58,7 +58,7 @@ const agentRequestSchema = looseStruct({
   story: Schema.optional(
     Schema.Struct({
       ...storyTurnSchema.fields,
-      corrections: Schema.optional(Schema.Array(storyCorrectionSchema)),
+      corrections: Schema.Array(storyCorrectionSchema),
     }),
   ),
   callback: Schema.optional(agentCallbackSchema),

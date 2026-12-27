@@ -24,10 +24,10 @@ same way. The [metric guide](../cli/metrics.md) owns authoring commands and pres
 
 For [stories](../cli/tests-and-datasets.md#stories), executable metrics receive the effective
 `case.input`, the current `case.expected` when supplied, and `case.story` with `turn_id`, `turn_index`
-and the prior `turns`. Each transcript entry contains `turn_id`, `input` and `output`.
+and the prior `history`. Each transcript entry contains `turn_id`, `input` and `output`.
 The output, trace and artifacts belong to that invocation. A metric can ask for corrections by
-returning `details.storyFeedback`, an array of objects with nonblank string fields `id` and
-`instruction`. Only include instructions safe to send to the agent or turn writer. Attest ignores malformed entries.
+returning `corrections`, an array of objects with nonblank string fields `id` and
+`instruction`. Only include instructions safe to send to the agent or turn writer. A malformed correction makes the metric result an error.
 Emit each unresolved requirement again until the agent satisfies it.
 
 ## Assertions (`kind: assertion`)
@@ -37,7 +37,7 @@ holds, and its score is the fraction of checks that passed.
 
 Paths start at `$`, the evaluation document `{ input, output, expected, trace }`. They support dot
 fields and `[n]` indexes only. Wildcards, filters, and recursive descent are rejected.
-Assertions can read earlier outputs at paths such as `$.story.turns[0].output`.
+Assertions can read earlier outputs at paths such as `$.story.history[0].output`.
 
 The checks are `equals`, `contains` (string or array containment), `regex`, `json_schema`
 (Draft 2020-12), `threshold` (`lt`, `lte`, `gt`, `gte` on numbers), `exists`, `tool_calls`,

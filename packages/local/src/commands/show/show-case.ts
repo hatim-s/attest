@@ -173,7 +173,7 @@ const readAuthored = (
   record: CaseRecord,
   authored: TestCase | undefined,
 ): Pick<CaseDetail, 'expected' | 'expected_state' | 'turns'> => {
-  const { storyEvidence, storyTurns } = record.diagnostics;
+  const { storyTurns } = record.diagnostics;
   const lastTurn = storyTurns?.at(-1)?.turn_index ?? 0;
   const expected = authored === undefined ? undefined : expectedAtTurn(authored, lastTurn);
 
@@ -181,7 +181,7 @@ const readAuthored = (
     expected_state:
       authored === undefined ? 'unconfirmed' : expected === undefined ? 'none' : 'confirmed',
     expected,
-    turns: storyEvidence?.map((turn) => toTurn(turn, authored)),
+    turns: storyTurns?.map((turn) => toTurn(turn, authored)),
   };
 };
 

@@ -39,11 +39,16 @@ const toCaseResult = (record: CaseRecord): CaseResult => {
 
 /** Lists the turns of the stories among the listed cases. It never includes prompts or outputs. */
 const toStories = (records: readonly CaseRecord[]): NonNullable<RunShowResource['stories']> =>
-  records.flatMap(({ suiteName, caseId, diagnostics }) =>
-    diagnostics.storyTurns === undefined
-      ? []
-      : [{ test_id: suiteName, case_id: caseId, story_turns: diagnostics.storyTurns }],
-  );
+  records.flatMap(({ suiteName, caseId, diagnostics }) => {
+    const turns = diagnostics.storyTurns ?? diagnostics.alphaStoryReceipts;
+    if (turns === undefined) return [];
+
+    return [{
+      test_id: suiteName,
+      case_id: caseId,
+      story_turns: turns.map(({ turn_id, turn_index, verdict, path }) => ({ turn_id, turn_index, verdict, path })),
+    }];
+  });
 
 const caseKey = (testId: string, caseId: string): string => JSON.stringify([testId, caseId]);
 

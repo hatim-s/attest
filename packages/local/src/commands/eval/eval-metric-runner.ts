@@ -1,4 +1,5 @@
 import { MetricCleanupError, withRelease } from '../agent/adapter/metric-operation.js';
+import { storyCorrectionSchema, type StoryCorrection } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 /**
  * The local metric bridge. `attest metric test` and eval both dispatch metrics through it, so
@@ -94,6 +95,7 @@ const httpMetricResultSchema = stripStruct({
   score: Schema.Finite,
   pass: Schema.Boolean,
   rationale: Schema.optional(Schema.String),
+  corrections: Schema.optional(Schema.Array(storyCorrectionSchema)),
   details: Schema.optional(Schema.Json),
 });
 
@@ -302,6 +304,7 @@ const extractHttpMetricResult = (
     pass: read(definition.extraction.pass_pointer),
     rationale: read(definition.extraction.rationale_pointer),
     details: read(definition.extraction.details_pointer),
+    corrections: read('/corrections'),
   });
 
   if (!result.ok) {
@@ -482,7 +485,7 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
     runId,
     secrets: agentSecrets,
     signal,
-  }: EvaluateCaseMetricsOptions): Effect.Effect<StoredMetricEvaluation[], Error> =>
+  }: EvaluateCaseMetricsOptions): Effect.Effect<{ metrics: StoredMetricEvaluation[]; corrections: StoryCorrection[] }, Error> =>
     Effect.gen(function* () {
       const context = caseExecutionToMetricContext(payload.case, original);
 
@@ -500,7 +503,7 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
       /** Runs one attached metric and redacts its evidence. */
       const evaluateAttached = (
         resolvedMetric: ResolvedEvalCaseInput['metrics'][number],
-      ): Effect.Effect<StoredMetricEvaluation, Error> =>
+      ): Effect.Effect<{ metric: StoredMetricEvaluation; corrections: readonly StoryCorrection[] }, Error> =>
         Effect.gen(function* () {
           const { metric, threshold } = resolvedMetric;
           const { definition } = metric;
@@ -539,13 +542,24 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
             });
           }
 
-          return redactMetricEvaluation(applyAttachedThreshold(run.evaluation, threshold), [
-            ...agentSecrets,
-            ...run.secrets,
-          ]);
+          const scored = applyAttachedThreshold(run.evaluation, threshold);
+          if (scored.status === 'error')
+            return { metric: redactMetricEvaluation(scored, [...agentSecrets, ...run.secrets]), corrections: [] };
+
+          const { corrections, ...evidence } = scored;
+
+          return {
+            metric: redactMetricEvaluation(evidence, [...agentSecrets, ...run.secrets]),
+            corrections: corrections ?? [],
+          };
         });
 
-      return yield* evaluateInLanes(payload.metrics, evaluateAttached);
+      const evaluated = yield* evaluateInLanes(payload.metrics, evaluateAttached);
+
+      return {
+        metrics: evaluated.map(({ metric }) => metric),
+        corrections: evaluated.flatMap(({ corrections }) => corrections),
+      };
     });
 
   return { evaluate };
