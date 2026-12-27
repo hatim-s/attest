@@ -885,6 +885,68 @@
                                 "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                 "type": "string"
                               },
+                              "metrics": {
+                                "anyOf": [
+                                  {
+                                    "items": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "name": {
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "pass": {
+                                              "type": "boolean"
+                                            },
+                                            "score": {
+                                              "type": "number"
+                                            },
+                                            "status": {
+                                              "enum": [
+                                                "evaluated"
+                                              ],
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "status",
+                                            "score",
+                                            "pass"
+                                          ],
+                                          "type": "object"
+                                        },
+                                        {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "name": {
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
+                                            "status": {
+                                              "enum": [
+                                                "error"
+                                              ],
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "status"
+                                          ],
+                                          "type": "object"
+                                        }
+                                      ]
+                                    },
+                                    "type": "array"
+                                  },
+                                  {
+                                    "not": {}
+                                  }
+                                ]
+                              },
                               "reason": {
                                 "maxLength": 300,
                                 "minLength": 1,

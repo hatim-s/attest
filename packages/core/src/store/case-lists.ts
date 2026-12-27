@@ -35,9 +35,26 @@ const takeWithin = <Entry>(
   return taken;
 };
 
-/** Bounds the cases that did not pass to what one event can carry, keeping the given order. */
+/**
+ * Bounds the cases that did not pass to what one event can carry, keeping the given order. Scores
+ * go before a case does, because the reason already says what failed.
+ */
 const toFailingCaseList = (cases: readonly FailingCase[]): FailingCaseList => {
-  const listed = takeWithin(cases, { count: FAILING_CASE_LIMIT, bytes: FAILING_CASE_BYTES });
+  const limits = { count: FAILING_CASE_LIMIT, bytes: FAILING_CASE_BYTES };
+  const scored = takeWithin(cases, limits);
+
+  const listed =
+    scored.length === Math.min(cases.length, limits.count)
+      ? scored
+      : takeWithin(
+          cases.map(({ test_id, case_id, verdict, reason }) => ({
+            test_id,
+            case_id,
+            verdict,
+            reason,
+          })),
+          limits,
+        );
 
   return { failing_cases: listed, omitted_failing_cases: cases.length - listed.length };
 };

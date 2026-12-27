@@ -17,20 +17,6 @@ const caseResultVerdictSchema = Schema.Literals(['pass', 'fail', 'error']);
 
 const durationSchema = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
 
-/** Names one case that did not pass and says why in one line. */
-const failingCaseSchema = Schema.Struct({
-  test_id: resourceIdSchema,
-  case_id: resourceIdSchema,
-  verdict: Schema.Literals(['fail', 'error']),
-  reason: caseReasonSchema,
-});
-
-/** The bounded list of cases that did not pass, in configured order, and how many it leaves out. */
-const failingCaseListSchema = Schema.Struct({
-  failing_cases: Schema.Array(failingCaseSchema).check(Schema.isMaxLength(FAILING_CASE_LIMIT)),
-  omitted_failing_cases: nonnegativeIntegerSchema,
-});
-
 /** What each metric concluded, without its text; an errored metric has no score. */
 const metricOutcomesSchema = Schema.Array(
   Schema.Union([
@@ -43,6 +29,21 @@ const metricOutcomesSchema = Schema.Array(
     Schema.Struct({ name: Schema.NonEmptyString, status: Schema.Literal('error') }),
   ]),
 );
+
+/** Names one case that did not pass and says why in one line. A long list leaves out `metrics`. */
+const failingCaseSchema = Schema.Struct({
+  test_id: resourceIdSchema,
+  case_id: resourceIdSchema,
+  verdict: Schema.Literals(['fail', 'error']),
+  metrics: Schema.optional(metricOutcomesSchema),
+  reason: caseReasonSchema,
+});
+
+/** The bounded list of cases that did not pass, in configured order, and how many it leaves out. */
+const failingCaseListSchema = Schema.Struct({
+  failing_cases: Schema.Array(failingCaseSchema).check(Schema.isMaxLength(FAILING_CASE_LIMIT)),
+  omitted_failing_cases: nonnegativeIntegerSchema,
+});
 
 /** The cases a sampled run picked, bounded like the failing list. Absent without sampling. */
 const sampledCaseFields = {

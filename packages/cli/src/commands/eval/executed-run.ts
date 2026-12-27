@@ -28,10 +28,18 @@ const failingCasesFromEvents = (events: readonly EvalEvent[]): FailingCaseList =
     events
       .flatMap((event) => (event.event === 'case_completed' ? [event.data] : []))
       .sort((left, right) => left.configured_index - right.configured_index)
-      .flatMap(({ test_id, case_id, verdict, reason }) =>
+      .flatMap(({ test_id, case_id, verdict, metrics, reason }) =>
         verdict === 'pass'
           ? []
-          : [{ test_id, case_id, verdict, reason: reason ?? 'The event left out the reason.' }],
+          : [
+              {
+                test_id,
+                case_id,
+                verdict,
+                metrics,
+                reason: reason ?? 'The event left out the reason.',
+              },
+            ],
       ),
   );
 

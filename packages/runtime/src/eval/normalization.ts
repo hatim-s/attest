@@ -4,6 +4,7 @@ import {
   computeCaseVerdict,
   summarizeVerdicts,
   toFailingCaseList,
+  toMetricOutcomes,
   type CaseVerdict,
   type StoredMetricEvaluation,
 } from '@attest/core';
@@ -95,8 +96,10 @@ const failingCasesOf = (cases: readonly NormalizedEvalCaseResult[]): FailingCase
   toFailingCaseList(
     [...cases]
       .sort((left, right) => left.configured_index - right.configured_index)
-      .flatMap(({ test_id, case_id, verdict, reason }) =>
-        verdict === 'pass' || reason === undefined ? [] : [{ test_id, case_id, verdict, reason }],
+      .flatMap(({ test_id, case_id, verdict, metric_results, reason }) =>
+        verdict === 'pass' || reason === undefined
+          ? []
+          : [{ test_id, case_id, verdict, metrics: toMetricOutcomes(metric_results), reason }],
       ),
   );
 
