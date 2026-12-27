@@ -20,7 +20,7 @@ import {
   toTokenList,
 } from './cloud-results.js';
 import type { CommandContext, CommandProgram } from '../shared/command-context.js';
-import { localCloud } from '../shared/local-modules.js';
+import { localAgent, localCloud } from '../shared/local-modules.js';
 
 type LoginOptions = CommonCliOptions & {
   url: Parameters<typeof CloudAdapter.loginCloud>[0]['baseUrl'];
@@ -317,7 +317,9 @@ const registerCloudCommands = ({
               ),
             );
 
-          const request = yield* createEvalRunRequest(
+          const { validateCommandRequest } = yield* localAgent;
+
+          const draft = yield* createEvalRunRequest(
             {
               all: options.all,
               testIds,
@@ -326,10 +328,11 @@ const registerCloudCommands = ({
               seed: options.seed,
               concurrency: options.concurrency,
               timeout: options.timeout,
-              output: 'json',
             },
             promptContext({ nonInteractive: true }, interaction, commandSignal),
           );
+
+          const request = yield* validateCommandRequest('eval.run', draft);
 
           const idempotencyKey = options.idempotencyKey ?? randomUUID();
           // Print the key before submission so a lost response can be retried safely.

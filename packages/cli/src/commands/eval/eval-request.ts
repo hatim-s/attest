@@ -1,27 +1,16 @@
 import * as Effect from 'effect/Effect';
 import {
-  parseWithSchema,
   COMMAND_REQUEST_SCHEMA_ID,
   IDENTIFIER_LIMIT,
-  isJsonObject,
-  evalCancelRequestSchema,
-  evalRunRequestSchema,
   type EvalCancelRequest,
-  type EvalOutputMode,
   type EvalRunRequest,
-  type JsonValue,
-  type SchemaDiagnostic,
 } from '@attest/contracts';
-import type { Command } from 'commander';
 
 import { AttestCliError } from '../../errors/cli-error.js';
-import { authoredFieldPresence } from '../shared/cli-options.js';
-import type { CommandContext } from '../shared/command-context.js';
-import { assertNoRequestOverlap } from '../shared/command-request.js';
-import { localAgent, localEval } from '../shared/local-modules.js';
+import { localAgent } from '../shared/local-modules.js';
 import { ask, type PromptContext } from '../shared/required-input.js';
 
-type EvalRunRequestFields = Partial<Pick<EvalRunRequest, 'tags' | 'folders' | 'output'>> & {
+type EvalRunRequestFields = Partial<Pick<EvalRunRequest, 'tags' | 'folders' | 'watch'>> & {
   agent?: EvalRunRequest['agent_id'];
   all?: Extract<EvalRunRequest, { all: true }>['all'];
   baseline?: EvalRunRequest['baseline_run_id'];
@@ -34,58 +23,10 @@ type EvalRunRequestFields = Partial<Pick<EvalRunRequest, 'tags' | 'folders' | 'o
   seed?: string;
   testIds?: Extract<EvalRunRequest, { test_ids: readonly string[] }>['test_ids'];
   timeout?: string;
-  watch?: Extract<EvalRunRequest, { output: 'human' }>['watch'];
 };
-
-/** Flags remain a draft until numeric bounds and selection validate together. */
-type EvalRunRequestDraft = Pick<EvalRunRequest, 'schema' | 'command' | 'output'> &
-  Partial<Omit<EvalRunRequest, 'schema' | 'command' | 'output'>> & {
-    all?: Extract<EvalRunRequest, { all: true }>['all'];
-    test_ids?: Extract<EvalRunRequest, { test_ids: readonly string[] }>['test_ids'];
-    watch?: Extract<EvalRunRequest, { output: 'human' }>['watch'];
-  };
 
 /** Which tests a run request selects: every test or named ones. */
 type EvalSelection = { all: true } | { test_ids: readonly string[] };
-
-type EvalCancelRequestFields = Partial<Pick<EvalCancelRequest, 'output'>> & {
-  runId?: EvalCancelRequest['run_id'];
-};
-
-/** Lists schema issues with JSON Pointer-style paths for the error `details`. */
-const issueDiagnostics = (issues: readonly SchemaDiagnostic[]): JsonValue =>
-  issues.map(({ message, path }) => ({ message, path: `/${path.map(String).join('/')}` }));
-
-/**
- * Validates one eval run request, a draft built from flags or a decoded `--from-json` document,
- * through the published schema.
- */
-const parseEvalRunRequest = Effect.fn('parseEvalRunRequest')(function* (
-  document: EvalRunRequestDraft | JsonValue,
-  source?: string,
-) {
-  const parsed = parseWithSchema(evalRunRequestSchema, document);
-
-  if (parsed.ok) return parsed.value;
-  const { invalidRequest } = yield* localEval;
-  const { issues } = parsed.error;
-
-  return yield* invalidRequest({ command: 'eval.run', document, issues, source });
-});
-
-/** Validates one eval cancel request from flags or `--from-json` through the published schema. */
-const parseEvalCancelRequest = Effect.fn('parseEvalCancelRequest')(function* (
-  document: JsonValue,
-  source?: string,
-) {
-  const parsed = parseWithSchema(evalCancelRequestSchema, document);
-
-  if (parsed.ok) return parsed.value;
-  const { invalidRequest } = yield* localEval;
-  const { issues } = parsed.error;
-
-  return yield* invalidRequest({ command: 'eval.cancel', document, issues, source });
-});
 
 /** Reads a flag that counts something. */
 const parseCount = Effect.fn('parseCount')(function* (value: string, path: string) {
@@ -96,49 +37,6 @@ const parseCount = Effect.fn('parseCount')(function* (value: string, path: strin
     hint: `Write a number, such as ${path} 4.`,
   });
 });
-
-/** Eval request documents own output too, including a root-position output option. */
-const assertNoEvalFlags = Effect.fn('assertNoEvalFlags')(function* (command: Command) {
-  const fields = authoredFieldPresence(
-    command,
-    new Set(['from-json', 'non-interactive', 'project']),
-  );
-
-  const optionNames = new Set(command.options.map((option) => option.name()));
-
-  yield* assertNoRequestOverlap(
-    [...fields].map((name) => (optionNames.has(name) ? `--${name}` : `<${name}>`)),
-  );
-});
-
-/** Checks overlap, then adopts an allowed document output mode before validating the request. */
-const readEvalRequestDocument = (input: {
-  fromJson: string;
-  command: Command;
-  context: CommandContext;
-  outputs: readonly EvalOutputMode[];
-}) =>
-  Effect.gen(function* () {
-    const { fromJson, command, context, outputs } = input;
-
-    yield* assertNoEvalFlags(command);
-
-    const { readRequestDocument } = yield* localEval;
-
-    const document = yield* readRequestDocument(fromJson, {
-      hint: `Provide one ${COMMAND_REQUEST_SCHEMA_ID} document.`,
-      readStdin: context.interaction.readStdin,
-      workingDirectory: context.workingDirectory,
-    });
-
-    if (isJsonObject(document)) {
-      const output = outputs.find((mode) => mode === document.output);
-
-      if (output !== undefined) command.setOptionValueWithSource('output', output, 'config');
-    }
-
-    return document;
-  });
 
 /** Asks which tests to run; an empty answer or `all` selects every test. */
 const promptForSelection = Effect.fn('promptForSelection')(function* (
@@ -152,7 +50,10 @@ const promptForSelection = Effect.fn('promptForSelection')(function* (
   return { test_ids: answer.split(/[\s,]+/u).filter((value) => value.length > 0) };
 });
 
-/** Turns run flags, or the selection wizard when no tests were named, into one run request. */
+/**
+ * Turns run flags, or the selection wizard when no tests were named, into one run request. The
+ * caller validates it, because ids are still what the caller typed.
+ */
 const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
   fields: EvalRunRequestFields,
   context: PromptContext,
@@ -180,16 +81,6 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
     );
   }
 
-  const output = fields.output ?? 'human';
-
-  if (fields.watch === true && output !== 'human') {
-    return yield* new AttestCliError('cli_usage', '`--watch` requires human output.', {
-      path: '--watch',
-      hint: 'Remove --watch or use --output human.',
-      details: { conflicting_fields: ['--output', '--watch'] },
-    });
-  }
-
   let selection: EvalSelection;
 
   if (fields.all === true) selection = { all: true };
@@ -202,11 +93,10 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
     });
   }
 
-  let request: EvalRunRequestDraft = {
+  let request: EvalRunRequest = {
     schema: COMMAND_REQUEST_SCHEMA_ID,
     command: 'eval.run',
     ...selection,
-    output,
   };
 
   if (fields.agent !== undefined) request = { ...request, agent_id: fields.agent };
@@ -247,39 +137,25 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
 
   if (fields.junit !== undefined) request = { ...request, junit_path: fields.junit };
 
-  if (fields.watch !== undefined) request.watch = fields.watch;
+  if (fields.watch !== undefined) request = { ...request, watch: fields.watch };
 
-  return yield* parseEvalRunRequest(request);
+  return request;
 });
 
-/** Turns cancellation flags into one cancel request. */
+/** Builds the cancel request for the run id argument. */
 const createEvalCancelRequest = Effect.fn('createEvalCancelRequest')(function* (
-  fields: EvalCancelRequestFields,
-) {
-  const runId = fields.runId?.trim();
+  runId: string | undefined,
+): Effect.fn.Return<EvalCancelRequest, AttestCliError> {
+  const id = runId?.trim();
 
-  if (runId === undefined || runId.length === 0) {
+  if (id === undefined || id.length === 0) {
     return yield* new AttestCliError('cli_missing_input', 'Eval cancellation requires a run id.', {
       path: '<run-id>',
       hint: 'Pass the run id or `latest`, or a complete --from-json request.',
     });
   }
 
-  return yield* parseEvalCancelRequest({
-    schema: COMMAND_REQUEST_SCHEMA_ID,
-    command: 'eval.cancel',
-    run_id: runId,
-    output: fields.output ?? 'human',
-  });
+  return { schema: COMMAND_REQUEST_SCHEMA_ID, command: 'eval.cancel', run_id: id };
 });
 
-export {
-  createEvalCancelRequest,
-  createEvalRunRequest,
-  issueDiagnostics,
-  parseEvalCancelRequest,
-  parseEvalRunRequest,
-  readEvalRequestDocument,
-  type EvalCancelRequestFields,
-  type EvalRunRequestFields,
-};
+export { createEvalCancelRequest, createEvalRunRequest, type EvalRunRequestFields };

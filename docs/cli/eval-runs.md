@@ -216,17 +216,17 @@ For a strict command request:
   "test_ids": ["smoke"],
   "case_ids": ["refund-basic"],
   "concurrency": 2,
-  "timeout_ms": 60000,
-  "output": "jsonl"
+  "timeout_ms": 60000
 }
 ```
 
 ```sh
-attest eval run --from-json ./eval-run.json
+attest eval run --from-json ./eval-run.json --output jsonl
 ```
 
-The request must set exactly one of a non-empty `test_ids` or `all: true`. `watch` is valid only with
-human output. Use the optional `agent_id` field to override the agent under test.
+The request must set exactly one of a non-empty `test_ids` or `all: true`. The output format is not
+part of a request, so pass `--output` as for any other command. `watch` is valid only with human
+output. Use the optional `agent_id` field to override the agent under test.
 
 ## Exit and result semantics
 
@@ -270,13 +270,12 @@ The strict request is:
 {
   "schema": "attest.command-request",
   "command": "eval.cancel",
-  "run_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
-  "output": "json"
+  "run_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 }
 ```
 
 ```sh
-attest eval cancel --from-json ./eval-cancel.json
+attest eval cancel --from-json ./eval-cancel.json --output json
 ```
 
 Cancellation requires a run id and supports human or JSON output, not JSONL.

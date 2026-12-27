@@ -11,6 +11,7 @@ import {
   LATEST_RUN,
   evalRunSchema,
   type EvalEvent,
+  type EvalOutputMode,
   type EvalRunRequest,
 } from '@attest/contracts';
 import type { StoreError } from '@attest/core';
@@ -53,6 +54,8 @@ type RunConfigurationOptions = {
    * a request file, the default, may not, because people share such files.
    */
   junitPathOrigin?: 'flag' | 'file';
+  /** The output format of the call, recorded with the run. Defaults to human. */
+  output?: EvalOutputMode;
   project?: string;
   signal: AbortSignal;
   terminalFailure: EvalTerminalFailureFactory;
@@ -76,7 +79,10 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
   // Git only needs the project root, so it runs beside resolution. It must be joined before the
   // run writes into the project, or those files would mark the work tree dirty.
   const [git, resolved] = yield* Effect.all(
-    [readGitMetadata(project.root), resolveEvalRun(project, request, { argv: options.argv })],
+    [
+      readGitMetadata(project.root),
+      resolveEvalRun(project, request, { argv: options.argv, output: options.output }),
+    ],
     { concurrency: 2 },
   );
 

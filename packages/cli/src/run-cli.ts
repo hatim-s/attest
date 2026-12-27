@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
-import { tryPromiseClassify, type CliExitCode, type EvalOutputMode } from '@attest/contracts';
+import { tryPromiseClassify, type CliExitCode } from '@attest/contracts';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 
@@ -139,13 +139,6 @@ const createProgram = (
   return { failingCommand: () => failing, program };
 };
 
-/** Reads the output mode that an eval command took from its `--from-json` document. */
-const requestedOutput = (leaf: Command): 'json' | 'jsonl' | undefined => {
-  const { output } = leaf.opts<{ output?: EvalOutputMode }>();
-
-  return output === 'json' || output === 'jsonl' ? output : undefined;
-};
-
 /** Parses one CLI invocation and returns an exit code without terminating embedders or tests. */
 const runCli = async (argv: string[], options: RunCliOptions = {}): Promise<number> => {
   const completion: CliCompletion = {
@@ -239,7 +232,7 @@ const runCliApplication = (
           : { ...reported, error: { ...reported.error, ...explainUsageError(usageError, leaf) } };
 
       const command = resultCommandName(leaf);
-      const output = reading.output ?? requestedOutput(leaf);
+      const { output } = reading;
 
       if (output === 'jsonl' && command === 'eval.run') {
         io.output(renderEvalFailureEvent(failure));

@@ -33,40 +33,25 @@ type ProjectInitCommandOptions = {
   yes?: boolean;
 };
 
-/** Rejects overlapping request sources before reading stdin or applying precedence. */
-const assertUnambiguousInitSources = Effect.fn('projectInit.assertUnambiguousSources')(function* (
-  options: ProjectInitCommandOptions,
+/** Picks the folder to initialize, which only one of the argument, flag and request may name. */
+const requestedDirectory = Effect.fn('projectInit.requestedDirectory')(function* (
+  { directory, projectDirectory }: ProjectInitCommandOptions,
+  request: { directory?: string | undefined } | undefined,
 ) {
-  const conflicts: string[] = [];
+  const other =
+    directory === undefined
+      ? { path: '/directory', value: request?.directory }
+      : { path: '<directory>', value: directory };
 
-  if (options.directory !== undefined && options.projectDirectory !== undefined) {
-    conflicts.push('directory', 'project');
+  if (projectDirectory !== undefined && other.value !== undefined) {
+    return yield* new LocalError('cli_usage', 'The folder to initialize was given twice.', {
+      path: '--project',
+      hint: 'Pass the directory or --project, not both.',
+      details: { conflicting_fields: ['--project', other.path] },
+    });
   }
 
-  if (options.fromJson !== undefined) {
-    const flagFields = [
-      ['directory', options.directory],
-      ['project', options.projectDirectory],
-      ['name', options.name],
-      ['dry-run', options.dryRun],
-      ['if-project-hash', options.expectedProjectHash],
-      ['yes', options.yes],
-    ] as const;
-
-    conflicts.push(...flagFields.flatMap(([field, value]) => (value === undefined ? [] : [field])));
-  }
-
-  if (conflicts.length === 0) return;
-  const conflictingFields = [...new Set(conflicts)].sort();
-
-  return yield* new LocalError('cli_usage', 'Project initialization inputs overlap.', {
-    path: options.fromJson === undefined ? 'directory' : '--from-json',
-    hint:
-      options.fromJson === undefined
-        ? 'Pass either the positional directory or `--project`, not both.'
-        : 'Pass project values in either the command request or CLI flags, not both.',
-    details: { conflicting_fields: conflictingFields },
-  });
+  return projectDirectory ?? other.value ?? '.';
 });
 
 /** Resolves an existing safe target or anchors a missing target to its real parent. */
@@ -180,8 +165,6 @@ const emptyProject = (projectId: string, name: string): ProjectResources => ({
 const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
   options: ProjectInitCommandOptions,
 ) {
-  yield* assertUnambiguousInitSources(options);
-
   const request =
     options.fromJson === undefined
       ? undefined
@@ -190,11 +173,8 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
           workingDirectory: options.workingDirectory,
         });
 
-  const requestedDirectory =
-    options.directory ?? options.projectDirectory ?? request?.directory ?? '.';
-
   const inspected = yield* inspectTargetDirectory(
-    resolve(options.workingDirectory, requestedDirectory),
+    resolve(options.workingDirectory, yield* requestedDirectory(options, request)),
   );
 
   const defaultName = basename(inspected.root);

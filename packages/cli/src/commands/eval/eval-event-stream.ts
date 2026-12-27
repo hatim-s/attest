@@ -12,7 +12,7 @@ import {
   type EvalEvent,
   type EvalEventStream,
 } from '@attest/contracts';
-import { classifyForeignFailure } from '@attest/local';
+import { classifyForeignFailure, schemaIssueDiagnostics } from '@attest/local';
 
 import {
   AttestCliError,
@@ -21,7 +21,6 @@ import {
 } from '../../errors/cli-error.js';
 import { createCliFailureResult } from '../../output/cli-protocol.js';
 import type { CliIo } from '../shared/command-context.js';
-import { issueDiagnostics } from './eval-request.js';
 import { withRunDetails } from './executed-run.js';
 
 type EvalEventSource = AsyncIterable<EvalEvent> | Iterable<EvalEvent>;
@@ -260,7 +259,7 @@ const collectEvalEvents = (source: EvalEventSource, options: CollectEvalEventsOp
           return yield* Effect.fail(
             new AttestCliError('run_failed', 'Eval event stream is out of order or incomplete.', {
               hint: 'Repair dispatcher event ordering and terminal result metadata.',
-              details: { diagnostics: issueDiagnostics(parsed.error.issues) },
+              details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
             }),
           );
         }

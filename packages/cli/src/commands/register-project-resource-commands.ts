@@ -20,7 +20,7 @@ import {
   type CommonCliOptions,
   type MutationCliOptions,
 } from './shared/cli-options.js';
-import { registerMutationAction } from './shared/command-request.js';
+import { assertNoRequestOverlap, registerMutationAction } from './shared/command-request.js';
 import type { CommandContext } from './shared/command-context.js';
 import { renderCommandResult, renderResult } from './shared/command-result.js';
 import { localProject } from './shared/local-modules.js';
@@ -42,6 +42,8 @@ const registerProjectInit = (
         Effect.gen(function* () {
           const prompt = promptContext(options, context.interaction, context.signal);
           const { runProjectInitCommand } = yield* localProject;
+
+          if (options.fromJson !== undefined) yield* assertNoRequestOverlap(command);
 
           const result = yield* runProjectInitCommand({
             directory,
@@ -69,7 +71,7 @@ const registerProjectInit = (
       'attest project init --from-json ./request.json --output json',
       'attest project init --dry-run --non-interactive --output json',
     ],
-    request: { combinesWith: ['--output', '--non-interactive'] },
+    readsRequest: true,
     options: { project: { conflicts: ['directory'] } },
   });
 };

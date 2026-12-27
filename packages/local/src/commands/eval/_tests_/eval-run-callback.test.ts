@@ -239,7 +239,6 @@ test('runs a callback agent, persists inline artifacts only, and scores them as 
       parseWithSchemaSync(evalRunRequestSchema, {
         schema: COMMAND_REQUEST_SCHEMA_ID,
         command: 'eval.run',
-        output: 'json',
         test_ids: ['smoke'],
       }),
       {
@@ -403,7 +402,6 @@ test('completes two hooked cases and prints and stores the missing ps warning on
       parseWithSchemaSync(evalRunRequestSchema, {
         schema: COMMAND_REQUEST_SCHEMA_ID,
         command: 'eval.run',
-        output: 'json',
         test_ids: ['smoke'],
       }),
       {

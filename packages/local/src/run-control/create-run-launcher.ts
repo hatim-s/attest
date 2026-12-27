@@ -95,7 +95,6 @@ const createRunLauncher = Effect.fn('createRunLauncher')(function* ({
           schema: COMMAND_REQUEST_SCHEMA_ID,
           command: 'eval.cancel',
           run_id: parsed.value,
-          output: 'json',
         },
         { project: root, workingDirectory: root },
       ).pipe(

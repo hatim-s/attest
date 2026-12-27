@@ -17,6 +17,8 @@ export {
 
 export { SUGGESTION_LIMIT, didYouMean, findTypos } from './internal/find-typos.js';
 
+export { schemaIssueDiagnostics } from './internal/schema-issue-diagnostics.js';
+
 export { valueFromExit } from './internal/effect-exit.js';
 
 export { agentAddFlagConflicts } from './commands/agent/authoring/agent-add-flags.js';

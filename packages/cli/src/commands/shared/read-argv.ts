@@ -9,8 +9,13 @@ type MissingValue = { option: Option; followedBy: string };
 type ArgvReading = {
   /** The deepest registered command the line names. */
   leaf: Command;
-  /** The machine output mode asked for, wherever `--output` stands. */
+  /**
+   * The machine output mode asked for, wherever `--output` stands. It is kept when another
+   * `--output` disagrees, because the caller that wrote `json` can read nothing else.
+   */
   output: Exclude<EvalOutputMode, 'human'> | undefined;
+  /** Every `--output` value in order. */
+  outputs: readonly string[];
   /** The first option followed by another flag instead of its value. */
   missingValue: MissingValue | undefined;
 };
@@ -26,8 +31,8 @@ const findOption = (commands: readonly Command[], token: string): Option | undef
 const isKnownFlag = (commands: readonly Command[], token: string): boolean =>
   token === '--' || token === '--help' || findOption(commands, token) !== undefined;
 
-const toMachineOutput = (value: string | undefined): ArgvReading['output'] =>
-  value === 'json' || value === 'jsonl' ? value : undefined;
+const isMachineOutput = (value: string): value is NonNullable<ArgvReading['output']> =>
+  value === 'json' || value === 'jsonl';
 
 /**
  * Walks the command line with the registered grammar and runs nothing. Commander takes the token
@@ -37,7 +42,7 @@ const toMachineOutput = (value: string | undefined): ArgvReading['output'] =>
  */
 const readArgv = (program: Command, argv: readonly string[]): ArgvReading => {
   let leaf = program;
-  let output: ArgvReading['output'];
+  const outputs: string[] = [];
   let missingValue: MissingValue | undefined;
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -46,7 +51,7 @@ const readArgv = (program: Command, argv: readonly string[]): ArgvReading => {
     if (token === '--') break;
 
     if (token.startsWith('--output=')) {
-      output = toMachineOutput(token.slice('--output='.length));
+      outputs.push(token.slice('--output='.length));
       continue;
     }
 
@@ -72,15 +77,24 @@ const readArgv = (program: Command, argv: readonly string[]): ArgvReading => {
       continue;
     }
 
-    if (option.long === '--output') output = toMachineOutput(value);
+    if (option.long === '--output') outputs.push(value);
     index += 1;
   }
 
-  return { leaf, output, missingValue };
+  return { leaf, output: outputs.findLast(isMachineOutput), outputs, missingValue };
 };
 
-/** Rejects a line where a flag stands in the place of an option value. */
-const assertOptionValues = ({ missingValue }: ArgvReading): void => {
+/** Rejects a line that asks for two formats, or where a flag stands in the place of a value. */
+const assertOptionValues = ({ missingValue, outputs }: ArgvReading): void => {
+  const formats = [...new Set(outputs)];
+
+  if (formats.length > 1) {
+    throw new AttestCliError('cli_usage', `\`--output\` was given as ${formats.join(' and ')}.`, {
+      path: '--output',
+      hint: 'Pass --output once.',
+    });
+  }
+
   if (missingValue === undefined) return;
   const { followedBy, option } = missingValue;
 

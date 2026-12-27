@@ -9,13 +9,6 @@
       ],
       "type": "string"
     },
-    "output": {
-      "enum": [
-        "human",
-        "json"
-      ],
-      "type": "string"
-    },
     "run_id": {
       "anyOf": [
         {
@@ -40,8 +33,7 @@
   "required": [
     "schema",
     "command",
-    "run_id",
-    "output"
+    "run_id"
   ],
   "type": "object"
 }

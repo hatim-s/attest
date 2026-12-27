@@ -292,7 +292,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
         exitCode: 2,
         document: {
           ok: false,
-          error: { code: 'cli_usage', message: 'Command request sources overlap.' },
+          error: { code: 'cli_usage', message: '--from-json already holds the whole request.' },
         },
       });
     }

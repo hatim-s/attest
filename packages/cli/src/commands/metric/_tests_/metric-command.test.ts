@@ -391,7 +391,7 @@ describe('metric commands', { timeout: 30_000 }, () => {
     expect(overlap.exitCode).toBe(2);
     expect(overlap.document).toMatchObject({
       ok: false,
-      error: { code: 'cli_usage', message: 'Command request sources overlap.' },
+      error: { code: 'cli_usage', message: '--from-json already holds the whole request.' },
     });
 
     const incompatible = await runJson(root, [

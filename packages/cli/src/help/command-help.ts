@@ -8,7 +8,7 @@ import {
 } from '@attest/contracts';
 import { Help, type Argument, type Command, type Option } from 'commander';
 
-import { collect, isSharedOption } from '../commands/shared/cli-options.js';
+import { collect, isSharedOption, requestContextFlags } from '../commands/shared/cli-options.js';
 import { commandLine, getCommandPath, listDescendants } from './command-path.js';
 
 type CliOptionHelpMetadata = {
@@ -22,18 +22,13 @@ type CliCommandHelpMetadata = {
   constraints?: readonly string[];
   presets?: readonly MetricPreset[];
   /** Set for a command with `--from-json`. */
-  request?: {
-    /** The options that combine with `--from-json`; it replaces all the others. */
-    combinesWith: readonly string[];
-  };
+  readsRequest?: boolean;
   options?: Readonly<Record<string, CliOptionHelpMetadata>>;
 };
 
 type HelpOption = NonNullable<CliHelp['common_options']>[number];
 
 type HelpArgument = NonNullable<CliHelp['command']['arguments']>[number];
-
-const REQUEST_CONTEXT = ['--project', '--output', '--non-interactive'] as const;
 
 const metadataByCommand = new WeakMap<Command, CliCommandHelpMetadata>();
 
@@ -45,9 +40,9 @@ const setCliCommandHelpMetadata = (command: Command, metadata: CliCommandHelpMet
 /** Records help for a command that accepts either flags or one complete `--from-json` request. */
 const setMutationHelp = (
   command: Command,
-  help: Omit<CliCommandHelpMetadata, 'aliasFor' | 'request'>,
+  help: Omit<CliCommandHelpMetadata, 'aliasFor' | 'readsRequest'>,
 ): void => {
-  setCliCommandHelpMetadata(command, { ...help, request: { combinesWith: REQUEST_CONTEXT } });
+  setCliCommandHelpMetadata(command, { ...help, readsRequest: true });
 };
 
 /** Keeps a list only when it has something to say. */
@@ -89,13 +84,16 @@ const toOptionHelp = (command: Command, option: Option): Partial<HelpOption> => 
 };
 
 /** Lists the command's constraints, ending with the one that every request file shares. */
-const listConstraints = ({ constraints = [], request }: CliCommandHelpMetadata): string[] => [
+const listConstraints = (
+  command: Command,
+  { constraints = [], readsRequest = false }: CliCommandHelpMetadata,
+): string[] => [
   ...constraints,
-  ...(request === undefined
-    ? []
-    : [
-        `--from-json replaces every other argument and option except ${request.combinesWith.join(', ')}.`,
-      ]),
+  ...(readsRequest
+    ? [
+        `--from-json replaces every other argument and option except ${requestContextFlags(command).join(', ')}.`,
+      ]
+    : []),
 ];
 
 /** Names a command in JSON results by its dotted path; an alias reports the command it runs. */
@@ -136,8 +134,9 @@ const createCliHelp = (command: Command): CliHelp => {
       options: nonEmpty(command.options.filter((option) => !isSharedOption(option)))?.map(
         (option) => toOptionHelp(command, option),
       ),
-      constraints: metadata === undefined ? undefined : nonEmpty(listConstraints(metadata)),
-      request_schema: metadata?.request === undefined ? undefined : COMMAND_REQUEST_SCHEMA_ID,
+      constraints:
+        metadata === undefined ? undefined : nonEmpty(listConstraints(command, metadata)),
+      request_schema: metadata?.readsRequest === true ? COMMAND_REQUEST_SCHEMA_ID : undefined,
       examples: metadata?.examples,
       presets: metadata?.presets,
     },
@@ -177,7 +176,7 @@ const formatHelp = (command: Command, helper: Help): string => {
     ...section('Presets', metadata.presets?.map(renderPreset) ?? []),
     ...section(
       'Notes',
-      listConstraints(metadata).map((note) => `  ${note}`),
+      listConstraints(command, metadata).map((note) => `  ${note}`),
     ),
     ...section(
       'Examples',

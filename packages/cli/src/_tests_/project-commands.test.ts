@@ -246,15 +246,15 @@ describe('project commands', () => {
     const cases = [
       {
         argv: ['project', 'init', 'positional', '--project', 'flag-project'],
-        expected: ['directory', 'project'],
+        expected: ['--project', '<directory>'],
       },
       {
         argv: ['project', 'init', 'positional', '--from-json', requestPath],
-        expected: ['directory'],
+        expected: ['<directory>'],
       },
       {
         argv: ['project', 'init', '--from-json', '-', '--name', 'Flag Name', '--dry-run'],
-        expected: ['dry-run', 'name'],
+        expected: ['--dry-run', '--name'],
       },
     ];
 
@@ -270,7 +270,7 @@ describe('project commands', () => {
 
     const help = await runHelp(parent, ['project', 'init']);
     expect(help.command.constraints).toContain(
-      '--from-json replaces every other argument and option except --output, --non-interactive.',
+      '--from-json replaces every other argument and option except --project, --output, --non-interactive.',
     );
   });
 

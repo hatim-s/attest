@@ -197,7 +197,6 @@ const evalRun = (
     parseWithSchemaSync(evalRunRequestSchema, {
       schema: COMMAND_REQUEST_SCHEMA_ID,
       command: 'eval.run',
-      output: 'json',
       ...selection,
     }),
     {
@@ -526,7 +525,6 @@ describe('runConfiguration', () => {
             schema: COMMAND_REQUEST_SCHEMA_ID,
             command: 'eval.cancel',
             run_id: 'latest',
-            output: 'json',
           },
           { workingDirectory: root },
         ),
@@ -828,7 +826,6 @@ describe('runConfiguration', () => {
               schema: COMMAND_REQUEST_SCHEMA_ID,
               command: 'eval.cancel',
               run_id: firstRunId,
-              output: 'json',
             },
             { workingDirectory: project },
           ),
@@ -898,7 +895,6 @@ it('keeps an eval alive after its action scope returns and joins it before datab
             parseWithSchemaSync(evalRunRequestSchema, {
               schema: COMMAND_REQUEST_SCHEMA_ID,
               command: 'eval.run',
-              output: 'json',
               all: true,
             }),
             {
@@ -948,7 +944,6 @@ it('native root interruption cancels as input and joins evidence before propagat
                 parseWithSchemaSync(evalRunRequestSchema, {
                   schema: COMMAND_REQUEST_SCHEMA_ID,
                   command: 'eval.run',
-                  output: 'json',
                   all: true,
                 }),
                 {

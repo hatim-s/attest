@@ -2,9 +2,9 @@ import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
 import {
-  evalCancelRequestSchema,
   evalOutputModeSchema,
   type EvalEvent,
+  type EvalOutputMode,
   type EvalRunRequest,
 } from '@attest/contracts';
 import type { Command } from 'commander';
@@ -24,6 +24,7 @@ import {
   promptContext,
 } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
+import { readOrBuildRequest } from '../shared/command-request.js';
 import { localCloud, localEval } from '../shared/local-modules.js';
 import {
   addEvalSelectionOptions,
@@ -36,10 +37,6 @@ import { failedRunResult, renderHumanFinalResult } from './eval-output.js';
 import {
   createEvalCancelRequest,
   createEvalRunRequest,
-  parseEvalCancelRequest,
-  parseEvalRunRequest,
-  readEvalRequestDocument,
-  type EvalCancelRequestFields,
   type EvalRunRequestFields,
 } from './eval-request.js';
 
@@ -51,43 +48,37 @@ type CommonEvalOptions = {
 
 type EvalRunCliOptions = CommonEvalOptions &
   Omit<EvalRunRequestFields, 'caseIds' | 'datasetIds' | 'folders' | 'tags' | 'testIds'> &
-  EvalSelectionOptions & { upload?: boolean };
+  EvalSelectionOptions & { output?: EvalOutputMode; upload?: boolean };
 
-type EvalCancelCliOptions = CommonEvalOptions & Omit<EvalCancelRequestFields, 'runId'>;
+type EvalCancelCliOptions = CommonEvalOptions & { output?: 'human' | 'json' };
 
-const RUN_OUTPUT_MODES = evalOutputModeSchema.literals;
-
-const CANCEL_OUTPUT_MODES = evalCancelRequestSchema.fields.output.literals;
-
-/**
- * Builds the run request from flags, or reads it from `--from-json`. A document's own `output`
- * becomes the command's output first, so even an invalid document fails in the mode it asked for.
- */
+/** Builds the run request from flags, or reads it from `--from-json`. */
 const readRunRequest = (
-  fields: EvalRunRequestFields & {
-    fromJson?: string;
-    nonInteractive?: boolean;
-  },
-  command: Command,
-  signal: AbortSignal,
-  context: CommandContext,
+  options: EvalRunCliOptions,
+  { command, context, testIds }: { command: Command; context: CommandContext; testIds: string[] },
 ) =>
   Effect.gen(function* () {
-    if (fields.fromJson === undefined) {
-      return yield* createEvalRunRequest(
-        fields,
-        promptContext(fields, context.interaction, signal),
-      );
-    }
-
-    const document = yield* readEvalRequestDocument({
-      fromJson: fields.fromJson,
-      command,
+    const request = yield* readOrBuildRequest({
+      command: 'eval.run',
       context,
-      outputs: RUN_OUTPUT_MODES,
+      leaf: command,
+      options,
+      build: () =>
+        createEvalRunRequest(
+          { ...options, ...evalSelectionFields(options), testIds },
+          promptContext(options, context.interaction, context.signal),
+        ),
     });
 
-    return yield* parseEvalRunRequest(document, '--from-json');
+    if (request.watch === true && (options.output ?? 'human') !== 'human') {
+      return yield* new AttestCliError('cli_usage', '`--watch` requires human output.', {
+        path: '/watch',
+        hint: 'Remove --watch or use --output human.',
+        details: { conflicting_fields: ['--output', '--watch'] },
+      });
+    }
+
+    return request;
   });
 
 /** Runs one eval, streaming progress or JSONL, and prints the final result in the chosen mode. */
@@ -99,11 +90,12 @@ const executeEvalRun = (
     context: CommandContext;
     /** Set when the request came from a file instead of flags. */
     fromJson: string | undefined;
+    output: EvalOutputMode;
     upload: boolean;
   },
 ) =>
   Effect.gen(function* () {
-    const { project, signal, context, fromJson, upload } = options;
+    const { project, signal, context, fromJson, output, upload } = options;
     const overrides = context.services;
     // The eval adapter loads only without an override; the cloud adapter only for --upload.
     const execute = overrides?.eval?.runConfiguration ?? (yield* localEval).runConfiguration;
@@ -122,6 +114,7 @@ const executeEvalRun = (
     const source = yield* execute(request, {
       argv: context.argv,
       junitPathOrigin: fromJson === undefined ? 'flag' : 'file',
+      output,
       project,
       signal,
       terminalFailure: (code, message, details) =>
@@ -138,8 +131,8 @@ const executeEvalRun = (
       },
       io: context.io,
       now: () => new Date(),
-      streamJsonl: request.output === 'jsonl',
-      watch: request.output === 'human' && request.watch === true,
+      streamJsonl: output === 'jsonl',
+      watch: request.watch === true,
     });
 
     const final = events.at(-1);
@@ -161,9 +154,9 @@ const executeEvalRun = (
       publishTerminal(cleanupFailure);
       const result = cleanupFailure === undefined ? final.data : failedRunResult(cleanupFailure);
 
-      if (request.output === 'json') context.io.output(serializeCliResult(result.result));
+      if (output === 'json') context.io.output(serializeCliResult(result.result));
 
-      if (request.output === 'human') {
+      if (output === 'human') {
         if (!result.result.ok) context.io.error(renderCliError(result.result.error));
         context.io.output(renderHumanFinalResult(result, executedRun(result, events)));
       }
@@ -205,31 +198,6 @@ const executeEvalRun = (
     return final.data.exit_code;
   });
 
-/**
- * Builds the cancel request from flags, or reads it from `--from-json`. A document's own
- * `output` becomes the command's output before validation, as for `eval run`.
- */
-const readCancelRequest = (
-  runId: string | undefined,
-  options: EvalCancelCliOptions,
-  command: Command,
-  context: CommandContext,
-) =>
-  Effect.gen(function* () {
-    if (options.fromJson === undefined) {
-      return yield* createEvalCancelRequest({ output: options.output, runId });
-    }
-
-    const document = yield* readEvalRequestDocument({
-      fromJson: options.fromJson,
-      command,
-      context,
-      outputs: CANCEL_OUTPUT_MODES,
-    });
-
-    return yield* parseEvalCancelRequest(document, '--from-json');
-  });
-
 /** Registers `eval run` and `eval cancel`, which call the local eval runner directly. */
 const registerEvalCommands = (context: CommandContext): void => {
   const evalCommand = context.program.command('eval').description('Run and cancel evaluations.');
@@ -262,21 +230,15 @@ const registerEvalCommands = (context: CommandContext): void => {
     .option('--watch', 'render live human progress')
     .option('--from-json <path|->', 'read one eval run request from a file or stdin')
     .addOption(commonOption(projectOption()))
-    .addOption(commonOption(outputOption('output format', RUN_OUTPUT_MODES)))
+    .addOption(commonOption(outputOption('output format', evalOutputModeSchema.literals)))
     .addOption(
       commonOption(nonInteractiveOption('disable prompts and fail when selection is missing')),
     )
     .action((testIds: string[], options: EvalRunCliOptions, command: Command) =>
       context.submit(
         Effect.gen(function* () {
-          const fields = {
-            ...options,
-            ...evalSelectionFields(options),
-            testIds,
-          };
-
-          const signal = context.signal;
-          const request = yield* readRunRequest(fields, command, signal, context);
+          const { signal } = context;
+          const request = yield* readRunRequest(options, { command, context, testIds });
 
           if (signal.aborted) {
             return yield* Effect.fail(
@@ -289,6 +251,7 @@ const registerEvalCommands = (context: CommandContext): void => {
             signal,
             context,
             fromJson: options.fromJson,
+            output: options.output ?? 'human',
             upload: options.upload === true,
           });
         }),
@@ -300,7 +263,7 @@ const registerEvalCommands = (context: CommandContext): void => {
     );
 
   setCliCommandHelpMetadata(run, {
-    request: { combinesWith: ['--project', '--non-interactive'] },
+    readsRequest: true,
     examples: [
       'attest eval run smoke --agent bot-v2 --baseline 01ARZ3NDEKTSV4RRFFQ69G5FAA',
       'attest eval run refund --case refund-basic --output human',
@@ -329,14 +292,20 @@ const registerEvalCommands = (context: CommandContext): void => {
     .argument('[run-id]', 'eval run id, or latest')
     .option('--from-json <path|->', 'read one cancellation request from a file or stdin')
     .addOption(commonOption(projectOption()))
-    .addOption(commonOption(outputOption('output format', CANCEL_OUTPUT_MODES)))
+    .addOption(commonOption(outputOption('output format')))
     .addOption(
       commonOption(nonInteractiveOption('disable prompts and fail when the run id is missing')),
     )
     .action((runId: string | undefined, options: EvalCancelCliOptions, command: Command) =>
       context.submit(
         Effect.gen(function* () {
-          const request = yield* readCancelRequest(runId, options, command, context);
+          const request = yield* readOrBuildRequest({
+            command: 'eval.cancel',
+            context,
+            leaf: command,
+            options,
+            build: () => createEvalCancelRequest(runId),
+          });
 
           const cancel =
             context.services?.eval?.cancelConfiguration ?? (yield* localEval).cancelConfiguration;
@@ -346,7 +315,7 @@ const registerEvalCommands = (context: CommandContext): void => {
             workingDirectory: context.workingDirectory,
           });
 
-          if (request.output === 'json') {
+          if (options.output === 'json') {
             const document = createCliSuccessResult(
               'eval.cancel',
               { run_id: result.runId, status: result.status },
@@ -364,7 +333,7 @@ const registerEvalCommands = (context: CommandContext): void => {
     );
 
   setCliCommandHelpMetadata(cancel, {
-    request: { combinesWith: ['--project', '--non-interactive'] },
+    readsRequest: true,
     examples: [
       'attest eval cancel latest',
       'attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json',

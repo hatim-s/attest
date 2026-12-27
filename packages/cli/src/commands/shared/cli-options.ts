@@ -28,17 +28,17 @@ const commonOption = (option: Option): Option => {
   return option;
 };
 
-/** Context flags that can accompany a resource mutation request. */
+/** The options that may stand next to `--from-json`. They are about the call, not the request. */
 const REQUEST_CONTEXT_OPTIONS: ReadonlySet<string> = new Set([
-  'from-json',
-  'non-interactive',
-  'output',
   'project',
+  'output',
+  'non-interactive',
 ]);
 
 /** Mutation controls are carried by the document but are not resource authoring fields. */
 const REQUEST_CONTROL_OPTIONS: ReadonlySet<string> = new Set([
   ...REQUEST_CONTEXT_OPTIONS,
+  'from-json',
   'dry-run',
   'if-project-hash',
   'yes',
@@ -47,27 +47,30 @@ const REQUEST_CONTROL_OPTIONS: ReadonlySet<string> = new Set([
 /** Reports the options that many commands share, which help describes apart from a command's own. */
 const isSharedOption = (option: Option): boolean => REQUEST_CONTROL_OPTIONS.has(option.name());
 
-/** Commander retains authored arguments, including empty strings, separately from defaults. */
-const authoredFieldPresence = (
-  command: Command,
-  excludedOptions: ReadonlySet<string> = REQUEST_CONTEXT_OPTIONS,
-): ReadonlySet<string> => {
-  const fields = new Set<string>();
+/** Names the flags of one command that may stand next to its `--from-json`. */
+const requestContextFlags = (command: Command): string[] =>
+  command.options
+    .filter((option) => REQUEST_CONTEXT_OPTIONS.has(option.name()))
+    .map((option) => `--${option.name()}`);
 
-  for (const [index, argument] of command.registeredArguments.entries()) {
-    if (index < command.args.length) fields.add(argument.name());
-  }
-
-  for (const option of command.options) {
-    const source = command.getOptionValueSource(option.attributeName());
-
-    if (!excludedOptions.has(option.name()) && (source === 'cli' || source === 'implied')) {
-      fields.add(option.name());
-    }
-  }
-
-  return fields;
-};
+/**
+ * Lists the arguments and flags given next to `--from-json` that the request itself holds, as the
+ * caller typed them. Commander keeps authored arguments, including empty strings, apart from
+ * defaults.
+ */
+const requestOverlaps = (command: Command): string[] => [
+  ...command.registeredArguments
+    .filter((_, index) => index < command.args.length)
+    .map((argument) => `<${argument.name()}>`),
+  ...command.options
+    .filter(
+      (option) => option.name() !== 'from-json' && !REQUEST_CONTEXT_OPTIONS.has(option.name()),
+    )
+    .filter((option) =>
+      ['cli', 'implied'].includes(command.getOptionValueSource(option.attributeName()) ?? ''),
+    )
+    .map((option) => `--${option.name()}`),
+];
 
 /** Collects a repeatable option; help reports every option parsed by it as repeatable. */
 const collect = (value: string, previous: string[] | undefined): string[] => [
@@ -175,7 +178,6 @@ const mutationRequestFields = <TCommand extends string>(
 export {
   addCommonOptions,
   addMutationOptions,
-  authoredFieldPresence,
   collect,
   commonOption,
   inheritCommonOptions,
@@ -186,6 +188,8 @@ export {
   outputOption,
   projectOption,
   promptContext,
+  requestContextFlags,
+  requestOverlaps,
   type CommonCliOptions,
   type MutationCliOptions,
 };

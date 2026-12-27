@@ -144,7 +144,6 @@ describe('toEvalRunDocument', () => {
   const fields = {
     schema: COMMAND_REQUEST_SCHEMA_ID,
     command: 'eval.run',
-    output: 'jsonl',
   } as const;
 
   it.each<[RunStartRequest, EvalRunRequest]>([
@@ -196,6 +195,8 @@ describe('createRunLauncher', { timeout: 20_000 }, () => {
       '--project',
       root,
       '--non-interactive',
+      '--output',
+      'jsonl',
       '--from-json',
       '-',
     ]);

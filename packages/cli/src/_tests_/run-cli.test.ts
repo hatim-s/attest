@@ -445,6 +445,9 @@ describe('runCli', () => {
     ['show', 'case', 'x', '--run', '--output', 'json'],
     ['test', 'case', '--output', 'json'],
     ['--output', 'json', 'test', 'case'],
+    ['--output=json', 'list', 'runs', '--output=human'],
+    ['list', 'runs', '--output', 'human', '--output', 'json'],
+    ['list', 'runs', '--output', 'json', '--output', 'yaml'],
     ['web', '--output', 'json', '--port', 'x'],
     ['--output', 'json'],
   ])('answers the usage error of %j with one JSON envelope', async (...args) => {

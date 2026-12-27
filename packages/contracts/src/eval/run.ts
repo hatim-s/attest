@@ -37,35 +37,16 @@ const evalRunCommonRequestFields = {
   timeout_ms: Schema.optional(durationMillisecondsSchema),
   baseline_run_id: Schema.optional(runReferenceSchema),
   junit_path: Schema.optional(Schema.NonEmptyString),
-};
-
-const humanOutputFields = {
-  output: Schema.Literal('human'),
   watch: Schema.optional(Schema.Boolean),
 };
 
-const structuredOutputFields = {
-  output: Schema.Literals(['json', 'jsonl']),
-};
-
-/** Builds the explicit-tests and all-tests request branches for one output mode. */
-const testScopeBranches = <OutputFields extends Schema.Struct.Fields>(outputFields: OutputFields) =>
-  [
-    Schema.Struct({
-      ...evalRunCommonRequestFields,
-      test_ids: testIdListSchema,
-      ...outputFields,
-    }),
-    Schema.Struct({ ...evalRunCommonRequestFields, all: Schema.Literal(true), ...outputFields }),
-  ] as const;
-
 /**
- * Encodes the normalized `attest eval run` request produced by flags or JSON input.
- * Strict branches make test/all selection exclusive and keep watch out of structured output.
+ * Encodes the normalized `attest eval run` request produced by flags or JSON input. Strict branches
+ * make test/all selection exclusive. The output format is a flag of the call, not of the request.
  */
 const evalRunRequestSchema = Schema.Union([
-  ...testScopeBranches(humanOutputFields),
-  ...testScopeBranches(structuredOutputFields),
+  Schema.Struct({ ...evalRunCommonRequestFields, test_ids: testIdListSchema }),
+  Schema.Struct({ ...evalRunCommonRequestFields, all: Schema.Literal(true) }),
 ]);
 
 const authoredResourceHashSchema = Schema.Struct({

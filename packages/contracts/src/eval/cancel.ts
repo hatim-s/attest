@@ -9,7 +9,6 @@ const evalCancelRequestSchema = Schema.Struct({
   schema: Schema.Literal(COMMAND_REQUEST_SCHEMA_ID),
   command: Schema.Literal('eval.cancel'),
   run_id: runReferenceSchema,
-  output: Schema.Literals(['human', 'json']),
 });
 
 const evalCancelResultPayloadSchema = Schema.Struct({

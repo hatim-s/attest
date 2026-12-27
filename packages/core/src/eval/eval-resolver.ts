@@ -5,6 +5,7 @@ import {
   evalAgentCompatibility,
   evalRunSnapshotSchema,
   type AgentResource,
+  type EvalOutputMode,
   type EvalRunEffectiveCommand,
   type EvalRunRequest,
   type EvalRunSelectedCase,
@@ -39,6 +40,8 @@ type EvalResolverOptions = {
   defaultConcurrency?: number;
   defaultTimeoutMs?: number;
   expectedProjectHash?: string;
+  /** The output format of the call, recorded with the run. Defaults to human, as the CLI does. */
+  output?: EvalOutputMode;
 };
 
 type ResolvedEvalCaseInput = {
@@ -379,8 +382,8 @@ const resolveEvalRun = (
     agent_ids: [...new Set(selectedTests.map(({ agent }) => agent.id))].sort(),
     concurrency,
     timeout_ms: timeoutMs,
-    output: request.output,
-    watch: 'watch' in request ? (request.watch ?? false) : false,
+    output: options.output ?? 'human',
+    watch: request.watch ?? false,
   };
 
   const passGates = selectedTests.flatMap(({ test }) =>
