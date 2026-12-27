@@ -49,6 +49,29 @@ const hasRecoveryArtifacts = Effect.fn('hasRecoveryArtifacts')(function* (root: 
   );
 });
 
+/** Recovers an interrupted mutation before a command reads a writable project. */
+const recoverProjectForCommand = Effect.fn('recoverProjectForCommand')(function* (
+  root: string,
+  recover: boolean,
+) {
+  yield* waitForProjectLock(root, recover);
+
+  if (yield* hasRecoveryArtifacts(root)) {
+    if (!recover)
+      return yield* Effect.fail(
+        new ProjectTransactionError(
+          'project_recovery_required',
+          'The project has an interrupted transaction that requires recovery.',
+          {
+            path: TRANSACTIONS_DIRECTORY,
+            hint: 'Run a non-dry-run project command to recover before previewing changes.',
+          },
+        ),
+      );
+    yield* withProjectLock(root, (lock) => recoverProjectTransactions(root, lock));
+  }
+});
+
 /** Loads a verified snapshot; retries reads only, never recovery or mutation. */
 const loadCommandProject = Effect.fn('loadCommandProject')(function* (
   options: LoadCommandProjectOptions,
@@ -56,24 +79,7 @@ const loadCommandProject = Effect.fn('loadCommandProject')(function* (
   const discovered = yield* discoverProject(options);
 
   for (let attempt = 1; ; attempt += 1) {
-    yield* waitForProjectLock(discovered.root, options.recover !== false);
-
-    if (yield* hasRecoveryArtifacts(discovered.root)) {
-      if (options.recover === false)
-        return yield* Effect.fail(
-          new ProjectTransactionError(
-            'project_recovery_required',
-            'The project has an interrupted transaction that requires recovery.',
-            {
-              path: TRANSACTIONS_DIRECTORY,
-              hint: 'Run a non-dry-run project command to recover before previewing changes.',
-            },
-          ),
-        );
-      yield* withProjectLock(discovered.root, (lock) =>
-        recoverProjectTransactions(discovered.root, lock),
-      );
-    }
+    yield* recoverProjectForCommand(discovered.root, options.recover !== false);
 
     const loaded = yield* Effect.exit(
       loadProject({ project: discovered.root, workingDirectory: discovered.root }),
@@ -131,4 +137,4 @@ const candidateFromLoadedProject = (loaded: LoadedProject): ProjectResources =>
     tests: loaded.tests,
   });
 
-export { candidateFromLoadedProject, loadCommandProject };
+export { candidateFromLoadedProject, loadCommandProject, recoverProjectForCommand };

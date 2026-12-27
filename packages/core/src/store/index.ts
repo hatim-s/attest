@@ -98,3 +98,5 @@ export {
   type EvalCaseWindow,
   type Activity,
 } from '../records/dashboard-schemas.js';
+
+export { readRecordedEvalRun } from './internal/recorded-story.js';

@@ -42,6 +42,18 @@
             {
               "additionalProperties": false,
               "properties": {
+                "agent_id": {
+                  "anyOf": [
+                    {
+                      "maxLength": 200,
+                      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
                 "baseline_run_id": {
                   "anyOf": [
                     {
@@ -243,6 +255,18 @@
             {
               "additionalProperties": false,
               "properties": {
+                "agent_id": {
+                  "anyOf": [
+                    {
+                      "maxLength": 200,
+                      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
                 "all": {
                   "enum": [
                     true
@@ -441,6 +465,18 @@
             {
               "additionalProperties": false,
               "properties": {
+                "agent_id": {
+                  "anyOf": [
+                    {
+                      "maxLength": 200,
+                      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
                 "baseline_run_id": {
                   "anyOf": [
                     {
@@ -633,6 +669,18 @@
             {
               "additionalProperties": false,
               "properties": {
+                "agent_id": {
+                  "anyOf": [
+                    {
+                      "maxLength": 200,
+                      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                      "type": "string"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
                 "all": {
                   "enum": [
                     true
@@ -824,6 +872,21 @@
         "resolved": {
           "additionalProperties": false,
           "properties": {
+            "agent_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maxLength": 200,
+                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
             "baseline_run_id": {
               "anyOf": [
                 {
@@ -1169,6 +1232,61 @@
               ],
               "type": "string"
             },
+            "pass_gates": {
+              "anyOf": [
+                {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "gate": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "maximum_failed_cases": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              {
+                                "not": {}
+                              }
+                            ]
+                          },
+                          "minimum_pass_rate": {
+                            "anyOf": [
+                              {
+                                "maximum": 1,
+                                "minimum": 0,
+                                "type": "number"
+                              },
+                              {
+                                "not": {}
+                              }
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "test_id": {
+                        "maxLength": 200,
+                        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "test_id",
+                      "gate"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
             "timeout_ms": {
               "anyOf": [
                 {
@@ -1249,6 +1367,18 @@
     "snapshot": {
       "additionalProperties": false,
       "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "first_turn_only": {
           "anyOf": [
             {

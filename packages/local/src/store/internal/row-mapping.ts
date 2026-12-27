@@ -179,8 +179,13 @@ const toDiffCases = (rows: readonly DiffRow[]): DiffCase[] => {
 };
 
 /** Restores a discriminated public case and its metric evidence from initial schema rows. */
-const toCaseRecord = (row: CasesTable, metrics: readonly StoredMetricEvaluation[]): CaseRecord => {
+const toCaseRecord = (
+  row: CasesTable,
+  metrics: readonly StoredMetricEvaluation[],
+  useStoredVerdict = true,
+): CaseRecord => {
   const shared = {
+    verdict: useStoredVerdict ? row.verdict : undefined,
     rowId: row.id,
     runId: row.run_id,
     inputHash: row.input_hash,

@@ -2762,16 +2762,6 @@
                       "not": {}
                     }
                   ]
-                },
-                "require_all_metrics": {
-                  "anyOf": [
-                    {
-                      "type": "boolean"
-                    },
-                    {
-                      "not": {}
-                    }
-                  ]
                 }
               },
               "type": "object"
@@ -3157,6 +3147,59 @@
       "properties": {
         "command": {
           "enum": [
+            "project.sync"
+          ],
+          "type": "string"
+        },
+        "dry_run": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "if_project_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "schema": {
+          "enum": [
+            "attest.command-request"
+          ],
+          "type": "string"
+        },
+        "yes": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "command"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "enum": [
             "project.unlock"
           ],
           "type": "string"
@@ -3245,6 +3288,16 @@
             }
           ]
         },
+        "replace": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "schema": {
           "enum": [
             "attest.command-request"
@@ -3309,6 +3362,16 @@
             {
               "minLength": 1,
               "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "replace": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
             {
               "not": {}
@@ -3640,6 +3703,16 @@
             }
           ]
         },
+        "replace": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "retry": {
           "anyOf": [
             {
@@ -3918,13 +3991,7 @@
           "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
           "type": "string"
         },
-        "command": {
-          "enum": [
-            "agent.remove"
-          ],
-          "type": "string"
-        },
-        "detach": {
+        "cascade": {
           "anyOf": [
             {
               "type": "boolean"
@@ -3933,6 +4000,12 @@
               "not": {}
             }
           ]
+        },
+        "command": {
+          "enum": [
+            "agent.remove"
+          ],
+          "type": "string"
         },
         "dry_run": {
           "anyOf": [
@@ -5317,26 +5390,26 @@
     {
       "additionalProperties": false,
       "properties": {
-        "command": {
-          "enum": [
-            "test.metric.attach"
-          ],
-          "type": "string"
-        },
-        "dry_run": {
+        "add_metrics": {
           "anyOf": [
             {
-              "type": "boolean"
+              "items": {
+                "maxLength": 200,
+                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              "type": "array"
             },
             {
               "not": {}
             }
           ]
         },
-        "if_project_hash": {
+        "agent_id": {
           "anyOf": [
             {
-              "pattern": "^[a-f0-9]{64}$",
+              "maxLength": 200,
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
               "type": "string"
             },
             {
@@ -5344,125 +5417,73 @@
             }
           ]
         },
-        "metric_id": {
-          "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-          "type": "string"
-        },
-        "schema": {
-          "enum": [
-            "attest.command-request"
-          ],
-          "type": "string"
-        },
-        "test_id": {
-          "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-          "type": "string"
-        },
-        "threshold": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "yes": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "not": {}
-            }
-          ]
-        }
-      },
-      "required": [
-        "schema",
-        "command",
-        "test_id",
-        "metric_id"
-      ],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": {
-        "command": {
-          "enum": [
-            "test.metric.detach"
-          ],
-          "type": "string"
-        },
-        "dry_run": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "if_project_hash": {
-          "anyOf": [
-            {
-              "pattern": "^[a-f0-9]{64}$",
-              "type": "string"
-            },
-            {
-              "not": {}
-            }
-          ]
-        },
-        "metric_id": {
-          "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-          "type": "string"
-        },
-        "schema": {
-          "enum": [
-            "attest.command-request"
-          ],
-          "type": "string"
-        },
-        "test_id": {
-          "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-          "type": "string"
-        },
-        "yes": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "not": {}
-            }
-          ]
-        }
-      },
-      "required": [
-        "schema",
-        "command",
-        "test_id",
-        "metric_id"
-      ],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": {
         "command": {
           "enum": [
             "test.edit"
           ],
           "type": "string"
         },
+        "defaults": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "concurrency": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "output_cap_bytes": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "retries": {
+                  "anyOf": [
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "timeout_ms": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "dry_run": {
           "anyOf": [
             {
@@ -5478,6 +5499,72 @@
             {
               "pattern": "^[a-f0-9]{64}$",
               "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "pass_gate": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "maximum_failed_cases": {
+                  "anyOf": [
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "minimum_pass_rate": {
+                  "anyOf": [
+                    {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "remove_metrics": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 200,
+                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              "type": "array"
             },
             {
               "not": {}
@@ -5523,6 +5610,9 @@
                 "model"
               ],
               "type": "object"
+            },
+            {
+              "not": {}
             }
           ]
         },
@@ -5540,8 +5630,7 @@
       "required": [
         "schema",
         "command",
-        "test_id",
-        "turn_writer"
+        "test_id"
       ],
       "type": "object"
     },
@@ -5702,6 +5791,16 @@
         "metric": {
           "$ref": "#/$defs/MetricResource"
         },
+        "replace": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "schema": {
           "enum": [
             "attest.command-request"
@@ -5766,6 +5865,16 @@
             {
               "minLength": 1,
               "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "replace": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
             {
               "not": {}
@@ -5978,6 +6087,18 @@
     {
       "additionalProperties": false,
       "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "baseline_run_id": {
           "anyOf": [
             {
@@ -6179,6 +6300,18 @@
     {
       "additionalProperties": false,
       "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "all": {
           "enum": [
             true
@@ -6377,6 +6510,18 @@
     {
       "additionalProperties": false,
       "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "baseline_run_id": {
           "anyOf": [
             {
@@ -6569,6 +6714,18 @@
     {
       "additionalProperties": false,
       "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "all": {
           "enum": [
             true

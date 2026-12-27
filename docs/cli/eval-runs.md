@@ -191,6 +191,26 @@ verdicts and pass rates. Coverage reports shared, baseline-only, and candidate-o
 unmatched cases do not become added/removed regressions. CI gates reject comparisons with no
 shared cases. Historical snapshots without selection metadata remain readable.
 
+## Compare two versions of an agent
+
+Register both versions and run them against the same test.
+
+```sh
+attest agent add bot --native-command "node ./bot.mjs"
+attest agent add bot-v2 --native-command "node ./bot-v2.mjs"
+attest eval run smoke --agent bot
+attest eval run smoke --agent bot-v2
+attest diff <first-run-id> <second-run-id>
+```
+
+Use the run ids printed by the two commands. The override applies to every
+selected test for that run. The test definitions stay as saved. The run result
+and `attest show run <run-id>` identify the agent tested. JSON output lists tested
+agents in `agent_ids`, excluding story turn writers. Stored run labels hold the
+same ids as comma-separated text. To compare against the
+first run while running the second, pass `--baseline <first-run-id>`.
+Both comparisons match cases by test id and case id.
+
 ## Interactive, non-interactive, and JSON output
 
 Human output prints a stable final line: `Result: PASS|FAIL|ERROR|CANCELLED (exit N)`. Add
@@ -218,13 +238,25 @@ attest eval run --from-json ./eval-run.json
 ```
 
 The request must set exactly one of a non-empty `test_ids` or `all: true`. `watch` is valid only with
-human output.
+human output. Use the optional `agent_id` field to override the agent under test.
 
 ## Exit and result semantics
 
 Exit 1 covers both a completed run with verdict `fail` and invalid project data. Check `ok` and
 `result.verdict`, not the exit code alone. [Exit codes](../reference/exit-codes.md) lists every
 code and the JSONL consistency rules.
+
+### Pass gates
+
+Each test must satisfy every limit in its pass gate. A test without a gate
+requires every selected case to pass. An agent error envelope fails its case.
+Infrastructure errors still end the run with exit 4.
+
+The result, `show run`, and JUnit include each gate decision, such as
+`18 of 20 passed, gate 85% minimum: PASS`. Individual cases retain their
+verdicts in JUnit, even when the test meets its gate. Interrupted and errored
+runs report gates as `not_evaluated`. JSON gives the configured limits in each
+gate result. See [setting a pass gate](./tests-and-datasets.md#set-a-pass-gate).
 
 ## Cancel a run
 

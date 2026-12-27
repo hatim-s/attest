@@ -1,8 +1,9 @@
 import {
-  AttestError,
-  isJsonArray,
   isJsonObject,
-  isString,
+  parseWithSchema,
+  stripStruct,
+  isJsonArray,
+  AttestError,
   type CliError,
   type CliExitCode,
   type JsonValue,
@@ -12,6 +13,7 @@ import { StoreError } from '@attest/core';
 import { CommanderError } from 'commander';
 import * as Cause from 'effect/Cause';
 import * as Result from 'effect/Result';
+import * as Schema from 'effect/Schema';
 
 import { getCliErrorDefinition, type CliErrorCode } from './error-catalog.js';
 
@@ -150,25 +152,34 @@ const serializeCliCause = (cause: Cause.Cause<CliFailure>): SerializedCliFailure
     : serializeCliError(Cause.squash(cause));
 };
 
-/** Names each field a schema rejected and why. Without them the message says only that one was. */
-const renderDiagnostics = ({ details }: CliError): string[] => {
-  if (!isJsonObject(details) || !isJsonArray(details.diagnostics)) return [];
+const shownDiagnosticSchema = stripStruct({
+  message: Schema.String,
+  path: Schema.optional(Schema.String),
+  source: Schema.optional(Schema.String),
+});
 
-  const lines = details.diagnostics.flatMap((entry) =>
-    isJsonObject(entry) && isString(entry.path) && isString(entry.message)
-      ? [`  ${entry.path || '/'}: ${entry.message}`]
-      : [],
-  );
-
-  // A union reports the same field once per variant.
-  return [...new Set(lines)];
-};
-
-/** Renders an error for stderr as code, message, field, path, and hint lines, never a stack. */
+/** Renders an error for stderr as code, message, path, and hint lines, never a stack. */
 const renderCliError = (error: CliError): string => {
-  const lines = [`${error.code}: ${error.message}`, ...renderDiagnostics(error)];
+  const lines = [`${error.code}: ${error.message}`];
 
   if (error.path !== undefined) lines.push(`Path: ${error.path}`);
+
+  if (isJsonObject(error.details) && isJsonArray(error.details.diagnostics)) {
+    const diagnosticLines = error.details.diagnostics.flatMap((entry) => {
+      const parsed = parseWithSchema(shownDiagnosticSchema, entry);
+
+      if (!parsed.ok || parsed.value.message === error.message) return [];
+      const { source, path, message } = parsed.value;
+      const address = [source, path].filter(Boolean).join(':');
+
+      return [address.length === 0 ? message : `${address}: ${message}`];
+    });
+
+    const diagnostics = [...new Set(diagnosticLines)];
+    lines.push(...diagnostics.slice(0, 10));
+
+    if (diagnostics.length > 10) lines.push(`${diagnostics.length - 10} more diagnostics.`);
+  }
 
   if (error.hint !== undefined) lines.push(`Hint: ${error.hint}`);
 

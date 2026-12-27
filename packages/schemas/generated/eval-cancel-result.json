@@ -84,6 +84,16 @@
                   }
                 ]
               },
+              "hint": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "not": {}
+                  }
+                ]
+              },
               "message": {
                 "minLength": 1,
                 "type": "string"

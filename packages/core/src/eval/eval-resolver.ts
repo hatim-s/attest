@@ -1,6 +1,7 @@
 import {
   parseWithSchemaSync,
   evalRunEffectiveCommandSchema,
+  evalAgentCompatibility,
   evalRunSnapshotSchema,
   type AgentResource,
   type EvalRunEffectiveCommand,
@@ -22,7 +23,9 @@ import {
   assertSnapshotHashes,
   createExecutionId,
   expandTestCases,
-  resolveMetrics,
+  hasGradingMetrics,
+  resolveGradingMetrics,
+  ungradedTestDiagnostic,
   type ResolvedEvalMetric,
 } from './eval-case-expansion.js';
 
@@ -158,6 +161,27 @@ const resolveEvalRun = (
   const concurrency = workerCount ?? request.concurrency ?? projectConcurrency;
 
   const agentsById = new Map(project.agents.map((agent) => [agent.id, agent]));
+
+  const overrideAgent =
+    request.agent_id === undefined ? undefined : agentsById.get(request.agent_id);
+
+  if (request.agent_id !== undefined && overrideAgent === undefined) {
+    const availableIds = [...agentsById.keys()].sort();
+
+    throw new EvalResolutionError(
+      'resource_not_found',
+      `Agent ${request.agent_id} was not found.`,
+      {
+        path: request.agent_id,
+        hint:
+          availableIds.length === 0
+            ? 'Add an agent first.'
+            : `Choose an agent from ${availableIds.join(', ')}.`,
+        details: { agent_id: request.agent_id, available_ids: availableIds },
+      },
+    );
+  }
+
   const datasetsById = new Map(project.datasets.map((dataset) => [dataset.metadata.id, dataset]));
   const metricsById = new Map(project.metrics.map((metric) => [metric.id, metric]));
   const selectedTests: ResolvedEvalTestInput[] = [];
@@ -165,7 +189,7 @@ const resolveEvalRun = (
 
   selectedTestIds.forEach((testId) => {
     const test = testsById.get(testId)!;
-    const agent = agentsById.get(test.agent_id);
+    const agent = overrideAgent ?? agentsById.get(test.agent_id);
 
     if (agent === undefined) {
       throw new EvalResolutionError(
@@ -175,33 +199,13 @@ const resolveEvalRun = (
       );
     }
 
-    if (workerCount !== undefined && agent.transport.kind !== 'native_cli') {
-      throw new EvalResolutionError(
-        'project_invalid',
-        'Eval worker directories require native_cli agents.',
-        {
-          path: `/agents/${agent.id}/transport/kind`,
-          hint: 'Use a native_cli agent, or omit workers to use lifecycle hooks with this transport.',
-        },
-      );
-    }
+    const incompatibility = evalAgentCompatibility(agent, workerCount);
 
-    if (
-      agent.transport.kind === 'native_cli' &&
-      agent.transport.sandbox !== undefined &&
-      (agent.transport.sandbox.artifacts?.length ?? 0) > 0 &&
-      workerCount === undefined &&
-      agent.transport.sandbox.artifact_directory === undefined
-    ) {
-      throw new EvalResolutionError(
-        'project_invalid',
-        'Sandbox artifacts require eval workers or artifact_directory.',
-        {
-          path: `/agents/${agent.id}/transport/sandbox/artifact_directory`,
-          hint: 'Configure eval workers or a project-relative artifact directory.',
-        },
-      );
-    }
+    if (incompatibility !== undefined)
+      throw new EvalResolutionError('project_invalid', incompatibility.message, {
+        path: `/agents/${agent.id}/${incompatibility.fields.join('/')}`,
+        hint: incompatibility.hint,
+      });
 
     const testConcurrency =
       workerCount ?? request.concurrency ?? test.defaults?.concurrency ?? projectConcurrency;
@@ -252,6 +256,16 @@ const resolveEvalRun = (
 
       if (missing) throw new EvalResolutionError('project_invalid', missing.message, missing);
 
+      const grading = resolveGradingMetrics(test, testCase, metricsById, request.first_turn_only);
+
+      if (!hasGradingMetrics(grading)) {
+        const { message, hint } = ungradedTestDiagnostic(test, testCase);
+        throw new EvalResolutionError('project_invalid', message, {
+          hint,
+          details: { test_id, case_id: testCase.id },
+        });
+      }
+
       return {
         agent,
         attempt_timeout_ms:
@@ -261,10 +275,7 @@ const resolveEvalRun = (
         concurrency,
         configured_index,
         execution_id: createExecutionId(project.project.project_id, test_id, testCase.id),
-        metrics: resolveMetrics(test, testCase, metricsById),
-        storyMetrics: testCase.story?.turns.map((turn) =>
-          resolveMetrics(test, testCase, metricsById, turn.metric_overrides),
-        ),
+        ...grading,
         turnWriter,
         source,
         test,
@@ -301,7 +312,15 @@ const resolveEvalRun = (
 
   const selectedMetrics = project.metrics.filter(({ id }) => selectedMetricIds.has(id)).sort(byId);
 
-  const snapshotFields = {
+  let snapshotMode: Pick<EvalRunSnapshot, 'agent_id' | 'first_turn_only'> = {};
+
+  if (overrideAgent !== undefined) snapshotMode = { agent_id: overrideAgent.id };
+
+  // Omit the default mode so existing full-run snapshot hashes stay stable.
+  if (request.first_turn_only) snapshotMode = { ...snapshotMode, first_turn_only: true };
+
+  const snapshot = parseWithSchemaSync(evalRunSnapshotSchema, {
+    ...snapshotMode,
     project_id: project.project.project_id,
     project_hash: project.projectHash,
     resource_hashes: {
@@ -331,13 +350,7 @@ const resolveEvalRun = (
       case_id,
       source,
     })),
-  };
-
-  // Omit the default mode so existing full-run snapshot hashes stay stable.
-  const snapshot = parseWithSchemaSync(
-    evalRunSnapshotSchema,
-    request.first_turn_only ? { ...snapshotFields, first_turn_only: true } : snapshotFields,
-  );
+  });
 
   // The shortest applicable limit governs a run containing cases from multiple tests.
   let timeoutMs = request.timeout_ms;
@@ -351,12 +364,19 @@ const resolveEvalRun = (
   }
 
   let resolved: EvalRunEffectiveCommand['resolved'] = {
+    agent_ids: [...new Set(selectedTests.map(({ agent }) => agent.id))].sort(),
     concurrency,
     output: request.output,
     watch: 'watch' in request ? (request.watch ?? false) : false,
   };
 
   if (timeoutMs !== undefined) resolved = { ...resolved, timeout_ms: timeoutMs };
+
+  const passGates = selectedTests.flatMap(({ test }) =>
+    test.pass_gate === undefined ? [] : [{ test_id: test.id, gate: test.pass_gate }],
+  );
+
+  if (passGates.length > 0) resolved = { ...resolved, pass_gates: passGates };
 
   if (execution !== undefined) resolved = { ...resolved, execution };
 

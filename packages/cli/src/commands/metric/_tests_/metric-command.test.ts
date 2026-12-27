@@ -18,6 +18,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createEmptyProject,
+  createFixtureProject,
   runCommand,
   runJson,
   snapshotTree,
@@ -63,6 +64,47 @@ const COMMON_OPTIONS = ['project', 'output', 'non-interactive', 'from-json'];
 const MUTATION_OPTIONS = ['dry-run', 'if-project-hash', 'yes'];
 
 describe('metric commands', { timeout: 30_000 }, () => {
+  it('replaces metrics in place through add and import', async () => {
+    const root = await createFixtureProject();
+    const add = ['metric', 'add', 'correct', '--preset', 'output-equals', '--value', '"Paris"'];
+    const refused = await runJson(root, add);
+
+    expect(refused.document).toMatchObject({
+      error: {
+        message: 'Metric correct already exists.',
+        hint: 'Choose a new metric id or pass --replace (replace: true in JSON).',
+      },
+    });
+    expect((await runJson(root, [...add, '--replace'])).exitCode).toBe(0);
+    const imported = { ...assertionMetric('source'), name: 'Replacement' };
+    await writeFile(join(root, 'metric.json'), JSON.stringify(imported));
+    const importArgs = ['metric', 'import', 'metric.json', '--as'];
+    const before = await snapshotTree(root);
+    const preview = await runJson(root, [...importArgs, 'correct', '--replace', '--dry-run']);
+
+    expect(preview.document).toMatchObject({
+      result: {
+        committed: false,
+        operations: [
+          {
+            op: 'update',
+            resource: { type: 'metric', id: 'correct' },
+            references_removed: [],
+          },
+        ],
+      },
+    });
+    expect(JSON.stringify(preview.document)).toContain('"path":"/name"');
+    expect(await snapshotTree(root)).toEqual(before);
+    expect((await runJson(root, [...importArgs, 'correct', '--replace'])).exitCode).toBe(0);
+    expect((await runJson(root, [...importArgs, 'new', '--replace'])).exitCode).toBe(0);
+
+    const loaded = await Effect.runPromiseExit(loadProject({ project: root })).then(valueFromExit);
+    expect(loaded.tests).toMatchObject([{ id: 'refund', metrics: [{ metric_id: 'correct' }] }]);
+    expect(loaded.metrics).toContainEqual({ ...imported, id: 'correct' });
+    expect(loaded.metrics).toContainEqual({ ...imported, id: 'new' });
+  });
+
   it('authors a preset metric and a complete assertion JSON metric', async () => {
     const root = await createEmptyProject();
 

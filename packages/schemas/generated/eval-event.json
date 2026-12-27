@@ -572,6 +572,21 @@
                     "result": {
                       "additionalProperties": false,
                       "properties": {
+                        "agent_ids": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "maxLength": 200,
+                                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
                         "baseline_comparison": {
                           "anyOf": [
                             {
@@ -702,6 +717,88 @@
                               "maximum": 9007199254740991,
                               "minimum": 0,
                               "type": "integer"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
+                        "pass_gates": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "gate": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "maximum_failed_cases": {
+                                        "anyOf": [
+                                          {
+                                            "maximum": 9007199254740991,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "not": {}
+                                          }
+                                        ]
+                                      },
+                                      "minimum_pass_rate": {
+                                        "anyOf": [
+                                          {
+                                            "maximum": 1,
+                                            "minimum": 0,
+                                            "type": "number"
+                                          },
+                                          {
+                                            "not": {}
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "passed_cases": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "recorded_cases": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "test_id": {
+                                    "maxLength": 200,
+                                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                    "type": "string"
+                                  },
+                                  "total_cases": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "verdict": {
+                                    "enum": [
+                                      "pass",
+                                      "fail",
+                                      "not_evaluated"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "test_id",
+                                  "passed_cases",
+                                  "total_cases",
+                                  "recorded_cases",
+                                  "gate",
+                                  "verdict"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
                             },
                             {
                               "not": {}
@@ -895,6 +992,16 @@
                               }
                             ]
                           },
+                          "hint": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "not": {}
+                              }
+                            ]
+                          },
                           "message": {
                             "minLength": 1,
                             "type": "string"
@@ -987,6 +1094,21 @@
                     "result": {
                       "additionalProperties": false,
                       "properties": {
+                        "agent_ids": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "maxLength": 200,
+                                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
                         "baseline_comparison": {
                           "anyOf": [
                             {
@@ -1233,6 +1355,88 @@
                             }
                           ]
                         },
+                        "pass_gates": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "gate": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "maximum_failed_cases": {
+                                        "anyOf": [
+                                          {
+                                            "maximum": 9007199254740991,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "not": {}
+                                          }
+                                        ]
+                                      },
+                                      "minimum_pass_rate": {
+                                        "anyOf": [
+                                          {
+                                            "maximum": 1,
+                                            "minimum": 0,
+                                            "type": "number"
+                                          },
+                                          {
+                                            "not": {}
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "passed_cases": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "recorded_cases": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "test_id": {
+                                    "maxLength": 200,
+                                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                    "type": "string"
+                                  },
+                                  "total_cases": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "verdict": {
+                                    "enum": [
+                                      "pass",
+                                      "fail",
+                                      "not_evaluated"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "test_id",
+                                  "passed_cases",
+                                  "total_cases",
+                                  "recorded_cases",
+                                  "gate",
+                                  "verdict"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
                         "run_id": {
                           "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
                           "type": "string"
@@ -1417,6 +1621,16 @@
                           "details": {
                             "anyOf": [
                               {},
+                              {
+                                "not": {}
+                              }
+                            ]
+                          },
+                          "hint": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
                               {
                                 "not": {}
                               }

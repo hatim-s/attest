@@ -31,11 +31,11 @@ Reference:
 
 CLI guides:
 
-- docs/cli/agents.md
-- docs/cli/tests-and-datasets.md
-- docs/cli/metrics.md
-- docs/cli/eval-runs.md
-- docs/cli/cloud.md
+- docs/cli/agents.md covers agent authoring, imports, transports, probes, and removal.
+- docs/cli/tests-and-datasets.md covers test authoring, cases, stories, and dataset imports.
+- docs/cli/metrics.md covers assertion, judge, executable, and HTTP metric authoring and fixture tests.
+- docs/cli/eval-runs.md covers run selection, results, baselines, artifacts, and the dashboard.
+- docs/cli/cloud.md covers cloud projects and synchronization.
 
 Integration guides:
 

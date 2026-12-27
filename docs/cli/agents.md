@@ -172,6 +172,16 @@ attest agent import ./request.curl --type curl --as support-http --yes --output 
 Review the redacted dry run before the final command. A JSON result can expose normalized mapping
 metadata, never the captured secret value or raw request source.
 
+## Replace a definition
+
+Use `--replace` with `agent add` or `agent import` to replace the full definition under
+the same id. Omitted fields reset. Tests keep their references. If the id is new, the command creates it.
+Use `replace: true` in a JSON request, or preview the field changes with `--dry-run`.
+
+```sh
+attest agent add support --native-command "node ./bot-v2.mjs" --replace --dry-run
+```
+
 ## Test and record
 
 Probe with an inline JSON value, a file, stdin, or a complete command request:
@@ -185,6 +195,24 @@ attest agent test --from-json ./agent-test.json --output json
 
 `--watch` is human-only. `--record` stores the probe as a run in `.attest/runs.db`. A probe without
 it does not write to the run store. Configured sandbox artifact export can still write files. For rename and remove, see [Rename and remove](./index.md#rename-and-remove).
+
+## Remove an agent
+
+Reassign each dependent test before removal. For tests that use the agent as
+their story turn writer, use `--turn-writer-agent` to reassign the writer.
+
+```sh
+attest test edit smoke --agent support-v2
+attest agent remove support --yes
+```
+
+The cascade deletes dependent tests and their direct cases. This includes tests
+that use the agent only as a story turn writer. Preview the cascade before confirming. Shared dataset files stay in the project.
+
+```sh
+attest agent remove support --cascade --dry-run
+attest agent remove support --cascade --yes
+```
 
 ## Agent-readable contract
 

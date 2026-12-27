@@ -255,7 +255,7 @@ const makeOperation = ({
     assembledFields.new_content_hash = contentHash(after);
   }
 
-  if (!(before === undefined)) {
+  if (before !== undefined) {
     assembledFields.old_content_hash = contentHash(before);
   }
 

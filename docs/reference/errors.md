@@ -53,6 +53,9 @@ The command succeeds with one `attest.cli-result`; `result.schema` is
 | `run_failed`                   |    4 |    yes    | Eval orchestration, cancellation registry, event validation, or the run store failed.                                                                                           | Repair the reported run boundary and retry.                                                                                             |
 | `trace_convert_failed`         |    1 |    no     | OTLP input is malformed, ambiguous, or lacks the selected trace.                                                                                                                | Validate the input and pass `--trace-id` for a multi-trace export.                                                                      |
 
+For `content_hash_mismatch` after a hand edit, preview recovery with
+`attest project sync --dry-run`. Apply the reviewed changes with `attest project sync --yes`.
+
 ## Failure details
 
 The failure envelope is described in [Schemas](./schemas.md#attestcli-result). Import failures

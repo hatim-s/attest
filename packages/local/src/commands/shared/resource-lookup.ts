@@ -41,6 +41,7 @@ const assertNewId = Effect.fn('assertNewId')(function* (
   type: ResourceType,
   resources: readonly { id: string }[],
   id: string,
+  hint?: string,
 ) {
   if (resources.some((resource) => resource.id === id)) {
     return yield* new LocalError(
@@ -48,10 +49,31 @@ const assertNewId = Effect.fn('assertNewId')(function* (
       `${RESOURCE_LOOKUPS[type].label} ${id} already exists.`,
       {
         path: id,
-        hint: `Choose a new ${type} id.`,
+        hint: hint ?? `Choose a new ${type} id.`,
       },
     );
   }
 });
 
-export { assertNewId, findResource, missingResource };
+/** Inserts or replaces one complete agent or metric definition without changing references. */
+const upsertDefinition = Effect.fn('upsertDefinition')(function* <Resource extends { id: string }>(
+  type: 'agent' | 'metric',
+  resources: readonly Resource[],
+  definition: Resource,
+  replace?: boolean,
+) {
+  if (replace !== true) {
+    yield* assertNewId(
+      type,
+      resources,
+      definition.id,
+      `Choose a new ${type} id or pass --replace (replace: true in JSON).`,
+    );
+  }
+
+  const index = resources.findIndex(({ id }) => id === definition.id);
+
+  return index < 0 ? [...resources, definition] : resources.with(index, definition);
+});
+
+export { assertNewId, findResource, missingResource, upsertDefinition };

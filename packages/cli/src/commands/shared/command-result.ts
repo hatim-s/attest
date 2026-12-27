@@ -61,6 +61,12 @@ const renderMutation = (
   const lines = [
     mutationHeader(command, result),
     ...(result.warnings ?? []).map((warning) => `Warning: ${warning}`),
+    ...(result.sync_preview === undefined
+      ? []
+      : [
+          `Manifest hash before: ${result.sync_preview.manifest_hash_before}`,
+          `Authored project hash: ${result.sync_preview.authored_project_hash}`,
+        ]),
     ...(result.affected_tests === undefined
       ? []
       : [`Affected consumer tests: ${result.affected_tests.join(', ')}.`]),
@@ -233,6 +239,11 @@ const renderCommandResult = (
 ): string =>
   output === 'json'
     ? serializeCliResult(createCliSuccessResult(command, commandResult.result, commandResult))
-    : renderHumanCommandResult(command, commandResult);
+    : [
+        renderHumanCommandResult(command, commandResult),
+        ...(commandResult.warnings ?? []).flatMap(({ message, hint }) =>
+          hint === undefined ? [`Warning: ${message}`] : [`Warning: ${message}`, `Hint: ${hint}`],
+        ),
+      ].join('\n');
 
 export { renderCommandResult, renderResult };

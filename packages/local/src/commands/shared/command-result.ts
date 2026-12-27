@@ -64,7 +64,7 @@ type MetricListItem = Pick<MetricResource, 'id' | 'name' | 'schema'> & {
   kind: MetricResource['definition']['kind'];
 };
 
-type RunListItem = Omit<RunRecord, 'configJson'> & { reason?: string };
+type RunListItem = Omit<RunRecord, 'configJson'> & { agent_ids?: string[]; reason?: string };
 
 type TestListItem = Pick<TestResource, 'agent_id' | 'id' | 'name' | 'schema'> & {
   case_count: number;
@@ -83,6 +83,7 @@ type ResourceListResult =
 type CaseFilter = 'all' | 'failing';
 
 type RunShowResource = RunListItem & {
+  pass_gates?: readonly import('@attest/contracts').EvalPassGateResult[];
   case_filter: CaseFilter;
   cases: readonly CaseResult[];
   /** Matching cases left out of `cases`. */
@@ -162,6 +163,7 @@ type MutationResult = {
   operations: readonly SemanticProjectOperation[];
   resource?: MutationResource;
   shared_dataset_preview?: SharedDatasetPreview;
+  sync_preview?: { manifest_hash_before: string; authored_project_hash: string };
   warnings?: readonly string[];
 };
 

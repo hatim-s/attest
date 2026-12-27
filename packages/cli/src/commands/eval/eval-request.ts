@@ -24,6 +24,7 @@ import { ask, type PromptContext } from '../shared/required-input.js';
 const MAX_CLI_CONCURRENCY = 256;
 
 type EvalRunRequestFields = Partial<Pick<EvalRunRequest, 'tags' | 'folders' | 'output'>> & {
+  agent?: EvalRunRequest['agent_id'];
   all?: Extract<EvalRunRequest, { all: true }>['all'];
   baseline?: EvalRunRequest['baseline_run_id'];
   caseIds?: EvalRunRequest['case_ids'];
@@ -217,6 +218,8 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
     ...selection,
     output,
   };
+
+  if (fields.agent !== undefined) request = { ...request, agent_id: fields.agent };
 
   if (fields.caseIds !== undefined) request = { ...request, case_ids: [...fields.caseIds] };
 

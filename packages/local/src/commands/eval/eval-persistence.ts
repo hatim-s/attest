@@ -4,12 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { open, rename, unlink } from 'node:fs/promises';
 
 import { AGENT_PROTOCOL, EVAL_RUN_SCHEMA_ID, type AgentRequest } from '@attest/contracts';
-import {
-  diffRuns,
-  StoreError,
-  type AttestStore,
-  type StoredCaseExecution,
-} from '@attest/core';
+import { diffRuns, StoreError, type AttestStore, type StoredCaseExecution } from '@attest/core';
 import {
   toStoredCaseExecution,
   type EvalArtifactWriter,
@@ -31,12 +26,20 @@ import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 /** Binds immutable eval records and raw runner evidence to the existing SQLite run-store schema. */
 const createEvalPersistenceAdapter = (
   store: AttestStore,
-  { cases, projectRoot, storePath = PROJECT_STORE_PATH }: {
-    cases: readonly ResolvedEvalCaseInput[]; projectRoot: string; storePath?: string;
+  {
+    cases,
+    projectRoot,
+    storePath = PROJECT_STORE_PATH,
+  }: {
+    cases: readonly ResolvedEvalCaseInput[];
+    projectRoot: string;
+    storePath?: string;
   },
 ): EvalPersistenceAdapter<ResolvedEvalCaseInput> => {
-  const describeFailure = (error: StoreError) =>
-    new StoreError('WRITE_FAILED', storeProblemMessage(storePath, error), { cause: error });
+  const describeFailure = <E extends Error>(error: E) =>
+    error instanceof StoreError
+      ? new StoreError('WRITE_FAILED', storeProblemMessage(storePath, error), { cause: error })
+      : error;
 
   return {
     createRun: (run) =>
@@ -45,6 +48,10 @@ const createEvalPersistenceAdapter = (
           kind: 'eval',
           snapshot_hash: run.snapshot_hash,
         };
+
+        const agentIds = run.effective_command.resolved.agent_ids;
+
+        if (agentIds !== undefined) labels = { ...labels, agent_ids: agentIds.join(',') };
 
         if (cases.some((entry) => entry.case.story !== undefined))
           labels = { ...labels, stories: 'true' };

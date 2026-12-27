@@ -1,3 +1,4 @@
+import type { evaluatePassGates } from '../pass-gates.js';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { observe, ordinaryError } from '../lifecycle.js';
@@ -39,6 +40,7 @@ type RunResultFacts = {
   run: Readonly<EvalRun>;
   summary: EvalRunSummary;
   failingCases: FailingCaseList;
+  grading: ReturnType<typeof evaluatePassGates>;
   /** Absent without a baseline, and when the diff could not be made. */
   comparison: { baseline_comparison: BaselineComparison } | undefined;
   terminalFailure: EvalTerminalFailureFactory;
@@ -54,8 +56,9 @@ const completedResult = ({
   summary,
   failingCases,
   comparison,
+  grading,
 }: RunResultFacts): EvalFinalResultData => {
-  const verdict = summary.failed_cases === 0 ? 'pass' : 'fail';
+  const { verdict, passGates } = grading;
 
   const sharedResult = {
     schema: CLI_RESULT_SCHEMA_ID,
@@ -70,6 +73,8 @@ const completedResult = ({
     Pick<EvalRun['effective_command']['resolved'], 'baseline_run_id' | 'junit_path'> = {};
 
   const payload = {
+    agent_ids: run.effective_command.resolved.agent_ids,
+    pass_gates: passGates.length === 0 ? undefined : passGates,
     run_id: run.run_id,
     snapshot_hash: run.snapshot_hash,
     status: 'completed' as const,
@@ -151,7 +156,11 @@ const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFina
 
   const { run, summary, failingCases, comparison, terminalFailure } = facts;
 
+  const gateResults =
+    facts.grading.passGates.length === 0 ? {} : { pass_gates: facts.grading.passGates };
+
   const details = {
+    ...gateResults,
     run_id: run.run_id,
     status,
     summary,
