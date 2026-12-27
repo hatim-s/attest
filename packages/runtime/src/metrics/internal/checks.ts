@@ -132,7 +132,10 @@ const evaluateRegexCheck = (
     return { passed: true };
   }
 
-  return { passed: false, reason: `string at ${check.path} did not match the regular expression` };
+  return {
+    passed: false,
+    reason: `string at ${check.path} did not match /${check.pattern}/${check.flags ?? ''}`,
+  };
 };
 
 /** Requires a finite numeric target and applies every comparator present in the validated threshold. */
@@ -152,17 +155,18 @@ const evaluateThresholdCheck = (
 
   const value = resolution.value;
 
-  const comparisonsHold =
-    (check.lt === undefined || value < check.lt) &&
-    (check.lte === undefined || value <= check.lte) &&
-    (check.gt === undefined || value > check.gt) &&
-    (check.gte === undefined || value >= check.gte);
+  const missed = [
+    check.lt !== undefined && !(value < check.lt) && `< ${check.lt}`,
+    check.lte !== undefined && !(value <= check.lte) && `<= ${check.lte}`,
+    check.gt !== undefined && !(value > check.gt) && `> ${check.gt}`,
+    check.gte !== undefined && !(value >= check.gte) && `>= ${check.gte}`,
+  ].filter((comparator) => comparator !== false);
 
-  return comparisonsHold
+  return missed.length === 0
     ? { passed: true }
     : {
         passed: false,
-        reason: `value at ${check.path} did not satisfy every threshold comparator`,
+        reason: `expected ${check.path} ${missed.join(' and ')}, got ${value}`,
       };
 };
 

@@ -191,7 +191,7 @@ const leafCases: LeafCase[] = [
     name: 'threshold reports a failed comparator',
     check: { threshold: { path: '$.output.confidence', lt: 0.5 } },
     passed: false,
-    reason: /every threshold comparator/,
+    reason: /expected \$\.output\.confidence < 0\.5, got 0\.9/,
   },
   {
     name: 'threshold rejects non-numeric values',
@@ -219,13 +219,13 @@ const leafCases: LeafCase[] = [
     name: 'tool_calls reports a filtered tool that was never called',
     check: { tool_calls: { name: 'write' } },
     passed: false,
-    reason: /tool never called/,
+    reason: /tool never called: write \(called: lookup, search\)/,
   },
   {
     name: 'tool_calls requires every candidate status to match',
     check: { tool_calls: { status: 'ok' } },
     passed: false,
-    reason: /not every.*status ok/,
+    reason: /with status ok; got search \(error\)/,
   },
   {
     name: 'tool_calls applies status after a name filter',
@@ -246,7 +246,7 @@ const leafCases: LeafCase[] = [
     name: 'tool_calls rejects a different order',
     check: { tool_calls: { order: ['search', 'lookup'] } },
     passed: false,
-    reason: /order did not match/,
+    reason: /expected tool order search, lookup; got lookup, search/,
   },
   {
     name: 'tool_calls matches structured argument equality and containment',
@@ -271,7 +271,7 @@ const leafCases: LeafCase[] = [
       },
     },
     passed: false,
-    reason: /arguments satisfied every argument matcher/,
+    reason: /no search call had the expected arguments \(compared 1\)/,
   },
   {
     name: 'spans filters by kind, status, and partial attributes',
