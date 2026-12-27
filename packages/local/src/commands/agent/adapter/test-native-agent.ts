@@ -92,10 +92,12 @@ const probeResponse = (response: AgentResponse, secrets: readonly string[]): Con
 
   if ('output' in response) return { ...fields, output: output ?? null };
 
+  const errorFields = isJsonObject(error) ? error : {};
+
   return {
     ...fields,
     error: {
-      ...(isJsonObject(error) ? error : {}),
+      ...errorFields,
       message: redactTransportText(response.error.message, secrets),
     },
   };
@@ -239,7 +241,7 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
           code === 'cancelled'
             ? 'Retry when cancellation is no longer required.'
             : redactTransportText(probeFailureHint(options.agent.transport), resolved.secrets),
-        ...(invocation.error.retryable === false ? { retryable: false } : {}),
+        retryable: invocation.error.retryable,
         details: redactProbeValue(
           {
             attempt_count: invocation.attempts.length,
@@ -282,6 +284,7 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
       path: redactTransportText(warning.path, resolved.secrets),
     }),
   );
+
   const mappingWarning = caseInputMappingWarning(options.agent.transport);
 
   if (mappingWarning !== undefined)

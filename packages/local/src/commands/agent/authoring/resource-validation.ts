@@ -307,6 +307,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
           : field === 'trace_fetch'
             ? '{{trace_ref}}'
             : undefined;
+
       yield* assertSafeHttpTemplate(request, `/agent/transport/${field}`, urlSlot);
     }
 

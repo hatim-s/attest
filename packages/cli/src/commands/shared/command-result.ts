@@ -150,6 +150,7 @@ const renderAgentTestResult = ({
         ];
 
   for (const warning of warnings) lines.push(`Warning: ${shortenProbeText(warning.message)}`);
+
   if (recordedRunId !== undefined) lines.push(`Recorded run: ${recordedRunId}`);
 
   return lines.join('\n');

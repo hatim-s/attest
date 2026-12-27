@@ -237,6 +237,7 @@ const createEvalAgentInvocation: (
 
                   if (recovered !== undefined) {
                     runWarnings.print(recovered.warnings);
+
                     return Effect.void;
                   }
 

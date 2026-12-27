@@ -92,6 +92,7 @@ describe('agent test command', () => {
     const root = await createAgentProject();
     process.env.ATTEST_SOURCE_SECRET = 'literal-super-secret';
     const argvSecret = 's3cr3t-value';
+
     const echo = `
       process.stdin.resume();
       process.stdin.on('end', () => process.stdout.write(JSON.stringify({
@@ -100,6 +101,7 @@ describe('agent test command', () => {
         trace: { schema: 'attest.trace', trace_id: process.env.ATTEST_ECHO_VALUE, spans: [] },
       })));
     `;
+
     let success = nativeAgent('success', echo, { redaction: { argv_positions: [3] } });
 
     if (success.transport.kind !== 'native_cli') throw new Error('Expected a native agent.');

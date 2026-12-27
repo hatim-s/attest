@@ -261,7 +261,7 @@ const invokeResolvedAgent = (
   );
 
 /** Restores a completed, valid response when only process confirmation failed. */
-const recoverCompletedProcessInvocation = (error: unknown) => {
+const recoverCompletedProcessInvocation = (error: Error) => {
   if (!(error instanceof ProcessCleanupError)) return undefined;
   const completed = error.completed;
 
@@ -271,6 +271,7 @@ const recoverCompletedProcessInvocation = (error: unknown) => {
   if (warnings === undefined) return undefined;
 
   const attempt = { ...completed, warnings: [...completed.warnings, ...warnings] };
+
   const result: InvocationResult = {
     ...attempt,
     attempts: [
@@ -318,9 +319,7 @@ const startupFailure = (
       {
         cause,
         applicationStarted: true,
-        ...(completed.status === 'invocation_error' && completed.error.retryable === false
-          ? { retryable: false }
-          : {}),
+        retryable: completed.status === 'invocation_error' ? completed.error.retryable : undefined,
       },
     );
 
@@ -381,7 +380,7 @@ const startupFailure = (
         {
           cause,
           applicationStarted: true,
-          ...(primary?.retryable === false ? { retryable: false } : {}),
+          retryable: primary?.retryable,
         },
       ),
       diagnostics: completed.diagnostics,

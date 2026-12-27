@@ -477,7 +477,7 @@ const classifyAttempt = (
         `Failed to spawn CLI agent: ${terminal.error.message}`,
         {
           cause: terminal.error,
-          ...(errnoCode(terminal.error) === 'ENOENT' ? { retryable: false } : {}),
+          retryable: errnoCode(terminal.error) === 'ENOENT' ? false : undefined,
         },
       ),
       capture.readRawExcerpt(),

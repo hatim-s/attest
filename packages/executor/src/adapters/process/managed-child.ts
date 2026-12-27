@@ -75,7 +75,7 @@ class ManagedChild {
         reject(
           new AgentInvocationError('spawn_failed', 'Managed agent process failed to spawn.', {
             cause: error,
-            ...(errnoCode(error) === 'ENOENT' ? { retryable: false } : {}),
+            retryable: errnoCode(error) === 'ENOENT' ? false : undefined,
           }),
         );
       };
