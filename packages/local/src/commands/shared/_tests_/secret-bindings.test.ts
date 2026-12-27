@@ -119,3 +119,29 @@ describe('environment variable names', () => {
     }
   });
 });
+
+describe('--env-literal', () => {
+  const settings = (...envLiteral: string[]) =>
+    Effect.runPromiseExit(parseProcessEnvironment({ envLiteral })).then(valueFromExit);
+
+  it('keeps an ordinary setting as plain text', async () => {
+    await expect(settings('LOG_LEVEL=debug')).resolves.toEqual({ LOG_LEVEL: 'debug' });
+  });
+
+  it.each([
+    ['API_KEY=plain-secret', 'API_KEY', '--env API_KEY'],
+    ['VALUE=Bearer plain-secret', 'VALUE', '--env VALUE'],
+    ['plain secret=Bearer x', 'this value', '--env NAME'],
+  ])('refuses the secret in %s and gives the flag for it', async (literal, subject, repair) => {
+    const error: unknown = await settings('A=b', literal).catch((cause: unknown) => cause);
+
+    if (!(error instanceof LocalError)) throw new Error('Expected a LocalError.');
+    expect(error).toMatchObject({
+      code: 'cli_usage',
+      message: `--env-literal saves plain text, and ${subject} looks like a secret.`,
+      path: '--env-literal',
+    });
+    expect(error.hint).toContain(`\`${repair}\``);
+    expect(JSON.stringify([error.message, error.hint])).not.toMatch(/plain[- ]secret/u);
+  });
+});

@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import { environmentNameSchema, parseWithSchema } from '@attest/contracts';
 
 import { LocalError, type CallerPath } from '../../errors/index.js';
+import { holdsCredential } from './process-credentials.js';
 
 const isEnvironmentName = (value: string): boolean =>
   parseWithSchema(environmentNameSchema, value).ok;
@@ -96,7 +97,8 @@ type ProcessEnvironmentFlags = {
 
 /**
  * Builds the variables of a process from `--env` references and `--env-literal` settings, or
- * undefined when neither was passed. The resource check later refuses a setting that is a secret.
+ * undefined when neither was passed. It refuses a setting that is a secret here, because the later
+ * check of the whole resource no longer knows which flag the setting came from.
  */
 const parseProcessEnvironment = Effect.fn('parseProcessEnvironment')(function* ({
   env = [],
@@ -119,6 +121,23 @@ const parseProcessEnvironment = Effect.fn('parseProcessEnvironment')(function* (
       `${repeated} is set by both --env and --env-literal.`,
       { path: '--env-literal', hint: 'Pass each variable once.' },
     );
+
+  const secret = Object.entries(literals).find(([name, value]) => holdsCredential(name, value));
+
+  if (secret !== undefined) {
+    const [name] = secret;
+    // A pasted secret can hold a `=`, so the text before it is not always a name.
+    const variable = isEnvironmentName(name) ? name : undefined;
+
+    return yield* new LocalError(
+      'cli_usage',
+      `--env-literal saves plain text, and ${variable ?? 'this value'} looks like a secret.`,
+      {
+        path: '--env-literal',
+        hint: `Set the variable in your shell, then pass \`--env ${variable ?? 'NAME'}\`. Attest saves only its name.`,
+      },
+    );
+  }
 
   return { ...literals, ...references };
 });
