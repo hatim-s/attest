@@ -96,12 +96,18 @@
         "@attest/contracts": "workspace:*",
         "@vercel/sandbox": "3.3.0",
         "effect": "4.1.2",
-        "just-bash": "3.4.2",
       },
       "devDependencies": {
         "fast-check": "^4.9.0",
+        "just-bash": "3.4.2",
         "vitest": "^3",
       },
+      "peerDependencies": {
+        "just-bash": "3.4.2",
+      },
+      "optionalPeers": [
+        "just-bash",
+      ],
     },
     "packages/local": {
       "name": "@attest/local",

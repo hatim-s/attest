@@ -244,6 +244,8 @@ CLI's built-in runner does this. Project JSON also accepts `after_agent` and `af
 hooks with the same timeout and environment rules as existing case hooks. Project command hooks
 execute on the host in the worker directory.
 
+Install the optional `just-bash` package with `npm install just-bash` before using `justBashIsolation`.
+
 ```ts
 import * as Effect from 'effect/Effect';
 import { justBashIsolation } from '@attest/executor';
