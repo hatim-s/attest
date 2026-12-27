@@ -211,6 +211,8 @@
 }
 .attest-compact .attest-disc-b {
   display: grid;
+  /* A bare column grows with its longest content and pushes the page sideways. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   margin: 0;
   padding: 14px 16px 16px;
@@ -229,8 +231,18 @@
   font: 12.5px var(--sans);
 }
 .attest-compact .attest-field-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
   color: var(--muted);
   font-size: 12.5px;
+}
+/* A select is as wide as its longest option unless told otherwise. */
+.attest-compact .attest-field-inline > select {
+  min-width: 0;
+  max-width: 100%;
+  margin-left: 0;
 }
 .attest-compact .attest-disc-sm {
   margin-top: 4px;
