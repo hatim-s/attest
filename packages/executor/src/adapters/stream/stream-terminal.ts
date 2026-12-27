@@ -82,7 +82,10 @@ const createTerminalExtractor = (agent: StreamAgentResource): TerminalExtractor 
         ? raw
         : readJsonPointer(raw, transport.event_data_pointer);
 
-    if (payload === undefined) throw invalid('Streaming event data pointer did not resolve.');
+    if (payload === undefined)
+      throw invalid(
+        `Streaming event data pointer ${JSON.stringify(transport.event_data_pointer)} found nothing.`,
+      );
     accumulate(payload);
     const terminal = readJsonPointer(payload, transport.terminal_pointer);
 
@@ -104,7 +107,10 @@ const createTerminalExtractor = (agent: StreamAgentResource): TerminalExtractor 
 
     const output = terminalOutput(payload);
 
-    if (output === undefined) throw invalid('Streaming terminal result is not a JSON value.');
+    if (output === undefined)
+      throw invalid(
+        `Streaming result pointer ${JSON.stringify(transport.result_pointer)} found nothing in the terminal event.`,
+      );
 
     return { protocol: AGENT_PROTOCOL, output, ...traceField };
   };

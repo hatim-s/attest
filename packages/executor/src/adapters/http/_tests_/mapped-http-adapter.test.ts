@@ -181,6 +181,62 @@ describe('mapped HTTP adapter', () => {
     expect(JSON.stringify(result)).toContain('[REDACTED]');
   });
 
+  it.each([
+    {
+      submit: { other_id: '42' },
+      poll: { state: 'pending' },
+      pointer: '/job',
+      code: 'invalid_envelope',
+      text: 'other_id',
+    },
+    {
+      submit: { job: '42' },
+      poll: { state: 'pending' },
+      pointer: '/status',
+      code: 'invalid_envelope',
+      text: 'pending',
+    },
+    {
+      submit: { job: '42' },
+      poll: { status: 'unrecognized' },
+      pointer: '/status',
+      code: 'timeout',
+      text: 'unrecognized',
+    },
+  ])('keeps the body when polling fails at $pointer with $text', async (scenario) => {
+    const { origin } = await startServer((incoming, response) => {
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify(incoming.url === '/submit' ? scenario.submit : scenario.poll));
+    });
+
+    const configured: HttpAgentResource = {
+      ...directAgent(origin),
+      timeouts: { attempt_ms: 400 },
+      transport: {
+        kind: 'polling',
+        lifecycle: 'external',
+        submit: { url: `${origin}/submit`, method: 'POST' },
+        job_id_pointer: '/job',
+        status_url_template: `${origin}/jobs/{{job_id}}`,
+        status_pointer: '/status',
+        success_values: ['done'],
+        failure_values: ['failed'],
+        minimum_interval_ms: 10,
+        maximum_interval_ms: 50,
+        extraction: { result_pointer: '/answer' },
+      },
+    };
+
+    const result = await Effect.runPromise(invokeMappedHttpAgent(configured, request));
+
+    if (result.status !== 'invocation_error') throw new Error('Expected a polling diagnostic.');
+
+    expect(result.error.code).toBe(scenario.code);
+    expect(result.error.message).toContain(scenario.pointer);
+    expect(result.diagnostics.httpStatus).toBe(200);
+    expect(result.rawExcerpt?.text).toContain(scenario.text);
+  });
+
   it('retries an idempotent submission, keeps one key, and polls with bounded Retry-After', async () => {
     let submissions = 0;
     let polls = 0;

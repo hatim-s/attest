@@ -198,6 +198,22 @@ const dispatch = Effect.fn('dispatch')(function* (
     }
 
     case 'direct': {
+      if (
+        resolved.target.type === 'cli' &&
+        resolved.missingScriptPosition !== undefined &&
+        options.workerDirectory === undefined
+      ) {
+        const script = resolved.target.command[resolved.missingScriptPosition];
+
+        return startupFailure(
+          new AgentInvocationError(
+            'spawn_failed',
+            `The CLI script ${JSON.stringify(script)} could not be found relative to the configured project directory.`,
+          ),
+          0,
+        );
+      }
+
       const invocation: Parameters<typeof invokeAgent>[2] = {
         env: resolved.env,
         httpHeaders: resolved.headers,

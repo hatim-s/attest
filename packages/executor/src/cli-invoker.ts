@@ -517,9 +517,11 @@ const classifyAttempt = (
     };
   } catch (error) {
     return fail(
-      new AgentInvocationError('invalid_envelope', 'CLI agent stdout was not valid JSON', {
-        cause: error,
-      }),
+      new AgentInvocationError(
+        'invalid_envelope',
+        'Expected stdout to contain one JSON attest.agent-invocation response with output or error.',
+        { cause: error },
+      ),
       rawExcerpt,
     );
   }

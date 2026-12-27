@@ -423,7 +423,7 @@ class JsonlBridgeSession {
       return new AgentInvocationError(
         'invalid_envelope',
         'JSONL bridge stdout contains non-JSON data.',
-        { cause: error },
+        { cause: error, rawExcerpt: createRawExcerpt(redactTransportText(line, this.secrets)) },
       );
     }
 
@@ -433,6 +433,7 @@ class JsonlBridgeSession {
       return new AgentInvocationError(
         'invalid_envelope',
         'JSONL bridge emitted an invalid output envelope.',
+        { rawExcerpt: createRawExcerpt(redactTransportText(line, this.secrets)) },
       );
     }
 
@@ -598,7 +599,7 @@ class JsonlBridgeSession {
       error,
       diagnostics: this.diagnostics(),
       durationMs,
-      rawExcerpt: createRawExcerpt(redactTransportText(evidence, this.secrets)),
+      rawExcerpt: error.rawExcerpt ?? createRawExcerpt(redactTransportText(evidence, this.secrets)),
       warnings: [],
     };
 

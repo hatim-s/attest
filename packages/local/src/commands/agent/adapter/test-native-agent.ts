@@ -16,6 +16,7 @@ import {
 } from '@attest/executor/invoke';
 
 import { LocalError } from '../../../errors/index.js';
+import { caseInputMappingWarning } from '../authoring/case-input-mapping.js';
 import { validateNativeAgentResource } from '../authoring/resource-validation.js';
 import {
   redactAgentRequest,
@@ -240,13 +241,23 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
     warnings: redactWarnings(invocation.warnings, resolved.secrets),
   }) ?? Effect.void;
 
+  const warnings = [...invocation.warnings];
+  const mappingWarning = caseInputMappingWarning(options.agent.transport);
+
+  const displayedWarnings: JsonValue[] = warnings.map((warning) =>
+    redactProbeValue(warning, resolved.secrets),
+  );
+
+  if (mappingWarning !== undefined)
+    displayedWarnings.push({ code: 'unmapped_input', path: '/transport', message: mappingWarning });
+
   const result: NativeAgentConnectionResult = {
     agent_id: redactTransportText(options.agent.id, resolved.secrets),
     attempt_count: invocation.attempts.length,
     attempts: redactProbeValue(invocationAttempts(invocation.attempts), resolved.secrets),
     response: redactProbeValue(invocation.report.value, resolved.secrets),
     transport: options.agent.transport.kind,
-    warnings: redactProbeValue(invocation.warnings, resolved.secrets),
+    warnings: displayedWarnings,
   };
 
   options.onProgress?.(`Agent ${options.agent.id} completed.`);

@@ -21,6 +21,7 @@ import {
   attemptFromError,
   extractAgentResponse,
   extractRemoteJobId,
+  mappingError,
   runDirect,
 } from './mapped-http-execution.js';
 import { runPolling } from './mapped-http-polling.js';
@@ -125,21 +126,18 @@ const invokeMappedHttpAgent = Effect.fn('http.invokeMapped')(function* (
           const remoteJobId =
             completed.remoteJobId ??
             (yield* tryOwned(AgentInvocationError, () =>
-              extractRemoteJobId(response.raw, agent.transport.extraction.remote_job_id_pointer),
+              extractRemoteJobId(response, agent.transport.extraction.remote_job_id_pointer),
             ));
 
           const normalized = yield* tryOwned(AgentInvocationError, () =>
-            extractAgentResponse(response.raw, agent.transport.extraction, options.secrets ?? []),
+            extractAgentResponse(response, agent.transport.extraction, options.secrets ?? []),
           );
 
           const report = parseAgentResponse(normalized);
 
           if (!report.ok) {
             return yield* Effect.fail(
-              new AgentInvocationError(
-                'invalid_envelope',
-                'Mapped HTTP extraction is not a valid agent response.',
-              ),
+              mappingError(response, 'Mapped HTTP extraction is not a valid agent response.'),
             );
           }
 

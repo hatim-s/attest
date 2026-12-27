@@ -1,4 +1,13 @@
-import { AttestError, type CliError, type CliExitCode, type JsonValue } from '@attest/contracts';
+import { stripVTControlCharacters } from 'node:util';
+import {
+  AttestError,
+  isJsonArray,
+  isJsonObject,
+  isString,
+  type CliError,
+  type CliExitCode,
+  type JsonValue,
+} from '@attest/contracts';
 import { LocalError, classifyForeignFailure, type LocalInfrastructureFailure } from '@attest/local';
 import { StoreError } from '@attest/core';
 import { CommanderError } from 'commander';
@@ -84,13 +93,18 @@ const serializeCliFailure = (failure: CliFailure): SerializedCliFailure => {
   if (failure instanceof AttestCliError || failure instanceof LocalError) {
     const definition = getCliErrorDefinition(failure.code);
 
+    const missingCommand =
+      failure.code === 'invocation_failed' &&
+      isJsonObject(failure.details) &&
+      failure.details.invocation_code === 'spawn_failed';
+
     return {
       error: {
         code: failure.code,
         message: failure.message,
         path: failure.path,
         hint: failure.hint,
-        retryable: definition.retryable,
+        retryable: !missingCommand && definition.retryable,
         details: failure.details,
       },
       exitCode: definition.exit_code,
@@ -142,11 +156,49 @@ const serializeCliCause = (cause: Cause.Cause<CliFailure>): SerializedCliFailure
     : serializeCliError(Cause.squash(cause));
 };
 
+/** Formats an already redacted excerpt for human terminals. */
+const excerptLines = (label: string, excerpt: string): string[] => [
+  `${label}:`,
+  ...stripVTControlCharacters(excerpt)
+    .replaceAll('\r', '')
+    .trim()
+    .split('\n')
+    .map((line) => `  ${line}`),
+];
+
 /** Renders an error for stderr as code, message, path, and hint lines, never a stack. */
 const renderCliError = (error: CliError): string => {
   const lines = [`${error.code}: ${error.message}`];
 
   if (error.path !== undefined) lines.push(`Path: ${error.path}`);
+
+  if (isJsonObject(error.details)) {
+    const { diagnostics, raw_excerpt: rawExcerpt } = error.details;
+
+    if (error.code === 'invocation_failed') {
+      const stderr = isJsonObject(diagnostics) ? diagnostics.stderrExcerpt : undefined;
+
+      if (isString(stderr) && stderr.trim() !== '')
+        lines.push(...excerptLines('Agent stderr', stderr));
+
+      if (isJsonObject(rawExcerpt) && isString(rawExcerpt.text) && rawExcerpt.text.trim() !== '')
+        lines.push(...excerptLines('Response excerpt', rawExcerpt.text));
+    }
+
+    if (isJsonArray(diagnostics)) {
+      for (const diagnostic of diagnostics.slice(0, 10)) {
+        if (isString(diagnostic)) {
+          lines.push(`  ${diagnostic}`);
+          continue;
+        }
+
+        if (!isJsonObject(diagnostic) || !isString(diagnostic.message)) continue;
+        const path = isString(diagnostic.path) ? diagnostic.path : undefined;
+
+        lines.push(`  ${path === undefined ? '' : `${path}: `}${diagnostic.message}`);
+      }
+    }
+  }
 
   if (error.hint !== undefined) lines.push(`Hint: ${error.hint}`);
 

@@ -112,11 +112,12 @@ const resolveProcessAgent = Effect.fn('resolveProcessAgent')(function* (
   const cwd = yield* resolveProcessCwd(projectRoot, transport.cwd);
 
   if (transport.kind === 'native_cli') {
-    const { argv } = yield* inspectNativeCommand(transport.argv, cwd);
+    const { argv, missingInterpreterScript } = yield* inspectNativeCommand(transport.argv, cwd);
 
     return {
       env: { PATH: env.PATH ?? '', ...variables },
       kind: 'direct',
+      missingScriptPosition: missingInterpreterScript,
       secrets: [...secrets, ...(yield* redactedArgvValues(agent, argv))],
       target: { type: 'cli', command: argv, cwd: transport.cwd === undefined ? undefined : cwd },
     };

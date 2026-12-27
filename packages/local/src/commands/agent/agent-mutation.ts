@@ -11,6 +11,7 @@ import type { CommandResult, MutationResult } from '../shared/command-result.js'
 import { executeProjectMutation } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
 import { assertNewId } from '../shared/resource-lookup.js';
+import { caseInputMappingWarning } from './authoring/case-input-mapping.js';
 import { createBaseEnvironment } from './adapter/resolve-native-agent.js';
 import { executableExists, inspectNativeCommand } from './adapter/native-command-paths.js';
 import type { AgentMutationCommandOptions, AgentMutationRequest, AgentRequest } from './types.js';
@@ -175,7 +176,11 @@ const insertAgentResource = Effect.fn('insertAgentResource')(function* (
     agent.transport.kind === 'native_cli' &&
     agent.transport.sandbox === undefined
       ? yield* nativeStartupNotes(agent.transport, loaded.root)
-      : undefined;
+      : [];
+
+  const mappingWarning = caseInputMappingWarning(agent.transport);
+
+  if (mappingWarning !== undefined) warnings.push(mappingWarning);
 
   return yield* mutationResult({
     loaded,
