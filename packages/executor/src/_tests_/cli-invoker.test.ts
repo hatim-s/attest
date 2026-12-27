@@ -508,19 +508,22 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(attempt.rawExcerpt?.text).toContain(request.protocol);
   });
 
-  it('classifies a valid envelope followed by exit 23 as nonzero_exit', async () => {
-    const attempt = requireInvocationError(
-      await runCliAgent(
-        createPrivateFixtureTarget('envelope-then-exit-23-agent.cjs'),
-        request,
-        createOptions(),
-      ),
-    );
+  it(
+    'classifies a valid envelope followed by exit 23 as nonzero_exit',
+    withEmptyProcessTable(async () => {
+      const attempt = requireInvocationError(
+        await runCliAgent(
+          createPrivateFixtureTarget('envelope-then-exit-23-agent.cjs'),
+          request,
+          createOptions(),
+        ),
+      );
 
-    expect(attempt.error.code).toBe('nonzero_exit');
-    expect(attempt.error.code).not.toBe('invalid_envelope');
-    expect(attempt.diagnostics.exitCode).toBe(23);
-  });
+      expect(attempt.error.code).toBe('nonzero_exit');
+      expect(attempt.error.code).not.toBe('invalid_envelope');
+      expect(attempt.diagnostics.exitCode).toBe(23);
+    }),
+  );
 
   it(
     'keeps a validated reply when a delayed process observation cannot confirm cleanup',
@@ -766,19 +769,21 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
       const log = join(directory, 'observations');
 
       try {
-        // Keep the original process table, then delay close past the usual two seconds.
+        // This process has no descendants. Delay the empty observation past the usual two seconds.
         await writeFile(
           join(directory, 'ps'),
           `#!/bin/sh
 echo $$ >> "${log}"
-/bin/ps "$@" && exec /bin/sleep 2.25
+exec /bin/sleep 2.25
 `,
           { mode: 0o755 },
         );
         vi.stubEnv('PATH', directory);
 
         const attempt = await runCliAgent(
-          createInlineTarget('console.log(JSON.stringify({output: "done"}))'),
+          createInlineTarget(
+            `console.log(JSON.stringify({protocol: '${request.protocol}', output: 'done'}))`,
+          ),
           request,
           createOptions(),
         );
@@ -832,7 +837,7 @@ it.each([
     const program = `
     const { spawn } = require('node:child_process');
     const fs = require('node:fs');
-    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 60_000)'], { detached: true, stdio: 'ignore' });
     fs.appendFileSync(${JSON.stringify(pidFile)}, child.pid + '\\n');
     child.unref();
     setTimeout(() => process.stdout.write(${JSON.stringify(stdout)}), 150);
