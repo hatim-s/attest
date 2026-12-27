@@ -68,16 +68,6 @@
                 }
               ]
             },
-            "create_only": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "not": {}
-                }
-              ]
-            },
             "dataset_ids": {
               "anyOf": [
                 {
@@ -87,6 +77,16 @@
                   },
                   "minItems": 1,
                   "type": "array"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
+            "first_turn_only": {
+              "anyOf": [
+                {
+                  "type": "boolean"
                 },
                 {
                   "not": {}
@@ -282,16 +282,6 @@
                 }
               ]
             },
-            "create_only": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "not": {}
-                }
-              ]
-            },
             "dataset_ids": {
               "anyOf": [
                 {
@@ -301,6 +291,16 @@
                   },
                   "minItems": 1,
                   "type": "array"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
+            "first_turn_only": {
+              "anyOf": [
+                {
+                  "type": "boolean"
                 },
                 {
                   "not": {}
@@ -482,16 +482,6 @@
                 }
               ]
             },
-            "create_only": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "not": {}
-                }
-              ]
-            },
             "dataset_ids": {
               "anyOf": [
                 {
@@ -501,6 +491,16 @@
                   },
                   "minItems": 1,
                   "type": "array"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
+            "first_turn_only": {
+              "anyOf": [
+                {
+                  "type": "boolean"
                 },
                 {
                   "not": {}
@@ -687,16 +687,6 @@
                 }
               ]
             },
-            "create_only": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "not": {}
-                }
-              ]
-            },
             "dataset_ids": {
               "anyOf": [
                 {
@@ -706,6 +696,16 @@
                   },
                   "minItems": 1,
                   "type": "array"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
+            "first_turn_only": {
+              "anyOf": [
+                {
+                  "type": "boolean"
                 },
                 {
                   "not": {}

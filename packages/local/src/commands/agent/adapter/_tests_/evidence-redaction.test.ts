@@ -16,13 +16,12 @@ describe('redactAgentRequest', () => {
       case_id: 'plan-1',
       input: { round: 1, token: 'secret-value' },
       params: { api_key: 'unlisted-secret', model: 'safe' },
-      messages: [
-        { role: 'user', content: 'secret-value' },
-        { role: 'assistant', content: 'safe' },
-      ],
-      turn_index: 1,
-      conversation_id: 'conversation-1',
-      state: { token: 'secret-value' },
+      story: {
+        turn_id: 'turn-1',
+        turn_index: 1,
+        turns: [{ turn_id: 'first', input: 'secret-value', output: { token: 'secret-value' } }],
+        corrections: [{ id: 'size', instruction: 'secret-value' }],
+      },
     };
 
     expect(redactAgentRequest(request, ['1', 'secret-value'])).toEqual({
@@ -31,13 +30,12 @@ describe('redactAgentRequest', () => {
       case_id: 'plan-1',
       input: { round: 1, token: '[REDACTED]' },
       params: { api_key: '[REDACTED]', model: 'safe' },
-      messages: [
-        { role: 'user', content: '[REDACTED]' },
-        { role: 'assistant', content: 'safe' },
-      ],
-      turn_index: 1,
-      conversation_id: 'conversation-1',
-      state: { token: '[REDACTED]' },
+      story: {
+        turn_id: 'turn-1',
+        turn_index: 1,
+        turns: [{ turn_id: 'first', input: '[REDACTED]', output: { token: '[REDACTED]' } }],
+        corrections: [{ id: 'size', instruction: '[REDACTED]' }],
+      },
     });
   });
 

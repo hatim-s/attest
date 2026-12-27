@@ -1,7 +1,8 @@
 import * as Effect from 'effect/Effect';
 import { TEST_RESOURCE_SCHEMA_ID } from '@attest/contracts';
-import type { Command } from 'commander';
+import { Option, type Command } from 'commander';
 
+import { AttestCliError } from '../../../errors/cli-error.js';
 import { setMutationHelp } from '../../../help/command-help.js';
 import {
   addCommonOptions,
@@ -20,19 +21,49 @@ import { requiredInput } from '../../shared/required-input.js';
 import { confirmRemoval } from './confirm-removal.js';
 import { registerTestMutationAction, runAndRenderTestMutation } from './run-test-mutation.js';
 
-type TestAddOptions = MutationCliOptions & {
+type WriterOptions = MutationCliOptions & {
+  turnWriterAgent?: string;
+  turnWriterModel?: string;
+};
+
+type TestAddOptions = WriterOptions & {
   agent?: string;
   metric?: string[];
   name?: string;
 };
 
+/** Both authoring commands accept the same mutually exclusive writer flags. */
+const addWriterOptions = (command: Command) =>
+  command
+    .addOption(
+      new Option('--turn-writer-agent <id>', 'agent that writes generated turns').conflicts(
+        'turnWriterModel',
+      ),
+    )
+    .addOption(
+      new Option(
+        '--turn-writer-model <provider/model>',
+        'model that writes generated turns',
+      ).conflicts('turnWriterAgent'),
+    );
+
+const writerFromFlags = ({ turnWriterAgent, turnWriterModel }: WriterOptions) => {
+  if (turnWriterAgent !== undefined) return { agent_id: turnWriterAgent };
+
+  if (turnWriterModel !== undefined) return { model: turnWriterModel };
+
+  return undefined;
+};
+
 /** Registers test resource authoring and inspection commands. */
 const registerTestResourceCommands = (test: Command, context: CommandContext): void => {
-  const add = addMutationOptions(test.command('add').description('Add a test bound to one agent.'))
-    .argument('[test-id]', 'test id')
-    .option('--agent <agent-id>', 'existing agent id')
-    .option('--name <name>', 'test display name')
-    .option('--metric <metric-id>', 'attached metric id', collect);
+  const add = addWriterOptions(
+    addMutationOptions(test.command('add').description('Add a test bound to one agent.'))
+      .argument('[test-id]', 'test id')
+      .option('--agent <agent-id>', 'existing agent id')
+      .option('--name <name>', 'test display name')
+      .option('--metric <metric-id>', 'attached metric id', collect),
+  );
 
   registerTestMutationAction(add, context, {
     command: 'test.add',
@@ -52,6 +83,7 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
           id,
           name: options.name?.trim() || id,
           agent_id: agentId,
+          turn_writer: writerFromFlags(options),
           cases: [],
           datasets: [],
           metrics: (options.metric ?? []).map((metric_id) => ({ metric_id })),
@@ -66,6 +98,32 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
       'attest test add --from-json ./test-add.json --output json',
     ],
   });
+
+  const edit = addWriterOptions(
+    addMutationOptions(
+      test.command('edit').description('Set the writer for generated story turns.'),
+    ).argument('[test-id]', 'test id'),
+  );
+
+  registerTestMutationAction(edit, context, {
+    command: 'test.edit',
+    build: function* ([testId], options: WriterOptions, prompt) {
+      const writer = writerFromFlags(options);
+
+      if (writer === undefined)
+        return yield* new AttestCliError('cli_missing_input', 'Choose a turn writer.', {
+          hint: 'Pass --turn-writer-agent <id> or --turn-writer-model <provider/model>.',
+        });
+
+      return {
+        ...mutationRequestFields('test.edit', options),
+        test_id: yield* requiredInput(testId, { path: '<test-id>', question: 'Test id: ' }, prompt),
+        turn_writer: writer,
+      };
+    },
+  });
+
+  setMutationHelp(edit, { examples: ['attest test edit smoke --turn-writer-agent customer'] });
 
   addCommonOptions(test.command('list').description('List tests.')).action(
     (options: CommonCliOptions) =>

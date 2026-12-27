@@ -71,6 +71,7 @@ const AUTHORED_FIELD_FLAGS: Readonly<Partial<Record<keyof MetricAddFields, strin
   toolStatus: '--tool-status',
   url: '--url',
   value: '--value',
+  valueFrom: '--value-from',
 };
 
 const jsonSchemaSchema = Schema.Union([Schema.Boolean, Schema.Record(Schema.String, Schema.Json)]);
@@ -144,8 +145,8 @@ const ASSERTION_PRESET_FIELDS: Readonly<
     ReadonlySet<keyof MetricAddFields>
   >
 > = {
-  'output-equals': allowedFields('path', 'preset', 'value'),
-  'output-contains': allowedFields('path', 'preset', 'value'),
+  'output-equals': allowedFields('path', 'preset', 'value', 'valueFrom'),
+  'output-contains': allowedFields('path', 'preset', 'value', 'valueFrom'),
   'output-schema': allowedFields('jsonSchema', 'jsonSchemaFile', 'path', 'preset'),
   'tool-called': allowedFields(
     'argContains',
@@ -178,11 +179,22 @@ const buildAssertionCheck = Effect.fn('buildAssertionCheck')(function* (
   switch (fields.preset) {
     case 'output-equals':
     case 'output-contains': {
-      const value = yield* parseJsonValue(yield* requireValue(fields.value, '--value'), '--value');
+      if (fields.value !== undefined && fields.valueFrom !== undefined) {
+        return yield* new LocalError(
+          'cli_usage',
+          '--value and --value-from are mutually exclusive.',
+          {
+            path: '--value-from',
+          },
+        );
+      }
 
-      return fields.preset === 'output-equals'
-        ? { equals: { path, value } }
-        : { contains: { path, value } };
+      const comparison =
+        fields.value === undefined
+          ? { path, value_from: fields.valueFrom ?? '$.expected' }
+          : { path, value: yield* parseJsonValue(fields.value, '--value') };
+
+      return fields.preset === 'output-equals' ? { equals: comparison } : { contains: comparison };
     }
 
     case 'output-schema': {

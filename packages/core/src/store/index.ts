@@ -54,6 +54,7 @@ export {
   runRecordSchema,
   storedCaseExecutionSchema,
   storedMetricEvaluationSchema,
+  type StoredStoryTurn,
 } from './internal/record-schema.js';
 
 export {

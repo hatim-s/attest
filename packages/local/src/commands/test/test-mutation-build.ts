@@ -28,6 +28,7 @@ type TestAuthoringCommand = Extract<
   {
     command:
       | 'test.add'
+      | 'test.edit'
       | 'test.case.add'
       | 'test.case.import'
       | 'test.case.remove'
@@ -84,6 +85,15 @@ const buildMutation = Effect.fn('buildMutation')(function* (
       return {
         candidate,
         resource: { id: request.test.id, type: 'test' as const },
+      } satisfies MutationBuildResult;
+    }
+
+    case 'test.edit': {
+      const test = yield* findResource('test', candidate.tests, request.test_id);
+
+      return {
+        candidate: replaceTest(candidate, { ...test, turn_writer: request.turn_writer }),
+        resource: { id: test.id, type: 'test' as const },
       } satisfies MutationBuildResult;
     }
 

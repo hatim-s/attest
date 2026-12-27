@@ -21,7 +21,7 @@ import { REDACTED, isSensitiveFieldName } from '../../../internal/redaction.js';
 
 type Draft<T> = { -readonly [Field in keyof T]: T[Field] };
 
-type ResponseCommon = Pick<AgentResponse, 'protocol' | 'state' | 'trace'>;
+type ResponseCommon = Pick<AgentResponse, 'protocol' | 'trace'>;
 
 type AttemptCommon = Pick<
   InvocationResult['attempts'][number],
@@ -38,19 +38,9 @@ type StoredAttemptCommon = Pick<
   'diagnostics' | 'durationMs' | 'rawExcerpt' | 'warnings'
 >;
 
-const REQUEST_FIELDS = new Set([
-  'protocol',
-  'run_id',
-  'case_id',
-  'input',
-  'params',
-  'messages',
-  'turn_index',
-  'conversation_id',
-  'state',
-]);
+const REQUEST_FIELDS = new Set(['protocol', 'run_id', 'case_id', 'input', 'params', 'story']);
 
-const RESPONSE_FIELDS = new Set(['protocol', 'output', 'error', 'state', 'trace']);
+const RESPONSE_FIELDS = new Set(['protocol', 'output', 'error', 'trace']);
 
 const TRACE_FIELDS = new Set(['schema', 'trace_id', 'spans']);
 
@@ -205,18 +195,21 @@ const redactAgentRequest = (request: AgentRequest, secrets: readonly string[]): 
   if (request.params !== undefined)
     redacted.params = redactFields(Object.entries(request.params), secrets);
 
-  if (request.messages !== undefined) {
-    redacted.messages = request.messages.map((message) => ({
-      role: message.role,
-      content: redactTransportText(message.content, secrets),
-    }));
+  if (request.story !== undefined) {
+    redacted.story = {
+      turn_id: request.story.turn_id,
+      turn_index: request.story.turn_index,
+      turns: request.story.turns.map(({ turn_id, input, output }) => ({
+        turn_id,
+        input: redactProbeValue(input, secrets),
+        output: redactProbeValue(output, secrets),
+      })),
+      corrections: request.story.corrections?.map(({ id, instruction }) => ({
+        id: redactTransportText(id, secrets),
+        instruction: redactTransportText(instruction, secrets),
+      })),
+    };
   }
-
-  if (request.turn_index !== undefined) redacted.turn_index = request.turn_index;
-
-  if (request.conversation_id !== undefined) redacted.conversation_id = request.conversation_id;
-
-  if (request.state !== undefined) redacted.state = redactProbeValue(request.state, secrets);
 
   return redacted;
 };
@@ -230,8 +223,6 @@ const redactAgentResponse = (
     ...redactExtensions(response, RESPONSE_FIELDS, secrets),
     protocol: response.protocol,
   };
-
-  if (response.state !== undefined) common.state = redactProbeValue(response.state, secrets);
 
   if (response.trace !== undefined) common.trace = redactTrace(response.trace, secrets);
 

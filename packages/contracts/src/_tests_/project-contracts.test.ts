@@ -1,3 +1,4 @@
+import { assertionCheckSchema } from '../metric/protocol.js';
 import { parseWithSchema } from '../schema/parse.js';
 import { describe, expect, it } from 'vitest';
 
@@ -716,18 +717,54 @@ describe('command request contract', () => {
   });
 });
 
-it('requires cumulative story expectations and distinct edit identities', () => {
-  const edit = { id: 'paint', input: 'Paint it', expected: null };
-  const create = { id: 'box', input: 'Build it', expected: false, story: { edits: [edit] } };
-  expect(parseWithSchema(testCaseSchema, create).ok).toBe(true);
+it('accepts JSON story inputs and requires exactly one input source per unique turn', () => {
+  const authored = { id: 'paint', input: { color: 'blue' } };
+  const generated = { id: 'retry', generate: 'Ask again', expected: null };
+  const first = { id: 'box', input: null, story: { turns: [authored, generated] } };
+  expect(parseWithSchema(testCaseSchema, first).ok).toBe(true);
 
-  for (const candidate of [
-    { ...create, expected: undefined },
-    { ...create, input: {} },
-    { ...create, story: { edits: [] } },
-    { ...create, story: { edits: [edit, edit] } },
-    { ...create, story: { edits: [{ ...edit, id: 'create' }] } },
-    { ...create, story: { edits: [{ ...edit, expected: undefined }] } },
+  for (const turns of [
+    [],
+    [authored, authored],
+    [{ ...authored, id: 'first' }],
+    [{ ...authored, id: ' ' }],
+    [{ ...authored, generate: 'Ask again' }],
+    [{ id: 'missing' }],
+    [{ ...generated, generate: '  ' }],
+    [{ ...generated, model: 'openai/model' }],
   ])
-    expect(parseWithSchema(testCaseSchema, candidate).ok).toBe(false);
+    expect(parseWithSchema(testCaseSchema, { ...first, story: { turns } }).ok).toBe(false);
+
+  const old = parseWithSchema(testCaseSchema, { ...first, story: { edits: [authored] } });
+  expect(old.ok).toBe(false);
+
+  if (old.ok) throw new Error('Expected the legacy story to fail validation.');
+  expect(old.error.issues.map(({ message }) => message).join(' ')).toContain(
+    'Rename story.edits to story.turns',
+  );
+});
+
+describe('comparison sources', () => {
+  it('requires exactly one source and keeps tool matchers literal-only', () => {
+    for (const operator of ['equals', 'contains']) {
+      expect(
+        parseWithSchema(assertionCheckSchema, {
+          [operator]: { path: '$.output', value_from: '$.expected' },
+        }).ok,
+      ).toBe(true);
+      expect(parseWithSchema(assertionCheckSchema, { [operator]: { path: '$.output' } }).ok).toBe(
+        false,
+      );
+      expect(
+        parseWithSchema(assertionCheckSchema, {
+          [operator]: { path: '$.output', value: null, value_from: '$.expected' },
+        }).ok,
+      ).toBe(false);
+      expect(
+        parseWithSchema(assertionCheckSchema, {
+          tool_calls: { arguments: [{ [operator]: { path: '$.x', value_from: '$.expected' } }] },
+        }).ok,
+      ).toBe(false);
+    }
+  });
 });

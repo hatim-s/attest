@@ -39,7 +39,11 @@ const registerMetricAddCommand = (metric: Command, context: CommandContext): voi
     )
     .option('--assert-json <json>', 'complete assertion check; repeatable', collect)
     .option('--path <path>', 'assertion evidence path; alone authors exists')
-    .option('--value <json>', 'equals or contains JSON value')
+    .option('--value <json>', 'literal JSON comparison; exclusive with --value-from')
+    .option(
+      '--value-from <path>',
+      'comparison path; defaults to $.expected; exclusive with --value',
+    )
     .option('--pattern <regex>', 'regular-expression assertion pattern')
     .option('--flags <flags>', 'regular-expression flags')
     .option('--json-schema <json>', 'Draft 2020-12 JSON Schema')
@@ -119,7 +123,7 @@ const registerMetricAddCommand = (metric: Command, context: CommandContext): voi
 
   setMutationHelp(add, {
     examples: [
-      'attest metric add exact --preset output-equals --value \'"Paris"\'',
+      'attest metric add exact --preset output-equals',
       'attest metric add safe --assert-json \'{"not":{"tool_calls":{"status":"error"}}}\'',
       'attest metric add --from-json ./metric-add.json --output json',
     ],

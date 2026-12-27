@@ -107,11 +107,32 @@
                   "maximum": 9007199254740991,
                   "minimum": 0,
                   "type": "integer"
+                },
+                "turns": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "input": {},
+                      "output": {},
+                      "turn_id": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "turn_id",
+                      "input",
+                      "output"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
                 }
               },
               "required": [
                 "turn_id",
-                "turn_index"
+                "turn_index",
+                "turns"
               ],
               "type": "object"
             },

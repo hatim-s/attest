@@ -30,6 +30,7 @@ import {
   testMetricAttachRequestSchema,
   testMetricDetachRequestSchema,
   testRemoveRequestSchema,
+  testEditRequestSchema,
   testRenameRequestSchema,
 } from './command-request/test.js';
 import { evalCancelRequestSchema } from '../eval/cancel.js';
@@ -57,6 +58,7 @@ const commandRequestSchema = Schema.Union([
   testDatasetRemoveRequestSchema,
   testMetricAttachRequestSchema,
   testMetricDetachRequestSchema,
+  testEditRequestSchema,
   testRenameRequestSchema,
   testRemoveRequestSchema,
   metricAddRequestSchema,

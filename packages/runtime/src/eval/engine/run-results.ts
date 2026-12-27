@@ -46,7 +46,10 @@ const completedResult = (run: Readonly<EvalRun>, summary: EvalRunSummary): EvalF
     Pick<EvalRun['effective_command']['resolved'], 'baseline_run_id' | 'junit_path'> = {};
 
   const payload = {
-    agent_ids: run.snapshot.resource_hashes.agents.map(({ id }) => id),
+    agent_ids:
+      run.snapshot.agent_id === undefined
+        ? run.snapshot.resource_hashes.agents.map(({ id }) => id)
+        : [run.snapshot.agent_id],
     run_id: run.run_id,
     snapshot_hash: run.snapshot_hash,
     status: 'completed' as const,

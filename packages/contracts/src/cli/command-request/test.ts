@@ -7,7 +7,7 @@ import {
   datasetImportMappingSchema,
   datasetResourceSchema,
 } from '../../project/resources/dataset.js';
-import { testResourceSchema } from '../../project/resources/test.js';
+import { testResourceSchema, turnWriterSchema } from '../../project/resources/test.js';
 import { jsonPointerSchema, resourceIdSchema } from '../../project/shared.js';
 
 const importFormatSchema = Schema.Literals(['csv', 'json', 'jsonl']);
@@ -106,6 +106,11 @@ const testMetricDetachRequestSchema = mutationRequestSchema('test.metric.detach'
   metric_id: resourceIdSchema,
 });
 
+const testEditRequestSchema = mutationRequestSchema('test.edit', {
+  test_id: resourceIdSchema,
+  turn_writer: turnWriterSchema,
+});
+
 const testRenameRequestSchema = mutationRequestSchema('test.rename', {
   test_id: resourceIdSchema,
   new_id: resourceIdSchema,
@@ -144,6 +149,7 @@ export {
   testDatasetRenameRequestSchema,
   testMetricAttachRequestSchema,
   testMetricDetachRequestSchema,
+  testEditRequestSchema,
   testRemoveRequestSchema,
   testRenameRequestSchema,
   type CaseImportOptions,

@@ -125,19 +125,8 @@ const documentedJourneys: Journeys = {
           tree_changes: [],
         },
         {
-          display:
-            'attest metric add exact --preset output-equals --value \'"refund policy"\' --output json',
-          argv: [
-            'metric',
-            'add',
-            'exact',
-            '--preset',
-            'output-equals',
-            '--value',
-            '"refund policy"',
-            '--output',
-            'json',
-          ],
+          display: 'attest metric add exact --preset output-equals --output json',
+          argv: ['metric', 'add', 'exact', '--preset', 'output-equals', '--output', 'json'],
           exit_code: 0,
           ok: true,
           command: 'metric.add',

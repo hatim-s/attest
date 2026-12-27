@@ -4,6 +4,7 @@ export {
   runRecordSchema,
   storedCaseExecutionSchema,
   storedMetricEvaluationSchema,
+  type StoredStoryTurn,
 } from '../store/internal/record-schema.js';
 
 export { caseSummarySchema } from './projection-schemas.js';

@@ -26,14 +26,16 @@ const createEvalPersistenceAdapter = (
     Effect.gen(function* () {
       let labels: NonNullable<Parameters<AttestStore['runs']['createRun']>[0]['labels']> = {
         kind: 'eval',
-        agent_ids: run.snapshot.resource_hashes.agents.map(({ id }) => id).join(', '),
+        agent_ids:
+          run.snapshot.agent_id ??
+          run.snapshot.resource_hashes.agents.map(({ id }) => id).join(', '),
         snapshot_hash: run.snapshot_hash,
       };
 
       if (cases.some((entry) => entry.case.story !== undefined))
         labels = { ...labels, stories: 'true' };
 
-      if (run.snapshot.create_only) labels = { ...labels, create_only: 'true' };
+      if (run.snapshot.first_turn_only) labels = { ...labels, first_turn_only: 'true' };
 
       if (run.snapshot.selection !== undefined) {
         labels = { ...labels, selection_total: String(run.snapshot.selection.total_cases) };

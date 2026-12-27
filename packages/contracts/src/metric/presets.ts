@@ -37,12 +37,13 @@ const METRIC_PRESETS = [
     schema: METRIC_PRESET_SCHEMA_ID,
     id: 'output-equals',
     name: 'Output equals',
-    description: 'Require one output or expected-data path to equal a JSON value.',
-    required_inputs: ['value'],
-    configurable_fields: ['path'],
+    description:
+      'Compare output with the case expected value by default, or a chosen value or path.',
+    required_inputs: [],
+    configurable_fields: ['path', 'value', 'value_from'],
     definition: {
       kind: 'assertion',
-      assertions: [{ equals: { path: '$.output', value: null } }],
+      assertions: [{ equals: { path: '$.output', value_from: '$.expected' } }],
     },
   },
   {
@@ -50,12 +51,12 @@ const METRIC_PRESETS = [
     id: 'output-contains',
     name: 'Output contains',
     description:
-      'Require one output path to contain a string substring or deep-equal array member.',
-    required_inputs: ['value'],
-    configurable_fields: ['path'],
+      'Require output to contain the case expected value by default, or a chosen value or path.',
+    required_inputs: [],
+    configurable_fields: ['path', 'value', 'value_from'],
     definition: {
       kind: 'assertion',
-      assertions: [{ contains: { path: '$.output', value: '' } }],
+      assertions: [{ contains: { path: '$.output', value_from: '$.expected' } }],
     },
   },
   {

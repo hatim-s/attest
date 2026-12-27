@@ -46,6 +46,7 @@ type MetricAddFields = {
   toolStatus?: string;
   url?: string;
   value?: string;
+  valueFrom?: string;
   workingDirectory: string;
 };
 

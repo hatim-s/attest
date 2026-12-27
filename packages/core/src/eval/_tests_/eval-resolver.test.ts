@@ -523,15 +523,15 @@ describe('eval resolver', () => {
     expect(second).toEqual(first);
   });
 
-  it('records create-only in the snapshot and request without changing full-run hashes', () => {
+  it('records first-turn-only in the snapshot and request without changing full-run hashes', () => {
     const project = createProject();
     const full = resolveEvalRun(project, request(), options);
-    const create = resolveEvalRun(project, request({ create_only: true }), options);
+    const create = resolveEvalRun(project, request({ first_turn_only: true }), options);
 
-    expect(create.snapshot.create_only).toBe(true);
-    expect(create.effectiveCommand.request.create_only).toBe(true);
+    expect(create.snapshot.first_turn_only).toBe(true);
+    expect(create.effectiveCommand.request.first_turn_only).toBe(true);
     expect(create.snapshotHash).not.toBe(full.snapshotHash);
-    expect(resolveEvalRun(project, request({ create_only: false }), options).snapshotHash).toBe(
+    expect(resolveEvalRun(project, request({ first_turn_only: false }), options).snapshotHash).toBe(
       full.snapshotHash,
     );
   });
