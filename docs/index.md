@@ -88,9 +88,9 @@ The command tree, generated schemas, and error registry are the executable sourc
 
 ## Project and contributor context
 
-- [Package architecture](./ARCHITECTURE.md)
+- [Package architecture](https://github.com/hatim-s/attest/blob/main/docs/ARCHITECTURE.md)
 
-- [Code taste and conventions](./TASTE.md)
-- [Testing policy](./TESTING.md)
-- [Package scripts](./SCRIPTS.md)
+- [Code taste and conventions](https://github.com/hatim-s/attest/blob/main/docs/TASTE.md)
+- [Testing policy](https://github.com/hatim-s/attest/blob/main/docs/TESTING.md)
+- [Package scripts](https://github.com/hatim-s/attest/blob/main/docs/SCRIPTS.md)
 - [Telemetry policy](./TELEMETRY.md)

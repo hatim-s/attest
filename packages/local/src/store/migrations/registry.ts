@@ -313,7 +313,15 @@ CREATE TABLE cases_rebuilt (
   CHECK ((error_code IS NULL) = (error_message IS NULL)),
   UNIQUE (run_id, suite_name, case_id)
 );
-INSERT INTO cases_rebuilt SELECT * FROM cases;
+INSERT INTO cases_rebuilt (
+  id, run_id, case_id, suite_name, outcome, started_at, duration_ms, input_hash, request_json,
+  response_json, error_code, error_message, warnings_json, diagnostics_json, attempts_json,
+  expected_metrics_json, trace_json, run_created_at, is_eval, verdict
+) SELECT
+  id, run_id, case_id, suite_name, outcome, started_at, duration_ms, input_hash, request_json,
+  response_json, error_code, error_message, warnings_json, diagnostics_json, attempts_json,
+  expected_metrics_json, trace_json, run_created_at, is_eval, verdict
+FROM cases;
 DROP TABLE cases;
 ALTER TABLE cases_rebuilt RENAME TO cases;
 CREATE INDEX idx_cases_run ON cases(run_id);
