@@ -85,12 +85,14 @@ type ResourceShowResult =
   | { resource: CaseDetail; resource_type: 'case' };
 
 type TestCaseListResult = {
-  items: readonly Pick<TestCase, 'id' | 'tags'>[];
+  items: readonly { folder?: string; id: string; tags?: TestCase['tags'] }[];
+  resource_type: 'case';
   test_id: string;
 };
 
 type TestCaseShowResult = {
-  case: TestCase;
+  resource: TestCase;
+  resource_type: 'case';
   test_id: string;
 };
 

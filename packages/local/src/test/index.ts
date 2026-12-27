@@ -18,6 +18,4 @@ export {
   runTestCaseListCommand,
   runTestCaseShowCommand,
   runTestDatasetRemovePreflight,
-  runTestListCommand,
-  runTestShowCommand,
 } from '../commands/test/test-read-command.js';

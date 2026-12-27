@@ -8,20 +8,14 @@ import {
 import { Option, type Command } from 'commander';
 
 import { AttestCliError } from '../../../errors/cli-error.js';
-import { setCliCommandHelpMetadata, setMutationHelp } from '../../../help/command-help.js';
+import { setMutationHelp } from '../../../help/command-help.js';
 import {
-  addCommonOptions,
   addMutationOptions,
   collect,
   mutationRequestFields,
-  outputFormat,
-  promptContext,
-  type CommonCliOptions,
   type MutationCliOptions,
 } from '../../shared/cli-options.js';
 import type { CommandContext } from '../../shared/command-context.js';
-import { localTest } from '../../shared/local-modules.js';
-import { renderCommandResult } from '../../shared/command-result.js';
 import { requiredInput } from '../../shared/required-input.js';
 import { confirmRemoval } from './confirm-removal.js';
 import {
@@ -254,50 +248,6 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
       'attest test edit --from-json ./test-edit.json --output json',
     ],
   });
-
-  const list = addCommonOptions(test.command('list').description('List tests.')).action(
-    (options: CommonCliOptions) =>
-      context.submit(
-        Effect.gen(function* () {
-          const { runTestListCommand } = yield* localTest;
-
-          const result = yield* runTestListCommand({
-            project: options.project,
-            workingDirectory: context.workingDirectory,
-          });
-
-          context.io.output(renderCommandResult('test.list', outputFormat(options), result));
-        }),
-      ),
-  );
-
-  setCliCommandHelpMetadata(list, { examples: ['attest test list --output json'] });
-
-  const show = addCommonOptions(test.command('show').description('Show one test.'))
-    .argument('[test-id]', 'test id')
-    .action((testId: string | undefined, options: CommonCliOptions) =>
-      context.submit(
-        Effect.gen(function* () {
-          const id = yield* requiredInput(
-            testId,
-            { path: '<test-id>', question: 'Test id: ' },
-            promptContext(options, context.interaction, context.signal),
-          );
-
-          const { runTestShowCommand } = yield* localTest;
-
-          const result = yield* runTestShowCommand({
-            project: options.project,
-            testId: id,
-            workingDirectory: context.workingDirectory,
-          });
-
-          context.io.output(renderCommandResult('test.show', outputFormat(options), result));
-        }),
-      ),
-    );
-
-  setCliCommandHelpMetadata(show, { examples: ['attest test show smoke --output json'] });
 
   const rename = addMutationOptions(test.command('rename').description('Rename one test.'))
     .argument('[test-id]', 'current test id')

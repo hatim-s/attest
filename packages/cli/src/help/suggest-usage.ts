@@ -6,18 +6,36 @@ import { didYouMean, findTypos, SUGGESTION_LIMIT } from '@attest/local';
 import { optionWords } from '../errors/caller-path.js';
 import { closestCommands, commandLine, commandsForResource } from './command-path.js';
 
-/** Suggests typo fixes, or options that share a whole word with the unknown one. */
+/** Fewest letters that count as the start of a word. */
+const PREFIX_LENGTH = 3;
+
+/**
+ * Suggests typo fixes, then options with a word that the unknown one shares or starts, then options
+ * whose description names it, as `--output-file` for `report --html`.
+ */
 const closestOptions = (flag: string, command: Command): string[] => {
   const word = flag.replace(/^-+/u, '').toLowerCase();
   const options = command.options.filter(({ hidden, long }) => !hidden && long !== undefined);
   const typos = findTypos(word, options, (option) => option.name());
-  const wanted = word.split('-');
+  const wanted = word.split('-').filter((part) => part.length > 0);
 
-  const related = options.filter((option) =>
-    optionWords(option).some((candidate) => wanted.includes(candidate)),
+  const isMeant = (candidate: string): boolean =>
+    wanted.some(
+      (part) => candidate === part || (part.length >= PREFIX_LENGTH && candidate.startsWith(part)),
+    );
+
+  const related = options.filter((option) => optionWords(option).some(isMeant));
+
+  const described = options.filter(({ description }) =>
+    description
+      .toLowerCase()
+      .split(/[^a-z0-9]+/u)
+      .some((candidate) => wanted.includes(candidate)),
   );
 
-  return (typos.length > 0 ? typos : related).map(({ flags }) => flags);
+  const closest = [typos, related, described].find((found) => found.length > 0) ?? [];
+
+  return closest.map(({ flags }) => flags);
 };
 
 type UsageExplanation = Pick<CliError, 'details' | 'message'> & { hint: string };
@@ -40,7 +58,11 @@ const findSuggestions = (
     case 'commander.unknownCommand': {
       const unknown = quoted[0] ?? '';
 
-      return { unknown, suggestions: closestCommands(unknown, command), listed: 'all commands' };
+      return {
+        unknown,
+        suggestions: closestCommands(unknown, command, command.args[1]),
+        listed: 'all commands',
+      };
     }
 
     case 'commander.invalidArgument': {
@@ -50,6 +72,14 @@ const findSuggestions = (
       const choices = option?.argChoices ?? argument?.argChoices ?? [];
 
       const typos = findTypos(unknown, choices, (choice) => choice);
+
+      // `--output report.html` meant the option that takes a file.
+      const fileOption = command.options.find(
+        ({ long }) => long !== undefined && long === `${option?.long}-file`,
+      );
+
+      if (/[./\\]/u.test(unknown) && fileOption !== undefined)
+        return { unknown, suggestions: [fileOption.flags], listed: 'all options' };
 
       return {
         unknown,

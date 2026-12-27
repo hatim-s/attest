@@ -49,7 +49,7 @@ type RegisterProjectOptions = {
 
 type UnregisterProjectOptions = {
   registryPath: string;
-  keyOrRoot: string;
+  id: string;
   workingDirectory: string;
 };
 
@@ -58,7 +58,7 @@ const EMPTY_REGISTRY: ProjectRegistry = { schema: REGISTRY_SCHEMA_ID, projects: 
 const invalidRegistry = (registryPath: string, cause: unknown): LocalError =>
   new LocalError('registry_invalid', 'The project registry is unreadable or invalid.', {
     file: registryPath,
-    hint: 'The registry must be a private file (mode 0600) and neither it nor its parent directories may be symbolic links. Fix or delete the file, then register projects again with `attest projects add <dir>`.',
+    hint: 'The registry must be a private file (mode 0600) and neither it nor its parent directories may be symbolic links. Fix or delete the file, then register projects again with `attest project register <dir>`.',
     cause,
   });
 
@@ -174,7 +174,7 @@ const registerProject = Effect.fn('registerProject')(function* (options: Registe
 const unregisterProject = Effect.fn('unregisterProject')(function* (
   options: UnregisterProjectOptions,
 ) {
-  const directory = resolve(options.workingDirectory, options.keyOrRoot);
+  const directory = resolve(options.workingDirectory, options.id);
 
   const root = yield* anchoredCall('realpath', directory, () => realpath(directory)).pipe(
     Effect.catch(() => Effect.succeed(directory)),
@@ -186,19 +186,15 @@ const unregisterProject = Effect.fn('unregisterProject')(function* (
       const registry = yield* readRegistry(options.registryPath);
 
       const entry =
-        registry.projects.find(({ key }) => key === options.keyOrRoot) ??
+        registry.projects.find(({ key }) => key === options.id) ??
         registry.projects.find((candidate) => candidate.root === root);
 
       if (entry === undefined) {
         return yield* Effect.fail(
-          new LocalError(
-            'resource_not_found',
-            `No registered project matches ${options.keyOrRoot}.`,
-            {
-              file: options.keyOrRoot,
-              hint: 'Run `attest projects list` and pass a listed key or root.',
-            },
-          ),
+          new LocalError('resource_not_found', `No registered project matches ${options.id}.`, {
+            path: '<id>',
+            hint: 'Run `attest project list` and pass a listed id or directory.',
+          }),
         );
       }
 

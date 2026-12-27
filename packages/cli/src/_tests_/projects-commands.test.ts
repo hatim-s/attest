@@ -20,8 +20,8 @@ const useAttestHome = async (): Promise<string> => {
   return home;
 };
 
-describe('projects commands', () => {
-  it('registers initialized projects and lists, adds and removes entries', async () => {
+describe('project registry commands', () => {
+  it('registers initialized projects and lists, registers and unregisters entries', async () => {
     await useAttestHome();
     // The registry stores each root's realpath.
     const parent = await realpath(await temporaryDirectory('attest-projects-'));
@@ -33,33 +33,33 @@ describe('projects commands', () => {
     );
 
     await mkdir(join(parent, 'plain'));
-    const added = await runJson(parent, ['projects', 'add', 'plain']);
+    const added = await runJson(parent, ['project', 'register', 'plain']);
 
     expect(added.document).toMatchObject({
       ok: true,
-      result: { key: 'plain', name: 'plain', root: join(parent, 'plain') },
+      result: { id: 'plain', name: 'plain', root: join(parent, 'plain') },
     });
 
-    const listed = await runJson(parent, ['projects', 'list']);
+    const listed = await runJson(parent, ['project', 'list']);
 
     expect(listed.document).toMatchObject({
       ok: true,
-      command: 'projects.list',
+      command: 'project.list',
       result: {
         items: [
           {
-            key: 'demo',
+            id: 'demo',
             name: 'Demo',
             root: join(parent, 'demo'),
             project_id: demo.project.project_id,
           },
-          { key: 'plain', name: 'plain', root: join(parent, 'plain') },
+          { id: 'plain', name: 'plain', root: join(parent, 'plain') },
         ],
       },
     });
 
-    expect((await runJson(parent, ['projects', 'remove', 'demo'])).exitCode).toBe(0);
-    expect((await runCommand(parent, ['projects', 'list'])).output).toEqual([
+    expect((await runJson(parent, ['project', 'unregister', 'demo'])).exitCode).toBe(0);
+    expect((await runCommand(parent, ['project', 'list'])).output).toEqual([
       `  plain  plain  ${join(parent, 'plain')}`,
     ]);
   });
@@ -72,7 +72,7 @@ describe('projects commands', () => {
     const parent = await temporaryDirectory('attest-projects-');
     await mkdir(join(parent, 'plain'));
 
-    expect((await runJson(parent, ['projects', 'add', 'plain'])).exitCode).toBe(0);
+    expect((await runJson(parent, ['project', 'register', 'plain'])).exitCode).toBe(0);
     expect(await readFile(join(real, 'first-run', 'projects.json'), 'utf8')).toContain('"plain"');
   });
 

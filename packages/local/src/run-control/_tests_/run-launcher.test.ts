@@ -217,7 +217,7 @@ describe('createRunLauncher', { timeout: 20_000 }, () => {
       details: {
         code: 'resource_not_found',
         message: 'Test nope was not found.',
-        hint: 'Run attest test list.',
+        hint: 'Run attest list tests.',
         retryable: false,
       },
     });

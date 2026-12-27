@@ -421,7 +421,15 @@ describe('runCli', () => {
 
   it.each([
     [['test', 'run', 'smoke'], 'Did you mean `attest eval run`'],
-    [['list', 'cases'], 'Did you mean `attest test case list`'],
+    [['list', 'cases'], '`attest test case list`'],
+    [['list', 'projects'], '`attest project list`'],
+    [['agent', 'list'], '`attest list agents`'],
+    [['test', 'show', 'smoke'], '`attest show test`'],
+    [['dataset', 'list'], '`attest list datasets`'],
+    [['run', 'show', 'latest'], '`attest show run`'],
+    [['eval', 'run', '--out', 'json'], '`--output <format>`'],
+    [['report', 'latest', '--html', 'x.html'], '`--output-file <path>`'],
+    [['report', 'latest', '--output', 'x.html'], '`--output-file <path>`'],
     [
       ['test', 'case', 'import', 'smoke', 'x.csv', '--map', 'Question=input'],
       'Write --map input=Question.',

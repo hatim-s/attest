@@ -4,9 +4,7 @@ import type {
   TestCaseListResult,
   TestCaseShowResult,
 } from '../shared/command-result.js';
-import { runListCommand } from '../list/list-command.js';
 import { loadCommandProject } from '../project/load-command-project.js';
-import { runShowCommand } from '../show/show-command.js';
 
 import { findResource } from '../shared/resource-lookup.js';
 import { assertDatasetRemovable } from './test-resources.js';
@@ -27,20 +25,6 @@ const runTestDatasetRemovePreflight = Effect.fn('runTestDatasetRemovePreflight')
   yield* assertDatasetRemovable(loaded, options.datasetId);
 });
 
-/** Lists canonical tests using the same deterministic summary as the generic read surface. */
-const runTestListCommand = Effect.fn('runTestListCommand')(function* (
-  options: TestReadCommandOptions,
-) {
-  return yield* runListCommand({ ...options, resourceType: 'tests' });
-});
-
-/** Shows one canonical test using the same validated generic read surface. */
-const runTestShowCommand = Effect.fn('runTestShowCommand')(function* (
-  options: TestReadCommandOptions & { testId: string },
-) {
-  return yield* runShowCommand({ ...options, id: options.testId, resourceType: 'test' });
-});
-
 /** Lists direct cases only; attached dataset rows remain visible through dataset inspection. */
 const runTestCaseListCommand = Effect.fn('runTestCaseListCommand')(function* (
   options: TestReadCommandOptions & { testId: string },
@@ -49,29 +33,21 @@ const runTestCaseListCommand = Effect.fn('runTestCaseListCommand')(function* (
 
   const test = yield* findResource('test', loaded.tests, options.testId);
 
-  const items = test.cases.map(
-    ({ id, tags, folder }): TestCaseListResult['items'][number] & { folder?: string } => {
-      let assembledFields: TestCaseListResult['items'][number] & { folder?: string } = {
-        id,
-      };
+  const items = test.cases.map(({ folder, id, tags }) => {
+    const item: TestCaseListResult['items'][number] = { id };
 
-      if (tags !== undefined) {
-        assembledFields = { ...assembledFields, tags: tags };
-      }
+    if (tags !== undefined) item.tags = tags;
 
-      if (folder !== undefined) {
-        assembledFields.folder = folder;
-      }
+    if (folder !== undefined) item.folder = folder;
 
-      return assembledFields;
-    },
-  );
+    return item;
+  });
 
   return {
     operation: 'test-case-list' as const,
     projectHashBefore: loaded.projectHash,
     projectHashAfter: loaded.projectHash,
-    result: { test_id: test.id, items },
+    result: { resource_type: 'case', test_id: test.id, items },
   } satisfies CommandResult<'test-case-list', TestCaseListResult>;
 });
 
@@ -88,14 +64,8 @@ const runTestCaseShowCommand = Effect.fn('runTestCaseShowCommand')(function* (
     operation: 'test-case-show' as const,
     projectHashBefore: loaded.projectHash,
     projectHashAfter: loaded.projectHash,
-    result: { test_id: test.id, case: testCase },
+    result: { resource_type: 'case', test_id: test.id, resource: testCase },
   } satisfies CommandResult<'test-case-show', TestCaseShowResult>;
 });
 
-export {
-  runTestCaseListCommand,
-  runTestCaseShowCommand,
-  runTestDatasetRemovePreflight,
-  runTestListCommand,
-  runTestShowCommand,
-};
+export { runTestCaseListCommand, runTestCaseShowCommand, runTestDatasetRemovePreflight };

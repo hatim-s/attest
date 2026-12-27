@@ -271,7 +271,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
       let createdDirectory = false;
       let published = false;
       // Set once the published manifest is verified. From then on the manifest stays, even if
-      // registration fails, and the error tells the user to run `attest projects add`.
+      // registration fails, and the error tells the user to run `attest project register`.
       let verified = false;
 
       // Only expected failures map to init codes. A defect keeps its Die so the CLI reports
@@ -318,7 +318,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
                   'The project was initialized but not registered.',
                   {
                     file: options.registryPath,
-                    hint: `Run \`attest projects add ${inspected.root}\` to register it.`,
+                    hint: `Run \`attest project register ${inspected.root}\` to register it.`,
                     cause,
                   },
                 ),

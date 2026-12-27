@@ -260,6 +260,10 @@ describe('loadProject', () => {
         expect.objectContaining({ message: 'metric is not defined: missing-metric' }),
       ]),
     );
+    // The files that could not be read are reported once, not again at every reference to them.
+    expect(
+      diagnostics.filter(({ message }) => /unloaded|: (support|correct)$/u.test(message)),
+    ).toEqual([expect.objectContaining({ message: 'duplicate metric reference: correct' })]);
     expect(failure.message).not.toContain('DO-NOT-LEAK');
   });
 

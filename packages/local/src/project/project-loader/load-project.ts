@@ -43,6 +43,13 @@ const loadJsonResources = Effect.fn('loadJsonResources')(function* <Value>(
   return loads;
 });
 
+/** Lists the manifest ids whose files could not be read. Loads keep the order of the manifest. */
+const unloadedIds = (
+  entries: readonly { id: string }[],
+  loads: readonly { value?: unknown }[],
+): ReadonlySet<string> =>
+  new Set(entries.flatMap(({ id }, index) => (loads[index]?.value === undefined ? [id] : [])));
+
 /** Loads the complete project read model and rejects aggregate source-safe diagnostics. */
 const loadProject = Effect.fn('loadProject')(function* (
   options: DiscoverProjectOptions = {},
@@ -115,6 +122,12 @@ const loadProject = Effect.fn('loadProject')(function* (
   const { validated, issues } = validateProjectResources(
     { agents, datasets, metrics, project: manifest.value, tests },
     sources,
+    {
+      agents: unloadedIds(resources.agents, agentLoads),
+      datasets: unloadedIds(resources.datasets, datasetLoads),
+      metrics: unloadedIds(resources.metrics, metricLoads),
+      tests: unloadedIds(resources.tests, testLoads),
+    },
   );
 
   diagnostics.push(...issues);

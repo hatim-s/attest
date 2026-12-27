@@ -243,7 +243,7 @@ const CLI_ERROR_DEFINITIONS = {
     ],
     retryable: false,
     exit_code: 1,
-    repairs: ['Fix or delete the registry file, then run `attest projects add <dir>` again.'],
+    repairs: ['Fix or delete the registry file, then run `attest project register <dir>` again.'],
   },
   registry_write_failed: {
     meaning: 'The global project registry could not be saved.',
@@ -254,7 +254,7 @@ const CLI_ERROR_DEFINITIONS = {
     retryable: true,
     exit_code: 4,
     repairs: [
-      'Check permissions for ATTEST_HOME (default ~/.attest), then run `attest projects add <dir>`.',
+      'Check permissions for ATTEST_HOME (default ~/.attest), then run `attest project register <dir>`.',
     ],
   },
   resource_not_found: {

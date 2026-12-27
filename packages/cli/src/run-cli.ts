@@ -14,7 +14,6 @@ import { registerCloudCommands } from './commands/cloud/register-cloud-commands.
 import { registerEvalCommands } from './commands/eval/eval-command.js';
 import { renderEvalFailureEvent, renderEvalResultLine } from './commands/eval/eval-output.js';
 import { registerMetricCommands } from './commands/metric/register-metric-commands.js';
-import { registerProjectsCommands } from './commands/projects/register-projects-commands.js';
 import { registerProjectResourceCommands } from './commands/register-project-resource-commands.js';
 import { registerRootCommands } from './commands/register-root-commands.js';
 import {
@@ -106,7 +105,6 @@ const createProgram = (
   registerRootCommands(commandContext);
   registerProjectResourceCommands(commandContext);
   registerAgentCommands(commandContext);
-  registerProjectsCommands(commandContext);
   registerMetricCommands(commandContext);
   registerTestCommands(commandContext);
   registerEvalCommands(commandContext);

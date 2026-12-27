@@ -25,8 +25,31 @@ const findNamedCommands = (name: string, parent: Command): Command[] => {
     : findNamedCommands(name, findRoot(parent));
 };
 
-/** Suggests typo fixes among the subcommands, or a command elsewhere with exactly that name. */
-const closestCommands = (name: string, parent: Command): string[] => {
+/** Finds `list agents` or `show agent` for a guess such as `agent list` or `agent show`. */
+const findReader = (verb: string, resource: string, root: Command): string[] => {
+  const reader = root.commands.find((command) => command.name() === verb);
+
+  const kind = reader?.registeredArguments[0]?.argChoices?.find((choice) =>
+    [resource, `${resource}s`].includes(choice),
+  );
+
+  return reader === undefined || kind === undefined ? [] : [`${commandLine(reader)} ${kind}`];
+};
+
+/**
+ * Suggests the reader that was meant, then typo fixes among the subcommands, then a command
+ * elsewhere with exactly that name. `next` is the word typed after the unknown one.
+ */
+const closestCommands = (name: string, parent: Command, next?: string): string[] => {
+  const root = findRoot(parent);
+
+  const readers = [
+    ...findReader(name, parent.name(), root),
+    ...(next === undefined ? [] : findReader(next, name, root)),
+  ];
+
+  if (readers.length > 0) return readers;
+
   const typos = findTypos(name, parent.commands, (command) => command.name());
 
   return (typos.length > 0 ? typos : findNamedCommands(name, parent))

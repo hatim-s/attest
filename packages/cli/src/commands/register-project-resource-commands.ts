@@ -20,6 +20,7 @@ import {
   type CommonCliOptions,
   type MutationCliOptions,
 } from './shared/cli-options.js';
+import { registerProjectRegistryCommands } from './project/register-project-registry-commands.js';
 import { assertNoRequestOverlap, registerMutationAction } from './shared/command-request.js';
 import type { CommandContext } from './shared/command-context.js';
 import { renderCommandResult, renderResult } from './shared/command-result.js';
@@ -76,11 +77,11 @@ const registerProjectInit = (
   });
 };
 
-/** Registers project init, show, and validate, the list and show readers, and schema output. */
+/** Registers the `project` group, the list and show readers, and schema output. */
 const registerProjectResourceCommands = (context: CommandContext): void => {
   const project = context.program
     .command('project')
-    .description('Initialize and inspect a project.');
+    .description('Initialize, inspect and register projects.');
 
   registerProjectInit(
     project.command('init').description('Initialize one canonical Attest project.'),
@@ -160,12 +161,15 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
     });
   }
 
+  registerProjectRegistryCommands(project, context);
   setCliCommandHelpMetadata(project, {
-    examples: ['attest project init', 'attest project show --output json'],
+    examples: ['attest project init', 'attest project show --output json', 'attest project list'],
   });
 
   const list = addCommonOptions(
-    context.program.command('list').description('List project resources.'),
+    context.program
+      .command('list')
+      .description('List the agents, tests, datasets, metrics or runs of a project.'),
   )
     .addArgument(
       new Argument('<resource>', 'resource collection').choices([

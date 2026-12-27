@@ -104,16 +104,16 @@ describe('project registry', () => {
     ).then(valueFromExit);
 
     await Effect.runPromiseExit(
-      unregisterProject({ registryPath, keyOrRoot: 'a', workingDirectory: home }),
+      unregisterProject({ registryPath, id: 'a', workingDirectory: home }),
     ).then(valueFromExit);
     await Effect.runPromiseExit(
-      unregisterProject({ registryPath, keyOrRoot: './b', workingDirectory: home }),
+      unregisterProject({ registryPath, id: './b', workingDirectory: home }),
     ).then(valueFromExit);
     expect((await executeB1(readRegistry(registryPath))).projects).toEqual([]);
     expect([first.key, second.key]).toEqual(['a', 'b']);
     await expect(
       Effect.runPromiseExit(
-        unregisterProject({ registryPath, keyOrRoot: 'a', workingDirectory: home }),
+        unregisterProject({ registryPath, id: 'a', workingDirectory: home }),
       ).then(valueFromExit),
     ).rejects.toMatchObject({ code: 'resource_not_found' });
   });

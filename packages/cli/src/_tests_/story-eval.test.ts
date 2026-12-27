@@ -284,7 +284,7 @@ it('rejects a missing writer before dispatch and accepts the repair as a command
   expect((await runJson(root, ['project', 'validate'])).exitCode).toBe(0);
 
   expect((await runJson(root, ['agent', 'rename', 'customer', 'shopper'])).exitCode).toBe(0);
-  expect((await runJson(root, ['test', 'show', 'refund'])).document).toMatchObject({
+  expect((await runJson(root, ['show', 'test', 'refund'])).document).toMatchObject({
     result: { resource: { turn_writer: { agent_id: 'shopper' } } },
   });
   expect((await runJson(root, ['agent', 'remove', 'shopper', '--yes'])).document).toMatchObject({

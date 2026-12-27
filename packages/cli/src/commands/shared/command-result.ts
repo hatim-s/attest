@@ -246,7 +246,7 @@ const renderHumanCommandResult = (
     case 'show':
       return renderShownResource(commandResult.result);
     case 'test-case-show':
-      return JSON.stringify(commandResult.result.case, undefined, 2);
+      return JSON.stringify(commandResult.result.resource, undefined, 2);
     case 'agent-test':
       return renderAgentTestResult(commandResult.result);
     case 'metric-test': {

@@ -52,7 +52,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
     expect(
       (await runJson(root, ['test', 'edit', 'refund', '--min-pass-rate', '7.2%'])).exitCode,
     ).toBe(0);
-    const shown = await runJson(root, ['test', 'show', 'refund']);
+    const shown = await runJson(root, ['show', 'test', 'refund']);
     expect(shown.document).toMatchObject({
       result: { resource: { pass_gate: { minimum_pass_rate: 0.072, maximum_failed_cases: 2 } } },
     });
@@ -193,10 +193,17 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
     expect((await runJson(root, ['test', 'case', 'list', 'smoke'])).document).toMatchObject({
       ok: true,
       command: 'test.case.list',
-      result: { test_id: 'smoke', items: [{ id: 'ping' }] },
+      result: { resource_type: 'case', test_id: 'smoke', items: [{ id: 'ping' }] },
     });
     expect((await runJson(root, ['test', 'case', 'show', 'smoke', 'ping'])).document).toMatchObject(
-      { ok: true, result: { case: { id: 'ping', input: { question: 'ping' } } } },
+      {
+        ok: true,
+        result: {
+          resource_type: 'case',
+          test_id: 'smoke',
+          resource: { id: 'ping', input: { question: 'ping' } },
+        },
+      },
     );
 
     const renames = [
@@ -378,15 +385,15 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       '--output',
       'json',
       '--non-interactive',
-      'test',
       'list',
+      'tests',
     ]);
 
     expect(listed.exitCode).toBe(0);
     expect(listed.errors).toEqual([]);
     expect(parseWithSchemaSync(cliResultSchema, JSON.parse(listed.output[0] ?? ''))).toMatchObject({
       ok: true,
-      command: 'test.list',
+      command: 'list',
     });
 
     const missing = await runCommand(root, [

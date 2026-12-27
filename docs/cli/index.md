@@ -24,16 +24,16 @@ run database.
 
 ## Workflow map
 
-| Goal                         | Canonical guide                                                   | Primary commands                                                           |
-| ---------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Create or inspect a project  | [Resource model](../concepts/resource-model.md)                   | `attest project init`, `attest project show`, `attest project validate`    |
-| Register projects            | [Project registry and dashboard](#project-registry-and-dashboard) | `attest projects list`, `attest projects add`, `attest projects remove`    |
-| Connect and probe an agent   | [Agents](./agents.md)                                             | `attest agent add`, `attest agent import`, `attest agent test`             |
-| Add cases or datasets        | [Tests and datasets](./tests-and-datasets.md)                     | `attest test add`, `attest test case import`, `attest test dataset import` |
-| Define scoring               | [Metrics](./metrics.md)                                           | `attest metric add`, `attest metric import`, `attest metric test`          |
-| Execute and inspect          | [Evaluation runs](./eval-runs.md)                                 | `attest eval run`, `attest show case`, `attest diff`, `attest report`      |
-| Upload and manage cloud runs | [Cloud commands](./cloud.md)                                      | `attest cloud login`, `attest cloud upload`, `attest cloud token create`   |
-| Diagnose a failure           | [Error catalog](../reference/errors.md)                           | `attest errors --output json`                                              |
+| Goal                         | Canonical guide                                                   | Primary commands                                                              |
+| ---------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Create or inspect a project  | [Resource model](../concepts/resource-model.md)                   | `attest project init`, `attest project show`, `attest project validate`       |
+| Register projects            | [Project registry and dashboard](#project-registry-and-dashboard) | `attest project list`, `attest project register`, `attest project unregister` |
+| Connect and probe an agent   | [Agents](./agents.md)                                             | `attest agent add`, `attest agent import`, `attest agent test`                |
+| Add cases or datasets        | [Tests and datasets](./tests-and-datasets.md)                     | `attest test add`, `attest test case import`, `attest test dataset import`    |
+| Define scoring               | [Metrics](./metrics.md)                                           | `attest metric add`, `attest metric import`, `attest metric test`             |
+| Execute and inspect          | [Evaluation runs](./eval-runs.md)                                 | `attest eval run`, `attest show case`, `attest diff`, `attest report`         |
+| Upload and manage cloud runs | [Cloud commands](./cloud.md)                                      | `attest cloud login`, `attest cloud upload`, `attest cloud token create`      |
+| Diagnose a failure           | [Error catalog](../reference/errors.md)                           | `attest errors --output json`                                                 |
 
 `attest init` is short for `attest project init`. No other command has a second name.
 
@@ -196,19 +196,20 @@ registered project from one dashboard process. The registry lives at
 [file layout](../reference/file-layout.md#project-registry) for the stored shape.
 
 ```text
-attest projects list [--output human|json]
-attest projects add [directory] [--name <name>]
-attest projects remove <key-or-directory>
+attest project list [--output human|json]
+attest project register [directory] [--name <name>]
+attest project unregister <id>
 ```
 
 `attest project init` registers the project after it writes the manifest. A project that
-predates the registry joins it with `attest projects add`, which defaults to `.`. The
+predates the registry joins it with `attest project register`, which defaults to `.`. The
 manifest supplies the name and project id; without a manifest the name is the directory
 basename, and `--name <name>` overrides it. Adding a root that is already registered
-changes nothing and returns the existing entry.
+changes nothing and returns the existing entry. `project unregister` takes the `id` that `project list`
+shows, or the project directory. It leaves the project files alone.
 
 If the registry cannot be written, `project init` keeps the manifest it already wrote and
-reports the failure with the `attest projects add <dir>` command to run instead.
+reports the failure with the `attest project register <dir>` command to run instead.
 
 `attest web` opens the local dashboard.
 
@@ -216,7 +217,7 @@ reports the failure with the `attest projects add <dir>` command to run instead.
 registered project instead, and cannot be combined with `--store`.
 
 ```sh
-attest projects add ~/Projects/workflow-code --output json
+attest project register ~/Projects/workflow-code --output json
 attest web --all --no-open
 ```
 
