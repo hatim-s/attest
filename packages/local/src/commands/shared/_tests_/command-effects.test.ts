@@ -199,8 +199,17 @@ describe('flag values', () => {
       });
     }
 
-    expect(plainTextWarnings({ '--input': 'hello', '--expected': '42' })).toEqual([
-      { code: 'value_read_as_text', message: '--input is not JSON, so it was read as text.' },
+    expect(plainTextWarnings({ '--input': `'tis a "test" [draft]`, '--expected': '42' })).toEqual(
+      [],
+    );
+
+    for (const doubtful of ["'hello'", 'question":"x"}', 'True'])
+      expect(plainTextWarnings({ '--input': doubtful }), doubtful).toHaveLength(1);
+    expect(plainTextWarnings({ '--input': "'a': 1}", '--expected': '42' })).toEqual([
+      {
+        code: 'value_read_as_text',
+        message: '--input looks like JSON but is not valid JSON, so it was read as text.',
+      },
     ]);
   });
 

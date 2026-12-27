@@ -302,6 +302,20 @@ it('compares a run with the baseline it was given', async () => {
   });
 }, 60_000);
 
+it('shows the sample and its seed, which repeat the run', async () => {
+  const root = await createAnswerProject();
+  const argv = ['eval', 'run', '--all', '--sample', '1', '--seed', 'monday'];
+  await runJson(root, argv);
+  const sample = { count: 1, seed: 'monday', algorithm: 'hash-rank-v1' };
+
+  expect((await runJson(root, ['show', 'run', 'latest'])).document).toMatchObject({
+    result: { resource: { selection: { selected_cases: 1, sample } } },
+  });
+  expect((await runCommand(root, ['show', 'run', 'latest'])).output.join('\n')).toContain(
+    '  sample: 1 case, seed monday',
+  );
+});
+
 it('says which field is too long', async () => {
   const root = await createAnswerProject();
   const long = 'a'.repeat(201);

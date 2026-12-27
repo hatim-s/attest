@@ -6,7 +6,7 @@ import {
   type CaseResult,
   type RunDetail,
 } from '@attest/contracts';
-import { evaluatePassGates } from '@attest/runtime';
+import { evaluatePassGates, toSelectionResult } from '@attest/runtime';
 import {
   caseInputExcerpt,
   caseReason,
@@ -115,8 +115,12 @@ const listRunCases = Effect.fn('listRunCases')(function* (
 
   let result: Pick<
     RunDetail,
-    'case_filter' | 'cases' | 'omitted_cases' | 'stories' | 'pass_gates'
+    'case_filter' | 'cases' | 'omitted_cases' | 'selection' | 'stories' | 'pass_gates'
   > = listed;
+
+  const selection = config?.snapshot.selection;
+
+  if (selection !== undefined) result = { ...result, selection: toSelectionResult(selection) };
 
   if (run.labels?.stories === 'true') result = { ...result, stories: toStories(records) };
 

@@ -412,6 +412,18 @@ describe('runCli', () => {
     expect(version.document).toMatchObject({ ok: true, command: 'version' });
   });
 
+  it.each([
+    [['list', 'agents'], ['list']],
+    [['show', 'case', 'refund'], ['show']],
+    [['test add'], ['test', 'add']],
+    [
+      ['test', 'case', 'import', 'smoke', 'cases.csv'],
+      ['test', 'case', 'import'],
+    ],
+  ])('finds the command in `attest help` with %j', async (words, path) => {
+    expect((await runHelp(process.cwd(), words)).command.path).toEqual(path);
+  });
+
   it('returns one structured usage failure for an unknown JSON help path', async () => {
     const help = await runJson(process.cwd(), ['help', 'unknown']);
 
@@ -463,6 +475,7 @@ describe('runCli', () => {
   it.each([
     [['test', 'run', 'smoke'], 'Did you mean `attest eval run`'],
     [['list', 'cases'], '`attest test case list`'],
+    [['help', 'list', 'cases'], '`attest test case list`'],
     [['list', 'projects'], '`attest project list`'],
     [['agent', 'list'], '`attest list agents`'],
     [['test', 'show', 'smoke'], '`attest show test smoke`'],

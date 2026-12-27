@@ -79,8 +79,25 @@ const commandsForResource = (verb: Command, resource: string): string[] => {
     .map(commandLine);
 };
 
-/** Finds the command that `attest help` was asked about. */
-const findCommand = (program: Command, path: readonly string[]): Command => {
+/** Whether these words could stand after the command as its arguments, as `agents` after `list`. */
+const takesOperands = (command: Command, operands: readonly string[]): boolean => {
+  const declared = command.registeredArguments;
+
+  if (operands.length > declared.length && declared.at(-1)?.variadic !== true) return false;
+
+  return operands.every((operand, index) => {
+    const choices = (declared[index] ?? declared.at(-1))?.argChoices;
+
+    return choices === undefined || choices.includes(operand);
+  });
+};
+
+/**
+ * Finds the command that `attest help` was asked about. The path may come as one word, as in
+ * `attest help "test add"`, and the arguments of the command may follow it.
+ */
+const findCommand = (program: Command, words: readonly string[]): Command => {
+  const path = words.length === 1 ? words.join('').trim().split(/\s+/u) : words;
   let current = program;
 
   for (const [index, segment] of path.entries()) {
@@ -89,7 +106,11 @@ const findCommand = (program: Command, path: readonly string[]): Command => {
     );
 
     if (child === undefined) {
-      const suggestions = closestCommands(segment, current, path.slice(index + 1));
+      const rest = path.slice(index + 1);
+
+      if (current !== program && takesOperands(current, [segment, ...rest])) return current;
+      const sameKind = commandsForResource(current, segment);
+      const suggestions = sameKind.length > 0 ? sameKind : closestCommands(segment, current, rest);
 
       throw new AttestCliError('cli_usage', `There is no command \`attest ${path.join(' ')}\`.`, {
         path: '<command>',

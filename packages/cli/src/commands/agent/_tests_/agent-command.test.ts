@@ -157,6 +157,40 @@ it('refuses options for a cURL request on a JSON import', async () => {
   });
 });
 
+it('names the field of an imported file that the agent cannot have', async () => {
+  const root = await createEmptyProject();
+
+  await writeFile(
+    join(root, 'agent.json'),
+    JSON.stringify({
+      schema: 'attest.agent',
+      id: 'bot',
+      name: 'Bot',
+      transport: { kind: 'native_cli', argv: ['cat'], lifecycle: 'per_case' },
+      retry: { retries: 2, backoff: { kind: 'fixed', delay_ms: 10 } },
+    }),
+  );
+
+  const { document } = await runJson(root, ['agent', 'import', 'agent.json', '--as', 'bot']);
+  expect(document).toMatchObject({
+    error: { message: 'A command agent cannot wait between retries.', path: '/agent/retry' },
+  });
+});
+
+it('says that --fresh-cwd needs a command', async () => {
+  const root = await createEmptyProject();
+  const url = 'https://agent.example/invoke';
+  const argv = ['agent', 'add', 'bot', '--native-http', url, '--fresh-cwd'];
+
+  expect((await runJson(root, argv)).document).toMatchObject({
+    error: {
+      message: '--native-http does not take --fresh-cwd.',
+      path: '--fresh-cwd',
+      hint: '--fresh-cwd needs an agent that is a command. Add it with --argv-json or --native-command, or leave --fresh-cwd out.',
+    },
+  });
+});
+
 it('names the field to send when a test input lacks it', async () => {
   const root = await createEmptyProject();
   const argv = JSON.stringify([process.execPath, '-e', 'console.log(1)', '{{input/question}}']);

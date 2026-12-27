@@ -347,6 +347,73 @@
       "minLength": 1,
       "type": "string"
     },
+    "selection": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "available_cases": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "matched_cases": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sample": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "algorithm": {
+                      "enum": [
+                        "hash-rank-v1"
+                      ],
+                      "type": "string"
+                    },
+                    "count": {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    "seed": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "seed",
+                    "algorithm"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
+            "selected_cases": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "available_cases",
+            "matched_cases",
+            "selected_cases"
+          ],
+          "type": "object"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
     "snapshot_hash": {
       "minLength": 1,
       "type": "string"

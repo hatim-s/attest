@@ -76,7 +76,7 @@ const findUsedOption = (command: Command, field: string): CallerPath | undefined
  * Names what the caller typed. Commands report a problem with a request as a JSON pointer, which is
  * right when the request came from `--from-json`. When flags and arguments built the request, this
  * finds the one that filled the field, or the nearest field around it. A field that no flag fills
- * has no path.
+ * came from the source when the command imports one, and keeps its pointer. Otherwise it has no path.
  */
 const toCallerPath = (path: string | undefined, command: Command): string | undefined => {
   if (path === undefined || !path.startsWith('/')) return path;
@@ -95,14 +95,15 @@ const toCallerPath = (path: string | undefined, command: Command): string | unde
 
     const found =
       named ??
-      findUsedOption(command, field) ??
+      // The fields around it are too general: `agent` would find the agent id of an import.
+      (index === fields.length - 1 ? findUsedOption(command, field) : undefined) ??
       // Imports take the new id as `--as`.
       (field.endsWith('_id') ? findNamed(command, 'as') : undefined);
 
     if (found !== undefined) return found;
   }
 
-  return undefined;
+  return findNamed(command, 'source') === undefined ? undefined : path;
 };
 
 /** The list of problems with a request or with a file, which have the same shape. */
