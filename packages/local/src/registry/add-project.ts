@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { resolve } from 'node:path';
 import { readProjectIdentity } from '../project/read-project-identity.js';
-import { registerProject } from './project-registry.js';
+import { registerProject, resolveProjectRoot } from './project-registry.js';
 
 type AddProjectOptions = {
   registryPath: string;
@@ -16,7 +16,8 @@ type AddProjectOptions = {
  * named after its basename.
  */
 const addProject = Effect.fn('addProject')(function* (options: AddProjectOptions) {
-  const root = resolve(options.workingDirectory, options.directory);
+  // The manifest reader refuses a root behind a symlink, such as `/tmp` on macOS.
+  const root = yield* resolveProjectRoot(resolve(options.workingDirectory, options.directory));
   const identity = yield* readProjectIdentity(root);
 
   return yield* registerProject({

@@ -132,7 +132,7 @@ attest-callback-guide/
 
 The import emits one `attest.cli-result` with `command: "agent.import"`. The probe emits a result
 whose `transport` is `callback`, whose single attempt has `status: "ok"` and
-`diagnostics.httpStatus: 202`, and whose `response.artifacts` holds both files inline. The
+`diagnostics.http_status: 202`, and whose `response.artifacts` holds both files inline. The
 `notes.md` entry was fetched from `/artifacts/notes-1`, with `media_type` taken from the response's
 `content-type`.
 

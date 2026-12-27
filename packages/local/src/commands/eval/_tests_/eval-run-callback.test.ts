@@ -300,7 +300,7 @@ test('runs a callback agent, persists inline artifacts only, and scores them as 
     result: {
       agent_id: 'coder',
       transport: 'callback',
-      attempts: [{ status: 'ok', diagnostics: { httpStatus: 202 } }],
+      attempts: [{ status: 'ok', diagnostics: { http_status: 202 } }],
       response: { output: 'Wrote answer.ts' },
     },
   });

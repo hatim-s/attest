@@ -187,9 +187,11 @@ const registerRootCommands = ({
 
   const trace = program.command('trace').description('Convert and inspect trace data.');
 
-  const traceConvert = addCommonOptions(
-    trace.command('convert').description('Convert an OTLP/HTTP JSON export to attest.trace JSON.'),
-  )
+  // It reads no project and asks nothing, so of the common options it takes only the format.
+  const traceConvert = trace
+    .command('convert')
+    .description('Convert an OTLP/HTTP JSON export to attest.trace JSON.')
+    .addOption(commonOption(outputOption()))
     .argument('<input>', 'OTLP JSON input path')
     .option('--trace-id <trace-id>', 'trace id to select from a multi-trace export')
     .option('--output-file <path>', 'trace file to write; without it the trace goes to stdout')

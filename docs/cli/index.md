@@ -56,8 +56,10 @@ Structured output implies non-interactive operation. Missing required input retu
 stable `cli_missing_input` error instead of prompting. For explicit non-interactive human
 output, add `--non-interactive`.
 
-Every command finds the project from a subfolder and accepts `--project`, `--output` and
-`--non-interactive`, before or after the command name. `--output` is always the format.
+Every command takes `--output`, which is always the format. A command that works on a project finds
+it from a subfolder and takes `--project` and `--non-interactive`. All three may stand before or
+after the command name. A command that reads no project, such as `trace convert`, refuses
+`--project`.
 `report` and `trace convert` write their file to `--output-file <path>`. `trace convert` without
 that flag prints the trace, and with `--output json` it returns the trace in `result.trace`.
 `web --output json` prints one document with the dashboard `url`, then stays running.
@@ -73,6 +75,8 @@ write `--name=--output` to pass text that is also a flag.
 ## Naming rules
 
 Every command follows these rules, and a new command must too.
+`packages/cli/src/_tests_/command-results.test.ts` runs the commands and checks their results
+against them, so add a new command there.
 
 - JSON fields are snake_case. The field name ends in its unit or kind: `_ms`, `_count`, `_hash`,
   `_at`, `_path`.

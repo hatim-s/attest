@@ -33,13 +33,13 @@ const showAuthored = Effect.fn('showAuthored')(function* (
 ) {
   switch (type) {
     case 'agent':
-      return redactAgentResource(yield* findResource(type, project.agents, id));
+      return redactAgentResource(yield* findResource(type, project.agents, id, '<id>'));
     case 'metric':
-      return redactMetricResource(yield* findResource(type, project.metrics, id));
+      return redactMetricResource(yield* findResource(type, project.metrics, id, '<id>'));
     case 'test':
-      return yield* findResource(type, project.tests, id);
+      return yield* findResource(type, project.tests, id, '<id>');
     case 'dataset': {
-      const { cases, metadata } = yield* findDataset(project, id);
+      const { cases, metadata } = yield* findDataset(project, id, '<id>');
 
       return { metadata, cases } satisfies JsonValue;
     }

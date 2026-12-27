@@ -171,7 +171,7 @@ const excerptLines = (label: string, excerpt: string): string[] => [
 ];
 
 const invocationEvidenceSchema = stripStruct({
-  diagnostics: Schema.optional(stripStruct({ stderrExcerpt: Schema.optional(Schema.String) })),
+  diagnostics: Schema.optional(stripStruct({ stderr_excerpt: Schema.optional(Schema.String) })),
   raw_excerpt: Schema.optional(stripStruct({ text: Schema.String })),
 });
 
@@ -199,7 +199,7 @@ const renderDiagnosticLines = ({ code, message: summary, details }: CliError): s
 
     if (evidence.ok) {
       const { diagnostics, raw_excerpt: rawExcerpt } = evidence.value;
-      const stderr = diagnostics?.stderrExcerpt;
+      const stderr = diagnostics?.stderr_excerpt;
       const lines = stderr?.trim() ? excerptLines('Agent stderr', stderr) : [];
 
       if (rawExcerpt?.text.trim()) lines.push(...excerptLines('Response excerpt', rawExcerpt.text));

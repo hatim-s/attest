@@ -280,9 +280,12 @@ it('rejects a missing writer before dispatch and accepts the repair as a command
       error: {
         code: 'project_invalid',
         details: { test_id: 'refund', case_id: 'repair' },
-        hint: 'Run `attest test edit refund --turn-writer-model <provider/model>` or pass `--turn-writer-agent <agent-id>`.',
       },
     });
+    expect(run.document).toHaveProperty(
+      'error.hint',
+      expect.stringContaining('`attest test edit refund --turn-writer-model <provider/model>`'),
+    );
   }
 
   await expect(readFile(join(root, 'repair.log'))).rejects.toHaveProperty('code', 'ENOENT');

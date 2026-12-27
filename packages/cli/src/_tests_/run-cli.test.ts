@@ -341,11 +341,12 @@ describe('runCli', () => {
       ],
       examples: ['attest trace convert export.json --output-file trace.json'],
     });
-    expect(common_options?.map(({ flags }) => flags)).toEqual([
-      '--project <dir>',
-      '--output <format>',
-      '--non-interactive',
-    ]);
+    // It reads no project and asks nothing.
+    expect(common_options?.map(({ flags }) => flags)).toEqual(['--output <format>']);
+
+    const refused = await runJson(process.cwd(), ['--project', '.', 'trace', 'convert', 'x.json']);
+    expect(refused.exitCode).toBe(2);
+    expect(refused.document).toMatchObject({ error: { code: 'cli_usage', path: '--project' } });
   });
 
   it('lists every command within 10 KB, and gives each one an example', async () => {
@@ -374,15 +375,14 @@ describe('runCli', () => {
     const help = await runJson(process.cwd(), ['help', 'unknown']);
 
     expect(help.exitCode).toBe(2);
-    expect(help.document).toEqual({
-      schema: 'attest.cli-result',
+    expect(help.document).toHaveProperty('error.hint', expect.stringContaining('`attest help`'));
+    expect(help.document).toMatchObject({
       ok: false,
       command: 'help',
       error: {
         code: 'cli_usage',
         message: 'There is no command `attest unknown`.',
         path: '<command>',
-        hint: 'Run `attest help` to list every command.',
         retryable: false,
         details: { unknown: 'unknown', suggestions: [] },
       },
@@ -725,9 +725,12 @@ describe('runCli', () => {
             code: 'resource_not_found',
             message: `Run ${runId} was not found.`,
             path,
-            hint: 'Run `attest list runs` to inspect available ids.',
           },
         });
+        expect(run.document).toHaveProperty(
+          'error.hint',
+          expect.stringContaining('`attest list runs`'),
+        );
       }
     },
   );

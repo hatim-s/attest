@@ -4,6 +4,7 @@ import { COMMAND_REQUEST_SCHEMA_ID } from '@attest/contracts';
 import { Option, type Command } from 'commander';
 
 import { AttestCliError } from '../../errors/cli-error.js';
+import { commandLine } from '../../help/command-path.js';
 import type { CliInteraction } from './cli-interaction.js';
 import type { PromptContext } from './required-input.js';
 
@@ -110,9 +111,19 @@ const addMutationOptions = (command: Command): Command =>
 
 /**
  * Copies common flags written before the command path onto the leaf, so actions read one
- * options object. The same flag in both positions is ambiguous and rejected.
+ * options object. The same flag in both positions is ambiguous and rejected, and so is a
+ * `--project` for a command that reads no project, which would otherwise be ignored.
  */
 const inheritCommonOptions = (program: Command, leaf: Command): void => {
+  if (
+    program.getOptionValueSource('project') === 'cli' &&
+    !leaf.options.some((option) => option.name() === 'project')
+  )
+    throw new AttestCliError('cli_usage', `${commandLine(leaf)} does not take --project.`, {
+      path: '--project',
+      hint: 'Leave out --project. This command reads no project.',
+    });
+
   for (const option of leaf.options) {
     if (!commonOptions.has(option)) continue;
     const name = option.attributeName();

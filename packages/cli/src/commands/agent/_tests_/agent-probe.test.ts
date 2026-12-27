@@ -75,7 +75,7 @@ it('shows a bounded output and warns about a fixed request imported from cURL', 
     const failure = await runJson(root, ['agent', 'test', 'wrong']);
     expect(failure.document).toMatchObject({
       ok: false,
-      error: { details: { diagnostics: { httpStatus: 200 }, raw_excerpt: { truncated: false } } },
+      error: { details: { diagnostics: { http_status: 200 }, raw_excerpt: { truncated: false } } },
     });
     expect(JSON.stringify(failure.document)).toContain('/missing');
     expect(JSON.stringify(failure.document)).toContain('Returned answer');

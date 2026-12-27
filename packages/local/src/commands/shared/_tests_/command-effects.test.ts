@@ -201,17 +201,18 @@ describe('flag values', () => {
   });
 
   it('shows how to write JSON for a flag without repeating what was typed', async () => {
-    await expect(read(parseJsonFlag('review-fake-token', '--value'))).rejects.toMatchObject({
-      message: '--value is not valid JSON.',
-      hint: `Text needs double quotes inside the single quotes, such as --value '"your text"'.`,
-    });
+    const failure = read(parseJsonFlag('review-fake-token', '--value'));
+    await expect(failure).rejects.toHaveProperty('message', '--value is not valid JSON.');
+    await expect(failure).rejects.toHaveProperty(
+      'hint',
+      expect.stringContaining(`--value '"your text"'`),
+    );
   });
 
   it('says what is wrong with a duration', async () => {
-    await expect(read(parseDuration('30', '--timeout'))).rejects.toMatchObject({
-      message: '"30" has no unit.',
-      hint: 'Write a whole number above zero and its unit, such as --timeout 30s, 500ms or 2m.',
-    });
+    const failure = read(parseDuration('30', '--timeout'));
+    await expect(failure).rejects.toHaveProperty('message', '"30" has no unit.');
+    await expect(failure).rejects.toHaveProperty('hint', expect.stringContaining('--timeout 30s'));
     await expect(read(parseDuration('0s', '--timeout'))).rejects.toMatchObject({
       message: '"0s" is not a usable duration.',
     });

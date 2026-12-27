@@ -15,7 +15,7 @@ type SchemaListItem = {
   document_id?: string;
 };
 
-type SchemaListResult = { items: SchemaListItem[] };
+type SchemaListResult = { resource_type: 'schema'; items: SchemaListItem[] };
 
 type SchemaPrintResult = SchemaListItem & { schema: JsonValue };
 
@@ -31,7 +31,10 @@ const listSchemas = (): SchemaListItem[] =>
     })
     .sort((left, right) => left.id.localeCompare(right.id));
 
-const runSchemaListCommand = (): SchemaListResult => ({ items: listSchemas() });
+const runSchemaListCommand = (): SchemaListResult => ({
+  resource_type: 'schema',
+  items: listSchemas(),
+});
 
 /**
  * Finds one schema by `attest.agent`, `agent.json` or `agent`. An id that a document carries also

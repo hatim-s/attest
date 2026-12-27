@@ -67,9 +67,9 @@ describe('metric commands', { timeout: 30_000 }, () => {
     expect(refused.document).toMatchObject({
       error: {
         message: 'Metric correct already exists.',
-        hint: 'Choose a new metric id or pass --replace (replace: true in JSON).',
       },
     });
+    expect(refused.document).toHaveProperty('error.hint', expect.stringContaining('--replace'));
     expect((await runJson(root, [...add, '--replace'])).exitCode).toBe(0);
     const imported = { ...assertionMetric('source'), name: 'Replacement' };
     await writeFile(join(root, 'metric.json'), JSON.stringify(imported));

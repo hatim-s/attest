@@ -67,13 +67,27 @@ type ConnectionAttemptEvidence = {
   raw_excerpt?: JsonValue;
 };
 
+/** Stored records keep camelCase names. A command result uses snake_case for the same fields. */
+const diagnosticsResult = (
+  diagnostics: InvocationResult['diagnostics'],
+): Record<string, JsonValue> => {
+  const redacted = redactProbeValue(diagnostics, []);
+
+  return Object.fromEntries(
+    Object.entries(isJsonObject(redacted) ? redacted : {}).map(([name, value]) => [
+      name.replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`),
+      value,
+    ]),
+  );
+};
+
 const invocationAttempts = (attempts: InvocationResult['attempts']): JsonValue =>
   attempts.map((attempt, index) => {
     const evidence: ConnectionAttemptEvidence = {
       attempt: index + 1,
       duration_ms: attempt.durationMs,
       status: attempt.status,
-      diagnostics: redactProbeValue(attempt.diagnostics, []),
+      diagnostics: diagnosticsResult(attempt.diagnostics),
       warnings: redactProbeValue(attempt.warnings, []),
     };
 
@@ -251,7 +265,7 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
           {
             attempt_count: invocation.attempts.length,
             attempts: invocationAttempts(invocation.attempts),
-            diagnostics: invocation.diagnostics,
+            diagnostics: diagnosticsResult(invocation.diagnostics),
             invocation_code: invocation.error.code,
             raw_excerpt: invocation.rawExcerpt,
           },

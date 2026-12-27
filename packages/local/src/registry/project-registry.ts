@@ -208,4 +208,4 @@ const unregisterProject = Effect.fn('unregisterProject')(function* (
   );
 });
 
-export { readRegistry, registerProject, unregisterProject, type RegistryEntry };
+export { readRegistry, registerProject, resolveProjectRoot, unregisterProject, type RegistryEntry };

@@ -82,8 +82,8 @@ const toCallerPath = (path: string | undefined, command: Command): string | unde
     const found =
       named ??
       findUsedOption(command, field) ??
-      // Imports take the new id as `--as`, and `show` takes every id as `<id>`.
-      (field.endsWith('_id') ? (findNamed(command, 'as') ?? findNamed(command, 'id')) : undefined);
+      // Imports take the new id as `--as`.
+      (field.endsWith('_id') ? findNamed(command, 'as') : undefined);
 
     if (found !== undefined) return found;
   }

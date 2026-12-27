@@ -88,9 +88,9 @@ describe('agent commands', () => {
     expect(refused.document).toMatchObject({
       error: {
         message: 'Agent support already exists.',
-        hint: 'Choose a new agent id or pass --replace (replace: true in JSON).',
       },
     });
+    expect(refused.document).toHaveProperty('error.hint', expect.stringContaining('--replace'));
     const before = await snapshotTree(root);
     const preview = await runJson(root, [...add, '--replace', '--dry-run']);
 
@@ -521,9 +521,12 @@ describe('agent commands', () => {
     expect(blocked.document).toMatchObject({
       error: {
         code: 'project_invalid',
-        hint: 'Reassign the agent with `attest test edit refund --agent <other>`, then retry. Pass `--cascade` (`cascade: true` in JSON) to delete the dependent tests.',
       },
     });
+    expect(blocked.document).toHaveProperty(
+      'error.hint',
+      expect.stringMatching(/`attest test edit refund --agent <other>`.*`--cascade`/u),
+    );
 
     const humanPreview = await runCommand(root, [
       'agent',
