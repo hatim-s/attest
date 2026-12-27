@@ -75,7 +75,7 @@ metrics in a sandbox instead of on your machine, set `metric_sandbox` in the eva
 
 A case with at least one exec metric then gets one Vercel sandbox, booted from `image` when you
 set one and from `vercel/sandbox/universal` otherwise; other cases get none. Credentials are the
-ones listed in [ENV](../ENV.md). The command runs from the workspace root with the request on
+ones listed in [ENV](https://github.com/hatim-s/attest/blob/main/docs/ENV.md). The command runs from the workspace root with the request on
 stdin. The request is written to `attest/metric-request.json` and the artifacts under
 `attest/artifacts/`.
 

@@ -26,3 +26,5 @@ npx attest list agents
 ```
 
 Follow the [evaluation quickstart](https://github.com/hatim-s/attest/blob/main/docs/quickstart.md) to add a dataset and metric and run an evaluation. See the [CLI guide](https://github.com/hatim-s/attest/blob/main/docs/cli/index.md) for commands and [GitHub issues](https://github.com/hatim-s/attest/issues) to report a problem.
+
+The installed package includes the documentation map at `node_modules/@attest/cli/llms.txt` and the user guides at `node_modules/@attest/cli/docs/index.md`.

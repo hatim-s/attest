@@ -23,6 +23,27 @@ const packageNames = [
   'schemas',
 ];
 
+const cliDocs = [
+  'index.md',
+  'quickstart.md',
+  'TELEMETRY.md',
+  'cli',
+  'concepts',
+  'integrations',
+  'reference',
+  'specs',
+];
+
+/** Copies the installed documentation map and the pages it points to. */
+const stageCliDocs = async (staged: string): Promise<void> => {
+  await mkdir(join(staged, 'docs'));
+  await cp(join(root, 'llms.txt'), join(staged, 'llms.txt'));
+
+  for (const entry of cliDocs) {
+    await cp(join(root, 'docs', entry), join(staged, 'docs', entry), { recursive: true });
+  }
+};
+
 /** Packs only built artifacts, rewriting workspace references to the exact release version. */
 const packRelease = async (): Promise<void> => {
   const manifests = await Promise.all(
@@ -70,6 +91,11 @@ const packRelease = async (): Promise<void> => {
       } catch (error) {
         if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error;
         throw new Error(`Missing README.md for ${manifest.name}.`, { cause: error });
+      }
+
+      if (directory === 'cli') {
+        await stageCliDocs(staged);
+        manifest.files.push('docs', 'llms.txt');
       }
 
       for (const dependencies of [manifest.dependencies, manifest.optionalDependencies]) {
