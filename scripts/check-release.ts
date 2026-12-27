@@ -72,7 +72,7 @@ const checkRelease = async (): Promise<void> => {
     assert.equal(evaluation.result.verdict, 'pass');
     assert(isString(evaluation.result.run_id));
     assert.ok(evaluation.result.run_id);
-    projectCli('report', evaluation.result.run_id, '--output', 'report.html');
+    projectCli('report', evaluation.result.run_id, '--html', 'report.html');
     assert.match(await readFile(join(projectDirectory, 'report.html'), 'utf8'), /<html/);
 
     // Resolve only installed packages. This catches workspace symlink and missing asset mistakes.

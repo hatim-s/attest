@@ -4,6 +4,7 @@ import { turnWriterSchema } from '../project/resources/test.js';
 import { jsonValueSchema, resourceIdSchema } from '../project/shared.js';
 import { nonnegativeIntegerSchema, timestampSchema } from '../schema/scalars.js';
 import { caseOutcomeSchema } from './execution.js';
+import { evalRunIdSchema } from './run.js';
 
 /** Longest reason, in UTF-16 units, so one always fits a terminal line and a JSONL event. */
 const CASE_REASON_LIMIT = 300;
@@ -11,17 +12,38 @@ const CASE_REASON_LIMIT = 300;
 /** Most cases a run result names; `attest show run` lists the rest. */
 const FAILING_CASE_LIMIT = 20;
 
+/** Most regressed cases a run result names; `attest diff` lists the rest. */
+const REGRESSED_CASE_LIMIT = 20;
+
 const caseReasonSchema = Schema.NonEmptyString.check(Schema.isMaxLength(CASE_REASON_LIMIT));
 
 const caseResultVerdictSchema = Schema.Literals(['pass', 'fail', 'error']);
 
 const durationSchema = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
 
-/** Names one case that did not pass and says why in one line. */
+/** What each metric concluded, without its text; an errored metric has a kind and no score. */
+const metricOutcomesSchema = Schema.Array(
+  Schema.Union([
+    Schema.Struct({
+      name: Schema.NonEmptyString,
+      status: Schema.Literal('evaluated'),
+      score: Schema.Finite,
+      pass: Schema.Boolean,
+    }),
+    Schema.Struct({
+      name: Schema.NonEmptyString,
+      status: Schema.Literal('error'),
+      kind: Schema.NonEmptyString,
+    }),
+  ]),
+);
+
+/** Names one case that did not pass and says why in one line. A long list leaves out `metrics`. */
 const failingCaseSchema = Schema.Struct({
   test_id: resourceIdSchema,
   case_id: resourceIdSchema,
   verdict: Schema.Literals(['fail', 'error']),
+  metrics: Schema.optional(metricOutcomesSchema),
   reason: caseReasonSchema,
 });
 
@@ -31,26 +53,32 @@ const failingCaseListSchema = Schema.Struct({
   omitted_failing_cases: nonnegativeIntegerSchema,
 });
 
-/** What each metric concluded, without its text; an errored metric has no score. */
-const metricOutcomesSchema = Schema.Array(
-  Schema.Union([
-    Schema.Struct({
-      name: Schema.NonEmptyString,
-      status: Schema.Literal('evaluated'),
-      score: Schema.Finite,
-      pass: Schema.Boolean,
-    }),
-    Schema.Struct({ name: Schema.NonEmptyString, status: Schema.Literal('error') }),
-  ]),
-);
+const caseIdentitySchema = Schema.Struct({ test_id: resourceIdSchema, case_id: resourceIdSchema });
 
 /** The cases a sampled run picked, bounded like the failing list. Absent without sampling. */
 const sampledCaseFields = {
-  sampled_cases: Schema.optional(
-    Schema.Array(Schema.Struct({ test_id: resourceIdSchema, case_id: resourceIdSchema })),
-  ),
+  sampled_cases: Schema.optional(Schema.Array(caseIdentitySchema)),
   omitted_sampled_cases: Schema.optional(nonnegativeIntegerSchema),
 };
+
+/**
+ * How a run compares with the baseline it was given. `counts` has the names and meaning `attest
+ * diff` gives them. `newly_errored` counts the cases that error now and did not in the baseline.
+ */
+const baselineComparisonSchema = Schema.Struct({
+  baseline_run_id: evalRunIdSchema,
+  counts: Schema.Struct({
+    added: nonnegativeIntegerSchema,
+    removed: nonnegativeIntegerSchema,
+    fixed: nonnegativeIntegerSchema,
+    regressed: nonnegativeIntegerSchema,
+    still_passing: nonnegativeIntegerSchema,
+    still_failing: nonnegativeIntegerSchema,
+  }),
+  newly_errored: nonnegativeIntegerSchema,
+  regressed_cases: Schema.Array(caseIdentitySchema).check(Schema.isMaxLength(REGRESSED_CASE_LIMIT)),
+  omitted_regressed_cases: nonnegativeIntegerSchema,
+});
 
 /** One case as `attest show run` lists it. */
 const caseResultSchema = Schema.Struct({
@@ -79,7 +107,11 @@ const caseMetricDetailSchema = Schema.Union([
   Schema.Struct({
     ...caseMetricIdentityFields,
     status: Schema.Literal('error'),
-    error: Schema.Struct({ kind: Schema.NonEmptyString, message: Schema.NonEmptyString }),
+    error: Schema.Struct({
+      kind: Schema.NonEmptyString,
+      message: Schema.NonEmptyString,
+      stderr_excerpt: Schema.optional(Schema.String),
+    }),
   }),
 ]);
 
@@ -141,6 +173,8 @@ const caseDetailSchema = Schema.Struct({
   trace: Schema.optional(traceSummarySchema),
 });
 
+type BaselineComparison = typeof baselineComparisonSchema.Type;
+
 type CaseDetail = typeof caseDetailSchema.Type;
 
 type CaseResult = typeof caseResultSchema.Type;
@@ -160,12 +194,15 @@ type TraceSummary = typeof traceSummarySchema.Type;
 export {
   CASE_REASON_LIMIT,
   FAILING_CASE_LIMIT,
+  REGRESSED_CASE_LIMIT,
+  baselineComparisonSchema,
   caseDetailSchema,
   caseReasonSchema,
   caseResultSchema,
   failingCaseListSchema,
   metricOutcomesSchema,
   sampledCaseFields,
+  type BaselineComparison,
   type CaseDetail,
   type CaseResult,
   type CaseTurn,

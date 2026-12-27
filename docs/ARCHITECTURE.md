@@ -247,6 +247,12 @@ integration is provided by this ownership chunk. Large stores can exceed busy_ti
 real-store migration requires approval and an offline window. The v2 schema here is
 unreleased; earlier disposable v2 fixtures must be recreated rather than reopened.
 
+Migration v2 to v3 removes the list of error codes from `cases.error_code`, because core's record
+schema already owns it. SQLite cannot alter a check, so v3 rebuilds `cases` in one transaction, with
+foreign keys off so that dropping the old table keeps metric results and spans. Readers accept a v2
+store, because only writes met the check. An older Attest rejects a v3 store with SCHEMA_TOO_NEW.
+No user store was migrated while developing v3.
+
 These measurements and JSON batching describe the local SQLite adapter. D1 needs its
 own adapter and execution evidence under its 100-bound-parameter constraint; local
 1,000-element IN queries are not evidence for that host. Dashboard metadata hydration and case-window outcome batches use JSON parameters rather than one parameter per item. Other local IN lists are not D1 execution proof. Project overview lastRunAt is the newest eval slice timestamp, not the newest run across all schemas.

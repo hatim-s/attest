@@ -1,8 +1,8 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { evalEventSchema, evalEventStreamSchema, parseWithSchemaSync } from '@attest/contracts';
-import { runCommand, runJson } from './support/cli-test-support.js';
+import { createEmptyProject, runCommand, runJson } from './support/cli-test-support.js';
 import { createStoryProject, ids } from './support/story-project.js';
 
 /** Validate the complete event stream before inspecting individual stories. */
@@ -154,40 +154,38 @@ it('keeps structured inputs intact and applies a metric override for just one tu
   ]);
 
   expect(run.exitCode).toBe(1);
-  const [completed] = completedCases(run.output);
-  const show = await runJson(root, ['show', 'run', completed!.data.run_id]);
+  const structured = await runJson(root, ['show', 'case', 'structured']);
+  const corrected = await runJson(root, ['show', 'case', 'writer-correction']);
 
-  expect(show.document).toMatchObject({
+  expect(structured.document).toMatchObject({
     result: {
       resource: {
-        stories: [
+        turns: [
+          { turn_id: 'first', metrics: [{ name: 'first' }, { name: 'second' }] },
           {
-            case_id: 'structured',
-            story_evidence: [
-              { metrics: [{ metricName: 'first' }, { metricName: 'second' }] },
-              {
-                input: { edit: 'paint' },
-                metrics: [{ metricName: 'first' }, { metricName: 'second' }],
-              },
-              {
-                input: 'Keep it',
-                metrics: [{ metricName: 'first' }],
-                generated: {
-                  writer: { agent_id: 'customer' },
-                  instructions: 'Keep it',
-                  status: 'completed',
-                },
-              },
-            ],
+            turn_id: 'paint',
+            input: { edit: 'paint' },
+            expected: 'private-1',
+            output: 'fixed',
+            metrics: [{ name: 'first' }, { name: 'second' }],
           },
           {
-            case_id: 'writer-correction',
-            story_evidence: [
-              { verdict: 'fail' },
-              { verdict: 'fail' },
-              { input: 'Keep it Restore size', verdict: 'pass' },
-            ],
+            turn_id: 'keep',
+            input: 'Keep it',
+            metrics: [{ name: 'first' }],
+            generated_by: { writer: { agent_id: 'customer' }, instructions: 'Keep it' },
           },
+        ],
+      },
+    },
+  });
+  expect(corrected.document).toMatchObject({
+    result: {
+      resource: {
+        turns: [
+          { verdict: 'fail' },
+          { verdict: 'fail' },
+          { input: 'Keep it Restore size', verdict: 'pass' },
         ],
       },
     },
@@ -216,6 +214,15 @@ it('stores a writer error on its turn while a concurrent story passes', async ()
     },
     execution: { diagnostics: { stderrExcerpt: 'customer model is offline\n' } },
   });
+
+  const reason =
+    'turn "keep": invalid_envelope: Turn writer customer failed for turn keep: Scripted writer outage (stderr: customer model is offline)';
+
+  expect(failed?.reason?.startsWith(reason)).toBe(true);
+  const shown = await runCommand(root, ['show', 'case', 'writer-broken']);
+  expect(shown.output.join('\n')).toMatch(
+    /Turn 2 "keep": error.*\n {2}Written by agent customer from:\n {4}Keep it/u,
+  );
 });
 
 it('rejects a missing writer before dispatch and accepts the repair as a command request', async () => {
@@ -249,4 +256,53 @@ it('rejects a missing writer before dispatch and accepts the repair as a command
 
   expect(edited.exitCode).toBe(0);
   expect((await runJson(root, ['project', 'validate'])).exitCode).toBe(0);
+});
+
+it('hides a value bound to the turn writer from turns recorded before the writer runs', async () => {
+  const secret = 'writer-only-value-4417';
+  vi.stubEnv('STORY_WRITER_KEY', secret);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const root = await createEmptyProject();
+
+  const reply = (output: string) =>
+    `console.log(JSON.stringify({ protocol: 'attest.agent-invocation', output: ${output} }));`;
+
+  await writeFile(join(root, 'agent.mjs'), reply(`'the key is ${secret}'`));
+  await writeFile(join(root, 'writer.mjs'), reply(`'go on'`));
+  const argv = (file: string) => JSON.stringify([process.execPath, file]);
+  const turn = JSON.stringify({ id: 'next', generate: 'Go on' });
+
+  for (const args of [
+    ['agent', 'add', 'leaky', '--argv-json', argv('./agent.mjs')],
+    [
+      'agent',
+      'add',
+      'customer',
+      '--argv-json',
+      argv('./writer.mjs'),
+      '--env',
+      'KEY=STORY_WRITER_KEY',
+    ],
+    ['test', 'add', 'talk', '--agent', 'leaky', '--turn-writer-agent', 'customer'],
+    ['test', 'case', 'add', 'talk', '--id', 'one', '--input', '"Hi"', '--turn', turn],
+  ]) {
+    const setup = await runJson(root, args);
+    expect(setup.exitCode, JSON.stringify(setup.document)).toBe(0);
+  }
+
+  const run = await runCommand(root, ['eval', 'run', 'talk', '--output', 'jsonl']);
+  const [completed] = completedCases(run.output);
+  const receipts = completed?.data.story_turns ?? [];
+  expect(receipts).toHaveLength(2);
+
+  for (const { path } of receipts) {
+    const stored = await readFile(join(root, path), 'utf8');
+    expect(stored).toContain('the key is [REDACTED]');
+    expect(stored).not.toContain(secret);
+  }
+
+  const database = await readFile(join(root, '.attest/runs.db'));
+  expect(database.includes(secret)).toBe(false);
 });

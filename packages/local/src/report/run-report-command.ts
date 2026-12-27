@@ -133,6 +133,7 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
   return {
     caseCount: cases.length,
     outputPath,
+    runId: runWithCases.run.id,
     totalCaseCount: runWithCases.totalCaseCount,
     truncated: truncated,
   };

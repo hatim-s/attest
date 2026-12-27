@@ -9,6 +9,7 @@ import {
 import {
   caseReason,
   failedCheckReasons,
+  metricStderr,
   StoreError,
   summarizeCaseRecord,
   type CaseRecord,
@@ -145,7 +146,11 @@ const toMetricDetail = (metric: StoredMetricEvaluation): CaseDetail['metrics'][n
         pass: metric.pass,
         failed_checks: failedCheckReasons(metric),
       }
-    : { ...identity, status: metric.status, error: metric.error };
+    : {
+        ...identity,
+        status: metric.status,
+        error: { ...metric.error, stderr_excerpt: metricStderr(metric) },
+      };
 };
 
 const toTurn = (turn: StoredStoryTurn, authored: TestCase | undefined): CaseTurn => ({

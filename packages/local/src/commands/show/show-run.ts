@@ -7,6 +7,7 @@ import {
   toMetricOutcomes,
   type CaseRecord,
   type CaseSummary,
+  type RunRecord,
   type RunStore,
 } from '@attest/core';
 
@@ -16,6 +17,7 @@ import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
 import { missingRun, resolveRunId } from '../run-store/resolve-run-id.js';
 import { withRunNotFound } from '../run-store/run-not-found.js';
 import type { CaseFilter, RunShowResource } from '../shared/command-result.js';
+import { recordedEvalRun } from './recorded-eval-run.js';
 
 /** Bounds the output and the per-case reads. The dashboard and the report page through the rest. */
 const SHOWN_CASE_LIMIT = 100;
@@ -35,28 +37,65 @@ const toCaseResult = (record: CaseRecord): CaseResult => {
   return verdict === 'pass' ? result : { ...result, reason: caseReason(record) };
 };
 
-/** Lists the matching cases in completion order, reading the evidence of only those it returns. */
+/** Lists the turns of the stories among the listed cases. It never includes prompts or outputs. */
+const toStories = (records: readonly CaseRecord[]): NonNullable<RunShowResource['stories']> =>
+  records.flatMap(({ suiteName, caseId, diagnostics }) =>
+    diagnostics.storyTurns === undefined
+      ? []
+      : [{ test_id: suiteName, case_id: caseId, story_turns: diagnostics.storyTurns }],
+  );
+
+const caseKey = (testId: string, caseId: string): string => JSON.stringify([testId, caseId]);
+
+/**
+ * Puts cases in the order the run selected them, which is the order `eval run` lists them in. The
+ * store returns completion order, and a run that is not an eval run keeps it.
+ */
+const inSelectedOrder = (run: RunRecord, cases: readonly CaseSummary[]): readonly CaseSummary[] => {
+  const recorded = recordedEvalRun(run);
+
+  if (recorded === undefined) return cases;
+
+  const positions = new Map(
+    recorded.snapshot.selected_cases.map(({ test_id, case_id }, index) => [
+      caseKey(test_id, case_id),
+      index,
+    ]),
+  );
+
+  const positionOf = ({ suiteName, caseId }: CaseSummary): number =>
+    positions.get(caseKey(suiteName, caseId)) ?? positions.size;
+
+  return cases.toSorted((left, right) => positionOf(left) - positionOf(right));
+};
+
+/** Lists the matching cases in selected order, reading the evidence of only those it returns. */
 const listRunCases = Effect.fn('listRunCases')(function* (
   store: RunStore,
-  runId: string,
+  run: RunRecord,
   filter: CaseFilter,
 ) {
   const matching: CaseSummary[] = [];
   let cursor: string | undefined;
 
   do {
-    const page = yield* store.listCaseSummaries(runId, { cursor, limit: MAX_PAGE_LIMIT });
+    const page = yield* store.listCaseSummaries(run.id, { cursor, limit: MAX_PAGE_LIMIT });
     matching.push(...page.items.filter(({ verdict }) => filter === 'all' || verdict !== 'pass'));
     cursor = page.nextCursor;
   } while (cursor !== undefined);
 
-  const cases = yield* Effect.forEach(
-    matching.slice(0, SHOWN_CASE_LIMIT),
-    ({ suiteName, caseId }) =>
-      store.getCase(runId, suiteName, caseId).pipe(Effect.map(toCaseResult)),
+  const records = yield* Effect.forEach(
+    inSelectedOrder(run, matching).slice(0, SHOWN_CASE_LIMIT),
+    ({ suiteName, caseId }) => store.getCase(run.id, suiteName, caseId),
   );
 
-  return { case_filter: filter, cases, omitted_cases: matching.length - cases.length };
+  const listed = {
+    case_filter: filter,
+    cases: records.map(toCaseResult),
+    omitted_cases: matching.length - records.length,
+  };
+
+  return run.labels?.stories === 'true' ? { ...listed, stories: toStories(records) } : listed;
 });
 
 /** Reads one run with a bounded list of its cases. */
@@ -69,24 +108,12 @@ const showRun = Effect.fn('showRun')(function* (
       withReadonlyRunStore(project.root, (store) =>
         Effect.gen(function* () {
           const id = yield* resolveRunId(store, options.id);
-          const summary = toSafeRunSummary(yield* store.getRun(id));
+          const stored = yield* store.getRun(id);
 
-          const resource: RunShowResource = {
-            ...summary,
-            ...(yield* listRunCases(store, id, options.cases)),
-          };
-
-          // Ordinary runs need no story index. It never includes raw prompts or outputs.
-          if (summary.labels?.stories !== 'true') return resource;
-          const { cases } = yield* store.getRunWithCases(id);
-
-          const stories = cases.flatMap(({ suiteName, caseId, diagnostics }) =>
-            diagnostics.storyTurns === undefined
-              ? []
-              : [{ test_id: suiteName, case_id: caseId, story_turns: diagnostics.storyTurns }],
-          );
-
-          return { ...resource, stories };
+          return {
+            ...toSafeRunSummary(stored),
+            ...(yield* listRunCases(store, stored, options.cases)),
+          } satisfies RunShowResource;
         }),
       ),
     () => missingRun(options.id),
