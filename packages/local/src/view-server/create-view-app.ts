@@ -10,6 +10,8 @@ const forbidden: ApiErrorEnvelope = {
 
 const SAFE_METHODS = new Set(['GET', 'HEAD']);
 
+const isApiPath = (pathname: string) => pathname === '/api' || pathname.startsWith('/api/');
+
 /** What a browser's `Sec-Fetch-Site` may say for a request the dashboard sent or a user typed. */
 const OWN_FETCH_SITES = new Set(['same-origin', 'none']);
 
@@ -32,10 +34,10 @@ const isAllowedRequest = (request: Request, allowedOrigin: string | undefined): 
   const site = request.headers.get('Sec-Fetch-Site');
 
   if (site !== null && !OWN_FETCH_SITES.has(site)) {
-    // A link can open the dashboard shell. Its API requests still require the dashboard origin.
+    // A link can open a dashboard page. The API still requires the dashboard origin.
     return (
       request.method === 'GET' &&
-      pathname === '/' &&
+      !isApiPath(pathname) &&
       !request.headers.has('Origin') &&
       request.headers.get('Sec-Fetch-Mode') === 'navigate' &&
       request.headers.get('Sec-Fetch-Dest') === 'document'
@@ -76,6 +78,16 @@ const createViewApp = (options: CreateViewAppOptions): Hono => {
 
   app.get('/', (context) => context.html(dashboardHtml));
   app.route('/api', createApiApp({ catalog: options.catalog, control: options.control }));
+
+  // The dashboard keeps its page after `#`, which a typed or shortened address often lacks. Only a
+  // page load is sent on, so a missing icon or script still gets a 404.
+  app.get('*', (context) => {
+    const { pathname, search } = new URL(context.req.url);
+
+    return !isApiPath(pathname) && (context.req.header('Accept') ?? '').includes('text/html')
+      ? context.redirect(`/#${pathname}${search}`)
+      : context.notFound();
+  });
 
   return app;
 };

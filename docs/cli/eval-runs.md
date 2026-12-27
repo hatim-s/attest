@@ -219,9 +219,11 @@ stable artifact error identities. `report` snapshots carry the record of the pro
 registry on the same port, and cannot be combined with `--store`. See
 [project registry and dashboard](./index.md#project-registry-and-dashboard).
 
-The dashboard and its read API are project scoped. Dashboard routes:
+The dashboard and its read API are project scoped. Dashboard routes come after `#` in the address,
+as in `http://127.0.0.1:4412/#/projects/<key>`. The local server sends the same path without `#` to
+the right page. Dashboard routes:
 
-- `/`: every project.
+- `/`: every project. With a single project it opens that project, and in a report the run.
 - `/projects/<key>`: the project's pass-rate trend, cases per day and evals.
 - `/projects/<key>/runs`: every run of the project.
 - `/projects/<key>/runs/<run-id>`: opens the eval run page when the run has one eval, otherwise
