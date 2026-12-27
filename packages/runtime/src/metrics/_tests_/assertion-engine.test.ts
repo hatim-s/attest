@@ -301,7 +301,7 @@ const leafCases: LeafCase[] = [
     check: { tool_calls: { count: 0 } },
     customDocument: { ...document, trace: null },
     passed: false,
-    reason: /no trace emitted/,
+    reason: /no valid trace was recorded/,
   },
 ];
 

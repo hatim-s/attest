@@ -66,7 +66,7 @@ const evaluateToolCallsCheck = (
   check: LeafCheck<'tool_calls'>,
   trace: Trace | null,
 ): CheckEvaluation => {
-  if (trace === null) return { passed: false, reason: 'no trace emitted' };
+  if (trace === null) return { passed: false, reason: 'no valid trace was recorded' };
 
   const chronologicalTools = orderSpans(trace.spans.filter((span) => span.kind === 'tool'));
 

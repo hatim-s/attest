@@ -16,7 +16,7 @@ const detail: CaseDetail = {
   started_at: '2026-01-01T00:00:00.000Z',
   duration_ms: 1,
   attempt_count: 1,
-  warnings: [FORGED],
+  warnings: [{ code: 'invalid_trace', message: FORGED }],
   input: 'hello',
   output: FORGED,
   error: { message: FORGED },

@@ -126,7 +126,7 @@ const renderCaseDetail = (detail: CaseDetail): string => {
     ...(reason === undefined ? [] : [`  reason: ${toTerminalLine(reason)}`]),
     `  started: ${detail.started_at}`,
     `  duration: ${Math.round(detail.duration_ms)} ms, attempts: ${detail.attempt_count}`,
-    ...detail.warnings.map((warning) => toTerminalLine(warning)),
+    ...detail.warnings.map(({ message }) => `  warning: ${toTerminalLine(message)}`),
     ...renderEvidence(detail),
     ...(lifecycle_error === undefined
       ? []
