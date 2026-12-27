@@ -268,8 +268,8 @@ and child destinations are rejected.
 
 Without mappings, JSON and JSONL objects are treated as canonical case candidates. A CSV with a
 column named exactly `input` maps `id`, `input`, `expected`, `folder` and `tags` by name. The first
-`--map` turns that off, so map every column you want. An empty `id`, `folder` or `tags` cell leaves
-the field out, and a `tags` cell lists tags as `a,b` or `a;b`. A source without records fails, in
+`--map` turns that off, so map every column you want. An empty `id`, `expected`,
+`folder` or `tags` cell leaves the field out. In JSON and JSONL, `"expected": ""` is a value to compare with, and a `tags` cell lists tags as `a,b` or `a;b`. A source without records fails, in
 every format. Every row is
 validated before any write. Malformed JSONL, invalid rows, missing mappings, and collisions are
 aggregated in stable source order; diagnostics contain locations and repair hints but not source

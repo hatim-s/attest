@@ -25,11 +25,9 @@ type TestAddRequest = TestRequest<'test.add'>;
 /** Most case ids a warning lists. */
 const LISTED_CASE_LIMIT = 5;
 
-/** An empty CSV cell is an empty string, which says nothing to compare with either. */
+/** An empty string is a value to compare with, for an agent that must stay silent. */
 const hasExpected = ({ expected, story }: TestCase): boolean =>
-  [{ expected }, ...(story?.turns ?? [])].some(
-    (part) => part.expected !== undefined && part.expected !== '',
-  );
+  [{ expected }, ...(story?.turns ?? [])].some((part) => part.expected !== undefined);
 
 /**
  * Refuses a check that could not pass for any case, because every case lacks the expected value it

@@ -513,7 +513,9 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
         check: 'output-equals',
       });
 
+    const empty = await writeSource(root, 'empty.csv', 'input,expected\nx,\n');
     const before = await snapshotProject(root);
+    await expect(addChecked(empty)).rejects.toMatchObject({ path: '/check' });
     await expect(addChecked(none)).rejects.toMatchObject({
       code: 'project_invalid',
       path: '/check',
@@ -525,6 +527,29 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
     const warning = added.warnings?.find(({ code }) => code === 'expected_value_missing');
     expect(warning?.message).toContain('7 of 8 cases');
     expect(warning?.message).toContain('c1, c2, c3, c4, c5, and 2 more');
+  });
+
+  it('takes an empty string in JSON as an expected value', async () => {
+    const root = await createProject();
+    await writeSource(root, 'blank.json', '[{"id":"blank","input":"","expected":""}]');
+
+    const added = await mutate(root, {
+      schema,
+      command: 'test.add',
+      test: {
+        schema: TEST_RESOURCE_SCHEMA_ID,
+        id: 'silent',
+        name: 'silent',
+        agent_id: 'support',
+        cases: [],
+        datasets: [],
+        metrics: [],
+      },
+      case_import: { source: 'blank.json', options: {} },
+      check: 'output-equals',
+    });
+
+    expect(added.warnings ?? []).toEqual([]);
   });
 
   it('refuses to attach a dataset twice', async () => {

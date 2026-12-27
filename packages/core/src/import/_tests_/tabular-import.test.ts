@@ -220,15 +220,13 @@ describe('CSV columns and empty sources', () => {
     importTabularCases({ format: 'csv', mappings, source });
 
   it('maps the columns named like case fields and names the ones it ignores', () => {
-    const result = csv(
-      'id,input,expected,tags,folder,note\nfirst,hi,HI,"a, b",greet,x\n,yo,YO,,,\n',
-    );
+    const result = csv('id,input,expected,tags,folder,note\nfirst,hi,HI,"a, b",greet,x\n,yo,,,,\n');
 
     expect(result.cases).toMatchObject([
       { id: 'first', input: 'hi', expected: 'HI', tags: ['a', 'b'], folder: 'greet' },
-      { input: 'yo', expected: 'YO' },
+      { input: 'yo' },
     ]);
-    expect(result.cases[1]).not.toHaveProperty('tags');
+    expect(Object.keys(result.cases[1] ?? {}).toSorted()).toEqual(['id', 'input']);
     expect(result.ignoredColumns).toEqual(['note']);
   });
 
