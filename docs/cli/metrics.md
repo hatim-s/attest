@@ -120,6 +120,8 @@ Adding the metric needs no key.
 The judge returns a score from 0 to 1. `--threshold` is the lowest score that passes, 0.8 by default. The
 judge sees the input, the output, `expected`, the earlier turns of a story and a summary of the trace.
 
+Attest [reuses a stored answer](../concepts/eval-lifecycle.md#reuse-of-judge-answers) when the output, the
+rubric and the model did not change.
 [Environment variables](https://github.com/hatim-s/attest/blob/main/docs/ENV.md#cli-and-model-providers)
 explains how to use a compatible gateway.
 

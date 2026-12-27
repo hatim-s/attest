@@ -21,8 +21,10 @@ Cases run at the same time, 4 by default, and finish in any order. Reports keep 
 
 ## Reuse of judge answers
 
-When two cases of a run send the same request to a judge at the same time, Attest calls the provider once and
-uses the answer for both. Each case still applies its own threshold.
+Attest stores each successful judge answer in `.attest/runs.db`. When a later case, in this run or in another
+one, sends exactly the same request to the same model, Attest uses the stored answer and does not call the
+provider. So a second run with the same outputs costs nothing and gets the same scores. Each case still applies
+its own threshold. A failed call is not stored.
 
 ## Lifecycle hooks and worker directories
 

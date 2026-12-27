@@ -16,8 +16,8 @@ attest test add faq --agent text-bot --cases cases.jsonl --check output-contains
 attest test case list faq
 ```
 
-`--check output-contains` passes a case when the output contains its `expected` value. `--check
-output-equals` needs an exact match. Both add the metric if the project does not have it. For any other
+`--check output-contains` passes a case when the output contains its `expected` value.
+`--check output-equals` needs an exact match. Both add the metric if the project does not have it. For any other
 way to grade, [write a metric](./metrics.md) and attach it with `--metric <id>`.
 
 The import is all or nothing. One bad row, and Attest changes nothing.
