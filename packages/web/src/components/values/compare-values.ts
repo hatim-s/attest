@@ -1,3 +1,5 @@
+// The package entry also brings in its word, line and JSON comparisons.
+import { diffArrays } from 'diff/lib/diff/array.js';
 import { isJsonArray, isJsonObject, isString, type JsonValue } from '@attest/contracts';
 
 /** A stretch of a shown value, and whether the other value lacks it. */
@@ -7,66 +9,36 @@ type MarkedValue = { format: 'text' | 'json'; pieces: Piece[] };
 
 type ValueComparison =
   | { kind: 'same' }
+  /** Something was redacted from two values that otherwise match, so their match proves nothing. */
+  | { kind: 'redacted' }
+  /** The comparison took too long, which only values with little in common do. */
+  | { kind: 'unlike' }
   /** `spacing` means only spaces and line breaks differ, which marks alone would not show. */
   | { kind: 'differs' | 'spacing'; left: MarkedValue; right: MarkedValue };
 
-/** The exact comparison fills a table of left by right, so a larger one is not worth its time. */
-const TABLE_LIMIT = 1_000_000;
+/** What every recorder writes in place of a secret. */
+const REDACTED = '[REDACTED]';
+
+/** Marks help with values that are mostly alike, and those take a few milliseconds. */
+const COMPARE_LIMIT_MS = 100;
 
 /** Texts that share fewer words than this are marked whole: stray common words are only noise. */
 const LEAST_SHARED = 1 / 3;
 
-/**
- * Says which items of each list belong to their longest common subsequence. Past the table limit
- * everything between the common start and end counts as different.
- */
+/** Says which items of each list the other one has in the same order, or nothing when it takes too long. */
 const findShared = (left: readonly string[], right: readonly string[]) => {
-  const inLeft = left.map(() => false);
-  const inRight = right.map(() => false);
-  const shorter = Math.min(left.length, right.length);
-  let start = 0;
-  let end = 0;
+  const changes = diffArrays([...left], [...right], { timeout: COMPARE_LIMIT_MS });
 
-  while (start < shorter && left[start] === right[start]) {
-    inLeft[start] = true;
-    inRight[start] = true;
-    start += 1;
-  }
+  if (changes === undefined) return undefined;
 
-  while (end < shorter - start && left.at(-1 - end) === right.at(-1 - end)) {
-    end += 1;
-    inLeft[left.length - end] = true;
-    inRight[right.length - end] = true;
-  }
-
-  const rows = left.length - start - end;
-  const columns = right.length - start - end;
-
-  if (rows * columns === 0 || rows * columns > TABLE_LIMIT) return { inLeft, inRight };
-
-  // Each cell holds the longest match between what is left of both lists from that point on.
-  const width = columns + 1;
-  const lengths = new Uint32Array((rows + 1) * width);
-  const lengthAt = (row: number, column: number) => lengths[row * width + column] ?? 0;
-
-  for (let row = rows - 1; row >= 0; row -= 1)
-    for (let column = columns - 1; column >= 0; column -= 1)
-      lengths[row * width + column] =
-        left[start + row] === right[start + column]
-          ? lengthAt(row + 1, column + 1) + 1
-          : Math.max(lengthAt(row + 1, column), lengthAt(row, column + 1));
-
-  for (let row = 0, column = 0; row < rows && column < columns;) {
-    if (left[start + row] === right[start + column]) {
-      inLeft[start + row] = true;
-      inRight[start + column] = true;
-      row += 1;
-      column += 1;
-    } else if (lengthAt(row + 1, column) >= lengthAt(row, column + 1)) row += 1;
-    else column += 1;
-  }
-
-  return { inLeft, inRight };
+  return {
+    inLeft: changes.flatMap(({ added, removed, value }) =>
+      added ? [] : value.map(() => !removed),
+    ),
+    inRight: changes.flatMap(({ added, removed, value }) =>
+      removed ? [] : value.map(() => !added),
+    ),
+  };
 };
 
 const isSpace = (text: string) => text.trim() === '';
@@ -102,7 +74,11 @@ const compareTexts = (left: string, right: string): ValueComparison => {
 
   const leftWords = toWords(left);
   const rightWords = toWords(right);
-  const { inLeft, inRight } = findShared(leftWords, rightWords);
+  const found = findShared(leftWords, rightWords);
+
+  if (found === undefined) return { kind: 'unlike' };
+
+  const { inLeft, inRight } = found;
   const countWords = (words: readonly string[]) => words.filter((word) => !isSpace(word)).length;
   const shared = countWords(leftWords.filter((_, index) => inLeft[index]));
   const longer = Math.max(countWords(leftWords), countWords(rightWords));
@@ -157,7 +133,11 @@ const compareJson = (left: JsonValue, right: JsonValue): ValueComparison => {
   // A comma only says that another line follows, so it is not a difference in this one.
   const withoutComma = (line: string) => line.replace(/,$/u, '');
 
-  const { inLeft, inRight } = findShared(leftLines.map(withoutComma), rightLines.map(withoutComma));
+  const found = findShared(leftLines.map(withoutComma), rightLines.map(withoutComma));
+
+  if (found === undefined) return { kind: 'unlike' };
+
+  const { inLeft, inRight } = found;
 
   const mark = (lines: readonly string[], found: readonly boolean[]): MarkedValue => ({
     format: 'json',
@@ -182,9 +162,16 @@ const compareJson = (left: JsonValue, right: JsonValue): ValueComparison => {
  * JSON. A text and a JSON value have no common form, so there is nothing to mark.
  */
 const compareValues = (left: JsonValue, right: JsonValue): ValueComparison | undefined => {
-  if (isString(left) && isString(right)) return compareTexts(left, right);
+  if (isString(left) !== isString(right)) return undefined;
 
-  return isString(left) || isString(right) ? undefined : compareJson(left, right);
+  const comparison =
+    isString(left) && isString(right) ? compareTexts(left, right) : compareJson(left, right);
+
+  // The same placeholder can stand for two different secrets.
+  return (comparison.kind === 'same' || comparison.kind === 'spacing') &&
+    [left, right].some((value) => JSON.stringify(value).includes(REDACTED))
+    ? { kind: 'redacted' }
+    : comparison;
 };
 
 export { compareValues, type MarkedValue, type ValueComparison };

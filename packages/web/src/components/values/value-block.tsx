@@ -28,11 +28,9 @@ const FoldBox = ({ label, children }: { label: string; children: ReactNode }) =>
       measured.current = true;
       const mark = inner.querySelector('mark');
 
-      // A first difference below the cut would look like no difference at all.
-      if (
-        mark !== null &&
-        mark.getBoundingClientRect().bottom > outer.getBoundingClientRect().bottom
-      )
+      // A first difference below the cut would look like no difference at all. One that starts
+      // above it already shows, however long it is.
+      if (mark !== null && mark.getBoundingClientRect().top >= outer.getBoundingClientRect().bottom)
         setOpen(true);
     };
 
@@ -125,7 +123,8 @@ const ValueBlock = ({ title, value, marked, format = 'value' }: ValueBlockProps)
       <h3>{title}</h3>
       <CopyButton text={copyText(value)} label={title.toLowerCase()} />
     </div>
-    <FoldBox label={title.toLowerCase()}>
+    {/* Marks can arrive after the value, and only a new box looks for the first of them. */}
+    <FoldBox key={marked === undefined ? 'plain' : 'marked'} label={title.toLowerCase()}>
       {format === 'log' ? (
         <pre className="attest-json">{copyText(value)}</pre>
       ) : marked === undefined || value === '' ? (

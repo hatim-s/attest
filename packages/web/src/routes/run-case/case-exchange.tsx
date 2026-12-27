@@ -6,6 +6,8 @@ import type { Exchange } from './exchange.js';
 import { OutputBlock } from './output-block.js';
 
 const COMPARISON_WORDS = {
+  redacted: 'Part of these values was redacted, so they cannot be compared here.',
+  unlike: 'The output and the expected value are too different to mark.',
   same: 'The output is the same as the expected value.',
   spacing: 'The output and the expected value differ only in spaces or line breaks.',
   differs: 'The marks show where the output and the expected value differ.',

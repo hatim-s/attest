@@ -15,7 +15,7 @@
 .attest-compact .attest-fold mark {
   border-radius: 2px;
   background: var(--fail-bg);
-  box-shadow: inset 0 -2px 0 var(--fail-soft);
+  box-shadow: inset 0 -2px 0 var(--fail-text);
   color: inherit;
 }
 .attest-compact .attest-error-value {
