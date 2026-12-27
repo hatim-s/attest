@@ -44,6 +44,10 @@ JavaScript `RegExp` syntax, so inline modifiers such as `(?i)` are invalid. Use 
 A `regex` target longer than 64 KiB fails the check without running the pattern. Combinator
 arrays, argument matcher arrays, and the assertion list must be non-empty.
 
+`equals` and `contains` take a `path` and exactly one of `value`, a JSON literal, or `value_from`, a
+path in the same evaluation document such as `$.expected`. When `value_from` points at nothing, the
+check fails. Tool argument matchers accept only a literal `value`.
+
 `tool_calls.name` matches the `gen_ai.tool.name` attribute, falling back to the span name. `status`
 and exact `count` apply to the matching calls. `order` compares their names chronologically.
 `arguments` requires at least one matching call whose `gen_ai.tool.call.arguments` JSON satisfies
@@ -151,5 +155,3 @@ Neither kind has a threshold. Your code decides `pass`.
 `pass: false` is a result. A metric error (crash, timeout, malformed output, provider failure)
 means the metric could not be evaluated. Attest records it separately, never turns it into a
 failing score, and compares it between runs like any other outcome.
-
-`equals` and `contains` each require exactly one of `value`, a JSON literal, or `value_from`, a path resolved against the same evaluation document as `path`. A missing comparison path fails the check. `contains` checks a string substring or one deep-equal array element. Tool argument matchers accept literal `value` only.
