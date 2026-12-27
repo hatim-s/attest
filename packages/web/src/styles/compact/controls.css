@@ -109,6 +109,8 @@
 .attest-compact .attest-dialog {
   width: min(560px, calc(100% - 32px));
   max-height: calc(100% - 64px);
+  /* The reset in base.css clears the auto margins a browser centres a dialog with. */
+  margin: auto;
   padding: 0;
   border: 0;
   border-radius: 10px;
