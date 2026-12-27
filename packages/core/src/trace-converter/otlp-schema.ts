@@ -4,7 +4,11 @@ import * as Option from 'effect/Option';
 import { looseStruct } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 
-import { attributesSchema } from './otlp-value.js';
+const attributesSchema = Schema.optional(Schema.Unknown);
+
+const droppedAttributesCount = Schema.optional(Schema.Finite).pipe(
+  Schema.catchDecoding(() => Effect.succeed(Option.some(undefined))),
+);
 
 /** Normalizes validated hexadecimal identifiers without changing their width. */
 const hexIdSchema = (length: number) =>
@@ -62,6 +66,7 @@ const eventSchema = looseStruct({
   name: Schema.String.check(Schema.isMinLength(1)),
   timeUnixNano: timestampSchema,
   attributes: attributesSchema,
+  droppedAttributesCount,
 });
 
 const otlpSpanSchema = looseStruct({
@@ -72,6 +77,7 @@ const otlpSpanSchema = looseStruct({
   startTimeUnixNano: timestampSchema,
   endTimeUnixNano: timestampSchema,
   attributes: attributesSchema,
+  droppedAttributesCount,
   events: Schema.optional(Schema.Array(eventSchema)),
   status: statusSchema,
 });
@@ -81,6 +87,8 @@ const scopeSchema = Schema.optional(
     name: Schema.optional(Schema.String).pipe(
       Schema.catchDecoding(() => Effect.succeed(Option.some(undefined))),
     ),
+    attributes: attributesSchema,
+    droppedAttributesCount,
     version: Schema.optional(Schema.String).pipe(
       Schema.catchDecoding(() => Effect.succeed(Option.some(undefined))),
     ),
@@ -94,10 +102,9 @@ const scopeSchema = Schema.optional(
 const otlpExportSchema = looseStruct({
   resourceSpans: Schema.Array(
     looseStruct({
-      resource: looseStruct({ attributes: attributesSchema }).pipe(
-        Schema.catchDecoding(() => Effect.succeed(Option.some({ attributes: {} }))),
-        Schema.withDecodingDefault(Effect.succeed({ attributes: [] })),
-      ),
+      resource: Schema.optional(
+        looseStruct({ attributes: attributesSchema, droppedAttributesCount }),
+      ).pipe(Schema.catchDecoding(() => Effect.succeed(Option.some(undefined)))),
       scopeSpans: Schema.Array(
         looseStruct({ scope: scopeSchema, spans: Schema.Array(otlpSpanSchema) }),
       ),

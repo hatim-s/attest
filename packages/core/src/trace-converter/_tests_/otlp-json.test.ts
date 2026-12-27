@@ -1,11 +1,11 @@
-import { stripStruct } from '@attest/contracts';
+import { stripStruct, type JsonValue } from '@attest/contracts';
 import { parseWithSchemaSync } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import { readFile } from 'node:fs/promises';
 
 import { describe, expect, it } from 'vitest';
 
-import { convertOtlpJson, selectConvertedTrace } from '../otlp-json.js';
+import { convertOtlpJson, convertOtlpText, selectConvertedTrace } from '../otlp-json.js';
 
 interface OtlpFixture {
   resourceSpans: readonly unknown[];
@@ -108,6 +108,70 @@ describe('convertOtlpJson', () => {
     expect(selectConvertedTrace(traces, '8A7B6C5D4E3F20112233445566778899').trace_id).toBe(
       '8a7b6c5d4e3f20112233445566778899',
     );
+  });
+
+  it('merges JSONL fragments and extracts structured tool and message values', () => {
+    const traceId = 'a'.repeat(32);
+
+    const exportSpan = (span: Record<string, JsonValue>) =>
+      JSON.stringify({
+        resourceSpans: [
+          {
+            scopeSpans: [
+              {
+                spans: [
+                  {
+                    traceId,
+                    startTimeUnixNano: '1000000000',
+                    endTimeUnixNano: '2000000000',
+                    ...span,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+
+    const attr = (key: string, value: JsonValue) => ({ key, value });
+    const refund = { kvlistValue: { values: [attr('topic', { stringValue: 'refund' })] } };
+    const warnings: string[] = [];
+
+    const tool = exportSpan({
+      spanId: 'b'.repeat(16),
+      parentSpanId: 'c'.repeat(16),
+      name: 'lookup',
+      attributes: [
+        attr('openinference.span.kind', { stringValue: 'TOOL' }),
+        attr('gen_ai.tool.call.arguments', refund),
+        attr('gen_ai.tool.call.result', refund),
+        attr('bad', {}),
+      ],
+    });
+
+    const chat = exportSpan({
+      spanId: 'c'.repeat(16),
+      name: 'chat',
+      attributes: [
+        attr('gen_ai.input.messages', { arrayValue: { values: [refund] } }),
+        attr('ai.usage.inputTokens', { intValue: '21' }),
+        attr('llm.token_count.completion', { intValue: '4' }),
+      ],
+    });
+
+    const [trace] = convertOtlpText(`${tool}\n${chat}\n`, (warning) => warnings.push(warning));
+
+    expect(trace?.spans).toMatchObject([
+      { kind: 'tool', input: { topic: 'refund' }, output: { topic: 'refund' } },
+      {
+        input: [{ topic: 'refund' }],
+        attributes: {
+          'gen_ai.usage.input_tokens': 21,
+          'gen_ai.usage.output_tokens': 4,
+        },
+      },
+    ]);
+    expect(warnings).toEqual(['Span bbbbbbbbbbbbbbbb: skipped malformed attribute "bad".']);
   });
 
   it('rejects malformed trace ids', () => {

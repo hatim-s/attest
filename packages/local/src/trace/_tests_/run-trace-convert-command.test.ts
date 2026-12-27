@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import { run as executeB1 } from '../../store/_tests_/b1-fixture.js';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -41,6 +42,38 @@ afterEach(async () => {
 });
 
 describe('runTraceConvertCommand', () => {
+  it('preserves converter diagnostics for malformed, ambiguous, and missing traces', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'attest-trace-convert-'));
+    directories.push(directory);
+    const path = join(directory, 'export.jsonl');
+
+    const convert = (traceId?: string) =>
+      runTraceConvertCommand({ inputPath: path, traceId, workingDirectory: directory });
+
+    const failure = async (traceId?: string) => {
+      const result = await executeB1(Effect.result(convert(traceId)));
+
+      if (result._tag !== 'Failure') throw new Error('Expected trace conversion to fail.');
+      expect(result.failure.code).toBe('trace_convert_failed');
+
+      return result.failure.message;
+    };
+
+    await writeFile(path, '{}');
+    await expect(failure()).resolves.toContain('resourceSpans');
+
+    const other = '11223344556677889900aabbccddeeff';
+    const fixture = JSON.stringify(createExport());
+
+    await writeFile(path, `${fixture}\n${fixture.replace(traceId, other)}\n`);
+    await expect(failure()).resolves.toContain(`${traceId}, ${other}). Pass --trace-id`);
+    await expect(failure('a'.repeat(32))).resolves.toContain('was not present');
+    await expect(executeB1(convert(other))).resolves.toMatchObject({
+      spanCount: 1,
+      traceId: other,
+    });
+  });
+
   it('renders stdout JSON and guards file overwrites', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-trace-convert-'));
     directories.push(directory);
