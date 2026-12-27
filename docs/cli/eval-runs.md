@@ -263,7 +263,7 @@ atomically renamed temporary file.
 
 JUnit marks a failed case with `<failure>` and an errored case with `<error>`, and uses the case
 reason as the message. If the file cannot be written, the run exits 4 and the error names the run's
-own failure first. A failure before any case is recorded writes nothing, so delete an old report
+own failure first. A cancelled run still exits 130. A failure before any case is recorded writes nothing, so delete an old report
 before a CI run that may stop that early.
 `report` snapshots carry the record of the project they read.
 
