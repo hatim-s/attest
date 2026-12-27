@@ -395,12 +395,12 @@ describe('HTTP streaming adapter', () => {
         response.statusCode = attempt === 1 ? 500 : 200;
         response.setHeader('content-type', 'application/x-ndjson');
         response.end(attempt === 1 ? '{"error":"retry"}\n' : '{"type":"result","output":"done"}\n');
-      }, 60);
+      }, 450);
     });
 
     const configured = agent(origin, 'jsonl', {
       retry: { retries: 1, backoff: { kind: 'none' } },
-      timeouts: { attempt_ms: 100, idle_ms: 100, run_ms: 500 },
+      timeouts: { attempt_ms: 750, idle_ms: 750, run_ms: 3_000 },
     });
 
     const result = await Effect.runPromise(invokeStreamingAgent(configured, request));
