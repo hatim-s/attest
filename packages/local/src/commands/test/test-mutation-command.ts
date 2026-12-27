@@ -3,6 +3,7 @@ import type { CommandResult, MutationResult } from '../shared/command-result.js'
 import { nextCommand } from '../shared/next-command.js';
 import { executeProjectMutation, loadMutationProject } from '../shared/project-mutation.js';
 
+import { ungradedTestWarnings } from './ungraded-test-warnings.js';
 import { buildMutation, type TestMutationCommandOptions } from './test-mutation-build.js';
 
 /** Executes one normalized authoring request through the shared hash-guarded transaction writer. */
@@ -52,12 +53,17 @@ const runTestMutationCommand = Effect.fn('runTestMutationCommand')(function* (
     };
   }
 
+  const warnings =
+    options.request.command === 'test.add' || options.request.command === 'test.edit'
+      ? [...(built.warnings ?? []), ...ungradedTestWarnings(built.candidate, [built.resource.id])]
+      : built.warnings;
+
   return {
     operation: 'mutation' as const,
     projectHashBefore: mutation.projectHashBefore,
     projectHashAfter: mutation.projectHashAfter,
     result,
-    warnings: built.warnings,
+    warnings,
   } satisfies CommandResult<'mutation', MutationResult>;
 });
 

@@ -8,6 +8,7 @@ import { findResource } from '../shared/resource-lookup.js';
 import { findDataset } from '../test/test-resources.js';
 import { redactAgentResource, redactMetricResource } from './redact-resource.js';
 import { showCase, type CaseQuery } from './show-case.js';
+import { discoverProject } from '../../project/discover-project.js';
 import { showRun } from './show-run.js';
 
 type AuthoredResourceType = 'agent' | 'dataset' | 'metric' | 'test';
@@ -47,14 +48,8 @@ const showAuthored = Effect.fn('showAuthored')(function* (
 
 const showResource = Effect.fn('showResource')(function* (
   project: LoadedProject,
-  target: ShowTarget,
+  target: Exclude<ShowTarget, { resourceType: 'run' | 'case' }>,
 ) {
-  if (target.resourceType === 'run')
-    return { resource_type: target.resourceType, resource: yield* showRun(project, target) };
-
-  if (target.resourceType === 'case')
-    return { resource_type: target.resourceType, resource: yield* showCase(project, target) };
-
   return {
     resource_type: target.resourceType,
     resource: yield* showAuthored(project, target.resourceType, target.id),
@@ -63,6 +58,24 @@ const showResource = Effect.fn('showResource')(function* (
 
 /** Shows one validated canonical resource through the shared output envelope. */
 const runShowCommand = Effect.fn('runShowCommand')(function* (options: ShowCommandOptions) {
+  if (options.resourceType === 'run') {
+    const { root } = yield* discoverProject(options);
+
+    return {
+      operation: 'show' as const,
+      result: { resource_type: 'run' as const, resource: yield* showRun(root, options) },
+    } satisfies CommandResult<'show', ResourceShowResult>;
+  }
+
+  if (options.resourceType === 'case') {
+    const { root } = yield* discoverProject(options);
+
+    return {
+      operation: 'show' as const,
+      result: { resource_type: 'case' as const, resource: yield* showCase(root, options) },
+    } satisfies CommandResult<'show', ResourceShowResult>;
+  }
+
   const project = yield* loadCommandProject({
     project: options.project,
     workingDirectory: options.workingDirectory,

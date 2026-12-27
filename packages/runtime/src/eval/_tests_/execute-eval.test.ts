@@ -436,7 +436,7 @@ describe('executeResolvedEvalPlan', () => {
           outcome: 'completed',
           verdict: 'fail',
           reason: 'correct: expected mismatch',
-          story_turns: Array.from({ length: 200 }, (_, turn_index) => ({
+          turn_receipts: Array.from({ length: 200 }, (_, turn_index) => ({
             turn_id: `turn-${turn_index}`,
             turn_index,
             verdict: 'fail',
@@ -447,7 +447,7 @@ describe('executeResolvedEvalPlan', () => {
     );
 
     expect(collector.events).toMatchObject([
-      { data: { reason: 'correct: expected mismatch', story_turns: undefined } },
+      { data: { reason: 'correct: expected mismatch', turn_receipts: undefined } },
     ]);
   });
   it('returns the baseline diff and atomically publishes deterministic JUnit payload bytes', async () => {

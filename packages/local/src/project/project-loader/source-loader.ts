@@ -108,9 +108,18 @@ type ParsedProjectJson = { diagnostics: ProjectDiagnostic[]; value?: JsonValue }
 const parseJson = (text: string, source: string, path?: string): ParsedProjectJson => {
   try {
     return { diagnostics: [], value: parseWithSchemaSync(Schema.Json, JSON.parse(text)) };
-  } catch {
+  } catch (error) {
+    const position =
+      error instanceof SyntaxError ? /at position (\d+)/u.exec(error.message)?.[1] : undefined;
+
+    const line =
+      path ??
+      (position === undefined
+        ? undefined
+        : `line ${text.slice(0, Number(position)).split(/\r?\n/u).length}`);
+
     return {
-      diagnostics: [{ code: 'json_invalid', message: 'could not parse JSON', path, source }],
+      diagnostics: [{ code: 'json_invalid', message: 'could not parse JSON', path: line, source }],
     };
   }
 };
@@ -146,22 +155,19 @@ const loadJsonResource = Effect.fn('loadJsonResource')(function* <Value>(
   if (parsed.value === undefined) return { diagnostics: parsed.diagnostics, source };
 
   const hash = contentHash(parsed.value);
-  const diagnostics = [...parsed.diagnostics];
+  const validated = parseWithSchema(schema, parsed.value);
+
+  if (!validated.ok)
+    return { diagnostics: schemaDiagnostics(source, validated.error.issues), source };
+
+  const diagnostics: ProjectDiagnostic[] = [];
 
   if (expectedHash !== undefined && expectedHash !== hash) {
     diagnostics.push({
       code: 'content_hash_mismatch',
-      message: `canonical SHA-256 is ${hash}, manifest records ${expectedHash}`,
+      message: `${source} was edited outside Attest. Review the change, then run attest project sync to accept it.`,
       source,
     });
-  }
-
-  const validated = parseWithSchema(schema, parsed.value);
-
-  if (!validated.ok) {
-    diagnostics.push(...schemaDiagnostics(source, validated.error.issues));
-
-    return { diagnostics, hash, source };
   }
 
   return { diagnostics, hash, source, value: validated.value };

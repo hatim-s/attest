@@ -143,9 +143,11 @@ type MutationResult = {
   imported_case_count?: number;
   import_preview?: JsonValue;
   next_command?: string;
+  notes?: readonly string[];
   operations: readonly SemanticProjectOperation[];
   resource: MutationResource;
   shared_dataset_preview?: SharedDatasetPreview;
+  sync_preview?: { manifest_hash_before: string; authored_project_hash: string };
 };
 
 type ApplicationCommandResult =

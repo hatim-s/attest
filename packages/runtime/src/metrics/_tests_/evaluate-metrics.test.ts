@@ -173,8 +173,14 @@ describe('evaluateMetrics', () => {
           checks: [
             {
               passed: false,
-              reason:
-                'all failed (1: value at $.output failed JSON Schema validation: data must NOT have fewer than 6 characters)',
+              combinator: 'all',
+              children: [
+                {
+                  passed: false,
+                  reason:
+                    'value at $.output failed JSON Schema validation: data must NOT have fewer than 6 characters',
+                },
+              ],
             },
           ],
         },

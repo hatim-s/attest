@@ -139,7 +139,6 @@ const discoverProject = Effect.fn('discoverProject')(function* (
         {
           hint: `Pass the folder that holds ${PROJECT_MANIFEST_FILE}, or create one there with \`attest init --name <name>\`.`,
           path: '--project',
-          summaryOnly: true,
         },
       );
     }
@@ -185,7 +184,6 @@ const discoverProject = Effect.fn('discoverProject')(function* (
     ],
     {
       hint: 'Run `attest init --name <name>` to create one here, or pass `--project <dir>`.',
-      summaryOnly: true,
     },
   );
 });

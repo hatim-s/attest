@@ -9,6 +9,7 @@ import {
   type RawExcerpt,
   type Span,
   type Trace,
+  type TestCase,
 } from '@attest/contracts';
 import type { StoredAttempt, StoredMetricEvaluation } from '@attest/core';
 import {
@@ -199,12 +200,12 @@ const redactAgentRequest = (request: AgentRequest, secrets: readonly string[]): 
     redacted.story = {
       turn_id: request.story.turn_id,
       turn_index: request.story.turn_index,
-      turns: request.story.turns.map(({ turn_id, input, output }) => ({
+      history: request.story.history.map(({ turn_id, input, output }) => ({
         turn_id,
         input: redactProbeValue(input, secrets),
         output: redactProbeValue(output, secrets),
       })),
-      corrections: request.story.corrections?.map(({ id, instruction }) => ({
+      corrections: request.story.corrections.map(({ id, instruction }) => ({
         id: redactTransportText(id, secrets),
         instruction: redactTransportText(instruction, secrets),
       })),
@@ -213,6 +214,16 @@ const redactAgentRequest = (request: AgentRequest, secrets: readonly string[]): 
 
   return redacted;
 };
+
+/** Retains authored grading evidence under the same redaction as the input. */
+const redactCaseDefinition = (
+  { expected, tags, folder }: TestCase,
+  secrets: readonly string[],
+) => ({
+  expected: expected === undefined ? undefined : redactProbeValue(expected, secrets),
+  tags: tags?.map((tag) => redactTransportText(tag, secrets)),
+  folder: folder === undefined ? undefined : redactTransportText(folder, secrets),
+});
 
 /** Redacts response payloads while preserving protocol, error codes, and valid traces. */
 const redactAgentResponse = (
@@ -468,11 +479,19 @@ const redactMetricEvaluation = (
     };
   }
 
-  return { ...evaluation, ...evidence };
+  return {
+    ...evaluation,
+    ...evidence,
+    corrections: evaluation.corrections?.map(({ id, instruction }) => ({
+      id: redactTransportText(id, secrets),
+      instruction: redactTransportText(instruction, secrets),
+    })),
+  };
 };
 
 export {
   redactAgentRequest,
+  redactCaseDefinition,
   redactAgentResponse,
   redactInvocation,
   redactInvocationDiagnostics,

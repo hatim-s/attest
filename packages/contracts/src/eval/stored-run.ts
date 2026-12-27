@@ -2,8 +2,8 @@ import * as Schema from 'effect/Schema';
 
 import { nonnegativeIntegerSchema, timestampSchema } from '../schema/scalars.js';
 import { caseResultSchema } from './case-result.js';
-import { evalRunSummarySchema } from './event.js';
-import { storyTurnListSchema } from './execution.js';
+import { evalPassGateResultSchema, evalRunSummarySchema } from './event.js';
+import { storyTurnReceiptsSchema } from './execution.js';
 
 const storedRunFields = {
   run_id: Schema.NonEmptyString,
@@ -14,6 +14,7 @@ const storedRunFields = {
   snapshot_hash: Schema.NonEmptyString,
   git_sha: Schema.optional(Schema.String),
   git_branch: Schema.optional(Schema.String),
+  agent_ids: Schema.optional(Schema.Array(Schema.NonEmptyString)),
   // Present when the run graded only the first turn of each story.
   first_turn_only: Schema.optional(Schema.Literal(true)),
   summary: Schema.optional(evalRunSummarySchema),
@@ -28,6 +29,7 @@ const caseFilterSchema = Schema.Literals(['all', 'failing']);
 /** One stored run with a bounded list of its cases, as `attest show run` prints it. */
 const runDetailSchema = Schema.Struct({
   ...storedRunFields,
+  pass_gates: Schema.optional(Schema.Array(evalPassGateResultSchema)),
   case_filter: caseFilterSchema,
   cases: Schema.Array(caseResultSchema),
   /** Matching cases left out of `cases`. */
@@ -38,7 +40,7 @@ const runDetailSchema = Schema.Struct({
       Schema.Struct({
         test_id: Schema.NonEmptyString,
         case_id: Schema.NonEmptyString,
-        story_turns: storyTurnListSchema,
+        turn_receipts: storyTurnReceiptsSchema,
       }),
     ),
   ),

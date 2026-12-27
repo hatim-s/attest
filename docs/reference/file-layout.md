@@ -190,8 +190,8 @@ These paths are not added to `attest.project.json` and do not affect the project
 
 ## Integrity and mutation rules
 
-1. Use CLI authoring commands as the documented write path. Hand-editing requires updating exact
-   generated hashes and can make the entire project invalid.
+1. After hand-editing resources, run `attest project sync --dry-run` to review the changes.
+   Use `attest project sync --yes` to accept the new hashes.
 2. Treat `attest.project.json` as generated. Resource ids and paths must agree with its entries.
 3. A mutation is atomic across every affected resource and the manifest. On validation, hash, or
    publication failure, no partial candidate becomes the new project.

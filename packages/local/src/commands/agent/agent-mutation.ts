@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import { parseWithSchemaSync } from '@attest/contracts';
 import type { AgentResource, CliWarning, JsonValue, ProjectResources } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
+import { dirname, isAbsolute, resolve } from 'node:path';
 
 import { LocalError } from '../../errors/index.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
@@ -11,7 +12,10 @@ import { confirmationRequired } from '../shared/confirmation-required.js';
 import { nextCommand } from '../shared/next-command.js';
 import { executeProjectMutation } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
-import { assertNewId } from '../shared/resource-lookup.js';
+import { upsertDefinition } from '../shared/resource-lookup.js';
+import { caseInputMappingWarning } from './authoring/case-input-mapping.js';
+import { createBaseEnvironment } from './adapter/resolve-native-agent.js';
+import { executableExists, inspectNativeCommand } from './adapter/native-command-paths.js';
 import type { AgentMutationCommandOptions, AgentMutationRequest, AgentRequest } from './types.js';
 
 type AgentMutationOptions = {
@@ -28,6 +32,7 @@ type AgentMutationOptions = {
   renames?: readonly { from: string; to: string; type: 'agent' }[];
   request: Pick<AgentMutationRequest, 'command' | 'dry_run' | 'if_project_hash' | 'yes'>;
   warnings?: CliWarning[];
+  notes?: readonly string[];
 };
 
 /** Previews, confirms, and publishes one agent mutation with the rendered semantic diff. */
@@ -39,6 +44,7 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
   renames,
   request,
   warnings,
+  notes,
 }: AgentMutationOptions) {
   const renderPreview = (
     preview: Effect.Success<ReturnType<typeof executeProjectMutation>>,
@@ -60,6 +66,7 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
     return [
       `${request.command} ${request.dry_run === true ? 'preview' : 'changes'}:`,
       ...(operationLines.length === 0 ? ['- no semantic changes'] : operationLines),
+      ...(notes ?? []).map((note) => `Note: ${note}`),
       ...preview.diff.warnings.map((warning) => `Warning: ${warning}`),
       ...(confirmation.definitionPreview === undefined
         ? []
@@ -100,6 +107,8 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
     operations: result.diff.operations,
   };
 
+  if (notes !== undefined && notes.length > 0) mutationPayload.notes = notes;
+
   if (confirmation.definitionPreview !== undefined) {
     mutationPayload.import_preview = confirmation.definitionPreview;
   }
@@ -117,8 +126,55 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
   } satisfies CommandResult<'mutation', MutationResult>;
 });
 
+/** Describes local native startup without reading runtime credentials or running the agent. */
+const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
+  transport: Extract<AgentResource['transport'], { kind: 'native_cli' }>,
+  projectRoot: string,
+  redactedPositions: readonly number[] = [],
+) {
+  const cwd = transport.cwd === undefined ? undefined : resolve(projectRoot, transport.cwd);
+  const { argv, missingScript } = yield* inspectNativeCommand(transport.argv, projectRoot, cwd);
+
+  const notes =
+    transport.cwd === undefined
+      ? [
+          'The native agent starts in a fresh temporary directory. Use --cwd . to run in the project root.',
+        ]
+      : [];
+
+  const warnings: CliWarning[] = [];
+
+  if (isAbsolute(argv[0]) || transport.env?.PATH === undefined) {
+    const found = yield* Effect.promise(() =>
+      executableExists(
+        argv[0].includes('/') ? resolve(cwd ?? projectRoot, argv[0]) : argv[0],
+        createBaseEnvironment().PATH,
+      ),
+    );
+
+    if (!found)
+      warnings.push({
+        code: 'executable_not_found',
+        message: 'The executable could not be found at its path or on PATH.',
+      });
+  }
+
+  if (missingScript !== undefined) {
+    const redacted = redactedPositions.includes(1);
+    const script = redacted ? '[REDACTED]' : transport.argv[1];
+    const directory = redacted ? (cwd ?? projectRoot) : dirname(missingScript);
+
+    warnings.push({
+      code: 'script_not_found',
+      message: `The script ${JSON.stringify(script)} could not be found from ${JSON.stringify(directory)}.`,
+    });
+  }
+
+  return { notes, warnings };
+});
+
 /** Adds a validated agent to the candidate shared by add and import commands. */
-const insertAgentResource = Effect.fn('insertAgentResource')(function* (
+const saveAgentResource = Effect.fn('saveAgentResource')(function* (
   options: AgentMutationCommandOptions<AgentRequest<'agent.add' | 'agent.import'>>,
   agent: AgentResource,
   definitionPreview: JsonValue | undefined,
@@ -131,14 +187,28 @@ const insertAgentResource = Effect.fn('insertAgentResource')(function* (
     workingDirectory: options.workingDirectory,
   });
 
-  yield* assertNewId('agent', loaded.agents, agent.id);
   const candidate = candidateFromLoadedProject(loaded);
+  const agents = yield* upsertDefinition('agent', candidate.agents, agent, request.replace);
+
+  const { notes, warnings } =
+    request.command === 'agent.add' &&
+    agent.transport.kind === 'native_cli' &&
+    agent.transport.sandbox === undefined
+      ? yield* nativeStartupNotes(agent.transport, loaded.root, agent.redaction?.argv_positions)
+      : { notes: [], warnings: [] };
+
+  const mappingWarning = caseInputMappingWarning(agent.transport);
+
+  if (mappingWarning !== undefined)
+    warnings.push({ code: 'case_input_not_mapped', message: mappingWarning });
 
   return yield* mutationResult({
     agentId: agent.id,
     loaded,
-    candidate: { ...candidate, agents: [...candidate.agents, agent] },
+    candidate: { ...candidate, agents },
     request,
+    warnings,
+    notes,
     confirmation: {
       definitionPreview,
       interactive: options.interactive,
@@ -148,4 +218,4 @@ const insertAgentResource = Effect.fn('insertAgentResource')(function* (
   });
 });
 
-export { insertAgentResource, mutationResult };
+export { saveAgentResource, mutationResult };

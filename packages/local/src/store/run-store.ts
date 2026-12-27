@@ -282,7 +282,13 @@ class SqliteRunStore implements RunStore {
   // BOUNDARY: Untrusted execution and metric submissions are decoded with store owner schemas before persistence.
   recordCase = Effect.fn('SqliteRunStore.recordCase')(
     // BOUNDARY: Store submissions are decoded before opening the write transaction.
-    function* (this: SqliteRunStore, runId: string, execution: unknown, evaluations: unknown) {
+    function* (
+      this: SqliteRunStore,
+      runId: string,
+      execution: unknown,
+      evaluations: unknown,
+      effectiveInputHash?: string,
+    ) {
       const parsed = yield* storeDecode('Invalid case record.', () =>
         validateCaseRecordInput(execution, evaluations),
       );
@@ -291,7 +297,13 @@ class SqliteRunStore implements RunStore {
         this.#database
           .transaction()
           .execute((database) =>
-            recordCaseTransaction(database, runId, parsed.execution, parsed.evaluations),
+            recordCaseTransaction(
+              database,
+              runId,
+              parsed.execution,
+              parsed.evaluations,
+              effectiveInputHash,
+            ),
           ),
       ).pipe(Effect.uninterruptible);
     }.bind(this),
@@ -326,14 +338,14 @@ class SqliteRunStore implements RunStore {
             status,
             finishedAt,
           });
-          const summaryOf = await summarizeRuns(database, [runId]);
+          const totalsOf = await summarizeRuns(database, [runId]);
 
           await database
             .updateTable('runs')
             .set({
               status,
               finished_at: finishedAt,
-              summary_json: canonicalStringify(summaryOf(runId)),
+              summary_json: canonicalStringify(totalsOf(runId).summary),
             })
             .where('id', '=', runId)
             .execute();
@@ -363,7 +375,7 @@ class SqliteRunStore implements RunStore {
     function* (this: SqliteRunStore, rows: RunsTable[]) {
       const terminal = rows.filter((row) => row.status !== 'running');
 
-      const summaryOf = yield* readStore(() =>
+      const totalsOf = yield* readStore(() =>
         summarizeRuns(
           this.#database,
           terminal.map((row) => row.id),
@@ -371,7 +383,7 @@ class SqliteRunStore implements RunStore {
       );
 
       return (row: RunsTable) =>
-        toRunRecord(row, row.status === 'running' ? undefined : summaryOf(row.id));
+        toRunRecord(row, row.status === 'running' ? undefined : totalsOf(row.id));
     }.bind(this),
   );
 

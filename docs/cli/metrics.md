@@ -127,6 +127,8 @@ attest metric add remote-score \
   --dry-run
 ```
 
+Use `--corrections-pointer /corrections` to read story corrections from an HTTP result.
+
 Only environment-variable names are persisted for `--env`, `--header-env`, and `--query-env`.
 `--env NAME` is short for `--env NAME=NAME`.
 Authoring never calls a judge or HTTP endpoint. `metric test` and `eval run` do.
@@ -163,6 +165,16 @@ artifacts would, so an exec metric can read them from `artifact_dir`. A verdict 
 `metric_fixture_mismatch` (exit 1). A judge, executable, or HTTP boundary failure is
 `metric_infrastructure_failed` (exit 4). `--from-json -` and `--fixture -` cannot share the same
 stdin stream.
+
+## Replace a definition
+
+Use `--replace` with `metric add` or `metric import` to replace the full definition under
+the same id. Omitted fields reset. Tests keep their references. If the id is new, the command creates it.
+Use `replace: true` in a JSON request, or preview the field changes with `--dry-run`.
+
+```sh
+attest metric add correct --preset output-equals --value-from '$.expected' --replace --dry-run
+```
 
 ## Rename and remove
 

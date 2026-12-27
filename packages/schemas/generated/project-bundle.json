@@ -1775,6 +1775,16 @@
                 "extraction": {
                   "additionalProperties": false,
                   "properties": {
+                    "corrections_pointer": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    },
                     "details_pointer": {
                       "anyOf": [
                         {
@@ -2906,16 +2916,6 @@
                       "not": {}
                     }
                   ]
-                },
-                "require_all_metrics": {
-                  "anyOf": [
-                    {
-                      "type": "boolean"
-                    },
-                    {
-                      "not": {}
-                    }
-                  ]
                 }
               },
               "type": "object"
@@ -2951,7 +2951,7 @@
               "additionalProperties": false,
               "properties": {
                 "model": {
-                  "pattern": "^\\S+\\/\\S+$",
+                  "pattern": "^(?:anthropic|openai)\\/\\S+$",
                   "type": "string"
                 }
               },

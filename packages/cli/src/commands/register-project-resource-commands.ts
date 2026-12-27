@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import type { ProjectInitCommandOptions, ListResourceType } from '@attest/local/project';
 import { Argument, type Command } from 'commander';
 
-import { setCliCommandHelpMetadata } from '../help/command-help.js';
+import { setMutationHelp, setCliCommandHelpMetadata } from '../help/command-help.js';
 import {
   renderSchemaList,
   renderSchemaPrint,
@@ -13,12 +13,14 @@ import {
   addCommonOptions,
   addMutationOptions,
   commonOption,
+  mutationRequestFields,
   outputFormat,
   outputOption,
   promptContext,
   type CommonCliOptions,
   type MutationCliOptions,
 } from './shared/cli-options.js';
+import { registerMutationAction } from './shared/command-request.js';
 import type { CommandContext } from './shared/command-context.js';
 import { renderCommandResult, renderResult } from './shared/command-result.js';
 import { localProject } from './shared/local-modules.js';
@@ -89,6 +91,32 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
     'project.init',
     context,
   );
+
+  const sync = addMutationOptions(
+    project.command('sync').description('Accept authored resource edits into the manifest.'),
+  );
+
+  registerMutationAction(sync, context, {
+    command: 'project.sync',
+    build: function* (_, options) {
+      return mutationRequestFields('project.sync', options);
+    },
+    execute: function* ({ request, options, prompt }) {
+      const { runProjectSyncCommand } = yield* localProject;
+
+      const result = yield* runProjectSyncCommand({
+        request,
+        project: options.project,
+        prompt: localPrompt(prompt),
+        workingDirectory: context.workingDirectory,
+      });
+
+      context.io.output(renderCommandResult('project.sync', outputFormat(options), result));
+    },
+  });
+  setMutationHelp(sync, {
+    examples: ['attest project sync --dry-run', 'attest project sync --yes'],
+  });
 
   const inspections = [
     {

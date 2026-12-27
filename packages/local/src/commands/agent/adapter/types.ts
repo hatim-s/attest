@@ -29,6 +29,7 @@ type ResolvedNativeAgent =
       kind: 'direct';
       env?: Record<string, string>;
       headers?: Record<string, string>;
+      missingScriptPosition?: number;
       secrets: string[];
       target: NativeAgentTarget;
     }

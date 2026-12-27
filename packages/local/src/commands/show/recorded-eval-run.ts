@@ -1,18 +1,16 @@
-import {
-  EVAL_RUN_SCHEMA_ID,
-  evalRunSchema,
-  parseWithSchema,
-  type EvalRun,
-} from '@attest/contracts';
-import type { RunRecord } from '@attest/core';
-import * as Schema from 'effect/Schema';
+import { EVAL_RUN_SCHEMA_ID, SchemaDecodeError, type EvalRun } from '@attest/contracts';
+import { readRecordedEvalRun, type RunRecord } from '@attest/core';
 
-/** Reads what an eval run was asked to do. Runs of another kind, or unreadable ones, give nothing. */
+/** Reads known run metadata, including the first-turn mode saved by alpha builds. */
 const recordedEvalRun = (run: RunRecord): EvalRun | undefined => {
   if (run.schemaId !== EVAL_RUN_SCHEMA_ID) return undefined;
-  const parsed = parseWithSchema(Schema.fromJsonString(evalRunSchema), run.configJson);
 
-  return parsed.ok ? parsed.value : undefined;
+  try {
+    return readRecordedEvalRun(run.configJson);
+  } catch (error) {
+    if (error instanceof SchemaDecodeError || error instanceof SyntaxError) return undefined;
+    throw error;
+  }
 };
 
 export { recordedEvalRun };

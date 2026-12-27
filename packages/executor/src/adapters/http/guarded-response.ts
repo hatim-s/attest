@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { awaitAbort, withHttpCleanup } from './http-effects.js';
+import { frameRequestHeaders } from './request-headers.js';
 import { AgentInvocationError } from '../../errors.js';
 import type { MaterializedHttpRequest } from './request-template.js';
 
@@ -107,7 +108,7 @@ const openGuardedResponse = Effect.fn('http.guardedHeaders')(function* (
 
         const pending = guardedFetch(request.url, {
           method: request.method,
-          headers: request.headers,
+          headers: frameRequestHeaders(request.headers, request.body),
           body: request.body,
           redirect: 'manual',
           signal: controller.signal,

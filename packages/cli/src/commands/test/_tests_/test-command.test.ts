@@ -44,6 +44,142 @@ const promptingTerminal = (answer: (question: string) => string) => ({
 });
 
 describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, () => {
+  it('edits one gate limit without resetting the other and parses percent exactly', async () => {
+    const root = await createFixtureProject();
+    expect((await runJson(root, ['test', 'edit', 'refund', '--max-failures', '2'])).exitCode).toBe(
+      0,
+    );
+    expect(
+      (await runJson(root, ['test', 'edit', 'refund', '--min-pass-rate', '7.2%'])).exitCode,
+    ).toBe(0);
+    const shown = await runJson(root, ['test', 'show', 'refund']);
+    expect(shown.document).toMatchObject({
+      result: { resource: { pass_gate: { minimum_pass_rate: 0.072, maximum_failed_cases: 2 } } },
+    });
+
+    const invalid = await runJson(root, ['test', 'edit', 'refund', '--min-pass-rate', '85']);
+    expect(invalid.document).toMatchObject({
+      error: { message: '--min-pass-rate must be 0 to 1 or a percentage. Did you mean 85%?' },
+    });
+  });
+
+  it('edits settings and metrics while keeping direct cases and dataset attachments', async () => {
+    const root = await createFixtureProject();
+
+    const setup = [
+      ['agent', 'add', 'alternate', '--native-command', 'node alternate.mjs'],
+      ['metric', 'add', 'format', '--preset', 'output-equals'],
+      ['metric', 'add', 'details', '--preset', 'output-equals'],
+      ['test', 'case', 'add', 'refund', 'direct', '--input', '"example"'],
+    ];
+
+    for (const argv of setup) expect((await runJson(root, argv)).exitCode).toBe(0);
+
+    const initial = await Effect.runPromiseExit(loadProject({ project: root })).then(valueFromExit);
+
+    const stdin = JSON.stringify({
+      schema: COMMAND_REQUEST_SCHEMA_ID,
+      command: 'test.edit',
+      test_id: 'refund',
+      if_project_hash: initial.projectHash,
+      turn_writer: { agent_id: 'support' },
+      defaults: { retries: 2 },
+    } satisfies Extract<CommandRequest, { command: 'test.edit' }>);
+
+    expect((await runJson(root, ['test', 'edit', '--from-json', '-'], { stdin })).exitCode).toBe(0);
+
+    const edit = [
+      'test',
+      'edit',
+      'refund',
+      '--agent',
+      'alternate',
+      '--name',
+      'Refunds',
+      '--add-metric',
+      'format',
+      '--add-metric',
+      'details',
+      '--remove-metric',
+      'correct',
+    ];
+
+    const before = await snapshotTree(root);
+    const preview = await runJson(root, [...edit, '--dry-run']);
+
+    expect(preview.document).toMatchObject({ result: { committed: false, dry_run: true } });
+    expect(
+      (await runJson(root, [...edit, '--if-project-hash', initial.projectHash])).document,
+    ).toMatchObject({ error: { code: 'project_changed' } });
+    expect(await snapshotTree(root)).toEqual(before);
+    expect((await runJson(root, edit)).exitCode).toBe(0);
+
+    const loaded = await Effect.runPromiseExit(loadProject({ project: root })).then(valueFromExit);
+
+    expect(loaded.tests[0]).toEqual({
+      ...initial.tests[0],
+      agent_id: 'alternate',
+      name: 'Refunds',
+      metrics: [{ metric_id: 'format' }, { metric_id: 'details' }],
+      turn_writer: { agent_id: 'support' },
+      defaults: { retries: 2 },
+    });
+    expect(loaded.datasets).toEqual(initial.datasets);
+  });
+
+  it('rejects no-op edits, conflicting metric edits, and unknown ids without writing', async () => {
+    const root = await createFixtureProject();
+
+    expect(
+      (await runJson(root, ['metric', 'add', 'unattached', '--preset', 'output-equals'])).exitCode,
+    ).toBe(0);
+
+    const before = await snapshotTree(root);
+
+    const cases = [
+      { args: ['refund'], code: 'cli_usage', message: 'No changes to test refund.' },
+      {
+        args: ['refund', '--add-metric', 'correct'],
+        code: 'project_invalid',
+        message: 'Metric correct is already attached to test refund.',
+      },
+      {
+        args: ['refund', '--remove-metric', 'unattached'],
+        code: 'project_invalid',
+        message: 'Metric unattached is not attached to test refund.',
+      },
+      {
+        args: ['refund', '--agent', 'missing'],
+        code: 'resource_not_found',
+        message: 'Agent missing was not found.',
+      },
+      {
+        args: ['refund', '--add-metric', 'missing'],
+        code: 'resource_not_found',
+        message: 'Metric missing was not found.',
+      },
+      {
+        args: ['refund', '--remove-metric', 'missing'],
+        code: 'resource_not_found',
+        message: 'Metric missing was not found.',
+      },
+      {
+        args: ['missing', '--name', 'New name'],
+        code: 'resource_not_found',
+        message: 'Test missing was not found.',
+      },
+    ];
+
+    for (const { args, code, message } of cases) {
+      expect((await runJson(root, ['test', 'edit', ...args])).document).toMatchObject({
+        ok: false,
+        error: { code, message },
+      });
+    }
+
+    expect(await snapshotTree(root)).toEqual(before);
+  });
+
   it('supports canonical test and direct-case happy paths', async () => {
     const root = await createFixtureProject();
 

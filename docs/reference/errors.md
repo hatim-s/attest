@@ -52,6 +52,9 @@ The command succeeds with one `attest.cli-result`; `result.schema` is
 | `run_failed`                   |    4 |    yes    | Eval orchestration, cancellation registry, event validation, or the run store failed.                                                                                           | Repair the reported run boundary and retry.                                                                                             |
 | `trace_convert_failed`         |    1 |    no     | OTLP input is malformed, ambiguous, or lacks the selected trace.                                                                                                                | Validate the input and pass `--trace-id` for a multi-trace export.                                                                      |
 
+For `content_hash_mismatch` after a hand edit, preview recovery with
+`attest project sync --dry-run`. Apply the reviewed changes with `attest project sync --yes`.
+
 ## Failure details
 
 The failure envelope is described in [Schemas](./schemas.md#attestcli-result). Import failures
@@ -59,8 +62,10 @@ put every invalid row in `details.diagnostics`, with its physical line or row an
 Reference blockers can include the exact detach commands to run. Read every diagnostic, and never
 echo source values the error left out.
 
-In human mode, the error goes to stderr with its code, message, retryability, path, hint, and
-details. Commander rejects bad argv with plain usage text, not JSON. Check a command with
+Human output writes the code and message to stderr, followed by the path, diagnostics, and hint
+when available. For a failed connection test it includes any available redacted agent stderr and
+response excerpt. JSON output also includes `retryable`, the invocation code, and the attempt
+evidence. Commander renders malformed arguments as usage text. Check a command with
 `attest help <command> --output json` before calling it.
 
 ## Agent transport failures
@@ -68,15 +73,18 @@ details. Commander rejects bad argv with plain usage text, not JSON. Check a com
 When an agent call fails, `attest agent test --output json` returns `invocation_failed` (exit 4).
 `details.invocation_code` names the cause:
 
-| `invocation_code`     | Cause                                                                    |
-| --------------------- | ------------------------------------------------------------------------ |
-| `spawn_failed`        | The process could not start.                                             |
-| `nonzero_exit`        | The process exited with a non-zero code.                                 |
-| `timeout`             | An idle or attempt deadline passed.                                      |
-| `output_cap_exceeded` | stdout, a response body, an event or artifacts exceeded a limit.         |
-| `network`             | Transport or response-body I/O failed, or local cleanup was unconfirmed. |
-| `http_status`         | The endpoint returned a status the transport treats as failure.          |
-| `invalid_envelope`    | The output was not a valid envelope, event, or JSONL line.               |
+| `invocation_code`     | Cause                                                                   |
+| --------------------- | ----------------------------------------------------------------------- |
+| `spawn_failed`        | The process or sandbox could not start, or a native script was missing. |
+| `nonzero_exit`        | The process exited with a non-zero code.                                |
+| `timeout`             | An idle or attempt deadline passed.                                     |
+| `output_cap_exceeded` | stdout, a response body, an event or artifacts exceeded a limit.        |
+| `network`             | Transport or response-body I/O failed.                                  |
+| `missing_credentials` | The model provider's credentials are unavailable.                       |
+| `invalid_model`       | The model identifier or provider is invalid.                            |
+| `provider_error`      | The model provider or its SDK could not complete the request.           |
+| `http_status`         | The endpoint returned a status the transport treats as failure.         |
+| `invalid_envelope`    | The output was not a valid envelope, event, or JSONL line.              |
 
 An eval case can also end with these two codes. Neither says anything about the agent's output:
 
@@ -84,6 +92,23 @@ An eval case can also end with these two codes. Neither says anything about the 
 | -------------------- | --------------------------------------------------------------------------- |
 | `cancelled`          | The run ended before the case finished, or before it started.               |
 | `case_runner_failed` | Attest could not run the case, or an earlier case left its worker unusable. |
+
+A missing executable or known missing script reports `retryable: false`. Other `spawn_failed`
+errors use the catalog default. This field describes the command-level guidance. Automatic
+attempt retries also depend on the transport and whether it is safe to send the request again.
+
+If a process returns a valid response and Attest only fails to confirm descendant cleanup, the
+response is kept and the attempt is left complete. A failed exit, timeout, or invalid response
+still fails. A probe warning appears in human output and in `result.warnings` in JSON. Eval case
+warnings are stored with the case evidence.
+
+| Warning code                  | Meaning                                                                                                   |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `process_cleanup_unconfirmed` | Attest could not verify that the process tree stopped. The message lists any known surviving process IDs. |
+| `process_observer_missing`    | Attest could not find `ps` on `PATH`. An eval run prints the warning once.                                |
+| `unmapped_input`              | The connection test sent a request with no mapping from the supplied case input.                          |
+| `dropped_artifacts`           | The mapped HTTP response included artifacts that Attest could not preserve.                               |
+| `invalid_trace`               | The response trace was dropped. Attest expects an `attest.trace` document in this field.                  |
 
 Ctrl-C or SIGTERM returns the top-level `cancelled` error with exit 130. List the installed
 grammar and catalog with `attest help agent add --output json` and `attest errors --output json`.
@@ -134,6 +159,7 @@ manual recovery.
 
 For a generated story turn, the recorded invocation code describes the writer failure. Agent
 writers keep their transport error code. An error envelope, a malformed prompt or a blank
-string uses `invalid_envelope`. Model provider failures use `timeout` or `network`.
-Look at the turn's `generated.status` to identify a writer failure. Other stories continue
+string uses `invalid_envelope`. Model writers report `missing_credentials`, `invalid_model`,
+`provider_error`, `timeout`, or `cancelled` as appropriate.
+Look at the turn's `ended_by: "writer_error"` to identify a writer failure. Other stories continue
 and the run exits 4.

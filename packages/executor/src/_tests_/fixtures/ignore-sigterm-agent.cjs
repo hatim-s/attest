@@ -17,3 +17,5 @@ process.on('SIGTERM', () => undefined);
 appendFileSync(heartbeatFile, 'started\n');
 
 setInterval(() => appendFileSync(heartbeatFile, `${new Date().toISOString()}\n`), 200);
+
+setTimeout(() => process.exit(0), 60_000);

@@ -20,12 +20,14 @@ import { validateNativeAgentResource } from '../agent/authoring/resource-validat
 import {
   invocationOutcome,
   invokeResolvedAgent,
+  recoverCompletedProcessInvocation,
   startAgentRuntime,
   startupFailure,
   type AgentRuntime,
 } from '../agent/adapter/invoke-resolved-agent.js';
 import { sensitiveFieldValues } from '../agent/adapter/evidence-redaction.js';
 import { resolveNativeAgent } from '../agent/adapter/resolve-native-agent.js';
+import type { RunWarnings } from './run-warnings.js';
 
 type InvocationOptions = {
   agent: AgentResource;
@@ -33,7 +35,7 @@ type InvocationOptions = {
   sandboxArtifactSegment: string;
   signal: AbortSignal;
   workerDirectory?: string;
-  writer?: boolean;
+  role: 'tested' | 'writer';
 };
 
 type EvalInvocation = {
@@ -81,7 +83,7 @@ const caseExecutionFrom = Effect.fn('caseExecutionFrom')(function* (
     outcome: 'completed',
     response: invocation.report.value,
     trace: invocation.report.value.trace,
-    warnings: invocation.report.warnings,
+    warnings: invocation.warnings,
   };
 });
 
@@ -99,40 +101,44 @@ const startRuntime = Effect.fn('startRuntime')(function* (
 /** Owns the tested agent and writer transports for the lifetime of a run. */
 const createEvalAgentInvocation: (
   projectRoot: string,
-  invokeSandbox?: typeof invokeVercelSandboxAgent,
+  invokeSandbox: typeof invokeVercelSandboxAgent | undefined,
+  runWarnings: RunWarnings,
 ) => Effect.Effect<EvalAgentInvocation, never, Scope.Scope> = Effect.fn(
   'createEvalAgentInvocation',
 )(function* (
   projectRoot: string,
-  invokeSandbox?: typeof invokeVercelSandboxAgent,
+  invokeSandbox: typeof invokeVercelSandboxAgent | undefined,
+  runWarnings: RunWarnings,
 ): Effect.fn.Return<EvalAgentInvocation, never, Scope.Scope> {
   const scope = yield* Effect.scope;
   const runtimes = new Map<string, Fiber.Fiber<AgentRuntime, Error>>();
   let sandboxCleanupUncertain = false;
   const sandboxReleaseCauses: Cause.Cause<Error>[] = [];
 
+  const testedRuntimes = new Set<Fiber.Fiber<AgentRuntime, Error>>();
   const writerStartupFailures = new Set<Fiber.Fiber<AgentRuntime, Error>>();
 
-  const runtimeFor = ({ agent, signal, writer }: InvocationOptions) =>
+  const runtimeFor = ({ agent, signal, role }: InvocationOptions) =>
     Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
         if (sandboxCleanupUncertain)
           return yield* new LocalError('run_failed', 'Sandbox cleanup was not confirmed.');
-        const key = writer ? `writer:${agent.id}` : agent.id;
-        let fiber = runtimes.get(key);
+        let fiber = runtimes.get(agent.id);
 
         if (fiber === undefined) {
           fiber = yield* Effect.forkIn(
             Scope.provide(startRuntime(agent, projectRoot, signal), scope),
             scope,
           );
-          runtimes.set(key, fiber);
+          runtimes.set(agent.id, fiber);
         }
 
         const running = fiber;
 
+        if (role === 'tested') testedRuntimes.add(running);
+
         return yield* restore(
-          writer
+          role === 'writer'
             ? recoverOrdinary(Fiber.join(running), (error) => {
                 writerStartupFailures.add(running);
 
@@ -162,11 +168,23 @@ const createEvalAgentInvocation: (
         });
       }),
       (error, cause) => {
+        const recovered = recoverCompletedProcessInvocation(error);
+
+        if (recovered !== undefined) return Effect.succeed(recovered.result);
         startupError = error;
 
         return Effect.succeed(startupFailure(error, performance.now() - started, cause));
       },
     );
+
+    const warnings = runWarnings.record(invocation.warnings);
+
+    if (warnings.length !== invocation.warnings.length) {
+      invocation.warnings = warnings;
+      const lastAttempt = invocation.attempts.at(-1);
+
+      if (lastAttempt !== undefined) lastAttempt.warnings = warnings;
+    }
 
     const cleanupSecrets: string[] = [];
 
@@ -215,7 +233,19 @@ const createEvalAgentInvocation: (
 
         const releases = yield* Effect.forEach(acquired, ({ exit }) =>
           Exit.isSuccess(exit) && exit.value.kind === 'session'
-            ? Effect.exit(exit.value.session.close())
+            ? Effect.exit(
+                recoverOrdinary(exit.value.session.close(), (error) => {
+                  const recovered = recoverCompletedProcessInvocation(error);
+
+                  if (recovered !== undefined) {
+                    runWarnings.print(recovered.warnings);
+
+                    return Effect.void;
+                  }
+
+                  return Effect.fail(error);
+                }),
+              )
             : Effect.succeed(Exit.void),
         );
 
@@ -231,7 +261,9 @@ const createEvalAgentInvocation: (
         const failures = [
           ...sandboxReleaseCauses.map(Exit.failCause),
           ...acquired.flatMap(({ fiber, exit }) =>
-            !writerStartupFailures.has(fiber) && Exit.isFailure(exit) ? [exit] : [],
+            (testedRuntimes.has(fiber) || !writerStartupFailures.has(fiber)) && Exit.isFailure(exit)
+              ? [exit]
+              : [],
           ),
           ...releases,
           sandbox,

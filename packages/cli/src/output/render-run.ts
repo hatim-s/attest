@@ -1,4 +1,4 @@
-import type { RunDetail } from '@attest/contracts';
+import { formatPassGate, type RunDetail } from '@attest/contracts';
 
 import { renderCaseLine } from './render-case-line.js';
 
@@ -11,6 +11,8 @@ const renderRun = (run: RunDetail): string => {
   return [
     `Run ${id}`,
     `  status: ${run.status}`,
+    ...(run.agent_ids === undefined ? [] : [`  agents: ${run.agent_ids.join(', ')}`]),
+    ...(run.pass_gates ?? []).map((gate) => `  ${gate.test_id}: ${formatPassGate(gate)}`),
     `  created: ${run.created_at}`,
     ...(run.finished_at === undefined ? [] : [`  finished: ${run.finished_at}`]),
     ...(run.git_sha === undefined ? [] : [`  commit: ${run.git_sha}${branch}`]),
@@ -32,9 +34,9 @@ const renderRun = (run: RunDetail): string => {
       ? []
       : [
           'Stories:',
-          ...stories.flatMap(({ test_id, case_id, story_turns }) => [
+          ...stories.flatMap(({ test_id, case_id, turn_receipts }) => [
             `  ${test_id}/${case_id}`,
-            ...story_turns.map(
+            ...turn_receipts.map(
               (turn) => `    Turn ${turn.turn_index} ${turn.verdict}  ${turn.path}`,
             ),
           ]),

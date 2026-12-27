@@ -23,6 +23,12 @@ export {
   serializeCanonicalJsonLines,
 } from './canonical-project.js';
 
-export { expandTestCases, type ResolvedEvalMetric } from './eval-case-expansion.js';
+export {
+  expandTestCases,
+  hasGradingMetrics,
+  resolveGradingMetrics,
+  ungradedTestDiagnostic,
+  type ResolvedEvalMetric,
+} from './eval-case-expansion.js';
 
 export { missingTurnWriter } from './turn-writer.js';

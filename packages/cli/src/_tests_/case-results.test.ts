@@ -96,7 +96,7 @@ it('explains every case that did not pass, in the run and when it is read back',
             case_id: 'no',
             verdict: 'fail',
             metrics: [{ name: 'exact', status: 'evaluated', score: 0, pass: false }],
-            reason: 'exact failed: value at $.output did not equal the expected value',
+            reason: 'exact failed: expected "yes", got "no"',
           },
           {
             case_id: 'crash',
@@ -161,7 +161,7 @@ it('explains every case that did not pass, in the run and when it is read back',
         input: 'crash',
         error: { code: 'nonzero_exit' },
         stderr_excerpt: 'rejected [REDACTED]\n',
-        expected_state: 'none',
+        warnings: [],
       },
     },
   });
@@ -207,12 +207,12 @@ const createAnswerProject = async (): Promise<string> => {
   return root;
 };
 
-it('does not print a new expected value beside the result of the old one', async () => {
+it('prints the recorded expected value after the authored case changes', async () => {
   const root = await createAnswerProject();
   await runJson(root, ['eval', 'run', 'first']);
 
   expect((await runJson(root, ['show', 'case', 'answer'])).document).toMatchObject({
-    result: { resource: { expected_state: 'confirmed', expected: 'authored-before' } },
+    result: { resource: { warnings: [], expected: 'authored-before' } },
   });
 
   await runJson(root, ['test', 'case', 'remove', 'first', 'answer', '--yes']);
@@ -220,9 +220,15 @@ it('does not print a new expected value beside the result of the old one', async
 
   const changed = await runJson(root, ['show', 'case', 'answer']);
   expect(changed.document).toMatchObject({
-    result: { resource: { input: 'yes', expected_state: 'unconfirmed' } },
+    result: {
+      resource: {
+        input: 'yes',
+        warnings: [],
+        expected: 'authored-before',
+      },
+    },
   });
-  expect(changed.output.join('')).not.toContain('authored-');
+  expect(changed.output.join('')).not.toContain('authored-after');
 }, 60_000);
 
 it('compares a run with the baseline it was given', async () => {

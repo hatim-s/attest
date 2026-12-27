@@ -41,7 +41,7 @@ describe('buildJudgePrompt', () => {
       ...request,
       document: {
         ...request.document,
-        turns: [{ turn_id: 'first', input: { question: 'Which country?' }, output: 'France' }],
+        history: [{ turn_id: 'first', input: { question: 'Which country?' }, output: 'France' }],
       },
     });
 

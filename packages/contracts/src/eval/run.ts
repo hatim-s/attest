@@ -13,6 +13,7 @@ import {
   resourceIdSchema,
   sha256Schema,
 } from '../project/shared.js';
+import { testPassGateSchema } from '../project/resources/test.js';
 import { evalExecutionConfigSchema } from '../project/eval-execution.js';
 import { COMMAND_REQUEST_SCHEMA_ID, EVAL_RUN_SCHEMA_ID } from '../schema/identifiers.js';
 
@@ -30,6 +31,7 @@ const evalRunCommonRequestFields = {
   schema: Schema.Literal(COMMAND_REQUEST_SCHEMA_ID),
   command: Schema.Literal('eval.run'),
   ...caseSelectionSchema.fields,
+  agent_id: Schema.optional(resourceIdSchema),
   first_turn_only: Schema.optional(Schema.Boolean),
   concurrency: Schema.optional(positiveIntegerSchema),
   timeout_ms: Schema.optional(durationMillisecondsSchema),
@@ -94,6 +96,7 @@ const evalRunSelectedCaseSchema = Schema.Struct({
 const evalRunSnapshotSchema = Schema.Struct({
   project_id: projectIdSchema,
   project_hash: sha256Schema,
+  agent_id: Schema.optional(resourceIdSchema),
   first_turn_only: Schema.optional(Schema.Literal(true)),
   resource_hashes: Schema.Struct({
     agents: Schema.Array(authoredResourceHashSchema),
@@ -119,6 +122,15 @@ const evalRunEffectiveCommandSchema = Schema.Struct({
   argv: Schema.Array(Schema.String).check(Schema.isMinLength(1)),
   request: evalRunRequestSchema,
   resolved: Schema.Struct({
+    agent_ids: Schema.optional(Schema.Array(resourceIdSchema)),
+    pass_gates: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          test_id: resourceIdSchema,
+          gate: testPassGateSchema,
+        }),
+      ),
+    ),
     concurrency: positiveIntegerSchema,
     timeout_ms: durationMillisecondsSchema,
     output: evalOutputModeSchema,

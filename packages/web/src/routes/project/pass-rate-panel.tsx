@@ -12,8 +12,8 @@ type PassRatePanelProps = {
   source: DashboardSource;
   projectKey: string;
   evals: readonly EvalSummary[];
-  /** The eval on the chart; undefined only when the project has no evals. */
-  selected: string | undefined;
+  /** The eval on the chart. */
+  selected: string;
   onSelect: (suiteName: string) => void;
   since: string;
   rangeName: string;
@@ -92,15 +92,11 @@ const PassRatePanel = ({ evals, selected, onSelect, ...trend }: PassRatePanelPro
           ))}
         </div>
       ) : (
-        selected !== undefined && <span className="attest-dim">{selected}</span>
+        <span className="attest-dim">{selected}</span>
       )}
     </div>
     <div className="attest-panel-b">
-      {selected === undefined ? (
-        <ChartGhost>Each eval gets a pass-rate line here after its first run.</ChartGhost>
-      ) : (
-        <EvalTrend {...trend} suiteName={selected} />
-      )}
+      <EvalTrend {...trend} suiteName={selected} />
     </div>
   </section>
 );

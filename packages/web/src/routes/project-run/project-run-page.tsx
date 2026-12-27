@@ -4,11 +4,13 @@ import { useDashboardSource } from '../../api/api-client-context.js';
 import { useLiveProjectOverview } from '../../api/live-updates.js';
 import { runQueryOptions, runSuitesQueryOptions } from '../../api/queries/runs.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
+import { ReadError } from '../../components/errors/read-error.js';
 import { ProportionMeter } from '../../components/meters/proportion-meter.js';
 import { formatCount, formatStarted } from '../../lib/format.js';
 import { RunPageHeading, RunPagePending } from './run-page-heading.js';
-import { runHeadline } from '../eval-run/run-verdict.js';
+import { runResult } from '../eval-run/run-verdict.js';
 import '../../styles/compact/pages.css';
+import { ROW_LINK, rowLinkProps } from '../../lib/row-link.js';
 import '../../styles/compact/runs.css';
 
 const route = getRouteApi('/projects/$projectKey/runs/$runId');
@@ -27,13 +29,29 @@ const ProjectRunPage = () => {
   const running = run.data?.status === 'running';
   const suites = useQuery(runSuitesQueryOptions(source, projectKey, runId, running));
 
-  if (run.data === undefined) return <RunPagePending runId={runId} error={run.error} />;
+  if (run.data === undefined)
+    return (
+      <RunPagePending
+        runId={runId}
+        run={run}
+        back={
+          <Link to="/projects/$projectKey/runs" params={{ projectKey }}>
+            See every run of this project
+          </Link>
+        }
+      />
+    );
 
   const evals = suites.data?.suites ?? [];
 
   return (
     <>
-      <RunPageHeading projectKey={projectKey} run={run.data} evalCount={evals.length}>
+      <RunPageHeading
+        projectKey={projectKey}
+        run={run.data}
+        shown={suites.data?.suites}
+        evalCount={evals.length}
+      >
         <p className="attest-sub">
           {formatStarted(run.data.createdAt)}
           {evals.length > 0 && `, ${formatCount(evals.length, 'eval')}`}
@@ -45,7 +63,11 @@ const ProjectRunPage = () => {
             Loading the evals in this run...
           </p>
         ) : (
-          <EmptyState title="Could not load this run's evals" description={suites.error.message} />
+          <ReadError
+            title="Could not load this run's evals"
+            error={suites.error}
+            onRetry={() => void suites.refetch()}
+          />
         )
       ) : evals.length === 0 ? (
         <EmptyState
@@ -68,9 +90,10 @@ const ProjectRunPage = () => {
             </thead>
             <tbody>
               {evals.map((slice) => (
-                <tr key={slice.suiteName}>
+                <tr key={slice.suiteName} {...rowLinkProps}>
                   <td>
                     <Link
+                      {...ROW_LINK}
                       className="attest-rowlink"
                       to="/projects/$projectKey/evals/$suiteName/runs/$runId"
                       params={{ projectKey, suiteName: slice.suiteName, runId }}
@@ -78,7 +101,7 @@ const ProjectRunPage = () => {
                       {slice.suiteName}
                     </Link>
                   </td>
-                  <td className="attest-nw">{runHeadline(slice)}</td>
+                  <td>{runResult(slice)}</td>
                   <td>
                     <ProportionMeter counts={slice.counts} label={slice.suiteName} />
                   </td>

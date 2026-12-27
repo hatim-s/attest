@@ -1,4 +1,5 @@
 import type { MetricOutcomes } from '@attest/contracts';
+import { formatScore } from '@attest/core';
 
 type CaseLine = {
   test_id: string;
@@ -9,7 +10,7 @@ type CaseLine = {
 };
 
 const renderScore = (metric: MetricOutcomes[number]): string =>
-  `${metric.name} ${metric.status === 'evaluated' ? Number(metric.score.toFixed(3)) : 'error'}`;
+  `${metric.name} ${metric.status === 'evaluated' ? formatScore(metric.score) : 'error'}`;
 
 /**
  * Drops the metrics that had no output to score. The case names the agent failure, and a metric

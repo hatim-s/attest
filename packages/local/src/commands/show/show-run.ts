@@ -6,9 +6,11 @@ import {
   type CaseResult,
   type RunDetail,
 } from '@attest/contracts';
+import { evaluatePassGates } from '@attest/runtime';
 import {
   caseReason,
   MAX_PAGE_LIMIT,
+  readStoryTurnReceipts,
   summarizeCaseRecord,
   toMetricOutcomes,
   type CaseRecord,
@@ -17,7 +19,6 @@ import {
   type RunStore,
 } from '@attest/core';
 
-import type { LoadedProject } from '../../project/project-loader/index.js';
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
 import { missingRun, resolveRunId } from '../run-store/resolve-run-id.js';
 import { withRunNotFound } from '../run-store/run-not-found.js';
@@ -44,11 +45,13 @@ const toCaseResult = (record: CaseRecord): CaseResult => {
 
 /** Lists the turns of the stories among the listed cases. It never includes prompts or outputs. */
 const toStories = (records: readonly CaseRecord[]): NonNullable<RunDetail['stories']> =>
-  records.flatMap(({ suiteName, caseId, diagnostics }) =>
-    diagnostics.storyTurns === undefined
-      ? []
-      : [{ test_id: suiteName, case_id: caseId, story_turns: diagnostics.storyTurns }],
-  );
+  records.flatMap((record) => {
+    const turnReceipts = readStoryTurnReceipts(record);
+
+    if (turnReceipts === undefined) return [];
+
+    return [{ test_id: record.suiteName, case_id: record.caseId, turn_receipts: turnReceipts }];
+  });
 
 const caseKey = (testId: string, caseId: string): string => JSON.stringify([testId, caseId]);
 
@@ -81,10 +84,19 @@ const listRunCases = Effect.fn('listRunCases')(function* (
   filter: CaseFilter,
 ) {
   const matching: CaseSummary[] = [];
+  const config = recordedEvalRun(run);
+  const gates = config?.effective_command.resolved.pass_gates;
+  const verdicts: { test_id: string; verdict: CaseSummary['verdict'] }[] = [];
   let cursor: string | undefined;
 
   do {
     const page = yield* store.listCaseSummaries(run.id, { cursor, limit: MAX_PAGE_LIMIT });
+
+    if (gates !== undefined)
+      verdicts.push(
+        ...page.items.map(({ suiteName, verdict }) => ({ test_id: suiteName, verdict })),
+      );
+
     matching.push(...page.items.filter(({ verdict }) => filter === 'all' || verdict !== 'pass'));
     cursor = page.nextCursor;
   } while (cursor !== undefined);
@@ -100,17 +112,35 @@ const listRunCases = Effect.fn('listRunCases')(function* (
     omitted_cases: matching.length - records.length,
   };
 
-  return run.labels?.stories === 'true' ? { ...listed, stories: toStories(records) } : listed;
+  let result: Pick<
+    RunDetail,
+    'case_filter' | 'cases' | 'omitted_cases' | 'stories' | 'pass_gates'
+  > = listed;
+
+  if (run.labels?.stories === 'true') result = { ...result, stories: toStories(records) };
+
+  if (config !== undefined && gates !== undefined)
+    result = {
+      ...result,
+      pass_gates: evaluatePassGates({
+        cases: verdicts,
+        gates,
+        selected: config.snapshot.selected_cases,
+        completed: run.status === 'completed',
+      }).passGates,
+    };
+
+  return result;
 });
 
 /** Reads one run with a bounded list of its cases. */
 const showRun = Effect.fn('showRun')(function* (
-  project: LoadedProject,
+  root: string,
   options: { id: string; cases: CaseFilter },
 ) {
   const run = yield* withRunNotFound(
     () =>
-      withReadonlyRunStore(project.root, (store) =>
+      withReadonlyRunStore(root, (store) =>
         Effect.gen(function* () {
           const id = yield* resolveRunId(store, options.id);
           const stored = yield* store.getRun(id);

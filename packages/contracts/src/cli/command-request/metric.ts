@@ -6,10 +6,12 @@ import { resourceIdSchema } from '../../project/shared.js';
 
 const metricAddRequestSchema = mutationRequestSchema('metric.add', {
   metric: metricResourceSchema,
+  replace: Schema.optional(Schema.Boolean),
 });
 
 const metricImportRequestSchema = mutationRequestSchema('metric.import', {
   source: Schema.NonEmptyString,
+  replace: Schema.optional(Schema.Boolean),
   source_type: Schema.Literal('json'),
   as: resourceIdSchema,
   name: Schema.optional(Schema.NonEmptyString),

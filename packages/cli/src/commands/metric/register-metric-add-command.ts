@@ -23,7 +23,7 @@ import { promptPresetFields } from './guided-metric-prompts.js';
 import type { GuidedMetricFields } from './guided-metric-prompts.js';
 import { runMetricMutation } from './run-metric-mutation.js';
 
-type MetricAddOptions = MutationCliOptions & GuidedMetricFields;
+type MetricAddOptions = MutationCliOptions & GuidedMetricFields & { replace?: boolean };
 
 /** Registers assertion, judge, executable, and HTTP metric authoring. */
 const registerMetricAddCommand = (metric: Command, context: CommandContext): void => {
@@ -31,6 +31,7 @@ const registerMetricAddCommand = (metric: Command, context: CommandContext): voi
     metric.command('add').description('Add one assertion, judge, executable, or HTTP metric.'),
   )
     .argument('[metric-id]', 'metric id')
+    .option('--replace', 'replace the definition, reset omitted fields, and keep test references')
     .option('--name <name>', 'metric display name; defaults to the id')
     .addOption(
       new Option('--preset <preset>', 'stable metric preset').choices(
@@ -91,7 +92,8 @@ const registerMetricAddCommand = (metric: Command, context: CommandContext): voi
     .option('--score-pointer <pointer>', 'HTTP result score pointer; defaults to /score')
     .option('--pass-pointer <pointer>', 'HTTP result pass pointer; defaults to /pass')
     .option('--rationale-pointer <pointer>', 'HTTP result rationale pointer')
-    .option('--details-pointer <pointer>', 'HTTP result details pointer');
+    .option('--details-pointer <pointer>', 'HTTP result details pointer')
+    .option('--corrections-pointer <pointer>', 'HTTP result story corrections pointer');
 
   registerMutationAction(add, context, {
     command: 'metric.add',
@@ -114,7 +116,11 @@ const registerMetricAddCommand = (metric: Command, context: CommandContext): voi
         workingDirectory: context.workingDirectory,
       });
 
-      return { ...mutationRequestFields('metric.add', options), metric: resource };
+      return {
+        ...mutationRequestFields('metric.add', options),
+        metric: resource,
+        replace: options.replace,
+      };
     },
     execute: function* ({ request, options, prompt }) {
       yield* runMetricMutation({ request, options, prompt, context });

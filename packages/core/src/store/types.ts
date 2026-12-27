@@ -24,6 +24,7 @@ import type {
   RunMetadata,
   RunRecord,
   RunSummary,
+  RunCoverage,
   StoredAttempt,
   StoredCaseExecution,
   StoredMetricEvaluation,
@@ -124,6 +125,7 @@ interface RunStore extends RunSource {
     runId: string,
     execution: unknown,
     evaluations: unknown,
+    effectiveInputHash?: string,
   ): Effect.Effect<void, StoreError>;
   finalizeRun(
     runId: string,
@@ -153,6 +155,7 @@ export {
   type RunStore,
   type RunStatus,
   type RunSummary,
+  type RunCoverage,
   type StoredCaseExecution,
   type StoredMetricEvaluation,
   type StoredAttempt,

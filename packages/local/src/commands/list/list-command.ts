@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import { parseWithSchemaSync, storedRunSchema, type StoredRun } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 
+import { discoverProject } from '../../project/discover-project.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
 import type { CommandResult, ResourceListResult } from '../shared/command-result.js';
 import { loadCommandProject } from '../project/load-command-project.js';
@@ -16,9 +17,9 @@ type ListCommandOptions = {
   workingDirectory: string;
 };
 
-const listRuns = Effect.fn('listRuns')(function* (project: LoadedProject) {
+const listRuns = Effect.fn('listRuns')(function* (root: string) {
   return (
-    (yield* withReadonlyRunStore(project.root, (store) =>
+    (yield* withReadonlyRunStore(root, (store) =>
       Effect.gen(function* () {
         const items: StoredRun[] = [];
         let cursor: string | undefined;
@@ -37,15 +38,8 @@ const listRuns = Effect.fn('listRuns')(function* (project: LoadedProject) {
 
 const listResourceSummaries = Effect.fn('listResourceSummaries')(function* (
   project: LoadedProject,
-  resourceType: ListResourceType,
+  resourceType: Exclude<ListResourceType, 'runs'>,
 ) {
-  if (resourceType === 'runs') {
-    return {
-      resource_type: 'run' as const,
-      items: yield* listRuns(project),
-    } satisfies ResourceListResult;
-  }
-
   if (resourceType === 'agents') {
     return {
       resource_type: 'agent' as const,
@@ -98,6 +92,15 @@ const listResourceSummaries = Effect.fn('listResourceSummaries')(function* (
 
 /** Lists deterministic resource summaries without creating missing local state. */
 const runListCommand = Effect.fn('runListCommand')(function* (options: ListCommandOptions) {
+  if (options.resourceType === 'runs') {
+    const { root } = yield* discoverProject(options);
+
+    return {
+      operation: 'list' as const,
+      result: { resource_type: 'run' as const, items: yield* listRuns(root) },
+    } satisfies CommandResult<'list', ResourceListResult>;
+  }
+
   const project = yield* loadCommandProject({
     project: options.project,
     workingDirectory: options.workingDirectory,

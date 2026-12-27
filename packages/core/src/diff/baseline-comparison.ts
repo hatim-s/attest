@@ -1,6 +1,7 @@
 import type { BaselineComparison } from '@attest/contracts';
 
 import { takeRegressedCases } from '../store/case-lists.js';
+import { countChanges } from './change-counts.js';
 import type { RunDiff } from './types.js';
 
 /**
@@ -10,10 +11,7 @@ import type { RunDiff } from './types.js';
 const toBaselineComparison = ({ summary, transitions }: RunDiff): BaselineComparison => ({
   baseline_run_id: summary.baseRunId,
   counts: summary.counts,
-  newly_errored_count: transitions.filter(
-    ({ baseVerdict, candidateVerdict }) =>
-      candidateVerdict === 'error' && baseVerdict !== undefined && baseVerdict !== 'error',
-  ).length,
+  newly_errored_count: countChanges(transitions).newlyErrored,
   ...takeRegressedCases(
     transitions.flatMap(({ kind, suiteName, caseId }) =>
       kind === 'regressed' ? [{ test_id: suiteName, case_id: caseId }] : [],

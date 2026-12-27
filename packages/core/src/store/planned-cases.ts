@@ -1,4 +1,4 @@
-import { readRecordedEvalRun } from './internal/recorded-story.js';
+import { readRecordedEvalRun } from './internal/recorded-alpha-runs.js';
 import { EVAL_RUN_SCHEMA_ID, evalRunSchema, parseWithSchemaSync } from '@attest/contracts';
 
 /** Derives exact membership and counts once from either strict live or narrow historical input. */

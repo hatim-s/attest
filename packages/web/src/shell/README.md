@@ -28,6 +28,9 @@ before rendering; ancestry and recent links never use a different active source.
 There is no combined-source view.
 `breadcrumbs` supplies named ancestors and ends with the current page.
 
+`loaded` turns true once the current page has its data. A page joins Recent only then, so a
+missing run or case is never recorded.
+
 `resolveRecent(target)` returns `{ label, context }` from data the integration already owns,
 or `undefined` for a deleted, unavailable or unauthorized target. Do not fetch per recent
 row. Context belongs in the tooltip/accessibility name, e.g. eval name and run identity.

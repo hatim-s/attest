@@ -84,8 +84,8 @@ prints every turn in order, with its own input, output and metrics, and names th
 generated turn. Without `--run` it reads the newest run that has the case. When several tests in that
 run have the case id, it exits 2 and lists the test ids to pass to `--test`.
 
-A run does not store expected values, so `show case` reads them from the project. If the test or
-dataset file changed since the run, `expected_state` is `unconfirmed` and no value is printed.
+Runs store redacted case definitions, including expected values. Older runs without a stored
+definition display a warning.
 
 `latest` is the newest finished run. `show run`, `show case --run`, `report`, `diff` and
 `cloud upload` accept it in place of a run id.
@@ -177,6 +177,26 @@ verdicts and pass rates. Coverage reports shared, baseline-only, and candidate-o
 unmatched cases do not become added/removed regressions. CI gates reject comparisons with no
 shared cases. Historical snapshots without selection metadata remain readable.
 
+## Compare two versions of an agent
+
+Register both versions and run them against the same test.
+
+```sh
+attest agent add bot --native-command "node ./bot.mjs"
+attest agent add bot-v2 --native-command "node ./bot-v2.mjs"
+attest eval run smoke --agent bot
+attest eval run smoke --agent bot-v2
+attest diff <first-run-id> <second-run-id>
+```
+
+Use the run ids printed by the two commands. The override applies to every
+selected test for that run. The test definitions stay as saved. The run result
+and `attest show run <run-id>` identify the agent tested. JSON output lists tested
+agents in `agent_ids`, excluding story turn writers. Stored run labels hold the
+same ids as comma-separated text. To compare against the
+first run while running the second, pass `--baseline <first-run-id>`.
+Both comparisons match cases by test id and case id.
+
 ## Interactive, non-interactive, and JSON output
 
 Human output prints a stable final line: `Result: PASS|FAIL|ERROR|CANCELLED (exit N)`. Add
@@ -204,13 +224,25 @@ attest eval run --from-json ./eval-run.json
 ```
 
 The request must set exactly one of a non-empty `test_ids` or `all: true`. `watch` is valid only with
-human output.
+human output. Use the optional `agent_id` field to override the agent under test.
 
 ## Exit and result semantics
 
 Exit 1 covers both a completed run with verdict `fail` and invalid project data. Check `ok` and
 `result.verdict`, not the exit code alone. [Exit codes](../reference/exit-codes.md) lists every
 code and the JSONL consistency rules.
+
+### Pass gates
+
+Each test must satisfy every limit in its pass gate. A test without a gate
+requires every selected case to pass. An agent error envelope fails its case.
+Infrastructure errors still end the run with exit 4.
+
+The result, `show run`, and JUnit include each gate decision, such as
+`18 of 20 passed, gate 85% minimum: PASS`. Individual cases retain their
+verdicts in JUnit, even when the test meets its gate. Interrupted and errored
+runs report gates as `not_evaluated`. JSON gives the configured limits in each
+gate result. See [setting a pass gate](./tests-and-datasets.md#set-a-pass-gate).
 
 ## Cancel a run
 
@@ -322,10 +354,13 @@ before a CI run that may stop that early.
 registry on the same port, and cannot be combined with `--store`. See
 [project registry and dashboard](./index.md#project-registry-and-dashboard).
 
-The dashboard and its read API are project scoped. Dashboard routes:
+The dashboard and its read API are project scoped. Dashboard routes come after `#` in the address,
+as in `http://127.0.0.1:4412/#/projects/<key>`. The local server sends the same path without `#` to
+the right page. Dashboard routes:
 
-- `/`: every project.
-- `/projects/<key>`: the project's pass-rate trend, cases per day and evals.
+- `/`: every project. With a single project it opens that project, and in a report the run.
+- `/projects/<key>`: the project's evals, then the pass-rate trend and cases per day. `range=14|28`
+  sets the days and `eval` picks the eval on the trend.
 - `/projects/<key>/runs`: every run of the project.
 - `/projects/<key>/runs/<run-id>`: opens the eval run page when the run has one eval, otherwise
   lists its evals.
@@ -334,21 +369,24 @@ The dashboard and its read API are project scoped. Dashboard routes:
 - `/projects/<key>/evals/<eval>/cases`: the Test cases tab. `q` searches case ids and
   `filter=all|failing|flaky` picks a chip.
 - `/projects/<key>/evals/<eval>/cases/<case-id>`: one case across the eval's runs.
-- `/projects/<key>/evals/<eval>/runs/<run-id>`: one run of the eval.
+- `/projects/<key>/evals/<eval>/runs/<run-id>`: one run of the eval. `q` searches its case ids
+  and `compare=<run-id>` opens the comparison with that run.
 - `/projects/<key>/evals/<eval>/runs/<run-id>/cases/<case-id>`: one case in one run.
 
 The read API mirrors them under `/api/projects` and `/api/projects/<key>/runs`. An unknown key
 returns `PROJECT_NOT_FOUND`. A file from `attest report` serves the same routes from its one-run
 snapshot without network access.
 
-On the Test cases tab, Failing means the case failed or errored in the newest completed run of
-the window, and Flaky means the window holds both a pass and a failure or error for it. A run
+On the Test cases tab, Failing means the case failed or errored in the newest run of the window
+that has a result for every planned case. Flaky means its result changed and changed back on the
+next run. A case that regressed and stayed failing is not flaky. A run
 with no row for a case leaves no mark and never counts as a result. Case names, tags and
 definitions live in authored files, not in runs, so the tab and the case page show case ids.
 
 The dashboard pages read precomputed per-eval totals, so no page pages through case rows to draw
 a chart. An "eval" is a test id; one run can hold slices of several evals. Only a complete slice
-(terminal run, every planned case recorded, nothing errored or skipped) has a pass rate.
+(finished run, a result for every planned case) has a pass rate. An errored case has a result and
+counts as not passed. A cancelled run is never complete, even when every case was recorded.
 
 | Route                                                          | Answer                                                                                                                  |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |

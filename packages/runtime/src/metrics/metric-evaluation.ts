@@ -88,6 +88,7 @@ const evaluatedMetric = (
   pass: result.pass,
   rationale: result.rationale,
   details: result.details,
+  corrections: result.corrections,
   durationMs,
 });
 

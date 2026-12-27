@@ -166,52 +166,54 @@ const runPiProcess = ({ argv, cwd, env, message, signal, timeoutMs, onRecord }: 
         child.stderr.destroy();
 
         const verified = yield* Effect.exit(
-          Effect.gen(function* () {
-            if (child.pid === undefined) return;
+          Effect.interruptible(
+            Effect.gen(function* () {
+              if (child.pid === undefined) return;
 
-            for (let probe = 0; probe < 10; probe++) {
-              const rows = yield* Effect.tryPromise({
-                try: () =>
-                  new Promise<string>((resolve, reject) => {
-                    execFile(
-                      'ps',
-                      ['-axo', 'pgid=,stat='],
-                      { timeout: 1_000, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024 },
-                      (error, stdout) =>
-                        error === null
-                          ? resolve(stdout)
-                          : reject(new Error('Pi group snapshot failed.', { cause: error })),
-                    );
-                  }),
-                catch: (cause) => new PiProcessError({ reason: 'verify_failed', cause }),
-              });
+              for (let probe = 0; probe < 10; probe++) {
+                const rows = yield* Effect.tryPromise({
+                  try: () =>
+                    new Promise<string>((resolve, reject) => {
+                      execFile(
+                        'ps',
+                        ['-axo', 'pgid=,stat='],
+                        { timeout: 1_000, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024 },
+                        (error, stdout) =>
+                          error === null
+                            ? resolve(stdout)
+                            : reject(new Error('Pi group snapshot failed.', { cause: error })),
+                      );
+                    }),
+                  catch: (cause) => new PiProcessError({ reason: 'verify_failed', cause }),
+                });
 
-              if (rows.trim() === '')
-                return yield* new PiProcessError({ reason: 'snapshot_empty' });
+                if (rows.trim() === '')
+                  return yield* new PiProcessError({ reason: 'snapshot_empty' });
 
-              // A zombie has exited and cannot execute tools. Signal 0 alone still finds it.
-              let live = false;
+                // A zombie has exited and cannot execute tools. Signal 0 alone still finds it.
+                let live = false;
 
-              for (const row of rows.trim().split('\n')) {
-                const [group, state, ...extra] = row.trim().split(/\s+/u);
+                for (const row of rows.trim().split('\n')) {
+                  const [group, state, ...extra] = row.trim().split(/\s+/u);
 
-                if (
-                  group === undefined ||
-                  !/^\d+$/u.test(group) ||
-                  state === undefined ||
-                  extra.length > 0
-                )
-                  return yield* new PiProcessError({ reason: 'snapshot_malformed' });
+                  if (
+                    group === undefined ||
+                    !/^\d+$/u.test(group) ||
+                    state === undefined ||
+                    extra.length > 0
+                  )
+                    return yield* new PiProcessError({ reason: 'snapshot_malformed' });
 
-                if (Number(group) === child.pid && !state.startsWith('Z')) live = true;
+                  if (Number(group) === child.pid && !state.startsWith('Z')) live = true;
+                }
+
+                if (!live) return;
+                yield* Effect.sleep(25);
               }
 
-              if (!live) return;
-              yield* Effect.sleep(25);
-            }
-
-            return yield* new PiProcessError({ reason: 'cleanup_unconfirmed' });
-          }),
+              return yield* new PiProcessError({ reason: 'cleanup_unconfirmed' });
+            }),
+          ).pipe(Effect.timeout(1_500)),
         );
 
         // Inference cannot widen the three exits' error channels to one union, so state it once.
@@ -223,7 +225,13 @@ const runPiProcess = ({ argv, cwd, env, message, signal, timeoutMs, onRecord }: 
 
         const failures = exits.flatMap((exit) => (Exit.isFailure(exit) ? [exit.cause] : []));
 
-        if (failures.length > 0) return yield* Effect.failCause(failures.reduce(Cause.combine));
+        if (failures.length === 0) return;
+        const cause = failures.reduce(Cause.combine);
+
+        if (Cause.hasDies(cause) || Cause.hasInterrupts(cause))
+          return yield* Effect.failCause(cause);
+
+        process.emitWarning('Pi process cleanup could not be confirmed.');
       });
 
       return yield* withCleanup(
@@ -251,7 +259,7 @@ const runPiProcess = ({ argv, cwd, env, message, signal, timeoutMs, onRecord }: 
           }),
         ),
         cleanup,
-        3_000,
+        undefined,
       );
     }),
   );

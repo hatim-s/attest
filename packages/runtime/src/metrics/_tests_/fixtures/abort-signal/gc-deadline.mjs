@@ -1,4 +1,4 @@
-import { composeAbortSignal } from '../../../internal/abort-signal.ts';
+import { composeAbortSignal } from '../../../../internal/abort-signal.ts';
 
 const caller = process.argv[2] === 'with-caller' ? new AbortController().signal : undefined;
 

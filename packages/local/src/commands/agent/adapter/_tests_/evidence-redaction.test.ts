@@ -19,7 +19,7 @@ describe('redactAgentRequest', () => {
       story: {
         turn_id: 'turn-1',
         turn_index: 1,
-        turns: [{ turn_id: 'first', input: 'secret-value', output: { token: 'secret-value' } }],
+        history: [{ turn_id: 'first', input: 'secret-value', output: { token: 'secret-value' } }],
         corrections: [{ id: 'size', instruction: 'secret-value' }],
       },
     };
@@ -33,7 +33,7 @@ describe('redactAgentRequest', () => {
       story: {
         turn_id: 'turn-1',
         turn_index: 1,
-        turns: [{ turn_id: 'first', input: '[REDACTED]', output: { token: '[REDACTED]' } }],
+        history: [{ turn_id: 'first', input: '[REDACTED]', output: { token: '[REDACTED]' } }],
         corrections: [{ id: 'size', instruction: '[REDACTED]' }],
       },
     });

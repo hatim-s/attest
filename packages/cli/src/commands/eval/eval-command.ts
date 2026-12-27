@@ -241,6 +241,7 @@ const registerEvalCommands = (context: CommandContext): void => {
       .argument('[test-id...]', 'test ids; pass --all to select every test')
       .option('--all', 'run every test'),
   )
+    .option('--agent <agent-id>', 'use this agent for every selected test in this run')
     .option('--first-turn-only', 'run and grade only the initial turn of each selected story')
     .option('--sample <n>', 'sample up to n matching cases across selected tests')
     .option(
@@ -298,6 +299,7 @@ const registerEvalCommands = (context: CommandContext): void => {
   setCliCommandHelpMetadata(run, {
     request: { combinesWith: ['--project', '--non-interactive'] },
     examples: [
+      'attest eval run smoke --agent bot-v2 --baseline 01ARZ3NDEKTSV4RRFFQ69G5FAA',
       'attest eval run refund --case refund-basic --output human',
       'attest eval run shipping --case shipping-label --first-turn-only --output jsonl',
       'attest eval run refund --baseline latest',

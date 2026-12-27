@@ -1,8 +1,9 @@
+import type { RunWarnings } from './run-warnings.js';
 import { recoverOrdinary } from '../agent/adapter/lifecycle-cause.js';
 import * as Effect from 'effect/Effect';
 import { isAbsolute, resolve } from 'node:path';
 
-import type { EvalRun, EvalEvent } from '@attest/contracts';
+import type { ContractWarning, EvalRun, EvalEvent } from '@attest/contracts';
 
 import { LocalError } from '../../errors/index.js';
 import { isProjectPath, resolveContainedPath } from '../../project/project-path.js';
@@ -112,6 +113,7 @@ type RunHookOptions = {
   cwd: string;
   environment: Record<string, string>;
   phase: HookPhase;
+  onWarning?: (warning: ContractWarning) => void;
   signal?: AbortSignal;
 };
 
@@ -127,10 +129,11 @@ type CasePhaseRequest = {
   /** Case outcome exposed to after-phase hooks as ATTEST_CASE_OUTCOME. */
   outcome?: string;
   signal?: AbortSignal;
+  onWarning?: (warning: ContractWarning) => void;
 };
 
 /** Owns project-authored run/case hooks and stable worker directories for one immutable run. */
-const createEvalLifecycle = (projectRoot: string, run: EvalRun) => {
+const createEvalLifecycle = (projectRoot: string, run: EvalRun, runWarnings: RunWarnings) => {
   const config = run.effective_command.resolved.execution;
   const runEnvironment = { ATTEST_PROJECT_ROOT: projectRoot, ATTEST_RUN_ID: run.run_id };
   let cleanupConfirmed = true;
@@ -145,7 +148,7 @@ const createEvalLifecycle = (projectRoot: string, run: EvalRun) => {
         ? resolve(projectRoot, file)
         : file;
 
-    yield* recoverOrdinary(
+    const warnings = yield* recoverOrdinary(
       runHookCommand({
         command: {
           ...options.command,
@@ -163,6 +166,9 @@ const createEvalLifecycle = (projectRoot: string, run: EvalRun) => {
         return Effect.fail(error);
       },
     );
+
+    if (options.onWarning === undefined) runWarnings.print(warnings ?? []);
+    else runWarnings.record(warnings ?? []).forEach(options.onWarning);
   });
 
   /** Runs one case-scoped hook in the worker directory with the case identity in its env. */
@@ -190,6 +196,7 @@ const createEvalLifecycle = (projectRoot: string, run: EvalRun) => {
       cwd: request.directory ?? projectRoot,
       environment,
       phase,
+      onWarning: request.onWarning,
       signal: request.signal,
     });
   };

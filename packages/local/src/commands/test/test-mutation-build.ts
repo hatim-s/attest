@@ -16,6 +16,7 @@ import { confirmationRequired } from '../shared/confirmation-required.js';
 import type { MutationResource } from '../shared/command-result.js';
 import { assertNewId, findResource, missingResource } from '../shared/resource-lookup.js';
 import { attachCheck } from './attach-check.js';
+import { editTest } from './edit-test.js';
 import { runTabularImportAdapter } from './import/tabular-import-adapter.js';
 import {
   assertDatasetRemovable,
@@ -125,7 +126,12 @@ const buildMutation = Effect.fn('buildMutation')(function* (
 
   switch (request.command) {
     case 'test.add': {
-      yield* assertNewId('test', candidate.tests, request.test.id);
+      yield* assertNewId(
+        'test',
+        candidate.tests,
+        request.test.id,
+        `Run \`attest test edit ${request.test.id}\` to change an existing test.`,
+      );
       yield* findResource('agent', candidate.agents, request.test.agent_id, '--agent');
 
       for (const { metric_id } of request.test.metrics) {
@@ -169,10 +175,10 @@ const buildMutation = Effect.fn('buildMutation')(function* (
     }
 
     case 'test.edit': {
-      const test = yield* findResource('test', candidate.tests, request.test_id);
+      const test = yield* editTest(candidate, request);
 
       return {
-        candidate: replaceTest(candidate, { ...test, turn_writer: request.turn_writer }),
+        candidate: replaceTest(candidate, test),
         resource: { id: test.id, type: 'test' as const },
       } satisfies MutationBuildResult;
     }

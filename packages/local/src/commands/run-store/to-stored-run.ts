@@ -10,6 +10,10 @@ const toStoredRun = (run: RunRecord): StoredRun => ({
   snapshot_hash: run.configHash,
   git_sha: run.gitSha,
   git_branch: run.gitBranch,
+  agent_ids: run.labels?.agent_ids
+    ?.split(',')
+    .map((id) => id.trim())
+    .filter(Boolean),
   first_turn_only: run.labels?.first_turn_only === 'true' ? true : undefined,
   summary: run.summary && {
     total_cases: run.summary.totalCases,

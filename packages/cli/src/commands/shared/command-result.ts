@@ -39,6 +39,10 @@ const renderImport = (result: MutationImportResult, includePreview: boolean): st
   ];
 };
 
+/** One warning, and the way to repair it when there is one. */
+const renderWarning = ({ hint, message }: CliWarning): string[] =>
+  hint === undefined ? [`Warning: ${message}`] : [`Warning: ${message}`, `Hint: ${hint}`];
+
 /** What each authoring verb does to the resource it names, before and after the change. */
 const MUTATION_VERBS = new Map([
   ['add', ['add', 'Added']],
@@ -47,6 +51,8 @@ const MUTATION_VERBS = new Map([
   ['rename', ['rename', 'Renamed']],
   ['attach', ['attach', 'Attached']],
   ['detach', ['detach', 'Detached']],
+  ['edit', ['edit', 'Edited']],
+  ['sync', ['sync', 'Synced']],
 ]);
 
 /** Says what happened to which resource, such as `Renamed agent bot to helper.` */
@@ -77,7 +83,14 @@ const renderMutation = (
 
   const lines = [
     mutationHeader(command, result),
-    ...warnings.map(({ message }) => `Warning: ${message}`),
+    ...(result.notes ?? []).map((note) => `Note: ${note}`),
+    ...warnings.flatMap(renderWarning),
+    ...(result.sync_preview === undefined
+      ? []
+      : [
+          `Manifest hash before: ${result.sync_preview.manifest_hash_before}`,
+          `Authored project hash: ${result.sync_preview.authored_project_hash}`,
+        ]),
     ...(result.affected_test_ids === undefined
       ? []
       : [`Affected tests: ${result.affected_test_ids.join(', ')}.`]),
@@ -159,6 +172,35 @@ const renderShownResource = (result: ResourceShowResult): string => {
   }
 };
 
+/** Bounds a human probe preview while leaving the structured response intact. */
+const shortenProbeText = (text: string): string =>
+  text.length > 400 ? `${text.slice(0, 400)} [truncated]` : text;
+
+/** Shows the response and warnings from a connection test. */
+const renderAgentTestResult = ({
+  agent_id: agentId,
+  recorded_run_id: recordedRunId,
+  response,
+  warnings,
+}: Extract<ApplicationCommandResult, { operation: 'agent-test' }>['result']): string => {
+  const lines =
+    response.error !== undefined
+      ? [
+          `Agent ${agentId} returned an error response.`,
+          `Agent error: ${shortenProbeText(JSON.stringify(response.error.message))}`,
+        ]
+      : [
+          `Agent ${agentId} passed the connection test.`,
+          `Output: ${shortenProbeText(JSON.stringify(response.output))}`,
+        ];
+
+  for (const warning of warnings) lines.push(`Warning: ${shortenProbeText(warning.message)}`);
+
+  if (recordedRunId !== undefined) lines.push(`Recorded run: ${recordedRunId}`);
+
+  return lines.join('\n');
+};
+
 const renderHumanCommandResult = (
   command: string,
   commandResult: ApplicationCommandResult,
@@ -205,12 +247,8 @@ const renderHumanCommandResult = (
       return renderShownResource(commandResult.result);
     case 'test-case-show':
       return JSON.stringify(commandResult.result.case, undefined, 2);
-    case 'agent-test': {
-      const { agent_id: agentId, recorded_run_id: recordedRunId } = commandResult.result;
-
-      return `Agent ${agentId} passed the connection test.${recordedRunId === undefined ? '' : `\nRecorded run: ${recordedRunId}`}`;
-    }
-
+    case 'agent-test':
+      return renderAgentTestResult(commandResult.result);
     case 'metric-test': {
       const result = commandResult.result;
 
@@ -250,8 +288,8 @@ const renderCommandResult = (
     : [
         renderHumanCommandResult(command, commandResult),
         // A mutation prints its warnings above the diff they are about.
-        ...(commandResult.operation === 'mutation' ? [] : (commandResult.warnings ?? [])).map(
-          ({ message }) => `Warning: ${message}`,
+        ...(commandResult.operation === 'mutation' ? [] : (commandResult.warnings ?? [])).flatMap(
+          renderWarning,
         ),
       ].join('\n');
 

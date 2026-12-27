@@ -1,4 +1,4 @@
-import { readRecordedEvalRun } from '../store/internal/recorded-story.js';
+import { readRecordedEvalRun } from '../store/internal/recorded-alpha-runs.js';
 import * as Effect from 'effect/Effect';
 import { EVAL_RUN_SCHEMA_ID, type EvalRun } from '@attest/contracts';
 

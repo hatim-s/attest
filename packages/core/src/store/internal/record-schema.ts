@@ -2,17 +2,18 @@ import { stripStruct, looseStruct } from '@attest/contracts';
 import {
   agentErrorSchema,
   agentRequestSchema,
+  storyCorrectionSchema,
   invocationDiagnosticsSchema,
   invocationErrorCodeSchema,
   inlineArtifactSchema,
   rawExcerptSchema,
   traceSchema,
-  turnWriterSchema,
   warningCodeSchema,
   type RawExcerpt,
 } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
-import { recordedAgentRequestSchema } from './recorded-story.js';
+import * as SchemaGetter from 'effect/SchemaGetter';
+import { recordedAgentRequestSchema, recordedStoryDiagnostics } from './recorded-alpha-runs.js';
 import { indexedTimestampSchema } from '../../records/dashboard-schemas.js';
 import { caseVerdictSchema } from '../../records/projection-schemas.js';
 
@@ -78,6 +79,7 @@ const storedMetricEvaluationSchema = Schema.Union([
     status: Schema.Literal('evaluated'),
     score: Schema.Finite,
     pass: Schema.Boolean,
+    corrections: Schema.optional(Schema.Array(storyCorrectionSchema)),
   }),
   Schema.Struct({
     ...metricBase,
@@ -86,41 +88,74 @@ const storedMetricEvaluationSchema = Schema.Union([
   }),
 ]);
 
+const generatedTurnSchema = Schema.Struct({
+  writer: Schema.Union([
+    Schema.Struct({ agent_id: nonemptyStringSchema }),
+    Schema.Struct({ model: Schema.NonEmptyString }),
+  ]),
+  instructions: Schema.String,
+  duration_ms: durationSchema,
+  usage: Schema.optional(
+    Schema.Struct({
+      input_tokens: Schema.optional(Schema.Finite),
+      output_tokens: Schema.optional(Schema.Finite),
+    }),
+  ),
+});
+
 const storedStoryTurnFields = {
   turn_id: nonemptyStringSchema,
   turn_index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   verdict: caseVerdictSchema,
+  path: Schema.NonEmptyString,
+  expected: Schema.optional(Schema.Json),
   input: Schema.optional(Schema.Json),
   artifacts: Schema.Array(inlineArtifactSchema),
   metrics: Schema.Array(storedMetricEvaluationSchema),
-  startedAt: isoTimestampSchema,
-  durationMs: durationSchema,
-  generated: Schema.optional(
-    Schema.Struct({
-      writer: turnWriterSchema,
-      instructions: Schema.String,
-      durationMs: durationSchema,
-      status: Schema.Literals(['completed', 'failed']),
-      usage: Schema.optional(
-        Schema.Struct({
-          inputTokens: Schema.optional(Schema.Finite),
-          outputTokens: Schema.optional(Schema.Finite),
-        }),
-      ),
-    }),
-  ),
+  started_at: isoTimestampSchema,
+  duration_ms: durationSchema,
+  generated: Schema.optional(generatedTurnSchema),
 };
 
 /** Resolved turn evidence stored in the case diagnostics JSON and exported with the case. */
 const storedStoryTurnSchema = Schema.Union([
-  Schema.Struct({ ...storedStoryTurnFields, output: Schema.Json }),
-  Schema.Struct({ ...storedStoryTurnFields, error: agentErrorSchema }),
+  Schema.Struct({
+    ...storedStoryTurnFields,
+    ended_by: Schema.Literal('output'),
+    output: Schema.Json,
+  }),
+  Schema.Struct({
+    ...storedStoryTurnFields,
+    ended_by: Schema.Literal('agent_error'),
+    error: agentErrorSchema,
+  }),
+  Schema.Struct({
+    ...storedStoryTurnFields,
+    ended_by: Schema.Literal('writer_error'),
+    error: agentErrorSchema,
+    generated: generatedTurnSchema,
+  }),
 ]);
 
 const caseDiagnosticsSchema = stripStruct({
   ...invocationDiagnosticsSchema.from.schema.fields,
-  storyEvidence: Schema.optional(Schema.Array(storedStoryTurnSchema)),
+  storyTurns: Schema.optional(Schema.Array(storedStoryTurnSchema)),
+  caseDefinition: Schema.optional(
+    Schema.Struct({
+      expected: Schema.optional(Schema.Json),
+      tags: Schema.optional(Schema.Array(Schema.String)),
+      folder: Schema.optional(Schema.String),
+    }),
+  ),
 });
+
+const recordedCaseDiagnosticsSchema = Schema.Unknown.pipe(
+  Schema.decodeTo(Schema.Unknown, {
+    decode: recordedStoryDiagnostics,
+    encode: SchemaGetter.passthrough(),
+  }),
+  Schema.decodeTo(caseDiagnosticsSchema),
+);
 
 const executionBase = {
   caseId: nonemptyStringSchema,
@@ -148,6 +183,7 @@ const completedExecutionFields = {
 
 const failedExecutionFields = {
   ...executionBase,
+  request: Schema.NullOr(agentRequestSchema),
   outcome: Schema.Literals(['invocation_error', 'timeout', 'cancelled']),
   errorCode: invocationErrorCodeSchema,
   errorMessage: Schema.String,
@@ -167,6 +203,13 @@ const summarySchema = stripStruct({
   metricErrorCount: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
 });
 
+/** Case counts across a run's evals. `planned` is null when any eval's plan is unknown. */
+const runCoverageSchema = stripStruct({
+  planned: Schema.NullOr(Schema.Finite.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
+  recorded: Schema.Finite.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+  skipped: Schema.Finite.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+});
+
 const runMetadataSchema = stripStruct({
   schemaId: nonemptyStringSchema,
   configHash: nonemptyStringSchema,
@@ -181,6 +224,8 @@ const runRecordBaseSchema = stripStruct({
   id: nonemptyStringSchema,
   createdAt: indexedTimestampSchema,
   summary: Schema.optional(summarySchema),
+  /** Read from the stored per-eval totals, like `summary`; absent when the run has none. */
+  coverage: Schema.optional(runCoverageSchema),
 });
 
 const runRecordSchema = Schema.Union([
@@ -197,7 +242,8 @@ const runRecordSchema = Schema.Union([
 ]);
 
 const caseRecordFields = {
-  request: recordedAgentRequestSchema,
+  verdict: Schema.optional(caseVerdictSchema),
+  diagnostics: recordedCaseDiagnosticsSchema,
   rowId: nonemptyStringSchema,
   runId: nonemptyStringSchema,
   inputHash: nonemptyStringSchema,
@@ -206,8 +252,16 @@ const caseRecordFields = {
 };
 
 const caseRecordSchema = Schema.Union([
-  Schema.Struct({ ...completedExecutionFields, ...caseRecordFields }),
-  Schema.Struct({ ...failedExecutionFields, ...caseRecordFields }),
+  Schema.Struct({
+    ...completedExecutionFields,
+    ...caseRecordFields,
+    request: recordedAgentRequestSchema,
+  }),
+  Schema.Struct({
+    ...failedExecutionFields,
+    ...caseRecordFields,
+    request: Schema.NullOr(recordedAgentRequestSchema),
+  }),
 ]);
 
 const [evaluatedMetricSchema, erroredMetricSchema] = storedMetricEvaluationSchema.members;
@@ -246,6 +300,8 @@ type RunRecord = typeof runRecordSchema.Type;
 
 type RunSummary = typeof summarySchema.Type;
 
+type RunCoverage = typeof runCoverageSchema.Type;
+
 type StoredAttempt = typeof storedAttemptSchema.Type;
 
 type StoredStoryTurn = typeof storedStoryTurnSchema.Type;
@@ -266,6 +322,7 @@ export {
   type RunMetadata,
   type RunRecord,
   type RunSummary,
+  type RunCoverage,
   type StoredAttempt,
   type StoredCaseExecution,
   type StoredMetricEvaluation,

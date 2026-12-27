@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import type { HttpMetricDefinition } from '../metric-definitions.js';
-import { abortReasonOf, composeAbortSignal } from './abort-signal.js';
+import { abortReasonOf, composeAbortSignal } from '../../internal/abort-signal.js';
 import {
   abortedMetricError,
   type MetricTransportOptions,
