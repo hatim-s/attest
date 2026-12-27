@@ -222,6 +222,10 @@ A CLI attempt cannot be retried when descendant observation or final verificatio
 
 Attest uses `ps` with the process start time and command fields on macOS and compatible Linux installations. If `ps` is missing, Attest prints a warning once per eval run. It still signals a live process group it owns. After the leader exits, Attest checks group membership and process identity before signaling. The sweep reserves time after the grace period to verify survivors and send SIGKILL.
 
+Termination is best effort. A descendant that starts its own process group and reparents before
+Attest observes it can outlive the invocation. Attest reports known surviving or unverified PIDs
+in the cleanup warning. A process it never observed has no PID to report.
+
 On macOS, simultaneous CLI launches can slow down `ps` even when the agent exits successfully. The snapshots taken at launch and first output can each use up to five seconds, including time reserved to reap the observer. A request to terminate the agent cancels any wait beyond the usual two seconds. Attest waits for the original snapshot because a later query could miss a child whose parent already exited.
 
 WebSocket invocation retries stop once a socket write is admitted, even before

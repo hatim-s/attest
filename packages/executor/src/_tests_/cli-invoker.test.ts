@@ -555,6 +555,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
               console.log(JSON.stringify({ protocol: 'attest.agent-invocation', output: helper.pid }));
             }, 10);
             process.stdin.resume();
+            setTimeout(() => process.exit(0), 60_000).unref();
           `),
           request,
           {
@@ -624,7 +625,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
           const victim = yield* Effect.forkChild(
             invokeCliAgent(
               createInlineTarget(
-                `const fs = require('node:fs'); process.on('SIGTERM', () => {}); fs.appendFileSync(process.env.ORPHAN_HEARTBEAT_FILE, 'PID ' + process.pid + ' '); setInterval(() => fs.appendFileSync(process.env.ORPHAN_HEARTBEAT_FILE, 'tick '), 30);`,
+                `const fs = require('node:fs'); process.on('SIGTERM', () => {}); fs.appendFileSync(process.env.ORPHAN_HEARTBEAT_FILE, 'PID ' + process.pid + ' '); setInterval(() => fs.appendFileSync(process.env.ORPHAN_HEARTBEAT_FILE, 'tick '), 30); setTimeout(() => process.exit(0), 60_000);`,
               ),
               request,
               createOptions({
@@ -685,7 +686,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
         const fs = require('node:fs');
         const { spawn } = require('node:child_process');
         const file = process.env.ORPHAN_HEARTBEAT_FILE;
-        const code = "const fs = require('node:fs'); const file = process.argv[1]; fs.appendFileSync(file, 'PID ' + process.pid + ' '); setInterval(() => fs.appendFileSync(file, 'tick '), 30);";
+        const code = "const fs = require('node:fs'); const file = process.argv[1]; fs.appendFileSync(file, 'PID ' + process.pid + ' '); setInterval(() => fs.appendFileSync(file, 'tick '), 30); setTimeout(() => process.exit(0), 60_000);";
         const child = spawn(process.execPath, ['-e', code, file], { detached: true, stdio: 'ignore' });
         child.unref();
         const heartbeat = setInterval(() => {
@@ -698,6 +699,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
           }, 25);
         }, 25);
         process.stdin.resume();
+        setTimeout(() => process.exit(0), 60_000).unref();
       `;
 
       try {
