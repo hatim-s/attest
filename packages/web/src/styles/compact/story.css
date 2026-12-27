@@ -107,7 +107,7 @@
 .attest-compact .attest-turn-b > .attest-io {
   padding-top: 18px;
 }
-.attest-compact .attest-turn-b > :last-child {
+.attest-compact .attest-turn-b > :last-child:not(.attest-disc) {
   border-bottom: 0;
 }
 .attest-compact .attest-turn-b > .attest-disc {
