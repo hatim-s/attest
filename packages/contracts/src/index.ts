@@ -264,6 +264,21 @@ export { evalEventSchema, evalFinalResultDataSchema } from './eval/event.js';
 
 export type { EvalEvent, EvalFinalResultData, EvalRunSummary } from './eval/event.js';
 
+export {
+  CASE_REASON_LIMIT,
+  FAILING_CASE_LIMIT,
+  caseDetailSchema,
+  caseResultSchema,
+} from './eval/case-result.js';
+
+export type {
+  CaseDetail,
+  CaseResult,
+  FailingCase,
+  FailingCaseList,
+  TraceSummary,
+} from './eval/case-result.js';
+
 export { evalEventStreamSchema } from './eval/event-stream.js';
 
 export type { EvalEventStream } from './eval/event-stream.js';

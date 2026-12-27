@@ -1,0 +1,129 @@
+import { CASE_REASON_LIMIT, isJsonArray, isJsonObject, isString } from '@attest/contracts';
+import type { CaseRecord, StoredMetricEvaluation } from './types.js';
+
+type CompletedCaseRecord = Extract<CaseRecord, { outcome: 'completed' }>;
+
+type FailedCaseRecord = Exclude<CaseRecord, CompletedCaseRecord>;
+
+type SharedEvidence = 'diagnostics' | 'expectedMetrics' | 'metrics';
+
+/** The stored fields a reason reads. A full case record has them all. */
+type CaseReasonEvidence =
+  | Pick<CompletedCaseRecord, SharedEvidence | 'outcome' | 'response'>
+  | Pick<FailedCaseRecord, SharedEvidence | 'outcome' | 'errorCode' | 'errorMessage'>;
+
+/** Keeps room for the stderr line, which usually names the real cause. */
+const ERROR_MESSAGE_LIMIT = 160;
+
+const UNKNOWN_REASON = 'No failed check was recorded.';
+
+/** Lines a crashed process prints around its error: code frames, carets and runtime banners. */
+const STDERR_NOISE = /^(?:[\s\p{P}\p{S}]*|Node\.js v\S+|Bun v\S+.*)$/u;
+
+const STACK_FRAME = /^\s+at |^\s+File "/u;
+
+/** Flattens text to one printable line, so stored output cannot move a terminal's cursor. */
+const toSingleLine = (text: string): string =>
+  text
+    .replaceAll(/\p{Cc}\[[0-?]*[ -/]*[@-~]/gu, '')
+    .replaceAll(/[\p{Cc}\p{Cf}\s]+/gu, ' ')
+    .trim();
+
+const clip = (text: string, limit: number): string => {
+  if (text.length <= limit) return text;
+
+  // A cut inside a surrogate pair would leave half a character.
+  return `${text
+    .slice(0, limit - 3)
+    .replace(/[\uD800-\uDBFF]$/u, '')
+    .trimEnd()}...`;
+};
+
+/**
+ * Picks the line of stderr most likely to name the error. Python ends with it, while Node.js prints
+ * it above an indented stack, so the last line that is not indented wins.
+ */
+const lastUsefulStderrLine = (stderr: string): string | undefined => {
+  const lines = stderr
+    .split(/\r?\n/u)
+    .filter((line) => !STACK_FRAME.test(line) && !STDERR_NOISE.test(toSingleLine(line)));
+
+  const line = lines.findLast((candidate) => !/^\s/u.test(candidate)) ?? lines.at(-1);
+
+  return line === undefined ? undefined : toSingleLine(line);
+};
+
+/** Joins an error to its stderr line, unless the message already quotes that line. */
+const describeError = (code: string, message: string, stderr: string | undefined): string => {
+  const error = clip(`${code}: ${toSingleLine(message)}`, ERROR_MESSAGE_LIMIT);
+  const line = stderr === undefined ? undefined : lastUsefulStderrLine(stderr);
+
+  return line === undefined || error.includes(line) ? error : `${error} (stderr: ${line})`;
+};
+
+/** Lists why each failed check of an assertion metric failed, in check order. */
+const failedCheckReasons = (metric: Pick<StoredMetricEvaluation, 'details'>): string[] => {
+  const { details } = metric;
+
+  if (!isJsonObject(details) || !isJsonArray(details.checks)) return [];
+
+  return details.checks.flatMap((check) =>
+    isJsonObject(check) && check.passed === false
+      ? [isString(check.reason) ? check.reason : 'failed']
+      : [],
+  );
+};
+
+const describeMetric = (metric: StoredMetricEvaluation): string => {
+  if (metric.status === 'error')
+    return `${metric.metricName}: ${metric.error.kind}: ${metric.error.message}`;
+
+  const checks = failedCheckReasons(metric);
+  const why = checks.length > 0 ? checks.join(', ') : metric.rationale;
+
+  return `${metric.metricName}: ${why === undefined || why.trim() === '' ? `scored ${metric.score}` : why}`;
+};
+
+/** Lists what stopped the case from passing, with missing evidence ahead of failed checks. */
+const describeMetrics = ({ expectedMetrics, metrics }: CaseReasonEvidence): string[] => {
+  const names = metrics.map(({ metricName }) => metricName);
+  const duplicates = new Set(names.filter((name, index) => names.indexOf(name) !== index));
+  const expected = metrics.filter(({ metricName }) => expectedMetrics.includes(metricName));
+
+  return [
+    ...expected.filter(({ status }) => status === 'error').map(describeMetric),
+    ...expectedMetrics
+      .filter((name) => !names.includes(name))
+      .map((name) => `${name}: did not evaluate`),
+    ...[...duplicates].map((name) => `${name}: evaluated more than once`),
+    ...expected
+      .filter((metric) => metric.status === 'evaluated' && !metric.pass)
+      .map(describeMetric),
+  ];
+};
+
+const describeCase = (evidence: CaseReasonEvidence): string => {
+  const { stderrExcerpt, lifecycleError } = evidence.diagnostics;
+
+  if (evidence.outcome !== 'completed')
+    return describeError(evidence.errorCode, evidence.errorMessage, stderrExcerpt);
+
+  if (lifecycleError !== undefined) return `lifecycle: ${lifecycleError}`;
+
+  const { error } = evidence.response;
+
+  if (error !== undefined)
+    return describeError(error.code ?? 'agent_error', error.message, stderrExcerpt);
+
+  return describeMetrics(evidence).join('; ');
+};
+
+/**
+ * Says in one bounded line why a case did not pass. It reads only stored evidence, which redaction
+ * has already covered, so a reason cannot show a secret the record hides. Call it for a case whose
+ * verdict is `fail` or `error`.
+ */
+const caseReason = (evidence: CaseReasonEvidence): string =>
+  clip(toSingleLine(describeCase(evidence)), CASE_REASON_LIMIT) || UNKNOWN_REASON;
+
+export { caseReason, failedCheckReasons, type CaseReasonEvidence };
