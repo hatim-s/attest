@@ -3,7 +3,6 @@ import { Navigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import type { ProjectOverviewEntry } from '@attest/api/contract';
 import { useDashboardSource } from '../../api/api-client-context.js';
-import type { DashboardSource } from '../../api/dashboard-source.js';
 import { overviewsQueryOptions } from '../../api/queries/projects.js';
 import { overviewPolicy } from '../../api/queries/refresh.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
@@ -12,23 +11,20 @@ import { DirectoryRow } from './directory-row.js';
 import { soleProject } from './sole-project.js';
 import '../../styles/compact/pages.css';
 
-const WHERE = { local: 'on this machine', cloud: 'in this workspace', report: 'in this report' };
-
-/** The commands that add a project differ by host; a report always has exactly one. */
-const WELCOME = {
+/** The place and the commands that add a project differ by host. */
+const HOSTS = {
   local: {
+    where: 'on this machine',
     description:
       'A project shows up here once it is registered. Run attest init in a new project, or attest projects add <dir> for one that already has a manifest.',
     command: 'attest init',
   },
   cloud: {
+    where: 'in this workspace',
     description: 'A project shows up here after its first revision is pushed from the CLI.',
     command: 'attest cloud push',
   },
-} satisfies Record<
-  Exclude<DashboardSource['kind'], 'report'>,
-  { description: string; command: string }
->;
+} as const;
 
 /** Matches the filter against what the row shows: name, key and local root. */
 const matches = (entry: ProjectOverviewEntry, query: string) =>
@@ -78,9 +74,11 @@ const DirectoryPage = () => {
 
   const entries = overviews.data.items;
 
-  if (entries.length === 0 && source.kind !== 'report') {
-    return <EmptyState title="No projects yet" {...WELCOME[source.kind]} />;
-  }
+  // A report never gets here: it has already led on to its run.
+  const { where, description, command } = HOSTS[source.kind === 'cloud' ? 'cloud' : 'local'];
+
+  if (entries.length === 0)
+    return <EmptyState title="No projects yet" description={description} command={command} />;
 
   const query = filter.trim().toLowerCase();
   const visible = entries.filter((entry) => matches(entry, query));
@@ -91,7 +89,7 @@ const DirectoryPage = () => {
         <div className="attest-page-title">
           <h1>Projects</h1>
           <p className="attest-sub">
-            {formatCount(entries.length, 'project')} {WHERE[source.kind]}
+            {formatCount(entries.length, 'project')} {where}
           </p>
         </div>
         <div className="attest-page-end">

@@ -1,5 +1,11 @@
 import type { SliceTotals, EvalSlice, EvalPage } from '../records/dashboard-schemas.js';
-import type { RunCoverage, RunRecord, CaseSummary, RunSummary } from '../store/types.js';
+import type {
+  CaseVerdict,
+  RunCoverage,
+  RunRecord,
+  CaseSummary,
+  RunSummary,
+} from '../store/types.js';
 
 /** Creates fresh counters for one selected eval, including a known empty selection. */
 const emptySliceTotals = (planned: number | null): SliceTotals => ({
@@ -32,18 +38,31 @@ const addSliceToRunSummary = (summary: RunSummary, totals: SliceTotals): RunSumm
   metricErrorCount: summary.metricErrorCount + totals.metricErrors,
 });
 
+/** A case's result in a run. A cancelled case is recorded as an error but has no result. */
+const caseCell = <Verdict extends CaseVerdict>({
+  outcome,
+  verdict,
+}: {
+  outcome: CaseSummary['outcome'];
+  verdict: Verdict;
+}): Verdict | 'skipped' => (outcome === 'cancelled' ? 'skipped' : verdict);
+
 /** Adds one case projection using the same rule for snapshots, migration and live writes. */
-const addCaseToTotals = (totals: SliceTotals, summary: CaseSummary): SliceTotals => ({
-  ...totals,
-  recorded: totals.recorded + 1,
-  passed: totals.passed + Number(summary.verdict === 'pass'),
-  failed: totals.failed + Number(summary.verdict === 'fail'),
-  errored: totals.errored + Number(summary.verdict === 'error' && summary.outcome !== 'cancelled'),
-  skipped: totals.skipped + Number(summary.outcome === 'cancelled'),
-  metricErrors: totals.metricErrors + summary.metricCounts.errors,
-  scored: totals.scored + Number(summary.score !== undefined),
-  scoreSum: totals.scoreSum + (summary.score ?? 0),
-});
+const addCaseToTotals = (totals: SliceTotals, summary: CaseSummary): SliceTotals => {
+  const cell = caseCell(summary);
+
+  return {
+    ...totals,
+    recorded: totals.recorded + 1,
+    passed: totals.passed + Number(cell === 'pass'),
+    failed: totals.failed + Number(cell === 'fail'),
+    errored: totals.errored + Number(cell === 'error'),
+    skipped: totals.skipped + Number(cell === 'skipped'),
+    metricErrors: totals.metricErrors + summary.metricCounts.errors,
+    scored: totals.scored + Number(summary.score !== undefined),
+    scoreSum: totals.scoreSum + (summary.score ?? 0),
+  };
+};
 
 /** Sums the coverage of a run's evals. One eval with an unknown plan makes the run's unknown. */
 const addSliceToRunCoverage = (
@@ -135,6 +154,7 @@ const summarizeEvalSlices = (
 };
 
 export {
+  caseCell,
   emptyRunSummary,
   addSliceToRunSummary,
   addSliceToRunCoverage,

@@ -1,16 +1,9 @@
 import { Link } from '@tanstack/react-router';
 import type { CaseHistoryPage } from '@attest/core/records';
-import { StatusMark, type StatusTone } from '../../components/marks/status-mark.js';
+import { StatusMark } from '../../components/marks/status-mark.js';
 import { formatStarted, shortRunId } from '../../lib/format.js';
-import { CELL_WORDS, type CaseCell } from '../eval-cases/case-standing.js';
+import { VERDICT_TONES, VERDICT_WORDS } from '../../components/marks/verdict-words.js';
 import { ROW_LINK, rowLinkProps } from '../../lib/row-link.js';
-
-const CELL_TONES = {
-  pass: 'passing',
-  fail: 'failing',
-  error: 'failing',
-  skipped: 'skipped',
-} as const satisfies Record<CaseCell, StatusTone>;
 
 type CaseOutcomesProps = {
   projectKey: string;
@@ -47,9 +40,9 @@ const CaseOutcomes = ({ projectKey, suiteName, caseId, outcomes }: CaseOutcomesP
             </Link>
           </td>
           <td>
-            <span className="attest-status" data-tone={CELL_TONES[outcome.cell]}>
-              <StatusMark tone={CELL_TONES[outcome.cell]} />
-              {CELL_WORDS[outcome.cell]}
+            <span className="attest-status" data-tone={VERDICT_TONES[outcome.cell]}>
+              <StatusMark tone={VERDICT_TONES[outcome.cell]} />
+              {VERDICT_WORDS[outcome.cell]}
             </span>
           </td>
           <td className="attest-nw attest-dim">{formatStarted(outcome.createdAt)}</td>

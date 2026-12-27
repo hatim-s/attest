@@ -106,7 +106,7 @@ function DailyActivity({
   };
 
   const dayLabel = `${active?.day ?? 'Whole period'}, ${evalRuns(counts.slices)}. Days are in UTC.`;
-  const countLabel = `${resultCounts({ ...counts, notRun: 0 })}.${counts.skipped > 0 ? ' Skipped cases are not in the bars.' : ''}`;
+  const countLabel = `${resultCounts(counts)}.${counts.skipped > 0 ? ' Skipped cases are not in the bars.' : ''}`;
 
   return (
     <section ref={ref} className="attest-compact-chart" aria-label={label}>
@@ -129,8 +129,7 @@ function DailyActivity({
               </option>
               {ordered.map((day) => (
                 <option key={day.day} value={day.day} disabled={day.slices === 0}>
-                  {day.day}: {evalRuns(day.slices)}, {day.passed} passed, {day.failed} failed,{' '}
-                  {day.errored} errored, {day.skipped} skipped
+                  {day.day}: {evalRuns(day.slices)}, {resultCounts(day)}
                 </option>
               ))}
             </select>
@@ -249,7 +248,7 @@ function DailyActivity({
                 data-day={day.day}
                 aria-pressed={inert ? undefined : selectedDay === day.day}
                 className={`${dense ? 'attest-chart-dense-mark' : day.slices > 0 ? 'attest-chart-mark' : 'attest-chart-static-mark'} ${active === day ? 'is-active' : ''}`}
-                aria-label={`${day.day}: ${evalRuns(day.slices)}, ${day.passed} passed, ${day.failed} failed, ${day.errored} errored, ${day.skipped} skipped.${day.slices > 0 ? ' Select day.' : ' No runs to select.'}`}
+                aria-label={`${day.day}: ${evalRuns(day.slices)}, ${resultCounts(day)}.${day.slices > 0 ? ' Select day.' : ' No runs to select.'}`}
                 onClick={inert ? undefined : () => selectDay(day)}
                 onKeyDown={(event) => {
                   moveChartFocus(event);

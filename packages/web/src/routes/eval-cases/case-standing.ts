@@ -1,4 +1,5 @@
 import type { EvalCaseWindow, EvalSlice } from '@attest/core/records';
+import { didNotPass } from '../../components/marks/verdict-words.js';
 
 /** A case's result in one run; `null` means the case has no row in that run. */
 type WindowCell = EvalCaseWindow['items'][number]['cells'][number];
@@ -10,22 +11,15 @@ const CASE_FILTERS = ['all', 'failing', 'flaky'] as const;
 
 type CaseFilter = (typeof CASE_FILTERS)[number];
 
-const CELL_WORDS = {
-  pass: 'Passed',
-  fail: 'Failed',
-  error: 'Error',
-  skipped: 'Skipped',
-} as const satisfies Record<CaseCell, string>;
-
-const isBad = (cell: WindowCell) => cell === 'fail' || cell === 'error';
-
 /**
  * Whether a verdict changed and changed back on the next result, in either direction. A change
  * that lasted, such as a regression or its fix, is not flaky. Skipped and missing results carry no
  * verdict, so they neither make nor break a change.
  */
 const isFlaky = (cells: readonly WindowCell[]): boolean => {
-  const passes = cells.flatMap((cell) => (cell === 'pass' ? [true] : isBad(cell) ? [false] : []));
+  const passes = cells.flatMap((cell) =>
+    cell === 'pass' ? [true] : didNotPass(cell) ? [false] : [],
+  );
 
   return passes.some(
     (passed, index) =>
@@ -63,7 +57,7 @@ const caseStanding = (
   const verdictIndex = verdictRunIndex(runs);
 
   return {
-    failing: verdictIndex !== -1 && isBad(cells[verdictIndex] ?? null),
+    failing: verdictIndex !== -1 && didNotPass(cells[verdictIndex] ?? null),
     flaky: isFlaky(cells),
     ...passedCount(cells),
   };
@@ -75,7 +69,6 @@ const matchesFilter = (standing: CaseStanding, filter: CaseFilter): boolean =>
 
 export {
   CASE_FILTERS,
-  CELL_WORDS,
   caseStanding,
   matchesFilter,
   passedCount,

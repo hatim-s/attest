@@ -1,4 +1,6 @@
+import { caseCell } from '@attest/core/analytics';
 import type { CaseSummary } from '@attest/core/records';
+import { didNotPass } from '../../components/marks/verdict-words.js';
 
 type CaseWalk = {
   previous: CaseSummary | undefined;
@@ -7,7 +9,7 @@ type CaseWalk = {
   nextFailure: CaseSummary | undefined;
 };
 
-const failing = (summary: CaseSummary) => summary.verdict !== 'pass';
+const failing = (summary: CaseSummary) => didNotPass(caseCell(summary));
 
 /**
  * Previous, Next and Next failure through the run's loaded cases, in run order. A case missing

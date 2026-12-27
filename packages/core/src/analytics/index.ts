@@ -1,4 +1,5 @@
 export {
+  caseCell,
   emptyRunSummary,
   addSliceToRunSummary,
   addSliceToRunCoverage,

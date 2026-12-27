@@ -7,6 +7,7 @@ import { canonicalTime, activityBounds } from '@attest/core/records';
 import {
   ACTIVITY_SLICE_LIMIT,
   bucketActivity,
+  caseCell,
   summarizeEvalSlices,
   toEvalSlice,
 } from '@attest/core/analytics';
@@ -380,10 +381,7 @@ class DashboardReads {
             );
 
       const cells = new Map(
-        outcomes.map((row) => [
-          JSON.stringify([row.run_id, row.case_id]),
-          row.outcome === 'cancelled' ? ('skipped' as const) : row.verdict,
-        ]),
+        outcomes.map((row) => [JSON.stringify([row.run_id, row.case_id]), caseCell(row)]),
       );
 
       const items: EvalCaseWindow['items'] = page.map((row) => ({
@@ -455,7 +453,7 @@ class DashboardReads {
           runId: row.run_id,
           createdAt: row.run_created_at,
           runStatus: row.status,
-          cell: row.outcome === 'cancelled' ? 'skipped' : row.verdict,
+          cell: caseCell(row),
           durationMs: row.duration_ms,
         });
       }

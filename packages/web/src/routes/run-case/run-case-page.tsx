@@ -17,7 +17,8 @@ import { RunLifecycle } from '../../components/marks/run-lifecycle.js';
 import { StatusMark } from '../../components/marks/status-mark.js';
 import { ValueBlock } from '../../components/values/value-block.js';
 import { formatDuration, shortRunId } from '../../lib/format.js';
-import { VERDICT_WORDS } from '../eval-run/run-case-list.js';
+import { didNotPass, VERDICT_TONES, VERDICT_WORDS } from '../../components/marks/verdict-words.js';
+import { caseCell } from '@attest/core/analytics';
 import { CaseArtifacts } from './case-artifacts.js';
 import { CaseExchange, type Exchange } from './case-exchange.js';
 import { failedChecks } from './case-checks.js';
@@ -147,7 +148,7 @@ const RunCasePage = () => {
   // Next and Next failure can lie on a page that is not loaded yet, and so can this case.
   useRemainingPages(
     cases,
-    position === 0 || !rows.slice(position).some((summary) => summary.verdict !== 'pass'),
+    position === 0 || !rows.slice(position).some((summary) => didNotPass(caseCell(summary))),
   );
 
   const open = (summary: CaseSummary | undefined) => {
@@ -177,7 +178,10 @@ const RunCasePage = () => {
       </Link>
     );
 
-  const verdict = record.data === undefined ? undefined : caseRecordVerdict(record.data);
+  const verdict =
+    record.data === undefined
+      ? undefined
+      : caseCell({ outcome: record.data.outcome, verdict: caseRecordVerdict(record.data) });
 
   return (
     <>
@@ -186,11 +190,8 @@ const RunCasePage = () => {
           <h1 className="attest-mono-title">{caseId}</h1>
           <p className="attest-sub attest-meta">
             {verdict !== undefined && (
-              <span
-                className="attest-status"
-                data-tone={verdict === 'pass' ? 'passing' : 'failing'}
-              >
-                <StatusMark tone={verdict === 'pass' ? 'passing' : 'failing'} />
+              <span className="attest-status" data-tone={VERDICT_TONES[verdict]}>
+                <StatusMark tone={VERDICT_TONES[verdict]} />
                 {VERDICT_WORDS[verdict]}
               </span>
             )}
