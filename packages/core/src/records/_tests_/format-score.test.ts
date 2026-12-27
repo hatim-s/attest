@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { formatScore } from '../format.js';
+import { formatScore } from '../format-score.js';
 
 it('rounds a score without turning it into a whole number', () => {
   expect(formatScore(0.6666666666666666)).toBe('0.667');

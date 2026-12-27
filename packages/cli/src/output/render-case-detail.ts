@@ -1,4 +1,5 @@
 import { isString, type CaseDetail, type CaseTurn, type JsonValue } from '@attest/contracts';
+import { formatScore } from '@attest/core';
 
 /** Longest value printed for a person. JSON output is never cut. */
 const HUMAN_VALUE_LIMIT = 4_000;
@@ -68,7 +69,7 @@ const renderMetric = (metric: CaseDetail['metrics'][number]): string[] => {
   }
 
   return [
-    `  ${metric.pass ? 'PASS ' : 'FAIL '}  ${metric.name} (${metric.kind})  score ${metric.score}`,
+    `  ${metric.pass ? 'PASS ' : 'FAIL '}  ${metric.name} (${metric.kind})  score ${formatScore(metric.score)}`,
     ...metric.failed_checks.flatMap((reason) => indent(`failed check: ${clipHead(reason)}`, 4)),
     ...rationale,
   ];

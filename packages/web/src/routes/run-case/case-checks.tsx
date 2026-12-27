@@ -1,8 +1,13 @@
-import { isJsonObject, isString } from '@attest/contracts';
-import { failedCheckReasons, type StoredMetricEvaluation } from '@attest/core/records';
+import {
+  formatScore,
+  metricReasons,
+  metricStderr,
+  type StoredMetricEvaluation,
+} from '@attest/core/records';
 import { StatusMark } from '../../components/marks/status-mark.js';
 import { ValueBlock } from '../../components/values/value-block.js';
-import { formatCount, formatScore } from '../../lib/format.js';
+import { formatCount } from '../../lib/format.js';
+import { quotesMessage } from './quotes-message.js';
 
 type CheckEvidence = {
   metrics: readonly StoredMetricEvaluation[];
@@ -15,31 +20,25 @@ const passed = (metric: StoredMetricEvaluation) => metric.status === 'evaluated'
 const hadNoOutput = (metric: StoredMetricEvaluation) =>
   metric.status === 'error' && metric.error.kind === 'skipped_no_output';
 
-/** Why a check did not pass: each failed assertion, else the evaluator's error or rationale. */
-const checkReasons = (metric: StoredMetricEvaluation): string[] => {
-  const reasons = failedCheckReasons(metric);
-
-  if (reasons.length > 0) return reasons;
-
-  if (metric.status === 'error') return [metric.error.message];
-
-  return metric.rationale === undefined || metric.rationale.trim() === '' ? [] : [metric.rationale];
-};
-
-/** What a scorer process printed before it failed. */
-const scorerStderr = (metric: StoredMetricEvaluation): string | undefined => {
-  const stderr = isJsonObject(metric.details) ? metric.details.stderr : undefined;
-
-  return metric.status === 'error' && isString(stderr) && stderr.trim() !== '' ? stderr : undefined;
-};
-
-/** One check: its name and kind, the score, the reasons it gave, and a failed scorer's stderr. */
+/**
+ * One check: its name and kind, the score and the reasons it gave. A scorer that failed also shows
+ * what it printed, and its message in full when the reason had to cut it.
+ */
 const CheckRow = ({ metric }: { metric: StoredMetricEvaluation }) => {
-  const reasons = passed(metric)
-    ? [metric.rationale ?? ''].filter((reason) => reason !== '')
-    : checkReasons(metric);
+  const reasons = metricReasons(metric);
 
-  const stderr = scorerStderr(metric);
+  const evidence =
+    metric.status === 'evaluated'
+      ? []
+      : [
+          {
+            title: `${metric.metricName} error message`,
+            value: reasons.some((reason) => quotesMessage(reason, metric.error.message))
+              ? ''
+              : metric.error.message,
+          },
+          { title: `${metric.metricName} stderr`, value: metricStderr(metric) ?? '' },
+        ].filter(({ value }) => value.trim() !== '');
 
   return (
     <li data-pass={passed(metric)}>
@@ -55,11 +54,11 @@ const CheckRow = ({ metric }: { metric: StoredMetricEvaluation }) => {
           {reason}
         </p>
       ))}
-      {stderr !== undefined && (
-        <div className="attest-why">
-          <ValueBlock title={`${metric.metricName} stderr`} value={stderr} format="log" />
+      {evidence.map(({ title, value }) => (
+        <div key={title} className="attest-why">
+          <ValueBlock title={title} value={value} format="log" />
         </div>
-      )}
+      ))}
     </li>
   );
 };
@@ -67,13 +66,18 @@ const CheckRow = ({ metric }: { metric: StoredMetricEvaluation }) => {
 const missingMetrics = ({ metrics, expectedMetrics }: CheckEvidence) =>
   expectedMetrics.filter((name) => !metrics.some((metric) => metric.metricName === name));
 
+/** The checks listed as failed: those that did not pass, and expected ones that never ran. */
+const failedChecks = (evidence: CheckEvidence) => ({
+  failing: evidence.metrics.filter((metric) => !passed(metric) && !hadNoOutput(metric)),
+  missing: missingMetrics(evidence),
+});
+
 /**
  * The checks that did not pass, each with its reasons. An expected check with no evaluation is
  * named, since it makes the case an error. Renders nothing when every check passed.
  */
 const FailedChecks = (evidence: CheckEvidence) => {
-  const failing = evidence.metrics.filter((metric) => !passed(metric) && !hadNoOutput(metric));
-  const missing = missingMetrics(evidence);
+  const { failing, missing } = failedChecks(evidence);
   const count = failing.length + missing.length;
 
   if (count === 0) return null;
@@ -137,4 +141,4 @@ const PassedChecks = (evidence: CheckEvidence) => {
   );
 };
 
-export { FailedChecks, PassedChecks, type CheckEvidence };
+export { FailedChecks, PassedChecks, failedChecks, type CheckEvidence };
