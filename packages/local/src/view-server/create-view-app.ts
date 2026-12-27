@@ -1,6 +1,6 @@
 import { createApiApp, createDashboardHtml } from '@attest/api';
 import { API_ERROR_STATUS, type ApiErrorEnvelope } from '@attest/api/contract';
-import { Hono } from 'hono';
+import { Hono, type HonoRequest } from 'hono';
 
 import type { CreateViewAppOptions } from './types.js';
 
@@ -10,7 +10,19 @@ const forbidden: ApiErrorEnvelope = {
 
 const SAFE_METHODS = new Set(['GET', 'HEAD']);
 
-const isApiPath = (pathname: string) => pathname === '/api' || pathname.startsWith('/api/');
+/** Takes the path routing matches, which is decoded: `/%61pi/projects` reaches the API too. */
+const isApiPath = (path: string) => path === '/api' || path.startsWith('/api/');
+
+/** The router leaves a malformed escape as it is, so such a path could be read in two ways. */
+const isDecodable = (pathname: string): boolean => {
+  try {
+    decodeURIComponent(pathname);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /** What a browser's `Sec-Fetch-Site` may say for a request the dashboard sent or a user typed. */
 const OWN_FETCH_SITES = new Set(['same-origin', 'none']);
@@ -22,7 +34,10 @@ const OWN_FETCH_SITES = new Set(['same-origin', 'none']);
  * `Sec-Fetch-Site` on every request, `no-cors` ones such as an `<img>` included, so a GET another
  * site triggers is refused too. Clients that send neither header, such as curl, can still read.
  */
-const isAllowedRequest = (request: Request, allowedOrigin: string | undefined): boolean => {
+const isAllowedRequest = (
+  { raw: request, path }: Pick<HonoRequest, 'raw' | 'path'>,
+  allowedOrigin: string | undefined,
+): boolean => {
   // Loopback binding alone does not stop a browser using a rebound external hostname.
   const { origin: requestOrigin, pathname } = new URL(request.url);
 
@@ -31,13 +46,15 @@ const isAllowedRequest = (request: Request, allowedOrigin: string | undefined): 
 
   if (requestOrigin !== allowedOrigin && !namedDashboard) return false;
 
+  if (!isDecodable(pathname)) return false;
+
   const site = request.headers.get('Sec-Fetch-Site');
 
   if (site !== null && !OWN_FETCH_SITES.has(site)) {
     // A link can open a dashboard page. The API still requires the dashboard origin.
     return (
       request.method === 'GET' &&
-      !isApiPath(pathname) &&
+      !isApiPath(path) &&
       !request.headers.has('Origin') &&
       request.headers.get('Sec-Fetch-Mode') === 'navigate' &&
       request.headers.get('Sec-Fetch-Dest') === 'document'
@@ -69,7 +86,7 @@ const createViewApp = (options: CreateViewAppOptions): Hono => {
     context.header('Cross-Origin-Opener-Policy', 'same-origin');
     context.header('X-Frame-Options', 'DENY');
 
-    if (!isAllowedRequest(context.req.raw, options.allowedOrigin())) {
+    if (!isAllowedRequest(context.req, options.allowedOrigin())) {
       return context.json(forbidden, API_ERROR_STATUS.FORBIDDEN);
     }
 
@@ -84,7 +101,8 @@ const createViewApp = (options: CreateViewAppOptions): Hono => {
   app.get('*', (context) => {
     const { pathname, search } = new URL(context.req.url);
 
-    return !isApiPath(pathname) && (context.req.header('Accept') ?? '').includes('text/html')
+    return !isApiPath(context.req.path) &&
+      (context.req.header('Accept') ?? '').includes('text/html')
       ? context.redirect(`/#${pathname}${search}`)
       : context.notFound();
   });

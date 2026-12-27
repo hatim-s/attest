@@ -261,6 +261,9 @@ describe('view server', () => {
     expect(await navigate('/')).toBe(200);
     expect(await navigate('/projects/demo')).not.toBe(403);
     expect(await navigate('/api/projects')).toBe(403);
+    // Routing decodes the path, so an escaped letter reaches the same API route.
+    expect(await navigate('/%61pi/projects')).toBe(403);
+    expect(await navigate('/projects/%zz')).toBe(403);
     expect(await navigate('/', 'iframe')).toBe(403);
     expect(calls).toEqual([]);
     // Clients outside a browser send neither header; the dashboard's own reads say same-origin.
