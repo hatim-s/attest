@@ -1,8 +1,17 @@
+import type { BashOptions } from 'just-bash';
 import { run } from '../../_tests_/support/run-effect.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import { justBashIsolation } from '../just-bash.js';
+import { justBashIsolation, type JustBashIsolationOptions } from '../just-bash.js';
 import { caseContext } from './support/case-context.js';
+
+it('keeps the supported execution limits aligned with just-bash', () => {
+  type Limits = NonNullable<JustBashIsolationOptions['executionLimits']>;
+
+  type BashLimits = NonNullable<BashOptions['executionLimits']>;
+
+  expectTypeOf<Limits>().toEqualTypeOf<Pick<BashLimits, keyof Limits>>();
+});
 
 describe('just-bash case isolation', () => {
   it('uses workspace-relative paths for seeds and file operations', async () => {

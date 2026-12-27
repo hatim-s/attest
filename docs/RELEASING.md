@@ -8,8 +8,7 @@ prebuilt dashboard and does not install a frontend toolchain for CLI users.
 
 ## Prepare a candidate
 
-Use Bun 1.4 or newer to develop and build. Published packages require Node.js
-22.15 or newer. The CLI uses Node via its executable shebang; Bun is not required
+Use Bun 1.4 or newer to develop and build. Published packages support Node.js 22.15 through 22.x and Node.js 23.4 or newer. The CLI uses Node via its executable shebang; Bun is not required
 to use the published CLI. Alpha CI checks macOS with the latest Node 22 and Linux with Node 22.15.0. Windows is not yet a
 validated target.
 
@@ -32,11 +31,14 @@ bun run release:check
 ```
 
 `release:check` builds the packages, regenerates JSON Schemas, and creates ten
-archives and their `SHA256SUMS` file in `dist/release/`. It installs those archives into a temporary npm
-project outside the workspace, then checks the installed executable, project
-initialization, a native-agent evaluation, its persisted HTML report, public imports,
-SQLite persistence, JSON Schemas, and the embedded
-dashboard HTTP response. It removes the temporary project when finished. The
+archives and their `SHA256SUMS` file in `dist/release/`. It serves the archives from a
+temporary loopback registry and installs `@attest/cli@alpha` with npm and pnpm in separate
+projects. It checks for dependency install scripts, runs the installed CLI's quickstart
+and evaluation, and verifies its persisted HTML report. It also runs the CLI with npm
+beside Effect 3. A separate npm install adds the standalone SDK and schemas for
+checks of public declarations, CommonJS, SQLite,
+JSON Schemas, and the dashboard HTTP response. Have npm and pnpm on PATH. The check
+stops the registry and removes the temporary projects when finished. The
 archives remain available for inspection and distribution.
 
 `release:pack` performs only the build, schema generation, and packaging. Packaging
@@ -66,6 +68,8 @@ Install all ten archives together because their exact alpha versions may not yet
 exist on npm. The CLI archive alone cannot satisfy unpublished sibling packages.
 
 ## Publish to npm
+
+Keep the root README with the npm install instructions off `main` until the alpha packages are available on npm.
 
 Publishing requires an npm account with permission to publish every `@attest`
 package. A missing package on npm does not establish ownership of its scope.
@@ -107,6 +111,17 @@ npm install -D @attest/cli@alpha
 npx attest --version
 npx attest project init demo --name Demo --output json
 ```
+
+Outside an Attest project, use `npx @attest/cli@alpha`. The unscoped npm package
+named `attest` belongs to a different project.
+
+At the first publish, confirm whether npm points `latest` at the first version
+even with `--tag alpha`. If it does, publishing later alphas with `--tag alpha`
+will leave `latest` on the first version. While the alpha is the default release,
+move `latest` after each subsequent alpha with
+[`npm dist-tag add`](https://docs.npmjs.com/cli/v11/commands/npm-dist-tag/).
+For example, run `npm dist-tag add @attest/cli@0.1.0-alpha.1 latest` and repeat for
+the other release packages.
 
 Tag the reviewed commit and write release notes only after the registry check
 passes. Future candidates increment every public package version together, for

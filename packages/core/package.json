@@ -7,29 +7,25 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     },
     "./records": {
       "types": "./dist/records/index.d.ts",
-      "import": "./dist/records/index.js"
+      "default": "./dist/records/index.js"
     },
     "./analytics": {
       "types": "./dist/analytics/index.d.ts",
-      "import": "./dist/analytics/index.js"
+      "default": "./dist/analytics/index.js"
     }
   },
   "dependencies": {
-    "@attest/contracts": "workspace:*",
-    "effect": "4.1.2"
+    "@attest/contracts": "workspace:*"
   },
   "scripts": {
     "build": "effect-tsgo tsc@7.0.2 --build tsconfig.build.json",
     "test": "vitest run --maxWorkers=1",
     "typecheck": "effect-tsgo tsc@7.0.2 --noEmit -p tsconfig.json",
     "prepublishOnly": "node ../../scripts/block-source-publish.mjs"
-  },
-  "devDependencies": {
-    "vitest": "^3"
   },
   "files": [
     "dist",
@@ -52,7 +48,19 @@
     "tag": "alpha"
   },
   "engines": {
-    "node": ">=22.15.0",
+    "node": "^22.15.0 || >=23.4.0",
     "bun": ">=1.4"
+  },
+  "keywords": [
+    "ai-agents",
+    "agent-evaluation",
+    "evaluation"
+  ],
+  "peerDependencies": {
+    "effect": "4.1.2"
+  },
+  "devDependencies": {
+    "vitest": "^3",
+    "effect": "4.1.2"
   }
 }

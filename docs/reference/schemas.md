@@ -23,14 +23,14 @@ human mode, `schema print` writes the raw JSON Schema.
 
 ## Canonical authored resources
 
-| Document discriminator | Generated schema                                              |
-| ---------------------- | ------------------------------------------------------------- |
-| `attest.project`       | [project.json](../../packages/schemas/generated/project.json) |
-| `attest.agent`         | [agent.json](../../packages/schemas/generated/agent.json)     |
-| `attest.test`          | [test.json](../../packages/schemas/generated/test.json)       |
-| `attest.case`          | [case.json](../../packages/schemas/generated/case.json)       |
-| `attest.dataset`       | [dataset.json](../../packages/schemas/generated/dataset.json) |
-| `attest.metric`        | [metric.json](../../packages/schemas/generated/metric.json)   |
+| Document discriminator | Generated schema                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------------------- |
+| `attest.project`       | [project.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/project.json) |
+| `attest.agent`         | [agent.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent.json)     |
+| `attest.test`          | [test.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/test.json)       |
+| `attest.case`          | [case.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/case.json)       |
+| `attest.dataset`       | [dataset.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/dataset.json) |
+| `attest.metric`        | [metric.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric.json)   |
 
 [File layout](./file-layout.md) gives each file's path. An `attest.case` is a direct case in a test
 file or one row of a dataset's JSONL file.
@@ -42,15 +42,15 @@ command acts.
 
 ## Command and CLI protocols
 
-| Document discriminator       | Generated schema                                                                      | Contract                                                                                |
-| ---------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `attest.command-request`     | [command-request.json](../../packages/schemas/generated/command-request.json)         | Strict `--from-json` union for project, agent, test/dataset, metric, and eval commands. |
-| `attest.cli-result`          | [cli-result.json](../../packages/schemas/generated/cli-result.json)                   | Exactly one success/failure document for non-streaming machine output.                  |
-| `attest.cli-event`           | [cli-event.json](../../packages/schemas/generated/cli-event.json)                     | One sequenced JSONL event line.                                                         |
-| `attest.cli-help`            | [cli-help.json](../../packages/schemas/generated/cli-help.json)                       | Command tree returned inside a CLI result.                                              |
-| `attest.cli-errors`          | [cli-errors.json](../../packages/schemas/generated/cli-errors.json)                   | Stable error catalog returned inside a CLI result.                                      |
-| `attest.metric-preset`       | [metric-preset.json](../../packages/schemas/generated/metric-preset.json)             | One authoring preset included by metric JSON help.                                      |
-| `attest.metric-test-fixture` | [metric-test-fixture.json](../../packages/schemas/generated/metric-test-fixture.json) | Strict local fixture for `metric test`.                                                 |
+| Document discriminator       | Generated schema                                                                                                            | Contract                                                                                |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `attest.command-request`     | [command-request.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/command-request.json)         | Strict `--from-json` union for project, agent, test/dataset, metric, and eval commands. |
+| `attest.cli-result`          | [cli-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/cli-result.json)                   | Exactly one success/failure document for non-streaming machine output.                  |
+| `attest.cli-event`           | [cli-event.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/cli-event.json)                     | One sequenced JSONL event line.                                                         |
+| `attest.cli-help`            | [cli-help.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/cli-help.json)                       | Command tree returned inside a CLI result.                                              |
+| `attest.cli-errors`          | [cli-errors.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/cli-errors.json)                   | Stable error catalog returned inside a CLI result.                                      |
+| `attest.metric-preset`       | [metric-preset.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-preset.json)             | One authoring preset included by metric JSON help.                                      |
+| `attest.metric-test-fixture` | [metric-test-fixture.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-test-fixture.json) | Strict local fixture for `metric test`.                                                 |
 
 ### `attest.cli-result`
 
@@ -114,14 +114,14 @@ Each document describes one command. A field that is empty, false or a default i
 
 ## Agent and metric execution protocols
 
-| Document discriminator     | Generated schema                                                                | Producer to consumer                             |
-| -------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `attest.agent-invocation`  | [agent-request.json](../../packages/schemas/generated/agent-request.json)       | Attest to a native or normalized agent adapter.  |
-| `attest.agent-invocation`  | [agent-response.json](../../packages/schemas/generated/agent-response.json)     | Agent adapter back to Attest.                    |
-| `attest.agent-completion`  | [agent-completion.json](../../packages/schemas/generated/agent-completion.json) | Async agent to Attest's callback URL.            |
-| `attest.metric-evaluation` | [metric-request.json](../../packages/schemas/generated/metric-request.json)     | Attest to an executable or normalized metric.    |
-| `attest.metric-evaluation` | [metric-result.json](../../packages/schemas/generated/metric-result.json)       | Metric back to Attest with score/pass evidence.  |
-| `attest.trace`             | [trace.json](../../packages/schemas/generated/trace.json)                       | Normalized trace evidence used by trace metrics. |
+| Document discriminator     | Generated schema                                                                                                      | Producer to consumer                             |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `attest.agent-invocation`  | [agent-request.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent-request.json)       | Attest to a native or normalized agent adapter.  |
+| `attest.agent-invocation`  | [agent-response.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent-response.json)     | Agent adapter back to Attest.                    |
+| `attest.agent-completion`  | [agent-completion.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent-completion.json) | Async agent to Attest's callback URL.            |
+| `attest.metric-evaluation` | [metric-request.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-request.json)     | Attest to an executable or normalized metric.    |
+| `attest.metric-evaluation` | [metric-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-result.json)       | Metric back to Attest with score/pass evidence.  |
+| `attest.trace`             | [trace.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/trace.json)                       | Normalized trace evidence used by trace metrics. |
 
 The shared discriminator names a protocol family; request and response/result schemas remain
 separate generated files. Native processes exchange one JSON document on stdin/stdout. JSONL and
@@ -130,23 +130,23 @@ agent request/response semantics.
 
 ## Streaming and WebSocket transport schemas
 
-| Generated schema                                                                      | Purpose                                                                   |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [jsonl-bridge-input.json](../../packages/schemas/generated/jsonl-bridge-input.json)   | Correlated invocation/cancellation input lines for managed JSONL bridges. |
-| [jsonl-bridge-output.json](../../packages/schemas/generated/jsonl-bridge-output.json) | Correlated result/error output lines.                                     |
-| [websocket-request.json](../../packages/schemas/generated/websocket-request.json)     | WebSocket invocation request mapping.                                     |
-| [websocket-message.json](../../packages/schemas/generated/websocket-message.json)     | Accepted text-JSON WebSocket message vocabulary.                          |
-| [websocket-evidence.json](../../packages/schemas/generated/websocket-evidence.json)   | Bounded WebSocket protocol evidence.                                      |
+| Generated schema                                                                                                            | Purpose                                                                   |
+| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| [jsonl-bridge-input.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/jsonl-bridge-input.json)   | Correlated invocation/cancellation input lines for managed JSONL bridges. |
+| [jsonl-bridge-output.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/jsonl-bridge-output.json) | Correlated result/error output lines.                                     |
+| [websocket-request.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/websocket-request.json)     | WebSocket invocation request mapping.                                     |
+| [websocket-message.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/websocket-message.json)     | Accepted text-JSON WebSocket message vocabulary.                          |
+| [websocket-evidence.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/websocket-evidence.json)   | Bounded WebSocket protocol evidence.                                      |
 
 ## Eval schemas
 
-| Generated schema                                                                      | Purpose                                                                                |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [eval-run-request.json](../../packages/schemas/generated/eval-run-request.json)       | Strict test/all selection, filters, concurrency, timeout, baseline, JUnit, and output. |
-| [eval-cancel-request.json](../../packages/schemas/generated/eval-cancel-request.json) | Run-scoped cancellation request.                                                       |
-| [eval-cancel-result.json](../../packages/schemas/generated/eval-cancel-result.json)   | Cancellation success/failure result.                                                   |
-| [eval-run.json](../../packages/schemas/generated/eval-run.json)                       | Immutable persisted run snapshot and effective command.                                |
-| [eval-event.json](../../packages/schemas/generated/eval-event.json)                   | Eval-specific `attest.cli-event` union and final result consistency.                   |
+| Generated schema                                                                                                            | Purpose                                                                                |
+| --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| [eval-run-request.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/eval-run-request.json)       | Strict test/all selection, filters, concurrency, timeout, baseline, JUnit, and output. |
+| [eval-cancel-request.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/eval-cancel-request.json) | Run-scoped cancellation request.                                                       |
+| [eval-cancel-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/eval-cancel-result.json)   | Cancellation success/failure result.                                                   |
+| [eval-run.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/eval-run.json)                       | Immutable persisted run snapshot and effective command.                                |
+| [eval-event.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/eval-event.json)                   | Eval-specific `attest.cli-event` union and final result consistency.                   |
 
 ## Validation rules for agents
 

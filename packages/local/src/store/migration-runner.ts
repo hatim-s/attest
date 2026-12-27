@@ -126,6 +126,24 @@ const migrateToLatest = Effect.fn('store.migrateToLatest')(function* (handle: Sq
             yield* storeCall('WRITE_FAILED', 'Could not create dashboard indexes.', () =>
               handle.exec(migration.afterSql),
             );
+
+          // Nothing else checks references while foreign keys are off. A violation rolls back.
+          if (suspendsForeignKeys) {
+            const violations = yield* storeCall(
+              'READ_FAILED',
+              'Could not check the migrated references.',
+              () => handle.prepare('PRAGMA foreign_key_check').all(),
+            );
+
+            if (violations.length > 0)
+              return yield* Effect.fail(
+                new StoreError(
+                  'WRITE_FAILED',
+                  'The schema migration would have broken stored references, so it was undone.',
+                ),
+              );
+          }
+
           yield* storeCall('WRITE_FAILED', 'Could not record the schema migration.', () =>
             handle
               .prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)')

@@ -7,15 +7,15 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     },
     "./node": {
       "types": "./dist/node.d.ts",
-      "import": "./dist/node.js"
+      "default": "./dist/node.js"
     },
     "./pi": {
       "types": "./dist/pi.d.ts",
-      "import": "./dist/pi.js"
+      "default": "./dist/pi.js"
     }
   },
   "dependencies": {
@@ -37,7 +37,7 @@
     "NOTICE"
   ],
   "engines": {
-    "node": ">=22.15.0",
+    "node": "^22.15.0 || >=23.4.0",
     "bun": ">=1.4"
   },
   "license": "Apache-2.0",
@@ -50,5 +50,14 @@
     "url": "git+https://github.com/hatim-s/attest.git",
     "directory": "packages/client"
   },
-  "description": "Runner that accepts attest callback triggers, runs an agent and posts the completion."
+  "description": "Runner that accepts attest callback triggers, runs an agent and posts the completion.",
+  "keywords": [
+    "ai-agents",
+    "agent-evaluation",
+    "callbacks"
+  ],
+  "homepage": "https://github.com/hatim-s/attest#readme",
+  "bugs": {
+    "url": "https://github.com/hatim-s/attest/issues"
+  }
 }

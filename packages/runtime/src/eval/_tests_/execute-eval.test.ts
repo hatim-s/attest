@@ -371,21 +371,30 @@ describe('executeResolvedEvalPlan', () => {
     },
   );
   it('says why each case did not pass, in configured order, in events and the final result', async () => {
+    const laterCompleted = deferred<void>();
+
     const result = await Effect.runPromise(
       executeResolvedEvalPlan(
         createPlan(['passes', 'fails', 'fails-later']),
         {
           executeCase: (_runId, resolvedCase) =>
-            Effect.sleep(resolvedCase.case_id === 'fails' ? 20 : 0).pipe(
-              Effect.as(
-                completedExecution(resolvedCase, [
-                  resolvedCase.case_id === 'passes' ? passingMetric() : failingMetric(),
-                ]),
-              ),
-            ),
+            Effect.promise(async () => {
+              if (resolvedCase.case_id === 'fails') await laterCompleted.promise;
+
+              return completedExecution(resolvedCase, [
+                resolvedCase.case_id === 'passes' ? passingMetric() : failingMetric(),
+              ]);
+            }),
         },
         createPersistence().adapter,
-        { now: createClock() },
+        {
+          now: createClock(),
+          onEvent: (event) =>
+            Effect.sync(() => {
+              if (event.event === 'case_completed' && event.data.case_id === 'fails-later')
+                laterCompleted.resolve();
+            }),
+        },
       ),
     );
 

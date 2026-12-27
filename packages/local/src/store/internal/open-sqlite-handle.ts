@@ -1,9 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 
-import { StoreError } from '@attest/core';
-
-import { openLibsqlHandle } from './libsql-handle.js';
 import { openNodeSqliteHandle } from './node-sqlite-handle.js';
 import type { SqliteHandle } from './sqlite-handle.js';
 import { finishStoreCleanup, storeCall } from './store-effect.js';
@@ -27,15 +24,9 @@ const applyPragmas = Effect.fn('store.applyPragmas')(function* (handle: SqliteHa
  * setup failure and any cleanup evidence. Masking joins uncooperative driver promises.
  */
 const openSqliteHandle = Effect.fn('store.openSqliteHandle')(function* (path: string) {
-  const nodeHandle = yield* storeCall('WRITE_FAILED', 'Could not open the run store.', () =>
+  const handle = yield* storeCall('WRITE_FAILED', 'Could not open the run store.', () =>
     openNodeSqliteHandle(path),
   );
-
-  const handle =
-    nodeHandle ??
-    (yield* storeCall('WRITE_FAILED', 'Could not open the fallback run store.', () =>
-      openLibsqlHandle(path),
-    ));
 
   const configured = yield* Effect.exit(applyPragmas(handle));
 
@@ -53,23 +44,15 @@ const openSqliteHandle = Effect.fn('store.openSqliteHandle')(function* (path: st
 }, Effect.uninterruptible);
 
 /**
- * Opens an existing database without migrations or a creating fallback. SQLite can create WAL
+ * Opens an existing database without migrations. SQLite can create WAL
  * sidecars for a live writer. The receiving store owns this handle immediately after transfer.
  */
 const openReadonlySqliteHandle = Effect.fn('store.openReadonlySqliteHandle')(function* (
   path: string,
 ) {
-  const handle = yield* storeCall('READ_FAILED', 'Could not open the readonly run store.', () =>
+  return yield* storeCall('READ_FAILED', 'Could not open the readonly run store.', () =>
     openNodeSqliteHandle(path, { readOnly: true }),
   );
-
-  if (handle === undefined) {
-    return yield* Effect.fail(
-      new StoreError('READ_FAILED', 'Read-only run-store access requires node:sqlite support.'),
-    );
-  }
-
-  return handle;
 }, Effect.uninterruptible);
 
 export { openReadonlySqliteHandle, openSqliteHandle };
