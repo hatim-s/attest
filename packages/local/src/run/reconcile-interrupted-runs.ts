@@ -11,8 +11,9 @@ import { withStoreScope } from '../store/index.js';
 const reconcileInterruptedRuns = Effect.fn('reconcileInterruptedRuns')(function* (
   root: string,
   runId?: string,
+  force = false,
 ) {
-  const interrupted = yield* interruptedEvalRegistrations(root, runId);
+  const interrupted = yield* interruptedEvalRegistrations(root, runId, force);
 
   if (interrupted.length === 0) return [];
 

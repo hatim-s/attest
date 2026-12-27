@@ -219,7 +219,11 @@ const readCancelRequest = (
 ) =>
   Effect.gen(function* () {
     if (options.fromJson === undefined) {
-      return yield* createEvalCancelRequest({ output: options.output, runId });
+      return yield* createEvalCancelRequest({
+        output: options.output,
+        force: options.force,
+        runId,
+      });
     }
 
     const document = yield* readEvalRequestDocument({
@@ -360,6 +364,7 @@ const registerEvalCommands = (context: CommandContext): void => {
     .command('cancel')
     .description('Request cancellation of one immutable eval run.')
     .argument('[run-id]', 'eval run id')
+    .option('--force', 'mark a run interrupted when you know its unverified owner is gone')
     .option('--from-json <path|->', 'read one cancellation request from a file or stdin')
     .addOption(commonOption(projectOption()))
     .addOption(commonOption(outputOption('output format', CANCEL_OUTPUT_MODES)))
@@ -410,7 +415,8 @@ const registerEvalCommands = (context: CommandContext): void => {
     constraints: ['Provide one run id argument or one complete --from-json request.'],
     options: {
       output: { conflicts: ['from-json'], implies: ['non-interactive'] },
-      'from-json': { conflicts: ['run-id', 'output'], implies: ['non-interactive'] },
+      force: { conflicts: ['from-json'] },
+      'from-json': { conflicts: ['run-id', 'output', 'force'], implies: ['non-interactive'] },
     },
   });
 };

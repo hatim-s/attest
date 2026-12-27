@@ -36,12 +36,12 @@ const cancelConfiguration = Effect.fn('cancelConfiguration')(function* (
   });
 
   const result = { projectHash: project.projectHash, runId: request.run_id };
-  const requested = yield* signalRegisteredEvalRun(project.root, request.run_id);
+  const requested = yield* signalRegisteredEvalRun(project.root, request.run_id, request.force);
 
   if (requested === 'cancellation_requested') return { ...result, status: requested };
 
   if (requested === 'owner_gone') {
-    const repaired = yield* reconcileInterruptedRuns(project.root, request.run_id);
+    const repaired = yield* reconcileInterruptedRuns(project.root, request.run_id, request.force);
 
     if (repaired.length > 0) return { ...result, status: 'interrupted' };
   }
@@ -52,6 +52,7 @@ const cancelConfiguration = Effect.fn('cancelConfiguration')(function* (
     return yield* Effect.fail(
       new LocalError('run_failed', `Could not confirm the owner of run ${request.run_id}.`, {
         path: request.run_id,
+        hint: `Run attest show run ${request.run_id} to check its status and inspect .attest/eval-runs for its owner.`,
       }),
     );
   }

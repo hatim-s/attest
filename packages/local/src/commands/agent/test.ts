@@ -13,6 +13,8 @@ import { LocalError, classifyForeignFailure } from '../../errors/index.js';
 import { anchoredCall } from '../../internal/open-anchored.js';
 import { parseJsonText, readSourceText } from '../../internal/source-text.js';
 import { openStore, withStoreScope } from '../../store/index.js';
+import { createRunIdentity } from '../../store/run-store.js';
+import { detachEvalRun, registerEvalRun, unregisterEvalRun } from '../eval/eval-cancellation.js';
 import { runStoreError } from '../../store/internal/store-diagnostics.js';
 import { loadCommandProject } from '../project/load-command-project.js';
 import type { ReadInput } from './authoring/types.js';
@@ -70,6 +72,7 @@ const runAgentTestCommand = Effect.fn('runAgentTestCommand')(function* (
 
   const probe = (recording?: {
     runId: string;
+    signal: AbortSignal;
     record: NonNullable<Parameters<typeof testNativeAgentConnection>[0]['onExecution']>;
   }) =>
     testNativeAgentConnection({
@@ -79,7 +82,7 @@ const runAgentTestCommand = Effect.fn('runAgentTestCommand')(function* (
       onProgress: options.watch === true ? options.onProgress : undefined,
       projectRoot: loaded.root,
       runId: recording?.runId,
-      signal: options.signal,
+      signal: recording?.signal ?? options.signal,
     }).pipe(Effect.mapError(classifyForeignFailure));
 
   const storePath = projectStorePath(loaded.root);
@@ -94,48 +97,84 @@ const runAgentTestCommand = Effect.fn('runAgentTestCommand')(function* (
             ).pipe(Effect.mapError((error) => runStoreError(storePath, error)));
             const store = yield* openStore(storePath, owner);
 
-            return yield* Effect.uninterruptibleMask((restore) =>
-              Effect.gen(function* () {
-                const run = yield* store.runs.createRun({
-                  schemaId: 'attest.agent-test',
-                  configHash: loaded.projectHash,
-                  configJson: JSON.stringify({
-                    agent_id: agent.id,
-                    project_hash: loaded.projectHash,
-                  }),
-                  labels: { agent_id: agent.id, kind: 'agent-probe' },
-                });
+            return yield* Effect.scoped(
+              Effect.uninterruptibleMask((restore) =>
+                Effect.gen(function* () {
+                  const identity = createRunIdentity();
+                  const registration = yield* registerEvalRun(loaded.root, identity.id);
 
-                const primary = yield* Effect.exit(
-                  restore(
-                    probe({
-                      runId: run.id,
-                      record: (execution) => store.runs.recordCase(run.id, execution, []),
-                    }),
-                  ),
-                );
+                  const created = yield* Effect.exit(
+                    store.runs.createRun(
+                      {
+                        schemaId: 'attest.agent-test',
+                        configHash: loaded.projectHash,
+                        configJson: JSON.stringify({
+                          agent_id: agent.id,
+                          project_hash: loaded.projectHash,
+                        }),
+                        labels: { agent_id: agent.id, kind: 'agent-probe' },
+                      },
+                      identity,
+                    ),
+                  );
 
-                const cancelled =
-                  Exit.isFailure(primary) &&
-                  (Cause.hasInterrupts(primary.cause) ||
-                    primary.cause.reasons.some(
-                      (reason) =>
-                        Cause.isFailReason(reason) &&
-                        reason.error instanceof LocalError &&
-                        reason.error.code === 'cancelled',
-                    ));
+                  if (Exit.isFailure(created)) {
+                    yield* detachEvalRun(registration);
 
-                const release = yield* Effect.exit(
-                  store.runs.finalizeRun(
-                    run.id,
-                    Exit.isSuccess(primary) ? 'completed' : cancelled ? 'cancelled' : 'failed',
-                  ),
-                );
+                    return yield* Effect.failCause(created.cause);
+                  }
 
-                const value = yield* finishWithRelease(primary, [release]);
+                  const run = created.value;
 
-                return { ...value, recorded_run_id: run.id };
-              }),
+                  const signal =
+                    options.signal === undefined
+                      ? registration.signal
+                      : AbortSignal.any([options.signal, registration.signal]);
+
+                  const primary = yield* Effect.exit(
+                    restore(
+                      probe({
+                        runId: run.id,
+                        signal,
+                        record: (execution) => store.runs.recordCase(run.id, execution, []),
+                      }),
+                    ),
+                  );
+
+                  const cancelled =
+                    signal.aborted ||
+                    (Exit.isFailure(primary) &&
+                      (Cause.hasInterrupts(primary.cause) ||
+                        primary.cause.reasons.some(
+                          (reason) =>
+                            Cause.isFailReason(reason) &&
+                            reason.error instanceof LocalError &&
+                            reason.error.code === 'cancelled',
+                        )));
+
+                  const release = yield* Effect.exit(
+                    store.runs.finalizeRun(
+                      run.id,
+                      cancelled ? 'cancelled' : Exit.isSuccess(primary) ? 'completed' : 'failed',
+                    ),
+                  );
+
+                  const unregistered = yield* Effect.exit(
+                    Exit.isSuccess(release)
+                      ? unregisterEvalRun(registration)
+                      : detachEvalRun(registration),
+                  );
+
+                  const releases: readonly Exit.Exit<unknown, LocalError | StoreError>[] = [
+                    release,
+                    unregistered,
+                  ];
+
+                  const value = yield* finishWithRelease(primary, releases);
+
+                  return { ...value, recorded_run_id: run.id };
+                }),
+              ),
             );
           }),
         ).pipe(
