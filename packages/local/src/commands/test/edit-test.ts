@@ -22,7 +22,7 @@ const editTest = Effect.fn('editTest')(function* (
   ) {
     return yield* new LocalError('cli_usage', `No changes to test ${request.test_id}.`, {
       path: request.test_id,
-      hint: `Pass --agent, --name, --add-metric, --remove-metric, or a turn writer option. Run attest test show ${request.test_id} to see its settings.`,
+      hint: `Pass --agent, --name, --add-metric, --remove-metric, a pass gate flag, --turn-writer-agent, or --turn-writer-model. Run attest test show ${request.test_id} to see its settings.`,
     });
   }
 

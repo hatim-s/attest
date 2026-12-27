@@ -20,32 +20,35 @@ const runAgentRemoveCommand = Effect.fn('runAgentRemoveCommand')(function* (
 
   yield* findResource('agent', loaded.agents, request.agent_id);
 
-  const dependentTests = loaded.tests.filter(
-    ({ agent_id, turn_writer }) =>
-      agent_id === request.agent_id ||
-      (turn_writer && 'agent_id' in turn_writer && turn_writer.agent_id === request.agent_id),
-  );
+  const dependents = loaded.tests.flatMap((test) => {
+    const flags = [];
 
-  if (dependentTests.length > 0 && request.cascade !== true) {
-    const reassignCommands = dependentTests.map(({ id, agent_id, turn_writer }) => {
-      const flags = [];
+    if (test.agent_id === request.agent_id) flags.push('--agent <other>');
+    const writer = test.turn_writer;
 
-      if (agent_id === request.agent_id) flags.push('--agent <other>');
+    if (writer && 'agent_id' in writer && writer.agent_id === request.agent_id)
+      flags.push('--turn-writer-agent <other>');
 
-      if (turn_writer && 'agent_id' in turn_writer && turn_writer.agent_id === request.agent_id)
-        flags.push('--turn-writer-agent <other>');
+    return flags.length === 0
+      ? []
+      : [{ test, command: `attest test edit ${test.id} ${flags.join(' ')}` }];
+  });
 
-      return `\`attest test edit ${id} ${flags.join(' ')}\``;
-    });
+  if (dependents.length > 0 && request.cascade !== true) {
+    const reassignCommands = dependents.map(({ command }) => command);
+    const commands = reassignCommands.map((command) => `\`${command}\``);
 
     return yield* new LocalError('project_invalid', 'Agent is referenced by tests.', {
       path: request.agent_id,
-      hint: `Reassign the agent with ${reassignCommands.join(', ')}, then retry. Pass \`--cascade\` (\`cascade: true\` in JSON) to delete the dependent tests.`,
-      details: { dependent_test_ids: dependentTests.map(({ id }) => id) },
+      hint: `Reassign the agent with ${commands.join(', ')}, then retry. Pass \`--cascade\` (\`cascade: true\` in JSON) to delete the dependent tests.`,
+      details: {
+        dependent_test_ids: dependents.map(({ test }) => test.id),
+        reassign_commands: reassignCommands,
+      },
     });
   }
 
-  const dependentIds = new Set(dependentTests.map(({ id }) => id));
+  const dependentIds = new Set(dependents.map(({ test }) => test.id));
   const currentResources = candidateFromLoadedProject(loaded);
 
   const candidate = {
@@ -54,7 +57,7 @@ const runAgentRemoveCommand = Effect.fn('runAgentRemoveCommand')(function* (
     tests: loaded.tests.filter((test) => !dependentIds.has(test.id)),
   };
 
-  const warnings = dependentTests.map(({ id, cases, datasets }) => {
+  const warnings = dependents.map(({ test: { id, cases, datasets } }) => {
     const directCases = `${cases.length} direct case${cases.length === 1 ? '' : 's'}`;
 
     const attachments =
@@ -73,7 +76,7 @@ const runAgentRemoveCommand = Effect.fn('runAgentRemoveCommand')(function* (
     confirmation: {
       interactive: options.interactive,
       prompt: options.prompt,
-      requireExplicit: dependentTests.length > 0,
+      requireExplicit: dependents.length > 0,
     },
   });
 });

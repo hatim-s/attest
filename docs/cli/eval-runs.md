@@ -185,7 +185,9 @@ attest diff <first-run-id> <second-run-id>
 
 Use the run ids printed by the two commands. The override applies to every
 selected test for that run. The test definitions stay as saved. The run result
-and `attest show run <run-id>` identify the agent used. To compare against the
+and `attest show run <run-id>` identify the agent tested. JSON output lists tested
+agents in `agent_ids`, excluding story turn writers. Stored run labels hold the
+same ids as comma-separated text. To compare against the
 first run while running the second, pass `--baseline <first-run-id>`.
 Both comparisons match cases by test id and case id.
 

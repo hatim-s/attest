@@ -107,7 +107,14 @@ const loadProject = Effect.fn('loadProject')(function* (
 
   if (manifest.value === undefined || manifest.hash === undefined) {
     return yield* Effect.fail(
-      new ProjectLoadError('project_invalid', 'Project manifest is invalid.', manifest.diagnostics),
+      new ProjectLoadError(
+        'project_invalid',
+        'Project manifest is invalid.',
+        manifest.diagnostics,
+        {
+          summaryOnly: true,
+        },
+      ),
     );
   }
 
