@@ -20,6 +20,7 @@ import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnosti
 import { parseJsonText, readSourceText } from '../../../internal/source-text.js';
 import { isLiteralTemplateValue } from '../../../internal/template-value.js';
 import { isProjectPath } from '../../../project/project-path.js';
+import { isInputPlaceholder } from '../curl-credentials.js';
 import { findCurlBodyFilePath, parseCurlCommand, type CurlImportPreview } from '../curl-parser.js';
 import { CURL_MAPPING_DIAGNOSTICS, CurlImportError } from '../curl-tokenizer.js';
 import { validateAssembledAgent, validateNativeAgentResource } from './resource-validation.js';
@@ -291,6 +292,7 @@ const literalValueWarnings = (request: HttpRequestTemplate): CliWarning[] =>
     const names = Object.entries(values ?? {}).flatMap(([name, value]) =>
       // Quoted, because a query name can hold a line break that would forge a line of the preview.
       isLiteralTemplateValue(value) &&
+      !isInputPlaceholder(value) &&
       !(kind === 'header' && ORDINARY_HEADERS.has(name.toLowerCase()))
         ? [JSON.stringify(name)]
         : [],

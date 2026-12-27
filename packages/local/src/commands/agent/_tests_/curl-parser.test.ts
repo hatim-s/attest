@@ -50,6 +50,19 @@ describe('safe cURL parser', () => {
     expect(JSON.stringify(parsed.preview)).not.toContain(secret);
   });
 
+  it('adds a bound header and query value that the saved request does not have', () => {
+    const parsed = parseCurlCommand(`curl 'https://api.example.test/run?locale=en'`, {
+      headerSecrets: { 'X-Api-Key': 'ATTEST_API_TOKEN' },
+      querySecrets: { api_key: 'ATTEST_QUERY_TOKEN' },
+    });
+
+    expect(parsed.request.headers).toEqual({ 'X-Api-Key': { from_env: 'ATTEST_API_TOKEN' } });
+    expect(parsed.request.query).toEqual({
+      locale: 'en',
+      api_key: { from_env: 'ATTEST_QUERY_TOKEN' },
+    });
+  });
+
   it('imports JSON and cookie flags without retaining captured credentials', () => {
     const source = `curl -N https://example.test -b "sid=discard-this" --json '{"stream":true}'`;
 

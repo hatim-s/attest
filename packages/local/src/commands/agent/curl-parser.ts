@@ -358,6 +358,18 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
   const hasHeader = (name: string): boolean =>
     Object.keys(headers).some((header) => header.toLowerCase() === name);
 
+  // A saved request often has its credentials removed, so a binding also adds what is missing.
+  for (const name of Object.keys(options.headerSecrets ?? {})) {
+    if (!hasHeader(name.toLowerCase()))
+      parseHeader(`${name}: placeholder`, headers, secretHeaders, allowed);
+  }
+
+  const queryNames = new Set(Object.keys(query).map((name) => name.toLowerCase()));
+
+  for (const [name, environment] of Object.entries(options.querySecrets ?? {})) {
+    if (!queryNames.has(name.toLowerCase())) query[name] = secretReference(environment);
+  }
+
   if (options.bearerEnv !== undefined && !hasHeader('authorization'))
     headers.Authorization = { from_env: options.bearerEnv, scheme: 'Bearer' };
 

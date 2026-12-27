@@ -13,7 +13,10 @@ import { CurlImportError } from './curl-tokenizer.js';
 /** Lowercase names the user chose to keep as literals with `--allow-literal`. */
 type AllowedLiterals = ReadonlySet<string>;
 
-const INPUT_PLACEHOLDER = /^\{\{input.*\}\}$/su;
+const INPUT_PLACEHOLDER = /^\{\{input[^{}]*\}\}$/u;
+
+/** True when the whole text is one input placeholder, so it holds nothing from the saved request. */
+const isInputPlaceholder = (text: string): boolean => INPUT_PLACEHOLDER.test(text);
 
 const allowedLiterals = (names: readonly string[] | undefined): AllowedLiterals =>
   new Set((names ?? []).map((name) => name.toLowerCase()));
@@ -67,7 +70,7 @@ const assertLiteralAllowed = (
 
 /** True when a JSON value holds text or a number that did not come from an input mapping. */
 const holdsLiteral = (value: JsonValue): boolean => {
-  if (isString(value)) return value.length > 0 && !INPUT_PLACEHOLDER.test(value);
+  if (isString(value)) return value.length > 0 && !isInputPlaceholder(value);
 
   if (isJsonArray(value)) return value.some(holdsLiteral);
 
@@ -142,5 +145,6 @@ export {
   assertBodyFieldAllowed,
   assertLiteralAllowed,
   assertSafeJsonBody,
+  isInputPlaceholder,
   type AllowedLiterals,
 };
