@@ -10,7 +10,7 @@ import { LocalError } from '../../../errors/index.js';
 import { CommandCleanup, withCommandCleanup } from '../command-cleanup.js';
 import { readCommandRequest } from '../command-request.js';
 import { parseDuration } from '../authoring-parsing.js';
-import { plainTextWarnings, readValueFlag } from '../read-value-flag.js';
+import { parseJsonFlag, plainTextWarnings, readValueFlag } from '../read-value-flag.js';
 import { parseSecretBindings } from '../secret-bindings.js';
 import { valueFromExit } from '../../../internal/effect-exit.js';
 
@@ -198,6 +198,22 @@ describe('flag values', () => {
     expect(plainTextWarnings({ '--input': 'hello', '--expected': '42' })).toEqual([
       { code: 'value_read_as_text', message: '--input is not JSON, so it was read as text.' },
     ]);
+  });
+
+  it.each([
+    ['the key', {}, `For text, write --value '"the key"'.`],
+    ["it's", {}, String.raw`For text, write --value '"it'\''s"'.`],
+    ['ok', { prefix: 'status=' }, `For text, write --value 'status="ok"'.`],
+    [
+      '[1,',
+      {},
+      `Text needs double quotes, such as --value '"some text"'. An object looks like --value '{"key":"value"}'.`,
+    ],
+  ])('shows how to write %j as JSON for a flag', async (value, options, hint) => {
+    await expect(read(parseJsonFlag(value, '--value', options))).rejects.toMatchObject({
+      message: '--value is not valid JSON.',
+      hint,
+    });
   });
 
   it('says what is wrong with a duration', async () => {

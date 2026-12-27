@@ -75,10 +75,6 @@ const parseNonnegativeInteger = Effect.fn('parseNonnegativeInteger')(function* (
   return parsed;
 });
 
-const parseJsonValue = Effect.fn('parseJsonValue')(function* (value: string, path: string) {
-  return yield* parseJsonFlag(value, path);
-});
-
 /** Parses secret binding flags, returning undefined when none were passed so the field is omitted. */
 const parseOptionalSecretBindings = Effect.fn('parseOptionalSecretBindings')(function* (
   values: readonly string[] | undefined,
@@ -107,7 +103,9 @@ const parsePathValueMatchers = Effect.fn('parsePathValueMatchers')(function* (
       });
     }
 
-    const value = yield* parseJsonValue(entry.slice(separator + 1), path);
+    const value = yield* parseJsonFlag(entry.slice(separator + 1), path, {
+      prefix: `${matcherPath}=`,
+    });
 
     matchers.push(
       operator === 'equals'
@@ -131,7 +129,9 @@ const parseAttributes = Effect.fn('parseAttributes')(function* (
     const name = entry.slice(0, separator).trim();
 
     const parsed =
-      separator <= 0 ? undefined : yield* parseJsonValue(entry.slice(separator + 1), '--attribute');
+      separator <= 0
+        ? undefined
+        : yield* parseJsonFlag(entry.slice(separator + 1), '--attribute', { prefix: `${name}=` });
 
     const attribute =
       parsed === undefined ? undefined : parseWithSchema(attributeValueSchema, parsed);
@@ -227,7 +227,6 @@ export {
   parseAttributes,
   parseChoice,
   parseFiniteNumber,
-  parseJsonValue,
   parseJudgeThreshold,
   parseNonnegativeInteger,
   parsePathValueMatchers,

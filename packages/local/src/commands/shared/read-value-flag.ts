@@ -20,13 +20,39 @@ const isJson = (value: string): boolean => {
 const isPlainText = (value: string): boolean =>
   value.trim().length > 0 && !looksLikeJson(value) && !isJson(value);
 
-/** Shows how to write JSON for a flag. It never repeats the value, which may hold a secret. */
-const jsonHint = (path: string): string =>
-  `Text needs double quotes, such as ${path} '"some text"'. An object looks like ${path} '{"key":"value"}'.`;
+type JsonFlagOptions = {
+  /** What comes before the JSON inside the argument, such as `status=` in `--attribute status=<json>`. */
+  prefix?: string;
+  /** Builds the JSON that plain text most likely stands for. The default is a JSON string. */
+  fromText?: (text: string) => JsonValue;
+};
+
+/** Longest text a hint repeats; beyond it an example is easier to read than the author's own words. */
+const ECHO_LIMIT = 200;
+
+/** Quotes one argument for a POSIX shell. */
+const quoteArgument = (value: string): string => `'${value.replaceAll("'", String.raw`'\''`)}'`;
+
+/** Shows the exact argument to type when the value is plain text, else how JSON looks in a shell. */
+const jsonHint = (
+  value: string,
+  path: string,
+  { fromText = (text) => text, prefix = '' }: JsonFlagOptions,
+): string => {
+  const write = (json: JsonValue) => `${path} ${quoteArgument(prefix + JSON.stringify(json))}`;
+
+  return looksLikeJson(value) || value.trim() === '' || value.length > ECHO_LIMIT
+    ? `Text needs double quotes, such as ${write(fromText('some text'))}. An object looks like ${write({ key: 'value' })}.`
+    : `For text, write ${write(fromText(value))}.`;
+};
 
 /** Parses a flag that takes only JSON. */
-const parseJsonFlag = Effect.fn('parseJsonFlag')(function* (value: string, path: string) {
-  return yield* parseJsonText(value, { path, hint: jsonHint(path) });
+const parseJsonFlag = Effect.fn('parseJsonFlag')(function* (
+  value: string,
+  path: string,
+  options: JsonFlagOptions = {},
+) {
+  return yield* parseJsonText(value, { path, hint: jsonHint(value, path, options) });
 });
 
 /**

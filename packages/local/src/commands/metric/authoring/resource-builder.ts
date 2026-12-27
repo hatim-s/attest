@@ -15,6 +15,7 @@ import { LocalError } from '../../../errors/index.js';
 import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
 import { invalidRequest } from '../../shared/invalid-request.js';
 import { parseJsonText } from '../../../internal/source-text.js';
+import { parseJsonFlag } from '../../shared/read-value-flag.js';
 import type { Mutable } from '../../shared/authored-object.js';
 import { parseArgvJson, parseDuration } from '../../shared/authoring-parsing.js';
 import {
@@ -22,7 +23,6 @@ import {
   parseAttributes,
   parseChoice,
   parseFiniteNumber,
-  parseJsonValue,
   parseJudgeThreshold,
   parseNonnegativeInteger,
   parsePathValueMatchers,
@@ -194,7 +194,7 @@ const buildAssertionCheck = Effect.fn('buildAssertionCheck')(function* (
       const comparison =
         fields.value === undefined
           ? { path, value_from: fields.valueFrom ?? '$.expected' }
-          : { path, value: yield* parseJsonValue(fields.value, '--value') };
+          : { path, value: yield* parseJsonFlag(fields.value, '--value') };
 
       return fields.preset === 'output-equals' ? { equals: comparison } : { contains: comparison };
     }
@@ -383,7 +383,7 @@ const createMetricResource = Effect.fn('createMetricResource')(function* (fields
     if (query !== undefined) request.query = query;
 
     if (fields.bodyJson !== undefined)
-      request.body = yield* parseJsonValue(fields.bodyJson, '--body-json');
+      request.body = yield* parseJsonFlag(fields.bodyJson, '--body-json');
 
     if (fields.rationalePointer !== undefined)
       extraction.rationale_pointer = fields.rationalePointer;

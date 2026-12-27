@@ -11,6 +11,7 @@ import * as Effect from 'effect/Effect';
 import { LocalError } from '../../../errors/index.js';
 import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
 import { parseJsonText } from '../../../internal/source-text.js';
+import { parseJsonFlag } from '../../shared/read-value-flag.js';
 import { ShellWordsError, splitShellWords } from '../shell-words.js';
 
 /** Tokenizes a convenience command string into argv without expansion or shell execution. */
@@ -68,12 +69,7 @@ const parseJsonValues = Effect.fn('parseJsonValues')(function* (
   values: readonly string[],
   path: string,
 ) {
-  return yield* Effect.forEach(values, (value) =>
-    parseJsonText(value, {
-      path,
-      hint: 'Quote strings as JSON, for example `--terminal-value \'"done"\'`.',
-    }),
-  );
+  return yield* Effect.forEach(values, (value) => parseJsonFlag(value, path));
 });
 
 /** Parses one WebSocket text-JSON request template. */

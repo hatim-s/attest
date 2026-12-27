@@ -81,7 +81,9 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
         authoredCase.expected = yield* readValueFlag(options.expected, '--expected');
 
       if (options.params !== undefined)
-        authoredCase.params = yield* parseJsonFlag(options.params, '--params');
+        authoredCase.params = yield* parseJsonFlag(options.params, '--params', {
+          fromText: (text) => ({ name: text }),
+        });
 
       if (options.tag !== undefined) authoredCase.tags = options.tag;
 
@@ -89,7 +91,9 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
 
       if (options.turn !== undefined) {
         authoredCase.story = {
-          turns: yield* Effect.forEach(options.turn, (turn) => parseJsonFlag(turn, '--turn')),
+          turns: yield* Effect.forEach(options.turn, (turn) =>
+            parseJsonFlag(turn, '--turn', { fromText: (input) => ({ id: 'follow-up', input }) }),
+          ),
         };
       }
 
