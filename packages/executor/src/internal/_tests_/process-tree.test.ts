@@ -76,10 +76,12 @@ describe('killProcessTree', () => {
   it('signals verified members instead of signalling a reaped leader group', async () => {
     const program =
       "const helper = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 7000)'], { stdio: 'ignore' }); helper.unref();";
+
     const child = spawnInProcessGroup([process.execPath, '-e', program], {
       cwd: process.cwd(),
       env: { PATH: process.env.PATH ?? '' },
     });
+
     await new Promise<void>((resolve) => child.once('exit', () => resolve()));
     const signal = vi.spyOn(process, 'kill');
 

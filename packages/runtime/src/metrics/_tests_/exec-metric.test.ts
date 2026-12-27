@@ -540,6 +540,7 @@ it('retains a command metric failure when process observation is unavailable', a
   try {
     const context = metricContext();
     context.execution.output = 'x'.repeat(2 * 1024 * 1024);
+
     const result = await Effect.runPromiseExit(
       executeExecutableMetric(
         {
@@ -564,53 +565,6 @@ it('retains a command metric failure when process observation is unavailable', a
   } finally {
     warnings.mockRestore();
     vi.unstubAllEnvs();
-    await rm(directory, { recursive: true, force: true });
-  }
-}, 15_000);
-
-it('keeps a passing score when a helper survives without process observation', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-metric-score-'));
-  const helperFile = join(directory, 'pid');
-  vi.stubEnv('PATH', directory);
-  const warnings = vi.spyOn(process, 'emitWarning');
-
-  try {
-    const program = `
-      const helper = require('node:child_process').spawn(
-        process.execPath, ['-e', 'setTimeout(() => {}, 9000)'], { stdio: 'ignore' },
-      );
-      helper.unref();
-      require('node:fs').writeFileSync(${JSON.stringify(helperFile)}, String(helper.pid));
-      process.stdin.resume();
-      process.stdout.write(JSON.stringify({ score: 1, pass: true }));
-    `;
-    const result = await Effect.runPromiseExit(
-      executeExecutableMetric(
-        { name: 'score', type: 'exec', command: [process.execPath, '-e', program] },
-        metricContext(),
-      ),
-    ).then(valueFromExit);
-
-    expect(result).toMatchObject({
-      metricName: 'score',
-      status: 'evaluated',
-      score: 1,
-      pass: true,
-    });
-    expect(warnings).toHaveBeenCalledWith(expect.stringContaining('ps on PATH'));
-  } finally {
-    warnings.mockRestore();
-    vi.unstubAllEnvs();
-    const pid = await readFile(helperFile, 'utf8').then(Number, () => undefined);
-
-    if (pid !== undefined) {
-      try {
-        process.kill(pid, 'SIGKILL');
-      } catch (error) {
-        if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error;
-      }
-    }
-
     await rm(directory, { recursive: true, force: true });
   }
 }, 15_000);

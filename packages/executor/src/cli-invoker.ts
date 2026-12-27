@@ -98,6 +98,7 @@ const captureStderr = (secrets: readonly string[]) => {
     (length, secret) => Math.max(length, Buffer.byteLength(secret)),
     0,
   );
+
   // JSON escaping can use six characters per byte. Allow room for redaction markers in the overlap.
   const overlap = longestSecret * 6 * '[REDACTED]'.length;
   const incoming = new BoundedTail(STDERR_EXCERPT_BYTES + overlap);

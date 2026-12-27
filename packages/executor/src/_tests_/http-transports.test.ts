@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 // EFFECT-ROOT: owned HTTP fixture execution.
-import { AGENT_PROTOCOL, AGENT_RESOURCE_SCHEMA_ID, type AgentRequest } from '@attest/contracts';
+import {
+  AGENT_PROTOCOL,
+  AGENT_RESOURCE_SCHEMA_ID,
+  isString,
+  type AgentRequest,
+} from '@attest/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -200,9 +205,10 @@ describe('host HTTP transports', () => {
   });
 
   it('frames guarded request bodies using their encoded byte length', async () => {
-    const guarded = vi.fn((_url: string, _init: RequestInit) =>
+    const guarded = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
       Promise.resolve(Response.json({ answer: 'ok' })),
     );
+
     const configured: HttpAgentResource = {
       ...mapped,
       transport: {
@@ -218,6 +224,7 @@ describe('host HTTP transports', () => {
         },
       },
     };
+
     const attempt = await Effect.runPromise(
       invokeMappedHttpAgent(configured, request, createFetchHttpTransports(guarded)),
     );
@@ -225,8 +232,10 @@ describe('host HTTP transports', () => {
     expect(attempt.status).toBe('ok');
     const init = guarded.mock.calls[0]?.[1];
     const headers = new Headers(init?.headers);
+    const body = init?.body;
 
-    expect(headers.get('content-length')).toBe(String(Buffer.byteLength(String(init?.body))));
+    if (!isString(body)) throw new Error('Expected a serialized request body.');
+    expect(headers.get('content-length')).toBe(String(Buffer.byteLength(body)));
     expect(headers.has('transfer-encoding')).toBe(false);
   });
 
@@ -236,6 +245,7 @@ describe('host HTTP transports', () => {
         ? Promise.resolve(new Response(null, { status: 307, headers: { location: '/finish' } }))
         : Promise.reject(Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' })),
     );
+
     const failure = await Effect.runPromise(
       invokeMappedHttpAgent(mapped, request, createFetchHttpTransports(guarded)),
     );

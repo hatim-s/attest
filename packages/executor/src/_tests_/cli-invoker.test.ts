@@ -181,6 +181,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
   it('settles after a silent root exits while a helper holds the stdout pipe', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-silent-root-'));
     const marker = join(directory, 'helper-ended');
+
     const target = createInlineTarget(`
       const { spawn } = require('node:child_process');
       const helper = spawn(process.execPath, ['-e', 'setTimeout(() => require("node:fs").writeFileSync(process.argv[1], "yes"), 6500)', ${JSON.stringify(marker)}], { stdio: ['ignore', 'inherit', 'ignore'] });
@@ -194,6 +195,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
         request,
         createOptions({ timeoutMs: 2_000, terminationGraceMs: 50 }),
       );
+
       expect(requireInvocationError(attempt).error.code).toBe('invalid_envelope');
       await expect(readFile(marker, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
     } finally {
@@ -215,6 +217,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
         process.stdin.resume();
         process.stdout.write(JSON.stringify({ protocol: '${request.protocol}', output: 'accepted' }));
       `);
+
       const result = await Effect.runPromise(
         invokeAgent(target, request, { ...createOptions({ terminationGraceMs: 50 }), retries: 2 }),
       );
@@ -235,12 +238,14 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
           if (!isMissingProcessError(error)) throw error;
         }
       }
+
       await rm(directory, { recursive: true, force: true });
     }
   }, 15_000);
 
   it('redacts a stderr secret that crosses the last 4 KiB boundary', async () => {
     const secret = 'sensitive-prefix-SFX987';
+
     const attempt = await runCliAgent(
       createInlineTarget(
         "process.stdin.resume(); process.stdin.on('end', () => { console.error(process.env.TEST_SECRET + 'a'.repeat(4089)); process.exit(1); });",

@@ -7,6 +7,7 @@ class BoundedTail {
 
   append(chunk: Buffer): void {
     const combined = Buffer.concat([this.retained, chunk]);
+
     if (combined.length > this.capBytes) this.truncated = true;
     this.retained = combined.subarray(Math.max(0, combined.length - this.capBytes));
   }

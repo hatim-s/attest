@@ -113,6 +113,7 @@ const resolveProcessAgent = Effect.fn('resolveProcessAgent')(function* (
 
   if (transport.kind === 'native_cli') {
     const authoredCwd = transport.cwd === undefined ? undefined : cwd;
+
     const { argv, missingScript } = yield* inspectNativeCommand(
       transport.argv,
       projectRoot,

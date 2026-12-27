@@ -128,9 +128,11 @@ describe('createPiHandler', () => {
 
     try {
       const handler = createPiHandler({ argv: [process.execPath, MOCK_PI, '--mock-fail'] });
+
       const result = await Effect.runPromise(
         handler(invocation, { signal: new AbortController().signal }),
       );
+
       expect(result).toMatchObject({
         error: { code: 'pi_agent_failed', message: '--mock-fail requested' },
       });
