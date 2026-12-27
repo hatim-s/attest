@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { Command, CommanderError } from 'commander';
 
 import { localApplication } from './commands/shared/local-modules.js';
-import { withCommandSignals } from './commands/shared/process-signals.js';
+import { forceStopProcessGroups, withCommandSignals } from './commands/shared/process-signals.js';
 import { registerAgentCommands } from './commands/agent/register-agent-commands.js';
 import { registerCloudCommands } from './commands/cloud/register-cloud-commands.js';
 import { registerEvalCommands } from './commands/eval/eval-command.js';
@@ -60,12 +60,15 @@ type RunCliOptions = {
   interaction?: Partial<CliInteraction>;
   services?: CliServices;
   io?: CliIo;
+  outputSignal?: AbortSignal;
   workingDirectory?: string;
 };
 
 const defaultIo: CliIo = {
   error: (message) => console.error(message),
-  output: (message) => console.log(message),
+  output: (message) => {
+    if (!process.stdout.destroyed) console.log(message);
+  },
 };
 
 type CliProgram = { failingCommand: () => Command; program: Command };
@@ -141,12 +144,30 @@ const runCli = async (argv: string[], options: RunCliOptions = {}): Promise<numb
     },
   };
 
-  const controller = new AbortController();
+  const io = options.io ?? defaultIo;
+  let activeRunId: string | undefined;
+
+  const setActiveRun = (id: string | undefined) => {
+    activeRunId = id;
+  };
 
   const exit = await Effect.runPromiseExit(
     withCommandSignals(
-      () => runCliApplication(argv, options, completion, controller.signal),
-      controller,
+      (signal) => runCliApplication(argv, options, completion, signal, setActiveRun),
+      {
+        outputSignal: options.outputSignal,
+        onInterrupt: () => {
+          if (activeRunId !== undefined)
+            io.error(`Cancelling run ${activeRunId}. Press Ctrl+C again to stop now.`);
+        },
+        onForce: () => {
+          if (activeRunId === undefined) return undefined;
+
+          return forceStopProcessGroups().catch(() =>
+            io.error('Could not force-stop the agent process groups. Waiting for cancellation.'),
+          );
+        },
+      },
     ),
   );
 
@@ -170,6 +191,7 @@ const runCliApplication = (
   options: RunCliOptions,
   completion: CliCompletion,
   signal: AbortSignal,
+  setActiveRun: CommandContext['setActiveRun'],
 ) =>
   Effect.gen(function* () {
     let selected: CommandProgram | undefined;
@@ -190,6 +212,7 @@ const runCliApplication = (
       {
         argv,
         signal,
+        setActiveRun,
         submit: (program, options) => {
           selected = program;
           cancellation = options;

@@ -58,6 +58,8 @@ type CommandContext = {
   argv: readonly string[];
   /** Process cancellation shared by prompts and native command operations. */
   signal: AbortSignal;
+  /** Gives the signal handler the id of the run currently being consumed. */
+  setActiveRun: (runId: string | undefined) => void;
   /** Cloud credentials file under the Attest home, resolved once per invocation. */
   credentialPath: string;
   services?: CliServices;

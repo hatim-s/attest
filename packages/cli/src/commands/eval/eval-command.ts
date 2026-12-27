@@ -136,9 +136,10 @@ const executeEvalRun = (
       },
       io: context.io,
       now: () => new Date(),
+      onRunStarted: context.setActiveRun,
       streamJsonl: request.output === 'jsonl',
       watch: request.output === 'human' && request.watch === true,
-    });
+    }).pipe(Effect.ensuring(Effect.sync(() => context.setActiveRun(undefined))));
 
     const final = events.at(-1);
 

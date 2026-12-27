@@ -10,7 +10,7 @@ or eval verdict says exactly what happened.
 |    2 | CLI input or cloud authentication      | `cli_usage`, `cli_missing_input`, expired/revoked cloud authentication.                                                  | Repair the invocation/request or log in again.                             |
 |    3 | Local concurrency/recovery             | Project changed, locked, stale-locked, or needs recovery.                                                                | Reload/wait or follow the explicit recovery path; never steal a live lock. |
 |    4 | Infrastructure/internal                | Filesystem write, invocation, metric provider, run store, transaction, initialization, or internal failure.              | Verify side effects and repair the boundary before retrying.               |
-|  130 | Cancellation                           | SIGINT, SIGTERM, or a requested active-run cancellation.                                                                 | Retry only if cancellation is no longer desired.                           |
+|  130 | Cancellation                           | SIGINT, SIGTERM, SIGHUP, a closed output pipe during a run, or an active-run cancellation.                               | Retry only if cancellation is no longer desired.                           |
 
 `project_saved_cleanup_failed` exits with `4` and is not retryable. The change
 was saved. Run `attest project validate` in that project to finish cleanup, without repeating

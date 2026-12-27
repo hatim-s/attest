@@ -125,6 +125,11 @@ inherits the project limit, and the shortest applicable limit governs the run.
 Completed cases remain in the run store if the deadline expires. Agent attempt
 timeouts still apply. In a test, `defaults.timeout_ms` controls the attempt.
 
+Press Ctrl+C to cancel an active run and keep its completed cases. A second
+Ctrl+C sends SIGKILL to the running agent process groups. SIGTERM, SIGHUP
+and closing a piped output stream request normal cancellation. A cancelled
+run exits 130.
+
 ### Run only the first turn of each story
 
 ```sh

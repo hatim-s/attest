@@ -33,6 +33,7 @@ type CollectEvalEventsOptions = {
   deferTerminal?: (publish: (failure?: SerializedCliFailure) => void) => void;
   io: CliIo;
   now: Clock;
+  onRunStarted?: (runId: string) => void;
   /** Print each event as a JSONL line as soon as it arrives. */
   streamJsonl: boolean;
   /** Print human progress lines as events arrive. */
@@ -242,6 +243,8 @@ const collectEvalEvents = (source: EvalEventSource, options: CollectEvalEventsOp
             }
 
             events.push(event);
+
+            if (event.event === 'run_started') options.onRunStarted?.(event.data.run_id);
 
             if (options.streamJsonl && event.event !== 'run_completed' && event.event !== 'result')
               print(event);

@@ -88,7 +88,7 @@ const CLI_ERROR_DEFINITIONS = {
   },
   cancelled: {
     meaning: 'The command was cancelled by a process signal.',
-    likely_causes: ['The caller sent SIGINT or SIGTERM.'],
+    likely_causes: ['The caller sent SIGINT, SIGTERM or SIGHUP, or closed the output pipe.'],
     retryable: true,
     exit_code: 130,
     repairs: ['Retry the command when cancellation is no longer required.'],
