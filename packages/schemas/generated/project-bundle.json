@@ -139,6 +139,7 @@
         },
         "name": {
           "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
           "type": "string"
         },
         "redaction": {
@@ -419,10 +420,13 @@
                       "additionalProperties": {
                         "anyOf": [
                           {
+                            "type": "string"
+                          },
+                          {
                             "additionalProperties": false,
                             "properties": {
                               "from_env": {
-                                "minLength": 1,
+                                "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
                                 "type": "string"
                               }
                             },
@@ -653,10 +657,13 @@
                       "additionalProperties": {
                         "anyOf": [
                           {
+                            "type": "string"
+                          },
+                          {
                             "additionalProperties": false,
                             "properties": {
                               "from_env": {
-                                "minLength": 1,
+                                "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
                                 "type": "string"
                               }
                             },
@@ -861,10 +868,13 @@
                       "additionalProperties": {
                         "anyOf": [
                           {
+                            "type": "string"
+                          },
+                          {
                             "additionalProperties": false,
                             "properties": {
                               "from_env": {
-                                "minLength": 1,
+                                "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
                                 "type": "string"
                               }
                             },
@@ -1335,6 +1345,7 @@
         },
         "name": {
           "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
           "type": "string"
         },
         "provenance": {
@@ -1507,7 +1518,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "from_env": {
-                        "minLength": 1,
+                        "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
                         "type": "string"
                       }
                     },
@@ -1566,7 +1577,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "from_env": {
-                        "minLength": 1,
+                        "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
                         "type": "string"
                       }
                     },
@@ -1704,10 +1715,13 @@
                       "additionalProperties": {
                         "anyOf": [
                           {
+                            "type": "string"
+                          },
+                          {
                             "additionalProperties": false,
                             "properties": {
                               "from_env": {
-                                "minLength": 1,
+                                "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
                                 "type": "string"
                               }
                             },
@@ -1951,6 +1965,7 @@
         },
         "name": {
           "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
           "type": "string"
         },
         "schema": {
@@ -2886,6 +2901,7 @@
         },
         "name": {
           "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
           "type": "string"
         },
         "pass_gate": {
@@ -3077,7 +3093,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "from_env": {
-                        "minLength": 1,
+                        "pattern": "^(?!(?:gh[oprsu]_|github_pat_|gl(?:pat|dt|ptt|rt|soat)[-_]?|[rs]k_(?:live|test)_|whsec_|sk[-_](?:[a-z0-9]+-)*|A[KS]IA|AIza|xox[a-z]-(?:[0-9]+-)*|npm_|pypi-|hf_|gsk_|r8_|ntn_|glsa_|lin_api_|dop_v1_|dckr_pat_|figd_|sbp_|shp(?:at|ca|pa|ss)_|xai-)[A-Za-z0-9]{16}|(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{24,}$|[0-9A-Fa-f]{32,}$)[A-Za-z_][A-Za-z0-9_]*$",
                         "type": "string"
                       }
                     },
@@ -3643,6 +3659,7 @@
             },
             "name": {
               "minLength": 1,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
               "type": "string"
             },
             "project_id": {

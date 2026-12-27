@@ -118,6 +118,7 @@ export {
   IDENTIFIER_LIMIT,
   caseFolderSchema,
   durationMillisecondsSchema,
+  environmentNameSchema,
   isJsonArray,
   isJsonValue,
   isString,
@@ -138,6 +139,8 @@ export {
   splitJsonPointer,
   toJsonPointer,
 } from './schema/json-pointer.js';
+
+export { looksLikeToken } from './project/token-text.js';
 
 export { projectManifestSchema } from './project/manifest.js';
 

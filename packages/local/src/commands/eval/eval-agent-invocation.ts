@@ -8,6 +8,7 @@ import { parseWithSchemaSync, type AgentResource, type AgentRequest } from '@att
 import {
   CliCleanupError,
   isSandboxAttemptCleanupError,
+  toStoredDiagnostics,
   type InvocationResult,
 } from '@attest/executor/invoke';
 import type { invokeVercelSandboxAgent } from '@attest/executor';
@@ -41,7 +42,10 @@ type InvocationOptions = {
 type EvalInvocation = {
   invocation: InvocationResult;
   startupError: Error | undefined;
+  /** Every value the evidence must not show, including values hidden for their field name. */
   secrets: string[];
+  /** Only the values the agent resource binds from the environment or a secret file. */
+  boundSecrets: readonly string[];
 };
 
 type EvalAgentInvocation = {
@@ -60,7 +64,7 @@ const caseExecutionFrom = Effect.fn('caseExecutionFrom')(function* (
   const common = {
     ...base,
     attempts: invocation.attempts,
-    diagnostics: invocation.diagnostics,
+    diagnostics: toStoredDiagnostics(invocation.diagnostics),
     warnings: invocation.warnings,
   };
 
@@ -208,13 +212,15 @@ const createEvalAgentInvocation: (
     }
 
     if (invocation.diagnostics.sandboxCleanupConfirmed === false) sandboxCleanupUncertain = true;
+    const boundSecrets = runtime?.resolved.secrets ?? [];
 
     return {
       invocation,
       startupError,
+      boundSecrets,
       secrets: [
         ...cleanupSecrets,
-        ...(runtime?.resolved.secrets ?? []),
+        ...boundSecrets,
         ...sensitiveFieldValues(parseWithSchemaSync(Schema.Json, request)),
         ...(invocation.status === 'ok' && invocation.report?.ok
           ? sensitiveFieldValues(parseWithSchemaSync(Schema.Json, invocation.report.value))

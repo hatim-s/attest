@@ -183,7 +183,8 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
         streamIncrementalOutputModeSchema.literals,
       ),
     )
-    .option('--env <target=source>', 'environment secret reference', collect)
+    .option('--env <name=variable>', 'environment secret reference', collect)
+    .option('--env-literal <name=value>', 'environment setting saved as plain text', collect)
     .option('--header-env <header=source>', 'HTTP header secret reference', collect)
     .option('--timeout <duration>', 'attempt timeout such as 500ms, 60s, or 2m')
     .option('--open-timeout <duration>', 'WebSocket handshake timeout')

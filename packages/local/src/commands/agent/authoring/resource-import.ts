@@ -10,12 +10,14 @@ import {
   tryOwned,
   type AgentResource,
   type CommandRequest,
+  type HttpRequestTemplate,
 } from '@attest/contracts';
 
 import { LocalError } from '../../../errors/index.js';
 import { withAnchored, anchoredCall } from '../../../internal/open-anchored.js';
 import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
 import { parseJsonText, readSourceText } from '../../../internal/source-text.js';
+import { isLiteralTemplateValue } from '../../../internal/template-value.js';
 import { isProjectPath } from '../../../project/project-path.js';
 import { findCurlBodyFilePath, parseCurlCommand, type CurlImportPreview } from '../curl-parser.js';
 import { CurlImportError } from '../curl-tokenizer.js';
@@ -252,10 +254,35 @@ const parseCurlInput = <A>(parse: () => A) =>
     (error) =>
       new LocalError('cli_usage', error.message, {
         path: 'source',
-        hint: 'Use literal HTTP request data and explicit environment-backed secret mappings.',
+        hint:
+          error.hint ??
+          'Use literal HTTP request data and explicit environment-backed secret mappings.',
         details: { diagnostics: error.diagnostics },
       }),
   );
+
+/**
+ * Names the captured header and query values that the agent file keeps as plain text. No name list
+ * knows every credential, so the user gets to check the rest. Values stay out of the warning.
+ */
+const literalValueWarnings = (request: HttpRequestTemplate): string[] =>
+  (
+    [
+      ['header', request.headers],
+      ['query', request.query],
+    ] as const
+  ).flatMap(([kind, values]) => {
+    const names = Object.entries(values ?? {}).flatMap(([name, value]) =>
+      // Quoted, because a query name can hold a line break that would forge a line of the preview.
+      isLiteralTemplateValue(value) ? [JSON.stringify(name)] : [],
+    );
+
+    return names.length === 0
+      ? []
+      : [
+          `The agent file keeps these ${kind} values as plain text: ${names.join(', ')}. If one is a secret, import again with --${kind}-env NAME=ENV_NAME.`,
+        ];
+  });
 
 /** Converts one inert cURL request into a canonical direct or polling agent resource. */
 const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResource')(function* (
@@ -279,6 +306,7 @@ const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResour
 
   const curl = yield* parseCurlInput(() =>
     parseCurlCommand(source, {
+      allowLiterals: request.allow_literals,
       bodyFile,
       headerSecrets: request.header_env,
       querySecrets: request.query_env,
@@ -337,9 +365,14 @@ const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResour
     'source',
   );
 
-  return { agent, preview: curl.preview } satisfies {
+  return {
+    agent,
+    preview: curl.preview,
+    warnings: literalValueWarnings(curl.request),
+  } satisfies {
     agent: AgentResource;
     preview: CurlImportPreview;
+    warnings: readonly string[];
   };
 });
 

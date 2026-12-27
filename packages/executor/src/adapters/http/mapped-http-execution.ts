@@ -10,19 +10,17 @@ import {
   isNumber,
   isString,
   type AgentRequest,
-  type JsonValue,
 } from '@attest/contracts';
 
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import { startTimer } from '../../internal/elapsed.js';
 import { createFailedAttempt } from '../../internal/failed-attempt.js';
-import { parseJson } from '../../internal/json-value.js';
 import { extractRemoteError } from '../../internal/remote-error.js';
 import { retryBackoffDelay } from '../../internal/retry-backoff.js';
 import type { InvocationAttempt } from '../../types.js';
 import type { HttpClientPolicy, HttpJsonResponse, HttpJsonTransport } from './http-client.js';
 import type { MaterializedHttpRequest } from './request-template.js';
-import { redactTransportText } from './redaction.js';
+import { redactSecretJson, redactTransportText } from '../../internal/redaction.js';
 import { parseRetryAfter } from './retry-after.js';
 import type { HttpAgentResource } from './mapped-http-adapter.js';
 
@@ -44,10 +42,6 @@ type ExchangeContext = {
 };
 
 const REMOTE_ERROR_FALLBACK = 'The mapped HTTP agent reported an error.';
-
-/** Redacts secret representations from extracted JSON before it becomes persisted evidence. */
-const redactExtractedJson = (value: JsonValue, secrets: readonly string[]): JsonValue =>
-  parseJson(redactTransportText(JSON.stringify(value), secrets));
 
 /** Keeps the HTTP receipt beside a mapping error once the request reached the agent. */
 const mappingError = (response: HttpJsonResponse, message: string): AgentInvocationError =>
@@ -104,7 +98,7 @@ const extractAgentResponse = (
       };
     }
 
-    if (trace !== undefined) candidate.trace = redactExtractedJson(trace, secrets);
+    if (trace !== undefined) candidate.trace = redactSecretJson(trace, secrets);
 
     return candidate;
   }
@@ -120,7 +114,7 @@ const extractAgentResponse = (
 
   const candidate: AgentResponseCandidate = { protocol: AGENT_PROTOCOL, output: result };
 
-  if (trace !== undefined) candidate.trace = redactExtractedJson(trace, secrets);
+  if (trace !== undefined) candidate.trace = redactSecretJson(trace, secrets);
 
   return candidate;
 };

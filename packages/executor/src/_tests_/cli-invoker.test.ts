@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { invokeAgent } from '../invoke.js';
 import { invokeCliAgent } from '../cli-invoker.js';
+import { markCut } from '../internal/cut-text.js';
 import * as processTree from '../internal/process-tree.js';
 import type { NativeAgentTarget } from '../types.js';
 import type { InvocationAttempt, InvokeOptions } from '../types.js';
@@ -258,18 +259,19 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
   }, 15_000);
 
   it('redacts a stderr secret that crosses the last 4 KiB boundary', async () => {
+    // The marker takes 19 of the 4,096 bytes, so the cut falls just before `SFX987`.
     const secret = 'sensitive-prefix-SFX987';
 
     const attempt = await runCliAgent(
       createInlineTarget(
-        "process.stdin.resume(); process.stdin.on('end', () => { console.error(process.env.TEST_SECRET + 'a'.repeat(4089)); process.exit(1); });",
+        "process.stdin.resume(); process.stdin.on('end', () => { console.error(process.env.TEST_SECRET + 'a'.repeat(4070)); process.exit(1); });",
       ),
       request,
       createOptions({ env: createEnvironment({ TEST_SECRET: secret }), secrets: [secret] }),
     );
 
-    expect(requireInvocationError(attempt).diagnostics.stderrExcerpt).not.toContain('SFX987');
-    expect(attempt.diagnostics.stderrExcerpt).toContain('a'.repeat(4089));
+    expect(requireInvocationError(attempt).diagnostics.stderrExcerpt?.text).not.toContain('SFX987');
+    expect(attempt.diagnostics.stderrExcerpt?.text).toContain('a'.repeat(4070));
   }, 15_000);
 
   it('writes the request and returns canonical parsed output', async () => {
@@ -333,7 +335,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
 
       expect(attempt.error.code).toBe('timeout');
       expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
-      const processId = parseStderrProcessId(attempt.diagnostics.stderrExcerpt);
+      const processId = parseStderrProcessId(attempt.diagnostics.stderrExcerpt?.text);
       await expectHeartbeatStopped(heartbeatFile);
       expect(await waitForMissingProcessError(processId)).toMatchObject({ code: 'ESRCH' });
     });
@@ -401,7 +403,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
 
           expect(attempt.error.code).toBe('cancelled');
           expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
-          const processId = parseStderrProcessId(attempt.diagnostics.stderrExcerpt);
+          const processId = parseStderrProcessId(attempt.diagnostics.stderrExcerpt?.text);
           const term = signals.find(({ pid, kind }) => pid === -processId && kind === 'SIGTERM');
           const kill = signals.find(({ pid, kind }) => pid === -processId && kind === 'SIGKILL');
 
@@ -505,7 +507,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
       status: 'ok',
       raw: { protocol: request.protocol, output: 'ok:cli-fixture' },
     });
-    expect(attempt.diagnostics.stderrExcerpt).toContain('fixture stderr noise 50');
+    expect(attempt.diagnostics.stderrExcerpt?.text).toContain('fixture stderr noise 50');
   });
 
   it('reports the canonical non-zero exit code before parsing its valid envelope', async () => {
@@ -646,11 +648,13 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
   it('decodes a 4096-byte stderr tail on a UTF-8 code-point boundary', async () => {
     const program = `process.stderr.write('€'.repeat(2000)); process.stdout.write(JSON.stringify({ protocol: '${request.protocol}', output: 'ok' }));`;
     const attempt = await runCliAgent(createInlineTarget(program), request, createOptions());
-    const stderrExcerpt = attempt.diagnostics.stderrExcerpt ?? '';
+    const tail = attempt.diagnostics.stderrExcerpt;
+    const stderrExcerpt = tail === undefined ? '' : markCut(tail);
 
     expect(attempt.status).toBe('ok');
     expect(stderrExcerpt).not.toContain('\uFFFD');
     expect(Buffer.byteLength(stderrExcerpt)).toBeLessThanOrEqual(4096);
+    expect(stderrExcerpt).toMatch(/^\[stderr truncated\]\n€/u);
   });
 
   it('joins child cleanup on fiber interruption without interrupting a sibling attempt', async () => {

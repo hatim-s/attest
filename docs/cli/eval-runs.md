@@ -101,7 +101,7 @@ See [cloud commands](cloud.md) for session setup, CI credentials, token scope, a
 ## Cleanup
 
 ```sh
-rm -f artifacts/smoke.xml .attest/runs.db .attest/runs.db-shm .attest/runs.db-wal
+rm -f artifacts/smoke.xml .attest/.gitignore .attest/runs.db .attest/runs.db-shm .attest/runs.db-wal
 rmdir artifacts .attest/eval-runs .attest 2>/dev/null || true
 ```
 

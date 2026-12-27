@@ -616,6 +616,19 @@ describe('accepted stream reads', () => {
     expect(joined._tag).toBe('Failure');
   });
 
+  it('leaves no part of a secret when a rejected body stops before its end', async () => {
+    const origin = await listen((_request, response) => {
+      response.statusCode = 400;
+      response.write('rejected credential FAKE-stream-');
+    });
+
+    const result = await Effect.runPromise(
+      invokeStreamingAgent(agent(origin, 'sse'), request, { secrets: ['FAKE-stream-secret-1'] }),
+    );
+
+    expect(result.rawExcerpt).toEqual({ text: 'rejected credential ', truncated: true });
+  });
+
   it('treats rejected read settlement as joined while preserving its primary read failure', async () => {
     const owner = makeStreamReader(() => Promise.reject(new Error('foreign read rejection')));
     const observed = await Effect.runPromise(Effect.result(owner.read));

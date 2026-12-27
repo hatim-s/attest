@@ -105,7 +105,8 @@ Unsupported or unsafe flags are reported together before any project write. This
 ## Security and redaction
 
 - Import never executes cURL or a shell. Semicolons, pipes, redirects, backticks, `$()` and `${}` are rejected.
-- Credential-shaped header/query names require an environment binding. Credential-shaped JSON or form fields are rejected because body-secret substitution is not implemented.
+- Credential-shaped header/query names require an environment binding. Credential-shaped JSON or form fields are rejected because body-secret substitution is not implemented. `--allow-literal NAME` keeps a value that only looks like a credential. See [import JSON or cURL](../cli/agents.md#import-json-or-curl) for the names.
+- Other header and query values stay in the agent file as plain text. The preview and `warnings` list them, so check them before you commit the file.
 - File-backed bodies must be regular, project-contained files and cannot traverse or escape through symlinks.
   These network rules apply to every HTTP-based transport, including native HTTP, polling, and streams:
 

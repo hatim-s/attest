@@ -97,6 +97,7 @@ const documentedJourneys: Journeys = {
           artifacts_absent: ['.attest/runs.db'],
           tree_changes: [
             '.attest/',
+            '.attest/.gitignore',
             '.attest/transactions/',
             'attest.project.json',
             'attest/',

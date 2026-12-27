@@ -61,6 +61,11 @@ raw trace document. `web` prints its local URL and stays running. The root `--ou
 does not change `trace convert` or `web`.
 `--help` and `--version` retain terminal text; use `attest help --output json` for discovery.
 
+Except line breaks and tabs, Attest never sends a control character from a project, an agent or an
+error message to the terminal. It drops colour codes and prints any other control character as
+`\u001b`. Resource and project names cannot
+contain control characters at all.
+
 An unknown option or command exits 2 and names the closest matches, such as `--native-http` for
 `attest agent add x --url`. JSON output lists them in `error.details.suggestions`.
 

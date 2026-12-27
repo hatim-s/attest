@@ -1,7 +1,12 @@
 import { nonnegativeIntegerSchema, timestampSchema } from '../../schema/scalars.js';
 import * as Schema from 'effect/Schema';
 
-import { relativePathSchema, resourceIdSchema, sha256Schema } from '../shared.js';
+import {
+  displayNameSchema,
+  relativePathSchema,
+  resourceIdSchema,
+  sha256Schema,
+} from '../shared.js';
 import { CASE_SCHEMA_ID, DATASET_SCHEMA_ID } from '../../schema/identifiers.js';
 
 const datasetImportDestinationSchema = Schema.String.check(
@@ -40,7 +45,7 @@ const datasetResourceSchema = Schema.Struct({
   schema: Schema.Literal(DATASET_SCHEMA_ID),
   case_schema: Schema.Literal(CASE_SCHEMA_ID),
   id: resourceIdSchema,
-  name: Schema.NonEmptyString,
+  name: displayNameSchema,
   case_count: nonnegativeIntegerSchema,
   provenance: Schema.optional(datasetImportProvenanceSchema),
 }).annotate({ identifier: 'DatasetResource' });

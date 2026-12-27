@@ -24,6 +24,7 @@ import {
 import { loadExecutorAdapters } from '../../../internal/executor-adapters.js';
 import type { ResolvedNativeAgent } from './types.js';
 import { startCallbackSession } from './callback-session.js';
+import { ensureStateDirectoryFor } from '../../../project/state-directory.js';
 
 const DEFAULT_OUTPUT_CAP_BYTES = 10 * 1024 * 1024;
 
@@ -171,6 +172,10 @@ const dispatch = Effect.fn('dispatch')(function* (
       if (artifactRoot !== undefined) execution.artifactRoot = artifactRoot;
 
       if (options.signal !== undefined) execution.signal = options.signal;
+
+      // The executor creates the artifact folder and knows nothing about project layout.
+      if (artifactRoot !== undefined)
+        yield* ensureStateDirectoryFor(options.projectRoot, artifactRoot);
 
       return yield* invokeSandbox(resolved.sandbox, invocation, request, execution);
     }

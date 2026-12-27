@@ -1,4 +1,5 @@
 import type { StoredCaseExecution } from '@attest/core';
+import { toStoredDiagnostics } from '@attest/executor/invoke';
 
 import type { CaseExecution } from './types.js';
 
@@ -15,7 +16,7 @@ const toStoredCaseExecution = (execution: CaseExecution): StoredCaseExecution =>
     // Raw envelopes and parse reports stay runner-local; only durable transport evidence persists.
     attempts: execution.attempts.map((attempt) => {
       const evidence = {
-        diagnostics: attempt.diagnostics,
+        diagnostics: toStoredDiagnostics(attempt.diagnostics),
         durationMs: attempt.durationMs,
         rawExcerpt: attempt.rawExcerpt,
         warnings: attempt.warnings,

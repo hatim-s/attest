@@ -19,7 +19,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as Schema from 'effect/Schema';
 
 import { writeFixtureProject } from '../../../_tests_/support/project-transaction.js';
-import { REDACTED } from '../../../internal/redaction.js';
+import { REDACTED } from '@attest/executor/invoke';
 import { runMetricMutationCommand } from '../metric-mutation-command.js';
 import { runMetricTestCommand } from '../metric-test-command.js';
 import { LocalError } from '../../../errors/index.js';

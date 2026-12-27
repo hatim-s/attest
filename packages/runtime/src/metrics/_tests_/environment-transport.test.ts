@@ -97,6 +97,22 @@ describe('createEnvironmentMetricTransport', () => {
     expect(run?.env).toEqual({ API_KEY: 'k' });
   });
 
+  it('leaves no part of a secret where the stderr cap cut one of its characters', async () => {
+    const secret = 'päßwörd-FAKE-ü-0123456789';
+    // The cap of 4096 bytes falls between the two bytes of the last umlaut.
+    const lead = 'x'.repeat(4095 - Buffer.byteLength('päßwörd-FAKE-'));
+
+    const { environment } = fakeEnvironment(() =>
+      Promise.resolve({ stdout: '', stderr: `${lead}${secret}`, exitCode: 3 }),
+    );
+
+    const transport = createEnvironmentMetricTransport(environment);
+
+    expect(
+      await Effect.runPromise(transport(definition, request, { ...options, secrets: [secret] })),
+    ).toMatchObject({ error: { details: { stderr: `${lead}\n[stderr truncated]` } } });
+  });
+
   it('maps a non-zero exit, oversized stdout and an abort onto metric error codes', async () => {
     const failing = fakeEnvironment(() =>
       Promise.resolve({ stdout: '', stderr: 'boom', exitCode: 3 }),
