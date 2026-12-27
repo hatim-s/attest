@@ -48,9 +48,18 @@ const changeText = (change: RunChange): SummaryPart => {
   }
 };
 
+/** The counts as one comma-separated phrase, with failures and errors in the hot colour. */
+const Counts = ({ parts }: { parts: readonly SummaryPart[] }) =>
+  parts.map((part, index) => (
+    <span key={part.text} className={part.hot ? 'attest-hot' : undefined}>
+      {index > 0 && ', '}
+      {part.text}
+    </span>
+  ));
+
 /**
- * What happened in one line and one strip: "22 of 24 passed", the counts, the change against the
- * previous complete run of this eval, then a mark per loaded case.
+ * What happened in one line and one strip: "13 of 24 passed, 7 failed, 4 errored", the change
+ * against the previous complete run of this eval, then a mark per loaded case.
  */
 const RunSummary = ({ projectKey, slice, earlier, cases }: RunSummaryProps) => {
   const source = useDashboardSource();
@@ -58,22 +67,21 @@ const RunSummary = ({ projectKey, slice, earlier, cases }: RunSummaryProps) => {
   const change = earlier === undefined ? null : runChange(slice, earlier);
   const changed = change === null ? null : changeText(change);
   const counts = runCounts(slice);
+  const complete = slice.state === 'complete';
 
   return (
     <section className="attest-verdict" aria-label="Result">
-      <h2>{runHeadline(slice)}</h2>
+      <h2>
+        {runHeadline(slice)}
+        {complete && counts.length > 0 && ', '}
+        {complete && <Counts parts={counts} />}
+      </h2>
       <p>
-        {counts.length === 0 && slice.state === 'complete' ? (
-          'Every case passed. '
-        ) : (
+        {complete && counts.length === 0 && 'Every case passed. '}
+        {!complete && counts.length > 0 && (
           <>
-            {counts.map((part, index) => (
-              <span key={part.text} className={part.hot ? 'attest-hot' : undefined}>
-                {index > 0 && ', '}
-                {part.text}
-              </span>
-            ))}
-            {counts.length > 0 && '. '}
+            <Counts parts={counts} />
+            {'. '}
           </>
         )}
         {changed !== null && (

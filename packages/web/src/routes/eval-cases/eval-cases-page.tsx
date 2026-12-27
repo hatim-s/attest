@@ -102,7 +102,7 @@ const EvalCasesPage = () => {
         verdictRun === undefined
           ? undefined
           : `Failed or errored in run ${shortRunId(verdictRun.runId)}, the newest completed run`,
-      flaky: `Passed and failed across these ${formatCount(runs.length, 'run')}`,
+      flaky: `The result changed and changed back on the next run, in these ${formatCount(runs.length, 'run')}`,
     } satisfies Record<CaseFilter, string | undefined>;
 
     // Failing needs a completed run to read verdicts from; without one the chip is left out.

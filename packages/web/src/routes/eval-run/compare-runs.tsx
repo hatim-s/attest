@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import type { CaseTransition, EvalSlice } from '@attest/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { diffQueryOptions } from '../../api/queries/runs.js';
-import { formatCount, shortRunId } from '../../lib/format.js';
+import { formatCount, formatStarted, shortRunId } from '../../lib/format.js';
+import { runResult } from './run-verdict.js';
 
 type CompareRunsProps = {
   projectKey: string;
@@ -132,12 +133,8 @@ const CompareRuns = ({ earlier, ...scope }: CompareRunsProps) => {
                 <select value={baseRunId} onChange={(event) => setChosen(event.target.value)}>
                   {earlier.map((slice) => (
                     <option key={slice.runId} value={slice.runId}>
-                      {shortRunId(slice.runId)},{' '}
-                      {slice.state === 'complete'
-                        ? `${slice.counts.passed} passed`
-                        : slice.runStatus === 'cancelled'
-                          ? 'cancelled'
-                          : 'did not complete'}
+                      {shortRunId(slice.runId)}, {formatStarted(slice.createdAt)},{' '}
+                      {runResult(slice)}
                     </option>
                   ))}
                 </select>

@@ -14,7 +14,7 @@ type EvalRunsTableProps = {
 
 /**
  * One row per run of the eval, newest first. Rows use counts only: the meter shows proportions
- * and never implies which case failed. Lifecycle shows only when the run did not complete.
+ * and never implies which case failed. Lifecycle shows only when a planned case has no result.
  */
 const EvalRunsTable = ({ projectKey, suiteName, runs, onInspect }: EvalRunsTableProps) => (
   <table className="attest-table">
@@ -51,7 +51,7 @@ const EvalRunsTable = ({ projectKey, suiteName, runs, onInspect }: EvalRunsTable
               >
                 {shortRunId(slice.runId)}
               </Link>{' '}
-              <RunLifecycle status={slice.runStatus} />
+              {slice.state !== 'complete' && <RunLifecycle status={slice.runStatus} />}
             </td>
             <td>
               <ProportionMeter counts={slice.counts} label={`Run ${shortRunId(slice.runId)}`} />

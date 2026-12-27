@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import type { RunRecord } from '@attest/core/records';
@@ -7,24 +8,23 @@ import { projectRunsQueryOptions } from '../../api/queries/runs.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
 import { RunLifecycle } from '../../components/marks/run-lifecycle.js';
 import { formatStarted, shortRunId } from '../../lib/format.js';
+import { wholeRunResult } from '../eval-run/run-verdict.js';
 import { NewRunButton } from '../new-run/new-run-button.js';
 import '../../styles/compact/pages.css';
 import '../../styles/compact/runs.css';
 
 const route = getRouteApi('/projects/$projectKey/runs');
 
-/** A finished run's stored totals in words; a run that did not complete shows its lifecycle. */
+/** A finished run's stored totals in words; a run that stopped early shows its lifecycle. */
 const RunResult = ({ run }: { run: RunRecord }) => {
-  if (run.status !== 'completed' || run.summary === undefined)
-    return <RunLifecycle status={run.status} />;
+  // Reading the plan parses the run's whole configuration, so it happens once per run.
+  const result = useMemo(() => wholeRunResult(run), [run]);
 
-  const { passedCases, totalCases, failedCases, errorCases } = run.summary;
+  if (result === null) return <RunLifecycle status={run.status} />;
 
-  return (
-    <span className={failedCases + errorCases > 0 ? 'attest-hot' : undefined}>
-      {passedCases} of {totalCases} passed
-    </span>
-  );
+  const passed = run.summary?.passedCases === run.summary?.totalCases;
+
+  return <span className={passed ? undefined : 'attest-hot'}>{result}</span>;
 };
 
 /** Every run of the project across its evals, newest first, a page at a time. */
@@ -87,7 +87,7 @@ const AllRunsPage = () => {
                       {shortRunId(run.id)}
                     </Link>
                   </td>
-                  <td className="attest-nw">
+                  <td>
                     <RunResult run={run} />
                   </td>
                   <td className="attest-dim attest-hide-narrow">

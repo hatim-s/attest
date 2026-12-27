@@ -1,4 +1,5 @@
-import type { EvalRunPage, EvalSlice } from '@attest/core/records';
+import type { EvalRunPage, EvalSlice, RunRecord, RunStatus } from '@attest/core/records';
+import { plannedSuiteCases } from '@attest/core/records';
 
 /**
  * How this run's passes compare with the previous complete slice of the same eval. `none` means
@@ -36,9 +37,6 @@ const runChange = (slice: EvalSlice, older: EvalRunPage): RunChange | null => {
   };
 };
 
-/** The planned case count when the run recorded its selection, else what it recorded. */
-const caseTotal = (slice: EvalSlice) => slice.counts.planned ?? slice.counts.recorded;
-
 /**
  * The run's headline in words. Only a complete slice reports "N of M passed"; any other slice
  * says how far it got, so lifecycle never reads as a verdict.
@@ -47,7 +45,7 @@ const runHeadline = (slice: EvalSlice): string => {
   const { passed, recorded, planned } = slice.counts;
   const of = planned === null ? '' : ` of ${planned}`;
 
-  if (slice.state === 'complete') return `${passed} of ${caseTotal(slice)} passed`;
+  if (slice.state === 'complete') return `${passed} of ${recorded} passed`;
 
   if (slice.state === 'running') return `${recorded}${of} finished`;
 
@@ -58,7 +56,7 @@ const runHeadline = (slice: EvalSlice): string => {
   return `${recorded}${of} recorded`;
 };
 
-/** The counts beside the headline. Failures and errors are the only hot parts. */
+/** The counts after the headline. Failures and errors are the only hot parts. */
 const runCounts = (slice: EvalSlice): SummaryPart[] => {
   const { passed, failed, errored, skipped, notRun } = slice.counts;
 
@@ -77,4 +75,59 @@ const runCounts = (slice: EvalSlice): SummaryPart[] => {
   ].filter((part) => part.text !== '');
 };
 
-export { runChange, runHeadline, runCounts, type RunChange, type SummaryPart };
+/** The run's result on one line: "13 of 24 passed, 7 failed, 4 errored". */
+const runResult = (slice: EvalSlice): string =>
+  slice.state === 'complete'
+    ? [runHeadline(slice), ...runCounts(slice).map((part) => part.text)].join(', ')
+    : runHeadline(slice);
+
+/**
+ * The lifecycle word a page shows for a run, or null when its result says enough. The runtime
+ * marks a run `failed` when any case errored, so a failed run whose evals are all complete did not
+ * stop early. `slices` is undefined while they load; then a failed run shows no word yet.
+ */
+const shownLifecycle = (
+  status: RunStatus,
+  slices: readonly Pick<EvalSlice, 'state'>[] | undefined,
+): RunStatus | null => {
+  if (status !== 'failed') return status;
+
+  if (slices === undefined) return null;
+
+  return slices.length > 0 && slices.every((slice) => slice.state === 'complete') ? null : status;
+};
+
+/**
+ * The totals of a whole run that has a result for every planned case, else null. The stored
+ * summary counts a cancelled case as an error, so a cancelled run is never complete here.
+ */
+const wholeRunResult = (run: RunRecord): string | null => {
+  if (run.status === 'running' || run.status === 'cancelled' || run.summary === undefined)
+    return null;
+
+  const { totalCases, passedCases, failedCases, errorCases } = run.summary;
+
+  if (run.status === 'failed') {
+    const planned = plannedSuiteCases(run.schemaId, run.configJson);
+
+    if (planned === null || [...planned.values()].reduce((sum, n) => sum + n, 0) !== totalCases)
+      return null;
+  }
+
+  return [
+    `${passedCases} of ${totalCases} passed`,
+    ...(failedCases > 0 ? [`${failedCases} failed`] : []),
+    ...(errorCases > 0 ? [`${errorCases} errored`] : []),
+  ].join(', ');
+};
+
+export {
+  runChange,
+  runHeadline,
+  runCounts,
+  runResult,
+  shownLifecycle,
+  wholeRunResult,
+  type RunChange,
+  type SummaryPart,
+};

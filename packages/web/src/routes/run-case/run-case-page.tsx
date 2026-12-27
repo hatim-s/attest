@@ -213,7 +213,7 @@ const RunCasePage = () => {
                 {shortRunId(runId)}
               </Link>
             </span>
-            {run.data !== undefined && <RunLifecycle status={run.data.status} />}
+            {running && <RunLifecycle status="running" />}
           </p>
         </div>
         <nav className="attest-page-end attest-pager" aria-label="Cases in this run">

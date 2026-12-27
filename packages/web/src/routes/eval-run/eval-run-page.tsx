@@ -91,7 +91,7 @@ const EvalRunPage = () => {
       <RunPageHeading
         projectKey={projectKey}
         run={run.data}
-        evalCount={suites.data?.suites.length ?? 1}
+        evals={slice === undefined ? suites.data?.suites : [slice]}
       >
         <RunMeta run={run.data} />
       </RunPageHeading>

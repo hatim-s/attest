@@ -1,37 +1,37 @@
 import { Link } from '@tanstack/react-router';
 import type { EvalPage, EvalSlice } from '@attest/core/records';
 import { StatusMark, type StatusTone } from '../../components/marks/status-mark.js';
-import { formatPercent, formatStarted } from '../../lib/format.js';
+import { formatPercent, formatStarted, shortRunId } from '../../lib/format.js';
+import { runCounts } from '../eval-run/run-verdict.js';
 
 type LatestPhrase = { text: string; tone: StatusTone | 'none' };
 
 /**
- * The latest slice in a few words. Lifecycle comes first: a running, failed or cancelled run has
- * no verdict to report. Only a finished slice reports failures.
+ * The latest slice in a few words. A complete slice reports its failures and errors, whatever
+ * happened to other evals in the same run. Any other slice reports its lifecycle.
  */
 const latestPhrase = (latest: EvalSlice): LatestPhrase => {
   if (latest.state === 'running') return { text: 'Running', tone: 'running' };
+
+  if (latest.state === 'complete') {
+    const counts = runCounts(latest);
+
+    return counts.length === 0
+      ? { text: 'All passed', tone: 'passing' }
+      : { text: counts.map((part) => part.text).join(', '), tone: 'failing' };
+  }
 
   if (latest.runStatus === 'failed') return { text: 'Run failed', tone: 'run-failed' };
 
   if (latest.runStatus === 'cancelled') return { text: 'Cancelled', tone: 'stopped' };
 
-  const { failed, errored } = latest.counts;
-
-  if (failed + errored > 0)
-    return {
-      text: `${failed + errored} ${errored > 0 ? 'failed or errored' : 'failed'}`,
-      tone: 'failing',
-    };
-
-  if (latest.state === 'incomplete') return { text: 'Incomplete', tone: 'none' };
-
-  return { text: 'All passed', tone: 'passing' };
+  return { text: 'Not every case ran', tone: 'none' };
 };
 
 /**
- * One row per eval with a recorded run. Pass rate is from the newest complete slice; a project
- * whose only slices are partial shows none. Rows open the eval's Runs tab.
+ * One row per eval with a recorded run. Pass rate is from the newest complete slice, which the
+ * cell names when it is not the latest run; an eval with only partial slices shows none. Rows open
+ * the eval's Runs tab.
  */
 const EvalsTable = ({ projectKey, evals }: { projectKey: string; evals: EvalPage }) => (
   <section className="attest-card" aria-label="Evals">
@@ -70,7 +70,14 @@ const EvalsTable = ({ projectKey, evals }: { projectKey: string; evals: EvalPage
                 </span>
               </td>
               <td className="attest-num">
-                {latestComplete?.state === 'complete' ? formatPercent(latestComplete.passRate) : ''}
+                {latestComplete?.state === 'complete' && (
+                  <>
+                    {latestComplete.runId !== latest.runId && (
+                      <span className="attest-dim">in {shortRunId(latestComplete.runId)} </span>
+                    )}
+                    {formatPercent(latestComplete.passRate)}
+                  </>
+                )}
               </td>
               <td className="attest-nw attest-dim attest-hide-narrow">
                 {formatStarted(latest.createdAt)}

@@ -1,6 +1,6 @@
 import type { EvalSlice } from '@attest/core/records';
 import { expect, it } from 'vitest';
-import { runChange } from '../run-verdict.js';
+import { runChange, runResult, shownLifecycle } from '../run-verdict.js';
 
 const counts = { planned: 4, recorded: 4, failed: 0, errored: 0, skipped: 0, metricErrors: 0 };
 
@@ -61,4 +61,27 @@ it('tells a first complete slice from one whose baseline is past the page read',
   expect(
     runChange(complete('r2', 4), { items: [partial('r1', 'incomplete')], nextCursor: 'more' }),
   ).toEqual({ kind: 'beyond', read: 1 });
+});
+
+it('reports errors beside failures once every planned case has a result', () => {
+  const slice = complete('r1', 1);
+
+  expect(
+    runResult({
+      ...slice,
+      runStatus: 'failed',
+      counts: { ...slice.counts, failed: 2, errored: 1 },
+    }),
+  ).toBe('1 of 4 passed, 2 failed, 1 errored');
+  expect(runResult({ ...partial('r2', 'incomplete'), runStatus: 'failed' })).toBe(
+    'Stopped after 1 of 4',
+  );
+});
+
+it('calls a run failed only when a planned case has no result', () => {
+  expect(shownLifecycle('failed', [complete('r1', 1)])).toBeNull();
+  expect(shownLifecycle('failed', undefined)).toBeNull();
+  expect(shownLifecycle('failed', [complete('r1', 1), partial('r1', 'incomplete')])).toBe('failed');
+  expect(shownLifecycle('failed', [])).toBe('failed');
+  expect(shownLifecycle('cancelled', [partial('r1', 'incomplete')])).toBe('cancelled');
 });

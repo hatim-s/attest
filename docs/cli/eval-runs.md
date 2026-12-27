@@ -238,8 +238,9 @@ The read API mirrors them under `/api/projects` and `/api/projects/<key>/runs`. 
 returns `PROJECT_NOT_FOUND`. A file from `attest report` serves the same routes from its one-run
 snapshot without network access.
 
-On the Test cases tab, Failing means the case failed or errored in the newest completed run of
-the window, and Flaky means the window holds both a pass and a failure or error for it. A run
+On the Test cases tab, Failing means the case failed or errored in the newest run of the window
+that has a result for every planned case. Flaky means its result changed and changed back on the
+next run. A case that regressed and stayed failing is not flaky. A run
 with no row for a case leaves no mark and never counts as a result. Case names, tags and
 definitions live in authored files, not in runs, so the tab and the case page show case ids.
 

@@ -7,7 +7,7 @@ import { EmptyState } from '../../components/empty/empty-state.js';
 import { ProportionMeter } from '../../components/meters/proportion-meter.js';
 import { formatCount, formatStarted } from '../../lib/format.js';
 import { RunPageHeading, RunPagePending } from './run-page-heading.js';
-import { runHeadline } from '../eval-run/run-verdict.js';
+import { runResult } from '../eval-run/run-verdict.js';
 import '../../styles/compact/pages.css';
 import '../../styles/compact/runs.css';
 
@@ -33,7 +33,7 @@ const ProjectRunPage = () => {
 
   return (
     <>
-      <RunPageHeading projectKey={projectKey} run={run.data} evalCount={evals.length}>
+      <RunPageHeading projectKey={projectKey} run={run.data} evals={suites.data?.suites}>
         <p className="attest-sub">
           {formatStarted(run.data.createdAt)}
           {evals.length > 0 && `, ${formatCount(evals.length, 'eval')}`}
@@ -78,7 +78,7 @@ const ProjectRunPage = () => {
                       {slice.suiteName}
                     </Link>
                   </td>
-                  <td className="attest-nw">{runHeadline(slice)}</td>
+                  <td>{runResult(slice)}</td>
                   <td>
                     <ProportionMeter counts={slice.counts} label={slice.suiteName} />
                   </td>
