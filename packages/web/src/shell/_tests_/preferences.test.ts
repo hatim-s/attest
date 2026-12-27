@@ -292,12 +292,13 @@ describe('theme preference', () => {
     expect(readFont(storage)).toBe('space');
     expect(readTheme(storage)).toBe('juniper');
     storage.setItem('tasdiq-font', 'missing');
-    expect(readFont(storage)).toBe('georgia');
+    expect(readFont(storage)).toBe('geist');
   });
 
-  it('defaults to Night when storage is unavailable', () => {
-    for (const storage of [undefined, blocked]) {
+  it('defaults to Night and Geist with empty or unavailable storage', () => {
+    for (const storage of [memoryStorage(), undefined, blocked]) {
       expect(readTheme(storage)).toBe('night');
+      expect(readFont(storage)).toBe('geist');
       expect(() => writeTheme(storage, 'dark')).not.toThrow();
     }
   });

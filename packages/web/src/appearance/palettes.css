@@ -33,7 +33,7 @@
 /* The same paint samples drive the WebGL stage, picker and dashboard. */
 :root {
   --ui: Geist, system-ui, sans-serif;
-  --display: Georgia, 'Times New Roman', serif;
+  --display: var(--ui);
 }
 [data-font='georgia'],
 [data-sample='georgia'] {

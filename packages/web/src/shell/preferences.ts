@@ -1,4 +1,4 @@
-import { dashboardThemes, fonts } from '../appearance/choices.js';
+import { dashboardThemes, defaultTheme, defaultFont, fonts } from '../appearance/choices.js';
 import { parseWithSchema } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import {
@@ -65,13 +65,13 @@ const writeChoice = (storage: PreferenceStorage | undefined, key: string, value:
 const readTheme = (storage: PreferenceStorage | undefined): ThemeMode => {
   const parsed = parseWithSchema(themeSchema, readChoice(storage, THEME_KEY));
 
-  return parsed.ok ? parsed.value : 'night';
+  return parsed.ok ? parsed.value : defaultTheme;
 };
 
 const readFont = (storage: PreferenceStorage | undefined): Typeface => {
   const parsed = parseWithSchema(fontSchema, readChoice(storage, FONT_KEY));
 
-  return parsed.ok ? parsed.value : 'georgia';
+  return parsed.ok ? parsed.value : defaultFont;
 };
 
 const writeTheme = (storage: PreferenceStorage | undefined, mode: ThemeMode) =>

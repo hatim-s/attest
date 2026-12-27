@@ -1,5 +1,9 @@
+const defaultTheme = 'night';
+
+const defaultFont = 'geist';
+
 const palettes = [
-  'night',
+  defaultTheme,
   'juniper',
   'aubergine',
   'copper',
@@ -11,7 +15,7 @@ const palettes = [
 
 const dashboardThemes = [...palettes, 'system', 'light', 'dark'] as const;
 
-const fonts = ['georgia', 'fraunces', 'besley', 'bodoni', 'geist', 'space'] as const;
+const fonts = [defaultFont, 'space', 'georgia', 'fraunces', 'besley', 'bodoni'] as const;
 
 const names = {
   night: 'Night',
@@ -33,4 +37,4 @@ const names = {
   space: 'Space Grotesk',
 };
 
-export { palettes, dashboardThemes, fonts, names };
+export { defaultTheme, defaultFont, palettes, dashboardThemes, fonts, names };

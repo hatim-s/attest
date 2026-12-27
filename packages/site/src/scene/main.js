@@ -21,7 +21,7 @@ import {
 } from './motion.js';
 
 import { createPicker } from '../../../web/src/appearance/picker.js';
-import { palettes, fonts } from '../../../web/src/appearance/choices.js';
+import { defaultTheme, defaultFont, palettes, fonts } from '../../../web/src/appearance/choices.js';
 
 const root = document.documentElement;
 
@@ -39,9 +39,9 @@ const syncPicker = createPicker(
 /** Old palette-only links retain their original lettering. A full link fixes both choices. */
 function readTheme() {
   const [colorName, fontName] = location.hash.slice(1).split('/');
-  const theme = palettes.find((name) => name === colorName) ?? 'night';
+  const theme = palettes.find((name) => name === colorName) ?? defaultTheme;
   const original = { celadon: 'besley', delft: 'geist', garnet: 'bodoni' };
-  const font = fonts.find((name) => name === fontName) ?? original[theme] ?? 'georgia';
+  const font = fonts.find((name) => name === fontName) ?? original[theme] ?? defaultFont;
   root.dataset.theme = theme;
   root.dataset.font = font;
   syncPicker(theme, font);

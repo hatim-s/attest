@@ -2,7 +2,7 @@
 
 The landing page follows a refund agent through two jumps. Each fence represents
 a required tool call. The header swatch opens the palette and typeface picker.
-Night with Georgia is the default. Share a pairing by copying the address, for
+Night with Geist is the default. Share a pairing by copying the address, for
 example `#juniper/space` or `#aubergine/fraunces`. Palette-only links also work.
 
 From the repository root, run `bun install --frozen-lockfile`, then choose a command.

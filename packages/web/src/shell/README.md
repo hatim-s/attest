@@ -43,7 +43,7 @@ Blocked storage retains session history. This reduces stale-tab overwrites; loca
 provides no atomic transaction for simultaneous cross-tab writes.
 
 The appearance menu and site share `src/appearance/`. The dashboard stores the palette in
-`tasdiq-theme` and typeface in `tasdiq-font`. The default is Night with Georgia.
+`tasdiq-theme` and typeface in `tasdiq-font`. The default is Night with Geist.
 System, Light and Dark remain available alongside the porcelain palettes.
 The document-level `t` shortcut works with body focus and skips editors/modifiers/composition and repeats.
 Mobile navigation uses native `dialog.showModal()` for focus trapping/background isolation,

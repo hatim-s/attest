@@ -22,7 +22,7 @@ use it on a shared machine.
 ## Appearance
 
 Open the color swatch in the header to choose a palette and typeface. Press `t`
-outside an editor to cycle through palettes. The default is Night with Georgia.
+outside an editor to cycle through palettes. The default is Night with Geist.
 Your browser remembers both choices for that address when storage is available.
 New HTML reports include the same picker and work offline.
 
