@@ -196,7 +196,12 @@ const fileDetailsSchema = stripStruct({ file: Schema.String });
 const MAXIMUM_DIAGNOSTIC_LINES = 10;
 
 /** Reads optional invocation excerpts and validation diagnostics from CLI error details. */
-const renderDiagnosticLines = ({ code, message: summary, details }: CliError): string[] => {
+const renderDiagnosticLines = ({
+  code,
+  message: summary,
+  path: errorPath,
+  details,
+}: CliError): string[] => {
   if (code === 'invocation_failed') {
     const evidence = parseWithSchema(invocationEvidenceSchema, details);
 
@@ -225,7 +230,7 @@ const renderDiagnosticLines = ({ code, message: summary, details }: CliError): s
       const { source, path, message } = item.value;
 
       // A single issue often repeats the summary line above it.
-      if (message === summary) return [];
+      if (message === summary || (path === errorPath && summary.includes(message))) return [];
       const address = toTerminalLine([source, path].filter(Boolean).join(':'));
       const text = toTerminalLine(message);
 

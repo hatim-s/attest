@@ -320,9 +320,19 @@ it('says which field is too long', async () => {
   expect(imported.exitCode).toBe(1);
   expect(imported.errors.join('\n')).toContain('must have at most 200 characters');
 
-  const seeded = await runCommand(root, ['eval', 'run', 'first', '--sample', '1', '--seed', long]);
-  expect(seeded.exitCode).toBe(2);
-  expect(seeded.errors.join('\n')).toContain('`--seed` must have at most 200 characters.');
+  for (const [flag, value] of [
+    ['--seed', long],
+    ['--concurrency', '9999'],
+    ['--junit', ''],
+  ] as const) {
+    const run = await runJson(root, ['eval', 'run', 'first', '--sample', '1', flag, value]);
+
+    expect(run.document).toMatchObject({ error: { code: 'cli_usage', path: flag } });
+    expect(run.document).toHaveProperty(
+      'error.message',
+      expect.stringMatching(new RegExp(`^${flag} is not valid: `, 'u')),
+    );
+  }
 }, 60_000);
 
 it('names the option or command a usage error was probably after', async () => {

@@ -2,8 +2,6 @@ import type { CallerPath } from '@attest/local';
 import * as Effect from 'effect/Effect';
 import {
   COMMAND_REQUEST_SCHEMA_ID,
-  IDENTIFIER_LIMIT,
-  MAX_EVAL_CONCURRENCY,
   type EvalCancelRequest,
   type EvalRunRequest,
 } from '@attest/contracts';
@@ -76,15 +74,6 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
     });
   }
 
-  // The request schema has the same limit, but its error cannot name the option.
-  if (fields.seed !== undefined && fields.seed.length > IDENTIFIER_LIMIT) {
-    return yield* new AttestCliError(
-      'cli_usage',
-      `\`--seed\` must have at most ${IDENTIFIER_LIMIT} characters.`,
-      { path: '--seed' },
-    );
-  }
-
   let selection: EvalSelection;
 
   if (fields.all === true) selection = { all: true };
@@ -125,20 +114,11 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
     request = { ...request, sample: sample };
   }
 
-  if (fields.concurrency !== undefined) {
-    const concurrency = yield* parseCount(fields.concurrency, '--concurrency');
-
-    // As for the seed, the schema's own error cannot name the option.
-    if (concurrency > MAX_EVAL_CONCURRENCY) {
-      return yield* new AttestCliError(
-        'cli_usage',
-        `\`--concurrency\` takes at most ${MAX_EVAL_CONCURRENCY}.`,
-        { path: '--concurrency' },
-      );
-    }
-
-    request = { ...request, concurrency };
-  }
+  if (fields.concurrency !== undefined)
+    request = {
+      ...request,
+      concurrency: yield* parseCount(fields.concurrency, '--concurrency'),
+    };
 
   if (fields.timeout !== undefined)
     request = {
