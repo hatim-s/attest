@@ -1,4 +1,9 @@
-import { parseWithSchema, commandRequestSchema, tryOwned } from '@attest/contracts';
+import {
+  parseWithSchema,
+  commandRequestSchema,
+  tryOwned,
+  type StreamFormat,
+} from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError } from '../../errors/index.js';
@@ -47,6 +52,7 @@ type CurlImportFields = {
   responsePointer: string;
   retries?: string;
   retryDelay?: string;
+  streamFormat?: StreamFormat;
   source: string;
   tracePointer?: string;
   yes?: boolean;
@@ -177,6 +183,9 @@ const createCurlImportRequest = Effect.fn('createCurlImportRequest')(function* (
     as: fields.agentId,
     extraction: { result_pointer: fields.responsePointer },
   };
+
+  if (fields.streamFormat !== undefined)
+    candidate = { ...candidate, stream_format: fields.streamFormat };
 
   if (fields.name !== undefined) candidate = { ...candidate, name: fields.name };
 

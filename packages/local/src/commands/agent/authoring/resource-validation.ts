@@ -384,6 +384,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
 
   if (
     transport.kind === 'stream' &&
+    !('format' in transport) &&
     transport.incremental_output_pointer !== undefined &&
     transport.incremental_output_mode === undefined
   ) {

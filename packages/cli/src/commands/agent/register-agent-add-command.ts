@@ -1,7 +1,6 @@
 import {
   jsonlBridgeTransportSchema,
   streamIncrementalOutputModeSchema,
-  streamTransportSchema,
   webSocketConnectionModeSchema,
   webSocketTransportSchema,
 } from '@attest/contracts';
@@ -116,6 +115,14 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
     .option('--background-command <command>', 'run-scoped background service command')
     .option('--jsonl-command <command>', 'run-scoped correlated JSONL bridge command')
     .option('--stream-url <url>', 'external SSE or JSONL stream endpoint')
+    .addOption(
+      new Option('--stream-format <format>', 'stream event format').choices([
+        'openai-chat',
+        'ai-sdk-ui',
+        'anthropic-messages',
+      ]),
+    )
+    .option('--body <json>', 'stream request JSON template')
     .option('--websocket-url <url>', 'plain ws:// or wss:// text-JSON endpoint')
     .option('--callback-trigger-url <url>', 'callback trigger endpoint; selects callback transport')
     .addOption(
@@ -131,11 +138,7 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
     .option('--idempotency-header <name>', 'stable callback trigger idempotency header')
     .option('--header <name=value>', 'callback trigger header; repeatable', collect)
     .option('--query <name=value>', 'callback trigger query value; repeatable', collect)
-    .addOption(
-      new Option('--stream-framing <framing>', 'stream framing').choices(
-        streamTransportSchema.fields.framing.literals,
-      ),
-    )
+    .addOption(new Option('--stream-framing <framing>', 'stream framing').choices(['sse', 'jsonl']))
     .addOption(
       new Option('--bridge-concurrency <mode>', 'JSONL bridge concurrency').choices(
         jsonlBridgeTransportSchema.fields.concurrency.literals,

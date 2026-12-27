@@ -63,6 +63,13 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
       'replace a captured query value with an env reference',
       collect,
     )
+    .addOption(
+      new Option('--stream-format <format>', 'import a streaming endpoint').choices([
+        'openai-chat',
+        'ai-sdk-ui',
+        'anthropic-messages',
+      ]),
+    )
     .option('--response-pointer <pointer>', 'foreign response result JSON Pointer')
     .option('--error-pointer <pointer>', 'foreign response error JSON Pointer')
     .option('--trace-pointer <pointer>', 'foreign response trace JSON Pointer')

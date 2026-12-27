@@ -271,35 +271,65 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
 
     if (fields.cwd !== undefined) transport = { ...transport, cwd: fields.cwd };
   } else if (fields.streamUrl !== undefined) {
-    transport = {
-      kind: 'stream',
-      lifecycle: 'external',
-      framing: fields.streamFraming ?? 'sse',
-      request: {
-        url: fields.streamUrl,
-        method: 'POST',
-        body: '{{request}}',
-        ...headers,
-      },
-      terminal_pointer: fields.terminalPointer ?? '/type',
-      terminal_values: yield* parseJsonValues(
-        fields.terminalValues ?? ['"result"'],
-        '--terminal-value',
-      ),
-      result_pointer: fields.responsePointer ?? '/output',
+    const body =
+      fields.body === undefined
+        ? '{{request}}'
+        : (yield* parseJsonValues([fields.body], '--body'))[0]!;
+
+    const stream = {
+      kind: 'stream' as const,
+      lifecycle: 'external' as const,
+      request: { url: fields.streamUrl, method: 'POST' as const, body, ...headers },
     };
 
-    if (fields.eventName !== undefined) transport = { ...transport, event_name: fields.eventName };
+    if (fields.streamFormat !== undefined) {
+      const custom = [
+        fields.streamFraming,
+        fields.eventName,
+        fields.terminalPointer,
+        fields.terminalValues,
+        fields.incrementalOutputPointer,
+        fields.incrementalOutputMode,
+        fields.responsePointer,
+        fields.errorPointer,
+        fields.tracePointer,
+      ];
 
-    if (fields.errorPointer !== undefined)
-      transport = { ...transport, error_pointer: fields.errorPointer };
+      if (custom.some((option) => option !== undefined))
+        return yield* new LocalError(
+          'cli_usage',
+          '--stream-format cannot be combined with custom stream mapping flags.',
+        );
 
-    if (fields.tracePointer !== undefined)
-      transport = { ...transport, trace_pointer: fields.tracePointer };
+      transport = { ...stream, format: fields.streamFormat };
+    } else {
+      transport = {
+        ...stream,
+        framing: fields.streamFraming ?? 'sse',
+        terminal_pointer: fields.terminalPointer ?? '/type',
+        terminal_values: yield* parseJsonValues(
+          fields.terminalValues ?? ['"result"'],
+          '--terminal-value',
+        ),
+        result_pointer: fields.responsePointer ?? '/output',
+      };
 
-    if (fields.incrementalOutputPointer !== undefined) {
-      transport = { ...transport, incremental_output_pointer: fields.incrementalOutputPointer };
-      transport = { ...transport, incremental_output_mode: fields.incrementalOutputMode ?? 'text' };
+      if (fields.eventName !== undefined)
+        transport = { ...transport, event_name: fields.eventName };
+
+      if (fields.errorPointer !== undefined)
+        transport = { ...transport, error_pointer: fields.errorPointer };
+
+      if (fields.tracePointer !== undefined)
+        transport = { ...transport, trace_pointer: fields.tracePointer };
+
+      if (fields.incrementalOutputPointer !== undefined) {
+        transport = { ...transport, incremental_output_pointer: fields.incrementalOutputPointer };
+        transport = {
+          ...transport,
+          incremental_output_mode: fields.incrementalOutputMode ?? 'text',
+        };
+      }
     }
   } else if (fields.webSocketUrl !== undefined) {
     const lifecycle = fields.webSocketLifecycle ?? 'per_run';

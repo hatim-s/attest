@@ -7,7 +7,10 @@ import {
   agentResourceSchema,
   agentTimeoutPolicySchema,
 } from '../../project/resources/agent.js';
-import { responseExtractionSchema } from '../../project/resources/agent-transports.js';
+import {
+  responseExtractionSchema,
+  streamFormatSchema,
+} from '../../project/resources/agent-transports.js';
 import {
   jsonPointerSchema,
   checkPollingSchedule,
@@ -53,10 +56,17 @@ const agentImportRequestSchema = Schema.Union([
     query_env: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyString)),
     extraction: responseExtractionSchema,
     polling: Schema.optional(curlPollingImportSchema),
+    stream_format: Schema.optional(streamFormatSchema),
     timeouts: Schema.optional(agentTimeoutPolicySchema),
     retry: Schema.optional(retryPolicySchema),
     limits: Schema.optional(agentEvidenceLimitsSchema),
-  }),
+  }).check(
+    Schema.makeFilter((request) =>
+      request.stream_format !== undefined && request.polling !== undefined
+        ? 'stream_format and polling are mutually exclusive'
+        : undefined,
+    ),
+  ),
 ]);
 
 const agentRenameRequestSchema = mutationRequestSchema('agent.rename', {

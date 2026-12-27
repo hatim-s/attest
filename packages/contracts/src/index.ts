@@ -158,6 +158,8 @@ export {
   httpRequestTemplateSchema,
   agentTransportSchema,
   jsonlBridgeTransportSchema,
+  streamFormatSchema,
+  type StreamFormat,
   streamIncrementalOutputModeSchema,
   streamTransportSchema,
   vercelSandboxSchema,

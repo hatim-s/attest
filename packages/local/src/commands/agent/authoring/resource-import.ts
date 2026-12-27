@@ -290,21 +290,28 @@ const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResour
   );
 
   const transport =
-    request.polling === undefined
+    request.stream_format !== undefined
       ? {
-          kind: 'http' as const,
+          kind: 'stream' as const,
           lifecycle: 'external' as const,
-          response_mode: 'mapped' as const,
+          format: request.stream_format,
           request: curl.request,
-          extraction: request.extraction,
         }
-      : {
-          kind: 'polling' as const,
-          lifecycle: 'external' as const,
-          submit: curl.request,
-          extraction: request.extraction,
-          ...request.polling,
-        };
+      : request.polling === undefined
+        ? {
+            kind: 'http' as const,
+            lifecycle: 'external' as const,
+            response_mode: 'mapped' as const,
+            request: curl.request,
+            extraction: request.extraction,
+          }
+        : {
+            kind: 'polling' as const,
+            lifecycle: 'external' as const,
+            submit: curl.request,
+            extraction: request.extraction,
+            ...request.polling,
+          };
 
   const candidate: Mutable<AgentResource> = {
     schema: AGENT_RESOURCE_SCHEMA_ID,

@@ -142,6 +142,8 @@ const promptCurlImportFields = Effect.fn('promptCurlImportFields')(function* (
     );
   }
 
+  if (fields.streamFormat !== undefined) return { ...guided, responsePointer: '' };
+
   guided.errorPointer = yield* promptOptional(fields.errorPointer, 'Error JSON Pointer', context);
   guided.tracePointer = yield* promptOptional(fields.tracePointer, 'Trace JSON Pointer', context);
   guided.remoteJobIdPointer = yield* promptOptional(

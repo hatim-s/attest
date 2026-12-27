@@ -10,6 +10,7 @@ import { RAW_EXCERPT_CHARACTERS, createRawExcerpt } from '../../internal/raw-exc
 import type { MaterializedHttpRequest } from '../http/request-template.js';
 import { createResponseBodyCollector } from '../http/response-body-evidence.js';
 import { parseRetryAfter } from '../http/retry-after.js';
+import { redactTransportText } from '../http/redaction.js';
 import { SseParser, type StreamEvent } from './sse-parser.js';
 import { streamDrainMemo } from './stream-drain.js';
 import type { StreamAgentResource, StreamInvokeOptions } from './stream-adapter.js';
@@ -71,7 +72,7 @@ const consumeResponse = Effect.fn('stream.consume')(function* (
   options: ConsumeOptions,
 ) {
   const { agent, signal } = options;
-  const { framing } = agent.transport;
+  const framing = 'format' in agent.transport ? 'sse' : agent.transport.framing;
   const caps = createStreamCaps(agent);
   const evidence = new StreamEvidence(agent, caps, options.secrets);
   const sse = framing === 'sse' ? new SseParser() : undefined;
@@ -91,11 +92,12 @@ const consumeResponse = Effect.fn('stream.consume')(function* (
       return undefined;
     }
 
+    if (options.extractTerminal.skip?.(event.source)) return undefined;
     const raw = parseEventData(event.source, framing);
     evidence.recordEvent(event.source, raw);
     applicationAt = Date.now();
 
-    return options.extractTerminal(raw, event.eventName);
+    return options.extractTerminal.accept(raw, event.eventName);
   };
 
   const acceptLine = (line: string): AgentResponseCandidate | undefined => {
@@ -196,10 +198,14 @@ const consumeResponse = Effect.fn('stream.consume')(function* (
     if (terminal !== undefined)
       return yield* tryOwned(AgentInvocationError, () => completed(terminal));
 
+    const partial = options.extractTerminal.partial();
+
     return yield* Effect.fail(
       new AgentInvocationError(
         'invalid_envelope',
-        'Streaming response closed without a terminal result.',
+        partial === ''
+          ? 'Streaming response closed without a terminal result.'
+          : `Streaming response closed without a terminal result. Text so far: ${JSON.stringify(redactTransportText(partial, options.secrets).slice(0, RAW_EXCERPT_CHARACTERS))}`,
       ),
     );
   });
@@ -304,7 +310,7 @@ const streamOnce = Effect.fn('stream.once')(function* (
             }
 
             if (
-              agent.transport.framing === 'sse' &&
+              ('format' in agent.transport || agent.transport.framing === 'sse') &&
               contentType(response) !== 'text/event-stream'
             ) {
               return yield* Effect.fail(

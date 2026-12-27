@@ -1167,11 +1167,56 @@
               "required": [
                 "kind",
                 "lifecycle",
-                "framing",
                 "request",
+                "framing",
                 "terminal_pointer",
                 "terminal_values",
                 "result_pointer"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "format": {
+                  "enum": [
+                    "openai-chat",
+                    "ai-sdk-ui",
+                    "anthropic-messages"
+                  ],
+                  "type": "string"
+                },
+                "heartbeat_resets_application_idle": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
+                "kind": {
+                  "enum": [
+                    "stream"
+                  ],
+                  "type": "string"
+                },
+                "lifecycle": {
+                  "enum": [
+                    "external"
+                  ],
+                  "type": "string"
+                },
+                "request": {
+                  "$ref": "#/$defs/HttpRequestTemplate"
+                }
+              },
+              "required": [
+                "kind",
+                "lifecycle",
+                "request",
+                "format"
               ],
               "type": "object"
             },

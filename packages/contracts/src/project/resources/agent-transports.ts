@@ -195,11 +195,20 @@ const pollingTransportSchema = Schema.Struct({
 
 const streamIncrementalOutputModeSchema = Schema.Literals(['text', 'array']);
 
-const streamTransportSchema = Schema.Struct({
+const streamFormatSchema = Schema.Literals(['openai-chat', 'ai-sdk-ui', 'anthropic-messages']);
+
+type StreamFormat = typeof streamFormatSchema.Type;
+
+const streamFields = {
   kind: Schema.Literal('stream'),
   lifecycle: Schema.Literal('external'),
-  framing: Schema.Literals(['sse', 'jsonl']),
   request: httpRequestTemplateSchema,
+  heartbeat_resets_application_idle: Schema.optional(Schema.Boolean),
+};
+
+const customStreamTransportSchema = Schema.Struct({
+  ...streamFields,
+  framing: Schema.Literals(['sse', 'jsonl']),
   event_name: Schema.optional(Schema.NonEmptyString),
   event_data_pointer: Schema.optional(jsonPointerSchema),
   terminal_pointer: jsonPointerSchema,
@@ -209,7 +218,6 @@ const streamTransportSchema = Schema.Struct({
   trace_pointer: Schema.optional(jsonPointerSchema),
   incremental_output_pointer: Schema.optional(jsonPointerSchema),
   incremental_output_mode: Schema.optional(streamIncrementalOutputModeSchema),
-  heartbeat_resets_application_idle: Schema.optional(Schema.Boolean),
 }).check(
   Schema.makeFilter((stream) => {
     const context: Schema.FilterIssue[] = [];
@@ -227,6 +235,11 @@ const streamTransportSchema = Schema.Struct({
     return context;
   }),
 );
+
+const streamTransportSchema = Schema.Union([
+  customStreamTransportSchema,
+  Schema.Struct({ ...streamFields, format: streamFormatSchema }),
+]);
 
 /**
  * Triggers an async agent and waits for it to post an `attest.agent-completion` back. Attest sends
@@ -309,11 +322,13 @@ export {
   httpRequestTemplateSchema,
   responseExtractionSchema,
   jsonlBridgeTransportSchema,
+  streamFormatSchema,
   streamIncrementalOutputModeSchema,
   streamTransportSchema,
   vercelSandboxSchema,
   type AgentTransport,
   type Argv,
+  type StreamFormat,
   type HttpRequestTemplate,
   type VercelSandbox,
 };

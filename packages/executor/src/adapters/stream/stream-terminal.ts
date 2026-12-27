@@ -13,13 +13,15 @@ import {
 
 import { AgentInvocationError } from '../../errors.js';
 import { extractRemoteError } from '../../internal/remote-error.js';
+import { createFormatExtractor } from './stream-formats.js';
 import type { StreamAgentResource } from './stream-adapter.js';
 
 /** Maps application events to a terminal envelope, or undefined while the stream continues. */
-type TerminalExtractor = (
-  raw: JsonValue,
-  eventName: string | undefined,
-) => AgentResponseCandidate | undefined;
+type TerminalExtractor = {
+  accept: (raw: JsonValue, eventName: string | undefined) => AgentResponseCandidate | undefined;
+  partial: () => string;
+  skip?: (source: string) => boolean;
+};
 
 const invalid = (message: string): AgentInvocationError =>
   new AgentInvocationError('invalid_envelope', message);
@@ -30,6 +32,8 @@ const invalid = (message: string): AgentInvocationError =>
  */
 const createTerminalExtractor = (agent: StreamAgentResource): TerminalExtractor => {
   const { transport } = agent;
+
+  if ('format' in transport) return createFormatExtractor(transport.format);
   let incrementalText = '';
   const incrementalArray: JsonValue[] = [];
 
@@ -74,7 +78,7 @@ const createTerminalExtractor = (agent: StreamAgentResource): TerminalExtractor 
     return transport.incremental_output_mode === 'array' ? incrementalArray : incrementalText;
   };
 
-  return (raw, eventName) => {
+  const accept: TerminalExtractor['accept'] = (raw, eventName) => {
     if (transport.event_name !== undefined && eventName !== transport.event_name) return undefined;
 
     const payload =
@@ -114,6 +118,8 @@ const createTerminalExtractor = (agent: StreamAgentResource): TerminalExtractor 
 
     return { protocol: AGENT_PROTOCOL, output, ...traceField };
   };
+
+  return { accept, partial: () => incrementalText };
 };
 
 export { createTerminalExtractor, type TerminalExtractor };

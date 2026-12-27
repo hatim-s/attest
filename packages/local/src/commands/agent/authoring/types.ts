@@ -1,3 +1,5 @@
+import type { StreamFormat } from '@attest/contracts';
+
 type ReadInput = () => Promise<string>;
 
 type AgentAddFields = {
@@ -7,6 +9,7 @@ type AgentAddFields = {
   argvJson?: string;
   attemptTimeout?: string;
   backgroundCommand?: string;
+  body?: string;
   bridgeConcurrency?: 'serial' | 'multiplexed';
   callbackArtifactUrl?: string;
   callbackPort?: string;
@@ -44,6 +47,7 @@ type AgentAddFields = {
   sandboxJson?: string;
   shutdownUrl?: string;
   stopTimeout?: string;
+  streamFormat?: StreamFormat;
   streamFraming?: 'sse' | 'jsonl';
   streamUrl?: string;
   terminalPointer?: string;

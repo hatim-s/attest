@@ -123,3 +123,22 @@ SSE comment lines are heartbeats. They reset transport idle time; they reset app
 Ctrl-C closes the active request. See [Agent transport failures](../reference/errors.md#agent-transport-failures) for the `details.invocation_code` values.
 
 Test terminal success, configured failure, retryable status, `Retry-After`, idle timeout, malformed event, cap overflow, and cancellation against a local fake before using production credentials.
+
+## Chat stream formats
+
+Select a provider event format to join streamed text automatically. Tool-call events are ignored.
+The preset controls SSE framing and response extraction. Custom framing and response mappings are
+available when `--stream-format` is omitted. An early close reports the text received so far.
+
+```sh
+attest agent add chat --stream-url "$CHAT_URL" --stream-format openai-chat \
+  --body '{"stream":true,"messages":[{"role":"user","content":"{{input}}"}]}'
+attest agent test chat --input '"hello"'
+```
+
+The other presets are `ai-sdk-ui` and `anthropic-messages`. Use the request body expected by
+the endpoint. cURL imports accept `--stream-format` and keep the imported request mapping.
+
+- [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat)
+- [AI SDK UI stream protocol](https://ai-sdk.dev/docs/ai-sdk-ui/stream-protocol)
+- [Anthropic streaming messages](https://platform.claude.com/docs/en/build-with-claude/streaming)
