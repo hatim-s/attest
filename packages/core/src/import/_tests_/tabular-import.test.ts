@@ -141,14 +141,23 @@ describe('tabular import validation and identity', () => {
     expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false);
   });
 
-  it('rejects duplicate content by default', () => {
-    const source = JSON.stringify([
+  it('keeps two ids with the same content apart, and rejects a repeat without an id', () => {
+    const twins = [
       { id: 'first', input: 'same' },
       { id: 'second', input: 'same' },
-    ]);
+    ];
 
+    const imported = importTabularCases({
+      existingCases: [{ id: 'existing', input: 'same' }],
+      format: 'json',
+      source: JSON.stringify(twins),
+    });
+
+    expect(imported.cases.map(({ id }) => id)).toEqual(['existing', 'first', 'second']);
+
+    const source = JSON.stringify([...twins, { input: 'same' }]);
     expect(diagnosticsFrom(() => importTabularCases({ format: 'json', source }))).toMatchObject([
-      { code: 'duplicate_content', row: 2 },
+      { code: 'duplicate_content', row: 3 },
     ]);
   });
 
