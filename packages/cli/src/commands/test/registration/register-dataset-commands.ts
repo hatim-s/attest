@@ -71,7 +71,7 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
   )
     .argument('[test-id]', 'test id')
     .argument('[source]', 'CSV/JSON/JSONL path or -')
-    .option('--as <dataset-id>', 'new dataset id')
+    .option('--as <dataset-id>', 'id for a new dataset, or the dataset to change')
     .option('--name <name>', 'dataset display name');
 
   registerTestMutationAction(datasetImport, context, {
@@ -122,7 +122,7 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
     ],
     constraints: [
       ...IMPORT_CONSTRAINTS,
-      'To change a dataset that exists, pass --on-conflict update. Attest shows the change and asks first. --yes skips the question.',
+      'To change a dataset that exists, name it with --as and pass --on-conflict update. Attest shows the change and asks first. --yes skips the question.',
     ],
   });
 

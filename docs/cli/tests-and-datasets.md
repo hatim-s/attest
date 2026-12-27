@@ -109,9 +109,14 @@ attest test dataset attach release regression --tag smoke
 `--tag` attaches only the cases that have every named tag. A case id can appear only once in a test, so
 importing a dataset fails when the test already has a direct case with one of its ids.
 
-Import again with `--on-conflict update` to
-change a dataset. When other tests use it, Attest lists them first. `attest test dataset add
-<test-id> <dataset-id>` creates an empty one.
+To change a dataset, import again under the same id:
+
+```sh
+attest test dataset import nightly cases.jsonl --as regression --on-conflict update
+```
+
+When other tests use the dataset, Attest lists them first. `attest test dataset add <test-id>
+<dataset-id>` creates an empty one.
 
 ## Change a test
 
