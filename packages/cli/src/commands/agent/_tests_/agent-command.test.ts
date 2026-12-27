@@ -1,6 +1,6 @@
 import { valueFromExit } from '@attest/local';
 import * as Effect from 'effect/Effect';
-import { access, writeFile } from 'node:fs/promises';
+import { access, mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -81,6 +81,78 @@ afterEach(() => {
 });
 
 describe('agent commands', () => {
+  it('runs bare project script arguments with isolated defaults and honors an explicit cwd', async () => {
+    const root = await realpath(await createEmptyProject());
+    const workspace = join(root, 'support');
+    await mkdir(workspace);
+    await writeFile(join(workspace, 'policy.txt'), 'ships to Canada');
+
+    const script = `
+      const fs = require('node:fs');
+      let policy = null;
+      if (fs.existsSync('policy.txt')) policy = fs.readFileSync('policy.txt', 'utf8');
+      process.stdin.resume();
+      console.log(JSON.stringify({
+        protocol: 'attest.agent-invocation',
+        output: { cwd: process.cwd(), home: process.env.HOME, tmp: process.env.TMPDIR, policy }
+      }));
+    `;
+
+    await writeFile(join(workspace, 'bot.cjs'), script);
+
+    const isolated = await runCommand(root, [
+      'agent',
+      'add',
+      'isolated',
+      '--argv-json',
+      JSON.stringify([process.execPath, 'support/bot.cjs']),
+    ]);
+
+    expect(isolated.exitCode).toBe(0);
+    expect(isolated.output.join(' ')).toContain('fresh temporary directory');
+    expect(isolated.output.join(' ')).toContain('--cwd .');
+
+    const configured = await runCommand(root, [
+      'agent',
+      'add',
+      'configured',
+      '--argv-json',
+      JSON.stringify([process.execPath, 'bot.cjs']),
+      '--cwd',
+      'support',
+    ]);
+
+    expect(configured.exitCode).toBe(0);
+    expect(configured.output.join(' ')).toContain('support');
+
+    const defaultProbe = await runJson(root, ['agent', 'test', 'isolated']);
+    expect(defaultProbe.exitCode).toBe(0);
+    expect(defaultProbe.document).toMatchObject({
+      result: { response: { output: { policy: null } } },
+    });
+    expect(JSON.stringify(defaultProbe.document)).not.toContain(root);
+
+    const cwdProbe = await runJson(root, ['agent', 'test', 'configured']);
+    expect(cwdProbe.exitCode).toBe(0);
+    expect(cwdProbe.document).toMatchObject({
+      result: { response: { output: { cwd: workspace, policy: 'ships to Canada' } } },
+    });
+    expect(JSON.stringify(cwdProbe.document)).not.toContain(join(workspace, 'home'));
+    expect(JSON.stringify(cwdProbe.document)).not.toContain(join(workspace, 'tmp'));
+
+    const missing = await runCommand(root, [
+      'agent',
+      'add',
+      'missing-paths',
+      '--argv-json',
+      '["attest-missing-executable","missing.py"]',
+    ]);
+
+    expect(missing.exitCode).toBe(0);
+    expect(missing.output.join(' ')).toMatch(/executable.*could not be found/i);
+    expect(missing.output.join(' ')).toMatch(/script.*could not be found/i);
+  }, 45_000);
+
   it('builds the callback guide resource from flags', async () => {
     const root = await createEmptyProject();
 

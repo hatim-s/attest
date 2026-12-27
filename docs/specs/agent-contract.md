@@ -108,7 +108,7 @@ The runner spawns your command once per invocation:
 - **stdin**: the request envelope as a single JSON document.
 - **stdout**: MUST be exactly one JSON response envelope. All logging goes to **stderr** (surfaced in reports, never parsed).
 - **exit code**: `0` when a valid envelope was written (even if it contains `error`). Any other exit code is an **invocation error**.
-- **cwd**: a fresh temporary directory per invocation. Do not rely on persistent local state.
+- **cwd**: a fresh temporary directory per invocation by default. Use `--cwd .` for the project root or `--cwd <path>` for a directory inside the project. A configured eval worker directory takes precedence. Attest resolves existing file arguments against the authored directory, or the project root when `cwd` is unset.
 - **environment**: the runner synthesizes `HOME` and `TMPDIR` beneath the per-attempt directory, inherits `PATH` after filtering it to absolute entries, and sets `LC_ALL=C` for a stable locale. Variables listed in the agent's `transport.env` map forward their real values, and those values override the synthesized ones. It also sets `ATTEST_RUN_ID`, `ATTEST_CASE_ID`, and `ATTEST_PROTOCOL`. Nothing else from the parent environment leaks through.
 
 ## HTTP transport

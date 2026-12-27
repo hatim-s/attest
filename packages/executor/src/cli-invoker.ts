@@ -62,8 +62,6 @@ type InvocationCapture = {
   readStdout: () => string;
 };
 
-type AttemptDirectory = { path: string; remove: boolean };
-
 type CaptureOptions = {
   outputCapBytes: number;
   signal: AbortSignal | undefined;
@@ -223,25 +221,21 @@ class CliDirectoryCleanupDiagnostics extends Context.Service<
   Cause.Cause<CliInfrastructureError>
 >()('attest/executor/CliDirectoryCleanupDiagnostics') {}
 
-/** Acquires a fresh attempt cwd, or creates the caller-owned shared cwd without owning its removal. */
+/** Prepares a caller-owned workspace and creates a separate, disposable attempt directory. */
 const createAttemptDirectory = Effect.fn('cli.createAttemptDirectory')(function* (
   shared: string | undefined,
 ) {
-  if (shared === undefined) {
-    const path = yield* Effect.tryPromise({
-      try: () => mkdtemp(join(tmpdir(), 'attest-')),
+  if (shared !== undefined) {
+    yield* Effect.tryPromise({
+      try: () => mkdir(shared, { recursive: true }),
       catch: (cause) => new CliInfrastructureError({ operation: 'create_directory', cause }),
     });
-
-    return { path, remove: true };
   }
 
-  yield* Effect.tryPromise({
-    try: () => mkdir(shared, { recursive: true }),
+  return yield* Effect.tryPromise({
+    try: () => mkdtemp(join(tmpdir(), 'attest-')),
     catch: (cause) => new CliInfrastructureError({ operation: 'create_directory', cause }),
   });
-
-  return { path: shared, remove: false };
 });
 
 /** Creates both isolated environment directories before resolving the synchronous environment policy. */
@@ -540,20 +534,20 @@ const invokeCliAgent = Effect.fn('cli.invokeAgent')(function* (
   return yield* Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
       const duration = startTimer();
-      const directory: AttemptDirectory = yield* createAttemptDirectory(options.workingDirectory);
+      const directory = yield* createAttemptDirectory(options.workingDirectory);
 
       const primary = yield* Effect.exit(
         restore(
           Effect.gen(function* () {
             const environment = yield* Effect.uninterruptible(
-              resolveCliEnvironment(request, directory.path, options),
+              resolveCliEnvironment(request, directory, options),
             );
 
             return yield* runCliChild(
               target,
               request,
               options,
-              directory.path,
+              options.workingDirectory ?? target.cwd ?? directory,
               environment,
               duration,
             );
@@ -562,13 +556,10 @@ const invokeCliAgent = Effect.fn('cli.invokeAgent')(function* (
       );
 
       const cleanup = yield* Effect.exit(
-        directory.remove
-          ? Effect.tryPromise({
-              try: () => rm(directory.path, { recursive: true, force: true }),
-              catch: (cause) =>
-                new CliInfrastructureError({ operation: 'remove_directory', cause }),
-            })
-          : Effect.void,
+        Effect.tryPromise({
+          try: () => rm(directory, { recursive: true, force: true }),
+          catch: (cause) => new CliInfrastructureError({ operation: 'remove_directory', cause }),
+        }),
       );
 
       if (Exit.isFailure(primary)) {

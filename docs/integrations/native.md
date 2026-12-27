@@ -155,6 +155,17 @@ Use `error` instead of `output` when the agent handled the request but could not
 
 Exactly one of `output` and `error` is required. An `error` envelope is an agent result; malformed JSON, a non-zero exit, timeout, or missing envelope is an invocation failure.
 
+## Native CLI working directory
+
+By default, each invocation starts in a fresh temporary directory. Attest resolves existing
+file arguments such as `bot.py` or `src/bot.py` against the project root. Use `--cwd .` when the
+agent opens files relative to the project root, or `--cwd support` to start it inside `support`
+and resolve its script arguments there.
+
+A configured eval worker directory takes precedence over `--cwd`. File arguments still resolve
+against the authored directory. Attest sets the default `HOME` and `TMPDIR` inside the fresh attempt
+directory.
+
 ## Native HTTP
 
 An endpoint that already speaks the same envelope needs no response mapping:

@@ -158,7 +158,10 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
       'accepted acknowledgement JSON value; repeatable',
       collect,
     )
-    .option('--cwd <path>', 'project-relative process working directory')
+    .option(
+      '--cwd <path>',
+      'project-relative process directory. Native CLI defaults to a fresh temporary directory. Use --cwd . for the project root. Eval worker directories take precedence.',
+    )
     .option('--readiness-http <url>', 'background HTTP readiness endpoint')
     .option('--readiness-tcp <host:port>', 'background TCP readiness endpoint')
     .option('--readiness-stderr <regex>', 'background stderr readiness regex')

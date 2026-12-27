@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import { parseWithSchemaSync } from '@attest/contracts';
 import type { AgentResource, JsonValue, ProjectResources } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
+import { isAbsolute, resolve } from 'node:path';
 
 import { LocalError } from '../../errors/index.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
@@ -10,6 +11,8 @@ import type { CommandResult, MutationResult } from '../shared/command-result.js'
 import { executeProjectMutation } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
 import { assertNewId } from '../shared/resource-lookup.js';
+import { createBaseEnvironment } from './adapter/resolve-native-agent.js';
+import { executableExists, inspectNativeCommand } from './adapter/native-command-paths.js';
 import type { AgentMutationCommandOptions, AgentMutationRequest, AgentRequest } from './types.js';
 
 type AgentMutationOptions = {
@@ -119,6 +122,37 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
   } satisfies CommandResult<'mutation', MutationResult>;
 });
 
+/** Describes local native startup without reading runtime credentials or running the agent. */
+const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
+  transport: Extract<AgentResource['transport'], { kind: 'native_cli' }>,
+  projectRoot: string,
+) {
+  const cwd = resolve(projectRoot, transport.cwd ?? '.');
+  const { argv, missingScripts } = yield* inspectNativeCommand(transport.argv, cwd);
+
+  const folder =
+    transport.cwd === undefined
+      ? 'a fresh temporary directory'
+      : `project directory ${JSON.stringify(transport.cwd)}`;
+
+  const notes = [`The native agent starts in ${folder}. Use --cwd . to run in the project root.`];
+
+  if (isAbsolute(argv[0]) || transport.env?.PATH === undefined) {
+    const found = yield* Effect.promise(() =>
+      executableExists(argv[0], createBaseEnvironment().PATH),
+    );
+
+    if (!found) notes.push('The executable could not be found at its path or on PATH.');
+  }
+
+  for (const position of missingScripts)
+    notes.push(
+      `The script at argv index ${position} could not be found relative to the configured project directory.`,
+    );
+
+  return notes;
+});
+
 /** Adds a validated agent to the candidate shared by add and import commands. */
 const insertAgentResource = Effect.fn('insertAgentResource')(function* (
   options: AgentMutationCommandOptions<AgentRequest<'agent.add' | 'agent.import'>>,
@@ -136,10 +170,18 @@ const insertAgentResource = Effect.fn('insertAgentResource')(function* (
   yield* assertNewId('agent', loaded.agents, agent.id);
   const candidate = candidateFromLoadedProject(loaded);
 
+  const warnings =
+    request.command === 'agent.add' &&
+    agent.transport.kind === 'native_cli' &&
+    agent.transport.sandbox === undefined
+      ? yield* nativeStartupNotes(agent.transport, loaded.root)
+      : undefined;
+
   return yield* mutationResult({
     loaded,
     candidate: { ...candidate, agents: [...candidate.agents, agent] },
     request,
+    warnings,
     confirmation: {
       definitionPreview,
       interactive: options.interactive,

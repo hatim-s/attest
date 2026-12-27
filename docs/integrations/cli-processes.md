@@ -2,6 +2,12 @@
 
 A foreground native CLI starts one process per case. A JSONL bridge keeps one process for the whole eval run and correlates requests by id. A background CLI starts a local HTTP service once per run and sends each case to it.
 
+Foreground CLI agents start in a fresh temporary directory by default. Set `--cwd .` to start in
+the project root or `--cwd <path>` to start in a project subdirectory. Existing file arguments
+resolve relative to that directory or the project root when the flag is unset. Eval worker
+directories override the foreground working directory. The default `HOME` and `TMPDIR` stay in
+the temporary attempt directory.
+
 ## Copy-paste example
 
 ```sh
