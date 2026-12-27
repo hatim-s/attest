@@ -1,15 +1,15 @@
+import * as Console from 'effect/Console';
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
 import { LATEST_RUN, type EvalCancelRequest, type EvalCancelResult } from '@attest/contracts';
-import type { StoreError } from '@attest/core';
-import type { CancellationRegistry } from '../commands/eval/eval-cancellation-registry.js';
+import type { RunStatus } from '@attest/core';
 import { signalRegisteredEvalRun } from '../commands/eval/eval-cancellation.js';
 import { withReadonlyRunStoreFile } from '../commands/run-store/readonly-run-store.js';
 import { findNewestRun } from '../commands/run-store/resolve-run.js';
 import { loadCommandProject } from '../commands/project/load-command-project.js';
 import { LocalError } from '../errors/index.js';
-import type { AnchoredCleanupFailure, AnchoredFileFailure } from '../internal/open-anchored.js';
 import { projectStorePath } from '../project/project-store-path.js';
-import { reconcileInterruptedRuns } from './reconcile-interrupted-runs.js';
+import { interruptedRunMessage, reconcileInterruptedRuns } from './reconcile-interrupted-runs.js';
 import { readStoredRun } from './read-stored-run.js';
 
 type CancelConfigurationOptions = {
@@ -23,46 +23,30 @@ type CancelConfigurationResult = {
   status: Extract<EvalCancelResult, { ok: true }>['result']['status'];
 };
 
-/** Reads `latest` as the newest run that is still going, because only that one can be cancelled. */
+/** Finds the newest run whose stored status still needs an ownership check. */
 const newestRunningRun = (storePath: string) =>
   withReadonlyRunStoreFile(storePath, (store) =>
     findNewestRun(store, ({ status }) => Effect.succeed(status === 'running')),
   );
 
-/** Requests cancellation through the active registry, then reports persisted terminal state. */
-const cancelConfiguration = Effect.fn('cancelConfiguration')(function* (
-  request: EvalCancelRequest,
-  options: CancelConfigurationOptions,
-): Effect.fn.Return<
-  CancelConfigurationResult,
-  LocalError | StoreError | AnchoredFileFailure | AnchoredCleanupFailure,
-  CancellationRegistry
-> {
-  const project = yield* loadCommandProject({
-    project: options.project,
-    workingDirectory: options.workingDirectory,
-  });
+const terminalStatus = (status: RunStatus): 'already_cancelled' | 'already_terminal' =>
+  status === 'cancelled' ? 'already_cancelled' : 'already_terminal';
 
-  const storePath = projectStorePath(project.root);
+/** Requests cancellation for one run and repairs it if the registry proves its owner is gone. */
+const cancelRun = Effect.fn('cancelRun')(function* (
+  root: string,
+  storePath: string,
+  runId: string,
+  force?: boolean,
+) {
+  const requested = yield* signalRegisteredEvalRun(root, runId, force);
 
-  const runId =
-    request.run_id === LATEST_RUN
-      ? ((yield* newestRunningRun(storePath)) ?? (yield* readStoredRun(storePath, LATEST_RUN)).id)
-      : request.run_id;
-
-  const result = { projectHash: project.projectHash, runId };
-  const requested = yield* signalRegisteredEvalRun(project.root, runId, request.force);
-
-  if (requested === 'cancellation_requested') return { ...result, status: requested };
+  if (requested === 'cancellation_requested') return requested;
 
   if (requested === 'owner_gone') {
-    const { repaired, warnings } = yield* reconcileInterruptedRuns(
-      project.root,
-      runId,
-      request.force,
-    );
+    const { repaired, warnings } = yield* reconcileInterruptedRuns(root, runId, force);
 
-    if (repaired.length > 0) return { ...result, status: 'interrupted' };
+    if (repaired.length > 0) return 'interrupted' as const;
 
     if (warnings.length > 0)
       return yield* new LocalError('run_failed', warnings.join(' '), { path: '/run_id' });
@@ -79,10 +63,67 @@ const cancelConfiguration = Effect.fn('cancelConfiguration')(function* (
     );
   }
 
-  return {
-    ...result,
-    status: run.status === 'cancelled' ? 'already_cancelled' : 'already_terminal',
-  };
+  return terminalStatus(run.status);
+});
+
+/** Moves past repaired runs until a live owner accepts cancellation or only finished runs remain. */
+const cancelLatest = Effect.fn('cancelLatest')(function* (
+  root: string,
+  storePath: string,
+  force?: boolean,
+) {
+  const repaired = new Set<string>();
+
+  return yield* Effect.gen(function* () {
+    let runId = yield* newestRunningRun(storePath);
+
+    while (runId !== undefined) {
+      const status = yield* cancelRun(root, storePath, runId, force);
+
+      if (status === 'cancellation_requested') return { runId, status };
+
+      if (status === 'interrupted') repaired.add(runId);
+
+      runId = yield* newestRunningRun(storePath);
+    }
+
+    const run = yield* readStoredRun(storePath, LATEST_RUN);
+    const status = repaired.has(run.id) ? ('interrupted' as const) : terminalStatus(run.status);
+
+    return { runId: run.id, status };
+  }).pipe(
+    Effect.onExit((exit) =>
+      Effect.forEach(
+        repaired,
+        (runId) =>
+          Exit.isSuccess(exit) && exit.value.status === 'interrupted' && exit.value.runId === runId
+            ? Effect.void
+            : Console.error(interruptedRunMessage(runId)),
+        { discard: true },
+      ),
+    ),
+  );
+});
+
+/** Resolves the project and cancels either one explicit run or the newest live run. */
+const cancelConfiguration = Effect.fn('cancelConfiguration')(function* (
+  request: EvalCancelRequest,
+  options: CancelConfigurationOptions,
+) {
+  const project = yield* loadCommandProject({
+    project: options.project,
+    workingDirectory: options.workingDirectory,
+  });
+
+  const storePath = projectStorePath(project.root);
+  const { run_id: runId, force } = request;
+
+  const result =
+    runId === LATEST_RUN
+      ? yield* cancelLatest(project.root, storePath, force)
+      : { runId, status: yield* cancelRun(project.root, storePath, runId, force) };
+
+  return { ...result, projectHash: project.projectHash } satisfies CancelConfigurationResult;
 });
 
 export { cancelConfiguration, type CancelConfigurationOptions };

@@ -99,6 +99,8 @@ const reconcileInterruptedRuns = Effect.fn('reconcileInterruptedRuns')(function*
   return report;
 });
 
+const interruptedRunMessage = (id: string): string => `Marked run ${id} failed (interrupted).`;
+
 /** Emits repair notices beside the command's main output, including when the command emits JSON. */
 const reportRunHistory = Effect.fn('reportRunHistory')(function* (
   root: string,
@@ -106,7 +108,7 @@ const reportRunHistory = Effect.fn('reportRunHistory')(function* (
 ) {
   const { repaired, warnings } = yield* reconcileInterruptedRuns(root);
 
-  for (const id of repaired) notice?.(`Marked run ${id} failed (interrupted).`);
+  for (const id of repaired) notice?.(interruptedRunMessage(id));
 
   for (const warning of warnings) notice?.(`Warning: ${warning}`);
 });
@@ -120,4 +122,10 @@ const reportRunStoreHistory = (path: string, notice: RunHistoryNotice | undefine
     : Effect.void;
 };
 
-export { reconcileInterruptedRuns, reportRunHistory, reportRunStoreHistory, type RunHistoryNotice };
+export {
+  interruptedRunMessage,
+  reconcileInterruptedRuns,
+  reportRunHistory,
+  reportRunStoreHistory,
+  type RunHistoryNotice,
+};

@@ -287,8 +287,8 @@ attest eval cancel latest
 attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --force
 ```
 
-`latest` is the newest run that is still going. When none is, it is the newest finished run, and the
-status says so.
+`latest` is the newest run that is still going. Attest reports any interrupted runs it repairs
+before reaching a live owner. When no run is active, the result names the newest finished run.
 
 The successful result status is `cancellation_requested`, `already_cancelled`, or
 `already_terminal`. If the owner exited while a run was active, `eval cancel` marks
