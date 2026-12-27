@@ -5,7 +5,8 @@ import * as Predicate from 'effect/Predicate';
 
 /** Stable diagnostics for consumers; native cause remains available for detailed inspection. */
 type SchemaDiagnostic = {
-  readonly code: SchemaIssue.Issue['_tag'];
+  /** `Limit` is a failed check on a size, whose message reads on from the name of the field. */
+  readonly code: SchemaIssue.Issue['_tag'] | 'Limit';
   readonly path: readonly PropertyKey[];
   readonly message: string;
 };
@@ -17,7 +18,7 @@ type FoundIssue = SchemaDiagnostic & { readonly knownFields?: readonly string[] 
 
 /** A failed check means the branch was right and a value was wrong; anything else is its shape. */
 const branchMismatches = (issues: readonly FoundIssue[]): number =>
-  issues.filter(({ code }) => code !== 'Filter').length;
+  issues.filter(({ code }) => code !== 'Filter' && code !== 'Limit').length;
 
 /**
  * Keeps the issues of the union branches the input fits best. The other branches only complain
@@ -47,18 +48,90 @@ const fieldNames = (ast: SchemaAST.AST): string[] =>
 const describeUnknownField = (message: string, knownFields: readonly string[]): string =>
   knownFields.length === 0 ? message : `Unknown field. Known fields: ${knownFields.join(', ')}`;
 
+const countOf = (count: number, unit: string): string =>
+  `${String(count)} ${unit}${count === 1 ? '' : 's'}`;
+
+type LimitContext = { isList: boolean; path: readonly PropertyKey[] };
+
+const describeMinimumLength = (length: number, { isList, path }: LimitContext): string => {
+  if (isList) return `needs at least ${countOf(length, 'item')}`;
+
+  if (length > 1) return `needs at least ${countOf(length, 'character')}`;
+
+  return /(?:^|_)path$/u.test(String(path.at(-1))) ? 'needs a path' : 'needs a value';
+};
+
+/** Where each size check of Effect keeps its bound, and how to say it after the name of a field. */
+const LIMITS = new Map<
+  string,
+  { bound: string; describe: (bound: number, context: LimitContext) => string }
+>([
+  ['effect/schema/isMinLength', { bound: 'minLength', describe: describeMinimumLength }],
+  [
+    'effect/schema/isMaxLength',
+    {
+      bound: 'maxLength',
+      describe: (length, { isList }) =>
+        `takes at most ${countOf(length, isList ? 'item' : 'character')}`,
+    },
+  ],
+  [
+    'effect/schema/isGreaterThanOrEqualTo',
+    { bound: 'minimum', describe: (minimum) => `takes at least ${String(minimum)}` },
+  ],
+  [
+    'effect/schema/isLessThanOrEqualTo',
+    { bound: 'maximum', describe: (maximum) => `takes at most ${String(maximum)}` },
+  ],
+  [
+    'effect/schema/isGreaterThan',
+    { bound: 'exclusiveMinimum', describe: (minimum) => `takes a number above ${String(minimum)}` },
+  ],
+  [
+    'effect/schema/isLessThan',
+    { bound: 'exclusiveMaximum', describe: (maximum) => `takes a number below ${String(maximum)}` },
+  ],
+]);
+
+/**
+ * Says which size a value needs, so that it reads on from a name: `--concurrency takes at most 256`.
+ * Returns nothing for a check that is not about size, or that was written with its own message.
+ */
+const describeLimit = (
+  { filter: { annotations } }: SchemaIssue.Filter,
+  context: LimitContext,
+): string | undefined => {
+  if (annotations?.message !== undefined || annotations?.representation === undefined)
+    return undefined;
+  const { id, payload } = annotations.representation;
+  const limit = LIMITS.get(id);
+
+  if (limit === undefined || !Predicate.hasProperty(payload, limit.bound)) return undefined;
+  const bound = payload[limit.bound];
+
+  return Predicate.isNumber(bound) ? limit.describe(bound, context) : undefined;
+};
+
 /** Projects native issue trees without interpreting display text. */
 // BOUNDARY: Native Standard Schema paths admit property keys or key-bearing path segments.
 const projectIssues = (issue: SchemaIssue.Issue): SchemaDiagnostic[] => {
   const formatter = SchemaIssue.makeFormatterStandardSchemaV1();
 
-  const visit = (node: SchemaIssue.Issue, path: readonly PropertyKey[]): FoundIssue[] => {
+  const visit = (
+    node: SchemaIssue.Issue,
+    path: readonly PropertyKey[],
+    isList = false,
+  ): FoundIssue[] => {
     switch (node._tag) {
       case 'Pointer':
         return visit(node.issue, [...path, ...node.path]);
       case 'Encoding':
         return visit(node.issue, path);
-      case 'Filter':
+      case 'Filter': {
+        const limit = describeLimit(node, { isList, path });
+
+        if (limit !== undefined) return [{ code: 'Limit', path, message: limit }];
+
         return formatter(node).issues.map((entry) => ({
           code: 'Filter',
           path: [
@@ -69,8 +142,10 @@ const projectIssues = (issue: SchemaIssue.Issue): SchemaDiagnostic[] => {
           ],
           message: entry.message,
         }));
+      }
+
       case 'Composite':
-        return node.issues.flatMap((child) => visit(child, path));
+        return node.issues.flatMap((child) => visit(child, path, SchemaAST.isArrays(node.ast)));
       case 'AnyOf':
         if (node.issues.length)
           return closestBranches(node.issues.map((child) => visit(child, path)));

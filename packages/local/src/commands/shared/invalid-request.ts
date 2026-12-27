@@ -115,6 +115,8 @@ const describeIssue = (
 
   if (code === 'UnexpectedKey') return { message: `${place} is not a field of this request.` };
 
+  if (code === 'Limit') return { message: `${place} ${message}.` };
+
   return { message: `${place} is not valid: ${message}.` };
 };
 
