@@ -76,6 +76,7 @@ const summarizeVerdicts = (
 
 /** Applies the verdict rule to a stored case, which carries its own evidence. */
 const caseRecordVerdict = (record: CaseRecord): CaseVerdict =>
+  record.verdict ??
   computeCaseVerdict(
     {
       outcome: record.outcome,

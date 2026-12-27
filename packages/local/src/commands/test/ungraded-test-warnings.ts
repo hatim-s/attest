@@ -3,7 +3,7 @@ import {
   expandTestCases,
   hasGradingMetrics,
   resolveGradingMetrics,
-  ungradedTestMessage,
+  ungradedTestDiagnostic,
 } from '@attest/core';
 
 /** Identifies tests that would admit a case without any grading. */
@@ -17,15 +17,16 @@ const ungradedTestWarnings = (
   return project.tests.flatMap((test) => {
     if (testIds !== undefined && !testIds.includes(test.id)) return [];
 
-    const ungraded =
-      test.metrics.length === 0 ||
-      expandTestCases(test, datasets).some(({ case: testCase }) => {
-        const grading = resolveGradingMetrics(test, testCase, metrics);
+    if (test.metrics.length === 0)
+      return [{ code: 'test_has_no_metrics', ...ungradedTestDiagnostic(test) }];
 
-        return !hasGradingMetrics(grading);
-      });
+    return expandTestCases(test, datasets).flatMap(({ case: testCase }) => {
+      const grading = resolveGradingMetrics(test, testCase, metrics);
 
-    return ungraded ? [{ code: 'test_has_no_metrics', message: ungradedTestMessage(test.id) }] : [];
+      return hasGradingMetrics(grading)
+        ? []
+        : [{ code: 'case_disables_metrics', ...ungradedTestDiagnostic(test, testCase) }];
+    });
   });
 };
 

@@ -27,7 +27,7 @@ export {
   expandTestCases,
   hasGradingMetrics,
   resolveGradingMetrics,
-  ungradedTestMessage,
+  ungradedTestDiagnostic,
   type ResolvedEvalMetric,
 } from './eval-case-expansion.js';
 

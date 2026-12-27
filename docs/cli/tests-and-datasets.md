@@ -61,7 +61,7 @@ renaming a dataset does not change the generated id.
 Use `test edit` to change a test's agent, name, attached metrics, or turn writer. It
 keeps direct cases, dataset attachments, and settings you leave out. Repeat
 `--add-metric` or `--remove-metric` for multiple metrics. The command rejects
-duplicate additions, missing attachments, unknown ids, and edits that change nothing.
+duplicate additions, missing attachments, unknown ids, and requests with no edit fields. Reassigning a test to its current agent succeeds without changing the project.
 
 ```sh
 attest test edit smoke --agent support-v2 --name "Support smoke" \
@@ -80,6 +80,8 @@ Use `--min-pass-rate 85%` or `--min-pass-rate 0.85` to set the required fraction
 of passing cases. Use `--max-failures 2` to limit cases that did not pass. You
 can set both limits with `test add` or `test edit`. Clear them with
 `test edit smoke --clear-pass-gate` or `pass_gate: null` in a JSON edit request.
+
+See [how eval results report pass gates](./eval-runs.md#pass-gates).
 
 Attest warns when a test cannot grade a case. Attach a metric before running
 the test. For a story, at least one of the turns in the run must have a metric.

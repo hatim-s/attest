@@ -166,8 +166,8 @@ describe('runMetricMutationCommand', () => {
       },
       {
         code: 'test_has_no_metrics',
-        message:
-          'Test refund has no metrics, so nothing would be checked. Attach one with attest test edit refund --add-metric <id>.',
+        message: 'Test refund has no metrics, so nothing would be checked.',
+        hint: 'Attach one with attest test edit refund --add-metric <id>.',
       },
     ]);
 

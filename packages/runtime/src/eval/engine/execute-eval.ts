@@ -230,7 +230,6 @@ const executeOwned = <Payload, BaselineDiff>(
     let cleanupConfirmed = Exit.isSuccess(cleanup);
     const normalized = records.map((r) => r.normalized);
     const summary = summarizeEvalCases(normalized);
-    const grading = evaluatePassGates(normalized, run.effective_command.resolved.pass_gates);
 
     const statusInputs = (): RunStatusInputs => ({
       callerCancelled: isAborted(options.signal),
@@ -241,6 +240,14 @@ const executeOwned = <Payload, BaselineDiff>(
       cleanupConfirmed,
       stepFailureCount: stepFailures.length,
     });
+
+    const grade = (status: EvalRunStatus) =>
+      evaluatePassGates({
+        cases: normalized,
+        selected: run.snapshot.selected_cases,
+        gates: run.effective_command.resolved.pass_gates,
+        completed: status === 'completed',
+      });
 
     let baselineDiff: BaselineDiff | undefined;
     let junit: EvalJUnitPayload | undefined;
@@ -268,16 +275,24 @@ const executeOwned = <Payload, BaselineDiff>(
       }
     }
 
-    // CI reads this file most when a run went wrong, and skipping it would leave an older report.
-    if (junitPath !== undefined && normalized.length > 0) {
-      const artifacts = options.artifacts;
+    const publishJUnit = (status: EvalRunStatus) =>
+      Effect.gen(function* () {
+        if (junitPath === undefined || normalized.length === 0) return;
+        const artifacts = options.artifacts;
 
-      if (!artifacts) stepFailures.push('JUnit artifact writer is not configured.');
-      else {
+        if (!artifacts) {
+          stepFailures.push('JUnit artifact writer is not configured.');
+          return;
+        }
+
         const published = yield* attempt(
           () =>
             Effect.gen(function* () {
-              const payload = createEvalJUnitPayload(run.run_id, normalized, grading.passGates);
+              const payload = createEvalJUnitPayload(
+                run.run_id,
+                normalized,
+                grade(status).passGates,
+              );
               yield* artifacts.writeJUnitAtomically(junitPath, payload);
 
               return payload;
@@ -286,8 +301,10 @@ const executeOwned = <Payload, BaselineDiff>(
         );
 
         if (Exit.isSuccess(published)) junit = published.value;
-      }
-    }
+      });
+
+    const artifactStatus = classifyRunStatus(statusInputs());
+    yield* publishJUnit(artifactStatus);
 
     if (collector.sinkFailure()) stepFailures.push('Eval event delivery failed.');
     let status = classifyRunStatus(statusInputs());
@@ -325,11 +342,20 @@ const executeOwned = <Payload, BaselineDiff>(
       yield* reconcile();
     }
 
+    // Run hooks and finalization may fail after the first JUnit write. Refresh its gates
+    // with the terminal status while retaining the same case evidence.
+    if (
+      junit !== undefined &&
+      status !== artifactStatus &&
+      run.effective_command.resolved.pass_gates?.length
+    )
+      yield* publishJUnit(status);
+
     const facts: RunResultFacts = {
       run,
       summary,
       failingCases: failingCasesOf(normalized),
-      grading,
+      grading: grade(status),
       terminalFailure,
     };
 

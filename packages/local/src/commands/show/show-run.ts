@@ -42,9 +42,11 @@ const listRunCases = Effect.fn('listRunCases')(function* (
   store: RunStore,
   runId: string,
   filter: CaseFilter,
-  gates?: EvalRun['effective_command']['resolved']['pass_gates'],
+  config: EvalRun | undefined,
+  completed: boolean,
 ) {
   const matching: CaseSummary[] = [];
+  const gates = config?.effective_command.resolved.pass_gates;
   const verdicts: { test_id: string; verdict: CaseSummary['verdict'] }[] = [];
   let cursor: string | undefined;
 
@@ -70,15 +72,21 @@ const listRunCases = Effect.fn('listRunCases')(function* (
 
   return gates === undefined
     ? result
-    : { ...result, pass_gates: evaluatePassGates(verdicts, gates).passGates };
+    : {
+        ...result,
+        pass_gates: evaluatePassGates({
+          cases: verdicts,
+          gates,
+          selected: config?.snapshot.selected_cases ?? [],
+          completed,
+        }).passGates,
+      };
 });
 
 /** Reads authored gate settings from runs that carry the eval config. */
-const storedPassGates = (
-  config: string,
-): EvalRun['effective_command']['resolved']['pass_gates'] => {
+const storedEvalConfig = (config: string): EvalRun | undefined => {
   try {
-    return readRecordedEvalRun(config).effective_command.resolved.pass_gates;
+    return readRecordedEvalRun(config);
   } catch {
     return undefined;
   }
@@ -99,7 +107,13 @@ const showRun = Effect.fn('showRun')(function* (
 
           const resource: RunShowResource = {
             ...summary,
-            ...(yield* listRunCases(store, id, options.cases, storedPassGates(record.configJson))),
+            ...(yield* listRunCases(
+              store,
+              id,
+              options.cases,
+              storedEvalConfig(record.configJson),
+              record.status === 'completed',
+            )),
           };
 
           // Ordinary runs need no story index. It never includes raw prompts or outputs.

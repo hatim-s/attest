@@ -1,3 +1,4 @@
+import { testPassGateSchema } from '../project/resources/test.js';
 import {
   positiveIntegerSchema,
   nonnegativeIntegerSchema,
@@ -103,8 +104,9 @@ const evalPassGateResultSchema = Schema.Struct({
   test_id: resourceIdSchema,
   passed_cases: nonnegativeIntegerSchema,
   total_cases: nonnegativeIntegerSchema,
-  verdict: Schema.Literals(['pass', 'fail']),
-  description: Schema.String,
+  recorded_cases: nonnegativeIntegerSchema,
+  gate: testPassGateSchema,
+  verdict: Schema.Literals(['pass', 'fail', 'not_evaluated']),
 });
 
 type EvalPassGateResult = typeof evalPassGateResultSchema.Type;

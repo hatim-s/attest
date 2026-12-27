@@ -239,7 +239,9 @@ const renderCommandResult = (
     ? serializeCliResult(createCliSuccessResult(command, commandResult.result, commandResult))
     : [
         renderHumanCommandResult(command, commandResult),
-        ...(commandResult.warnings ?? []).map(({ message }) => `Warning: ${message}`),
+        ...(commandResult.warnings ?? []).flatMap(({ message, hint }) =>
+          hint === undefined ? [`Warning: ${message}`] : [`Warning: ${message}`, `Hint: ${hint}`],
+        ),
       ].join('\n');
 
 export { renderCommandResult, renderResult };

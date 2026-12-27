@@ -6,6 +6,17 @@ import { findResource } from '../shared/resource-lookup.js';
 
 type TestEditRequest = Extract<CommandRequest, { command: 'test.edit' }>;
 
+/** Leaves existing settings intact when callers supply undefined optional fields. */
+const definedSettings = <Settings extends object>(settings: Settings): Partial<Settings> => {
+  const defined = { ...settings };
+
+  for (const key in defined) {
+    if (defined[key] === undefined) delete defined[key];
+  }
+
+  return defined;
+};
+
 /** Applies only requested fields and rejects metric edits that disagree with the original test. */
 const editTest = Effect.fn('editTest')(function* (
   project: ProjectResources,
@@ -39,12 +50,12 @@ const editTest = Effect.fn('editTest')(function* (
   if (request.turn_writer !== undefined) test = { ...test, turn_writer: request.turn_writer };
 
   if (request.defaults !== undefined && Object.keys(request.defaults).length > 0)
-    test = { ...test, defaults: { ...test.defaults, ...request.defaults } };
+    test = { ...test, defaults: { ...test.defaults, ...definedSettings(request.defaults) } };
 
   if (request.pass_gate === null) {
     test = { ...test, pass_gate: undefined };
   } else if (request.pass_gate !== undefined && Object.keys(request.pass_gate).length > 0) {
-    test = { ...test, pass_gate: { ...test.pass_gate, ...request.pass_gate } };
+    test = { ...test, pass_gate: { ...test.pass_gate, ...definedSettings(request.pass_gate) } };
   }
 
   const attached = new Set(original.metrics.map(({ metric_id }) => metric_id));

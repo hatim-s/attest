@@ -130,7 +130,16 @@ const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFina
   if (status === 'completed') return completedResult(facts);
 
   const { run, summary, failingCases, terminalFailure } = facts;
-  const details = { run_id: run.run_id, status, summary, ...sampledCasesOf(run), ...failingCases };
+  const gateResults =
+    facts.grading.passGates.length === 0 ? {} : { pass_gates: facts.grading.passGates };
+  const details = {
+    run_id: run.run_id,
+    status,
+    summary,
+    ...sampledCasesOf(run),
+    ...failingCases,
+    ...gateResults,
+  };
 
   return terminalFailure(
     status === 'cancelled' ? 'cancelled' : 'run_failed',

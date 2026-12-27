@@ -234,7 +234,9 @@ Infrastructure errors still end the run with exit 4.
 
 The result, `show run`, and JUnit include each gate decision, such as
 `18 of 20 passed, gate 85% minimum: PASS`. Individual cases retain their
-verdicts in JUnit, even when the test meets its gate.
+verdicts in JUnit, even when the test meets its gate. Interrupted and errored
+runs report gates as `not_evaluated`. JSON gives the configured limits in each
+gate result. See [setting a pass gate](./tests-and-datasets.md#set-a-pass-gate).
 
 ## Cancel a run
 

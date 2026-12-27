@@ -23,7 +23,6 @@ const testPassGateSchema = Schema.Struct({
     Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)).check(Schema.isLessThanOrEqualTo(1)),
   ),
   maximum_failed_cases: Schema.optional(nonnegativeIntegerSchema),
-  require_all_metrics: Schema.optional(Schema.Boolean),
 });
 
 /** Selects a writer resource or a provider-qualified model for generated turns. */

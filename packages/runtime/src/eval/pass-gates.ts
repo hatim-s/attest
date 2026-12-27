@@ -1,20 +1,29 @@
 import type { EvalPassGateResult, EvalRun } from '@attest/contracts';
 import type { CaseVerdict } from '@attest/core';
 
-type TestGates = NonNullable<EvalRun['effective_command']['resolved']['pass_gates']>;
+type Grading = {
+  cases: readonly { test_id: string; verdict: CaseVerdict }[];
+  selected: readonly { test_id: string }[];
+  gates?: EvalRun['effective_command']['resolved']['pass_gates'];
+  completed: boolean;
+};
 
-/** Applies each selected test's gate and combines their verdicts into the run verdict. */
-const evaluatePassGates = (
-  cases: readonly { test_id: string; verdict: CaseVerdict }[],
-  gates: TestGates = [],
-) => {
-  const totals = new Map<string, { passed: number; total: number }>();
+/** Applies gates only to complete test results from a completed run. */
+const evaluatePassGates = ({ cases, selected, gates = [], completed }: Grading) => {
+  const totals = new Map<string, { passed: number; recorded: number; total: number }>();
 
-  for (const testCase of cases) {
-    const count = totals.get(testCase.test_id) ?? { passed: 0, total: 0 };
+  for (const { test_id } of selected) {
+    const count = totals.get(test_id) ?? { passed: 0, recorded: 0, total: 0 };
     count.total += 1;
-    count.passed += Number(testCase.verdict === 'pass');
-    totals.set(testCase.test_id, count);
+    totals.set(test_id, count);
+  }
+
+  for (const { test_id, verdict } of cases) {
+    const count = totals.get(test_id);
+
+    if (count === undefined) continue;
+    count.recorded += 1;
+    count.passed += Number(verdict === 'pass');
   }
 
   const passGates: EvalPassGateResult[] = [];
@@ -22,33 +31,19 @@ const evaluatePassGates = (
   for (const { test_id, gate } of gates) {
     const count = totals.get(test_id);
 
-    if (count === undefined) continue;
-    const { passed, total } = count;
-    const failed = total - passed;
-
+    if (count === undefined || Object.keys(gate).length === 0) continue;
+    const { passed, total, recorded } = count;
     const passing =
       (gate.minimum_pass_rate === undefined || passed / total >= gate.minimum_pass_rate) &&
-      (gate.maximum_failed_cases === undefined || failed <= gate.maximum_failed_cases) &&
-      (gate.require_all_metrics !== true || failed === 0);
+      (gate.maximum_failed_cases === undefined || total - passed <= gate.maximum_failed_cases);
 
-    const verdict = passing ? 'pass' : 'fail';
-    const limits = [];
-
-    if (gate.minimum_pass_rate !== undefined)
-      limits.push(`${Number((gate.minimum_pass_rate * 100).toPrecision(12))}% minimum`);
-
-    if (gate.maximum_failed_cases !== undefined)
-      limits.push(`${gate.maximum_failed_cases} failures allowed`);
-
-    if (gate.require_all_metrics) limits.push('all metrics must pass');
-
-    if (limits.length === 0) continue;
     passGates.push({
       test_id,
+      gate,
       passed_cases: passed,
+      recorded_cases: recorded,
       total_cases: total,
-      verdict,
-      description: `${passed} of ${total} passed, gate ${limits.join(', ')}: ${verdict.toUpperCase()}`,
+      verdict: !completed || recorded !== total ? 'not_evaluated' : passing ? 'pass' : 'fail',
     });
     totals.delete(test_id);
   }
@@ -56,8 +51,7 @@ const evaluatePassGates = (
   const passed =
     passGates.every(({ verdict }) => verdict === 'pass') &&
     [...totals.values()].every(({ passed, total }) => passed === total);
-
-  const verdict: EvalPassGateResult['verdict'] = passed ? 'pass' : 'fail';
+  const verdict: 'pass' | 'fail' = passed ? 'pass' : 'fail';
 
   return { verdict, passGates };
 };

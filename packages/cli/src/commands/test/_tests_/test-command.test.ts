@@ -44,6 +44,25 @@ const promptingTerminal = (answer: (question: string) => string) => ({
 });
 
 describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, () => {
+  it('edits one gate limit without resetting the other and parses percent exactly', async () => {
+    const root = await createFixtureProject();
+    expect((await runJson(root, ['test', 'edit', 'refund', '--max-failures', '2'])).exitCode).toBe(
+      0,
+    );
+    expect(
+      (await runJson(root, ['test', 'edit', 'refund', '--min-pass-rate', '7.2%'])).exitCode,
+    ).toBe(0);
+    const shown = await runJson(root, ['test', 'show', 'refund']);
+    expect(shown.document).toMatchObject({
+      result: { resource: { pass_gate: { minimum_pass_rate: 0.072, maximum_failed_cases: 2 } } },
+    });
+
+    const invalid = await runJson(root, ['test', 'edit', 'refund', '--min-pass-rate', '85']);
+    expect(invalid.document).toMatchObject({
+      error: { message: '--min-pass-rate must be 0 to 1 or a percentage. Did you mean 85%?' },
+    });
+  });
+
   it('edits settings and metrics while keeping direct cases and dataset attachments', async () => {
     const root = await createFixtureProject();
 

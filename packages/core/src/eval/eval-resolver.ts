@@ -25,7 +25,7 @@ import {
   expandTestCases,
   hasGradingMetrics,
   resolveGradingMetrics,
-  ungradedTestMessage,
+  ungradedTestDiagnostic,
   type ResolvedEvalMetric,
 } from './eval-case-expansion.js';
 
@@ -265,10 +265,13 @@ const resolveEvalRun = (
 
       const grading = resolveGradingMetrics(test, testCase, metricsById, request.first_turn_only);
 
-      if (!hasGradingMetrics(grading))
-        throw new EvalResolutionError('project_invalid', ungradedTestMessage(test.id), {
+      if (!hasGradingMetrics(grading)) {
+        const { message, hint } = ungradedTestDiagnostic(test, testCase);
+        throw new EvalResolutionError('project_invalid', message, {
+          hint,
           details: { test_id, case_id: testCase.id },
         });
+      }
 
       return {
         agent,

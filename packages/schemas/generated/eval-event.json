@@ -610,10 +610,42 @@
                               "items": {
                                 "additionalProperties": false,
                                 "properties": {
-                                  "description": {
-                                    "type": "string"
+                                  "gate": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "maximum_failed_cases": {
+                                        "anyOf": [
+                                          {
+                                            "maximum": 9007199254740991,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "not": {}
+                                          }
+                                        ]
+                                      },
+                                      "minimum_pass_rate": {
+                                        "anyOf": [
+                                          {
+                                            "maximum": 1,
+                                            "minimum": 0,
+                                            "type": "number"
+                                          },
+                                          {
+                                            "not": {}
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "type": "object"
                                   },
                                   "passed_cases": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "recorded_cases": {
                                     "maximum": 9007199254740991,
                                     "minimum": 0,
                                     "type": "integer"
@@ -630,7 +662,8 @@
                                   "verdict": {
                                     "enum": [
                                       "pass",
-                                      "fail"
+                                      "fail",
+                                      "not_evaluated"
                                     ],
                                     "type": "string"
                                   }
@@ -639,8 +672,9 @@
                                   "test_id",
                                   "passed_cases",
                                   "total_cases",
-                                  "verdict",
-                                  "description"
+                                  "recorded_cases",
+                                  "gate",
+                                  "verdict"
                                 ],
                                 "type": "object"
                               },
@@ -830,6 +864,16 @@
                           "details": {
                             "anyOf": [
                               {},
+                              {
+                                "not": {}
+                              }
+                            ]
+                          },
+                          "hint": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
                               {
                                 "not": {}
                               }
@@ -1084,10 +1128,42 @@
                               "items": {
                                 "additionalProperties": false,
                                 "properties": {
-                                  "description": {
-                                    "type": "string"
+                                  "gate": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "maximum_failed_cases": {
+                                        "anyOf": [
+                                          {
+                                            "maximum": 9007199254740991,
+                                            "minimum": 0,
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "not": {}
+                                          }
+                                        ]
+                                      },
+                                      "minimum_pass_rate": {
+                                        "anyOf": [
+                                          {
+                                            "maximum": 1,
+                                            "minimum": 0,
+                                            "type": "number"
+                                          },
+                                          {
+                                            "not": {}
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "type": "object"
                                   },
                                   "passed_cases": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "recorded_cases": {
                                     "maximum": 9007199254740991,
                                     "minimum": 0,
                                     "type": "integer"
@@ -1104,7 +1180,8 @@
                                   "verdict": {
                                     "enum": [
                                       "pass",
-                                      "fail"
+                                      "fail",
+                                      "not_evaluated"
                                     ],
                                     "type": "string"
                                   }
@@ -1113,8 +1190,9 @@
                                   "test_id",
                                   "passed_cases",
                                   "total_cases",
-                                  "verdict",
-                                  "description"
+                                  "recorded_cases",
+                                  "gate",
+                                  "verdict"
                                 ],
                                 "type": "object"
                               },
@@ -1306,6 +1384,16 @@
                           "details": {
                             "anyOf": [
                               {},
+                              {
+                                "not": {}
+                              }
+                            ]
+                          },
+                          "hint": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
                               {
                                 "not": {}
                               }

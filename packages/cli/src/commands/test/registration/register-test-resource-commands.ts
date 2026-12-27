@@ -1,7 +1,8 @@
 import * as Effect from 'effect/Effect';
-import { TEST_RESOURCE_SCHEMA_ID } from '@attest/contracts';
+import { TEST_RESOURCE_SCHEMA_ID, type TestResource } from '@attest/contracts';
 import { Option, type Command } from 'commander';
 
+import { AttestCliError } from '../../../errors/cli-error.js';
 import { setMutationHelp } from '../../../help/command-help.js';
 import {
   addCommonOptions,
@@ -70,22 +71,46 @@ const addPassGateOptions = (command: Command) =>
     .option('--min-pass-rate <rate>', 'minimum fraction or percent of passing cases')
     .option('--max-failures <n>', 'maximum number of cases that may fail');
 
-/** Normalizes percent spelling before the request schema validates numeric bounds. */
-const passGateFromFlags = ({ minPassRate, maxFailures }: WriterOptions) => {
+/** Parses gate flags without adding fields the caller left out. */
+const passGateFromFlags = Effect.fn('passGateFromFlags')(function* ({
+  minPassRate,
+  maxFailures,
+}: WriterOptions) {
   if (minPassRate === undefined && maxFailures === undefined) return undefined;
+  let gate: NonNullable<TestResource['pass_gate']> = {};
 
-  const rate = minPassRate?.trim();
+  if (minPassRate !== undefined) {
+    const rate = minPassRate.trim();
+    const percent = /^(\d+(?:\.\d*)?|\.\d+)%$/u.exec(rate);
+    const value = percent === null ? Number(rate || NaN) : Number(`${percent[1]}e-2`);
 
-  return {
-    minimum_pass_rate:
-      rate === undefined
-        ? undefined
-        : rate.endsWith('%')
-          ? Number(rate.slice(0, -1).trim() || NaN) / 100
-          : Number(rate || NaN),
-    maximum_failed_cases: maxFailures === undefined ? undefined : Number(maxFailures.trim() || NaN),
-  };
-};
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      const suggestion =
+        /^\d+(?:\.\d+)?$/u.test(rate) && value > 1 && value <= 100 ? ` Did you mean ${rate}%?` : '';
+
+      return yield* new AttestCliError(
+        'cli_usage',
+        `--min-pass-rate must be 0 to 1 or a percentage.${suggestion}`,
+      );
+    }
+
+    gate = { minimum_pass_rate: value };
+  }
+
+  if (maxFailures !== undefined) {
+    const value = Number(maxFailures.trim() || NaN);
+
+    if (!Number.isSafeInteger(value) || value < 0)
+      return yield* new AttestCliError(
+        'cli_usage',
+        '--max-failures must be a non-negative integer.',
+      );
+
+    gate = { ...gate, maximum_failed_cases: value };
+  }
+
+  return gate;
+});
 
 /** Registers test resource authoring and inspection commands. */
 const registerTestResourceCommands = (test: Command, context: CommandContext): void => {
@@ -118,7 +143,7 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
           name: options.name?.trim() || id,
           agent_id: agentId,
           turn_writer: writerFromFlags(options),
-          pass_gate: passGateFromFlags(options),
+          pass_gate: yield* passGateFromFlags(options),
           cases: [],
           datasets: [],
           metrics: (options.metric ?? []).map((metric_id) => ({ metric_id })),
@@ -163,7 +188,7 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
         add_metrics: options.addMetric,
         remove_metrics: options.removeMetric,
         turn_writer: writerFromFlags(options),
-        pass_gate: options.clearPassGate ? null : passGateFromFlags(options),
+        pass_gate: options.clearPassGate ? null : yield* passGateFromFlags(options),
       };
     },
   });

@@ -43,3 +43,5 @@ export {
 export { evaluatePassGates } from './eval/pass-gates.js';
 
 export { writeModelTurn } from './metrics/judge/model-turn-writer.js';
+
+export { skippedNoOutput } from './metrics/metric-evaluation.js';

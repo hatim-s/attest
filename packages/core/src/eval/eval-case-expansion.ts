@@ -211,9 +211,17 @@ const hasGradingMetrics = ({
 }: ReturnType<typeof resolveGradingMetrics>): boolean =>
   metrics.length > 0 || storyMetrics?.some((group) => group.length > 0) === true;
 
-/** Explains why a case with no effective metrics cannot be graded. */
-const ungradedTestMessage = (testId: string): string =>
-  `Test ${testId} has no metrics, so nothing would be checked. Attach one with attest test edit ${testId} --add-metric <id>.`;
+/** Distinguishes a missing test metric from overrides that disable grading for one case. */
+const ungradedTestDiagnostic = (test: TestResource, testCase?: TestCase) => ({
+  message:
+    test.metrics.length === 0 || testCase === undefined
+      ? `Test ${test.id} has no metrics, so nothing would be checked.`
+      : `Case ${test.id}/${testCase.id} disables every metric through metric_overrides.`,
+  hint:
+    test.metrics.length === 0 || testCase === undefined
+      ? `Attach one with attest test edit ${test.id} --add-metric <id>.`
+      : `Run attest test case show ${test.id} ${testCase.id} to review its overrides, then enable a metric.`,
+});
 
 /** Generates a move-stable logical execution id from project, test, and authored case identity. */
 const createExecutionId = (projectId: string, testId: string, caseId: string): string =>
@@ -226,6 +234,6 @@ export {
   hasGradingMetrics,
   resolveGradingMetrics,
   resolveMetrics,
-  ungradedTestMessage,
+  ungradedTestDiagnostic,
   type ResolvedEvalMetric,
 };
