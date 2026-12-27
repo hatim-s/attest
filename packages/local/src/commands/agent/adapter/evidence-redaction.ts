@@ -62,6 +62,34 @@ const EVENT_FIELDS = new Set(['name', 'time', 'attributes']);
 
 const STATUS_FIELDS = new Set(['code', 'message']);
 
+/** Redacts a name an agent chose, keeping it readable when it only contains a very short secret. */
+const redactName = (name: string, secrets: readonly string[]): string =>
+  redactTransportText(name, secrets, { name: true });
+
+/**
+ * Redacts names that must stay distinct, such as object keys and span ids. Two names that redact
+ * to the same text get a counter, so neither entry overwrites the other.
+ */
+const redactNames = (
+  names: readonly string[],
+  secrets: readonly string[],
+): ReadonlyMap<string, string> => {
+  const redacted = new Map(names.map((name) => [name, redactName(name, secrets)]));
+  // Unchanged names keep their text, so a counter must never pick one of them.
+  const taken = new Set(names.filter((name) => redacted.get(name) === name));
+
+  for (const [name, text] of redacted) {
+    if (text === name) continue;
+    let unique = text;
+
+    for (let count = 2; taken.has(unique); count += 1) unique = `${text} (${count})`;
+    taken.add(unique);
+    redacted.set(name, unique);
+  }
+
+  return redacted;
+};
+
 /** Redacts JSON payload values and sensitive named fields without claiming their original type. */
 // BOUNDARY: Agent extensions and probe output are untrusted; recursively sanitize them to finite JSON values and redact secrets before reporting.
 const redactProbeValue = (value: unknown, secrets: readonly string[]): JsonValue => {
@@ -84,13 +112,19 @@ const redactProbeValue = (value: unknown, secrets: readonly string[]): JsonValue
 const redactFields = (
   entries: readonly (readonly [string, unknown])[],
   secrets: readonly string[],
-): Record<string, JsonValue> =>
-  Object.fromEntries(
+): Record<string, JsonValue> => {
+  const names = redactNames(
+    entries.map(([key]) => key),
+    secrets,
+  );
+
+  return Object.fromEntries(
     entries.map(([key, value]) => [
-      key,
+      names.get(key) ?? REDACTED,
       isSensitiveFieldName(key) ? REDACTED : redactProbeValue(value, secrets),
     ]),
   );
+};
 
 // BOUNDARY: Agent schema catchall fields are untrusted extensions; each extension is sanitized to JsonValue and secret strings are removed.
 const redactExtensions = (
@@ -106,19 +140,21 @@ const redactExtensions = (
 const redactAttributes = (
   attributes: Record<string, string | number | boolean> | undefined,
   secrets: readonly string[],
-): Record<string, string | number | boolean> | undefined =>
-  attributes === undefined
-    ? undefined
-    : Object.fromEntries(
-        Object.entries(attributes).map(([key, value]) => [
-          key,
-          isSensitiveFieldName(key)
-            ? REDACTED
-            : isString(value)
-              ? redactTransportText(value, secrets)
-              : value,
-        ]),
-      );
+): Record<string, string | number | boolean> | undefined => {
+  if (attributes === undefined) return undefined;
+  const names = redactNames(Object.keys(attributes), secrets);
+
+  return Object.fromEntries(
+    Object.entries(attributes).map(([key, value]) => [
+      names.get(key) ?? REDACTED,
+      isSensitiveFieldName(key)
+        ? REDACTED
+        : isString(value)
+          ? redactTransportText(value, secrets)
+          : value,
+    ]),
+  );
+};
 
 /** Redacts optional span status text while retaining the status code and extension fields. */
 const redactSpanStatus = (status: Span['status'], secrets: readonly string[]): Span['status'] => {
@@ -148,12 +184,19 @@ const redactSpanEvent = (event: SpanEvent, secrets: readonly string[]): SpanEven
   return redacted;
 };
 
-/** Redacts a span's payload while preserving its identity and optional field presence. */
-const redactSpan = (span: Span, secrets: readonly string[]): Span => {
+/** Redacts a span's payload while preserving its parent link and optional field presence. */
+const redactSpan = (
+  span: Span,
+  spanIds: ReadonlyMap<string, string>,
+  secrets: readonly string[],
+): Span => {
   const redacted: Draft<Span> = {
     ...redactExtensions(span, SPAN_FIELDS, secrets),
-    span_id: span.span_id,
-    parent_span_id: span.parent_span_id,
+    span_id: spanIds.get(span.span_id) ?? REDACTED,
+    parent_span_id:
+      span.parent_span_id === null
+        ? null
+        : (spanIds.get(span.parent_span_id) ?? redactName(span.parent_span_id, secrets)),
     name: redactTransportText(span.name, secrets),
     kind: span.kind,
     start_time: span.start_time,
@@ -174,13 +217,20 @@ const redactSpan = (span: Span, secrets: readonly string[]): Span => {
   return redacted;
 };
 
-/** Redacts trace payload text while retaining schema ids, span ids, enums, and timestamps. */
-const redactTrace = (trace: Trace, secrets: readonly string[]): Trace => ({
-  ...redactExtensions(trace, TRACE_FIELDS, secrets),
-  schema: trace.schema,
-  trace_id: trace.trace_id,
-  spans: trace.spans.map((span) => redactSpan(span, secrets)),
-});
+/** Redacts trace text, including ids that hold a secret, while retaining enums and timestamps. */
+const redactTrace = (trace: Trace, secrets: readonly string[]): Trace => {
+  const spanIds = redactNames(
+    trace.spans.map(({ span_id }) => span_id),
+    secrets,
+  );
+
+  return {
+    ...redactExtensions(trace, TRACE_FIELDS, secrets),
+    schema: trace.schema,
+    trace_id: redactName(trace.trace_id, secrets),
+    spans: trace.spans.map((span) => redactSpan(span, spanIds, secrets)),
+  };
+};
 
 /** Redacts caller data while retaining request identity and multi-turn structure. */
 const redactAgentRequest = (request: AgentRequest, secrets: readonly string[]): AgentRequest => {
@@ -214,7 +264,7 @@ const redactAgentRequest = (request: AgentRequest, secrets: readonly string[]): 
   return redacted;
 };
 
-/** Redacts response payloads while preserving protocol, error codes, and valid traces. */
+/** Redacts response payloads while preserving the protocol and valid traces. */
 const redactAgentResponse = (
   response: AgentResponse,
   secrets: readonly string[],
@@ -234,12 +284,12 @@ const redactAgentResponse = (
     message: redactTransportText(response.error.message, secrets),
   };
 
-  if (response.error.code !== undefined) error.code = response.error.code;
+  if (response.error.code !== undefined) error.code = redactName(response.error.code, secrets);
 
   return { ...common, error };
 };
 
-/** Redacts diagnostic text while retaining numeric and remote correlation identities. */
+/** Redacts diagnostic text while retaining numeric values and optional field presence. */
 const redactInvocationDiagnostics = (
   diagnostics: InvocationResult['diagnostics'],
   secrets: readonly string[],
@@ -265,7 +315,10 @@ const redactInvocationDiagnostics = (
 
   if (diagnostics.httpStatus !== undefined) redacted.httpStatus = diagnostics.httpStatus;
 
-  if (diagnostics.remoteJobId !== undefined) redacted.remoteJobId = diagnostics.remoteJobId;
+  if (diagnostics.remoteJobId !== undefined)
+    redacted.remoteJobId = isString(diagnostics.remoteJobId)
+      ? redactName(diagnostics.remoteJobId, secrets)
+      : diagnostics.remoteJobId;
 
   if (diagnostics.unreapedProcessIds !== undefined)
     redacted.unreapedProcessIds = [...diagnostics.unreapedProcessIds];
@@ -273,13 +326,14 @@ const redactInvocationDiagnostics = (
   return redacted;
 };
 
+/** Redacts warnings; a path names the field it is about, and an agent chooses its field names. */
 const redactWarnings = (
   warnings: readonly ContractWarning[],
   secrets: readonly string[],
 ): ContractWarning[] =>
   warnings.map((warning) => ({
     code: warning.code,
-    path: warning.path,
+    path: redactName(warning.path, secrets),
     message: redactTransportText(warning.message, secrets),
   }));
 
@@ -294,7 +348,7 @@ const redactRawExcerpt = (excerpt: RawExcerpt, secrets: readonly string[]): RawE
   return redacted;
 };
 
-/** Redacts a parse report's response and messages while keeping its ok discriminant and paths. */
+/** Redacts a parse report's response, messages and paths while keeping its ok discriminant. */
 const redactReport = (
   report: NonNullable<OkAttempt['report']>,
   secrets: readonly string[],
@@ -308,7 +362,7 @@ const redactReport = (
     : {
         ok: false,
         errors: report.errors.map((error) => ({
-          path: error.path,
+          path: redactName(error.path, secrets),
           message: redactTransportText(error.message, secrets),
         })),
         warnings: redactWarnings(report.warnings, secrets),

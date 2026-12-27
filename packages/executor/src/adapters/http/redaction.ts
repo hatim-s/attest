@@ -111,10 +111,22 @@ const cachedSecretReplacements = (secrets: readonly string[]): readonly string[]
   return replacements;
 };
 
+type RedactTextOptions = {
+  /**
+   * The text is a name, such as an object key or an error code. A short secret is then hidden only
+   * as the whole name, or a field value of `ok` would turn the key `token` into `t[REDACTED]en`.
+   */
+  name?: boolean;
+};
+
 /**
  * Redacts literal, escaped, percent/form encoded, and common byte encodings of runtime secrets.
  */
-const redactTransportText = (value: string, secrets: readonly string[]): string => {
+const redactTransportText = (
+  value: string,
+  secrets: readonly string[],
+  options: RedactTextOptions = {},
+): string => {
   if (secrets.length === 0 || value.length === 0) return value;
   const replacements = cachedSecretReplacements(secrets);
   let redacted = value;
@@ -122,6 +134,9 @@ const redactTransportText = (value: string, secrets: readonly string[]): string 
   for (const secret of replacements) {
     // Most evidence strings are shorter than most representations, so this skips nearly all work.
     if (secret.length > redacted.length) continue;
+
+    if (options.name === true && secret.length < MINIMUM_PARTIAL_LENGTH && secret !== redacted)
+      continue;
     redacted = redacted.replaceAll(secret, REDACTED);
   }
 
