@@ -80,7 +80,10 @@ const parseModel = (qualifiedModel: string): ParsedModel => {
 /** Names the variable to set. The SDK's own message goes through a generic wrapper and is lost. */
 const requireApiKey = (name: 'ANTHROPIC_API_KEY' | 'OPENAI_API_KEY'): void => {
   if (process.env[name] === undefined || process.env[name] === '')
-    throw new ModelCallError('missing_credentials', `${name} is not set.`);
+    throw new ModelCallError(
+      'missing_credentials',
+      `${name} is not set. Set it in the environment that runs Attest.`,
+    );
 };
 
 /**

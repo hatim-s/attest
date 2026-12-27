@@ -36,7 +36,10 @@ it('identifies missing credentials before dispatch and retries an invalid respon
     Effect.runPromiseExit(writeModelTurn({ model: 'openai/test', input }, { executeChat })).then(
       valueFromExit,
     ),
-  ).rejects.toMatchObject({ code: 'missing_credentials', message: 'OPENAI_API_KEY is not set.' });
+  ).rejects.toMatchObject({
+    code: 'missing_credentials',
+    message: 'OPENAI_API_KEY is not set. Set it in the environment that runs Attest.',
+  });
   expect(executeChat).not.toHaveBeenCalled();
   await expect(
     Effect.runPromiseExit(
