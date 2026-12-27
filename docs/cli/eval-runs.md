@@ -288,7 +288,9 @@ before a CI run that may stop that early.
 ## Read surfaces and routes
 
 `attest web` serves one project. `attest web --all` serves every project in the global
-registry on the same port, and cannot be combined with `--store`. See
+registry on the same port, and cannot be combined with `--store`. The default
+is port 4412. If it is busy, Attest chooses a free port and prints the address.
+If you explicitly requested the busy port, pass `--port 0` to choose a free one. See
 [project registry and dashboard](./index.md#project-registry-and-dashboard).
 
 The dashboard and its read API are project scoped. Dashboard routes:

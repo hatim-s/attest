@@ -22,6 +22,7 @@ import { startViewServer, type ViewServerHandle } from '../view-server/index.js'
 type ViewScope = { kind: 'store'; storePath?: string } | { kind: 'registry'; registryPath: string };
 
 type RunViewCommandOptions = {
+  allowPortFallback?: boolean;
   onReady?: (server: ViewServerHandle) => void | Promise<void>;
   port?: number;
   scope: ViewScope;
@@ -104,13 +105,24 @@ const runViewCommand = Effect.fn('runViewCommand')(function* (options: RunViewCo
             owner,
           );
 
-          const server = yield* startViewServer({
-            indexHtml: dashboardHtml,
-            port: options.port,
-            catalog,
-            control,
-            close: () => Effect.void,
-          });
+          const listen = (port?: number) =>
+            startViewServer({
+              indexHtml: dashboardHtml,
+              port,
+              catalog,
+              control,
+              close: () => Effect.void,
+            });
+
+          const server = yield* listen(options.port).pipe(
+            Effect.catchIf(
+              (error) =>
+                options.allowPortFallback === true &&
+                options.port !== 0 &&
+                error.code === 'EADDRINUSE',
+              () => listen(0),
+            ),
+          );
 
           const primary = yield* Effect.exit(
             restore(

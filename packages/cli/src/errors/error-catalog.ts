@@ -51,6 +51,13 @@ const CLI_ERROR_DEFINITIONS = {
     exit_code: 4,
     repairs: ['Upload a smaller run.'],
   },
+  web_port_in_use: {
+    meaning: 'The requested dashboard port is already in use.',
+    likely_causes: ['Another process already listens on that loopback port.'],
+    retryable: true,
+    exit_code: 4,
+    repairs: ['Pass `--port 0` to choose a free port.'],
+  },
   run_not_finished: {
     meaning: 'The run is still running.',
     likely_causes: ['Only finished runs can be uploaded.'],

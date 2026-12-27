@@ -129,9 +129,7 @@ it.each([
   expect(serializeCliError(failure)).toEqual(expected);
 });
 
-// run-cli renders a command's typed failure by type, so a local infrastructure failure reaches
-// its own switch arm instead of being re-wrapped as Cause.UnknownError.
-it('renders a web server bind failure from the typed command Cause', async () => {
+it('names an explicitly requested busy web port and suggests a free one', async () => {
   const root = await temporaryDirectory('attest-cli-typed-failure-');
   const blocker = createServer();
   await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));
@@ -143,7 +141,8 @@ it('renders a web server bind failure from the typed command Cause', async () =>
 
   expect(run.exitCode).toBe(4);
   expect(run.errors).toEqual([
-    'internal_error: The command failed with an unknown internal error.\n' +
-      'Hint: Retry with the latest Attest version and report the stable error details.',
+    `web_port_in_use: Port ${port} is already in use.\n` +
+      'Path: --port\n' +
+      'Hint: Pass --port 0 to choose a free port.',
   ]);
 });
