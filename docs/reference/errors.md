@@ -59,8 +59,10 @@ put every invalid row in `details.diagnostics`, with its physical line or row an
 Reference blockers can include the exact detach commands to run. Read every diagnostic, and never
 echo source values the error left out.
 
-In human mode, the error goes to stderr with its code, message, retryability, path, hint, and
-details. Commander rejects bad argv with plain usage text, not JSON. Check a command with
+Human output writes the code and message to stderr, followed by the path, diagnostics, and hint
+when available. For a failed connection test it includes any available redacted agent stderr and
+response excerpt. JSON output also includes `retryable`, the invocation code, and the attempt
+evidence. Commander renders malformed arguments as usage text. Check a command with
 `attest help <command> --output json` before calling it.
 
 ## Agent transport failures
@@ -70,13 +72,30 @@ When an agent call fails, `attest agent test --output json` returns `invocation_
 
 | `invocation_code`     | Cause                                                                    |
 | --------------------- | ------------------------------------------------------------------------ |
-| `spawn_failed`        | The process could not start.                                             |
+| `spawn_failed`        | The process or sandbox could not start, or a native script was missing.  |
 | `nonzero_exit`        | The process exited with a non-zero code.                                 |
 | `timeout`             | An idle or attempt deadline passed.                                      |
 | `output_cap_exceeded` | stdout, a response body, an event or artifacts exceeded a limit.         |
 | `network`             | Transport or response-body I/O failed, or local cleanup was unconfirmed. |
 | `http_status`         | The endpoint returned a status the transport treats as failure.          |
 | `invalid_envelope`    | The output was not a valid envelope, event, or JSONL line.               |
+
+A missing executable or known missing script reports `retryable: false`. Other `spawn_failed`
+errors use the catalog default. This field describes the command-level guidance. Automatic
+attempt retries also depend on the transport and whether it is safe to send the request again.
+
+If a process returns a valid response and Attest only fails to confirm descendant cleanup, the
+response is kept and the attempt is left complete. A failed exit, timeout, or invalid response
+still fails. A probe warning appears in human output and in `result.warnings` in JSON. Eval case
+warnings are stored with the case evidence.
+
+| Warning code                  | Meaning                                                                                                   |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `process_cleanup_unconfirmed` | Attest could not verify that the process tree stopped. The message lists any known surviving process IDs. |
+| `process_observer_missing`    | Attest could not find `ps` on `PATH`. An eval run prints the warning once.                                |
+| `unmapped_input`              | The connection test sent a request with no mapping from the supplied case input.                          |
+| `dropped_artifacts`           | The mapped HTTP response included artifacts that Attest could not preserve.                               |
+| `invalid_trace`               | The response trace was dropped. Attest expects an `attest.trace` document in this field.                  |
 
 Ctrl-C or SIGTERM returns the top-level `cancelled` error with exit 130. List the installed
 grammar and catalog with `attest help agent add --output json` and `attest errors --output json`.
