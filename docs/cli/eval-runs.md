@@ -224,6 +224,16 @@ Exit 1 covers both a completed run with verdict `fail` and invalid project data.
 `result.verdict`, not the exit code alone. [Exit codes](../reference/exit-codes.md) lists every
 code and the JSONL consistency rules.
 
+### Pass gates
+
+Each test must satisfy every limit in its pass gate. A test without a gate
+requires every selected case to pass. An agent error envelope fails its case.
+Infrastructure errors still end the run with exit 4.
+
+The result, `show run`, and JUnit include each gate decision, such as
+`18 of 20 passed, gate 85% minimum: PASS`. Individual cases retain their
+verdicts in JUnit, even when the test meets its gate.
+
 ## Cancel a run
 
 From another process in the same project, address the immutable run id printed by `run_started` or

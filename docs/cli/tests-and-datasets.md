@@ -74,6 +74,16 @@ change, such as `agent_id`, `name`, `add_metrics`, or `remove_metrics`.
 You can also set individual fields under `defaults` and `pass_gate` in JSON.
 A metric with a case override must stay attached while the override exists.
 
+## Set a pass gate
+
+Use `--min-pass-rate 85%` or `--min-pass-rate 0.85` to set the required fraction
+of passing cases. Use `--max-failures 2` to limit cases that did not pass. You
+can set both limits with `test add` or `test edit`. Clear them with
+`test edit smoke --clear-pass-gate` or `pass_gate: null` in a JSON edit request.
+
+Attest warns when a test cannot grade a case. Attach a metric before running
+the test. For a story, at least one of the turns in the run must have a metric.
+
 ## Stories
 
 A story runs and grades several turns as one case. Turn zero uses the case's authored `input`

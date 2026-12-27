@@ -7,6 +7,7 @@ import type { EvalEvent } from '@attest/contracts';
 
 import { EvalEngineError, isCleanupUncertain, safeErrorMessage } from '../errors.js';
 import { withEvalHooks } from '../hooks.js';
+import { evaluatePassGates } from '../pass-gates.js';
 import { createEvalJUnitPayload } from '../junit.js';
 import { failingCasesOf, summarizeEvalCases } from '../normalization.js';
 import type {
@@ -229,6 +230,7 @@ const executeOwned = <Payload, BaselineDiff>(
     let cleanupConfirmed = Exit.isSuccess(cleanup);
     const normalized = records.map((r) => r.normalized);
     const summary = summarizeEvalCases(normalized);
+    const grading = evaluatePassGates(normalized, run.effective_command.resolved.pass_gates);
 
     const statusInputs = (): RunStatusInputs => ({
       callerCancelled: isAborted(options.signal),
@@ -275,7 +277,7 @@ const executeOwned = <Payload, BaselineDiff>(
         const published = yield* attempt(
           () =>
             Effect.gen(function* () {
-              const payload = createEvalJUnitPayload(run.run_id, normalized);
+              const payload = createEvalJUnitPayload(run.run_id, normalized, grading.passGates);
               yield* artifacts.writeJUnitAtomically(junitPath, payload);
 
               return payload;
@@ -327,6 +329,7 @@ const executeOwned = <Payload, BaselineDiff>(
       run,
       summary,
       failingCases: failingCasesOf(normalized),
+      grading,
       terminalFailure,
     };
 

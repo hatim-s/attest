@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
-import type { CaseResult } from '@attest/contracts';
+import { evalRunSchema, parseWithSchema, type CaseResult, type EvalRun } from '@attest/contracts';
+import { evaluatePassGates } from '@attest/runtime';
 import {
   caseReason,
   MAX_PAGE_LIMIT,
@@ -40,12 +41,20 @@ const listRunCases = Effect.fn('listRunCases')(function* (
   store: RunStore,
   runId: string,
   filter: CaseFilter,
+  gates?: EvalRun['effective_command']['resolved']['pass_gates'],
 ) {
   const matching: CaseSummary[] = [];
+  const verdicts: { test_id: string; verdict: CaseSummary['verdict'] }[] = [];
   let cursor: string | undefined;
 
   do {
     const page = yield* store.listCaseSummaries(runId, { cursor, limit: MAX_PAGE_LIMIT });
+
+    if (gates !== undefined)
+      verdicts.push(
+        ...page.items.map(({ suiteName, verdict }) => ({ test_id: suiteName, verdict })),
+      );
+
     matching.push(...page.items.filter(({ verdict }) => filter === 'all' || verdict !== 'pass'));
     cursor = page.nextCursor;
   } while (cursor !== undefined);
@@ -56,8 +65,25 @@ const listRunCases = Effect.fn('listRunCases')(function* (
       store.getCase(runId, suiteName, caseId).pipe(Effect.map(toCaseResult)),
   );
 
-  return { case_filter: filter, cases, omitted_cases: matching.length - cases.length };
+  const result = { case_filter: filter, cases, omitted_cases: matching.length - cases.length };
+
+  return gates === undefined
+    ? result
+    : { ...result, pass_gates: evaluatePassGates(verdicts, gates).passGates };
 });
+
+/** Reads authored gate settings from runs that carry the eval config. */
+const storedPassGates = (
+  config: string,
+): EvalRun['effective_command']['resolved']['pass_gates'] => {
+  try {
+    const parsed = parseWithSchema(evalRunSchema, JSON.parse(config));
+
+    return parsed.ok ? parsed.value.effective_command.resolved.pass_gates : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /** Reads one run with a bounded list of its cases. */
 const showRun = Effect.fn('showRun')(function* (
@@ -69,11 +95,12 @@ const showRun = Effect.fn('showRun')(function* (
       withReadonlyRunStore(project.root, (store) =>
         Effect.gen(function* () {
           const id = yield* resolveRunId(store, options.id);
-          const summary = toSafeRunSummary(yield* store.getRun(id));
+          const record = yield* store.getRun(id);
+          const summary = toSafeRunSummary(record);
 
           const resource: RunShowResource = {
             ...summary,
-            ...(yield* listRunCases(store, id, options.cases)),
+            ...(yield* listRunCases(store, id, options.cases, storedPassGates(record.configJson))),
           };
 
           // Ordinary runs need no story index. It never includes raw prompts or outputs.

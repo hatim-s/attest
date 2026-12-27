@@ -40,4 +40,6 @@ export {
   type ResolvedEvalPlan,
 } from './eval/index.js';
 
+export { evaluatePassGates } from './eval/pass-gates.js';
+
 export { writeModelTurn } from './metrics/judge/model-turn-writer.js';

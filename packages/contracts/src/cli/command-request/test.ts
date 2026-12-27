@@ -7,7 +7,7 @@ import {
   datasetImportMappingSchema,
   datasetResourceSchema,
 } from '../../project/resources/dataset.js';
-import { testResourceSchema } from '../../project/resources/test.js';
+import { testPassGateSchema, testResourceSchema } from '../../project/resources/test.js';
 import { jsonPointerSchema, resourceIdSchema } from '../../project/shared.js';
 
 const importFormatSchema = Schema.Literals(['csv', 'json', 'jsonl']);
@@ -102,7 +102,7 @@ const testEditRequestSchema = mutationRequestSchema('test.edit', {
   add_metrics: Schema.optional(Schema.Array(resourceIdSchema)),
   remove_metrics: Schema.optional(Schema.Array(resourceIdSchema)),
   defaults: testResourceSchema.fields.defaults,
-  pass_gate: testResourceSchema.fields.pass_gate,
+  pass_gate: Schema.optional(Schema.NullOr(testPassGateSchema)),
   turn_writer: testResourceSchema.fields.turn_writer,
 });
 

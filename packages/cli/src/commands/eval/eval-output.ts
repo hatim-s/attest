@@ -68,9 +68,14 @@ const renderHumanFinalResult = (
   if (run === undefined) return resultLine;
   const { runId, selection, summary } = run;
   const [first] = run.failing_cases;
+  const completed = data.result.ok ? data.result.result : undefined;
 
   return [
     `Run ${runId}`,
+    ...(completed?.agent_ids === undefined ? [] : [`  agents: ${completed.agent_ids.join(', ')}`]),
+    ...(completed?.pass_gates ?? []).map(
+      ({ test_id, description }) => `  ${test_id}: ${description}`,
+    ),
     `  cases: ${summary.total_cases}`,
     ...(selection === undefined
       ? []

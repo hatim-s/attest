@@ -164,6 +164,11 @@ describe('runMetricMutationCommand', () => {
         code: 'metric_references_detached',
         message: 'Detached 3 metric references before removal.',
       },
+      {
+        code: 'test_has_no_metrics',
+        message:
+          'Test refund has no metrics, so nothing would be checked. Attach one with attest test edit refund --add-metric <id>.',
+      },
     ]);
 
     const detached = await Effect.runPromiseExit(loadProject({ project: root })).then((exit) =>

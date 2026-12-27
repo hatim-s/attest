@@ -26,17 +26,18 @@ type MetricVerdictEvidence =
   | Pick<Extract<StoredMetricEvaluation, { status: 'error' }>, 'metricName' | 'status'>;
 
 /**
- * Separates a failing metric from missing evidence. Infrastructure or lifecycle failure, an agent
- * error envelope, a repeated metric name, or an expected metric that never evaluated makes the
+ * Separates a failing metric from missing evidence. Infrastructure or lifecycle failure, a repeated metric name, or an expected metric that never evaluated makes the
  * case an error; otherwise any failed expected metric fails it.
  */
 const computeCaseVerdict = (
   evidence: CaseVerdictEvidence,
   metrics: readonly MetricVerdictEvidence[],
 ): CaseVerdict => {
-  if (evidence.outcome !== 'completed' || evidence.lifecycleFailed || evidence.agentErrored) {
+  if (evidence.outcome !== 'completed' || evidence.lifecycleFailed) {
     return 'error';
   }
+
+  if (evidence.agentErrored) return 'fail';
 
   const metricsByName = new Map<string, MetricVerdictEvidence>();
 

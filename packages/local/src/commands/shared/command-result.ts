@@ -83,6 +83,7 @@ type ResourceListResult =
 type CaseFilter = 'all' | 'failing';
 
 type RunShowResource = RunListItem & {
+  pass_gates?: readonly import('@attest/contracts').EvalPassGateResult[];
   case_filter: CaseFilter;
   cases: readonly CaseResult[];
   /** Matching cases left out of `cases`. */

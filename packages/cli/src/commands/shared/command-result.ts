@@ -231,6 +231,9 @@ const renderCommandResult = (
 ): string =>
   output === 'json'
     ? serializeCliResult(createCliSuccessResult(command, commandResult.result, commandResult))
-    : renderHumanCommandResult(command, commandResult);
+    : [
+        renderHumanCommandResult(command, commandResult),
+        ...(commandResult.warnings ?? []).map(({ message }) => `Warning: ${message}`),
+      ].join('\n');
 
 export { renderCommandResult, renderResult };

@@ -99,7 +99,18 @@ const evalRunCompletedEventSchema = evalEventVariant(
   }),
 );
 
+const evalPassGateResultSchema = Schema.Struct({
+  test_id: resourceIdSchema,
+  passed_cases: nonnegativeIntegerSchema,
+  total_cases: nonnegativeIntegerSchema,
+  verdict: Schema.Literals(['pass', 'fail']),
+  description: Schema.String,
+});
+
+type EvalPassGateResult = typeof evalPassGateResultSchema.Type;
+
 const evalRunResultPayloadFields = {
+  pass_gates: Schema.optional(Schema.Array(evalPassGateResultSchema)),
   agent_ids: Schema.optional(Schema.Array(resourceIdSchema)),
   run_id: evalRunIdSchema,
   snapshot_hash: sha256Schema,
@@ -173,6 +184,7 @@ export {
   evalRunStartedEventSchema,
   evalRunSummarySchema,
   type EvalEvent,
+  type EvalPassGateResult,
   type EvalFinalResultData,
   type EvalRunFailureDetails,
   type EvalRunSummary,

@@ -23,7 +23,9 @@ import {
   assertSnapshotHashes,
   createExecutionId,
   expandTestCases,
-  resolveMetrics,
+  hasGradingMetrics,
+  resolveGradingMetrics,
+  ungradedTestMessage,
   type ResolvedEvalMetric,
 } from './eval-case-expansion.js';
 
@@ -261,6 +263,13 @@ const resolveEvalRun = (
 
       if (missing) throw new EvalResolutionError('project_invalid', missing.message, missing);
 
+      const grading = resolveGradingMetrics(test, testCase, metricsById, request.first_turn_only);
+
+      if (!hasGradingMetrics(grading))
+        throw new EvalResolutionError('project_invalid', ungradedTestMessage(test.id), {
+          details: { test_id, case_id: testCase.id },
+        });
+
       return {
         agent,
         attempt_timeout_ms: test.defaults?.timeout_ms ?? agent.timeouts?.attempt_ms ?? timeoutMs,
@@ -269,10 +278,7 @@ const resolveEvalRun = (
         concurrency,
         configured_index,
         execution_id: createExecutionId(project.project.project_id, test_id, testCase.id),
-        metrics: resolveMetrics(test, testCase, metricsById),
-        storyMetrics: testCase.story?.turns.map((turn) =>
-          resolveMetrics(test, testCase, metricsById, turn.metric_overrides),
-        ),
+        ...grading,
         turnWriter,
         source,
         test,
@@ -356,6 +362,12 @@ const resolveEvalRun = (
     output: request.output,
     watch: 'watch' in request ? (request.watch ?? false) : false,
   };
+
+  const passGates = selectedTests.flatMap(({ test }) =>
+    test.pass_gate === undefined ? [] : [{ test_id: test.id, gate: test.pass_gate }],
+  );
+
+  if (passGates.length > 0) resolved = { ...resolved, pass_gates: passGates };
 
   if (execution !== undefined) resolved = { ...resolved, execution };
 

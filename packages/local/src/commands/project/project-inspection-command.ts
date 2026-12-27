@@ -6,6 +6,7 @@ import type {
   ProjectShowResult,
   ProjectValidateResult,
 } from '../shared/command-result.js';
+import { ungradedTestWarnings } from '../test/ungraded-test-warnings.js';
 import { loadCommandProject } from './load-command-project.js';
 
 type ProjectInspectionOptions = {
@@ -65,6 +66,7 @@ const runProjectValidateCommand = Effect.fn('runProjectValidateCommand')(functio
     projectHashBefore: loaded.projectHash,
     projectHashAfter: loaded.projectHash,
     result: { valid: true as const, project_hash: loaded.projectHash, counts },
+    warnings: ungradedTestWarnings(loaded),
   } satisfies CommandResult<'project-validate', ProjectValidateResult>;
 });
 

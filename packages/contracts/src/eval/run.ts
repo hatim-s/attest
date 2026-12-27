@@ -13,6 +13,7 @@ import {
   resourceIdSchema,
   sha256Schema,
 } from '../project/shared.js';
+import { testPassGateSchema } from '../project/resources/test.js';
 import { evalExecutionConfigSchema } from '../project/eval-execution.js';
 import { COMMAND_REQUEST_SCHEMA_ID, EVAL_RUN_SCHEMA_ID } from '../schema/identifiers.js';
 
@@ -116,6 +117,14 @@ const evalRunEffectiveCommandSchema = Schema.Struct({
   request: evalRunRequestSchema,
   resolved: Schema.Struct({
     agent_ids: Schema.optional(Schema.Array(resourceIdSchema)),
+    pass_gates: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          test_id: resourceIdSchema,
+          gate: testPassGateSchema,
+        }),
+      ),
+    ),
     concurrency: positiveIntegerSchema,
     timeout_ms: durationMillisecondsSchema,
     output: evalOutputModeSchema,

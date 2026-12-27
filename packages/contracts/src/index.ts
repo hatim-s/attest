@@ -274,6 +274,7 @@ export {
 
 export type {
   EvalEvent,
+  EvalPassGateResult,
   EvalFinalResultData,
   EvalRunFailureDetails,
   EvalRunSummary,

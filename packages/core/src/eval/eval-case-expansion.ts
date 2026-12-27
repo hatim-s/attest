@@ -189,6 +189,32 @@ const resolveMetrics = (
   });
 };
 
+/** Resolves the metrics for the initial prompt and each follow-up that will run. */
+const resolveGradingMetrics = (
+  test: TestResource,
+  testCase: TestCase,
+  metricsById: ReadonlyMap<string, MetricResource>,
+  firstTurnOnly?: boolean,
+) => ({
+  metrics: resolveMetrics(test, testCase, metricsById),
+  storyMetrics: firstTurnOnly
+    ? undefined
+    : testCase.story?.turns.map((turn) =>
+        resolveMetrics(test, testCase, metricsById, turn.metric_overrides),
+      ),
+});
+
+/** A story can be graded by metrics from any executed turn. */
+const hasGradingMetrics = ({
+  metrics,
+  storyMetrics,
+}: ReturnType<typeof resolveGradingMetrics>): boolean =>
+  metrics.length > 0 || storyMetrics?.some((group) => group.length > 0) === true;
+
+/** Explains why a case with no effective metrics cannot be graded. */
+const ungradedTestMessage = (testId: string): string =>
+  `Test ${testId} has no metrics, so nothing would be checked. Attach one with attest test edit ${testId} --add-metric <id>.`;
+
 /** Generates a move-stable logical execution id from project, test, and authored case identity. */
 const createExecutionId = (projectId: string, testId: string, caseId: string): string =>
   contentHash({ case_id: caseId, project_id: projectId, test_id: testId });
@@ -197,6 +223,9 @@ export {
   assertSnapshotHashes,
   createExecutionId,
   expandTestCases,
+  hasGradingMetrics,
+  resolveGradingMetrics,
   resolveMetrics,
+  ungradedTestMessage,
   type ResolvedEvalMetric,
 };

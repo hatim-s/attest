@@ -18,7 +18,7 @@ const editTest = Effect.fn('editTest')(function* (
     !request.add_metrics?.length &&
     !request.remove_metrics?.length &&
     !Object.keys(request.defaults ?? {}).length &&
-    !Object.keys(request.pass_gate ?? {}).length
+    request.pass_gate === undefined
   ) {
     return yield* new LocalError('cli_usage', `No changes to test ${request.test_id}.`, {
       path: request.test_id,
@@ -41,8 +41,11 @@ const editTest = Effect.fn('editTest')(function* (
   if (request.defaults !== undefined && Object.keys(request.defaults).length > 0)
     test = { ...test, defaults: { ...test.defaults, ...request.defaults } };
 
-  if (request.pass_gate !== undefined && Object.keys(request.pass_gate).length > 0)
+  if (request.pass_gate === null) {
+    test = { ...test, pass_gate: undefined };
+  } else if (request.pass_gate !== undefined && Object.keys(request.pass_gate).length > 0) {
     test = { ...test, pass_gate: { ...test.pass_gate, ...request.pass_gate } };
+  }
 
   const attached = new Set(original.metrics.map(({ metric_id }) => metric_id));
   const additions = new Set<string>();

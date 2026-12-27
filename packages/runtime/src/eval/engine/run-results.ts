@@ -14,6 +14,7 @@ import {
 
 import { toSampledCaseList } from '@attest/core';
 
+import type { evaluatePassGates } from '../pass-gates.js';
 import { summarizeEvalCases } from '../normalization.js';
 import type {
   EvalExecutionResult,
@@ -38,6 +39,7 @@ type RunResultFacts = {
   run: Readonly<EvalRun>;
   summary: EvalRunSummary;
   failingCases: FailingCaseList;
+  grading: ReturnType<typeof evaluatePassGates>;
   terminalFailure: EvalTerminalFailureFactory;
 };
 
@@ -46,8 +48,13 @@ const sampledCasesOf = ({ snapshot }: Readonly<EvalRun>): SampledCaseList | unde
   snapshot.selection?.sample === undefined ? undefined : toSampledCaseList(snapshot.selected_cases);
 
 /** Builds the completed pass/fail envelope shared by JSON and the final JSONL event. */
-const completedResult = ({ run, summary, failingCases }: RunResultFacts): EvalFinalResultData => {
-  const verdict = summary.failed_cases === 0 ? 'pass' : 'fail';
+const completedResult = ({
+  run,
+  summary,
+  failingCases,
+  grading,
+}: RunResultFacts): EvalFinalResultData => {
+  const { verdict, passGates } = grading;
 
   const sharedResult = {
     schema: CLI_RESULT_SCHEMA_ID,
@@ -63,6 +70,7 @@ const completedResult = ({ run, summary, failingCases }: RunResultFacts): EvalFi
 
   const payload = {
     agent_ids: run.effective_command.resolved.agent_ids,
+    pass_gates: passGates.length === 0 ? undefined : passGates,
     run_id: run.run_id,
     snapshot_hash: run.snapshot_hash,
     status: 'completed' as const,

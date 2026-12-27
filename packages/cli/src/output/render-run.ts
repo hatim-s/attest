@@ -11,6 +11,8 @@ const renderRun = (run: RunShowResource): string => {
   return [
     `Run ${id}`,
     `  status: ${run.status}`,
+    ...(run.agent_ids === undefined ? [] : [`  agents: ${run.agent_ids.join(', ')}`]),
+    ...(run.pass_gates ?? []).map(({ test_id, description }) => `  ${test_id}: ${description}`),
     `  created: ${run.createdAt}`,
     ...(run.finishedAt === undefined ? [] : [`  finished: ${run.finishedAt}`]),
     ...(run.gitSha === undefined ? [] : [`  commit: ${run.gitSha}${branch}`]),

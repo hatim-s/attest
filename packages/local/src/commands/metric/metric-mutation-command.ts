@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import type { CommandRequest, MetricResource, ProjectResources, TestCase } from '@attest/contracts';
 
+import { ungradedTestWarnings } from '../test/ungraded-test-warnings.js';
 import { LocalError } from '../../errors/index.js';
 import { caseMetricReferences } from '../../project/case-metric-references.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
@@ -261,7 +262,17 @@ const runMetricMutationCommand = Effect.fn('runMetricMutationCommand')(function*
       resource: { id: built.metric.id, type: 'metric' as const },
       operations: mutation.diff.operations,
     },
-    warnings: built.warnings?.map((message) => ({ code: 'metric_references_detached', message })),
+    warnings: [
+      ...(built.warnings ?? []).map((message) => ({ code: 'metric_references_detached', message })),
+      ...(options.request.command === 'metric.remove' && options.request.detach === true
+        ? ungradedTestWarnings(
+            built.candidate,
+            loaded.tests
+              .filter((test) => test.metrics.some(({ metric_id }) => metric_id === built.metric.id))
+              .map(({ id }) => id),
+          )
+        : []),
+    ],
   } satisfies CommandResult<'mutation', MutationResult>;
 });
 
