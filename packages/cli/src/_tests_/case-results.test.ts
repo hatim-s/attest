@@ -181,7 +181,7 @@ it('explains every case that did not pass, in the run and when it is read back',
 }, 120_000);
 
 const addAnswer = (expected: string) => [
-  ...['test', 'case', 'add', 'first', '--id', 'answer', '--input', '"yes"'],
+  ...['test', 'case', 'add', 'first', 'answer', '--input', '"yes"'],
   ...['--expected', JSON.stringify(expected)],
 ];
 
@@ -269,16 +269,7 @@ it('says which field is too long', async () => {
   const root = await createAnswerProject();
   const long = 'a'.repeat(201);
 
-  const added = await runCommand(root, [
-    'test',
-    'case',
-    'add',
-    'first',
-    '--id',
-    long,
-    '--input',
-    '1',
-  ]);
+  const added = await runCommand(root, ['test', 'case', 'add', 'first', long, '--input', '1']);
 
   expect(added.exitCode).toBe(2);
   expect(added.errors.join('\n')).toContain('/case/id: must have at most 200 characters');

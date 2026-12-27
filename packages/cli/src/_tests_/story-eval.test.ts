@@ -286,7 +286,7 @@ it('hides a value bound to the turn writer from turns recorded before the writer
       'KEY=STORY_WRITER_KEY',
     ],
     ['test', 'add', 'talk', '--agent', 'leaky', '--turn-writer-agent', 'customer'],
-    ['test', 'case', 'add', 'talk', '--id', 'one', '--input', '"Hi"', '--turn', turn],
+    ['test', 'case', 'add', 'talk', 'one', '--input', '"Hi"', '--turn', turn],
   ]) {
     const setup = await runJson(root, args);
     expect(setup.exitCode, JSON.stringify(setup.document)).toBe(0);

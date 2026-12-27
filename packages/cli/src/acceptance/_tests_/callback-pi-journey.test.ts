@@ -188,7 +188,7 @@ const runCallbackJourney = async (mockPiFlags: readonly string[]): Promise<Journ
       ['agent', 'import', './pi-agent.json', '--as', 'pi'],
       ['metric', 'add', 'answer', '--preset', 'command', '--argv-json', '["node","score.mjs"]'],
       ['test', 'add', TEST_ID, '--agent', 'pi', '--metric', 'answer'],
-      ['test', 'case', 'add', TEST_ID, '--id', CASE_ID, '--input', '"Write answer.ts"'],
+      ['test', 'case', 'add', TEST_ID, CASE_ID, '--input', '"Write answer.ts"'],
     ];
 
     for (const argv of commands) await runOk(packed, [...argv, '--output', 'json'], root);

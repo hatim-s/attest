@@ -30,7 +30,6 @@ import { registerTestMutationAction, runAndRenderTestMutation } from './run-test
 type CaseAddOptions = MutationCliOptions & {
   expected?: string;
   folder?: string;
-  id?: string;
   input?: string;
   params?: string;
   tag?: string[];
@@ -54,7 +53,7 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
 
   const caseAdd = addMutationOptions(testCase.command('add').description('Add one direct case.'))
     .argument('[test-id]', 'test id')
-    .option('--id <case-id>', 'case id; generated from logical content when omitted')
+    .argument('[case-id]', 'case id; made from the content when omitted')
     .option('--input <json>', 'case input; text that is not JSON is read as text')
     .option('--expected <json>', 'expected value; text that is not JSON is read as text')
     .option('--params <json>', 'optional params object JSON')
@@ -64,7 +63,7 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
 
   registerTestMutationAction(caseAdd, context, {
     command: 'test.case.add',
-    build: function* ([testId], options: CaseAddOptions, prompt) {
+    build: function* ([testId, caseId], options: CaseAddOptions, prompt) {
       const { parseJsonFlag, readValueFlag, validateCommandRequest } = yield* localTest;
 
       const inputText = yield* requiredInput(
@@ -76,7 +75,7 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
       const input = yield* readValueFlag(inputText, '--input');
       const authoredCase: AuthoredCaseDraft = { input };
 
-      if (options.id !== undefined) authoredCase.id = options.id;
+      if (caseId !== undefined) authoredCase.id = caseId;
 
       if (options.expected !== undefined)
         authoredCase.expected = yield* readValueFlag(options.expected, '--expected');
@@ -114,7 +113,7 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
 
   setMutationHelp(caseAdd, {
     examples: [
-      'attest test case add smoke --input "refund policy" --expected "30 days"',
+      'attest test case add smoke refund --input "refund policy" --expected "30 days"',
       'attest test case add smoke --input \'{"question":"ping"}\'',
     ],
   });

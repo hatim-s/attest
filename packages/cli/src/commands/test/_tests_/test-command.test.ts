@@ -49,7 +49,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
 
     const commands = [
       ['test', 'add', 'smoke', '--agent', 'support'],
-      ['test', 'case', 'add', 'smoke', '--id', 'ping', '--input', '{"question":"ping"}'],
+      ['test', 'case', 'add', 'smoke', 'ping', '--input', '{"question":"ping"}'],
     ];
 
     for (const argv of commands) expect((await runJson(root, argv)).exitCode).toBe(0);

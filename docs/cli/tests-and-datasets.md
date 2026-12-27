@@ -47,7 +47,7 @@ tags filter a dataset to rows containing every configured tag.
 
 ```sh
 attest test add smoke --agent support --metric exact --output json
-attest test case add smoke --id ping --input '"ping"' --expected '"pong"' --tag fast
+attest test case add smoke ping --input '"ping"' --expected '"pong"' --tag fast
 attest test dataset add smoke regression --name "Regression set"
 attest test dataset attach smoke shared --tag billing
 ```
@@ -119,7 +119,7 @@ For `test.add` it belongs inside `test`. For `test.edit` it belongs alongside `t
 For direct authoring, repeat `--turn` in display order.
 
 ```sh
-attest test case add shipping --id label --input '"Create a label for Paris."' \
+attest test case add shipping label --input '"Create a label for Paris."' \
   --turn '{"id":"weight","input":{"kg":2}}' \
   --turn '{"id":"confirm","generate":"Ask the agent to confirm the label."}'
 ```

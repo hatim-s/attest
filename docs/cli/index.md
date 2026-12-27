@@ -92,7 +92,8 @@ Every command follows these rules, and a new command must too.
   `output_path`. An extra file next to the result has a flag named after its format, such as
   `--junit`.
 - `add` takes the new id as an argument. `import` takes it as `--as`, because its argument is the
-  source. A case can go without an id, so `test case add` takes it as `--id`.
+  source. Only a case can go without an id: `test case add <test-id> [case-id]` makes one from the
+  content.
 - A change that needs `--yes` fails with `cli_missing_input` and the path `--yes`.
 - The files under `.attest/` and `ATTEST_HOME` and the HTTP routes of `attest web` are not command
   output and keep their own names.

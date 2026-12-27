@@ -101,10 +101,10 @@ const assertNewCase = Effect.fn('assertNewCase')(function* (
     'project_invalid',
     `Case ${caseId} already exists in test ${test.id}.`,
     {
-      path: '--id',
+      path: '<case-id>',
       hint: generated
-        ? 'The id comes from the content, so the same case is there already. Pass --id to keep both.'
-        : `Pass another --id, or remove the old case first with \`attest test case remove ${test.id} ${caseId} --yes\`.`,
+        ? 'The id comes from the content, so the same case is there already. To keep both, pass a case id after the test id.'
+        : `Choose another case id, or remove the old case first with \`attest test case remove ${test.id} ${caseId} --yes\`.`,
     },
   );
 });
