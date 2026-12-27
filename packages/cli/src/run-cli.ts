@@ -158,7 +158,7 @@ const runCli = async (argv: string[], options: RunCliOptions = {}): Promise<numb
           outputSignal,
           onInterrupt: (id) => {
             io.error(`Cancelling run ${id}. Press Ctrl+C again to stop now.`);
-            io.error('The after_run hook runs during cancellation cleanup.');
+            io.error('Waiting for run cleanup, including the after_run hook if configured.');
           },
           onForce: (id) =>
             Effect.runPromiseExit(

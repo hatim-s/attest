@@ -217,11 +217,13 @@ Every hook receives `ATTEST_PROJECT_ROOT` and
 `ATTEST_RUN_ID`. Case hooks also receive `ATTEST_WORKER_INDEX`, `ATTEST_TEST_ID`, and
 `ATTEST_CASE_ID`. `ATTEST_WORKER_DIRECTORY` is present only when explicit workers are configured;
 file cleanup hooks should require it before changing files. Completion hooks receive `ATTEST_CASE_OUTCOME` or
-`ATTEST_RUN_STATUS` and `ATTEST_RUN_SUMMARY`. A hook spawn, timeout, exit, or cleanup failure fails
-the run. Attest still invokes `after_case` after a case failure. It invokes
-`after_run` after runner cleanup and before making the run terminal. A failed
-`before_run` or `after_run` command records the hook, exit code, and redacted
-stderr in the run's failure reason.
+`ATTEST_RUN_STATUS` and `ATTEST_RUN_SUMMARY`. Hook spawn, timeout and nonzero exit are failures.
+Attest warns when process cleanup cannot be confirmed. Attest still invokes
+`after_case` after a case failure. The run deadline and first Ctrl+C stop
+`before_run`. Attest runs `after_run` during cleanup, before finalization,
+using the hook's own timeout. A second Ctrl+C stops it along with other
+processes owned by the run. A nonzero hook exit includes the hook name,
+exit code and the latest redacted stderr. Run hook failures appear in `show run`.
 Runs without `defaults.eval.workers` retain the existing per-attempt temporary-directory behavior.
 Worker directories currently require `native_cli` agents. Lifecycle hooks without workers remain
 available to other transports.

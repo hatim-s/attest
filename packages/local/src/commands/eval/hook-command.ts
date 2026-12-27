@@ -14,7 +14,9 @@ import { LocalError } from '../../errors/index.js';
 
 const HOOK_TERMINATION_GRACE_MS = 1_000;
 
-const RUN_HOOK_STDERR_BYTES = 4_096;
+const HOOK_STDERR_BYTES = 4_096;
+
+const HOOK_STDERR_CAPTURE_BYTES = 1_048_576;
 
 type HookCommand = { argv: readonly string[]; timeout_ms?: number };
 
@@ -36,6 +38,37 @@ class HookCommandError extends LocalError {
  * check; the signal can abort while the hook spawns.
  */
 const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
+
+/** Keeps whole raw evidence until it can be redacted, then retains the newest safe bytes. */
+const hookStderr = (
+  chunks: readonly Buffer[],
+  size: number,
+  env: Record<string, string>,
+): string => {
+  if (size === 0) return '';
+
+  if (size > HOOK_STDERR_CAPTURE_BYTES)
+    return ' Stderr omitted because it exceeded the capture limit.';
+
+  const secrets = Object.entries({ ...process.env, ...env }).flatMap(([key, value]) =>
+    value !== undefined && isSensitiveFieldName(key) ? [value] : [],
+  );
+
+  const redacted = redactTransportText(
+    Buffer.concat(chunks, size).toString('utf8'),
+    secrets,
+  ).trim();
+
+  if (redacted.length === 0) return '';
+  const bytes = Buffer.from(redacted, 'utf8');
+
+  if (bytes.length <= HOOK_STDERR_BYTES) return ` Stderr: ${redacted}`;
+  let start = bytes.length - HOOK_STDERR_BYTES;
+
+  while (((bytes[start] ?? 0) & 0xc0) === 0x80) start += 1;
+
+  return ` Stderr: [stderr truncated]\n${bytes.toString('utf8', start)}`;
+};
 
 /** Runs one argv-only hook with identity-checked process-tree cleanup on every terminal path. */
 const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
@@ -63,15 +96,17 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
 
       child.stdin?.end();
       child.stdout?.resume();
-      const captureStderr = options.phase === 'before_run' || options.phase === 'after_run';
-      const stderr = Buffer.alloc(captureStderr ? RUN_HOOK_STDERR_BYTES : 0);
+      const stderr: Buffer[] = [];
       let stderrLength = 0;
 
-      if (captureStderr) {
-        child.stderr?.on('data', (chunk: Buffer) => {
-          stderrLength += chunk.copy(stderr, stderrLength);
-        });
-      } else child.stderr?.resume();
+      child.stderr?.on('data', (chunk: Buffer) => {
+        if (stderrLength > HOOK_STDERR_CAPTURE_BYTES) return;
+
+        stderrLength += chunk.byteLength;
+
+        if (stderrLength > HOOK_STDERR_CAPTURE_BYTES) stderr.length = 0;
+        else stderr.push(chunk);
+      });
 
       const descendantSnapshots: ProcessSnapshot[] = [];
 
@@ -164,16 +199,7 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
         );
 
       if (result.exitCode !== 0) {
-        const secrets = Object.entries({ ...process.env, ...options.env }).flatMap(
-          ([key, value]) => (value !== undefined && isSensitiveFieldName(key) ? [value] : []),
-        );
-
-        const excerpt = redactTransportText(
-          stderr.toString('utf8', 0, stderrLength).trim(),
-          secrets,
-        );
-
-        const diagnostic = excerpt.length === 0 ? '' : ` Stderr: ${excerpt}`;
+        const diagnostic = hookStderr(stderr, stderrLength, options.env);
 
         return yield* Effect.fail(
           new HookCommandError(
