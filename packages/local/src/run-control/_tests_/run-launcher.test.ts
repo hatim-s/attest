@@ -5,6 +5,7 @@ import * as Context from 'effect/Context';
 import * as Cause from 'effect/Cause';
 import { CancellationRegistry } from '../../commands/eval/eval-cancellation-registry.js';
 import { valueFromExit } from '../../internal/effect-exit.js';
+import { currentProcessOwner } from '../../internal/process-presence.js';
 import * as Effect from 'effect/Effect';
 import { stripStruct } from '@attest/contracts';
 import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -421,10 +422,12 @@ describe('createRunLauncher', { timeout: 20_000 }, () => {
     const runId = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
     const registry = join(root, '.attest', 'eval-runs');
     await mkdir(registry, { recursive: true });
-    // The parent process stands in for a terminal `attest eval run` that registered this run.
+    // This process stands in for a terminal `attest eval run`. The launcher holds no controller
+    // for the token, so it has to ask through the registry.
+    const owner = await Effect.runPromiseExit(currentProcessOwner()).then(valueFromExit);
     await writeFile(
       join(registry, `${runId}.json`),
-      JSON.stringify({ pid: process.ppid, run_id: runId, token: 'terminal-run' }),
+      JSON.stringify({ ...owner, run_id: runId, token: 'terminal-run' }),
     );
 
     expect(
