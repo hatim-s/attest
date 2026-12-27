@@ -11,7 +11,6 @@ import type {
   EvalRunSelectedCase,
   EvalRunSummary,
   InvocationErrorCode,
-  JsonValue,
   TestCase,
   Trace,
 } from '@attest/contracts';

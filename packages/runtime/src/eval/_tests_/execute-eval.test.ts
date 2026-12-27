@@ -471,6 +471,7 @@ describe('executeResolvedEvalPlan', () => {
   it('fits the final result in one event when every id, seed and reason has its longest size', async () => {
     const testId = 't'.repeat(200);
     const caseIds = Array.from({ length: 30 }, (_, index) => `c${index}-`.padEnd(200, 'c'));
+
     const plan = createPlan(
       caseIds.map((caseId) => ({ caseId, testId })),
       { baseline: true },
@@ -512,10 +513,12 @@ describe('executeResolvedEvalPlan', () => {
 
     expect(result).toMatchObject({ status: 'completed', exit_code: 1 });
     expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
+
     if (!result.final_result.result.ok) throw new Error('Expected a completed run.');
 
     // Each list names what fits and counts the rest.
     const lists = result.final_result.result.result;
+
     if (lists.verdict !== 'fail') throw new Error('Expected a failing verdict.');
     expect(lists.failing_cases.length + lists.omitted_failing_cases).toBe(total);
     expect(lists.sampled_cases!.length + lists.omitted_sampled_cases!).toBe(total);

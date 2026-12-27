@@ -279,13 +279,16 @@ it('says which field is too long', async () => {
     '--input',
     '1',
   ]);
+
   expect(added.exitCode).toBe(2);
   expect(added.errors.join('\n')).toContain('/case/id: must have at most 200 characters');
 
   await writeFile(join(root, 'long.json'), JSON.stringify([{ id: long, input: 1 }]));
+
   const imported = await runCommand(root, [
     ...['test', 'dataset', 'import', 'first', './long.json', '--as', 'long'],
   ]);
+
   expect(imported.exitCode).toBe(1);
   expect(imported.errors.join('\n')).toContain('must have at most 200 characters');
 
