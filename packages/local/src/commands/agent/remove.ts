@@ -6,7 +6,7 @@ import { findResource } from '../shared/resource-lookup.js';
 import { mutationResult } from './agent-mutation.js';
 import type { AgentMutationCommandOptions, AgentRequest } from './types.js';
 
-/** Removes an unreferenced agent, or explicitly cascades dependent tests with --detach. */
+/** Removes an unreferenced agent, or explicitly cascades dependent tests with --cascade. */
 const runAgentRemoveCommand = Effect.fn('runAgentRemoveCommand')(function* (
   options: AgentMutationCommandOptions<AgentRequest<'agent.remove'>>,
 ) {
@@ -26,10 +26,21 @@ const runAgentRemoveCommand = Effect.fn('runAgentRemoveCommand')(function* (
       (turn_writer && 'agent_id' in turn_writer && turn_writer.agent_id === request.agent_id),
   );
 
-  if (dependentTests.length > 0 && request.detach !== true) {
+  if (dependentTests.length > 0 && request.cascade !== true) {
+    const reassignCommands = dependentTests.map(({ id, agent_id, turn_writer }) => {
+      const flags = [];
+
+      if (agent_id === request.agent_id) flags.push('--agent <other>');
+
+      if (turn_writer && 'agent_id' in turn_writer && turn_writer.agent_id === request.agent_id)
+        flags.push('--turn-writer-agent <other>');
+
+      return `\`attest test edit ${id} ${flags.join(' ')}\``;
+    });
+
     return yield* new LocalError('project_invalid', 'Agent is referenced by tests.', {
       path: request.agent_id,
-      hint: 'Rename the reference, remove the dependent tests, or pass `--detach` to cascade them.',
+      hint: `Reassign the agent with ${reassignCommands.join(', ')}, then retry. Pass \`--cascade\` to delete the dependent tests.`,
       details: { dependent_test_ids: dependentTests.map(({ id }) => id) },
     });
   }
@@ -42,10 +53,16 @@ const runAgentRemoveCommand = Effect.fn('runAgentRemoveCommand')(function* (
     tests: loaded.tests.filter((test) => !dependentTests.includes(test)),
   };
 
-  const warnings =
-    dependentTests.length === 0
-      ? []
-      : [`Removed dependent tests: ${dependentTests.map(({ id }) => id).join(', ')}`];
+  const warnings = dependentTests.map(({ id, cases, datasets }) => {
+    const directCases = `${cases.length} direct case${cases.length === 1 ? '' : 's'}`;
+
+    const attachments =
+      datasets.length === 0
+        ? ''
+        : ` and ${datasets.length} dataset attachment${datasets.length === 1 ? '' : 's'}`;
+
+    return `Cascade deletes test ${id} with ${directCases}${attachments}.`;
+  });
 
   return yield* mutationResult({
     loaded,

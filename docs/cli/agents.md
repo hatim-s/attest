@@ -185,6 +185,24 @@ attest agent test --from-json ./agent-test.json --output json
 `--watch` is human-only. `--record` stores the probe as a run in `.attest/runs.db`. A probe without
 it does not write to the run store. Configured sandbox artifact export can still write files. For rename and remove, see [Rename and remove](./index.md#rename-and-remove).
 
+## Remove an agent
+
+Reassign each dependent test before removal. For tests that use the agent as
+their story turn writer, use `--turn-writer-agent` to reassign the writer.
+
+```sh
+attest test edit smoke --agent support-v2
+attest agent remove support --yes
+```
+
+To delete the dependent tests and their direct cases, preview the cascade before
+confirming. Shared dataset files stay in the project.
+
+```sh
+attest agent remove support --cascade --dry-run
+attest agent remove support --cascade --yes
+```
+
 ## Agent-readable contract
 
 See [Repair steps for agents](../reference/errors.md#repair-steps-for-agents).

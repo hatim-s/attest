@@ -3920,13 +3920,7 @@
           "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
           "type": "string"
         },
-        "command": {
-          "enum": [
-            "agent.remove"
-          ],
-          "type": "string"
-        },
-        "detach": {
+        "cascade": {
           "anyOf": [
             {
               "type": "boolean"
@@ -3935,6 +3929,12 @@
               "not": {}
             }
           ]
+        },
+        "command": {
+          "enum": [
+            "agent.remove"
+          ],
+          "type": "string"
         },
         "dry_run": {
           "anyOf": [

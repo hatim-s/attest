@@ -31,10 +31,10 @@ Reference:
 
 CLI guides:
 
-- docs/cli/agents.md
-- docs/cli/tests-and-datasets.md
-- docs/cli/metrics.md
-- docs/cli/eval-runs.md
+- docs/cli/agents.md covers replacing definitions and previewing `agent remove --cascade`.
+- docs/cli/tests-and-datasets.md covers `test edit` for changing a test in place.
+- docs/cli/metrics.md covers replacing metric definitions with `--replace`.
+- docs/cli/eval-runs.md covers comparing versions with `eval run --agent` and `attest diff`.
 
 Integration guides:
 

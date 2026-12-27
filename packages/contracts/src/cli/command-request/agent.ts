@@ -66,7 +66,7 @@ const agentRenameRequestSchema = mutationRequestSchema('agent.rename', {
 
 const agentRemoveRequestSchema = mutationRequestSchema('agent.remove', {
   agent_id: resourceIdSchema,
-  detach: Schema.optional(Schema.Boolean),
+  cascade: Schema.optional(Schema.Boolean),
 });
 
 const agentTestRequestSchema = Schema.Struct({

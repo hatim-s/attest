@@ -385,47 +385,93 @@ describe('agent commands', () => {
     });
   });
 
-  it('renames references and removes a referenced agent only with --detach and --yes', async () => {
+  it('renames references and removes a referenced agent only with --cascade and --yes', async () => {
     const root = await createFixtureProject();
+    expect(
+      (
+        await runJson(root, [
+          'test',
+          'case',
+          'add',
+          'refund',
+          '--id',
+          'direct',
+          '--input',
+          '"example"',
+        ])
+      ).exitCode,
+    ).toBe(0);
+
     const renamed = await runJson(root, ['agent', 'rename', 'support', 'support-renamed']);
     expect(renamed.exitCode).toBe(0);
 
     const blocked = await runJson(root, ['agent', 'remove', 'support-renamed']);
     expect(blocked.exitCode).toBe(1);
-    expect(blocked.document).toMatchObject({ error: { code: 'project_invalid' } });
+    expect(blocked.document).toMatchObject({
+      error: {
+        code: 'project_invalid',
+        hint: 'Reassign the agent with `attest test edit refund --agent <other>`, then retry. Pass `--cascade` to delete the dependent tests.',
+      },
+    });
 
     const humanPreview = await runCommand(root, [
       'agent',
       'remove',
       'support-renamed',
-      '--detach',
+      '--cascade',
       '--dry-run',
     ]);
 
     expect(humanPreview.exitCode).toBe(0);
-    expect(humanPreview.output.join('\n')).toContain('Warning: Removed dependent tests: refund');
+    const deletion = 'Cascade deletes test refund with 1 direct case and 1 dataset attachment.';
+
+    expect(humanPreview.output.join('\n')).toContain(deletion);
 
     const before = await snapshotTree(root);
-    const unconfirmed = await runJson(root, ['agent', 'remove', 'support-renamed', '--detach']);
+    const unconfirmed = await runJson(root, ['agent', 'remove', 'support-renamed', '--cascade']);
     expect(unconfirmed.exitCode).toBe(2);
     expect(unconfirmed.document).toMatchObject({ error: { code: 'cli_usage', path: '--yes' } });
+    const questions: string[] = [];
+
+    const denied = await runCommand(root, ['agent', 'remove', 'support-renamed', '--cascade'], {
+      interaction: tty((question) => {
+        questions.push(question);
+
+        return 'n';
+      }),
+    });
+
+    expect(denied.exitCode).toBe(130);
+    expect(questions.join('\n')).toContain(deletion);
     expect(await snapshotTree(root)).toEqual(before);
 
     const removed = await runJson(root, [
       'agent',
       'remove',
       'support-renamed',
-      '--detach',
+      '--cascade',
       '--yes',
     ]);
 
     expect(removed.exitCode).toBe(0);
     expect(removed.document).toMatchObject({
-      result: { warnings: ['Removed dependent tests: refund'] },
+      result: {
+        warnings: [deletion],
+        operations: [
+          { op: 'remove', resource: { type: 'agent', id: 'support-renamed' } },
+          { op: 'detach', resource: { type: 'dataset', id: 'refunds' } },
+          { op: 'detach', resource: { type: 'metric', id: 'correct' } },
+          { op: 'remove', resource: { type: 'test', id: 'refund' }, removed_case_count: 1 },
+        ],
+      },
     });
     await expect(
       Effect.runPromiseExit(loadProject({ project: root })).then((exit) => valueFromExit(exit)),
-    ).resolves.toMatchObject({ agents: [], tests: [] });
+    ).resolves.toMatchObject({
+      agents: [],
+      tests: [],
+      datasets: [{ metadata: { id: 'refunds' } }],
+    });
   });
 
   it('accepts common options before the namespace and rejects a repeated --output', async () => {

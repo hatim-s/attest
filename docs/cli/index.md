@@ -71,7 +71,7 @@ never prompts. Supply missing values explicitly for automation.
 
 ```text
 attest agent rename <id> <new-id>
-attest agent remove <id>
+attest agent remove <id> [--cascade]
 attest metric rename <id> <new-id>
 attest metric remove <id> [--detach]
 attest test rename <id> <new-id>
@@ -82,11 +82,15 @@ attest test dataset rename <id> <new-id>
 attest test dataset remove <id>
 ```
 
-Renames update references atomically. Removal rejects referenced agents, metrics,
-and datasets with reference blockers. Read the returned detach commands; metric
-removal also supports explicit `--detach`. These commands share the mutation
-controls below. A dry-run does not rename anything, so subsequent commands must
-still use the original id until the rename is committed.
+Renames update references atomically. Use `test edit` to reassign an agent before
+removing it. Agent removal with `--cascade` deletes dependent tests and their direct
+cases and requires confirmation. Metric removal with `--detach` removes references
+from tests and cases. For an attached dataset, run the detach commands returned by
+the removal error.
+
+Use `--replace` with `agent add`, `agent import`, `metric add`, or `metric import`
+to replace a definition under its existing id. Use `eval run --agent <id>` to choose
+another agent for one run.
 
 ## Mutation controls
 
