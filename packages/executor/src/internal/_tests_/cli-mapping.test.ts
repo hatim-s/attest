@@ -1,7 +1,7 @@
 import { AGENT_PROTOCOL, type AgentRequest, type MappedCliMapping } from '@attest/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { materializeCli, parseCliOutput } from '../cli-mapping.js';
+import { decodeCliStdout, materializeCli, parseCliOutput } from '../cli-mapping.js';
 
 const request: AgentRequest = {
   protocol: AGENT_PROTOCOL,
@@ -46,6 +46,12 @@ describe('mapped CLI', () => {
       output: { result: 1 },
     });
     expect(parseCliOutput('true', json)).toMatchObject({ output: true });
+  });
+
+  it('reports the offset of malformed UTF-8 on stdout', () => {
+    expect(() => decodeCliStdout(Buffer.from([0x61, 0x62, 0xff]))).toThrow(
+      'stdout is not UTF-8 at byte offset 2',
+    );
   });
 
   it('accepts a native envelope after a startup banner', () => {

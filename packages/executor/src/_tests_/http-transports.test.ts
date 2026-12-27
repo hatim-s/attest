@@ -597,16 +597,16 @@ describe('native stream ownership', () => {
       invokeStreamingAgent(streaming('jsonl'), request, createFetchHttpTransports(fetch)),
     );
 
-    expect(result.status).toBe('invocation_error');
+    expect(result).toMatchObject({
+      status: 'ok',
+      raw: { output: 'retained' },
+      warnings: [{ code: 'transport_cleanup_unconfirmed' }],
+    });
     expect(result.diagnostics.httpStatus).toBe(200);
     expect(result.attempts).toHaveLength(1);
     expect(fetch).toHaveBeenCalledOnce();
 
-    if (result.status === 'invocation_error') {
-      expect(result.error.code).toBe('network');
-      expect(result.error.cause).toMatchObject({ success: { response: { output: 'retained' } } });
-      expect(result.rawExcerpt?.text).toContain('retained');
-    }
+    expect(result.rawExcerpt?.text).toContain('retained');
   });
 
   it('bounds unacknowledged cancellation and prohibits replay', async () => {
@@ -631,7 +631,11 @@ describe('native stream ownership', () => {
       invokeStreamingAgent(streaming('jsonl'), request, createFetchHttpTransports(fetch)),
     );
 
-    expect(result.status).toBe('invocation_error');
+    expect(result).toMatchObject({
+      status: 'ok',
+      raw: { output: 'retained' },
+      warnings: [{ code: 'transport_cleanup_unconfirmed' }],
+    });
     expect(result.attempts).toHaveLength(1);
     expect(fetch).toHaveBeenCalledOnce();
     expect(Date.now() - started).toBeLessThan(1000);
@@ -902,20 +906,21 @@ it('retains completed stream evidence when signal cleanup fails', async () => {
   );
 
   try {
-    const exit = await Effect.runPromiseExit(
+    const result = await Effect.runPromise(
       invokeStreamingAgent(streaming('jsonl'), request, {
         ...createFetchHttpTransports(guarded),
         signal: controller.signal,
       }),
     );
 
-    expect(exit._tag).toBe('Failure');
+    const warning = { code: 'transport_cleanup_unconfirmed' };
 
-    if (exit._tag !== 'Failure') throw new Error('Expected cleanup failure.');
-    const reason = exit.cause.reasons.find((value) => value._tag === 'Fail');
-    expect(reason?._tag === 'Fail' && reason.error).toMatchObject({
-      applicationStarted: true,
-      result: { status: 'ok', diagnostics: { httpStatus: 200 }, attempts: [{ status: 'ok' }] },
+    expect(result).toMatchObject({
+      status: 'ok',
+      raw: { output: 'done' },
+      diagnostics: { httpStatus: 200 },
+      warnings: [warning],
+      attempts: [{ status: 'ok', warnings: [warning] }],
     });
     expect(guarded).toHaveBeenCalledOnce();
   } finally {

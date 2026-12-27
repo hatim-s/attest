@@ -177,8 +177,8 @@ it('shows native stdout or stderr failures and treats absent commands as nonretr
   const plain = await runCommand(root, ['agent', 'test', 'plain']);
   expect(plain.errors.join('\n')).toContain('plain agent reply');
   expect(plain.errors.join('\n')).toContain('attest.agent-invocation');
-  expect(plain.errors.join('\n')).toContain('The agent ran in a fresh temporary directory.');
-  expect(plain.errors.join('\n')).toContain('--cwd .');
+  expect(plain.errors.join('\n')).toContain('--stdout text');
+  expect(plain.errors.join('\n')).not.toContain('fresh temporary directory');
 
   const explicit = await runJson(root, [
     'agent',
@@ -197,6 +197,8 @@ it('shows native stdout or stderr failures and treats absent commands as nonretr
 
   const stderr = await runCommand(root, ['agent', 'test', 'stderr']);
   expect(stderr.errors.join('\n')).toContain('explained failure');
+  expect(stderr.errors.join('\n')).toContain('The agent ran in a fresh temporary directory.');
+  expect(stderr.errors.join('\n')).toContain('--cwd .');
 
   for (const id of ['missing-script', 'missing-command']) {
     const missing = await runJson(root, ['agent', 'test', id]);

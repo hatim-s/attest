@@ -529,6 +529,7 @@ const invokeVercelSandboxAgent = Effect.fn('invokeVercelSandboxAgent')(function*
 
       if (postRunError === undefined && result !== undefined) {
         if (cleanupConfirmed) return result;
+
         const kept = keepCompletedReply(
           result,
           'The sandbox reply was kept. The Vercel sandbox may still be running.',
