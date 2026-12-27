@@ -4,11 +4,11 @@ import type { RunRecord } from '@attest/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { useLiveProjectOverview } from '../../api/live-updates.js';
 import { projectRunsQueryOptions } from '../../api/queries/runs.js';
-import { EmptyState } from '../../components/empty/empty-state.js';
 import { ReadError } from '../../components/errors/read-error.js';
 import { RunLifecycle } from '../../components/marks/run-lifecycle.js';
 import { formatStarted, shortRunId } from '../../lib/format.js';
 import { wholeRunResult } from '../eval-run/run-verdict.js';
+import { FirstSteps } from '../project/first-steps.js';
 import { NewRunButton } from '../new-run/new-run-button.js';
 import '../../styles/compact/pages.css';
 import { ROW_LINK, rowLinkProps } from '../../lib/row-link.js';
@@ -60,11 +60,7 @@ const AllRunsPage = () => {
           />
         )
       ) : rows.length === 0 ? (
-        <EmptyState
-          title="No runs yet"
-          description="A run records each case's output, steps and checks."
-          command={source.kind === 'local' ? 'attest eval run --all' : undefined}
-        />
+        <FirstSteps projectKey={projectKey} />
       ) : (
         <section className="attest-card" aria-label="Runs, newest first">
           <table className="attest-table">
