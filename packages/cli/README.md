@@ -28,6 +28,6 @@ npx attest test case import smoke ./cases.jsonl
 npx attest eval run smoke
 ```
 
-The evaluation should print `Result: PASS`. Follow the [evaluation quickstart](https://github.com/hatim-s/attest/blob/main/docs/quickstart.md) to add a dataset and metric and run an evaluation. See the [CLI guide](https://github.com/hatim-s/attest/blob/main/docs/cli/index.md) for commands and [GitHub issues](https://github.com/hatim-s/attest/issues) to report a problem.
+The evaluation should print `Result: PASS`. Follow the [evaluation quickstart](https://github.com/hatim-s/attest/blob/main/docs/quickstart.md) for the JSON output, generated files, and ways to inspect your run. See the [CLI guide](https://github.com/hatim-s/attest/blob/main/docs/cli/index.md) for commands and [GitHub issues](https://github.com/hatim-s/attest/issues) to report a problem.
 
 The installed package includes the documentation map at `node_modules/@attest/cli/llms.txt` and the user guides at `node_modules/@attest/cli/docs/index.md`.

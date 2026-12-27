@@ -21,17 +21,13 @@
   "dependencies": {
     "@attest/contracts": "workspace:*",
     "@attest/core": "workspace:*",
-    "hono": "^4.13.0",
-    "effect": "4.1.2"
+    "hono": "^4.13.0"
   },
   "scripts": {
     "build": "effect-tsgo tsc@7.0.2 --build tsconfig.build.json",
     "test": "vitest run",
     "typecheck": "effect-tsgo tsc@7.0.2 --noEmit -p tsconfig.json",
     "prepublishOnly": "node ../../scripts/block-source-publish.mjs"
-  },
-  "devDependencies": {
-    "vitest": "^3"
   },
   "files": [
     "dist",
@@ -61,5 +57,12 @@
     "ai-agents",
     "agent-evaluation",
     "http-api"
-  ]
+  ],
+  "peerDependencies": {
+    "effect": "4.1.2"
+  },
+  "devDependencies": {
+    "vitest": "^3",
+    "effect": "4.1.2"
+  }
 }
