@@ -87,6 +87,7 @@ and [evaluation lifecycle](./concepts/eval-lifecycle.md) for those boundaries.
   `attest show run <run-id> --output json`.
 - Open the local dashboard with `attest web --no-open`, then open its printed URL
   in your browser. Stop the server with Ctrl+C.
+- Read [the security page](../SECURITY.md) before you run a project someone else wrote.
 - [Connect other agent transports](./cli/agents.md).
 - [Import CSV, JSON, or JSONL tests and datasets](./cli/tests-and-datasets.md).
 - [Create assertion, judge, and executable metrics](./cli/metrics.md).
