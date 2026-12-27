@@ -46,6 +46,7 @@ const findLiteralSensitiveEntry = (
 /** Checks request values, including nested JSON bodies, for unsupported slots. */
 const hasUnknownTemplateSlot = (value: JsonValue): boolean => {
   if (isString(value)) return hasUnknownRequestPlaceholder(value);
+
   if (isJsonArray(value)) return value.some(hasUnknownTemplateSlot);
 
   return isJsonObject(value) && Object.values(value).some(hasUnknownTemplateSlot);

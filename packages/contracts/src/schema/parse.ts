@@ -98,8 +98,12 @@ const reportUnknownAgentResponseFields = (candidate: unknown): ContractWarning[]
 };
 
 /** Reports the dropped trace warning shared by native and mapped response parsing. */
-const droppedOtlpTraceWarning = (candidate: object): ContractWarning | undefined => {
-  if (!Object.hasOwn(candidate, 'resourceSpans') && !Object.hasOwn(candidate, 'resource_spans'))
+// BOUNDARY: A trace attached to a foreign response may not have reached the native trace schema.
+const droppedOtlpTraceWarning = (candidate: unknown): ContractWarning | undefined => {
+  if (
+    !Predicate.isObject(candidate) ||
+    (!Object.hasOwn(candidate, 'resourceSpans') && !Object.hasOwn(candidate, 'resource_spans'))
+  )
     return undefined;
 
   return {
@@ -147,7 +151,7 @@ const parseAgentResponse = (candidate: unknown): ParseReport<AgentResponse> => {
   const parsedTrace = parseTrace(trace);
 
   if (!parsedTrace.ok) {
-    const otlpWarning = Predicate.isObject(trace) ? droppedOtlpTraceWarning(trace) : undefined;
+    const otlpWarning = droppedOtlpTraceWarning(trace);
 
     return {
       ok: true,

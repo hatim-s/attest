@@ -18,7 +18,7 @@ import {
   type MetricTransportOptions,
   type MetricTransportOutcome,
 } from './metric-transport.js';
-import { foreign, ownOperation, withRelease, releaseAll } from './operation.js';
+import { foreign, ownOperation, withRelease } from './operation.js';
 
 /** Observes process events without running cleanup from detached Promise callbacks. */
 const runCommand = (
