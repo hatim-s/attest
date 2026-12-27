@@ -644,7 +644,7 @@ describe('runCli', () => {
     const directory = await temporaryDirectory('attest-cli-command-');
     const run = await runCommand(directory, ['eval', 'run', 'smoke']);
 
-    expect(run.exitCode).toBe(1);
+    expect(run.exitCode).toBe(2);
     expect(run.errors.join('\n')).toContain('project_not_found');
   });
 
@@ -853,7 +853,7 @@ describe('runCli', () => {
 
       for (const { argv, path } of calls) {
         const run = await runJson(root, argv);
-        expect(run.exitCode).toBe(1);
+        expect(run.exitCode).toBe(2);
         expect(run.document).toMatchObject({
           error: {
             code: 'resource_not_found',
@@ -907,7 +907,7 @@ describe('runCli', () => {
     });
 
     const missing = await runJson(process.cwd(), ['schema', 'print', 'missing']);
-    expect(missing.exitCode).toBe(1);
+    expect(missing.exitCode).toBe(2);
     expect(missing.document).toMatchObject({
       command: 'schema.print',
       error: { code: 'resource_not_found' },

@@ -319,7 +319,7 @@ describe('quickstart journeys through the packed CLI', () => {
       30_000,
     );
 
-    expect(missing.exitCode).toBe(1);
+    expect(missing.exitCode).toBe(2);
     expect(missing.stderr).toContain('custom.db');
     await expect(access(join(root, 'custom.db'))).rejects.toMatchObject({ code: 'ENOENT' });
 

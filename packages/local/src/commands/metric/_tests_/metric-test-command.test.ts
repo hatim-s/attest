@@ -108,12 +108,14 @@ describe('runMetricTestCommand', () => {
     expect(await testMetric(root, 'exact')).toEqual(first);
     expect(first.result).toMatchObject({
       executed: true,
+      matched: true,
       expected_pass: true,
       evaluation: { status: 'evaluated', pass: true },
     });
-    await expect(testMetric(root, 'exact', fixture('London', true))).rejects.toMatchObject({
-      code: 'metric_fixture_mismatch',
-      details: { actual_pass: false, expected_pass: true },
+    expect((await testMetric(root, 'exact', fixture('London', true))).result).toMatchObject({
+      matched: false,
+      actual_pass: false,
+      expected_pass: true,
     });
     expect((await testMetric(root, 'exact', fixture('London', false))).result).toMatchObject({
       expected_pass: false,

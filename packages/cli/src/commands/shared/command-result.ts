@@ -283,9 +283,16 @@ const renderHumanCommandResult = (
     case 'metric-test': {
       const result = commandResult.result;
 
-      return result.executed
+      if (!result.executed)
+        return `Metric ${result.metric_id} fixture is valid; ${result.kind} execution was not started.`;
+
+      return result.matched
         ? `Metric ${result.metric_id} matched expected_pass=${result.expected_pass}.`
-        : `Metric ${result.metric_id} fixture is valid; ${result.kind} execution was not started.`;
+        : [
+            `Metric ${result.metric_id} did not match expected_pass=${result.expected_pass}.`,
+            `Evaluation: ${toTerminalLine(JSON.stringify(result.evaluation))}`,
+            'Repair the metric, or the expected_pass value of the fixture.',
+          ].join('\n');
     }
 
     case 'mutation':

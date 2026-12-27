@@ -317,7 +317,7 @@ it('says which field is too long', async () => {
     ...['test', 'dataset', 'import', 'first', './long.json', '--as', 'long'],
   ]);
 
-  expect(imported.exitCode).toBe(1);
+  expect(imported.exitCode).toBe(2);
   expect(imported.errors.join('\n')).toContain('must have at most 200 characters');
 
   for (const [flag, value] of [

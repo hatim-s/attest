@@ -18,11 +18,11 @@ const cliCommandSchema = Schema.String.check(
 
 const cliPathSchema = Schema.NonEmptyString;
 
-const cliFailureExitCodes = [1, 2, 3, 4, 130] as const;
+/** How a command that returned an error exits. Never 1, so a CI job can tell it from a bad grade. */
+const cliFailureExitCodeSchema = Schema.Literals([2, 3, 4, 130]);
 
-const cliFailureExitCodeSchema = Schema.Literals(cliFailureExitCodes);
-
-const cliExitCodeSchema = Schema.Literals([0, ...cliFailureExitCodes]);
+/** Exit 1 means that Attest graded something and it did not pass. */
+const cliExitCodeSchema = Schema.Literals([0, 1, ...cliFailureExitCodeSchema.literals]);
 
 /** Carries a stable non-fatal diagnostic alongside a successful result. */
 const cliWarningSchema = Schema.Struct({
@@ -150,6 +150,8 @@ type CliEvent = typeof cliEventSchema.Type;
 
 type CliExitCode = typeof cliExitCodeSchema.Type;
 
+type CliFailureExitCode = typeof cliFailureExitCodeSchema.Type;
+
 type CliFailureResult = typeof cliFailureResultSchema.Type;
 
 type CliHelp = typeof cliHelpSchema.Type;
@@ -167,6 +169,7 @@ export {
   cliErrorSchema,
   cliEventSchema,
   cliExitCodeSchema,
+  cliFailureExitCodeSchema,
   cliFailureResultSchema,
   cliHelpArgumentSchema,
   cliHelpOptionSchema,
@@ -179,6 +182,7 @@ export {
   type CliErrorDefinition,
   type CliEvent,
   type CliExitCode,
+  type CliFailureExitCode,
   type CliFailureResult,
   type CliHelp,
   type CliResult,

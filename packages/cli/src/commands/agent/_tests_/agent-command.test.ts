@@ -866,7 +866,7 @@ describe('agent commands', () => {
     expect(renamed.exitCode).toBe(0);
 
     const blocked = await runJson(root, ['agent', 'remove', 'support-renamed']);
-    expect(blocked.exitCode).toBe(1);
+    expect(blocked.exitCode).toBe(2);
     expect(blocked.document).toMatchObject({
       error: {
         code: 'project_invalid',

@@ -99,7 +99,7 @@ describe('project commands', () => {
     expect(stale.document).toMatchObject({ error: { code: 'project_changed' } });
     await unlink(join(root, 'attest/datasets/refunds.jsonl'));
     const half = await runCommand(root, ['project', 'sync', '--dry-run']);
-    expect(half.exitCode).toBe(1);
+    expect(half.exitCode).toBe(2);
     expect(half.errors.join('\n')).toContain(
       'attest/datasets/refunds.jsonl: Dataset file is missing.',
     );
@@ -219,7 +219,7 @@ describe('project commands', () => {
     await expect(access(join(parent, 'conflict'))).rejects.toBeDefined();
 
     const missing = await runJson(parent, ['project', 'validate', '--project', 'missing']);
-    expect(missing.exitCode).toBe(1);
+    expect(missing.exitCode).toBe(2);
     expect(missing.document).toMatchObject({
       ok: false,
       command: 'project.validate',
@@ -287,7 +287,7 @@ describe('project commands', () => {
       result: { resource: { id: 'support', name: 'Support' } },
     });
     const missing = await runJson(root, ['show', 'agent', 'missing']);
-    expect(missing.exitCode).toBe(1);
+    expect(missing.exitCode).toBe(2);
     expect(missing.document).toMatchObject({ error: { code: 'resource_not_found' } });
 
     for (const path of ['attest/agents/support.json', 'attest/metrics/correct.json']) {
@@ -302,7 +302,7 @@ describe('project commands', () => {
     }
 
     const validation = await runJson(root, ['project', 'validate']);
-    expect(validation.exitCode).toBe(1);
+    expect(validation.exitCode).toBe(2);
     expect(validation.output.join('')).not.toContain('must-not-render');
 
     if (validation.document.ok) throw new Error('Expected project validation failure.');

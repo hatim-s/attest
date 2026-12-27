@@ -15,7 +15,6 @@ type LocalErrorCode =
   | 'internal_error'
   | 'invalid_bundle'
   | 'invocation_failed'
-  | 'metric_fixture_mismatch'
   | 'metric_infrastructure_failed'
   | 'output_exists'
   | 'output_write_failed'

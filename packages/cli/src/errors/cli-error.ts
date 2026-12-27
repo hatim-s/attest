@@ -4,7 +4,7 @@ import {
   parseWithSchema,
   stripStruct,
   type CliError,
-  type CliExitCode,
+  type CliFailureExitCode,
   type JsonValue,
 } from '@attest/contracts';
 import {
@@ -36,7 +36,7 @@ type AttestCliErrorOptions = ErrorOptions & {
 
 type SerializedCliFailure = {
   error: CliError;
-  exitCode: Exclude<CliExitCode, 0>;
+  exitCode: CliFailureExitCode;
 };
 
 /** A failure the CLI expects, carrying only fields that are safe to print or serialize. */

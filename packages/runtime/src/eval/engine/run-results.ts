@@ -264,7 +264,7 @@ const compactTerminalResult = (
       result: { ...data.result, warnings, result: { ...payload, verdict: 'pass' } },
     };
 
-  if (data.result.ok)
+  if (data.exit_code === 1)
     return {
       exit_code: 1,
       result: { ...data.result, warnings, result: { ...payload, verdict: 'fail' } },

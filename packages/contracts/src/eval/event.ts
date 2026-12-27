@@ -7,7 +7,11 @@ import {
 } from '../schema/scalars.js';
 import * as Schema from 'effect/Schema';
 
-import { cliFailureResultSchema, cliSuccessResultSchema } from '../cli/protocol.js';
+import {
+  cliFailureExitCodeSchema,
+  cliFailureResultSchema,
+  cliSuccessResultSchema,
+} from '../cli/protocol.js';
 import {
   baselineComparisonSchema,
   caseReasonSchema,
@@ -162,11 +166,7 @@ const failedEvalRunResultSchema = Schema.Struct({
 const evalFinalResultDataSchema = Schema.Union([
   Schema.Struct({ exit_code: Schema.Literal(0), result: passingEvalRunResultSchema }),
   Schema.Struct({ exit_code: Schema.Literal(1), result: failingEvalRunResultSchema }),
-  // Exit 1 also covers user-data validation that fails before an eval run is created.
-  Schema.Struct({
-    exit_code: Schema.Literals([1, 2, 3, 4, 130]),
-    result: failedEvalRunResultSchema,
-  }),
+  Schema.Struct({ exit_code: cliFailureExitCodeSchema, result: failedEvalRunResultSchema }),
 ]);
 
 const evalResultEventSchema = evalEventVariant('result', evalFinalResultDataSchema);

@@ -101,7 +101,10 @@ type MetricTestResult =
   | {
       evaluation: JsonValue;
       executed: true;
+      /** Whether the metric agreed with the fixture. The command exits 1 when it did not. */
+      matched: boolean;
       expected_pass: boolean;
+      actual_pass: boolean;
       fixture_valid: true;
       kind: 'assertion' | 'exec';
       metric_id: string;

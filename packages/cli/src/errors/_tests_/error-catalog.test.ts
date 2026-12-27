@@ -4,6 +4,7 @@ import { LocalError } from '@attest/local';
 import { CommanderError } from 'commander';
 import * as Cause from 'effect/Cause';
 
+import { createCliErrorCatalog } from '../error-catalog.js';
 import { AttestCliError, renderCliError, serializeCliError } from '../cli-error.js';
 
 describe('CLI error contracts', () => {
@@ -47,6 +48,15 @@ describe('CLI error contracts', () => {
       exitCode: 4,
     });
   });
+});
+
+it('keeps exit code 1 for something that was graded and did not pass', () => {
+  const { errors } = createCliErrorCatalog();
+
+  // Read as numbers, because the type of the catalog rules out a 1 already.
+  expect(errors.map(({ exit_code }) => Number(exit_code))).not.toContain(1);
+  expect(errors.find(({ code }) => code === 'resource_not_found')?.exit_code).toBe(2);
+  expect(errors.find(({ code }) => code === 'project_invalid')?.exit_code).toBe(2);
 });
 
 it('retains the safe public store code after native error migration', () => {

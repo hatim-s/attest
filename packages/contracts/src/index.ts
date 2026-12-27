@@ -214,6 +214,7 @@ export type {
   CliErrorDefinition,
   CliEvent,
   CliExitCode,
+  CliFailureExitCode,
   CliFailureResult,
   CliHelp,
   CliResult,

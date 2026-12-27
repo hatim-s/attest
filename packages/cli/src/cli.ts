@@ -18,7 +18,8 @@ const runtime = bun === undefined ? 'Node.js' : 'Bun';
 
 if (!supportsRuntimeVersion(installed, range)) {
   console.error(`Attest needs ${runtime} ${range}. You have ${installed}.`);
-  process.exit(1);
+  // Exit 1 would read as a failed evaluation.
+  process.exit(4);
 }
 
 const { runCli } = await import('./index.js');

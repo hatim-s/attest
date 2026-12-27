@@ -860,7 +860,7 @@ it.each(['credentials', 'project'] as const)(
       },
     );
 
-    expect(result.exitCode).toBe(failure === 'credentials' ? 2 : 1);
+    expect(result.exitCode).toBe(2);
     expect(run).not.toHaveBeenCalled();
     expect(parseWithSchemaSync(cliResultSchema, JSON.parse(result.output[0]!))).toMatchObject({
       ok: false,

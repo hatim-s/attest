@@ -131,7 +131,7 @@ describe('cloud command translation', () => {
       'json',
     ]);
 
-    expect(result.exitCode).toBe(1);
+    expect(result.exitCode).toBe(2);
     expect(parseWithSchemaSync(cliResultSchema, JSON.parse(result.output[0]!))).toMatchObject({
       ok: false,
       error: { code: 'project_invalid', message: 'Metric custom needs a script entrypoint.' },
