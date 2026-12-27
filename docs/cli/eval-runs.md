@@ -75,17 +75,16 @@ Detecting a dirty work tree needs Git 2.17 or later. With an older Git, the run 
 ### Run only the first turn of each story
 
 ```sh
-attest eval run shipping --case shipping-label --case return-label --create-only --output jsonl
+attest eval run shipping --case shipping-label --case return-label --first-turn-only --output jsonl
 ```
 
-`--create-only` grades each selected [story](./tests-and-datasets.md#stories) using its initial
-input and expected value. Attest saves one `create` turn, including its metrics and artifacts,
-and sends no edits. Ordinary cases run as usual. Omit the flag to run complete stories.
+`--first-turn-only` grades each selected [story](./tests-and-datasets.md#stories) using its initial
+input and expected value. Attest saves the `first` turn, including its metrics and artifacts. Ordinary cases run as usual. Omit the flag to run complete stories.
 
-Use `"create_only": true` in an `eval.run` request passed to `--from-json`. The setting is
+Use `"first_turn_only": true` in an `eval.run` request passed to `--from-json`. The setting is
 saved in the request and included in the snapshot hash, so a complete run of the same cases
 has a different hash. In `attest show run <run-id> --output json`, look for
-`result.resource.labels.create_only` set to `"true"` and the single turn in each story.
+`result.resource.labels.first_turn_only` set to `"true"` and the single turn in each story.
 
 ### Sample and organize cases
 

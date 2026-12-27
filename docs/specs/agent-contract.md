@@ -25,19 +25,23 @@ The runner invokes your agent once per ordinary case or once per turn in a [stor
 | `case_id`  | string        | always       | The test case being executed.                               |
 | `input`    | JSON          | always       | The effective input for this invocation.                    |
 | `params`   | object        | optional     | The case's `params`, passed through unchanged.              |
-| `story`    | object        | stories only | Current turn identity and, on edits, the previous output.   |
+| `story`    | object        | stories only | Current turn identity and the transcript so far.            |
 | `callback` | object        | optional     | Sent only by the [callback transport](#callback-transport). |
 
-A story starts with `{"turn_id":"create","turn_index":0}` in `story`. Each edit keeps the same
-`run_id` and `case_id`, increments `story.turn_index`, and supplies the authored edit id as
-`story.turn_id`. The runner sends the last successful output as `story.previous_output`, including
-JSON null. A native CLI process can use it to resume state across fresh working directories.
-Only the current prompt and explicit correction instructions reach `input`. The request omits
-expectations, evaluator results and future edits. As with ordinary cases, keep private data out of
-`params` and use trusted local commands with appropriate file access.
+A story starts with `{"turn_id":"first","turn_index":0,"turns":[]}` in `story`. Follow-up
+requests keep the same `run_id` and `case_id`, increment `story.turn_index`, and use the
+authored id as `story.turn_id`. Each entry in `story.turns` has `turn_id`, `input` and
+`output` from an earlier invocation, in order. JSON null is valid for inputs and outputs.
+An authored non-string input can also carry `story.corrections`, an array of
+`{ "id": string, "instruction": string }` entries from the preceding turn.
+Expectations, grades and pending turns stay outside this envelope.
 
-The schema also accepts `messages`, `turn_index`, `conversation_id`, and `state`. They are
-reserved for multi-turn runs. The runner does not send them yet.
+An agent used as a turn writer receives a regular invocation with
+`{ "instructions", "turns", "corrections" }` as its input. It returns the next input as its
+usual `output`. Attest accepts any JSON output, with nonblank content required for strings.
+A writer failure ends that story and uses the existing invocation code that describes the cause.
+An error envelope or unusable output uses `invalid_envelope`. Model provider failures use
+`timeout` or `network` when applicable. The stored turn identifies the writer failure separately.
 
 ## Response envelope
 
@@ -55,7 +59,6 @@ reserved for multi-turn runs. The runner does not send them yet.
 | `output`    | JSON   | xor `error`  | The agent's final answer. A string or structured JSON. Metrics decide how to read it.                                                             |
 | `error`     | object | xor `output` | `{ "message": string, "code"?: string }`. The agent understood the request but could not answer. This is a case failure, not an invocation error. |
 | `trace`     | object | optional     | An [`attest.trace`](./trace-schema.md) document. Without it, trace-dependent assertions fail; output metrics still run.                           |
-| `state`     | JSON   | optional     | Reserved for multi-turn runs. The parser accepts it and the runner ignores it.                                                                    |
 | `artifacts` | array  | optional     | Files the agent produced, each an [inline artifact](#artifacts). Metrics receive them.                                                            |
 
 Exactly one of `output` and `error` must be present. A response with `output` is a success. A response with `error` is an agent failure.
@@ -188,7 +191,6 @@ example.
 | `case_id`   | string        | always       | Copied from the request.                                             |
 | `output`    | JSON          | xor `error`  | Same as the response envelope.                                       |
 | `error`     | object        | xor `output` | Same as the response envelope.                                       |
-| `state`     | JSON          | optional     | Same as the response envelope.                                       |
 | `trace`     | object        | optional     | An inline `attest.trace`. Not allowed together with `trace_ref`.     |
 | `trace_ref` | string        | optional     | 1 to 256 characters. Attest fetches the trace through `trace_fetch`. |
 | `artifacts` | array         | optional     | Inline artifacts or references.                                      |

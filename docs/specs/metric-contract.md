@@ -23,10 +23,11 @@ same way. The [metric guide](../cli/metrics.md) owns authoring commands and pres
 | `details`   | JSON    | no       | Structured evidence such as matched paths or sub-scores. |
 
 For [stories](../cli/tests-and-datasets.md#stories), executable metrics receive the effective
-`case.input`, the complete current `case.expected`, and `case.story` with `turn_id` and `turn_index`.
+`case.input`, the current `case.expected` when supplied, and `case.story` with `turn_id`, `turn_index`
+and the prior `turns`. Each transcript entry contains `turn_id`, `input` and `output`.
 The output, trace and artifacts belong to that invocation. A metric can ask for corrections by
 returning `details.storyFeedback`, an array of objects with nonblank string fields `id` and
-`instruction`. Only include instructions safe to send to the agent. Attest ignores malformed entries.
+`instruction`. Only include instructions safe to send to the agent or turn writer. Attest ignores malformed entries.
 Emit each unresolved requirement again until the agent satisfies it.
 
 ## Assertions (`kind: assertion`)
@@ -36,6 +37,7 @@ holds, and its score is the fraction of checks that passed.
 
 Paths start at `$`, the evaluation document `{ input, output, expected, trace }`. They support dot
 fields and `[n]` indexes only. Wildcards, filters, and recursive descent are rejected.
+Assertions can read earlier outputs at paths such as `$.story.turns[0].output`.
 
 The checks are `equals`, `contains` (string or array containment), `regex`, `json_schema`
 (Draft 2020-12), `threshold` (`lt`, `lte`, `gt`, `gte` on numbers), `exists`, `tool_calls`,
@@ -55,6 +57,9 @@ alone requires at least one match. `count` and chronological `order` apply to th
 Missing or malformed trace evidence fails the assertion. It does not raise a metric error.
 
 ## Judges (`kind: judge`)
+
+When earlier turns exist, the judge prompt includes a Conversation so far section with their
+inputs and outputs.
 
 A judge sends a rubric to an LLM. The model uses `provider/model` form, where the provider is
 `anthropic` or `openai`. The provider SDK reads `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` from the
