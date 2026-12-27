@@ -546,7 +546,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
           createInlineTarget(`
             const fs = require('node:fs');
             const { spawn } = require('node:child_process');
-            const code = "process.on('SIGTERM', () => {}); require('node:fs').writeFileSync(process.argv[1], String(process.pid)); setInterval(() => {}, 1000);";
+            const code = "process.on('SIGTERM', () => {}); require('node:fs').writeFileSync(process.argv[1], String(process.pid)); setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 60_000);";
             const helper = spawn(process.execPath, ['-e', code, process.env.HELPER_READY], { stdio: ['ignore', 'inherit', 'ignore'] });
             helper.unref();
             const wait = setInterval(() => {
@@ -672,12 +672,19 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
     await withHeartbeatFile(async (heartbeatFile) => {
       const snapshotFile = `${heartbeatFile}.snapshot`;
       const observe = processTree.observeProcessSnapshot;
+      let receipt: processTree.ProcessSnapshot | undefined;
 
       const observation = vi
         .spyOn(processTree, 'observeProcessSnapshot')
         .mockImplementation((processId, termination) =>
           observe(processId, termination).pipe(
-            Effect.tap(() => Effect.promise(() => writeFile(snapshotFile, 'observed'))),
+            Effect.tap((snapshot) =>
+              Effect.promise(() => {
+                receipt = snapshot;
+
+                return writeFile(snapshotFile, 'observed');
+              }),
+            ),
           ),
         )
         .mockImplementationOnce(() => Effect.succeed({ identities: [], available: true }));
@@ -719,8 +726,12 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
         expect(attempt).toMatchObject({ status: 'ok', raw: { output: 'normal' } });
         expect(observation).toHaveBeenCalledTimes(2);
         expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
-        await expectHeartbeatStopped(heartbeatFile);
         const processId = parseHeartbeatProcessId(await readHeartbeat(heartbeatFile));
+        expect(receipt).toMatchObject({
+          available: true,
+          identities: expect.arrayContaining([expect.objectContaining({ processId })]),
+        });
+        await expectHeartbeatStopped(heartbeatFile);
         expect(await waitForMissingProcessError(processId)).toMatchObject({ code: 'ESRCH' });
       } finally {
         observation.mockRestore();

@@ -11,6 +11,7 @@ import {
   listDescendantProcesses,
   parseIdentitySnapshot,
   parseProcessSnapshot,
+  processCleanupWarnings,
   spawnInProcessGroup,
 } from '../process-tree.js';
 
@@ -143,7 +144,7 @@ describe('killProcessTree', () => {
       [
         process.execPath,
         '-e',
-        "process.on('SIGTERM', () => {}); process.stdout.write('ready'); setInterval(() => {}, 1000);",
+        "process.on('SIGTERM', () => {}); process.stdout.write('ready'); setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 60_000);",
       ],
       { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' } },
     );
@@ -174,7 +175,7 @@ describe('killProcessTree', () => {
       [
         process.execPath,
         '-e',
-        "process.on('SIGTERM', () => {}); process.stdout.write('ready'); setInterval(() => {}, 1000);",
+        "process.on('SIGTERM', () => {}); process.stdout.write('ready'); setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 60_000);",
       ],
       { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' } },
     );
@@ -206,7 +207,11 @@ describe('killProcessTree', () => {
 
   it('does not signal an identity whose start time no longer matches', async () => {
     const child = spawnInProcessGroup(
-      [process.execPath, '-e', "process.stdout.write('ready'); setInterval(() => {}, 1000);"],
+      [
+        process.execPath,
+        '-e',
+        "process.stdout.write('ready'); setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 60_000);",
+      ],
       { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' } },
     );
 
@@ -239,7 +244,11 @@ describe('killProcessTree', () => {
     await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
 
     const child = spawnInProcessGroup(
-      [process.execPath, '-e', "process.stdout.write('ready'); setInterval(() => {}, 1000);"],
+      [
+        process.execPath,
+        '-e',
+        "process.stdout.write('ready'); setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 60_000);",
+      ],
       { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' } },
     );
 
@@ -315,7 +324,11 @@ describe('killProcessTree', () => {
 
 it('retains verified survivors without confirming cleanup', async () => {
   const child = spawnInProcessGroup(
-    [process.execPath, '-e', "process.stdout.write('ready'); setInterval(() => {}, 1000);"],
+    [
+      process.execPath,
+      '-e',
+      "process.stdout.write('ready'); setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 60_000);",
+    ],
     { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' } },
   );
 
@@ -354,6 +367,12 @@ it('retains verified survivors without confirming cleanup', async () => {
     );
 
     expect(cleanup).toEqual({ unreapedProcessIds: [child.pid], cleanupConfirmed: false });
+    expect(processCleanupWarnings(cleanup, 'Fixture')).toContainEqual(
+      expect.objectContaining({
+        code: 'process_cleanup_unconfirmed',
+        message: expect.stringContaining(`Unreaped or unverified PIDs: ${identity.processId}.`),
+      }),
+    );
     expect(() => send(child.pid!, 0)).not.toThrow();
   } finally {
     restoreSignals?.();
