@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { abortedError } from '../../errors.js';
-import { DEFAULT_ATTEMPT_MS } from '../../internal/agent-defaults.js';
+import { resolveTimeouts } from '../../internal/agent-defaults.js';
 import type { StreamHttpTransport } from '../stream/stream-transport.js';
 import type { HttpJsonTransport } from './http-client.js';
 import { withHttpCleanup } from './http-effects.js';
@@ -48,12 +48,7 @@ const createFetchHttpTransports = (guardedFetch: GuardedHttpFetch) => {
   });
 
   const requestStream: StreamHttpTransport = (agent, request, signal) =>
-    openWebStream(
-      guardedFetch,
-      request,
-      signal,
-      agent.timeouts?.first_byte_ms ?? agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
-    );
+    openWebStream(guardedFetch, request, signal, resolveTimeouts(agent.timeouts).firstByteMs);
 
   return { requestJson, requestStream };
 };

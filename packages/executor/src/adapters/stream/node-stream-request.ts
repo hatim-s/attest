@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { AgentInvocationError, abortedError } from '../../errors.js';
-import { DEFAULT_ATTEMPT_MS, DEFAULT_CONNECT_MS } from '../../internal/agent-defaults.js';
+import { resolveTimeouts } from '../../internal/agent-defaults.js';
 import {
   closePinnedResponse,
   openPinnedRequest,
@@ -15,7 +15,7 @@ import type { StreamHttpTransport } from './stream-transport.js';
 /** Opens the local DNS-pinned transport; stream parsing stays shared with other hosts. */
 const openNodeStream: StreamHttpTransport = Effect.fn('stream.nodeHeaders')(
   function* (agent, materialized, signal, options) {
-    const connectTimeoutMs = agent.timeouts?.connect_ms ?? DEFAULT_CONNECT_MS;
+    const { connectMs: connectTimeoutMs, firstByteMs } = resolveTimeouts(agent.timeouts);
 
     const resolved = yield* resolveSafeHttpUrl(materialized.url, {
       timeoutMs: connectTimeoutMs,
@@ -38,8 +38,7 @@ const openNodeStream: StreamHttpTransport = Effect.fn('stream.nodeHeaders')(
       headers: materialized.headers,
       body: materialized.body,
       signal,
-      firstByteTimeoutMs:
-        agent.timeouts?.first_byte_ms ?? agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
+      firstByteTimeoutMs: firstByteMs,
       connectTimeoutMs,
       errors: {
         aborted: () => abortedError(options.signal, 'Streaming invocation'),

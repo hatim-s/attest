@@ -16,8 +16,7 @@ import { withHttpSignal, withHttpCleanup } from '../http/http-effects.js';
 import type { AgentResponseCandidate } from '../../internal/agent-response-candidate.js';
 import {
   DEFAULT_ARTIFACT_BYTES,
-  DEFAULT_ATTEMPT_MS,
-  DEFAULT_CONNECT_MS,
+  resolveTimeouts,
   DEFAULT_REQUEST_BYTES,
   DEFAULT_RESPONSE_BYTES,
   DEFAULT_TOTAL_ARTIFACT_BYTES,
@@ -115,17 +114,19 @@ const clientPolicy = (
   agent: CallbackAgentResource,
   signal: AbortSignal,
   options: CallbackSignals & { responseCapBytes: number },
-): HttpClientPolicy => ({
-  attemptSignal: signal,
-  callerSignal: options.signal,
-  connectTimeoutMs: agent.timeouts?.connect_ms ?? DEFAULT_CONNECT_MS,
-  firstByteTimeoutMs:
-    agent.timeouts?.first_byte_ms ?? agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
-  responseBodyTimeoutMs:
-    agent.timeouts?.idle_ms ?? agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
-  responseCapBytes: options.responseCapBytes,
-  secrets: options.secrets ?? [],
-});
+): HttpClientPolicy => {
+  const timeouts = resolveTimeouts(agent.timeouts);
+
+  return {
+    attemptSignal: signal,
+    callerSignal: options.signal,
+    connectTimeoutMs: timeouts.connectMs,
+    firstByteTimeoutMs: timeouts.firstByteMs,
+    responseBodyTimeoutMs: timeouts.idleMs,
+    responseCapBytes: options.responseCapBytes,
+    secrets: options.secrets ?? [],
+  };
+};
 
 /** The trigger only has to be accepted; its body is kept as evidence and never parsed. */
 const discardBody: HttpJsonTransport = Effect.fn('callback.discardBody')(
@@ -156,7 +157,7 @@ const triggerCallbackAgent = Effect.fn('callback.triggerCallbackAgent')(function
   const retryAttempts: InvocationAttempt[] = [];
 
   return yield* withHttpSignal(
-    agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
+    resolveTimeouts(agent.timeouts).attemptMs,
     [options.signal, options.deadlineSignal],
     (signal) =>
       Effect.gen(function* () {
@@ -383,7 +384,7 @@ const completeCallbackAgent = Effect.fn('callback.completeCallbackAgent')(functi
   const duration = startTimer();
 
   return yield* withHttpSignal(
-    agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
+    resolveTimeouts(agent.timeouts).attemptMs,
     [options.signal, options.deadlineSignal],
     (signal) =>
       Effect.gen(function* () {
@@ -487,7 +488,7 @@ const invokeCallbackAgent = Effect.fn('callback.invoke')(function* (
   let completedResult: InvocationResult | undefined;
 
   return yield* withHttpSignal(
-    agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
+    resolveTimeouts(agent.timeouts).attemptMs,
     [options.signal],
     (signal) =>
       Effect.uninterruptibleMask((restore) =>

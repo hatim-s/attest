@@ -75,6 +75,25 @@ describe('JSONL bridge adapter', () => {
     },
   );
 
+  it('uses the configured two-minute attempt limit when phase limits are omitted', async () => {
+    const session = await startJsonlBridgeAgent(agent({ timeouts: { attempt_ms: 120_000 } }), {
+      cwd: process.cwd(),
+      env: { PATH: process.env.PATH ?? '' },
+      terminationGraceMs: 50,
+    });
+
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+
+    try {
+      const result = await session.invoke(request('deadline', { value: 'ok' }));
+      expect(result.status).toBe('ok');
+      expect(timers.mock.calls.map(([, duration]) => duration)).toContain(120_000);
+    } finally {
+      timers.mockRestore();
+      await session.close();
+    }
+  }, 20_000);
+
   it('correlates multiplexed responses that complete out of order', async () => {
     const session = await startJsonlBridgeAgent(
       agent({ redaction: { event_pointers: ['/response/output/token'] } }),

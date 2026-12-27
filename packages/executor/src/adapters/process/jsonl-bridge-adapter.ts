@@ -22,7 +22,7 @@ import {
 
 import { AgentInvocationError } from '../../errors.js';
 import {
-  DEFAULT_ATTEMPT_MS,
+  resolveTimeouts,
   DEFAULT_EVENT_BYTES,
   DEFAULT_EVENT_COUNT,
   DEFAULT_REQUEST_BYTES,
@@ -285,11 +285,8 @@ class JsonlBridgeSession {
           };
 
           {
-            const requestDeadline = Math.min(
-              this.agent.timeouts?.first_byte_ms ?? DEFAULT_ATTEMPT_MS,
-              this.agent.timeouts?.idle_ms ?? DEFAULT_ATTEMPT_MS,
-              this.agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
-            );
+            const { attemptMs, firstByteMs, idleMs } = resolveTimeouts(this.agent.timeouts);
+            const requestDeadline = Math.min(attemptMs, firstByteMs, idleMs);
 
             const timeoutTimer = setTimeout(
               () => this.cancel(requestId, 'timeout'),
