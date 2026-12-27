@@ -13,7 +13,7 @@ import { loadJsonSchemaCompiler } from './internal/json-schema-check.js';
 import type { JudgeClient } from './judge/judge-client.js';
 import type { JudgeCache } from './judge/judge-cache.js';
 import { evaluateJudgeMetric } from './judge/judge-metric.js';
-import type { RedactPromptValue } from './judge/redact-prompt.js';
+import type { RedactPromptValue } from '../model-call/redact-prompt.js';
 import {
   evaluatedMetric,
   metricError,

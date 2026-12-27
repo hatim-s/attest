@@ -516,6 +516,16 @@
                           "extraction": {
                             "additionalProperties": false,
                             "properties": {
+                              "corrections_pointer": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "not": {}
+                                  }
+                                ]
+                              },
                               "details_pointer": {
                                 "anyOf": [
                                   {

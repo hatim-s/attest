@@ -90,6 +90,11 @@ describe('runMetricMutationCommand', () => {
                 {
                   id: 'direct',
                   input: {},
+                  story: {
+                    turns: [
+                      { id: 'more', input: 'more', metric_overrides: [{ metric_id: 'correct' }] },
+                    ],
+                  },
                   metric_overrides: [{ metric_id: 'correct', threshold: 0.75 }],
                 },
               ],
@@ -131,6 +136,7 @@ describe('runMetricMutationCommand', () => {
         reference_paths: [
           '/datasets/refunds/cases/0/metric_overrides/0',
           '/tests/refund/cases/0/metric_overrides/0',
+          '/tests/refund/cases/0/story/turns/0/metric_overrides/0',
           '/tests/refund/metrics/0',
         ],
       },
@@ -150,6 +156,9 @@ describe('runMetricMutationCommand', () => {
     expect(renamed.tests[0]?.metrics[0]?.metric_id).toBe('correctness');
     expect(renamed.tests[0]?.cases[0]?.metric_overrides?.[0]?.metric_id).toBe('correctness');
     expect(renamed.datasets[0]?.cases[0]?.metric_overrides?.[0]?.metric_id).toBe('correctness');
+    expect(renamed.tests[0]?.cases[0]?.story?.turns[0]?.metric_overrides?.[0]?.metric_id).toBe(
+      'correctness',
+    );
 
     const removed = await mutate(root, {
       schema,
@@ -162,7 +171,7 @@ describe('runMetricMutationCommand', () => {
     expect(removed.warnings).toEqual([
       {
         code: 'metric_references_detached',
-        message: 'Detached 3 metric references before removal.',
+        message: 'Detached 4 metric references before removal.',
       },
       {
         code: 'test_has_no_metrics',
@@ -284,13 +293,18 @@ describe('runMetricMutationCommand', () => {
         headerEnv: ['Authorization=ATTEST_METRIC_SOURCE_SECRET'],
         scorePointer: '/verdict/score',
         passPointer: '/verdict/pass',
+        correctionsPointer: '/verdict/repairs',
       }),
     ).then((exit) => valueFromExit(exit));
 
     expect(http.definition).toMatchObject({
       kind: 'http',
       request: { headers: { Authorization: { from_env: 'ATTEST_METRIC_SOURCE_SECRET' } } },
-      extraction: { score_pointer: '/verdict/score', pass_pointer: '/verdict/pass' },
+      extraction: {
+        score_pointer: '/verdict/score',
+        pass_pointer: '/verdict/pass',
+        corrections_pointer: '/verdict/repairs',
+      },
     });
   });
 });

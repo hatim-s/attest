@@ -16,8 +16,8 @@ const detail: CaseDetail = {
   started_at: '2026-01-01T00:00:00.000Z',
   duration_ms: 1,
   attempt_count: 1,
+  warnings: [FORGED],
   input: 'hello',
-  expected_state: 'none',
   output: FORGED,
   error: { message: FORGED },
   stderr_excerpt: `\u001b[31mError\u001b[0m: ${FORGED}`,
@@ -39,6 +39,8 @@ const turn: NonNullable<CaseDetail['turns']>[number] = {
   turn_index: 0,
   verdict: 'error',
   duration_ms: 1,
+  ended_by: 'agent_error',
+  error: { message: FORGED },
   generated_by: { writer: { model: FORGED }, instructions: FORGED },
   metrics: [],
 };

@@ -97,7 +97,8 @@ const registerMetricAddCommand = (metric: Command, context: CommandContext): voi
     .option('--score-pointer <pointer>', 'HTTP result score pointer; defaults to /score')
     .option('--pass-pointer <pointer>', 'HTTP result pass pointer; defaults to /pass')
     .option('--rationale-pointer <pointer>', 'HTTP result rationale pointer')
-    .option('--details-pointer <pointer>', 'HTTP result details pointer');
+    .option('--details-pointer <pointer>', 'HTTP result details pointer')
+    .option('--corrections-pointer <pointer>', 'HTTP result story corrections pointer');
 
   registerMutationAction(add, context, {
     command: 'metric.add',

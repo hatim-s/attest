@@ -4,6 +4,7 @@ import { evaluatePassGates } from '@attest/runtime';
 import {
   caseReason,
   MAX_PAGE_LIMIT,
+  readStoryTurnReceipts,
   summarizeCaseRecord,
   toMetricOutcomes,
   type CaseRecord,
@@ -12,7 +13,6 @@ import {
   type RunStore,
 } from '@attest/core';
 
-import type { LoadedProject } from '../../project/project-loader/index.js';
 import { toSafeRunSummary } from '../list/list-command.js';
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
 import { missingRun, resolveRunId } from '../run-store/resolve-run-id.js';
@@ -40,11 +40,13 @@ const toCaseResult = (record: CaseRecord): CaseResult => {
 
 /** Lists the turns of the stories among the listed cases. It never includes prompts or outputs. */
 const toStories = (records: readonly CaseRecord[]): NonNullable<RunShowResource['stories']> =>
-  records.flatMap(({ suiteName, caseId, diagnostics }) =>
-    diagnostics.storyTurns === undefined
-      ? []
-      : [{ test_id: suiteName, case_id: caseId, story_turns: diagnostics.storyTurns }],
-  );
+  records.flatMap((record) => {
+    const turnReceipts = readStoryTurnReceipts(record);
+
+    if (turnReceipts === undefined) return [];
+
+    return [{ test_id: record.suiteName, case_id: record.caseId, turn_receipts: turnReceipts }];
+  });
 
 const caseKey = (testId: string, caseId: string): string => JSON.stringify([testId, caseId]);
 
@@ -128,12 +130,12 @@ const listRunCases = Effect.fn('listRunCases')(function* (
 
 /** Reads one run with a bounded list of its cases. */
 const showRun = Effect.fn('showRun')(function* (
-  project: LoadedProject,
+  root: string,
   options: { id: string; cases: CaseFilter },
 ) {
   const run = yield* withRunNotFound(
     () =>
-      withReadonlyRunStore(project.root, (store) =>
+      withReadonlyRunStore(root, (store) =>
         Effect.gen(function* () {
           const id = yield* resolveRunId(store, options.id);
           const stored = yield* store.getRun(id);

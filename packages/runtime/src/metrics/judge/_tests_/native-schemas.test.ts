@@ -1,7 +1,7 @@
 import { parseWithSchema, parseWithSchemaSync, SchemaDecodeError } from '@attest/contracts';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import { structuredOutputSchema } from '../internal/structured-output.js';
+import { structuredOutputSchema } from '../../../model-call/structured-output.js';
 import { judgeOutcomeSchema } from '../judge-outcome-schema.js';
 import { judgeResponseSchema } from '../rubric-prompt.js';
 

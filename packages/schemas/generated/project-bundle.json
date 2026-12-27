@@ -1789,6 +1789,16 @@
                 "extraction": {
                   "additionalProperties": false,
                   "properties": {
+                    "corrections_pointer": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    },
                     "details_pointer": {
                       "anyOf": [
                         {
@@ -2957,7 +2967,7 @@
               "additionalProperties": false,
               "properties": {
                 "model": {
-                  "pattern": "^\\S+\\/\\S+$",
+                  "pattern": "^(?:anthropic|openai)\\/\\S+$",
                   "type": "string"
                 }
               },

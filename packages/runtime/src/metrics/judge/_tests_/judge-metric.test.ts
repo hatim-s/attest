@@ -152,7 +152,7 @@ describe('evaluateJudgeMetric', () => {
           ...context,
           execution: {
             ...context.execution,
-            story: { turn_id: 'first', turn_index: 0, turns: [turn] },
+            story: { turn_id: 'first', turn_index: 0, history: [turn] },
           },
         },
         {

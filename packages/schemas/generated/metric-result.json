@@ -3,6 +3,34 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "corrections": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "instruction": {
+                "pattern": "\\S",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "instruction"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
     "details": {
       "anyOf": [
         {},

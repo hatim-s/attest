@@ -61,7 +61,6 @@ const toExecution = (record: CaseRecord): StoredCaseExecution => {
   const shared = {
     caseId: record.caseId,
     suiteName: record.suiteName,
-    request: record.request,
     startedAt: record.startedAt,
     durationMs: record.durationMs,
     warnings: record.warnings,
@@ -71,10 +70,17 @@ const toExecution = (record: CaseRecord): StoredCaseExecution => {
   };
 
   return record.outcome === 'completed'
-    ? { ...shared, outcome: 'completed', response: record.response, trace: record.trace }
+    ? {
+        ...shared,
+        outcome: 'completed',
+        request: record.request,
+        response: record.response,
+        trace: record.trace,
+      }
     : {
         ...shared,
         outcome: record.outcome,
+        request: record.request,
         errorCode: record.errorCode,
         errorMessage: record.errorMessage,
       };
@@ -110,6 +116,7 @@ const recordCaseTransaction = async (
   runId: string,
   execution: StoredCaseExecution,
   evaluations: readonly StoredMetricEvaluation[],
+  effectiveInputHash?: string,
 ): Promise<void> => {
   const run = await database
     .selectFrom('runs')
@@ -119,10 +126,11 @@ const recordCaseTransaction = async (
 
   if (!run) throw new StoreError('RUN_NOT_FOUND', `Run ${runId} was not found.`);
 
+  const inputHash = effectiveInputHash ?? contentHash(execution.request?.input ?? null);
   const existing = await readExistingCase(database, runId, execution);
 
   if (existing) {
-    const sameInput = existing.inputHash === contentHash(execution.request.input);
+    const sameInput = existing.inputHash === inputHash;
 
     const sameExecution =
       executionHash(toExecution(existing), existing.metrics) ===
@@ -140,7 +148,6 @@ const recordCaseTransaction = async (
 
   const caseRowId = createUlid();
   const completed = execution.outcome === 'completed';
-  const inputHash = contentHash(execution.request.input);
 
   const summary = summarizeCaseRecord({
     ...execution,

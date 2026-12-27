@@ -19,7 +19,7 @@ import {
 import type { JudgeClient, JudgeRequest } from './judge-client.js';
 import type { JudgeOutcome } from './judge-outcome-schema.js';
 import { resolveThroughJudgeCache, type JudgeCache } from './judge-cache.js';
-import { redactPromptDocument, type RedactPromptValue } from './redact-prompt.js';
+import { redactPromptDocument, type RedactPromptValue } from '../../model-call/redact-prompt.js';
 import { summarizeTraceForJudge } from './rubric-prompt.js';
 
 const DEFAULT_JUDGE_TIMEOUT_MS = 60_000;
@@ -107,7 +107,7 @@ const evaluateJudgeMetric = (
           input: document.input,
           output: document.output,
           expected: document.expected,
-          turns: document.story?.turns,
+          history: document.story?.history,
           traceSummary: summarizeTraceForJudge(document.trace),
         },
         options.redact,
