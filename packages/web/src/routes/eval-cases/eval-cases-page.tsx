@@ -105,12 +105,12 @@ const EvalCasesPage = () => {
 
     const verdictRun = runs[verdictRunIndex(runs)];
 
-    // Until every page is loaded, All and Failing come from the run that decides verdicts. No run
-    // knows how many cases are flaky, so that chip has no number yet.
+    // The list holds every case any run recorded, so no single run can count it. Until the last
+    // page is loaded only Failing has a number, from the run that decides it.
     const counts = (
       cases.hasNextPage
         ? {
-            all: verdictRun?.counts.recorded,
+            all: undefined,
             failing: verdictRun && verdictRun.counts.failed + verdictRun.counts.errored,
             flaky: undefined,
           }

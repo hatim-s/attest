@@ -8,8 +8,9 @@ type MoreRowsProps = {
   /** Rows that match, among the loaded ones. */
   matching: number;
   limit: number;
-  /** Rows loaded so far and rows in the whole list, for the progress line. */
+  /** Rows loaded so far, for the progress line. */
   loaded: number;
+  /** Rows in the whole list, or undefined while a list that is still loading cannot know. */
   total: number | undefined;
   /** True while a search or filter needs the pages that are not loaded yet. */
   filtering: boolean;
@@ -53,7 +54,9 @@ const MoreRows = (props: MoreRowsProps) => {
       <span className="attest-dim">
         {filtering && read.hasNextPage
           ? `Searched ${loaded}${total === undefined ? '' : ` of ${total}`} cases so far.`
-          : `Showing ${Math.min(limit, matching)} of ${filtering ? matching : (total ?? matching)}.`}
+          : total === undefined
+            ? `Showing the first ${Math.min(limit, matching)}.`
+            : `Showing ${Math.min(limit, matching)} of ${filtering ? matching : total}.`}
       </span>
     </div>
   );
