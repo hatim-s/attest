@@ -54,12 +54,18 @@ const renderMetric = (metric: CaseDetail['metrics'][number]): string[] => {
   const rationale =
     metric.rationale === undefined ? [] : indent(`rationale: ${clipHead(metric.rationale)}`, 4);
 
-  if (metric.status === 'error')
+  if (metric.status === 'error') {
+    const { kind, message, stderr_excerpt } = metric.error;
+
     return [
       `  ERROR  ${metric.name} (${metric.kind})`,
-      ...indent(`${metric.error.kind}: ${clipHead(metric.error.message)}`, 4),
+      ...indent(`${kind}: ${clipHead(message)}`, 4),
+      ...(stderr_excerpt === undefined
+        ? []
+        : ['    stderr:', ...indent(clipTail(stderr_excerpt), 6)]),
       ...rationale,
     ];
+  }
 
   return [
     `  ${metric.pass ? 'PASS ' : 'FAIL '}  ${metric.name} (${metric.kind})  score ${metric.score}`,

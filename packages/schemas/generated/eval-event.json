@@ -45,6 +45,7 @@
                               "type": "integer"
                             },
                             "seed": {
+                              "maxLength": 200,
                               "minLength": 1,
                               "type": "string"
                             }
@@ -146,6 +147,7 @@
           "additionalProperties": false,
           "properties": {
             "case_id": {
+              "maxLength": 200,
               "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
               "type": "string"
             },
@@ -159,6 +161,7 @@
               "type": "string"
             },
             "test_id": {
+              "maxLength": 200,
               "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
               "type": "string"
             }
@@ -209,6 +212,7 @@
           "additionalProperties": false,
           "properties": {
             "case_id": {
+              "maxLength": 200,
               "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
               "type": "string"
             },
@@ -258,6 +262,10 @@
                       {
                         "additionalProperties": false,
                         "properties": {
+                          "kind": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
                           "name": {
                             "minLength": 1,
                             "type": "string"
@@ -271,7 +279,8 @@
                         },
                         "required": [
                           "name",
-                          "status"
+                          "status",
+                          "kind"
                         ],
                         "type": "object"
                       }
@@ -353,6 +362,7 @@
               ]
             },
             "test_id": {
+              "maxLength": 200,
               "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
               "type": "string"
             },
@@ -560,10 +570,113 @@
                           "anyOf": [
                             {
                               "items": {
+                                "maxLength": 200,
                                 "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                 "type": "string"
                               },
                               "type": "array"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
+                        "baseline_comparison": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "baseline_run_id": {
+                                  "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
+                                  "type": "string"
+                                },
+                                "counts": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "added": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "fixed": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "regressed": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "removed": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "still_failing": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "still_passing": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "added",
+                                    "removed",
+                                    "fixed",
+                                    "regressed",
+                                    "still_passing",
+                                    "still_failing"
+                                  ],
+                                  "type": "object"
+                                },
+                                "newly_errored": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "omitted_regressed_cases": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "regressed_cases": {
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "case_id": {
+                                        "maxLength": 200,
+                                        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                        "type": "string"
+                                      },
+                                      "test_id": {
+                                        "maxLength": 200,
+                                        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "test_id",
+                                      "case_id"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "maxItems": 20,
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "baseline_run_id",
+                                "counts",
+                                "newly_errored",
+                                "regressed_cases",
+                                "omitted_regressed_cases"
+                              ],
+                              "type": "object"
                             },
                             {
                               "not": {}
@@ -651,6 +764,7 @@
                                     "type": "integer"
                                   },
                                   "test_id": {
+                                    "maxLength": 200,
                                     "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                     "type": "string"
                                   },
@@ -696,10 +810,12 @@
                                 "additionalProperties": false,
                                 "properties": {
                                   "case_id": {
+                                    "maxLength": 200,
                                     "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                     "type": "string"
                                   },
                                   "test_id": {
+                                    "maxLength": 200,
                                     "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                     "type": "string"
                                   }
@@ -744,6 +860,7 @@
                                           "type": "integer"
                                         },
                                         "seed": {
+                                          "maxLength": 200,
                                           "minLength": 1,
                                           "type": "string"
                                         }
@@ -975,10 +1092,113 @@
                           "anyOf": [
                             {
                               "items": {
+                                "maxLength": 200,
                                 "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                 "type": "string"
                               },
                               "type": "array"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
+                        "baseline_comparison": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "baseline_run_id": {
+                                  "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
+                                  "type": "string"
+                                },
+                                "counts": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "added": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "fixed": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "regressed": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "removed": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "still_failing": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    "still_passing": {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "added",
+                                    "removed",
+                                    "fixed",
+                                    "regressed",
+                                    "still_passing",
+                                    "still_failing"
+                                  ],
+                                  "type": "object"
+                                },
+                                "newly_errored": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "omitted_regressed_cases": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "regressed_cases": {
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "case_id": {
+                                        "maxLength": 200,
+                                        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                        "type": "string"
+                                      },
+                                      "test_id": {
+                                        "maxLength": 200,
+                                        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "test_id",
+                                      "case_id"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "maxItems": 20,
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "baseline_run_id",
+                                "counts",
+                                "newly_errored",
+                                "regressed_cases",
+                                "omitted_regressed_cases"
+                              ],
+                              "type": "object"
                             },
                             {
                               "not": {}
@@ -1001,6 +1221,7 @@
                             "additionalProperties": false,
                             "properties": {
                               "case_id": {
+                                "maxLength": 200,
                                 "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                 "type": "string"
                               },
@@ -1040,6 +1261,10 @@
                                         {
                                           "additionalProperties": false,
                                           "properties": {
+                                            "kind": {
+                                              "minLength": 1,
+                                              "type": "string"
+                                            },
                                             "name": {
                                               "minLength": 1,
                                               "type": "string"
@@ -1053,7 +1278,8 @@
                                           },
                                           "required": [
                                             "name",
-                                            "status"
+                                            "status",
+                                            "kind"
                                           ],
                                           "type": "object"
                                         }
@@ -1072,6 +1298,7 @@
                                 "type": "string"
                               },
                               "test_id": {
+                                "maxLength": 200,
                                 "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                 "type": "string"
                               },
@@ -1169,6 +1396,7 @@
                                     "type": "integer"
                                   },
                                   "test_id": {
+                                    "maxLength": 200,
                                     "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                     "type": "string"
                                   },
@@ -1214,10 +1442,12 @@
                                 "additionalProperties": false,
                                 "properties": {
                                   "case_id": {
+                                    "maxLength": 200,
                                     "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                     "type": "string"
                                   },
                                   "test_id": {
+                                    "maxLength": 200,
                                     "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                     "type": "string"
                                   }
@@ -1262,6 +1492,7 @@
                                           "type": "integer"
                                         },
                                         "seed": {
+                                          "maxLength": 200,
                                           "minLength": 1,
                                           "type": "string"
                                         }

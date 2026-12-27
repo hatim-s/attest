@@ -5,7 +5,7 @@ import { renderCaseLine } from './render-case-line.js';
 
 /** Renders one stored run: its counts, the listed cases with their reasons, and what to run next. */
 const renderRun = (run: RunShowResource): string => {
-  const { id, summary, cases, case_filter, omitted_cases, stories } = run;
+  const { id, summary, cases, case_filter, omitted_cases, stories = [] } = run;
   const branch = run.gitBranch === undefined ? '' : ` on ${run.gitBranch}`;
   const problem = cases.find(({ verdict }) => verdict !== 'pass') ?? cases[0];
 
@@ -31,7 +31,7 @@ const renderRun = (run: RunShowResource): string => {
     ...(omitted_cases === 0
       ? []
       : [`  ${omitted_cases} more not shown. attest report ${id} includes them.`]),
-    ...(stories === undefined
+    ...(stories.length === 0
       ? []
       : [
           'Stories:',

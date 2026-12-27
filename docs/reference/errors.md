@@ -52,6 +52,9 @@ The command succeeds with one `attest.cli-result`; `result.schema` is
 | `run_failed`                   |    4 |    yes    | Eval orchestration, cancellation registry, event validation, or the run store failed.                                                                                           | Repair the reported run boundary and retry.                                                                                             |
 | `trace_convert_failed`         |    1 |    no     | OTLP input is malformed, ambiguous, or lacks the selected trace.                                                                                                                | Validate the input and pass `--trace-id` for a multi-trace export.                                                                      |
 
+For `content_hash_mismatch` after a hand edit, preview recovery with
+`attest project sync --dry-run`. Apply the reviewed changes with `attest project sync --yes`.
+
 ## Failure details
 
 The failure envelope is described in [Schemas](./schemas.md#attestcli-result). Import failures
@@ -77,6 +80,13 @@ When an agent call fails, `attest agent test --output json` returns `invocation_
 | `network`             | Transport or response-body I/O failed, or local cleanup was unconfirmed. |
 | `http_status`         | The endpoint returned a status the transport treats as failure.          |
 | `invalid_envelope`    | The output was not a valid envelope, event, or JSONL line.               |
+
+An eval case can also end with these two codes. Neither says anything about the agent's output:
+
+| Code                 | Cause                                                                       |
+| -------------------- | --------------------------------------------------------------------------- |
+| `cancelled`          | The run ended before the case finished, or before it started.               |
+| `case_runner_failed` | Attest could not run the case, or an earlier case left its worker unusable. |
 
 Ctrl-C or SIGTERM returns the top-level `cancelled` error with exit 130. List the installed
 grammar and catalog with `attest help agent add --output json` and `attest errors --output json`.
@@ -130,6 +140,3 @@ writers keep their transport error code. An error envelope, a malformed prompt o
 string uses `invalid_envelope`. Model provider failures use `timeout` or `network`.
 Look at the turn's `generated.status` to identify a writer failure. Other stories continue
 and the run exits 4.
-
-For a `content_hash_mismatch` diagnostic after a hand edit, run `attest project sync --dry-run`.
-Use `attest project sync --yes` after reviewing the preview.

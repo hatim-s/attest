@@ -52,6 +52,7 @@ const backfillDashboardTotals = async (handle: SqliteHandle): Promise<void> => {
         const summary = summarizeCaseRecord(
           toCaseRecord(caseRow, metrics.map(toMetricEvaluation), false),
         );
+
         await db
           .updateTable('cases')
           .set({

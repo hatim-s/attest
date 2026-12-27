@@ -2,10 +2,12 @@ import {
   evalRunFailureDetailsSchema,
   isJsonObject,
   parseWithSchema,
+  type BaselineComparison,
   type CaseSelectionSummary,
   type EvalEvent,
   type EvalFinalResultData,
   type EvalRunFailureDetails,
+  type EvalPassGateResult,
   type EvalRunSummary,
   type FailingCaseList,
   type SampledCaseList,
@@ -20,28 +22,9 @@ type ExecutedRun = FailingCaseList &
     runId: string;
     summary: EvalRunSummary;
     selection: CaseSelectionSummary | undefined;
+    comparison: BaselineComparison | undefined;
+    pass_gates?: readonly EvalPassGateResult[];
   };
-
-/** Lists the cases that did not pass from their completion events, in configured order. */
-const failingCasesFromEvents = (events: readonly EvalEvent[]): FailingCaseList =>
-  toFailingCaseList(
-    events
-      .flatMap((event) => (event.event === 'case_completed' ? [event.data] : []))
-      .sort((left, right) => left.configured_index - right.configured_index)
-      .flatMap(({ test_id, case_id, verdict, metrics, reason }) =>
-        verdict === 'pass'
-          ? []
-          : [
-              {
-                test_id,
-                case_id,
-                verdict,
-                metrics,
-                reason: reason ?? 'The event left out the reason.',
-              },
-            ],
-      ),
-  );
 
 /** Reads the run out of a final result, or nothing when the failure came before the run. */
 const executedRun = (
@@ -49,7 +32,14 @@ const executedRun = (
   events: readonly EvalEvent[],
 ): ExecutedRun | undefined => {
   if (result.ok) {
-    const { run_id, summary, selection, sampled_cases, omitted_sampled_cases } = result.result;
+    const {
+      run_id,
+      summary,
+      selection,
+      sampled_cases,
+      omitted_sampled_cases,
+      baseline_comparison,
+    } = result.result;
 
     const failing =
       result.result.verdict === 'fail'
@@ -60,6 +50,8 @@ const executedRun = (
       runId: run_id,
       summary,
       selection,
+      comparison: baseline_comparison,
+      pass_gates: result.result.pass_gates,
       sampled_cases,
       omitted_sampled_cases,
       failing_cases: failing.failing_cases,
@@ -72,11 +64,13 @@ const executedRun = (
 
   if (!details.ok) return undefined;
 
-  const { run_id, summary, ...lists } = details.value;
+  const { run_id, summary, baseline_comparison, ...lists } = details.value;
 
   return {
     runId: run_id,
     summary,
+    comparison: baseline_comparison,
+    pass_gates: lists.pass_gates,
     sampled_cases: lists.sampled_cases,
     omitted_sampled_cases: lists.omitted_sampled_cases,
     failing_cases: lists.failing_cases,
@@ -94,17 +88,27 @@ const withRunDetails = (
 
   if (completed?.event !== 'run_completed') return failure;
 
-  const run: EvalRunFailureDetails = {
+  // The replaced result is the only place that has the sampled cases and the comparison.
+  const replaced = events.findLast((event) => event.event === 'result');
+  const run = replaced?.event === 'result' ? executedRun(replaced.data, events) : undefined;
+
+  const executed: EvalRunFailureDetails = {
     run_id: completed.data.run_id,
     status: 'failed',
+    pass_gates: run?.pass_gates?.map((gate) => ({ ...gate, verdict: 'not_evaluated' })),
     summary: completed.data.summary,
-    ...failingCasesFromEvents(events),
+    baseline_comparison: run?.comparison,
+    sampled_cases: run?.sampled_cases,
+    omitted_sampled_cases: run?.omitted_sampled_cases,
+    ...toFailingCaseList(
+      events.flatMap((event) => (event.event === 'case_completed' ? [event.data] : [])),
+    ),
   };
 
   const { details } = failure.error;
   const existing = isJsonObject(details) ? details : undefined;
 
-  return { ...failure, error: { ...failure.error, details: { ...existing, ...run } } };
+  return { ...failure, error: { ...failure.error, details: { ...existing, ...executed } } };
 };
 
 export { executedRun, withRunDetails, type ExecutedRun };

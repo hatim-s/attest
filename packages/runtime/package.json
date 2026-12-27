@@ -7,7 +7,7 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     }
   },
   "dependencies": {
@@ -39,7 +39,7 @@
   ],
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=22.15.0",
+    "node": "^22.15.0 || >=23.4.0",
     "bun": ">=1.4"
   },
   "publishConfig": {
@@ -51,5 +51,14 @@
     "url": "git+https://github.com/hatim-s/attest.git",
     "directory": "packages/runtime"
   },
-  "description": "Evaluation scheduling, lifecycle hooks, and metrics."
+  "description": "Evaluation scheduling, lifecycle hooks, and metrics.",
+  "keywords": [
+    "ai-agents",
+    "agent-evaluation",
+    "metrics"
+  ],
+  "homepage": "https://github.com/hatim-s/attest#readme",
+  "bugs": {
+    "url": "https://github.com/hatim-s/attest/issues"
+  }
 }

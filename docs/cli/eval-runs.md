@@ -33,7 +33,8 @@ including one that errored, timed out or was cancelled. Active runs temporarily 
 `--output json` prints one [`attest.cli-result`](../reference/schemas.md#attestcli-result) when
 the run ends. Its `result` holds the run and snapshot ids, status, summary, optional baseline and
 JUnit fields, and a `verdict` of `pass` or `fail`. A failing verdict is still `ok: true` but exits 1.
-A sampled run also lists the cases it picked in `sampled_cases`.
+A sampled run also lists the cases it picked in `sampled_cases`. The list holds up to 100 cases or
+2.5 KiB, and `omitted_sampled_cases` counts the rest.
 
 A run with a failing verdict has `failing_cases` in its `result`. A run that executed and then ended
 in an error has the same list in `error.details`, next to `run_id`, `status` and `summary`:
@@ -43,7 +44,7 @@ in an error has the same list in `error.details`, next to `run_id`, `status` and
   "test_id": "smoke",
   "case_id": "refund",
   "verdict": "error",
-  "metrics": [{ "name": "answer", "status": "error" }],
+  "metrics": [{ "name": "answer", "status": "error", "kind": "skipped_no_output" }],
   "reason": "nonzero_exit: CLI agent exited with code 1 (stderr: KeyError: 'boom')"
 }
 ```
@@ -69,11 +70,13 @@ attest show case refund-basic --test refund --run 01ARZ3NDEKTSV4RRFFQ69G5FAV --o
 ```
 
 `show run` prints the counts and the cases that did not pass, each with its verdict, scores and
-reason. JSON adds the duration. `--cases all` includes the passing cases. The output holds up to 100
-cases, and `omitted_cases` counts the rest.
+reason, in the order the run selected them. JSON adds the duration. `--cases all` includes the passing
+cases. The output holds up to 100 cases, and `omitted_cases` counts the rest. A metric that was
+skipped because the agent gave no output is left out of the printed scores. JSON lists it with
+`"kind": "skipped_no_output"`.
 
 `show case` prints the input, expected value, output or error, stderr excerpt, metrics with their
-rationale and failed checks, and a trace summary. For a [story](./tests-and-datasets.md#stories) it
+rationale, failed checks and the stderr of a crashed metric command, and a trace summary. For a [story](./tests-and-datasets.md#stories) it
 prints every turn in order, with its own input, output and metrics, and names the writer of a
 generated turn. Without `--run` it reads the newest run that has the case. When several tests in that
 run have the case id, it exits 2 and lists the test ids to pass to `--test`.
@@ -153,7 +156,7 @@ tests. Dataset attachment tag filters still apply before this population is form
 
 `--sample N` selects up to N cases without replacement. If fewer match, all matching cases run.
 Zero matches fail before execution. `--seed` requires `--sample`; an omitted seed is generated
-and recorded. The versioned `hash-rank-v1` algorithm ranks SHA-256 hashes of the JSON tuple
+and recorded. A seed has at most 200 characters. The versioned `hash-rank-v1` algorithm ranks SHA-256 hashes of the JSON tuple
 `[algorithm, seed, test_id, case_id]`, takes the lowest N, and restores configured case order.
 The same seed and candidate identities reproduce membership regardless of input enumeration.
 Changing the population can change membership; the persisted selected identities are the record
@@ -277,6 +280,41 @@ Compare during execution by passing an existing run id:
 attest eval run smoke --baseline 01ARZ3NDEKTSV4RRFFQ69G5FAA --output json
 ```
 
+Human output prints the comparison above the `Result:` line:
+
+```text
+Compared with 01ARZ3NDEKTSV4RRFFQ69G5FAA: 2 regressed, 1 fixed
+  regressed: smoke/refund
+  regressed: smoke/returns
+```
+
+JSON has it in `result.baseline_comparison`, or in `error.details.baseline_comparison` when the run
+ended in an error:
+
+```json
+{
+  "baseline_run_id": "01ARZ3NDEKTSV4RRFFQ69G5FAA",
+  "counts": {
+    "added": 0,
+    "removed": 0,
+    "fixed": 1,
+    "regressed": 2,
+    "still_passing": 7,
+    "still_failing": 0
+  },
+  "newly_errored": 1,
+  "regressed_cases": [
+    { "test_id": "smoke", "case_id": "refund" },
+    { "test_id": "smoke", "case_id": "returns" }
+  ],
+  "omitted_regressed_cases": 0
+}
+```
+
+`counts` has the names `attest diff` uses, and a case that passed before and now fails or errors is
+`regressed`. `newly_errored` counts the cases that error now and did not in the baseline, so a case
+can be in both. The list holds up to 20 cases or 1.5 KiB.
+
 The candidate is fully recorded before the stored baseline diff is calculated, and a case that
 errored does not prevent the diff. A cancelled run has no diff. For later inspection:
 
@@ -293,7 +331,7 @@ atomically renamed temporary file.
 
 JUnit marks a failed case with `<failure>` and an errored case with `<error>`, and uses the case
 reason as the message. If the file cannot be written, the run exits 4 and the error names the run's
-own failure first. A failure before any case is recorded writes nothing, so delete an old report
+own failure first. A cancelled run still exits 130. A failure before any case is recorded writes nothing, so delete an old report
 before a CI run that may stop that early.
 `report` snapshots carry the record of the project they read.
 

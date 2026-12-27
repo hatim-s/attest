@@ -1,1 +1,2 @@
-Regenerate these JSON Schema files with `bun run generate:schemas` from the repository root instead of editing them.
+Internal package for Attest.
+Install [@attest/cli](https://www.npmjs.com/package/@attest/cli) to use Attest.

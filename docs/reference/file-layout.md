@@ -133,7 +133,7 @@ file belongs in version control. See [cloud commands](../cli/cloud.md) for sync 
 ## Global user state
 
 `~/.attest` holds everything Attest keeps per user instead of per project. Set
-`ATTEST_HOME` to use another directory; see [environment variables](../ENV.md#attest-home-directory).
+`ATTEST_HOME` to use another directory; see [environment variables](https://github.com/hatim-s/attest/blob/main/docs/ENV.md#attest-home-directory).
 
 ### Project registry
 
@@ -185,8 +185,8 @@ These paths are not added to `attest.project.json` and do not affect the project
 
 ## Integrity and mutation rules
 
-1. Use CLI authoring commands as the documented write path. Hand-editing requires updating exact
-   generated hashes and can make the entire project invalid.
+1. After hand-editing resources, run `attest project sync --dry-run` to review the changes.
+   Use `attest project sync --yes` to accept the new hashes.
 2. Treat `attest.project.json` as generated. Resource ids and paths must agree with its entries.
 3. A mutation is atomic across every affected resource and the manifest. On validation, hash, or
    publication failure, no partial candidate becomes the new project.
@@ -207,6 +207,3 @@ attest list metrics --output json
 ```
 
 See [Schemas](./schemas.md), [Errors](./errors.md), and [Exit codes](./exit-codes.md).
-
-After hand-editing authored resources, review them with `attest project sync --dry-run`.
-Run `attest project sync --yes` to accept the edits into the manifest.

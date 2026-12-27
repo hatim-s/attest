@@ -1,7 +1,7 @@
 import { isString, parseManifest, parsePackedArchives } from './release-json.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +22,43 @@ const packageNames = [
   'cli',
   'schemas',
 ];
+
+const cliDocs = [
+  'index.md',
+  'quickstart.md',
+  'TELEMETRY.md',
+  'cli',
+  'concepts',
+  'integrations',
+  'reference',
+  'specs',
+];
+
+/** Copies the installed documentation map and the pages it points to. */
+const stageCliDocs = async (staged: string): Promise<void> => {
+  await mkdir(join(staged, 'docs'));
+  await cp(join(root, 'llms.txt'), join(staged, 'llms.txt'));
+
+  for (const entry of cliDocs) {
+    await cp(join(root, 'docs', entry), join(staged, 'docs', entry), { recursive: true });
+  }
+};
+
+/** Rejects TypeScript output left behind after a source file was deleted. */
+const assertCurrentBuild = async (source: string): Promise<void> => {
+  const emitted = await readdir(join(source, 'dist'), { recursive: true });
+  const authored = new Set(await readdir(join(source, 'src'), { recursive: true }));
+
+  for (const file of emitted) {
+    const extension = /(?:\.d\.ts|\.js)$/;
+
+    if (extension.test(file) && !authored.has(file.replace(extension, '.ts'))) {
+      throw new Error(
+        `Stale build output: ${join(source, 'dist', file)}. Clean dist and build info before rebuilding.`,
+      );
+    }
+  }
+};
 
 /** Packs only built artifacts, rewriting workspace references to the exact release version. */
 const packRelease = async (): Promise<void> => {
@@ -55,6 +92,8 @@ const packRelease = async (): Promise<void> => {
       const source = resolve(root, 'packages', directory);
       await mkdir(staged);
 
+      if (directory !== 'web' && directory !== 'schemas') await assertCurrentBuild(source);
+
       for (const entry of manifest.files.filter((file) => !['LICENSE', 'NOTICE'].includes(file))) {
         await cp(join(source, entry), join(staged, entry), {
           recursive: true,
@@ -69,7 +108,12 @@ const packRelease = async (): Promise<void> => {
         await cp(join(source, 'README.md'), join(staged, 'README.md'));
       } catch (error) {
         if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error;
-        await cp(resolve(root, 'README.md'), join(staged, 'README.md'));
+        throw new Error(`Missing README.md for ${manifest.name}.`, { cause: error });
+      }
+
+      if (directory === 'cli') {
+        await stageCliDocs(staged);
+        manifest.files.push('docs', 'llms.txt');
       }
 
       for (const dependencies of [manifest.dependencies, manifest.optionalDependencies]) {

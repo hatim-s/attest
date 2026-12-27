@@ -116,6 +116,7 @@ const loadProject = Effect.fn('loadProject')(function* (
     { agents, datasets, metrics, project: manifest.value, tests },
     sources,
   );
+
   diagnostics.push(...issues);
 
   if (diagnostics.length > 0 || !validated.ok) {

@@ -7,51 +7,51 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     },
     "./application": {
       "types": "./dist/application/index.d.ts",
-      "import": "./dist/application/index.js"
+      "default": "./dist/application/index.js"
     },
     "./agent": {
       "types": "./dist/agent/index.d.ts",
-      "import": "./dist/agent/index.js"
+      "default": "./dist/agent/index.js"
     },
     "./eval": {
       "types": "./dist/eval/index.d.ts",
-      "import": "./dist/eval/index.js"
+      "default": "./dist/eval/index.js"
     },
     "./metric": {
       "types": "./dist/metric/index.d.ts",
-      "import": "./dist/metric/index.js"
+      "default": "./dist/metric/index.js"
     },
     "./project": {
       "types": "./dist/project/index.d.ts",
-      "import": "./dist/project/index.js"
+      "default": "./dist/project/index.js"
     },
     "./runs": {
       "types": "./dist/run/index.d.ts",
-      "import": "./dist/run/index.js"
+      "default": "./dist/run/index.js"
     },
     "./store": {
       "types": "./dist/store/index.d.ts",
-      "import": "./dist/store/index.js"
+      "default": "./dist/store/index.js"
     },
     "./test": {
       "types": "./dist/test/index.d.ts",
-      "import": "./dist/test/index.js"
+      "default": "./dist/test/index.js"
     },
     "./view-server": {
       "types": "./dist/view-server/index.d.ts",
-      "import": "./dist/view-server/index.js"
+      "default": "./dist/view-server/index.js"
     },
     "./registry": {
       "types": "./dist/registry/index.d.ts",
-      "import": "./dist/registry/index.js"
+      "default": "./dist/registry/index.js"
     },
     "./cloud": {
       "types": "./dist/cloud/index.d.ts",
-      "import": "./dist/cloud/index.js"
+      "default": "./dist/cloud/index.js"
     }
   },
   "dependencies": {
@@ -66,9 +66,6 @@
     "@attest/executor": "workspace:*",
     "@attest/api": "workspace:*",
     "effect": "4.1.2"
-  },
-  "optionalDependencies": {
-    "@libsql/client": "^0.17.4"
   },
   "scripts": {
     "build": "effect-tsgo tsc@7.0.2 --build tsconfig.build.json",
@@ -86,7 +83,7 @@
   ],
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=22.15.0",
+    "node": "^22.15.0 || >=23.4.0",
     "bun": ">=1.4"
   },
   "publishConfig": {
@@ -98,5 +95,14 @@
     "url": "git+https://github.com/hatim-s/attest.git",
     "directory": "packages/local"
   },
-  "description": "Local projects, SQLite persistence, reports, and dashboard server."
+  "description": "Local projects, SQLite persistence, reports, and dashboard server.",
+  "keywords": [
+    "ai-agents",
+    "agent-evaluation",
+    "sqlite"
+  ],
+  "homepage": "https://github.com/hatim-s/attest#readme",
+  "bugs": {
+    "url": "https://github.com/hatim-s/attest/issues"
+  }
 }

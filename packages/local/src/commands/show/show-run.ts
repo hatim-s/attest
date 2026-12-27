@@ -1,14 +1,14 @@
 import * as Effect from 'effect/Effect';
-import type { CaseResult, EvalRun } from '@attest/contracts';
+import type { CaseResult } from '@attest/contracts';
 import { evaluatePassGates } from '@attest/runtime';
 import {
   caseReason,
   MAX_PAGE_LIMIT,
-  readRecordedEvalRun,
   summarizeCaseRecord,
   toMetricOutcomes,
   type CaseRecord,
   type CaseSummary,
+  type RunRecord,
   type RunStore,
 } from '@attest/core';
 
@@ -18,6 +18,7 @@ import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
 import { missingRun, resolveRunId } from '../run-store/resolve-run-id.js';
 import { withRunNotFound } from '../run-store/run-not-found.js';
 import type { CaseFilter, RunShowResource } from '../shared/command-result.js';
+import { recordedEvalRun } from './recorded-eval-run.js';
 
 /** Bounds the output and the per-case reads. The dashboard and the report page through the rest. */
 const SHOWN_CASE_LIMIT = 100;
@@ -37,21 +38,52 @@ const toCaseResult = (record: CaseRecord): CaseResult => {
   return verdict === 'pass' ? result : { ...result, reason: caseReason(record) };
 };
 
-/** Lists the matching cases in completion order, reading the evidence of only those it returns. */
+/** Lists the turns of the stories among the listed cases. It never includes prompts or outputs. */
+const toStories = (records: readonly CaseRecord[]): NonNullable<RunShowResource['stories']> =>
+  records.flatMap(({ suiteName, caseId, diagnostics }) =>
+    diagnostics.storyTurns === undefined
+      ? []
+      : [{ test_id: suiteName, case_id: caseId, story_turns: diagnostics.storyTurns }],
+  );
+
+const caseKey = (testId: string, caseId: string): string => JSON.stringify([testId, caseId]);
+
+/**
+ * Puts cases in the order the run selected them, which is the order `eval run` lists them in. The
+ * store returns completion order, and a run that is not an eval run keeps it.
+ */
+const inSelectedOrder = (run: RunRecord, cases: readonly CaseSummary[]): readonly CaseSummary[] => {
+  const recorded = recordedEvalRun(run);
+
+  if (recorded === undefined) return cases;
+
+  const positions = new Map(
+    recorded.snapshot.selected_cases.map(({ test_id, case_id }, index) => [
+      caseKey(test_id, case_id),
+      index,
+    ]),
+  );
+
+  const positionOf = ({ suiteName, caseId }: CaseSummary): number =>
+    positions.get(caseKey(suiteName, caseId)) ?? positions.size;
+
+  return cases.toSorted((left, right) => positionOf(left) - positionOf(right));
+};
+
+/** Lists the matching cases in selected order, reading the evidence of only those it returns. */
 const listRunCases = Effect.fn('listRunCases')(function* (
   store: RunStore,
-  runId: string,
+  run: RunRecord,
   filter: CaseFilter,
-  config: EvalRun | undefined,
-  completed: boolean,
 ) {
   const matching: CaseSummary[] = [];
+  const config = recordedEvalRun(run);
   const gates = config?.effective_command.resolved.pass_gates;
   const verdicts: { test_id: string; verdict: CaseSummary['verdict'] }[] = [];
   let cursor: string | undefined;
 
   do {
-    const page = yield* store.listCaseSummaries(runId, { cursor, limit: MAX_PAGE_LIMIT });
+    const page = yield* store.listCaseSummaries(run.id, { cursor, limit: MAX_PAGE_LIMIT });
 
     if (gates !== undefined)
       verdicts.push(
@@ -62,35 +94,37 @@ const listRunCases = Effect.fn('listRunCases')(function* (
     cursor = page.nextCursor;
   } while (cursor !== undefined);
 
-  const cases = yield* Effect.forEach(
-    matching.slice(0, SHOWN_CASE_LIMIT),
-    ({ suiteName, caseId }) =>
-      store.getCase(runId, suiteName, caseId).pipe(Effect.map(toCaseResult)),
+  const records = yield* Effect.forEach(
+    inSelectedOrder(run, matching).slice(0, SHOWN_CASE_LIMIT),
+    ({ suiteName, caseId }) => store.getCase(run.id, suiteName, caseId),
   );
 
-  const result = { case_filter: filter, cases, omitted_cases: matching.length - cases.length };
+  const listed = {
+    case_filter: filter,
+    cases: records.map(toCaseResult),
+    omitted_cases: matching.length - records.length,
+  };
 
-  return gates === undefined
-    ? result
-    : {
-        ...result,
-        pass_gates: evaluatePassGates({
-          cases: verdicts,
-          gates,
-          selected: config?.snapshot.selected_cases ?? [],
-          completed,
-        }).passGates,
-      };
+  let result: Pick<
+    RunShowResource,
+    'case_filter' | 'cases' | 'omitted_cases' | 'stories' | 'pass_gates'
+  > = listed;
+
+  if (run.labels?.stories === 'true') result = { ...result, stories: toStories(records) };
+
+  if (config !== undefined && gates !== undefined)
+    result = {
+      ...result,
+      pass_gates: evaluatePassGates({
+        cases: verdicts,
+        gates,
+        selected: config.snapshot.selected_cases,
+        completed: run.status === 'completed',
+      }).passGates,
+    };
+
+  return result;
 });
-
-/** Reads authored gate settings from runs that carry the eval config. */
-const storedEvalConfig = (config: string): EvalRun | undefined => {
-  try {
-    return readRecordedEvalRun(config);
-  } catch {
-    return undefined;
-  }
-};
 
 /** Reads one run with a bounded list of its cases. */
 const showRun = Effect.fn('showRun')(function* (
@@ -102,31 +136,12 @@ const showRun = Effect.fn('showRun')(function* (
       withReadonlyRunStore(project.root, (store) =>
         Effect.gen(function* () {
           const id = yield* resolveRunId(store, options.id);
-          const record = yield* store.getRun(id);
-          const summary = toSafeRunSummary(record);
+          const stored = yield* store.getRun(id);
 
-          const resource: RunShowResource = {
-            ...summary,
-            ...(yield* listRunCases(
-              store,
-              id,
-              options.cases,
-              storedEvalConfig(record.configJson),
-              record.status === 'completed',
-            )),
-          };
-
-          // Ordinary runs need no story index. It never includes raw prompts or outputs.
-          if (summary.labels?.stories !== 'true') return resource;
-          const { cases } = yield* store.getRunWithCases(id);
-
-          const stories = cases.flatMap(({ suiteName, caseId, diagnostics }) =>
-            diagnostics.storyTurns === undefined
-              ? []
-              : [{ test_id: suiteName, case_id: caseId, story_turns: diagnostics.storyTurns }],
-          );
-
-          return { ...resource, stories };
+          return {
+            ...toSafeRunSummary(stored),
+            ...(yield* listRunCases(store, stored, options.cases)),
+          } satisfies RunShowResource;
         }),
       ),
     () => missingRun(options.id),

@@ -6,6 +6,7 @@ it('applies both limits and accepts a rate exactly at the threshold', () => {
     test_id: 'smoke',
     verdict: index < 9 ? ('pass' as const) : ('fail' as const),
   }));
+
   const input = { cases, selected: cases, completed: true };
 
   expect(evaluatePassGates(input).verdict).toBe('fail');

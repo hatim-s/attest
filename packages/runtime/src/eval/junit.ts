@@ -55,7 +55,12 @@ const createEvalJUnitPayload = (
     (left, right) => left.configured_index - right.configured_index,
   );
 
-  const testIds = [...new Set(configuredCases.map((evalCase) => evalCase.test_id))].sort();
+  const testIds = [
+    ...new Set([
+      ...configuredCases.map((evalCase) => evalCase.test_id),
+      ...passGates.map(({ test_id }) => test_id),
+    ]),
+  ].sort();
 
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',

@@ -33,6 +33,7 @@ const evaluatePassGates = ({ cases, selected, gates = [], completed }: Grading) 
 
     if (count === undefined || Object.keys(gate).length === 0) continue;
     const { passed, total, recorded } = count;
+
     const passing =
       (gate.minimum_pass_rate === undefined || passed / total >= gate.minimum_pass_rate) &&
       (gate.maximum_failed_cases === undefined || total - passed <= gate.maximum_failed_cases);
@@ -51,6 +52,7 @@ const evaluatePassGates = ({ cases, selected, gates = [], completed }: Grading) 
   const passed =
     passGates.every(({ verdict }) => verdict === 'pass') &&
     [...totals.values()].every(({ passed, total }) => passed === total);
+
   const verdict: 'pass' | 'fail' = passed ? 'pass' : 'fail';
 
   return { verdict, passGates };

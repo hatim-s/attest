@@ -102,6 +102,7 @@ const scanAuthoredProject = Effect.fn('scanAuthoredProject')(function* (root: st
   const datasetIds = new Set(
     [...names].flatMap((name) => {
       if (name.endsWith('.meta.json')) return [name.slice(0, -'.meta.json'.length)];
+
       if (name.endsWith('.jsonl')) return [name.slice(0, -'.jsonl'.length)];
 
       return [];
@@ -120,6 +121,7 @@ const scanAuthoredProject = Effect.fn('scanAuthoredProject')(function* (root: st
       });
       continue;
     }
+
     const metadataPath = `attest/datasets/${name}`;
     const dataPath = `attest/datasets/${rows}`;
     yield* resolveSafeProjectPath(root, metadataPath);

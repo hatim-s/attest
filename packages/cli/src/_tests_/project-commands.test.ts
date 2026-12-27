@@ -86,10 +86,12 @@ describe('project commands', () => {
       ok: true,
       project_hash_before: before.document.ok ? before.document.project_hash_after : '',
     });
+
     if (!preview.document.ok || !preview.document.project_hash_after)
       throw new Error('Expected a sync preview hash.');
 
     await writeFile(source, JSON.stringify({ ...fixtureAgent, name: 'Later edit' }));
+
     const stale = await runJson(root, [
       'project',
       'sync',

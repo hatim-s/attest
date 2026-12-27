@@ -1,5 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { parseWithSchemaSync, stripStruct } from '@attest/contracts';
+import * as Schema from 'effect/Schema';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { createEmptyProject, runCommand, runJson } from './support/cli-test-support.js';
@@ -13,17 +15,25 @@ if (input === 'crash') {
   console.error('rejected ' + process.env.TOKEN);
   process.exit(3);
 }
+// The second case ends after later ones, so completion order differs from selected order.
+if (input === 'no') await new Promise((resolve) => setTimeout(resolve, 1500));
 console.log(JSON.stringify({ protocol, output: input }));`;
 
-/** Two tests share one agent, and each holds a case called `shared`. The second needs a judge. */
+const script = `throw new TypeError('no rubric for ' + process.env.TOKEN);`;
+
+/** Three tests share one agent. Two hold a case called `shared`, and each has its own metric. */
 const cases = {
   first: ['yes', 'no', 'crash', 'shared'],
   second: ['shared'],
+  third: ['scripted'],
 };
+
+const metrics = { first: 'exact', second: 'tone', third: 'script' };
 
 const createCaseProject = async (): Promise<string> => {
   const root = await createEmptyProject();
   await writeFile(join(root, 'agent.mjs'), agent);
+  await writeFile(join(root, 'script.mjs'), script);
 
   const commands = [
     [
@@ -40,14 +50,18 @@ const createCaseProject = async (): Promise<string> => {
       ...['metric', 'add', 'tone', '--preset', 'judge-rubric', '--rubric', 'Polite'],
       ...['--model', 'anthropic/claude-sonnet-5'],
     ],
+    [
+      ...['metric', 'add', 'script', '--preset', 'command', '--yes', '--argv-json'],
+      ...[JSON.stringify([process.execPath, './script.mjs']), '--env', 'TOKEN=CASE_RESULTS_TOKEN'],
+    ],
   ];
 
-  for (const [testId, ids] of Object.entries(cases)) {
-    const metric = testId === 'second' ? 'tone' : 'exact';
+  for (const testId of ['first', 'second', 'third'] as const) {
+    const ids = cases[testId];
     const file = `./${testId}.json`;
     await writeFile(join(root, file), JSON.stringify(ids.map((id) => ({ id, input: id }))));
     commands.push(
-      ['test', 'add', testId, '--agent', 'support', '--metric', metric],
+      ['test', 'add', testId, '--agent', 'support', '--metric', metrics[testId]],
       ['test', 'dataset', 'import', testId, file, '--as', `${testId}-cases`],
     );
   }
@@ -67,16 +81,16 @@ it('explains every case that did not pass, in the run and when it is read back',
   vi.stubEnv('ANTHROPIC_API_KEY', '');
   const root = await createCaseProject();
 
-  const run = await runJson(root, ['eval', 'run', '--all', '--concurrency', '1']);
+  const run = await runJson(root, ['eval', 'run', '--all', '--concurrency', '2']);
   expect(run.exitCode).toBe(4);
 
   expect(run.document).toMatchObject({
     ok: false,
     error: {
-      message: '2 of 5 cases errored.',
+      message: '3 of 6 cases errored.',
       details: {
         status: 'failed',
-        summary: { total_cases: 5, passed_cases: 1 },
+        summary: { total_cases: 6, passed_cases: 1 },
         failing_cases: [
           {
             case_id: 'no',
@@ -87,6 +101,7 @@ it('explains every case that did not pass, in the run and when it is read back',
           {
             case_id: 'crash',
             verdict: 'error',
+            metrics: [{ name: 'exact', status: 'error', kind: 'skipped_no_output' }],
             reason: 'nonzero_exit: CLI agent exited with code 3 (stderr: rejected [REDACTED])',
           },
           { test_id: 'first', case_id: 'shared', verdict: 'fail' },
@@ -96,11 +111,36 @@ it('explains every case that did not pass, in the run and when it is read back',
             verdict: 'error',
             reason: 'tone error: judge_provider_error: ANTHROPIC_API_KEY is not set.',
           },
+          {
+            test_id: 'third',
+            case_id: 'scripted',
+            verdict: 'error',
+            reason:
+              'script error: exec_nonzero_exit: Metric command exited with code 1. (stderr: TypeError: no rubric for [REDACTED])',
+          },
         ],
         omitted_failing_cases: 0,
       },
     },
   });
+
+  const listed = await runCommand(root, ['show', 'run', 'latest']);
+  const lines = listed.output.join('\n').split('\n');
+  const errorLine = (caseId: string) => lines.find((line) => line.includes(`/${caseId}  `));
+
+  // The list keeps the selected order, and the crash line blames the agent alone.
+  expect(lines.flatMap((line) => /^ {2}(?:FAIL|ERROR) +(\S+)/u.exec(line)?.[1] ?? [])).toEqual([
+    'first/no',
+    'first/crash',
+    'first/shared',
+    'second/shared',
+    'third/scripted',
+  ]);
+  expect(errorLine('crash')).toContain('first/crash  nonzero_exit');
+  expect(errorLine('scripted')).toContain('third/scripted  [script error]  script error');
+
+  const scripted = await runCommand(root, ['show', 'case', 'scripted']);
+  expect(scripted.output.join('\n')).toContain('TypeError: no rubric for [REDACTED]\n');
 
   // The newest run holds one sampled case, so the older cases must be found in the first run.
   const sampled = await runJson(root, ['eval', 'run', 'first', '--case', 'yes', '--sample', '1']);
@@ -136,9 +176,126 @@ it('explains every case that did not pass, in the run and when it is read back',
   expect(chosen.exitCode).toBe(0);
   expect(chosen.output.join('\n')).toContain('Case second/shared');
 
-  const shown = JSON.stringify([run.output, crash.output]);
+  const shown = JSON.stringify([run.output, listed.output, crash.output, scripted.output]);
   expect(shown).not.toContain(SECRET);
 }, 120_000);
+
+const addAnswer = (expected: string) => [
+  ...['test', 'case', 'add', 'first', '--id', 'answer', '--input', '"yes"'],
+  ...['--expected', JSON.stringify(expected)],
+];
+
+/** One test with one direct case, which passes. */
+const createAnswerProject = async (): Promise<string> => {
+  const root = await createEmptyProject();
+  await writeFile(join(root, 'agent.mjs'), agent);
+
+  const argv = JSON.stringify([process.execPath, './agent.mjs']);
+
+  const steps = [
+    ['agent', 'add', 'support', '--argv-json', argv],
+    ['metric', 'add', 'exact', '--assert-json', '{"equals":{"path":"$.output","value":"yes"}}'],
+    ['test', 'add', 'first', '--agent', 'support', '--metric', 'exact'],
+    addAnswer('authored-before'),
+  ];
+
+  for (const step of steps) {
+    const result = await runJson(root, step);
+    expect(result.exitCode, JSON.stringify(result.document)).toBe(0);
+  }
+
+  return root;
+};
+
+it('does not print a new expected value beside the result of the old one', async () => {
+  const root = await createAnswerProject();
+  await runJson(root, ['eval', 'run', 'first']);
+
+  expect((await runJson(root, ['show', 'case', 'answer'])).document).toMatchObject({
+    result: { resource: { expected_state: 'confirmed', expected: 'authored-before' } },
+  });
+
+  await runJson(root, ['test', 'case', 'remove', 'first', 'answer', '--yes']);
+  await runJson(root, addAnswer('authored-after'));
+
+  const changed = await runJson(root, ['show', 'case', 'answer']);
+  expect(changed.document).toMatchObject({
+    result: { resource: { input: 'yes', expected_state: 'unconfirmed' } },
+  });
+  expect(changed.output.join('')).not.toContain('authored-');
+}, 60_000);
+
+it('compares a run with the baseline it was given', async () => {
+  const root = await createAnswerProject();
+  await runJson(root, ['eval', 'run', 'first']);
+
+  const latest = await runJson(root, ['show', 'run', 'latest']);
+
+  const { result } = parseWithSchemaSync(
+    stripStruct({
+      result: stripStruct({ resource: stripStruct({ id: Schema.String }) }),
+    }),
+    latest.document,
+  );
+
+  const baseline = result.resource.id;
+  await writeFile(join(root, 'agent.mjs'), agent.replace('output: input', "output: 'changed'"));
+
+  const run = await runCommand(root, ['eval', 'run', 'first', '--baseline', baseline]);
+  const printed = run.output.join('\n');
+  expect(run.exitCode).toBe(1);
+  expect(printed).toContain(
+    `Compared with ${baseline}: 1 regressed, 0 fixed\n  regressed: first/answer\n`,
+  );
+  expect(printed).not.toContain('Compare with a baseline run');
+
+  await writeFile(join(root, 'agent.mjs'), 'process.exit(1);');
+  const errored = await runJson(root, ['eval', 'run', 'first', '--baseline', baseline]);
+  expect(errored.document).toMatchObject({
+    error: {
+      details: {
+        baseline_comparison: {
+          baseline_run_id: baseline,
+          counts: { regressed: 1 },
+          newly_errored: 1,
+          regressed_cases: [{ test_id: 'first', case_id: 'answer' }],
+        },
+      },
+    },
+  });
+}, 60_000);
+
+it('says which field is too long', async () => {
+  const root = await createAnswerProject();
+  const long = 'a'.repeat(201);
+
+  const added = await runCommand(root, [
+    'test',
+    'case',
+    'add',
+    'first',
+    '--id',
+    long,
+    '--input',
+    '1',
+  ]);
+
+  expect(added.exitCode).toBe(2);
+  expect(added.errors.join('\n')).toContain('/case/id: must have at most 200 characters');
+
+  await writeFile(join(root, 'long.json'), JSON.stringify([{ id: long, input: 1 }]));
+
+  const imported = await runCommand(root, [
+    ...['test', 'dataset', 'import', 'first', './long.json', '--as', 'long'],
+  ]);
+
+  expect(imported.exitCode).toBe(1);
+  expect(imported.errors.join('\n')).toContain('must have at most 200 characters');
+
+  const seeded = await runCommand(root, ['eval', 'run', 'first', '--sample', '1', '--seed', long]);
+  expect(seeded.exitCode).toBe(2);
+  expect(seeded.errors.join('\n')).toContain('`--seed` must have at most 200 characters.');
+}, 60_000);
 
 it('names the option or command a usage error was probably after', async () => {
   const option = await runCommand(process.cwd(), ['agent', 'add', 'x', '--url', 'http://h/']);

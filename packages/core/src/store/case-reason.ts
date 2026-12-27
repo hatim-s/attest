@@ -56,10 +56,12 @@ const lastUsefulStderrLine = (stderr: string): string | undefined => {
 
 /** Joins an error to its stderr line, unless the message already quotes that line. */
 const describeError = (code: string, message: string, stderr: string | undefined): string => {
-  const error = clip(`${code}: ${toSingleLine(message)}`, ERROR_MESSAGE_LIMIT);
+  const error = `${code}: ${toSingleLine(message)}`;
   const line = stderr === undefined ? undefined : lastUsefulStderrLine(stderr);
 
-  return line === undefined || error.includes(line) ? error : `${error} (stderr: ${line})`;
+  return line === undefined || error.includes(line)
+    ? error
+    : `${clip(error, ERROR_MESSAGE_LIMIT)} (stderr: ${line})`;
 };
 
 /** Lists why each failed check of an assertion metric failed, in check order. */
@@ -75,9 +77,13 @@ const failedCheckReasons = (metric: Pick<StoredMetricEvaluation, 'details'>): st
   );
 };
 
+/** Reads what a metric command that failed printed. The runner keeps it already redacted. */
+const metricStderr = ({ details }: Pick<StoredMetricEvaluation, 'details'>): string | undefined =>
+  isJsonObject(details) && isString(details.stderr) ? details.stderr : undefined;
+
 const describeMetric = (metric: StoredMetricEvaluation): string => {
   if (metric.status === 'error')
-    return `${metric.metricName} error: ${metric.error.kind}: ${metric.error.message}`;
+    return `${metric.metricName} error: ${describeError(metric.error.kind, metric.error.message, metricStderr(metric))}`;
 
   const checks = failedCheckReasons(metric);
   const why = checks.length > 0 ? checks.join(', ') : metric.rationale;
@@ -167,4 +173,4 @@ const describeCase = (evidence: CaseReasonEvidence): string => {
 const caseReason = (evidence: CaseReasonEvidence): string =>
   clip(toSingleLine(describeCase(evidence)), CASE_REASON_LIMIT) || UNKNOWN_REASON;
 
-export { caseReason, failedCheckReasons, type CaseReasonEvidence };
+export { caseReason, failedCheckReasons, metricStderr, type CaseReasonEvidence };

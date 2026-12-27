@@ -55,6 +55,38 @@ const renderSampledCases = ({ sampled_cases, omitted_sampled_cases }: ExecutedRu
   ];
 };
 
+/** Says how the run compares with its baseline, and names the cases that passed there. */
+const renderComparison = ({ comparison, runId }: ExecutedRun): string[] => {
+  if (comparison === undefined) return [];
+  const { baseline_run_id, counts, newly_errored } = comparison;
+  const { regressed_cases, omitted_regressed_cases } = comparison;
+
+  const changes = [
+    `${counts.regressed} regressed`,
+    `${counts.fixed} fixed`,
+    ...(newly_errored === 0 ? [] : [`${newly_errored} newly errored`]),
+  ];
+
+  return [
+    `Compared with ${baseline_run_id}: ${changes.join(', ')}`,
+    ...regressed_cases.map(({ test_id, case_id }) => `  regressed: ${test_id}/${case_id}`),
+    ...(omitted_regressed_cases === 0
+      ? []
+      : [
+          `  ${omitted_regressed_cases} more not shown. attest diff ${baseline_run_id} ${runId} --output json lists them.`,
+        ]),
+  ];
+};
+
+/**
+ * Suggests a comparison. A run that had a baseline already has its id. Otherwise the baseline is a
+ * placeholder, because a finished eval knows only its own id.
+ */
+const renderDiffHint = ({ comparison, runId }: ExecutedRun): string[] =>
+  comparison === undefined
+    ? ['Compare with a baseline run:', `  attest diff <base-run-id> ${runId}`]
+    : [`  attest diff ${comparison.baseline_run_id} ${runId}`];
+
 /**
  * Renders a run that executed: its id, counts, the cases that did not pass, and the commands to
  * inspect, view and compare it. A failure before the run has only the result line.
@@ -74,7 +106,7 @@ const renderHumanFinalResult = (
   return [
     `Run ${runId}`,
     ...(completed?.agent_ids === undefined ? [] : [`  agents: ${completed.agent_ids.join(', ')}`]),
-    ...(completed?.pass_gates ?? []).map((gate) => `  ${gate.test_id}: ${formatPassGate(gate)}`),
+    ...(run.pass_gates ?? []).map((gate) => `  ${gate.test_id}: ${formatPassGate(gate)}`),
     `  cases: ${summary.total_cases}`,
     ...(selection === undefined
       ? []
@@ -88,6 +120,7 @@ const renderHumanFinalResult = (
     `  errors: ${summary.error_cases}`,
     `  metric errors: ${summary.metric_error_count}`,
     ...renderFailingCases(run),
+    ...renderComparison(run),
     'Next:',
     ...(first === undefined
       ? []
@@ -95,9 +128,7 @@ const renderHumanFinalResult = (
     `  attest show run ${runId}`,
     `  attest report ${runId}`,
     '  attest web --no-open',
-    'Compare with a baseline run:',
-    // A finished eval knows only its own id, so the baseline stays a placeholder.
-    `  attest diff <base-run-id> ${runId}`,
+    ...renderDiffHint(run),
     resultLine,
   ].join('\n');
 };

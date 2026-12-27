@@ -192,7 +192,16 @@ describe('runCli', () => {
       const errors: string[] = [];
 
       const exitCode = await runCli(
-        ['eval', 'run', 'refund', '--output', output, ...(watch ? ['--watch'] : [])],
+        [
+          'eval',
+          'run',
+          'refund',
+          '--sample',
+          '1',
+          '--output',
+          output,
+          ...(watch ? ['--watch'] : []),
+        ],
         {
           workingDirectory: root,
           interaction: nonInteractive(),
@@ -255,7 +264,10 @@ describe('runCli', () => {
 
         if (output === 'json') {
           expect(documents).toHaveLength(1);
-          expect(documents[0]).toMatchObject({ ok: false, error: { code: 'run_failed' } });
+          expect(documents[0]).toMatchObject({
+            ok: false,
+            error: { code: 'run_failed', details: { sampled_cases: [{ test_id: 'refund' }] } },
+          });
         } else {
           const events = parseWithSchemaSync(evalEventStreamSchema, documents);
           expect(events.filter((event) => event.event === 'result')).toHaveLength(1);

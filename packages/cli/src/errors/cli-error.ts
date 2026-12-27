@@ -165,7 +165,7 @@ const renderCliError = (error: CliError): string => {
   if (error.path !== undefined) lines.push(`Path: ${error.path}`);
 
   if (isJsonObject(error.details) && isJsonArray(error.details.diagnostics)) {
-    const diagnostics = error.details.diagnostics.flatMap((entry) => {
+    const diagnosticLines = error.details.diagnostics.flatMap((entry) => {
       const parsed = parseWithSchema(shownDiagnosticSchema, entry);
 
       if (!parsed.ok || parsed.value.message === error.message) return [];
@@ -175,6 +175,7 @@ const renderCliError = (error: CliError): string => {
       return [address.length === 0 ? message : `${address}: ${message}`];
     });
 
+    const diagnostics = [...new Set(diagnosticLines)];
     lines.push(...diagnostics.slice(0, 10));
 
     if (diagnostics.length > 10) lines.push(`${diagnostics.length - 10} more diagnostics.`);

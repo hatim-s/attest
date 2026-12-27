@@ -81,6 +81,7 @@ const manifestChanges = (
 /** Applies source-aware diagnostics to the reconstructed manifest before it can be written. */
 const validateSyncCandidate = (candidate: ProjectResources): ProjectResources => {
   const entries = candidate.project.resources;
+
   const { validated, issues } = validateProjectResources(candidate, {
     agents: entries.agents.map(({ path }) => path),
     metrics: entries.metrics.map(({ path }) => path),
@@ -148,6 +149,7 @@ const previewProjectSync = Effect.fn('previewProjectSync')(function* (root: stri
 
   return {
     manifestHash,
+    authoredHash: contentHash(candidate.project.project),
     projectHashBefore: previousProjectHash(project),
     candidate,
     operations: manifestChanges(project.project, candidate.project.project),

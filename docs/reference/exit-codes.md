@@ -86,7 +86,7 @@ A run that executed but had a case error, a timeout or a failed write returns a 
           "test_id": "smoke",
           "case_id": "refund",
           "verdict": "error",
-          "metrics": [{ "name": "answer", "status": "error" }],
+          "metrics": [{ "name": "answer", "status": "error", "kind": "skipped_no_output" }],
           "reason": "nonzero_exit: CLI agent exited with code 1 (stderr: KeyError: 'boom')"
         }
       ],

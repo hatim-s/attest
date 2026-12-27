@@ -1,9 +1,11 @@
+import type { evaluatePassGates } from '../pass-gates.js';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { observe, ordinaryError } from '../lifecycle.js';
 import {
   CLI_EVENT_SCHEMA_ID,
   CLI_RESULT_SCHEMA_ID,
+  type BaselineComparison,
   type EvalEvent,
   type EvalFinalResultData,
   type EvalRun,
@@ -14,7 +16,6 @@ import {
 
 import { toSampledCaseList } from '@attest/core';
 
-import type { evaluatePassGates } from '../pass-gates.js';
 import { summarizeEvalCases } from '../normalization.js';
 import type {
   EvalExecutionResult,
@@ -40,6 +41,8 @@ type RunResultFacts = {
   summary: EvalRunSummary;
   failingCases: FailingCaseList;
   grading: ReturnType<typeof evaluatePassGates>;
+  /** Absent without a baseline, and when the diff could not be made. */
+  comparison: { baseline_comparison: BaselineComparison } | undefined;
   terminalFailure: EvalTerminalFailureFactory;
 };
 
@@ -52,6 +55,7 @@ const completedResult = ({
   run,
   summary,
   failingCases,
+  comparison,
   grading,
 }: RunResultFacts): EvalFinalResultData => {
   const { verdict, passGates } = grading;
@@ -75,6 +79,7 @@ const completedResult = ({
     snapshot_hash: run.snapshot_hash,
     status: 'completed' as const,
     summary,
+    ...comparison,
     ...sampledCasesOf(run),
   };
 
@@ -129,16 +134,18 @@ const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFina
 
   if (status === 'completed') return completedResult(facts);
 
-  const { run, summary, failingCases, terminalFailure } = facts;
+  const { run, summary, failingCases, comparison, terminalFailure } = facts;
+
   const gateResults =
     facts.grading.passGates.length === 0 ? {} : { pass_gates: facts.grading.passGates };
   const details = {
+    ...gateResults,
     run_id: run.run_id,
     status,
     summary,
+    ...comparison,
     ...sampledCasesOf(run),
     ...failingCases,
-    ...gateResults,
   };
 
   return terminalFailure(
@@ -164,7 +171,7 @@ const undeliveredResult = ({
   });
 
 /** Creates a contract-shaped result-only response for failures before orchestration starts. */
-const preOrchestrationFailure = <Payload, BaselineDiff>(
+const preOrchestrationFailure = <Payload>(
   run: Readonly<EvalRun>,
   failure: {
     time: string;
@@ -172,7 +179,7 @@ const preOrchestrationFailure = <Payload, BaselineDiff>(
     finalResult: EvalFinalResultData;
     onEvent: ExecuteEvalOptions['onEvent'];
   },
-): Effect.Effect<EvalExecutionResult<Payload, BaselineDiff>, Error> =>
+): Effect.Effect<EvalExecutionResult<Payload>, Error> =>
   Effect.gen(function* () {
     const event: EvalEvent = {
       schema: CLI_EVENT_SCHEMA_ID,
