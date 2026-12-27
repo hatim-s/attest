@@ -15,6 +15,7 @@ import { prepareEvalProjectFile } from '../commands/eval/eval-project-path.js';
 import { withReadonlyRunStoreFile } from '../commands/run-store/readonly-run-store.js';
 import { resolveRunId } from '../commands/run-store/resolve-run-id.js';
 import { withRunNotFound } from '../commands/run-store/run-not-found.js';
+import { ensureStateDirectoryFor } from '../project/state-directory.js';
 import { describeStoreProject } from '../project/describe-store-project.js';
 import { readBoundedRunDetails } from '../store/bounded-run-details.js';
 
@@ -75,16 +76,22 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
     truncated: truncated,
   };
 
-  const outputPath = yield* prepareEvalProjectFile(
-    options.workingDirectory,
-    options.outputPath ?? `attest-report-${runWithCases.run.id}.html`,
-    {
-      allowAbsolute: true,
-      createDirectories: true,
-      errorCode: 'output_write_failed',
-      message: 'The report output path is not a safe project file.',
-    },
+  const configuredOutput = options.outputPath ?? `attest-report-${runWithCases.run.id}.html`;
+  const unsafeOutput = 'The report output path is not a safe project file.';
+
+  yield* ensureStateDirectoryFor(options.workingDirectory, configuredOutput).pipe(
+    Effect.mapError(
+      (cause) =>
+        new LocalError('output_write_failed', unsafeOutput, { path: configuredOutput, cause }),
+    ),
   );
+
+  const outputPath = yield* prepareEvalProjectFile(options.workingDirectory, configuredOutput, {
+    allowAbsolute: true,
+    createDirectories: true,
+    errorCode: 'output_write_failed',
+    message: unsafeOutput,
+  });
 
   const temporaryPath = `${outputPath}.${randomUUID()}.tmp`;
   let handle: Awaited<ReturnType<typeof open>> | undefined;

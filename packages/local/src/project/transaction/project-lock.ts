@@ -11,6 +11,7 @@ import { hostname } from 'node:os';
 import { dirname } from 'node:path';
 import { promisify } from 'node:util';
 import { resolveContainedPath } from '../project-path.js';
+import { ensureStateDirectory, STATE_DIRECTORY } from '../state-directory.js';
 import { isProcessPresent } from '../../internal/process-presence.js';
 import { syncPath } from '../../internal/sync-path.js';
 import {
@@ -43,7 +44,7 @@ const annotateProjectCleanup = <E>(primary: Cause.Cause<E>, cleanup: Cause.Cause
     { overwrite: true },
   );
 
-const PROJECT_LOCK_FILE = '.attest/project.lock';
+const PROJECT_LOCK_FILE = `${STATE_DIRECTORY}/project.lock`;
 
 const PROJECT_LOCK_SCHEMA = 'attest.project-lock';
 
@@ -207,7 +208,7 @@ const throwForExistingLock = (
   if (inspection.state === 'stale') {
     throw new ProjectTransactionError('project_lock_stale', 'The project lock is stale.', {
       path: PROJECT_LOCK_FILE,
-      hint: 'Confirm no Attest process is running, delete `.attest/project.lock`, then rerun the command.',
+      hint: `Confirm no Attest process is running, delete \`${PROJECT_LOCK_FILE}\`, then rerun the command.`,
       details: {
         lock: inspection.metadata,
         lock_state: inspection.state,
@@ -245,9 +246,11 @@ type ProjectLockFailureDetails = {
 const acquireProjectLock = Effect.fn('acquireProjectLock')(function* (
   root: string,
 ): Effect.fn.Return<ProjectLockHandle, ProjectLockFailure> {
+  // Transactions and the cloud link are written under this lock, so this covers them too.
+  yield* ensureStateDirectory(root);
+
   const path = yield* resolveContainedPath(root, PROJECT_LOCK_FILE, {
     expect: 'file',
-    createDirectories: true,
     problem: () =>
       new ProjectTransactionError('project_invalid', 'Unsafe project lock path.', {
         path: PROJECT_LOCK_FILE,

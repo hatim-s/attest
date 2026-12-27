@@ -3,18 +3,13 @@ import { anchoredCall } from '../internal/open-anchored.js';
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
-import { ignoreStateDirectory, STATE_DIRECTORY } from './state-directory.js';
-
 type ContainedPathProblem =
   'ancestor_not_directory' | 'invalid' | 'outside' | 'symlink' | 'wrong_destination_type';
 
 type ResolveContainedPathOptions<E extends Error> = {
   /** Accepts an absolute path that lands inside the root instead of rejecting it. */
   allowAbsolute?: boolean;
-  /**
-   * Creates missing directories (mode 0700) while walking, including a directory destination. A
-   * walk through `.attest` also makes git ignore that folder.
-   */
+  /** Creates missing directories (mode 0700) while walking, including a directory destination. */
   createDirectories?: boolean;
   /** The kind the final segment must have when it already exists. */
   expect: 'directory' | 'file';
@@ -137,9 +132,6 @@ const resolveContainedPath = Effect.fn('resolveContainedPath')(function* <E exte
 
     if (destination && wrongType)
       return yield* Effect.fail(options.problem('wrong_destination_type'));
-
-    if (options.createDirectories === true && index === 0 && segment === STATE_DIRECTORY)
-      yield* ignoreStateDirectory(current);
   }
 
   return candidate;

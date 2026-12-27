@@ -1,4 +1,14 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -8,7 +18,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { LocalError } from '../../errors/index.js';
 import { valueFromExit } from '../../internal/effect-exit.js';
 import { resolveContainedPath } from '../project-path.js';
-import { createStoreDirectory } from '../state-directory.js';
+import {
+  createStoreDirectory,
+  ensureStateDirectory,
+  ensureStateDirectoryFor,
+} from '../state-directory.js';
 
 const roots: string[] = [];
 
@@ -19,14 +33,20 @@ const createRoot = async (): Promise<string> => {
   return root;
 };
 
-const walk = (root: string, path: string, createDirectories: boolean) =>
+const walk = (root: string, path: string) =>
   Effect.runPromiseExit(
     resolveContainedPath(root, path, {
-      createDirectories,
+      createDirectories: true,
       expect: 'file',
       problem: (problem) => new LocalError('output_write_failed', problem),
     }),
   ).then(valueFromExit);
+
+const prepare = (root: string) =>
+  Effect.runPromiseExit(ensureStateDirectory(root)).then(valueFromExit);
+
+const prepareFor = (root: string, path: string) =>
+  Effect.runPromiseExit(ensureStateDirectoryFor(root, path)).then(valueFromExit);
 
 const createStore = (directory: string) =>
   Effect.runPromiseExit(createStoreDirectory(directory)).then(valueFromExit);
@@ -38,10 +58,10 @@ afterEach(async () => {
 });
 
 describe('the .attest folder', () => {
-  it('is ignored by git when either path helper creates it', async () => {
-    const walked = await createRoot();
-    await walk(walked, '.attest/eval-runs/run.json', true);
-    await expect(ignoreFile(walked)).resolves.toBe('*\n');
+  it('is ignored by git when a command prepares it, and by itself when it holds a store', async () => {
+    const prepared = await createRoot();
+    await prepare(prepared);
+    await expect(ignoreFile(prepared)).resolves.toBe('*\n');
 
     const store = await createRoot();
     await createStore(join(store, '.attest'));
@@ -51,23 +71,32 @@ describe('the .attest folder', () => {
   it('gets the rule when an older version created it, and keeps a rule the user wrote', async () => {
     const root = await createRoot();
     await mkdir(join(root, '.attest'));
-    await walk(root, '.attest/runs.db', true);
+    await prepare(root);
     await expect(ignoreFile(root)).resolves.toBe('*\n');
 
     await writeFile(join(root, '.attest', '.gitignore'), 'runs.db\n');
-    await walk(root, '.attest/runs.db', true);
+    await prepare(root);
     await expect(ignoreFile(root)).resolves.toBe('runs.db\n');
   });
 
-  it('gets nothing from a path check that creates nothing, and other folders get no rule', async () => {
+  it('writes nothing through a link, or for a path outside the folder', async () => {
+    const outside = await createRoot();
     const root = await createRoot();
-    await walk(root, '.attest/runs.db', false);
-    await expect(ignoreFile(root)).rejects.toThrow('ENOENT');
+    await prepareFor(root, 'reports/run.html');
+    await expect(lstat(join(root, '.attest'))).rejects.toThrow('ENOENT');
 
-    await walk(root, 'artifacts/result.xml', true);
+    await symlink(outside, join(root, '.attest'));
+    await prepareFor(root, '.attest/run.html');
+    await expect(readdir(outside)).resolves.toEqual([]);
+  });
+
+  it('gets nothing from a path walk, and other folders get no rule', async () => {
+    const root = await createRoot();
+    await walk(root, '.attest/eval-runs/run.json');
+    await walk(root, 'artifacts/result.xml');
     await createStore(join(root, 'stores'));
 
-    for (const folder of ['artifacts', 'stores'])
+    for (const folder of ['.attest', 'artifacts', 'stores'])
       await expect(readFile(join(root, folder, '.gitignore'))).rejects.toThrow('ENOENT');
   });
 });

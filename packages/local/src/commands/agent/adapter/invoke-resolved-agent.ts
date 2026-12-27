@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import type * as Cause from 'effect/Cause';
 import { recoverOrdinary } from './lifecycle-cause.js';
 import type * as Scope from 'effect/Scope';
-import { relative, resolve, sep } from 'node:path';
+import { resolve } from 'node:path';
 
 import type { AgentRequest, AgentResource } from '@attest/contracts';
 import type { invokeVercelSandboxAgent } from '@attest/executor';
@@ -24,7 +24,7 @@ import {
 import { loadExecutorAdapters } from '../../../internal/executor-adapters.js';
 import type { ResolvedNativeAgent } from './types.js';
 import { startCallbackSession } from './callback-session.js';
-import { ignoreStateDirectory, STATE_DIRECTORY } from '../../../project/state-directory.js';
+import { ensureStateDirectoryFor } from '../../../project/state-directory.js';
 
 const DEFAULT_OUTPUT_CAP_BYTES = 10 * 1024 * 1024;
 
@@ -173,16 +173,11 @@ const dispatch = Effect.fn('dispatch')(function* (
 
       if (options.signal !== undefined) execution.signal = options.signal;
 
-      const result = yield* invokeSandbox(resolved.sandbox, invocation, request, execution);
-
       // The executor creates the artifact folder and knows nothing about project layout.
-      if (
-        artifactRoot !== undefined &&
-        relative(options.projectRoot, artifactRoot).split(sep)[0] === STATE_DIRECTORY
-      )
-        yield* ignoreStateDirectory(resolve(options.projectRoot, STATE_DIRECTORY));
+      if (artifactRoot !== undefined)
+        yield* ensureStateDirectoryFor(options.projectRoot, artifactRoot);
 
-      return result;
+      return yield* invokeSandbox(resolved.sandbox, invocation, request, execution);
     }
 
     case 'stream': {
