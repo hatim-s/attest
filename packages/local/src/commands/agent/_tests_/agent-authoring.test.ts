@@ -442,6 +442,33 @@ describe('agent add authoring', () => {
   });
 });
 
+it.each([
+  ['?key=url-secret', 'The URL holds a credential after the `?`.', '--query-env'],
+  ['?lang=en', 'The URL has query values after the `?`.', 'attest agent import'],
+  ['#url-secret', 'The URL has a part after the `#`, which is never sent.', 'Delete'],
+])('says what is wrong with the end of the URL in %s', async (end, message, repair) => {
+  const error = await rejection(
+    Effect.runPromiseExit(
+      createAgentResource({ agentId: 'bot', nativeHttp: `https://agent.example/chat${end}` }),
+    ).then(valueFromExit),
+  );
+
+  expect(error).toMatchObject({ message, path: '/agent/transport/request/url' });
+  expect(error.hint).toContain(repair);
+  expect(JSON.stringify([error.message, error.hint])).not.toContain('url-secret');
+});
+
+it('gives the option for a password in a URL', async () => {
+  const error = await rejection(
+    Effect.runPromiseExit(
+      createAgentResource({ agentId: 'bot', nativeHttp: 'https://me:url-secret@agent.example' }),
+    ).then(valueFromExit),
+  );
+
+  expect(error.message).toBe('The URL holds a user name or a password.');
+  expect(error.hint).toContain('--header-env');
+});
+
 it('suggests a test input with every field a WebSocket agent reads', () => {
   const agent = websocketAgent({
     request_template: { request_id: '{{request_id}}', body: { text: '{{input/question}}' } },

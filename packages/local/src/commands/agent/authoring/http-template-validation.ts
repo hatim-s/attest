@@ -3,7 +3,7 @@ import type { AgentResource, JsonValue, SecretReference } from '@attest/contract
 import * as Effect from 'effect/Effect';
 
 import { LocalError, type RequestPointer } from '../../../errors/index.js';
-import { isSensitiveFieldName } from '../../../internal/redaction.js';
+import { isImportCredentialName, isSensitiveFieldName } from '../../../internal/redaction.js';
 import { isLiteralTemplateValue } from '../../../internal/template-value.js';
 import { SECRET_REFERENCE_HINT } from '../../shared/process-credentials.js';
 
@@ -53,47 +53,73 @@ const hasUnknownTemplateSlot = (value: JsonValue): boolean => {
   return isJsonObject(value) && Object.values(value).some(hasUnknownTemplateSlot);
 };
 
-/** Rejects an unsafe authored HTTP template and returns its URL with placeholders filled. */
-// BOUNDARY: Authored HTTP templates are checked for credential literals, sensitive body fields and unsupported URL forms before requests are allowed.
-const assertSafeHttpTemplate = Effect.fn('assertSafeHttpTemplate')(function* (
-  request: Extract<AgentResource['transport'], { kind: 'http' }>['request'],
+type UrlProblem = { message: string; hint: string };
+
+const SEND_IN_HEADER =
+  'Delete it from the URL and pass it with `--header-env HEADER=VARIABLE_NAME`, such as `--header-env Authorization=API_KEY`.';
+
+/**
+ * Says which part of a URL an agent definition may not hold, and where that part goes instead. The
+ * URL can hold a secret, so neither text repeats any of it.
+ */
+const findUrlProblem = (url: URL): UrlProblem | undefined => {
+  if (!['http:', 'https:'].includes(url.protocol))
+    return {
+      message: 'The URL has to start with http:// or https://.',
+      hint: 'Pass the full address, such as http://localhost:3000/chat.',
+    };
+
+  if (url.username.length > 0 || url.password.length > 0)
+    return { message: 'The URL holds a user name or a password.', hint: SEND_IN_HEADER };
+
+  if ([...url.searchParams.keys()].some(isImportCredentialName))
+    return {
+      message: 'The URL holds a credential after the `?`.',
+      hint: `${SEND_IN_HEADER} If the API reads it only from the URL, use \`attest agent import\` with \`--query-env\`.`,
+    };
+
+  if (url.search.length > 0)
+    return {
+      message: 'The URL has query values after the `?`.',
+      hint: 'Delete them from the URL. A callback agent takes them with `--query NAME=VALUE`. For another API, save the request as a cURL file and use `attest agent import`.',
+    };
+
+  if (url.hash.length > 0)
+    return {
+      message: 'The URL has a part after the `#`, which is never sent.',
+      hint: 'Delete that part.',
+    };
+};
+
+const unsupportedPlaceholder = (path: RequestPointer) =>
+  new LocalError('project_invalid', 'HTTP request contains an unsupported placeholder.', { path });
+
+/** Hides the one placeholder that only this request may use, such as `{{job_id}}`. */
+const omitReference = (text: string, referenceSlot: string | undefined): string =>
+  referenceSlot === undefined ? text : text.replaceAll(referenceSlot, 'reference');
+
+/** Rejects an unsafe authored URL and returns it with placeholders filled. */
+// BOUNDARY: Authored URLs are checked for credentials and unsupported forms before requests are allowed.
+const assertSafeHttpUrl = Effect.fn('assertSafeHttpUrl')(function* (
+  template: string,
   path: RequestPointer,
   referenceSlot?: string,
 ) {
-  const omitReference = (text: string) =>
-    referenceSlot === undefined ? text : text.replaceAll(referenceSlot, 'reference');
+  if (hasUnknownRequestPlaceholder(omitReference(template, referenceSlot)))
+    return yield* unsupportedPlaceholder(path);
 
-  const literalMappings = [request.headers, request.query].flatMap((entries) =>
-    Object.values(entries ?? {})
-      .filter(isString)
-      .map(omitReference),
-  );
-
-  const unknown = hasUnknownTemplateSlot([
-    omitReference(request.url),
-    ...literalMappings,
-    request.body ?? null,
-  ]);
-
-  if (unknown)
-    return yield* new LocalError(
-      'project_invalid',
-      'HTTP request contains an unsupported placeholder.',
-      { path },
-    );
-
-  const separator = request.url.indexOf('://');
+  const separator = template.indexOf('://');
   const authorityStart = separator + 3;
-  const authorityEnd = request.url.slice(authorityStart).search(/[/?#]/u);
+  const authorityEnd = template.slice(authorityStart).search(/[/?#]/u);
 
-  const authority = request.url.slice(
+  const authority = template.slice(
     authorityStart,
     authorityEnd < 0 ? undefined : authorityStart + authorityEnd,
   );
 
   if (
     separator <= 0 ||
-    request.url.slice(0, authorityStart).includes('{{') ||
+    template.slice(0, authorityStart).includes('{{') ||
     authority.includes('{{')
   ) {
     return yield* new LocalError(
@@ -104,26 +130,35 @@ const assertSafeHttpTemplate = Effect.fn('assertSafeHttpTemplate')(function* (
   }
 
   const url = yield* Effect.try({
-    try: () => new URL(request.url.replaceAll(/\{\{[^}]+\}\}/gu, 'placeholder')),
+    try: () => new URL(template.replaceAll(/\{\{[^}]+\}\}/gu, 'placeholder')),
     catch: () => new LocalError('project_invalid', 'Mapped HTTP URL is invalid.', { path }),
   });
 
-  if (
-    !['http:', 'https:'].includes(url.protocol) ||
-    url.username.length > 0 ||
-    url.password.length > 0 ||
-    url.hash.length > 0 ||
-    url.search.length > 0
-  ) {
-    return yield* new LocalError(
-      'project_invalid',
-      'Mapped HTTP URL contains an unsafe component.',
-      {
-        path,
-        hint: 'Keep query mappings separate and remove credentials or fragments from the URL.',
-      },
-    );
-  }
+  const problem = findUrlProblem(url);
+
+  if (problem !== undefined)
+    return yield* new LocalError('project_invalid', problem.message, { path, hint: problem.hint });
+
+  return url;
+});
+
+/** Rejects an unsafe authored HTTP template and returns its URL with placeholders filled. */
+// BOUNDARY: Authored HTTP templates are checked for credential literals and sensitive body fields before requests are allowed.
+const assertSafeHttpTemplate = Effect.fn('assertSafeHttpTemplate')(function* (
+  request: Extract<AgentResource['transport'], { kind: 'http' }>['request'],
+  path: RequestPointer,
+  referenceSlot?: string,
+) {
+  const url = yield* assertSafeHttpUrl(request.url, `${path}/url`, referenceSlot);
+
+  const literalMappings = [request.headers, request.query].flatMap((entries) =>
+    Object.values(entries ?? {})
+      .filter(isString)
+      .map((text) => omitReference(text, referenceSlot)),
+  );
+
+  if (hasUnknownTemplateSlot([...literalMappings, request.body ?? null]))
+    return yield* unsupportedPlaceholder(path);
 
   const literalHeader = findLiteralSensitiveEntry(request.headers);
 
@@ -161,4 +196,9 @@ const assertSafeHttpTemplate = Effect.fn('assertSafeHttpTemplate')(function* (
   return url;
 });
 
-export { assertSafeHttpTemplate, findLiteralSensitiveEntry, findSensitiveBodyField };
+export {
+  assertSafeHttpTemplate,
+  assertSafeHttpUrl,
+  findLiteralSensitiveEntry,
+  findSensitiveBodyField,
+};
