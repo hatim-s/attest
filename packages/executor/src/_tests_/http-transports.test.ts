@@ -199,6 +199,27 @@ describe('host HTTP transports', () => {
     expect(idleFetch).toHaveBeenCalledOnce();
   });
 
+  it('does not replay a POST after a redirected connection fails before dispatch', async () => {
+    const guarded = vi.fn((url: string) =>
+      url.endsWith('/run')
+        ? Promise.resolve(new Response(null, { status: 307, headers: { location: '/finish' } }))
+        : Promise.reject(Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' })),
+    );
+    const failure = await Effect.runPromise(
+      invokeMappedHttpAgent(mapped, request, createFetchHttpTransports(guarded)),
+    );
+
+    expect(failure).toMatchObject({
+      status: 'invocation_error',
+      error: { code: 'network', applicationStarted: true },
+    });
+    expect(failure.attempts).toHaveLength(1);
+    expect(guarded.mock.calls.map(([url]) => url)).toEqual([
+      'https://agent.example/run',
+      'https://agent.example/finish',
+    ]);
+  });
+
   it('rejects redirects to a different origin before a second guarded fetch', async () => {
     const guardedFetch = vi.fn(() =>
       Promise.resolve(
