@@ -1,15 +1,28 @@
 # TypeScript integration
 
-Use `@attest/contracts` to type and validate your agent's protocol. Use the CLI's
-JSON interface when an application or coding agent needs to author projects and run
-evaluations. Alpha packages use ESM and support Node.js 22.15 through 22.x, Node.js 23.4 or newer, and Bun 1.4 or newer.
+`@attest/contracts` has the types and the validation for an agent that writes the
+[native envelope](../cli/agents.md#the-native-envelope) itself. `@attest/cli` can also run inside your own
+program. If you only want to test a Node function, [`runAgent`](./native.md#use-a-node-function) is shorter.
 
-Run `npm install -D @attest/cli@alpha` and `npm install @attest/contracts@alpha`.
-Run the examples in that installation directory.
+The packages are not on npm yet. In the source checkout, build them:
+
+```sh
+bun run release:pack
+```
+
+Then, in your project, install all archives with the path of your checkout. They go together, because each
+package needs the others in the same version:
+
+```sh
+npm install -D /path/to/attest/dist/release/attest-*.tgz
+```
+
+`npx attest` then runs the installed command. The packages are ES modules and need Node.js 22.15 through
+22.x, Node.js 23.4 or newer, or Bun 1.4 or newer.
 
 ## Write a native agent
 
-Save this as `agent.ts` in a Bun project with `@attest/contracts` installed:
+Save this as `agent.ts`:
 
 ```typescript
 import { agentRequestSchema, parseWithSchemaSync, type AgentResponse } from '@attest/contracts';
@@ -33,28 +46,22 @@ async function main() {
 await main();
 ```
 
-In an initialized Attest project, register and probe it:
+In a folder with an Attest project, add it and call it once:
 
 ```bash
 npx attest agent add typed --argv-json '["bun","./agent.ts"]' --timeout 5s --output json
 npx attest agent test typed --input '"hello"' --output json
 ```
 
-The request is typed after parsing. Use `satisfies AgentResponse` to check
-your returned object without discarding inference. Write diagnostic logs to stderr;
-stdout must contain exactly one protocol response. Bun executes the TypeScript file
-here. If using Node, compile it with your application's TypeScript build and register
-the resulting JavaScript file instead.
+Bun runs the TypeScript file. With Node, compile it first and add the JavaScript file.
 
-The runner creates a process per invocation and closes stdin after one request.
-See [native agents](native.md) for agent-reported errors and the
-[agent protocol](../specs/agent-contract.md) for state and trace fields.
+Write logs to stderr, because stdout must hold only the reply. Attest starts one process per case and closes
+stdin after the request. [Native agents](./native.md) shows how to report an error, and the
+[agent contract](../specs/agent-contract.md) has the fields for traces, artifacts and state.
 
 ## Call the CLI from an application
 
-`@attest/cli` exports `runCli` for callers that need an in-process entry point. It
-accepts command arguments without a Node executable or script prefix, returns a
-numeric exit code, and accepts output callbacks and an explicit working directory.
+`runCli` takes the arguments of a command and returns its exit code:
 
 ```typescript
 import { runCli } from '@attest/cli';
@@ -70,28 +77,8 @@ const exitCode = await runCli(['project', 'validate', '--output', 'json'], {
 process.exitCode = exitCode;
 ```
 
-For process isolation, execute the installed `attest` binary with an argument array
-and parse stdout. Keep stderr separate. Both approaches use the same
-[command and result contracts](../cli/index.md#global-machine-contract). A completed
-evaluation with a failing verdict returns exit code `1` and `ok: true`; an invocation
-failure returns `ok: false`. Do not treat every nonzero exit as malformed output.
+You can also start the `attest` command as a process and read its stdout. Both print the same
+[JSON documents](../cli/index.md#machine-output). A run with failing cases returns exit code 1 with
+`ok: true`, so do not treat every exit code above 0 as broken output.
 
-`@attest/core` exposes domain records, comparison, imports, and case selection.
-`@attest/executor` invokes agents; `@attest/runtime` schedules evaluations and metrics.
-`@attest/local` owns project files, SQLite, reports, and the local dashboard. See the
-[architecture guide](https://github.com/hatim-s/attest/blob/main/docs/ARCHITECTURE.md) for package entry points and dependency rules.
-These APIs and the in-process CLI API can change during the alpha; pin matching package versions. Discover the
-installed CLI contract with `attest help --output json` when building automation.
-
-## Check a project before an evaluation
-
-```bash
-npx attest project validate --output json
-npx attest agent test typed --input '"hello"' --output json
-```
-
-`project validate` checks authored files, hashes, schemas, and references. It does
-not prove that an executable exists or that credentials and remote services work.
-`agent test` invokes the selected agent, so choose an input suitable for that service.
-Use [`metric test`](../cli/metrics.md) to check scoring separately, then run a small
-evaluation before increasing the case count.
+The TypeScript APIs can change between alpha versions. Install the same version of every package.

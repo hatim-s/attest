@@ -89,7 +89,7 @@ file, including that timestamp.
 what your agents answered, and `cloud.json` is specific to your machine.
 
 When Attest creates this folder, it adds a `.gitignore` that contains `*`, so git skips everything in
-it. A folder from an older version gets the file the next time a command writes there. Attest never
+it. Attest never
 replaces a `.gitignore` you wrote. Files that git already tracks stay tracked. Remove them with
 `git rm -r --cached .attest`.
 
@@ -154,9 +154,9 @@ file belongs in version control. See [cloud commands](../cli/cloud.md) for sync 
   "schema": "attest.projects.v1",
   "projects": [
     {
-      "key": "workflow-code",
-      "name": "Workflow Code",
-      "root": "/Users/hatim/Projects/workflow-code",
+      "key": "support-bot",
+      "name": "Support bot",
+      "root": "/home/me/support-bot",
       "projectId": "01M2QK3J8V9WZ0F4T6XNB7H2KD",
       "registeredAt": "2026-10-18T12:00:00.000Z"
     }
@@ -177,7 +177,8 @@ A registry that other users can read or write also fails with `registry_invalid`
 short-lived `projects.json.lock` beside the file, so two `attest init` or `attest project register`
 calls that overlap both land.
 
-See [CLI guide](../cli/index.md#project-registry-and-dashboard) for the commands that maintain it.
+See [every project in one dashboard](../cli/dashboard.md#every-project-in-one-dashboard) for the commands
+that maintain it.
 
 ## Output artifacts
 
@@ -188,7 +189,6 @@ Artifacts selected by a caller are outside the fixed authored tree:
   replace it without `--force`.
 - `attest trace convert <input> --output-file <path>` writes normalized `attest.trace` JSON and
   also refuses replacement without `--force`.
-- `attest web` serves a read snapshot; it does not author project resources.
 
 A path typed as a flag may point anywhere you can write. A relative one starts from the folder the
 command runs in. Each file is written to a temporary name and then renamed, and a path whose last
@@ -199,8 +199,7 @@ These paths are not added to `attest.project.json` and do not affect the project
 
 ## Integrity and mutation rules
 
-1. After hand-editing resources, run `attest project sync --dry-run` to review the changes.
-   Use `attest project sync --yes` to accept the new hashes.
+1. After you edit a file by hand, run [`attest project sync`](../cli/index.md#edit-files-by-hand).
 2. Treat `attest.project.json` as generated. Resource ids and paths must agree with its entries.
 3. A mutation is atomic across every affected resource and the manifest. On validation, hash, or
    publication failure, no partial candidate becomes the new project.
@@ -208,16 +207,3 @@ These paths are not added to `attest.project.json` and do not affect the project
    write to the state that was reviewed.
 5. Never delete a live lock, a transaction journal that needs human recovery, SQLite sidecars while
    the store is open, or an active eval registry file.
-
-Inspect safely with:
-
-```sh
-attest project show --output json
-attest project validate --output json
-attest list agents --output json
-attest list tests --output json
-attest list datasets --output json
-attest list metrics --output json
-```
-
-See [Schemas](./schemas.md), [Errors](./errors.md), and [Exit codes](./exit-codes.md).

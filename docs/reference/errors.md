@@ -1,15 +1,17 @@
 # Error reference
 
-Branch on the error `code`. The `message` describes one occurrence and can change between
-versions. Read the installed registry when automating repairs:
+If a case failed or errored in a run, start with [read a failure](../cli/read-a-failure.md). This page
+lists the errors of the commands themselves.
+
+Branch on the error `code`. The `message` can change between versions. The installed version prints its own
+list:
 
 ```sh
 attest errors --output json
 ```
 
-The command succeeds with one `attest.cli-result`; `result.schema` is
-`attest.cli-errors`, and `result.errors` contains `code`, `meaning`, `likely_causes`,
-`retryable`, `exit_code`, and one or more `repairs`.
+`result.errors` has the `code`, `meaning`, `likely_causes`, `retryable`, `exit_code` and `repairs` of each
+error.
 
 ## Catalog
 
@@ -53,8 +55,8 @@ The command succeeds with one `attest.cli-result`; `result.schema` is
 | `run_failed`                   |    4 |    yes    | Eval orchestration, cancellation registry, event validation, or the run store failed.                                                                                           | Repair the reported run boundary and retry.                                                                                                 |
 | `trace_convert_failed`         |    1 |    no     | OTLP input is malformed, ambiguous, or lacks the selected trace.                                                                                                                | Validate the input and pass `--trace-id` for a multi-trace export.                                                                          |
 
-For `content_hash_mismatch` after a hand edit, preview recovery with
-`attest project sync --dry-run`. Apply the reviewed changes with `attest project sync --yes`.
+For `content_hash_mismatch` after you edited a file, see
+[edit files by hand](../cli/index.md#edit-files-by-hand).
 
 ## Failure details
 
@@ -66,8 +68,7 @@ echo source values the error left out.
 Human output writes the code and message to stderr, followed by the path, diagnostics, and hint
 when available. For a failed connection test it includes any available redacted agent stderr and
 response excerpt. JSON output also includes `retryable`, the invocation code, and the attempt
-evidence. Commander renders malformed arguments as usage text. Check a command with
-`attest help <command> --output json` before calling it.
+evidence.
 
 ## Agent transport failures
 
@@ -113,61 +114,26 @@ warnings are stored with the case evidence.
 | `dropped_artifacts`             | The mapped HTTP response included artifacts that Attest could not preserve.                               |
 | `invalid_trace`                 | The response trace was dropped. Attest expects an `attest.trace` document in this field.                  |
 
-Ctrl-C or SIGTERM returns the top-level `cancelled` error with exit 130. List the installed
-grammar and catalog with `attest help agent add --output json` and `attest errors --output json`.
+## Stories
+
+When the writer of a generated turn fails, the turn has `ended_by: "writer_error"`. An agent writer keeps its
+transport error code. An error envelope, a malformed prompt or a blank string uses `invalid_envelope`. A
+model writer reports `missing_credentials`, `invalid_model`, `provider_error`, `timeout` or `cancelled`.
+Other stories continue and the run exits 4.
+
+A turn that a case hook broke has `ended_by: "hook_error"` and the code `case_runner_failed`, or `cancelled`
+when the run was ending. Its message names the hook. After `before_case`, the turn has no output. After
+`after_agent` or `after_evaluation`, it keeps the output and any finished metrics.
 
 ## Repair steps for agents
 
-1. Read `attest help <command> --output json`. Treat `usage`, `arguments`, `options`, `conflicts`,
-   `implies`, `choices`, `request_schema`, and `examples` as data.
-2. Use one input route per call: flags and arguments, or `--from-json`.
-3. Preview a mutation with `--dry-run`, then pass its project hash to `--if-project-hash` on the
-   write.
-4. Parse stdout for the selected output mode. For JSONL, read the final `result` event.
-5. Branch on `error.code` and the process exit. Do not match `message` text.
-6. If `details.diagnostics` exists, fix every entry before retrying.
-7. `retryable` means a retry can succeed once the condition is fixed or has passed. It is not an
-   instruction to retry now.
-8. For `project_changed`, reload the project and rebuild the request. Never replay a stale request.
-9. For `project_locked`, wait for the active owner. For `project_lock_stale`, check write
-   access and run `attest project validate`. Follow the reported repair for
-   `project_recovery_required`.
-10. After an infrastructure exit, check whether a side effect completed before retrying a
-    non-idempotent operation.
-
-## Common repairs
-
-```sh
-# Discover an exact command contract.
-attest help test dataset import --output json
-
-# Validate all authored resources and cross-references.
-attest project validate --output json
-
-# Retrieve the current optimistic-concurrency hash.
-attest project show --output json
-
-# Probe an agent transport separately from an eval.
-attest agent test support --input '"ping"' --output json
-
-# Test a metric independently.
-attest metric test exact --fixture ./fixture.json --output json
-
-# Inspect the current installed error registry.
-attest errors --output json
-```
-
-See [Exit codes](./exit-codes.md) for process-level classification,
-[Schemas](./schemas.md) for the response contracts, and [File layout](./file-layout.md) before any
-manual recovery.
-
-For a generated story turn, the recorded invocation code describes the writer failure. Agent
-writers keep their transport error code. An error envelope, a malformed prompt or a blank
-string uses `invalid_envelope`. Model writers report `missing_credentials`, `invalid_model`,
-`provider_error`, `timeout`, or `cancelled` as appropriate.
-Look at the turn's `ended_by: "writer_error"` to identify a writer failure. Other stories continue
-and the run exits 4.
-
-A story turn that a case hook broke has `ended_by: "hook_error"` and the code `case_runner_failed`,
-or `cancelled` when the run was ending. Its message names the hook. After `before_case`, the turn has
-no output. After `after_agent` or `after_evaluation`, it keeps the output and any finished metrics.
+1. Read `error.code`, `error.path` and `error.hint`. Do not match `message` text.
+2. For `cli_usage` or `cli_missing_input`, run `attest help <command> --output json` and rebuild the command
+   from its `usage`, `options`, `conflicts` and `examples`.
+3. If `details.diagnostics` exists, fix every entry before you try again.
+4. `retryable` means that a retry can succeed once the condition is fixed or has passed. It does not mean
+   "retry now".
+5. For `project_changed`, read the project again and rebuild the request. Never send the old one.
+6. For `project_locked`, wait. For `project_lock_stale`, check write access and run
+   `attest project validate`. For `project_recovery_required`, follow the reported repair.
+7. After exit 4, check what was already done before you repeat a command that changes something.

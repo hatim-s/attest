@@ -1,21 +1,25 @@
 # Attest client
 
-`@attest/client` is the agent side of the [callback transport](../specs/agent-contract.md#callback-transport).
-You host it next to your agent. It accepts attest's trigger, answers `202` at once, runs the
-agent in the background and posts an `attest.agent-completion` to the callback URL. A Pi
-handler ships with it, so a `pi` coding agent can be evaluated without writing glue.
+`@attest/client` has two parts:
 
-## Copy-paste example
+- `runAgent` and `serveAgent` connect a Node function. See
+  [native agents](./native.md#use-a-node-function). Most agents need only these.
+- The callback runner on this page is for agents that take minutes. It accepts the trigger of a
+  [callback agent](./callbacks.md), answers `202` at once, runs your handler in the background and posts the
+  result. It includes a handler for the Pi coding agent.
 
-Install the client in your agent project. It brings Effect 4.1.2 for its runner and
-protocols.
+The runner's API uses [Effect](https://effect.website).
+
+## Example
+
+The packages are not on npm yet. Run `bun run release:pack` in the source checkout. Then, in your project:
 
 ```sh
-npm install @attest/client@alpha
+npm install /path/to/attest/dist/release/attest-{client,contracts}-*.tgz
+npm install effect@4.1.2
 ```
 
-The examples below import Effect directly. In a new runner project, run
-`npm install effect@4.1.2` to use the same version as the runner.
+Save this as `runner.ts`:
 
 ```ts
 import { Effect } from 'effect';
@@ -64,7 +68,7 @@ await Effect.runPromise(program);
 ATTEST_TRIGGER_TOKEN=change-me bun runner.ts
 ```
 
-Then point a callback agent at it. Save this as `pi-agent.json`:
+In your Attest project, save this as `pi-agent.json`:
 
 ```json
 {
@@ -88,14 +92,15 @@ Then point a callback agent at it. Save this as `pi-agent.json`:
 
 ```sh
 export ATTEST_TRIGGER_AUTHORIZATION='Bearer change-me'
-attest agent import ./pi-agent.json --as pi --output json
+attest agent import ./pi-agent.json --type json --as pi
+attest agent test pi --input 'Write hello.txt'
 ```
 
-Runnable copies of the runner and a Pi extension live in `packages/client/examples/`.
+`packages/client/examples/` has this runner and a Pi extension.
 
-## Prerequisites
+You need:
 
-- Node.js 22.15 or newer, or Bun 1.4. The root entry uses Web-standard APIs and bundles for Workers; the host owns deployment lifetime.
+- Node.js 22.15 or newer, or Bun 1.4.
 - For the Pi handler: `pi` on `PATH` (or pass `argv`), logged in through `pi` itself or given a
   provider key through the handler's `env` option.
 - For Pi process cleanup: `ps` on `PATH` with support for `-axo pgid=,stat=`. On Linux, install
@@ -104,13 +109,13 @@ Runnable copies of the runner and a Pi extension live in `packages/client/exampl
 
 ## Entry points
 
-| Import                | Runs on            | Exports                                    |
-| --------------------- | ------------------ | ------------------------------------------ |
-| `@attest/client`      | Node, Bun, Workers | `createAgentRunner` and the handler types. |
-| `@attest/client/node` | Node, Bun          | `serveCallbackRunner`, `collectArtifacts`. |
-| `@attest/client/pi`   | Node, Bun          | `createPiHandler`.                         |
+| Import                | Runs on            | Exports                                                              |
+| --------------------- | ------------------ | -------------------------------------------------------------------- |
+| `@attest/client`      | Node, Bun, Workers | `createAgentRunner` and the handler types.                           |
+| `@attest/client/node` | Node, Bun          | `runAgent`, `serveAgent`, `serveCallbackRunner`, `collectArtifacts`. |
+| `@attest/client/pi`   | Node, Bun          | `createPiHandler`.                                                   |
 
-The root entry imports no Node modules, and lint enforces that.
+The root entry imports no Node modules.
 
 ## Runner contract
 
@@ -147,12 +152,12 @@ Trigger responses:
 | `503`  | The runner is closing.                                                |
 
 A trigger whose callback token was already admitted answers `202` again without starting a second
-handler, so attest's idempotent trigger retries are safe. Two tests in one run can send the same
+handler, so Attest's idempotent trigger retries are safe. Two tests in one run can send the same
 run and case id with different tokens; each gets its own handler.
 
 Completion delivery posts to `callback.url` with `Authorization: Bearer <callback.token>`. It
 makes up to three attempts, 250 ms and then 1 s apart, on confirmed `5xx` responses only. Any other
-non-`2xx` is final: attest has already judged the completion (`401`, `409` duplicate, `413`
+non-`2xx` is final: Attest has already judged the completion (`401`, `409` duplicate, `413`
 too large). Each attempt times out after 30 s.
 
 Failures the trigger response could no longer report go to `onError` with a `kind`:
@@ -197,8 +202,7 @@ Runner close uses its own drain bound without a shorter outer cleanup timeout. L
 retain cleanup receipts; explicitly call `close()` before scope disposal to observe shutdown failure
 through E.
 
-The native API deliberately replaces Promise handler and operation signatures. Handlers return
-`Effect.Effect<HandlerResult, AgentHandlerError>`; constructors require an explicit Scope. A host must retain
+Handlers return `Effect.Effect<HandlerResult, AgentHandlerError>`. Constructors need a Scope. A host must keep
 that scope across all requests and close admission and drain before disposal. Never run
 `Effect.scoped(createAgentRunner(...))` and return the handle: its owner would already be closed.
 At the host callback, run `runner.fetch(request)` through the host's Effect execution root. Bun's
@@ -314,4 +318,4 @@ final text or error only; the runner is the way to get artifacts and a trace.
 - Triggers must be `application/json`. A cross-origin page cannot send that without a CORS
   preflight, and the runner answers the preflight with `405`.
 - `triggerToken` is compared in time that depends only on its length. Neither token is logged.
-- Completions go wherever `callback.url` says. Only accept triggers from your attest.
+- Completions go wherever `callback.url` says. Only accept triggers from your own Attest.
