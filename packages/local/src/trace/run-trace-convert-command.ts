@@ -95,6 +95,7 @@ const runTraceConvertCommand = Effect.fn('runTraceConvertCommand')(function* (
   const outputPath = yield* resolveTypedOutputPath(options.workingDirectory, options.outputPath, {
     label: 'trace',
     source: '--output-file',
+    input: { path: inputPath, kind: 'trace input' },
   });
 
   yield* publishOutputFile({

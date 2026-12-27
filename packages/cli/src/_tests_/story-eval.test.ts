@@ -3,7 +3,13 @@ import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { expect, it, onTestFinished, vi } from 'vitest';
-import { evalEventSchema, evalEventStreamSchema, parseWithSchemaSync } from '@attest/contracts';
+import {
+  evalEventSchema,
+  evalEventStreamSchema,
+  evalFinalResultDataSchema,
+  parseWithSchemaSync,
+  runComparisonSchema,
+} from '@attest/contracts';
 import {
   createEmptyProject,
   runCommand,
@@ -18,6 +24,104 @@ const completedCases = (lines: string[]) =>
     evalEventStreamSchema,
     lines.map((line) => parseWithSchemaSync(evalEventSchema, JSON.parse(line))),
   ).filter((event) => event.event === 'case_completed');
+
+it('compares scores by turn id when a story is reordered and turns are replaced', async () => {
+  const root = await createEmptyProject();
+  await writeFile(
+    join(root, 'echo.mjs'),
+    `import { readFileSync } from 'node:fs';
+const { protocol, input } = JSON.parse(readFileSync(0, 'utf8'));
+console.log(JSON.stringify({ protocol, output: input }));`,
+  );
+
+  for (const args of [
+    ['agent', 'add', 'echo', '--argv-json', JSON.stringify([process.execPath, './echo.mjs'])],
+    ['metric', 'add', 'exact', '--preset', 'output-equals', '--value-from', '$.expected', '--yes'],
+    ['test', 'add', 'talk', '--agent', 'echo', '--metric', 'exact'],
+  ]) {
+    const setup = await runJson(root, args);
+    expect(setup.exitCode, JSON.stringify(setup.document)).toBe(0);
+  }
+
+  const addStory = async (turns: readonly string[]) => {
+    const result = await runJson(root, [
+      'test',
+      'case',
+      'add',
+      'talk',
+      'one',
+      '--input',
+      '"Hi"',
+      '--expected',
+      '"Hi"',
+      ...turns.flatMap((id) => [
+        '--turn',
+        JSON.stringify({ id, input: id, expected: id === 'paint' ? 'red' : id }),
+      ]),
+    ]);
+
+    expect(result.exitCode, JSON.stringify(result.document)).toBe(0);
+  };
+
+  await addStory(['paint', 'keep', 'retire']);
+  const base = await runJson(root, ['eval', 'run', 'talk']);
+  expect(base.exitCode).toBe(1);
+
+  const { result } = parseWithSchemaSync(evalFinalResultDataSchema, {
+    exit_code: base.exitCode,
+    result: base.document,
+  });
+
+  if (!result.ok) throw new Error('Expected a saved baseline run.');
+  const runId = result.result.run_id;
+
+  expect((await runJson(root, ['test', 'case', 'remove', 'talk', 'one', '--yes'])).exitCode).toBe(
+    0,
+  );
+  await addStory(['keep', 'paint', 'add']);
+  const candidate = await runJson(root, ['eval', 'run', 'talk', '--baseline', runId]);
+  expect(candidate.exitCode).toBe(1);
+  expect(candidate.document).toMatchObject({
+    result: {
+      baseline_comparison: { baseline_run_id: runId, counts: { still_failing: 1, regressed: 0 } },
+    },
+  });
+
+  const diff = await runJson(root, ['diff', runId, 'latest']);
+  expect(diff.exitCode).toBe(0);
+
+  if (!diff.document.ok) throw new Error('Expected a saved comparison.');
+  const comparison = parseWithSchemaSync(runComparisonSchema, diff.document.result);
+  expect(comparison.cases.map(({ case_id }) => case_id)).toEqual(['one']);
+  expect(comparison.cases[0]?.metrics).toEqual([
+    {
+      turn_id: 'first',
+      metric_id: 'exact',
+      baseline_score: 1,
+      candidate_score: 1,
+      delta: 0,
+      pass_transition: 'unchanged',
+    },
+    {
+      turn_id: 'keep',
+      metric_id: 'exact',
+      baseline_score: 1,
+      candidate_score: 1,
+      delta: 0,
+      pass_transition: 'unchanged',
+    },
+    {
+      turn_id: 'paint',
+      metric_id: 'exact',
+      baseline_score: 0,
+      candidate_score: 0,
+      delta: 0,
+      pass_transition: 'unchanged',
+    },
+    { turn_id: 'add', metric_id: 'exact', candidate_score: 1, pass_transition: 'gained' },
+    { turn_id: 'retire', metric_id: 'exact', baseline_score: 1, pass_transition: 'lost' },
+  ]);
+}, 30_000);
 
 it('scores and stores each turn before continuing, preserves a failed first turn and stops on transport error', async () => {
   const caseIds = ['repair', 'broken'];

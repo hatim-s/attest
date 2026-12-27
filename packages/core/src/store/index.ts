@@ -11,6 +11,7 @@ export {
 export {
   computeCaseVerdict,
   isMetricError,
+  projectDiffMetrics,
   summarizeCaseRecord,
   summarizeVerdicts,
   toDiffCase,
@@ -76,6 +77,7 @@ export {
 export {
   caseRecordSchema,
   diffCaseSchema,
+  recordedCaseDiagnosticsSchema,
   runRecordSchema,
   storedCaseExecutionSchema,
   storedStoryTurnSchema,
