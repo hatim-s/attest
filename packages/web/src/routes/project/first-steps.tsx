@@ -4,14 +4,14 @@ import { testsQueryOptions } from '../../api/queries/runs.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
 import { ReadError } from '../../components/errors/read-error.js';
 
-/** The quickstart from the CLI README, after its `attest project init`. Change both together. */
+/** The quickstart from the CLI README, after its `tasdiq project init`. Change both together. */
 const FIRST_COMMANDS = [
   `printf '%s\\n' '{"id":"refund","input":"refund policy","expected":"refund policy"}' > cases.jsonl`,
-  `attest agent add echo --argv-json '["node","./agent.mjs"]' --timeout 5s`,
-  'attest metric add exact --preset output-equals',
-  'attest test add smoke --agent echo --metric exact',
-  'attest test case import smoke ./cases.jsonl',
-  'attest eval run smoke',
+  `tasdiq agent add echo --argv-json '["node","./agent.mjs"]' --timeout 5s`,
+  'tasdiq metric add exact --preset output-equals',
+  'tasdiq test add smoke --agent echo --metric exact',
+  'tasdiq test case import smoke ./cases.jsonl',
+  'tasdiq eval run smoke',
 ].join('\n');
 
 /**
@@ -26,7 +26,7 @@ const FirstSteps = ({ projectKey }: { projectKey: string }) => {
 
   if (control && tests.isPending)
     return (
-      <p className="attest-loading" role="status">
+      <p className="tasdiq-loading" role="status">
         Looking for tests...
       </p>
     );
@@ -53,7 +53,7 @@ const FirstSteps = ({ projectKey }: { projectKey: string }) => {
     <EmptyState
       title="No runs yet"
       description="A run sends each case to the agent and records its output, steps and checks."
-      command={source.kind === 'local' ? 'attest eval run --all' : undefined}
+      command={source.kind === 'local' ? 'tasdiq eval run --all' : undefined}
     />
   );
 };

@@ -1,5 +1,5 @@
 import type { Ref } from 'react';
-import { changePhrase, type EvalSlice } from '@attest/core/records';
+import { changePhrase, type EvalSlice } from '@tasdiq/core/records';
 import { ReadError } from '../../components/errors/read-error.js';
 import { formatCount, formatStarted, shortRunId } from '../../lib/format.js';
 import { ChangedCase, LISTED } from './changed-case.js';
@@ -32,7 +32,7 @@ const Comparison = ({
 
   if (changes.data === undefined)
     return changes.error === null ? (
-      <p className="attest-loading" role="status">
+      <p className="tasdiq-loading" role="status">
         Comparing with {shortRunId(baseRunId)}...
       </p>
     ) : (
@@ -62,7 +62,7 @@ const Comparison = ({
         {counts.still_passing} still passing.
       </p>
       {listed.length > 0 && (
-        <ul className="attest-alist">
+        <ul className="tasdiq-alist">
           {listed.map(({ kind, transition }) => (
             <ChangedCase
               key={transition.caseId}
@@ -92,7 +92,7 @@ const CompareRuns = (props: CompareRunsProps) => {
   return (
     <details
       ref={panel}
-      className="attest-disc attest-compare"
+      className="tasdiq-disc tasdiq-compare"
       open={open}
       onToggle={(event) => {
         // Opening from the address also fires this, and then there is nothing left to change.
@@ -102,11 +102,11 @@ const CompareRuns = (props: CompareRunsProps) => {
     >
       <summary>
         Compare with another run
-        <span className="attest-dim">{shortRunId(baseRunId)}</span>
+        <span className="tasdiq-dim">{shortRunId(baseRunId)}</span>
       </summary>
       {open && (
-        <div className="attest-disc-b">
-          <label className="attest-field-inline">
+        <div className="tasdiq-disc-b">
+          <label className="tasdiq-field-inline">
             Compare with{' '}
             <select value={baseRunId} onChange={(event) => onBase(event.target.value)}>
               {earlier.map((slice) => (

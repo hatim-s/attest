@@ -1,4 +1,4 @@
-import type { RunStartRequest } from '@attest/core/records';
+import type { RunStartRequest } from '@tasdiq/core/records';
 
 type RunSelection = RunStartRequest['selection'];
 

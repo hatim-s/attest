@@ -193,7 +193,7 @@
                 },
                 "schema": {
                   "enum": [
-                    "attest.command-request"
+                    "tasdiq.command-request"
                   ],
                   "type": "string"
                 },
@@ -411,7 +411,7 @@
                 },
                 "schema": {
                   "enum": [
-                    "attest.command-request"
+                    "tasdiq.command-request"
                   ],
                   "type": "string"
                 },
@@ -953,7 +953,7 @@
     },
     "schema": {
       "enum": [
-        "attest.eval-run"
+        "tasdiq.eval-run"
       ],
       "type": "string"
     },

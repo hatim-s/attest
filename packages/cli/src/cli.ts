@@ -17,7 +17,7 @@ const range = bun === undefined ? engines.node : engines.bun;
 const runtime = bun === undefined ? 'Node.js' : 'Bun';
 
 if (!supportsRuntimeVersion(installed, range)) {
-  console.error(`Attest needs ${runtime} ${range}. You have ${installed}.`);
+  console.error(`Tasdiq needs ${runtime} ${range}. You have ${installed}.`);
   // Exit 1 would read as a failed evaluation.
   process.exit(4);
 }

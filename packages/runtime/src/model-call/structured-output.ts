@@ -1,12 +1,12 @@
-import { redactCutText } from '@attest/executor/invoke';
+import { redactCutText } from '@tasdiq/executor/invoke';
 import * as Effect from 'effect/Effect';
 import {
   foreignMessage,
   parseWithSchema,
   stripStruct,
   tryPromiseClassify,
-} from '@attest/contracts';
-import type { JsonValue } from '@attest/contracts';
+} from '@tasdiq/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 import type * as TanstackAi from '@tanstack/ai';
 import type { AnyTextAdapter, ChatMiddleware } from '@tanstack/ai';
 import * as Schema from 'effect/Schema';
@@ -128,7 +128,7 @@ const callStructuredChat = <A>(
 
 /** Captures one attempt's provider bytes and token deltas without exposing SDK objects to persistence. */
 const createRecordMiddleware = (observation: ModelAttemptObservation): ChatMiddleware => ({
-  name: 'attest-model-record',
+  name: 'tasdiq-model-record',
   onChunk: (_context, chunk) => {
     if (chunk.type !== 'CUSTOM') {
       const runError = parseWithSchema(runErrorChunkSchema, chunk);

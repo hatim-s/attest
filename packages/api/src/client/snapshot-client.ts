@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { EVAL_RUN_SCHEMA_ID } from '@attest/contracts';
+import { EVAL_RUN_SCHEMA_ID } from '@tasdiq/contracts';
 import {
   addCaseToTotals,
   bucketActivity,
@@ -7,7 +7,7 @@ import {
   emptySliceTotals,
   summarizeEvalSlices,
   toEvalSlice,
-} from '@attest/core/analytics';
+} from '@tasdiq/core/analytics';
 import {
   activityBounds,
   canonicalTime,
@@ -17,7 +17,7 @@ import {
   type EvalSlice,
   type PageQuery,
   type SliceTotals,
-} from '@attest/core/records';
+} from '@tasdiq/core/records';
 import { API_ERROR_STATUS, type ApiErrorCode } from '../contract/errors.js';
 import type { ReportSnapshot } from '../contract/snapshot.js';
 import type { ApiClient } from './api-client.js';

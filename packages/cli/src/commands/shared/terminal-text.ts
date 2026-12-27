@@ -30,7 +30,7 @@ const toTerminalLine = (text: string): string =>
 
 /**
  * Makes a message of several lines safe under a label. Later lines are indented, so agent text
- * cannot pass for a line Attest printed, such as `Result: PASS`.
+ * cannot pass for a line Tasdiq printed, such as `Result: PASS`.
  */
 const toTerminalBlock = (text: string): string => toTerminalText(text).replaceAll('\n', '\n  ');
 

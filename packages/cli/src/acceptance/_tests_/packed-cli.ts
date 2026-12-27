@@ -14,8 +14,8 @@ import { materializePackedRuntime } from './packed-runtime.js';
 type PackedCli = {
   /** Packed archive path per workspace package name. */
   archivePaths: Record<string, string>;
-  /** ATTEST_HOME for every packed command, so `attest init` never writes the real registry. */
-  attestHome: string;
+  /** TASDIQ_HOME for every packed command, so `tasdiq init` never writes the real registry. */
+  tasdiqHome: string;
   cliPath: string;
   root: string;
 };
@@ -74,8 +74,8 @@ const packPackage = async (
  * Packs each runtime workspace and copies its installed dependency closure into a clean prefix. The packages must already be built; `bun run test:acceptance` builds first.
  */
 const createPackedCli = async (): Promise<PackedCli> => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-acceptance-packed-'));
-  const attestHome = join(root, 'attest-home');
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-acceptance-packed-'));
+  const tasdiqHome = join(root, 'tasdiq-home');
   const archiveDirectory = join(root, 'archives');
   await mkdir(archiveDirectory);
   const archivePaths: Record<string, string> = {};
@@ -89,7 +89,7 @@ const createPackedCli = async (): Promise<PackedCli> => {
     root,
     Object.fromEntries(
       PACKED_PACKAGE_ROOTS.map((packageRoot) => {
-        const name = `@attest/${packageRoot.split('/')[1]}`;
+        const name = `@tasdiq/${packageRoot.split('/')[1]}`;
 
         return [name, { archive: archivePaths[name]!, source: join(REPOSITORY_ROOT, packageRoot) }];
       }),
@@ -98,7 +98,7 @@ const createPackedCli = async (): Promise<PackedCli> => {
 
   await access(cliPath, constants.X_OK);
 
-  return { archivePaths, attestHome, cliPath, root };
+  return { archivePaths, tasdiqHome, cliPath, root };
 };
 
 /** Vitest global setup materializes one packed CLI for every acceptance file, then removes it. */
@@ -136,7 +136,7 @@ const runPackedCommand = async (
       {
         cwd: workingDirectory,
         encoding: 'utf8',
-        env: { ...process.env, ATTEST_HOME: packed.attestHome },
+        env: { ...process.env, TASDIQ_HOME: packed.tasdiqHome },
         maxBuffer: 10 * 1024 * 1024,
         timeout,
       },

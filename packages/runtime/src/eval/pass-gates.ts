@@ -1,5 +1,5 @@
-import type { EvalPassGateResult, EvalRun } from '@attest/contracts';
-import type { CaseVerdict } from '@attest/core';
+import type { EvalPassGateResult, EvalRun } from '@tasdiq/contracts';
+import type { CaseVerdict } from '@tasdiq/core';
 
 type Grading = {
   cases: readonly { test_id: string; verdict: CaseVerdict }[];

@@ -13,7 +13,7 @@ const registerAgentCommands = (context: CommandContext): void => {
   registerAgentTestCommand(agent, context);
   registerAgentLifecycleCommands(agent, context);
   setCliCommandHelpMetadata(agent, {
-    examples: ['attest agent add', 'attest agent test support --output json'],
+    examples: ['tasdiq agent add', 'tasdiq agent test support --output json'],
   });
 };
 

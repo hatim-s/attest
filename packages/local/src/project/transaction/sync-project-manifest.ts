@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
-import { contentHash, hashProjectManifest } from '@attest/core';
-import type { ProjectManifest, ProjectResources, SemanticOperation } from '@attest/contracts';
+import { contentHash, hashProjectManifest } from '@tasdiq/core';
+import type { ProjectManifest, ProjectResources, SemanticOperation } from '@tasdiq/contracts';
 
 import {
   findMissingProjectTurnWriter,

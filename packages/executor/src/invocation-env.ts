@@ -1,4 +1,4 @@
-import { AGENT_PROTOCOL } from '@attest/contracts';
+import { AGENT_PROTOCOL } from '@tasdiq/contracts';
 import { delimiter, isAbsolute, join } from 'node:path';
 
 type InvocationEnvironment = Record<string, string> & {
@@ -6,9 +6,9 @@ type InvocationEnvironment = Record<string, string> & {
   HOME: string;
   TMPDIR: string;
   LC_ALL: string;
-  ATTEST_RUN_ID: string;
-  ATTEST_CASE_ID: string;
-  ATTEST_PROTOCOL: typeof AGENT_PROTOCOL;
+  TASDIQ_RUN_ID: string;
+  TASDIQ_CASE_ID: string;
+  TASDIQ_PROTOCOL: typeof AGENT_PROTOCOL;
 };
 
 /** Removes relative and empty search entries so executable lookup cannot escape the opted-in host path. */
@@ -26,7 +26,7 @@ const resolveSafePath = (parentPath: string | undefined): string => {
 const resolveInvocationEnv = (
   allowlist: readonly string[],
   parentEnv: NodeJS.ProcessEnv,
-  attest: { runId: string; caseId: string },
+  tasdiq: { runId: string; caseId: string },
   attemptDirectory: string,
 ): InvocationEnvironment => {
   const environment: InvocationEnvironment = {
@@ -34,9 +34,9 @@ const resolveInvocationEnv = (
     HOME: join(attemptDirectory, 'home'),
     TMPDIR: join(attemptDirectory, 'tmp'),
     LC_ALL: 'C',
-    ATTEST_RUN_ID: attest.runId,
-    ATTEST_CASE_ID: attest.caseId,
-    ATTEST_PROTOCOL: AGENT_PROTOCOL,
+    TASDIQ_RUN_ID: tasdiq.runId,
+    TASDIQ_CASE_ID: tasdiq.caseId,
+    TASDIQ_PROTOCOL: AGENT_PROTOCOL,
   };
 
   for (const key of allowlist) {
@@ -45,9 +45,9 @@ const resolveInvocationEnv = (
     if (value !== undefined) environment[key] = value;
   }
 
-  environment.ATTEST_RUN_ID = attest.runId;
-  environment.ATTEST_CASE_ID = attest.caseId;
-  environment.ATTEST_PROTOCOL = AGENT_PROTOCOL;
+  environment.TASDIQ_RUN_ID = tasdiq.runId;
+  environment.TASDIQ_CASE_ID = tasdiq.caseId;
+  environment.TASDIQ_PROTOCOL = AGENT_PROTOCOL;
 
   return environment;
 };

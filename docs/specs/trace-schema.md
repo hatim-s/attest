@@ -1,19 +1,19 @@
-# Trace schema: `attest.trace`
+# Trace schema: `tasdiq.trace`
 
-An `attest.trace` document is plain JSON that lists the spans of one agent invocation. Trajectory
+An `tasdiq.trace` document is plain JSON that lists the spans of one agent invocation. Trajectory
 assertions, tool-call checks, and the dashboard's trace waterfall read it. Attribute names follow
 the OpenTelemetry GenAI semantic conventions where the meaning matches.
 
 A trace is optional. Without one, checks that need a trace fail and all other checks still work.
 
 For `tool_calls` and `tool-order`, a span needs `kind: "tool"`, the attribute `gen_ai.tool.name` and a
-`start_time`, because Attest sorts the calls by start time.
+`start_time`, because Tasdiq sorts the calls by start time.
 
 ## Document
 
 ```json
 {
-  "schema": "attest.trace",
+  "schema": "tasdiq.trace",
   "trace_id": "01J9ZKA3F8Q2T7R6S5P4N3M2L1",
   "spans": [
     {
@@ -66,7 +66,7 @@ For `tool_calls` and `tool-order`, a span needs `kind: "tool"`, the attribute `g
 
 | Field      | Type   | Required | Notes                                                                        |
 | ---------- | ------ | -------- | ---------------------------------------------------------------------------- |
-| `schema`   | string | yes      | Exactly `attest.trace`.                                                      |
+| `schema`   | string | yes      | Exactly `tasdiq.trace`.                                                      |
 | `trace_id` | string | yes      | Unique per invocation. Any stable string; ULID recommended.                  |
 | `spans`    | array  | yes      | May be empty. Order is not significant; time and parentage define structure. |
 
@@ -86,7 +86,7 @@ For `tool_calls` and `tool-order`, a span needs `kind: "tool"`, the attribute `g
 
 ## Attribute conventions
 
-Reuse OTel GenAI names where the meaning is identical; attest-specific concepts live under `attest.*`.
+Reuse OTel GenAI names where the meaning is identical; tasdiq-specific concepts live under `tasdiq.*`.
 
 | Attribute                                                  | Span kind | Meaning                                                      |
 | ---------------------------------------------------------- | --------- | ------------------------------------------------------------ |
@@ -102,17 +102,17 @@ Unknown attributes are allowed and preserved.
 ## Reader rules
 
 1. Unknown fields are stored and returned unchanged.
-2. Attest never rewrites a submitted trace. It normalizes a copy when reading.
+2. Tasdiq never rewrites a submitted trace. It normalizes a copy when reading.
 3. A malformed trace produces an `invalid_trace` warning and is omitted from the normalized response. It does not fail the invocation. Metrics still run, and assertions that require trace evidence fail.
 
 ## Convert OpenTelemetry data
 
 ```sh
-attest trace convert export.json --output-file trace.json
+tasdiq trace convert export.json --output-file trace.json
 ```
 
 This reads an OTLP/HTTP JSON export, or a collector file with one export per line, and writes an
-`attest.trace` document. Without `--output-file` it prints the document. If the file exists, the
+`tasdiq.trace` document. Without `--output-file` it prints the document. If the file exists, the
 command stops with `output_exists`. Pass `--force` to replace it.
 
 When the input has more than one trace, the error lists their ids. Choose one with `--trace-id`.

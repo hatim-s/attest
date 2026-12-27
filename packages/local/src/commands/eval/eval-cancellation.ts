@@ -3,7 +3,7 @@ import * as Fiber from 'effect/Fiber';
 import type * as Scope from 'effect/Scope';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import { evalRunIdSchema, parseWithSchema, stripStruct } from '@attest/contracts';
+import { evalRunIdSchema, parseWithSchema, stripStruct } from '@tasdiq/contracts';
 import { randomUUID } from 'node:crypto';
 import { readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -310,7 +310,7 @@ const signalRegisteredEvalRun = Effect.fn('signalRegisteredEvalRun')(function* (
       `Run ${runId} is owned by live PID ${record.pid} on ${record.hostname}.`,
       {
         file: path,
-        hint: `Run attest eval cancel ${runId} to ask the owner to stop.`,
+        hint: `Run tasdiq eval cancel ${runId} to ask the owner to stop.`,
       },
     );
 
@@ -354,7 +354,7 @@ const signalRegisteredEvalRun = Effect.fn('signalRegisteredEvalRun')(function* (
       `PID ${record.pid} on ${record.hostname} did not acknowledge cancellation of run ${runId}.`,
       {
         file: path,
-        hint: `If you know the owner is gone, run attest eval cancel ${runId} --force.`,
+        hint: `If you know the owner is gone, run tasdiq eval cancel ${runId} --force.`,
       },
     );
   }

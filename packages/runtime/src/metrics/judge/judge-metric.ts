@@ -1,13 +1,13 @@
 import * as Effect from 'effect/Effect';
-import { foreignMessage, parseWithSchemaSync } from '@attest/contracts';
+import { foreignMessage, parseWithSchemaSync } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import { performance } from 'node:perf_hooks';
 
-import type { JsonValue } from '@attest/contracts';
-import { canonicalStringify, type StoredMetricEvaluation } from '@attest/core';
+import type { JsonValue } from '@tasdiq/contracts';
+import { canonicalStringify, type StoredMetricEvaluation } from '@tasdiq/core';
 
 import { buildEvaluationDocument } from '../evaluation-document.js';
-import { AttestMetricError, judgeCancelled } from '../errors.js';
+import { TasdiqMetricError, judgeCancelled } from '../errors.js';
 import { metricFailure } from '../internal/operation.js';
 import type { JudgeMetricDefinition } from '../metric-definitions.js';
 import {
@@ -65,7 +65,7 @@ const judgeEvaluation = (
 
 /** Classifies a failed judge call; typed metric errors keep their code and evidence. */
 const judgeFailure = (cause: unknown, signal: AbortSignal | undefined): MetricErrorInfo => {
-  if (cause instanceof AttestMetricError) {
+  if (cause instanceof TasdiqMetricError) {
     return {
       code: cause.code,
       message: cause.message,

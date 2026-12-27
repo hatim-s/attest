@@ -1,5 +1,5 @@
 import { Cause, Data, Effect, Exit, Scope } from 'effect';
-import { isString } from '@attest/contracts';
+import { isString } from '@tasdiq/contracts';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
 import type { AgentRunner } from '../runner/agent-runner.js';
@@ -152,7 +152,7 @@ const serveCallbackRunner = (
 
         await writeWebResponse(exit.value, outgoing);
       } catch (error) {
-        console.error('[attest-client] request failed:', error);
+        console.error('[tasdiq-client] request failed:', error);
 
         if (!outgoing.headersSent) outgoing.writeHead(500);
         outgoing.end();

@@ -4,8 +4,8 @@ import {
   TRACE_SCHEMA_ID,
   traceSchema,
   type AgentRequest,
-} from '@attest/contracts';
-import type { InvocationResult } from '@attest/executor';
+} from '@tasdiq/contracts';
+import type { InvocationResult } from '@tasdiq/executor';
 import { describe, expect, it } from 'vitest';
 
 import {

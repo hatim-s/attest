@@ -2,7 +2,7 @@ import * as Exit from 'effect/Exit';
 import * as Option from 'effect/Option';
 import * as Semaphore from 'effect/Semaphore';
 import { foreign, withRelease, ownOperation } from './operation.js';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import * as Effect from 'effect/Effect';
 

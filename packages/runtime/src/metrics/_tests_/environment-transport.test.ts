@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
-import { METRIC_PROTOCOL, type MetricRequest } from '@attest/contracts';
-import type { CaseEnvironment } from '@attest/executor';
+import { METRIC_PROTOCOL, type MetricRequest } from '@tasdiq/contracts';
+import type { CaseEnvironment } from '@tasdiq/executor';
 import { describe, expect, it } from 'vitest';
 
 import { createEnvironmentMetricTransport } from '../environment-transport.js';
@@ -79,20 +79,20 @@ describe('createEnvironmentMetricTransport', () => {
     );
 
     expect(outcome).toEqual({ ok: true, text: '{"score":1,"pass":true}' });
-    expect(fake.writes.get('attest/artifacts/src/answer.ts')).toBe('export {};\n');
-    expect(fake.writes.get('attest/staging/1')).toBe('iVBORw0K');
-    expect(JSON.parse(fake.writes.get('attest/metric-request.json') ?? '')).toMatchObject({
+    expect(fake.writes.get('tasdiq/artifacts/src/answer.ts')).toBe('export {};\n');
+    expect(fake.writes.get('tasdiq/staging/1')).toBe('iVBORw0K');
+    expect(JSON.parse(fake.writes.get('tasdiq/metric-request.json') ?? '')).toMatchObject({
       output: 'done',
-      artifact_dir: '/vercel/sandbox/workspace/attest/artifacts',
+      artifact_dir: '/vercel/sandbox/workspace/tasdiq/artifacts',
     });
 
     const [prepare, run] = fake.scripts;
 
-    expect(prepare?.script).toContain("'attest/artifacts/src'");
+    expect(prepare?.script).toContain("'tasdiq/artifacts/src'");
     expect(run?.script.split('\n')).toEqual([
       'set -e',
-      "base64 -d < 'attest/staging/1' > 'attest/artifacts/logo.png'",
-      `'bun' 'it'\\''s.ts' < 'attest/metric-request.json'`,
+      "base64 -d < 'tasdiq/staging/1' > 'tasdiq/artifacts/logo.png'",
+      `'bun' 'it'\\''s.ts' < 'tasdiq/metric-request.json'`,
     ]);
     expect(run?.env).toEqual({ API_KEY: 'k' });
   });

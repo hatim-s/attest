@@ -1,5 +1,5 @@
-import { createApiApp, createDashboardHtml } from '@attest/api';
-import { API_ERROR_STATUS, type ApiErrorEnvelope } from '@attest/api/contract';
+import { createApiApp, createDashboardHtml } from '@tasdiq/api';
+import { API_ERROR_STATUS, type ApiErrorEnvelope } from '@tasdiq/api/contract';
 import { Hono, type HonoRequest } from 'hono';
 
 import type { CreateViewAppOptions } from './types.js';
@@ -42,7 +42,7 @@ const isAllowedRequest = (
   const { origin: requestOrigin, pathname } = new URL(request.url);
 
   const namedDashboard =
-    allowedOrigin === 'http://127.0.0.1:4412' && requestOrigin === 'http://attest.localhost';
+    allowedOrigin === 'http://127.0.0.1:4412' && requestOrigin === 'http://tasdiq.localhost';
 
   if (requestOrigin !== allowedOrigin && !namedDashboard) return false;
 

@@ -1,5 +1,5 @@
 {
-  "name": "@attest/client",
+  "name": "@tasdiq/client",
   "version": "0.1.0-alpha.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -19,7 +19,7 @@
     }
   },
   "dependencies": {
-    "@attest/contracts": "workspace:*",
+    "@tasdiq/contracts": "workspace:*",
     "effect": "4.1.2"
   },
   "scripts": {
@@ -50,7 +50,7 @@
     "url": "git+https://github.com/hatim-s/attest.git",
     "directory": "packages/client"
   },
-  "description": "Native CLI and HTTP agent helpers plus an Attest callback runner.",
+  "description": "Native CLI and HTTP agent helpers plus an Tasdiq callback runner.",
   "keywords": [
     "ai-agents",
     "agent-evaluation",

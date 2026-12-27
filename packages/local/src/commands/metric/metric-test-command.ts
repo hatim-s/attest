@@ -1,8 +1,8 @@
 import * as Effect from 'effect/Effect';
 import * as Struct from 'effect/Struct';
-import type { StoredMetricEvaluation } from '@attest/core';
-import type { MetricContext } from '@attest/runtime';
-import { redactTransportText } from '@attest/executor/invoke';
+import type { StoredMetricEvaluation } from '@tasdiq/core';
+import type { MetricContext } from '@tasdiq/runtime';
+import { redactTransportText } from '@tasdiq/executor/invoke';
 
 import { LocalError, classifyForeignFailure } from '../../errors/index.js';
 import { redactProbeValue } from '../agent/adapter/evidence-redaction.js';

@@ -1,4 +1,4 @@
-import type { CaseDetail } from '@attest/contracts';
+import type { CaseDetail } from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { renderCaseDetail } from '../render-case-detail.js';

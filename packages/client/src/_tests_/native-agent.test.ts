@@ -1,4 +1,4 @@
-import { AGENT_PROTOCOL } from '@attest/contracts';
+import { AGENT_PROTOCOL } from '@tasdiq/contracts';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { promisify } from 'node:util';

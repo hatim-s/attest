@@ -1,4 +1,4 @@
-import type { ContractWarning } from '@attest/contracts';
+import type { ContractWarning } from '@tasdiq/contracts';
 
 import type { InvocationResult } from '../types.js';
 

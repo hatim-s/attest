@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { caseCell } from '@attest/core/analytics';
-import type { CaseSummary, EvalSlice } from '@attest/core/records';
+import { caseCell } from '@tasdiq/core/analytics';
+import type { CaseSummary, EvalSlice } from '@tasdiq/core/records';
 import { useRemainingPages } from '../../api/queries/remaining-pages.js';
 import { StatusMark } from '../../components/marks/status-mark.js';
 import { didNotPass, VERDICT_WORDS } from '../../components/marks/verdict-words.js';
@@ -56,18 +56,18 @@ const FailedCases = (props: FailedCasesProps) => {
   if (count === 0) return null;
 
   return (
-    <section aria-labelledby="attest-failed-h">
-      <h2 className="attest-sec-h" id="attest-failed-h">
+    <section aria-labelledby="tasdiq-failed-h">
+      <h2 className="tasdiq-sec-h" id="tasdiq-failed-h">
         {slice.state === 'running' ? 'Did not pass so far' : 'Did not pass'}{' '}
-        <span className="attest-dim">{count}</span>
+        <span className="tasdiq-dim">{count}</span>
       </h2>
-      <ul className="attest-alist">
+      <ul className="tasdiq-alist">
         {failed.slice(0, all ? undefined : limit).map((summary) => (
           <li key={summary.caseId} {...rowLinkProps}>
-            <span className="attest-pos">#{positions.get(summary.caseId)}</span>
+            <span className="tasdiq-pos">#{positions.get(summary.caseId)}</span>
             <Link
               {...ROW_LINK}
-              className="attest-an"
+              className="tasdiq-an"
               to="/projects/$projectKey/evals/$suiteName/runs/$runId/cases/$caseId"
               params={{
                 projectKey,
@@ -88,7 +88,7 @@ const FailedCases = (props: FailedCasesProps) => {
               }}
             />
             <span
-              className="attest-status"
+              className="tasdiq-status"
               data-tone="failing"
               title={
                 baseRunId !== undefined && regressed.has(summary.caseId)
@@ -103,7 +103,7 @@ const FailedCases = (props: FailedCasesProps) => {
         ))}
       </ul>
       {count > FIRST_FAILED && (
-        <button type="button" className="attest-mini-btn attest-more" onClick={() => setAll(!all)}>
+        <button type="button" className="tasdiq-mini-btn tasdiq-more" onClick={() => setAll(!all)}>
           {all ? `Show the first ${FIRST_FAILED}` : `Show all ${count} that did not pass`}
         </button>
       )}

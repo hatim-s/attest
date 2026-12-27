@@ -1,5 +1,5 @@
-import { isJsonValue, type JsonValue } from '@attest/contracts';
-import type { CaseRecord } from '@attest/core/records';
+import { isJsonValue, type JsonValue } from '@tasdiq/contracts';
+import type { CaseRecord } from '@tasdiq/core/records';
 
 type CaseOutput = { kind: 'value'; value: JsonValue } | { kind: 'none'; why: string };
 

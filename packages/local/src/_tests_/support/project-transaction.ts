@@ -17,9 +17,9 @@ import {
   type ProjectManifest,
   type TestCase,
   type TestResource,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
-import { contentHash, hashCanonicalJsonLines } from '@attest/core';
+import { contentHash, hashCanonicalJsonLines } from '@tasdiq/core';
 
 import {
   writeTransactionJournal,
@@ -76,11 +76,11 @@ const fixtureTest: TestResource = {
 /** Writes one complete valid project used by transaction integration tests. */
 const writeFixtureProject = async (root: string): Promise<void> => {
   const files = new Map<string, string>([
-    ['attest/agents/support.json', JSON.stringify(fixtureAgent, undefined, 2)],
-    ['attest/tests/refund.json', JSON.stringify(fixtureTest, undefined, 2)],
-    ['attest/datasets/refunds.meta.json', JSON.stringify(fixtureDataset, undefined, 2)],
-    ['attest/datasets/refunds.jsonl', JSON.stringify(fixtureCase)],
-    ['attest/metrics/correct.json', JSON.stringify(fixtureMetric, undefined, 2)],
+    ['tasdiq/agents/support.json', JSON.stringify(fixtureAgent, undefined, 2)],
+    ['tasdiq/tests/refund.json', JSON.stringify(fixtureTest, undefined, 2)],
+    ['tasdiq/datasets/refunds.meta.json', JSON.stringify(fixtureDataset, undefined, 2)],
+    ['tasdiq/datasets/refunds.jsonl', JSON.stringify(fixtureCase)],
+    ['tasdiq/metrics/correct.json', JSON.stringify(fixtureMetric, undefined, 2)],
   ]);
 
   const manifest: ProjectManifest = {
@@ -92,7 +92,7 @@ const writeFixtureProject = async (root: string): Promise<void> => {
         {
           id: fixtureAgent.id,
           schema: fixtureAgent.schema,
-          path: 'attest/agents/support.json',
+          path: 'tasdiq/agents/support.json',
           content_hash: contentHash(fixtureAgent),
         },
       ],
@@ -100,7 +100,7 @@ const writeFixtureProject = async (root: string): Promise<void> => {
         {
           id: fixtureTest.id,
           schema: fixtureTest.schema,
-          path: 'attest/tests/refund.json',
+          path: 'tasdiq/tests/refund.json',
           content_hash: contentHash(fixtureTest),
         },
       ],
@@ -108,9 +108,9 @@ const writeFixtureProject = async (root: string): Promise<void> => {
         {
           id: fixtureDataset.id,
           schema: fixtureDataset.schema,
-          data_path: 'attest/datasets/refunds.jsonl',
+          data_path: 'tasdiq/datasets/refunds.jsonl',
           data_content_hash: hashCanonicalJsonLines([fixtureCase]),
-          metadata_path: 'attest/datasets/refunds.meta.json',
+          metadata_path: 'tasdiq/datasets/refunds.meta.json',
           metadata_content_hash: contentHash(fixtureDataset),
         },
       ],
@@ -118,14 +118,14 @@ const writeFixtureProject = async (root: string): Promise<void> => {
         {
           id: fixtureMetric.id,
           schema: fixtureMetric.schema,
-          path: 'attest/metrics/correct.json',
+          path: 'tasdiq/metrics/correct.json',
           content_hash: contentHash(fixtureMetric),
         },
       ],
     },
   };
 
-  files.set('attest.project.json', JSON.stringify(manifest, undefined, 2));
+  files.set('tasdiq.project.json', JSON.stringify(manifest, undefined, 2));
 
   for (const [path, contents] of files) {
     const destination = join(root, path);

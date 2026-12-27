@@ -43,10 +43,10 @@ const CaseExchange = ({
   return (
     <>
       <FailedChecks metrics={metrics} expectedMetrics={expectedMetrics} />
-      <div className="attest-io" data-expected={expected !== undefined}>
+      <div className="tasdiq-io" data-expected={expected !== undefined}>
         <OutputBlock title="Input" output={input} />
         {error !== undefined && (
-          <div className={`attest-error-value${output === undefined ? '' : ' attest-io-row'}`}>
+          <div className={`tasdiq-error-value${output === undefined ? '' : ' tasdiq-io-row'}`}>
             <ValueBlock title="Error" value={error} format="log" />
           </div>
         )}
@@ -57,7 +57,7 @@ const CaseExchange = ({
           <ValueBlock title="Expected" value={expected} marked={marked?.right} />
         )}
         {comparison !== undefined && (
-          <p className="attest-dim attest-io-note">{COMPARISON_WORDS[comparison.kind]}</p>
+          <p className="tasdiq-dim tasdiq-io-note">{COMPARISON_WORDS[comparison.kind]}</p>
         )}
       </div>
       <PassedChecks metrics={metrics} expectedMetrics={expectedMetrics} />

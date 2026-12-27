@@ -7,15 +7,15 @@ import {
   AnchoredCleanup,
   AnchoredFileFailure,
 } from '../../internal/open-anchored.js';
-import { toJsonPointer, parseWithSchemaSync, parseWithSchema } from '@attest/contracts';
+import { toJsonPointer, parseWithSchemaSync, parseWithSchema } from '@tasdiq/contracts';
 import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import * as Schema from 'effect/Schema';
 
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 
-import { contentHash } from '@attest/core';
+import { contentHash } from '@tasdiq/core';
 
 import type { ProjectDiagnostic } from '../project-errors.js';
 import { isProjectPath } from '../project-path.js';
@@ -165,7 +165,7 @@ const loadJsonResource = Effect.fn('loadJsonResource')(function* <Value>(
   if (expectedHash !== undefined && expectedHash !== hash) {
     diagnostics.push({
       code: 'content_hash_mismatch',
-      message: `${source} was edited outside Attest. Review the change, then run attest project sync to accept it.`,
+      message: `${source} was edited outside Tasdiq. Review the change, then run tasdiq project sync to accept it.`,
       source,
     });
   }

@@ -2,13 +2,13 @@ import * as Data from 'effect/Data';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import type * as Effect from 'effect/Effect';
-import { boundRelease, retainReleaseCause, withReleaseOutcome } from '@attest/executor/lifecycle';
+import { boundRelease, retainReleaseCause, withReleaseOutcome } from '@tasdiq/executor/lifecycle';
 
 /** Retains cleanup evidence without replacing a primary failure or defect. */
 class MetricCleanupDiagnostics extends Context.Service<
   MetricCleanupDiagnostics,
   { cause: Cause.Cause<unknown> }
->()('attest/LocalMetricCleanupDiagnostics') {}
+>()('tasdiq/LocalMetricCleanupDiagnostics') {}
 
 /** Reports release failure after success, retaining the completed operation's evidence. */
 class MetricCleanupError<A = unknown> extends Data.TaggedError('LocalMetricCleanupError')<{

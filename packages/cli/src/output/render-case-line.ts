@@ -1,5 +1,5 @@
-import type { CaseResult, MetricOutcomes } from '@attest/contracts';
-import { formatScore } from '@attest/core';
+import type { CaseResult, MetricOutcomes } from '@tasdiq/contracts';
+import { formatScore } from '@tasdiq/core';
 
 import { toTerminalLine } from '../commands/shared/terminal-text.js';
 

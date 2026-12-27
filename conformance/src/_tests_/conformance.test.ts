@@ -4,7 +4,7 @@ import {
   parseMetricRequest,
   parseMetricResult,
   parseTrace,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { loadFixtures, type FixtureEnvelope, type LoadedFixture } from '../load-fixtures.js';

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import type { EvalSlice } from '@attest/core/records';
+import type { EvalSlice } from '@tasdiq/core/records';
 import { RunLifecycle } from '../../components/marks/run-lifecycle.js';
 import { ProportionMeter } from '../../components/meters/proportion-meter.js';
 import { formatStarted, shortRunId } from '../../lib/format.js';
@@ -18,16 +18,16 @@ type EvalRunsTableProps = {
  * and never implies which case failed. Lifecycle shows only when a planned case has no result.
  */
 const EvalRunsTable = ({ projectKey, suiteName, runs, onInspect }: EvalRunsTableProps) => (
-  <table className="attest-table">
-    <caption className="attest-sr-only">Runs of {suiteName}, newest first</caption>
+  <table className="tasdiq-table">
+    <caption className="tasdiq-sr-only">Runs of {suiteName}, newest first</caption>
     <thead>
       <tr>
         <th scope="col">Run</th>
         <th scope="col">Cases</th>
-        <th scope="col" className="attest-num">
+        <th scope="col" className="tasdiq-num">
           Did not pass
         </th>
-        <th scope="col" className="attest-hide-narrow">
+        <th scope="col" className="tasdiq-hide-narrow">
           Started
         </th>
       </tr>
@@ -50,10 +50,10 @@ const EvalRunsTable = ({ projectKey, suiteName, runs, onInspect }: EvalRunsTable
             }}
             onBlur={() => onInspect(undefined)}
           >
-            <td className="attest-nw">
+            <td className="tasdiq-nw">
               <Link
                 {...ROW_LINK}
-                className="attest-rowlink attest-mono"
+                className="tasdiq-rowlink tasdiq-mono"
                 to="/projects/$projectKey/evals/$suiteName/runs/$runId"
                 params={{ projectKey, suiteName, runId: slice.runId }}
                 title={slice.runId}
@@ -65,8 +65,8 @@ const EvalRunsTable = ({ projectKey, suiteName, runs, onInspect }: EvalRunsTable
             <td>
               <ProportionMeter counts={slice.counts} label={`Run ${shortRunId(slice.runId)}`} />
             </td>
-            <td className={`attest-num ${failed > 0 ? 'attest-hot' : 'attest-dim'}`}>{failed}</td>
-            <td className="attest-nw attest-dim attest-hide-narrow">
+            <td className={`tasdiq-num ${failed > 0 ? 'tasdiq-hot' : 'tasdiq-dim'}`}>{failed}</td>
+            <td className="tasdiq-nw tasdiq-dim tasdiq-hide-narrow">
               {formatStarted(slice.createdAt)}
             </td>
           </tr>

@@ -9,7 +9,7 @@ import { EnvironmentOperationError } from './environment-error.js';
 class EnvironmentCleanupDiagnostics extends Context.Service<
   EnvironmentCleanupDiagnostics,
   { cause: Cause.Cause<unknown> }
->()('attest/EnvironmentCleanupDiagnostics') {}
+>()('tasdiq/EnvironmentCleanupDiagnostics') {}
 
 /** Reports release failure after success, retaining the completed operation's evidence. */
 class EnvironmentCleanupError<A = unknown> extends Error {
@@ -35,7 +35,7 @@ const foreign = <A>(
 class EnvironmentOperationEvidence extends Context.Service<
   EnvironmentOperationEvidence,
   { exit: Exit.Exit<unknown, unknown> }
->()('attest/EnvironmentOperationEvidence') {}
+>()('tasdiq/EnvironmentOperationEvidence') {}
 
 /** Reads release failures without exposing environment annotation keys to consumers. */
 const getEnvironmentCleanupCause = (

@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { tryOwned, type RawExcerpt } from '@attest/contracts';
+import { tryOwned, type RawExcerpt } from '@tasdiq/contracts';
 import { AgentInvocationError } from '../../errors.js';
 import type { MaterializedHttpRequest } from './request-template.js';
 

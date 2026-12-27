@@ -8,5 +8,5 @@ const request = JSON.parse(input);
 
 // Echo the normalized input so the acceptance journey stays local and deterministic.
 process.stdout.write(
-  JSON.stringify({ protocol: 'attest.agent-invocation', output: request.input }),
+  JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: request.input }),
 );

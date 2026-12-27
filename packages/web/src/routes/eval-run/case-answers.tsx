@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { caseReason, caseRecordVerdict } from '@attest/core/records';
+import { caseReason, caseRecordVerdict } from '@tasdiq/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { caseRecordQueryOptions } from '../../api/queries/runs.js';
 import { isFinalError } from '../../components/errors/failure.js';
@@ -28,9 +28,9 @@ const RunAnswer = ({
 
   if (record.data === undefined)
     return (
-      <div className="attest-foot-row" role="status">
+      <div className="tasdiq-foot-row" role="status">
         {record.error === null ? (
-          <span className="attest-dim">Loading the answer in {shortRunId(runId)}...</span>
+          <span className="tasdiq-dim">Loading the answer in {shortRunId(runId)}...</span>
         ) : (
           <>
             <span>
@@ -39,7 +39,7 @@ const RunAnswer = ({
             {!isFinalError(record.error) && (
               <button
                 type="button"
-                className="attest-mini-btn"
+                className="tasdiq-mini-btn"
                 onClick={() => void record.refetch()}
               >
                 Try again
@@ -51,10 +51,10 @@ const RunAnswer = ({
     );
 
   return (
-    <div className="attest-answer">
+    <div className="tasdiq-answer">
       <OutputBlock title={`Answer in ${shortRunId(runId)}`} output={caseOutput(record.data)} />
       {caseRecordVerdict(record.data) !== 'pass' && (
-        <p className="attest-hot">{caseReason(record.data)}</p>
+        <p className="tasdiq-hot">{caseReason(record.data)}</p>
       )}
     </div>
   );
@@ -62,7 +62,7 @@ const RunAnswer = ({
 
 /** The old and the new answer to one case, next to each other. Read only when somebody asks. */
 const CaseAnswers = ({ runIds, ...scope }: CaseAnswersProps) => (
-  <div className="attest-io attest-answers">
+  <div className="tasdiq-io tasdiq-answers">
     {runIds.map((runId) => (
       <RunAnswer key={runId} {...scope} runId={runId} />
     ))}

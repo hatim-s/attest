@@ -64,7 +64,7 @@
         },
         "schema": {
           "enum": [
-            "attest.cli-result"
+            "tasdiq.cli-result"
           ],
           "type": "string"
         },
@@ -199,7 +199,7 @@
         },
         "schema": {
           "enum": [
-            "attest.cli-result"
+            "tasdiq.cli-result"
           ],
           "type": "string"
         }

@@ -1,6 +1,6 @@
 // The package entry also brings in its word, line and JSON comparisons.
 import { diffArrays } from 'diff/lib/diff/array.js';
-import { isJsonArray, isJsonObject, isString, type JsonValue } from '@attest/contracts';
+import { isJsonArray, isJsonObject, isString, type JsonValue } from '@tasdiq/contracts';
 
 /** A stretch of a shown value, and whether the other value lacks it. */
 type Piece = { text: string; differs: boolean };

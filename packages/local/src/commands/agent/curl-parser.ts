@@ -1,12 +1,12 @@
 import type { Mutable } from '../shared/authored-object.js';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import type {
   HttpHeaderValue,
   HttpRequestTemplate,
   JsonValue,
   SecretReference,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { isSensitiveFieldName } from '../../internal/redaction.js';
 import { isLiteralTemplateValue } from '../../internal/template-value.js';

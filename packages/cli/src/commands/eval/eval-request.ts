@@ -1,13 +1,13 @@
-import type { CallerPath } from '@attest/local';
+import type { CallerPath } from '@tasdiq/local';
 import * as Effect from 'effect/Effect';
 import {
   COMMAND_REQUEST_SCHEMA_ID,
   redactTyped,
   type EvalCancelRequest,
   type EvalRunRequest,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
-import { AttestCliError } from '../../errors/cli-error.js';
+import { TasdiqCliError } from '../../errors/cli-error.js';
 import { localAgent } from '../shared/local-modules.js';
 import { ask, type PromptContext } from '../shared/required-input.js';
 
@@ -33,7 +33,7 @@ type EvalSelection = { all: true } | { test_ids: readonly string[] };
 const parseCount = Effect.fn('parseCount')(function* (value: string, path: CallerPath) {
   if (/^[1-9]\d*$/u.test(value)) return Number(value);
 
-  return yield* new AttestCliError(
+  return yield* new TasdiqCliError(
     'cli_usage',
     `"${redactTyped(value)}" is not a whole number above zero.`,
     {
@@ -46,7 +46,7 @@ const parseCount = Effect.fn('parseCount')(function* (value: string, path: Calle
 /** Asks which tests to run; an empty answer or `all` selects every test. */
 const promptForSelection = Effect.fn('promptForSelection')(function* (
   context: PromptContext,
-): Effect.fn.Return<EvalSelection, AttestCliError> {
+): Effect.fn.Return<EvalSelection, TasdiqCliError> {
   const question = 'Test ids (space-separated) or all [all]: ';
   const answer = (yield* ask(context, question)).trim();
 
@@ -66,7 +66,7 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
   const testIds = fields.testIds ?? [];
 
   if (fields.all === true && testIds.length > 0) {
-    return yield* new AttestCliError('cli_usage', '`--all` conflicts with explicit test ids.', {
+    return yield* new TasdiqCliError('cli_usage', '`--all` conflicts with explicit test ids.', {
       path: '--all',
       hint: 'Pass either --all or one or more test ids.',
       details: { conflicting_fields: ['--all', '<test-id>'] },
@@ -74,7 +74,7 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
   }
 
   if (fields.seed !== undefined && fields.sample === undefined) {
-    return yield* new AttestCliError('cli_usage', '`--seed` requires `--sample`.', {
+    return yield* new TasdiqCliError('cli_usage', '`--seed` requires `--sample`.', {
       path: '--seed',
     });
   }
@@ -85,7 +85,7 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
   else if (testIds.length > 0) selection = { test_ids: [...testIds] };
   else if (context.interactive) selection = yield* promptForSelection(context);
   else {
-    return yield* new AttestCliError('cli_missing_input', 'Eval run selection is missing.', {
+    return yield* new TasdiqCliError('cli_missing_input', 'Eval run selection is missing.', {
       path: '<test-id>',
       hint: 'Pass one or more test ids, --all, or a complete --from-json request.',
     });
@@ -144,11 +144,11 @@ const createEvalRunRequest = Effect.fn('createEvalRunRequest')(function* (
 const createEvalCancelRequest = Effect.fn('createEvalCancelRequest')(function* (
   runId: string | undefined,
   force?: boolean,
-): Effect.fn.Return<EvalCancelRequest, AttestCliError> {
+): Effect.fn.Return<EvalCancelRequest, TasdiqCliError> {
   const id = runId?.trim();
 
   if (id === undefined || id.length === 0) {
-    return yield* new AttestCliError('cli_missing_input', 'Eval cancellation requires a run id.', {
+    return yield* new TasdiqCliError('cli_missing_input', 'Eval cancellation requires a run id.', {
       path: '<run-id>',
       hint: 'Pass the run id or `latest`, or a complete --from-json request.',
     });

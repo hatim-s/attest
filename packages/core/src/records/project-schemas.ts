@@ -1,4 +1,4 @@
-import { stripStruct } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
 /** URL-safe project identifier; hosts derive it once and never change it for a stored project. */

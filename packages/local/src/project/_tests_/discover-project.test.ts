@@ -12,7 +12,7 @@ const temporaryDirectories: string[] = [];
 
 /** Creates and tracks an isolated filesystem tree for project discovery tests. */
 const createTemporaryDirectory = async (): Promise<string> => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-project-discovery-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-project-discovery-'));
   const resolvedDirectory = await realpath(directory);
   temporaryDirectories.push(resolvedDirectory);
 
@@ -30,14 +30,14 @@ describe('discoverProject', () => {
     const root = await createTemporaryDirectory();
     const nested = join(root, 'src', 'features');
     await mkdir(nested, { recursive: true });
-    await writeFile(join(root, 'attest.project.json'), '{}');
+    await writeFile(join(root, 'tasdiq.project.json'), '{}');
 
     await expect(
       Effect.runPromiseExit(discoverProject({ workingDirectory: nested })).then((exit) =>
         valueFromExit(exit),
       ),
     ).resolves.toEqual({
-      manifestPath: join(root, 'attest.project.json'),
+      manifestPath: join(root, 'tasdiq.project.json'),
       root,
     });
   });
@@ -47,7 +47,7 @@ describe('discoverProject', () => {
     const worktree = join(outer, 'repository');
     const nested = join(worktree, 'src');
     await mkdir(nested, { recursive: true });
-    await writeFile(join(outer, 'attest.project.json'), '{}');
+    await writeFile(join(outer, 'tasdiq.project.json'), '{}');
     await writeFile(join(worktree, '.git'), 'gitdir: /not/read/by-discovery\n');
 
     await expect(
@@ -68,7 +68,7 @@ describe('discoverProject', () => {
     const root = await createTemporaryDirectory();
     const nested = join(root, 'nested');
     await mkdir(nested);
-    await writeFile(join(root, 'attest.project.json'), '{}');
+    await writeFile(join(root, 'tasdiq.project.json'), '{}');
 
     await expect(
       Effect.runPromiseExit(discoverProject({ project: nested, workingDirectory: root })).then(

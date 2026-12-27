@@ -1,5 +1,5 @@
 {
-  "name": "@attest/contracts",
+  "name": "@tasdiq/contracts",
   "version": "0.1.0-alpha.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -22,7 +22,7 @@
     "LICENSE",
     "NOTICE"
   ],
-  "description": "Typed contracts and parsers for Attest agent evaluations.",
+  "description": "Typed contracts and parsers for Tasdiq agent evaluations.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

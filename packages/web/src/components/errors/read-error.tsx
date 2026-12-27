@@ -23,7 +23,7 @@ const ReadError = ({ title, error, onRetry, back }: ReadErrorProps) => {
     return (
       <EmptyState
         title={FILE_ERRORS_TITLE}
-        description="Attest cannot read the project's tests until these are fixed."
+        description="Tasdiq cannot read the project's tests until these are fixed."
         action={retry}
       >
         <FileDiagnostics diagnostics={diagnostics} />

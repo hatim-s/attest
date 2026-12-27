@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import type { EvalSlice } from '@attest/core/records';
+import type { EvalSlice } from '@tasdiq/core/records';
 import { shortRunId } from '../../lib/format.js';
 import { CaseHistoryStrip, type HistoryMark } from './case-history-strip.js';
 import type { CaseStanding, WindowCell } from './case-standing.js';
@@ -38,17 +38,17 @@ const CaseWindowTable = ({ projectKey, suiteName, runs, rows, empty }: CaseWindo
   const oldest = runs.at(-1);
 
   return (
-    <table className="attest-table attest-cases-table">
-      <caption className="attest-sr-only">Test cases in {suiteName}</caption>
+    <table className="tasdiq-table tasdiq-cases-table">
+      <caption className="tasdiq-sr-only">Test cases in {suiteName}</caption>
       <thead>
         <tr>
-          <th scope="col" className="attest-num attest-pos-c">
+          <th scope="col" className="tasdiq-num tasdiq-pos-c">
             #
           </th>
           <th scope="col">Case</th>
           <th
             scope="col"
-            className="attest-hide-narrow"
+            className="tasdiq-hide-narrow"
             title={
               newest === undefined || oldest === undefined
                 ? undefined
@@ -57,7 +57,7 @@ const CaseWindowTable = ({ projectKey, suiteName, runs, rows, empty }: CaseWindo
           >
             History
           </th>
-          <th scope="col" className="attest-num">
+          <th scope="col" className="tasdiq-num">
             Passed
           </th>
         </tr>
@@ -68,20 +68,20 @@ const CaseWindowTable = ({ projectKey, suiteName, runs, rows, empty }: CaseWindo
 
           return (
             <tr key={row.caseId} {...rowLinkProps}>
-              <td className="attest-num attest-dim attest-mono attest-pos-c">{row.position}</td>
-              <td className="attest-case-id">
+              <td className="tasdiq-num tasdiq-dim tasdiq-mono tasdiq-pos-c">{row.position}</td>
+              <td className="tasdiq-case-id">
                 <Link
                   {...ROW_LINK}
-                  className="attest-rowlink"
+                  className="tasdiq-rowlink"
                   to="/projects/$projectKey/evals/$suiteName/cases/$caseId"
                   params={{ projectKey, suiteName, caseId: row.caseId }}
                 >
                   {row.caseId}
                 </Link>
               </td>
-              <td className="attest-nw attest-hide-narrow">
+              <td className="tasdiq-nw tasdiq-hide-narrow">
                 {marks.length === 0 ? (
-                  <span className="attest-dim">No result in these runs</span>
+                  <span className="tasdiq-dim">No result in these runs</span>
                 ) : (
                   <CaseHistoryStrip
                     projectKey={projectKey}
@@ -91,9 +91,9 @@ const CaseWindowTable = ({ projectKey, suiteName, runs, rows, empty }: CaseWindo
                   />
                 )}
               </td>
-              <td className="attest-num">
+              <td className="tasdiq-num">
                 {row.standing.recorded === 0 ? (
-                  <span className="attest-dim">None</span>
+                  <span className="tasdiq-dim">None</span>
                 ) : (
                   `${row.standing.passed} of ${row.standing.recorded}`
                 )}

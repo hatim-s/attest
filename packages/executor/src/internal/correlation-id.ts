@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import type { AgentRequest } from '@attest/contracts';
+import type { AgentRequest } from '@tasdiq/contracts';
 
 /**
  * Derives a bounded, per-session unique request id. Case ids are authored and unbounded, so the

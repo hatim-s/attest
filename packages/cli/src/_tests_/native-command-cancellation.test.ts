@@ -5,8 +5,8 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as Effect from 'effect/Effect';
-import { AttestCliError } from '../errors/cli-error.js';
-import { cliResultSchema, isString, parseWithSchemaSync } from '@attest/contracts';
+import { TasdiqCliError } from '../errors/cli-error.js';
+import { cliResultSchema, isString, parseWithSchemaSync } from '@tasdiq/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { runCli } from '../run-cli.js';
 import {
@@ -19,9 +19,9 @@ import {
 describe('native command cancellation', () => {
   it('repairs dead owners before cancelling the newest live run', async () => {
     const root = await createFixtureProject();
-    const home = await temporaryDirectory('attest-cancel-latest-home-');
+    const home = await temporaryDirectory('tasdiq-cancel-latest-home-');
     const cli = fileURLToPath(new URL('../../dist/cli.js', import.meta.url));
-    const env = { ...process.env, ATTEST_HOME: home };
+    const env = { ...process.env, TASDIQ_HOME: home };
     const started = join(root, 'started');
     await mkdir(join(root, 'src'));
     await mkdir(started);
@@ -136,9 +136,9 @@ await new Promise((resolve) => setTimeout(resolve, 45_000));`,
         io: {
           error: (line) => errors.push(line),
           output: (line) => {
-            if (line.startsWith('Attest web:')) {
+            if (line.startsWith('Tasdiq web:')) {
               handled = process.emit(signal);
-              throw new AttestCliError('cli_usage', 'Readiness failed after signal.');
+              throw new TasdiqCliError('cli_usage', 'Readiness failed after signal.');
             }
 
             lines.push(line);

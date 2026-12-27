@@ -6,10 +6,10 @@ import {
   parseWithSchema,
   type CommandRequest,
   type DatasetImportMapping,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { Option, type Command } from 'commander';
 
-import { AttestCliError } from '../../../errors/cli-error.js';
+import { TasdiqCliError } from '../../../errors/cli-error.js';
 import { addMutationOptions, collect, type MutationCliOptions } from '../../shared/cli-options.js';
 
 type ImportPolicy = Extract<CommandRequest, { command: 'test.case.import' }>['import'];
@@ -71,7 +71,7 @@ const parseMapping = (value: string): DatasetImportMapping => {
   const separator = value.indexOf('=');
 
   if (separator <= 0 || separator === value.length - 1) {
-    throw new AttestCliError('cli_usage', 'Import mappings must use destination=source.', {
+    throw new TasdiqCliError('cli_usage', 'Import mappings must use destination=source.', {
       path: '--map',
       hint: 'For example, pass --map input.question=prompt.',
     });
@@ -81,7 +81,7 @@ const parseMapping = (value: string): DatasetImportMapping => {
   const source = value.slice(separator + 1);
 
   if (!isDestination(destination)) {
-    throw new AttestCliError('cli_usage', `${destination} is not a case field.`, {
+    throw new TasdiqCliError('cli_usage', `${destination} is not a case field.`, {
       path: '--map',
       hint: isDestination(source)
         ? `The case field comes first. Write --map ${source}=${destination}.`

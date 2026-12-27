@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 
-import { AGENT_PROTOCOL, type AgentRequest } from '@attest/contracts';
+import { AGENT_PROTOCOL, type AgentRequest } from '@tasdiq/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { invokeVercelSandboxAgent } from '../vercel-sandbox-adapter.js';
@@ -42,7 +42,7 @@ const temporaryDirectories: string[] = [];
 
 /** Creates one isolated host root and schedules its removal. */
 const createTemporaryDirectory = async (): Promise<string> => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-vercel-sandbox-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-vercel-sandbox-'));
   temporaryDirectories.push(directory);
 
   return directory;
@@ -294,7 +294,7 @@ describe('Vercel sandbox lifecycle', () => {
         args: [
           '-c',
           'exec "$@" < "$0"',
-          '/vercel/sandbox/.attest/request.json',
+          '/vercel/sandbox/.tasdiq/request.json',
           'node',
           'agent.mjs',
         ],

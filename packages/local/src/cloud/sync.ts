@@ -7,8 +7,8 @@ import {
   PORTABLE_MAX_UPLOAD_BYTES,
   portableProjectBundleSchema,
   tryOwned,
-} from '@attest/contracts';
-import { EvalResolutionError, resolvePortableProject } from '@attest/core';
+} from '@tasdiq/contracts';
+import { EvalResolutionError, resolvePortableProject } from '@tasdiq/core';
 import { LocalError } from '../errors/index.js';
 import { schemaIssueDiagnostics } from '../internal/schema-issue-diagnostics.js';
 import { discoverProject } from '../project/discover-project.js';
@@ -41,7 +41,7 @@ const projectFilePaths = Effect.fn('projectFilePaths')(function* (project: Loade
   const resources = project.project.resources;
 
   const paths = new Set([
-    'attest.project.json',
+    'tasdiq.project.json',
     ...resources.agents.map(({ path }) => path),
     ...resources.tests.map(({ path }) => path),
     ...resources.metrics.map(({ path }) => path),
@@ -96,7 +96,7 @@ const createCloudBundle = Effect.fn('createCloudBundle')(function* (project: Loa
   const { agents, datasets, metrics, tests } = project;
 
   const parsed = parseWithSchema(portableProjectBundleSchema, {
-    schema: 'attest.project-bundle.v1',
+    schema: 'tasdiq.project-bundle.v1',
     resources: { agents, datasets, metrics, tests, project: project.project },
     files,
   });
@@ -107,7 +107,7 @@ const createCloudBundle = Effect.fn('createCloudBundle')(function* (project: Loa
       'Project cannot be uploaded as a cloud revision.',
       {
         details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
-        hint: 'Keep custom metric code under attest/metrics/code and remove secrets from authored files.',
+        hint: 'Keep custom metric code under tasdiq/metrics/code and remove secrets from authored files.',
       },
     );
   }
@@ -210,7 +210,7 @@ const planPullChanges = Effect.fn('planPullChanges')(function* (
       continue;
     }
 
-    if (currentHash !== nextHash || path === 'attest.project.json') {
+    if (currentHash !== nextHash || path === 'tasdiq.project.json') {
       changes.push(
         next === undefined ? { path, type: 'remove' } : { path, type: 'write', contents: next },
       );
@@ -225,9 +225,9 @@ const planPullChanges = Effect.fn('planPullChanges')(function* (
   }
 
   return changes.sort((left, right) =>
-    left.path === 'attest.project.json'
+    left.path === 'tasdiq.project.json'
       ? 1
-      : right.path === 'attest.project.json'
+      : right.path === 'tasdiq.project.json'
         ? -1
         : left.path.localeCompare(right.path),
   );
@@ -286,7 +286,7 @@ const pullCloudProject = Effect.fn('pullCloudProject')(function* (
           prepared,
           beforePublish: () =>
             Effect.gen(function* () {
-              // A non-Attest editor may write after conflict planning but before staging.
+              // A non-Tasdiq editor may write after conflict planning but before staging.
               for (const entry of prepared.journal.entries) {
                 const incoming = response.bundle.files[entry.path];
                 const nextHash = incoming === undefined ? null : byteHash(incoming);

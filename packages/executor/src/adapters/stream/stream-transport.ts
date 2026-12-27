@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
-import { tryOwned, type ContractWarning } from '@attest/contracts';
+import { tryOwned, type ContractWarning } from '@tasdiq/contracts';
 import { observeBodyRead, withHttpCleanup } from '../http/http-effects.js';
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 import type { AgentResponseCandidate } from '../../internal/agent-response-candidate.js';
 import { parseJson } from '../../internal/json-value.js';
 import { AgentInvocationError, abortedError } from '../../errors.js';
@@ -33,7 +33,7 @@ type StreamHttpResponse = {
   finish?: Effect.Effect<boolean, unknown>;
 };
 
-/** Opens a guarded HTTP stream without changing Attest framing or terminal extraction. */
+/** Opens a guarded HTTP stream without changing Tasdiq framing or terminal extraction. */
 type StreamHttpTransport = (
   agent: StreamAgentResource,
   request: MaterializedHttpRequest,
@@ -342,7 +342,7 @@ const streamOnce = Effect.fn('stream.once')(function* (
               return yield* Effect.fail(
                 new AgentInvocationError(
                   'invalid_envelope',
-                  `The endpoint answered with ${JSON.stringify(redactCutText({ text: contentType(response) ?? 'no content type', cut: undefined }, options.secrets ?? []).text)}. Expected text/event-stream. Add "stream": true to --body if the API requires it, or use attest agent import <file> --type curl for a non-streaming endpoint.`,
+                  `The endpoint answered with ${JSON.stringify(redactCutText({ text: contentType(response) ?? 'no content type', cut: undefined }, options.secrets ?? []).text)}. Expected text/event-stream. Add "stream": true to --body if the API requires it, or use tasdiq agent import <file> --type curl for a non-streaming endpoint.`,
                   {
                     httpStatus: status,
                     applicationStarted: true,

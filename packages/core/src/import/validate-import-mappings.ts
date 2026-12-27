@@ -1,4 +1,4 @@
-import { toJsonPointer, type DatasetImportMapping, type ImportFormat } from '@attest/contracts';
+import { toJsonPointer, type DatasetImportMapping, type ImportFormat } from '@tasdiq/contracts';
 
 import { importDiagnostic } from './import-diagnostics.js';
 import type { ImportDiagnostic } from './import-types.js';

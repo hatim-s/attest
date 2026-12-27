@@ -1,6 +1,6 @@
 import type * as Effect from 'effect/Effect';
-import type { MetricRequest } from '@attest/contracts';
-import { BoundedHead, markCut, redactCutText } from '@attest/executor/invoke';
+import type { MetricRequest } from '@tasdiq/contracts';
+import { BoundedHead, markCut, redactCutText } from '@tasdiq/executor/invoke';
 
 import type { MetricErrorInfo } from '../metric-evaluation.js';
 import type { CommandMetricDefinition } from '../metric-definitions.js';

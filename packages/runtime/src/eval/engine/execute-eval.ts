@@ -1,9 +1,9 @@
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import { withCancellationOwner } from '@attest/executor/lifecycle';
+import { withCancellationOwner } from '@tasdiq/executor/lifecycle';
 import { observe, ordinaryError, withEvidence } from '../lifecycle.js';
-import type { EvalEvent } from '@attest/contracts';
-import { toBaselineComparison, type RunDiff } from '@attest/core';
+import type { EvalEvent } from '@tasdiq/contracts';
+import { toBaselineComparison, type RunDiff } from '@tasdiq/core';
 
 import { EvalEngineError, isCleanupUncertain } from '../errors.js';
 import { withEvalHooks } from '../hooks.js';

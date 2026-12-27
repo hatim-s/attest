@@ -25,7 +25,7 @@ const temporaryDirectories: string[] = [];
 
 /** A fresh directory and a `git` bound to it that ignores the machine's identity and hooks. */
 const temporaryRepository = async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-git-metadata-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-git-metadata-'));
   temporaryDirectories.push(root);
 
   const git = (...arguments_: string[]): string =>
@@ -35,9 +35,9 @@ const temporaryRepository = async () => {
         '-C',
         root,
         '-c',
-        'user.name=Attest',
+        'user.name=Tasdiq',
         '-c',
-        'user.email=attest@example.com',
+        'user.email=tasdiq@example.com',
         '-c',
         'commit.gpgsign=false',
         '-c',
@@ -52,7 +52,7 @@ const temporaryRepository = async () => {
 
 /** A program that records that it ran, kept outside the work tree so it never makes it dirty. */
 const markerProgram = async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-git-program-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-git-program-'));
   temporaryDirectories.push(directory);
   const marker = join(directory, 'ran');
   const program = join(directory, 'program');
@@ -111,7 +111,7 @@ describe('readGitMetadata', () => {
     const clean = { commit: git('rev-parse', 'HEAD'), branch: 'feat/git-metadata' };
 
     await expect(read(root)).resolves.toEqual({ ...clean, dirty: false });
-    await writeFile(join(root, 'attest-untracked.txt'), 'new');
+    await writeFile(join(root, 'tasdiq-untracked.txt'), 'new');
     await expect(read(root)).resolves.toEqual({ ...clean, dirty: true });
   });
 

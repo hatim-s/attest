@@ -1,4 +1,4 @@
-# Attest code taste guide
+# Tasdiq code taste guide
 
 Every orchestrating agent MUST inline the relevant parts of this guide into codex implementation prompts, and reviewers MUST enforce it. Codex writes thorough code with no taste. Taste comes from here.
 
@@ -26,7 +26,7 @@ Every orchestrating agent MUST inline the relevant parts of this guide into code
 
 ## Errors
 
-- Typed error taxonomy per package (`AttestConfigError`, `AgentInvocationError`… extending a base `AttestError` with `code`). Never throw bare strings; never swallow errors silently.
+- Typed error taxonomy per package (`TasdiqConfigError`, `AgentInvocationError`… extending a base `TasdiqError` with `code`). Never throw bare strings; never swallow errors silently.
 - User-facing errors are actionable: what happened, which file/case, what to do. CLI renders them without stack traces (stack behind `--verbose`).
 - `Result`-style returns for expected failure paths (a failed assertion is NOT an exception); exceptions for genuinely exceptional states.
 

@@ -1,4 +1,4 @@
-import { StoreError } from '@attest/core';
+import { StoreError } from '@tasdiq/core';
 import type { SqliteHandle, SqliteValue } from './sqlite-handle.js';
 import { createStatementCache } from './statement-cache.js';
 

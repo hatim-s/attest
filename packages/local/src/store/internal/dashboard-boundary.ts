@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
-import { stripStruct } from '@attest/contracts';
-import { parseWithSchemaSync } from '@attest/contracts';
-import { StoreError, deriveSelectedCases } from '@attest/core';
+import { stripStruct } from '@tasdiq/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
+import { StoreError, deriveSelectedCases } from '@tasdiq/core';
 
 const historicalPlanSchema = stripStruct({
   snapshot: stripStruct({

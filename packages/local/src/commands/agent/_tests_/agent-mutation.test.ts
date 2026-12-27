@@ -1,6 +1,6 @@
 import { valueFromExit } from '../../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
-import { COMMAND_REQUEST_SCHEMA_ID, type AgentResource } from '@attest/contracts';
+import { COMMAND_REQUEST_SCHEMA_ID, type AgentResource } from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { loadProject } from '../../../project/index.js';
@@ -15,7 +15,7 @@ import { runAgentRemoveCommand } from '../remove.js';
 import { addAgent, createAgentProject } from './support/agent-project.js';
 
 const agent = (id: string): AgentResource => ({
-  schema: 'attest.agent',
+  schema: 'tasdiq.agent',
   id,
   name: id,
   transport: { kind: 'native_cli', lifecycle: 'per_case', argv: ['node', 'agent.mjs'] },

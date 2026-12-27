@@ -295,7 +295,7 @@ const validateEvalEventStream = (
   reportFinalResult(events, first, completed, context);
 };
 
-/** Encodes one complete `attest eval run --output jsonl` stream. */
+/** Encodes one complete `tasdiq eval run --output jsonl` stream. */
 const evalEventStreamSchema = Schema.Array(evalEventSchema)
   .check(Schema.isMinLength(1))
   .check(

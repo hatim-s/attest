@@ -1,4 +1,4 @@
-import { INPUT_EXCERPT_LIMIT, isString, type JsonValue } from '@attest/contracts';
+import { INPUT_EXCERPT_LIMIT, isString, type JsonValue } from '@tasdiq/contracts';
 
 import { clip, toSingleLine } from '../internal/single-line.js';
 import type { StoredCaseExecution } from './types.js';

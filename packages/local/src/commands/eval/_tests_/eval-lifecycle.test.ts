@@ -34,7 +34,7 @@ describe('eval lifecycle worker directories', () => {
   });
 
   test('creates shared worker parents concurrently', async () => {
-    const projectRoot = await mkdtemp(join(tmpdir(), 'attest-workers-concurrent-'));
+    const projectRoot = await mkdtemp(join(tmpdir(), 'tasdiq-workers-concurrent-'));
     temporaryDirectories.push(projectRoot);
 
     const directories = await Promise.all(
@@ -49,7 +49,7 @@ describe('eval lifecycle worker directories', () => {
   });
 
   test('rejects an explicit worker directory equal to the project root', async () => {
-    const projectRoot = await mkdtemp(join(tmpdir(), 'attest-worker-root-'));
+    const projectRoot = await mkdtemp(join(tmpdir(), 'tasdiq-worker-root-'));
     temporaryDirectories.push(projectRoot);
     await expect(
       runNative(
@@ -64,7 +64,7 @@ describe('eval lifecycle worker directories', () => {
   });
 
   test('rejects worker paths that traverse a symlink outside the project', async () => {
-    const parent = await mkdtemp(join(tmpdir(), 'attest-workers-'));
+    const parent = await mkdtemp(join(tmpdir(), 'tasdiq-workers-'));
     temporaryDirectories.push(parent);
     const projectRoot = join(parent, 'project');
     const outside = join(parent, 'outside');
@@ -80,7 +80,7 @@ describe('eval lifecycle worker directories', () => {
     await expect(
       runNative(
         resolveWorkerDirectory('/project', 'run-1', 0, {
-          workers: { count: 2, directory: '.attest/workers/{run_id}' },
+          workers: { count: 2, directory: '.tasdiq/workers/{run_id}' },
         }),
       ),
     ).rejects.toThrow(

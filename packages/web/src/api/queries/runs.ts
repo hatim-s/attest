@@ -5,7 +5,7 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
-import type { RunStartRequest } from '@attest/core/records';
+import type { RunStartRequest } from '@tasdiq/core/records';
 import type { DashboardSource } from '../dashboard-source.js';
 import { queryKeys, type CaseIdentity } from '../query-keys.js';
 import { cursorPagination, type CursorContext } from './cursor.js';

@@ -12,7 +12,7 @@ const entry = fileURLToPath(new URL('../../../dist/cli.js', import.meta.url));
 /** Runs the built CLI while the reader of stdout leaves at the given moment. */
 const runWithoutReader = async (runtime: string, argv: string[], leaves: 'first' | 'midway') => {
   const child = spawn(runtime, [entry, ...argv], {
-    env: { ...process.env, ATTEST_HOME: await temporaryDirectory('attest-closed-stdout-') },
+    env: { ...process.env, TASDIQ_HOME: await temporaryDirectory('tasdiq-closed-stdout-') },
     stdio: 'pipe',
     timeout: 20_000,
   });
@@ -35,7 +35,7 @@ const runWithoutReader = async (runtime: string, argv: string[], leaves: 'first'
 
 /** Writes a trace export with one long answer, so the converted trace is longer than that too. */
 const writeLongTraceExport = async (length: number): Promise<string> => {
-  const file = join(await temporaryDirectory('attest-long-trace-'), 'export.json');
+  const file = join(await temporaryDirectory('tasdiq-long-trace-'), 'export.json');
 
   const span = {
     traceId: '0'.repeat(31) + '1',

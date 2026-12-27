@@ -1,9 +1,9 @@
-import type { CallerPath } from '@attest/local';
+import type { CallerPath } from '@tasdiq/local';
 import { optionFlag } from '../../errors/caller-path.js';
-import { COMMAND_REQUEST_SCHEMA_ID } from '@attest/contracts';
+import { COMMAND_REQUEST_SCHEMA_ID } from '@tasdiq/contracts';
 import { Option, type Command } from 'commander';
 
-import { AttestCliError } from '../../errors/cli-error.js';
+import { TasdiqCliError } from '../../errors/cli-error.js';
 import { commandLine } from '../../help/command-path.js';
 import type { CliInteraction } from './cli-interaction.js';
 import type { PromptContext } from './required-input.js';
@@ -81,7 +81,7 @@ const collect = (value: string, previous: string[] | undefined): string[] => [
 
 /** Builds the `--project` option shared by the root program and project-reading commands. */
 const projectOption = (): Option =>
-  new Option('--project <dir>', 'explicit Attest project directory');
+  new Option('--project <dir>', 'explicit Tasdiq project directory');
 
 /** Builds an `--output` format option; eval run adds `jsonl` to the default choices. */
 const outputOption = (
@@ -122,7 +122,7 @@ const inheritCommonOptions = (program: Command, leaf: Command): void => {
     program.getOptionValueSource('project') === 'cli' &&
     !leaf.options.some((option) => option.name() === 'project')
   )
-    throw new AttestCliError('cli_usage', `${commandLine(leaf)} does not take --project.`, {
+    throw new TasdiqCliError('cli_usage', `${commandLine(leaf)} does not take --project.`, {
       path: '--project',
       hint: 'Leave out --project. This command reads no project.',
     });
@@ -134,7 +134,7 @@ const inheritCommonOptions = (program: Command, leaf: Command): void => {
     if (program.getOptionValueSource(name) !== 'cli') continue;
 
     if (leaf.getOptionValueSource(name) === 'cli') {
-      throw new AttestCliError(
+      throw new TasdiqCliError(
         'cli_usage',
         `Common option ${optionFlag(option)} was provided twice.`,
         {
@@ -147,7 +147,7 @@ const inheritCommonOptions = (program: Command, leaf: Command): void => {
 
     // The root takes every format that any command writes, so the command checks its own.
     if (option.argChoices !== undefined && !option.argChoices.includes(String(value))) {
-      throw new AttestCliError(
+      throw new TasdiqCliError(
         'cli_usage',
         `${commandLine(leaf)} does not take ${optionFlag(option)} ${String(value)}.`,
         {

@@ -1,13 +1,13 @@
-import { SchemaDecodeError } from '@attest/contracts';
+import { SchemaDecodeError } from '@tasdiq/contracts';
 import {
-  AttestError,
+  TasdiqError,
   type DatasetImportMapping,
   type ImportConflictPolicy,
   type ImportDedupePolicy,
   type ImportFormat,
   type JsonValue,
   type TestCase,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 /** Physical source coordinates: `line` for JSONL and CSV syntax, `row` for records. */
 interface ImportLocation {
@@ -144,7 +144,7 @@ type TabularImportResult = ReconciledImport & {
 };
 
 /** Carries every import diagnostic at once so callers can report the whole batch. */
-class TabularImportError extends AttestError {
+class TabularImportError extends TasdiqError {
   declare readonly code: 'import_invalid';
   readonly diagnostics: readonly ImportDiagnostic[];
 

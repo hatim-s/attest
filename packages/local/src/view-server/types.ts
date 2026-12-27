@@ -1,6 +1,6 @@
 import type * as Effect from 'effect/Effect';
 import type * as Exit from 'effect/Exit';
-import type { ProjectCatalog, RunControl } from '@attest/core';
+import type { ProjectCatalog, RunControl } from '@tasdiq/core';
 import type { ViewServerFailure } from './view-server-failure.js';
 
 type CreateViewAppOptions = {

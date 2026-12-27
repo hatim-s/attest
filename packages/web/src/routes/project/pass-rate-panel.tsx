@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { EvalSummary } from '@attest/core/records';
+import type { EvalSummary } from '@tasdiq/core/records';
 import type { DashboardSource } from '../../api/dashboard-source.js';
 import { evalSlicesQueryOptions } from '../../api/queries/evals.js';
 import { PassRateTrend } from '../../components/charts/compact/pass-rate-trend.js';
@@ -65,7 +65,7 @@ const EvalTrend = ({
         }
       />
       {slices.data.nextCursor !== undefined && (
-        <p className="attest-panel-note">
+        <p className="tasdiq-panel-note">
           Showing the newest {TREND_LIMIT} runs of the last {rangeName}.
         </p>
       )}
@@ -75,11 +75,11 @@ const EvalTrend = ({
 
 /** Pass rate for one eval at a time, picked with the tabs in the panel header. */
 const PassRatePanel = ({ evals, selected, onSelect, ...trend }: PassRatePanelProps) => (
-  <section className="attest-panel" aria-label="Pass rate">
-    <div className="attest-panel-h">
+  <section className="tasdiq-panel" aria-label="Pass rate">
+    <div className="tasdiq-panel-h">
       <h2>Pass rate</h2>
       {evals.length > 1 ? (
-        <div className="attest-evsw" role="group" aria-label="Eval in the pass-rate chart">
+        <div className="tasdiq-evsw" role="group" aria-label="Eval in the pass-rate chart">
           {evals.map(({ suiteName }) => (
             <button
               type="button"
@@ -92,10 +92,10 @@ const PassRatePanel = ({ evals, selected, onSelect, ...trend }: PassRatePanelPro
           ))}
         </div>
       ) : (
-        <span className="attest-dim">{selected}</span>
+        <span className="tasdiq-dim">{selected}</span>
       )}
     </div>
-    <div className="attest-panel-b">
+    <div className="tasdiq-panel-b">
       <EvalTrend {...trend} suiteName={selected} />
     </div>
   </section>

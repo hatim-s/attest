@@ -4,7 +4,7 @@ import {
   parseWithSchemaSync,
   portableProjectBundleSchema,
   type PortableProjectBundle,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { validatePortableMetricSource } from './portable-metric-source.js';
 
@@ -29,7 +29,7 @@ const resolvePortableProject = (input: PortableProjectBundle): ResolutionProject
   }
 
   const { resources, files } = parsed.value;
-  const allowedFiles = new Set(['attest.project.json']);
+  const allowedFiles = new Set(['tasdiq.project.json']);
 
   // BOUNDARY: Authored bundle files are decoded and compared to their resolved resource data and expected content hash.
   const checkJson = (path: string, value: unknown, expectedHash?: string): string => {
@@ -61,7 +61,7 @@ const resolvePortableProject = (input: PortableProjectBundle): ResolutionProject
     return hash;
   };
 
-  const manifest = checkJson('attest.project.json', resources.project);
+  const manifest = checkJson('tasdiq.project.json', resources.project);
 
   const authoredHashes = (kind: 'agents' | 'tests' | 'metrics') =>
     Object.fromEntries(
@@ -125,7 +125,7 @@ const resolvePortableProject = (input: PortableProjectBundle): ResolutionProject
 
     if (
       !allowedFiles.has(path) &&
-      !/^attest\/metrics\/code\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(?:ts|py)$/u.test(path)
+      !/^tasdiq\/metrics\/code\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(?:ts|py)$/u.test(path)
     ) {
       throw new EvalResolutionError('project_invalid', `Unreferenced bundle file ${path}.`);
     }

@@ -7,7 +7,7 @@ Branch on the error `code`. The `message` can change between versions. The insta
 list:
 
 ```sh
-attest errors --output json
+tasdiq errors --output json
 ```
 
 `result.errors` has the `code`, `meaning`, `likely_causes`, `retryable`, `exit_code` and `repairs` of each
@@ -18,10 +18,10 @@ error.
 | Code                           | Exit | Retryable | Meaning and likely cause                                                                                                                                                        | Repair                                                                                                                                      |
 | ------------------------------ | ---: | :-------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cancelled`                    |  130 |    yes    | The command was cancelled because the caller sent SIGINT or SIGTERM.                                                                                                            | Retry when cancellation is no longer required.                                                                                              |
-| `cli_missing_input`            |    2 |    no     | A non-interactive command omitted a required flag or request field.                                                                                                             | Run `attest help <command> --output json` and supply every required value.                                                                  |
-| `cli_usage`                    |    2 |    no     | The command grammar, argument, option, option value, or strict request is invalid.                                                                                              | Run `attest help --output json` and use a registered path and valid option combination.                                                     |
-| `cloud_auth_required`          |    2 |    no     | Cloud session expired or was revoked.                                                                                                                                           | Run `attest cloud login --url <cloud-origin>`.                                                                                              |
-| `cloud_credentials_invalid`    |    2 |    no     | Cloud URL/token environment credentials are incomplete or malformed.                                                                                                            | Set both `ATTEST_CLOUD_URL` and `ATTEST_CLOUD_TOKEN`, or unset both.                                                                        |
+| `cli_missing_input`            |    2 |    no     | A non-interactive command omitted a required flag or request field.                                                                                                             | Run `tasdiq help <command> --output json` and supply every required value.                                                                  |
+| `cli_usage`                    |    2 |    no     | The command grammar, argument, option, option value, or strict request is invalid.                                                                                              | Run `tasdiq help --output json` and use a registered path and valid option combination.                                                     |
+| `cloud_auth_required`          |    2 |    no     | Cloud session expired or was revoked.                                                                                                                                           | Run `tasdiq cloud login --url <cloud-origin>`.                                                                                              |
+| `cloud_credentials_invalid`    |    2 |    no     | Cloud URL/token environment credentials are incomplete or malformed.                                                                                                            | Set both `TASDIQ_CLOUD_URL` and `TASDIQ_CLOUD_TOKEN`, or unset both.                                                                        |
 | `upload_too_large`             |    4 |    no     | Run bundle exceeds 16 MiB.                                                                                                                                                      | Upload a smaller run.                                                                                                                       |
 | `web_port_in_use`              |    4 |    yes    | The requested dashboard port is already in use.                                                                                                                                 | Pass `--port 0` to choose a free port.                                                                                                      |
 | `run_not_finished`             |    4 |    no     | A running bundle was rejected.                                                                                                                                                  | Wait for finalization.                                                                                                                      |
@@ -29,28 +29,28 @@ error.
 | `token_scope`                  |    4 |    no     | The token cannot perform this operation.                                                                                                                                        | Use a saved device session for token management.                                                                                            |
 | `execution_unavailable`        |    4 |    no     | This deployment has no cloud execution.                                                                                                                                         | Run locally and use `cloud upload`.                                                                                                         |
 | `invalid_bundle`               |    4 |    no     | Bundle integrity or records are invalid.                                                                                                                                        | Check the local store and upgrade the CLI.                                                                                                  |
-| `cloud_credentials_failed`     |    4 |    yes    | Private credentials could not be saved.                                                                                                                                         | Check permissions for the `cloud` directory under `ATTEST_HOME` (default `~/.attest`).                                                      |
+| `cloud_credentials_failed`     |    4 |    yes    | Private credentials could not be saved.                                                                                                                                         | Check permissions for the `cloud` directory under `TASDIQ_HOME` (default `~/.tasdiq`).                                                      |
 | `cloud_request_failed`         |    4 |    no     | Cloud rejected the request.                                                                                                                                                     | Inspect `remote_code` and correct the request.                                                                                              |
 | `cloud_unavailable`            |    4 |    yes    | Cloud endpoint or network is unavailable.                                                                                                                                       | Reconnect with the last event cursor after restoring connectivity.                                                                          |
 | `init_conflict`                |    2 |    no     | Project initialization would replace an existing generated path.                                                                                                                | Choose an empty directory or explicitly allow replacement where the command supports it.                                                    |
 | `init_failed`                  |    4 |    yes    | Initialization could not write because the target is unavailable or unwritable.                                                                                                 | Check directory permissions and free space, then retry.                                                                                     |
-| `internal_error`               |    4 |    no     | An unexpected implementation or dependency failure escaped classification.                                                                                                      | Retry with the latest Attest version and report the stable error details.                                                                   |
-| `invocation_failed`            |    4 |    yes    | An agent process or transport did not produce a valid response.                                                                                                                 | Run `attest agent test <agent-id>` and repair the reported transport failure.                                                               |
-| `metric_infrastructure_failed` |    4 |    yes    | A judge provider, executable metric, or HTTP metric was unavailable.                                                                                                            | Run `attest metric test <metric-id> --fixture <path>` and repair the boundary.                                                              |
+| `internal_error`               |    4 |    no     | An unexpected implementation or dependency failure escaped classification.                                                                                                      | Retry with the latest Tasdiq version and report the stable error details.                                                                   |
+| `invocation_failed`            |    4 |    yes    | An agent process or transport did not produce a valid response.                                                                                                                 | Run `tasdiq agent test <agent-id>` and repair the reported transport failure.                                                               |
+| `metric_infrastructure_failed` |    4 |    yes    | A judge provider, executable metric, or HTTP metric was unavailable.                                                                                                            | Run `tasdiq metric test <metric-id> --fixture <path>` and repair the boundary.                                                              |
 | `output_exists`                |    2 |    no     | An artifact command refuses to replace an existing output.                                                                                                                      | Choose another path or pass the command's explicit replacement flag.                                                                        |
 | `output_path_invalid`          |    2 |    no     | The output path is not allowed: it belongs to the project, the run store or the input, or it is a folder, a symbolic link or a file of another kind.                            | Pass another path, such as `artifacts/report.html`.                                                                                         |
 | `output_write_failed`          |    4 |    yes    | The destination is unavailable, full, or unwritable.                                                                                                                            | Check the path, permissions, and free space.                                                                                                |
 | `project_changed`              |    3 |    yes    | Another process published a project transaction after the caller read it.                                                                                                       | Reload the project hash, rebuild and preview the request, then retry.                                                                       |
 | `project_invalid`              |    2 |    no     | Authored schemas, paths, hashes, imports, ids, or cross-references are invalid.                                                                                                 | Fix every source-addressed diagnostic before rerunning.                                                                                     |
-| `project_lock_stale`           |    3 |    no     | A dead local process left a lock this command could not reclaim.                                                                                                                | Check write access and run `attest project validate` to recover.                                                                            |
+| `project_lock_stale`           |    3 |    no     | A dead local process left a lock this command could not reclaim.                                                                                                                | Check write access and run `tasdiq project validate` to recover.                                                                            |
 | `project_locked`               |    3 |    yes    | Another live process owns the mutation lock, or lock safety cannot be established.                                                                                              | Wait for the owner; never remove a live or unclassified lock.                                                                               |
 | `project_not_found`            |    2 |    no     | No project manifest was found within discovery boundaries.                                                                                                                      | Run inside a project or pass the correct `--project <path>`.                                                                                |
 | `project_read_failed`          |    2 |    no     | A project file is missing, unreadable, or changed during loading.                                                                                                               | Restore the reported path and verify permissions.                                                                                           |
 | `project_recovery_required`    |    3 |    no     | An interrupted transaction diverged and cannot be recovered automatically.                                                                                                      | Preserve its journal and reconcile every reported path before retrying.                                                                     |
-| `project_saved_cleanup_failed` |    4 |    no     | The project change was saved, but transaction completion or cleanup failed.                                                                                                     | Run `attest project validate` to finish cleanup. Do not repeat the mutation.                                                                |
+| `project_saved_cleanup_failed` |    4 |    no     | The project change was saved, but transaction completion or cleanup failed.                                                                                                     | Run `tasdiq project validate` to finish cleanup. Do not repeat the mutation.                                                                |
 | `project_transaction_failed`   |    4 |    yes    | The filesystem failed while publishing a project transaction.                                                                                                                   | Verify rollback, permissions, and free space before retrying.                                                                               |
-| `registry_invalid`             |    2 |    no     | The project registry is malformed or unsafe: `projects.json` is not a registry file, grants access to other users, or it or a directory below `ATTEST_HOME` is a symbolic link. | Fix or delete the registry file, then run `attest project register <dir>` again.                                                            |
-| `registry_write_failed`        |    4 |    yes    | The project registry could not be saved: its directory is not writable, a parent is a symbolic link, or another command held `projects.json.lock` for ten seconds.              | Check permissions for `ATTEST_HOME` (default `~/.attest`), delete a lock no running command owns, then run `attest project register <dir>`. |
+| `registry_invalid`             |    2 |    no     | The project registry is malformed or unsafe: `projects.json` is not a registry file, grants access to other users, or it or a directory below `TASDIQ_HOME` is a symbolic link. | Fix or delete the registry file, then run `tasdiq project register <dir>` again.                                                            |
+| `registry_write_failed`        |    4 |    yes    | The project registry could not be saved: its directory is not writable, a parent is a symbolic link, or another command held `projects.json.lock` for ten seconds.              | Check permissions for `TASDIQ_HOME` (default `~/.tasdiq`), delete a lock no running command owns, then run `tasdiq project register <dir>`. |
 | `resource_not_found`           |    2 |    no     | A requested project resource, schema, or local run does not exist.                                                                                                              | List the relevant collection and retry with an available id.                                                                                |
 | `run_failed`                   |    4 |    yes    | Eval orchestration, cancellation registry, event validation, or the run store failed.                                                                                           | Repair the reported run boundary and retry.                                                                                                 |
 | `trace_convert_failed`         |    2 |    no     | OTLP input is malformed, ambiguous, or lacks the selected trace.                                                                                                                | Validate the input and pass `--trace-id` for a multi-trace export.                                                                          |
@@ -60,7 +60,7 @@ For `content_hash_mismatch` after you edited a file, see
 
 ## Failure details
 
-The failure envelope is described in [Schemas](./schemas.md#attestcli-result). Import failures
+The failure envelope is described in [Schemas](./schemas.md#tasdiqcli-result). Import failures
 put every invalid row in `details.diagnostics`. `location` names the line or row and the field.
 Reference blockers can include the exact detach commands to run. Read every diagnostic, and never
 echo source values the error left out.
@@ -72,7 +72,7 @@ evidence.
 
 ## Agent transport failures
 
-When an agent call fails, `attest agent test --output json` returns `invocation_failed` (exit 4).
+When an agent call fails, `tasdiq agent test --output json` returns `invocation_failed` (exit 4).
 `details.invocation_code` names the cause:
 
 | `invocation_code`      | Cause                                                                                                 |
@@ -94,7 +94,7 @@ An eval case can also end with these two codes. Neither says anything about the 
 | Code                 | Cause                                                                       |
 | -------------------- | --------------------------------------------------------------------------- |
 | `cancelled`          | The run ended before the case finished, or before it started.               |
-| `case_runner_failed` | Attest could not run the case, or an earlier case left its worker unusable. |
+| `case_runner_failed` | Tasdiq could not run the case, or an earlier case left its worker unusable. |
 
 A run fails with `run_failed` when a case errors. It reports `retryable: false` when every errored
 case ended in `input_mapping_failed`, `missing_credentials` or `invalid_model`, in the agent or in a
@@ -105,20 +105,20 @@ A missing executable or known missing script reports `retryable: false`. Other `
 errors use the catalog default. This field describes the command-level guidance. Automatic
 attempt retries also depend on the transport and whether it is safe to send the request again.
 
-If a process returns a valid response and Attest only fails to confirm descendant cleanup, the
+If a process returns a valid response and Tasdiq only fails to confirm descendant cleanup, the
 response is kept and the attempt is left complete. A failed exit, timeout, or invalid response
 still fails. An `agent test` warning appears in human output and in `result.warnings` in JSON. Eval case
 warnings are stored with the case evidence.
 
 | Warning code                    | Meaning                                                                                                   |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `process_cleanup_unconfirmed`   | Attest could not verify that the process tree stopped. The message lists any known surviving process IDs. |
-| `transport_cleanup_unconfirmed` | Attest kept the response. A connection, sandbox, or temporary directory may remain.                       |
-| `output_truncated`              | Attest kept the output received before the provider reached its token limit.                              |
-| `process_observer_missing`      | Attest could not find `ps` on `PATH`. An eval run prints the warning once.                                |
+| `process_cleanup_unconfirmed`   | Tasdiq could not verify that the process tree stopped. The message lists any known surviving process IDs. |
+| `transport_cleanup_unconfirmed` | Tasdiq kept the response. A connection, sandbox, or temporary directory may remain.                       |
+| `output_truncated`              | Tasdiq kept the output received before the provider reached its token limit.                              |
+| `process_observer_missing`      | Tasdiq could not find `ps` on `PATH`. An eval run prints the warning once.                                |
 | `unmapped_input`                | `agent test` sent a request with no mapping from the supplied case input.                                 |
-| `dropped_artifacts`             | The mapped HTTP response included artifacts that Attest could not preserve.                               |
-| `invalid_trace`                 | The response trace was dropped. Attest expects an `attest.trace` document in this field.                  |
+| `dropped_artifacts`             | The mapped HTTP response included artifacts that Tasdiq could not preserve.                               |
+| `invalid_trace`                 | The response trace was dropped. Tasdiq expects an `tasdiq.trace` document in this field.                  |
 
 ## Stories
 
@@ -134,12 +134,12 @@ when the run was ending. Its message names the hook. After `before_case`, the tu
 ## Repair steps for agents
 
 1. Read `error.code`, `error.path` and `error.hint`. Do not match `message` text.
-2. For `cli_usage` or `cli_missing_input`, run `attest help <command> --output json` and rebuild the command
+2. For `cli_usage` or `cli_missing_input`, run `tasdiq help <command> --output json` and rebuild the command
    from its `usage`, `options`, `conflicts` and `examples`.
 3. If `details.diagnostics` exists, fix every entry before you try again.
 4. `retryable` means that a retry can succeed once the condition is fixed or has passed. It does not mean
    "retry now".
 5. For `project_changed`, read the project again and rebuild the request. Never send the old one.
 6. For `project_locked`, wait. For `project_lock_stale`, check write access and run
-   `attest project validate`. For `project_recovery_required`, follow the reported repair.
+   `tasdiq project validate`. For `project_recovery_required`, follow the reported repair.
 7. After exit 4, check what was already done before you repeat a command that changes something.

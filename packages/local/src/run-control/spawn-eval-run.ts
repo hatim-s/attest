@@ -7,12 +7,12 @@ import { join } from 'node:path';
 import * as Exit from 'effect/Exit';
 import { finishOperation } from '../internal/operation-cleanup.js';
 
-import { parseWithSchema, evalEventSchema, type EvalRunRequest } from '@attest/contracts';
-import { StoreError } from '@attest/core';
-import type { CliDiagnostics } from '@attest/core/records';
-import { killProcessTree } from '@attest/executor/invoke';
+import { parseWithSchema, evalEventSchema, type EvalRunRequest } from '@tasdiq/contracts';
+import { StoreError } from '@tasdiq/core';
+import type { CliDiagnostics } from '@tasdiq/core/records';
+import { killProcessTree } from '@tasdiq/executor/invoke';
 
-/** How to invoke the attest CLI: the executable and the arguments that come before `eval run`. */
+/** How to invoke the tasdiq CLI: the executable and the arguments that come before `eval run`. */
 type CliCommand = { command: string; args: readonly string[] };
 
 type SpawnEvalRunOptions = {
@@ -159,17 +159,17 @@ const startFailure = (
 
   const status = end.signal === null ? `code ${String(end.exitCode)}` : `signal ${end.signal}`;
 
-  return runFailed(`The attest CLI exited with ${status} before the run started.`, tail);
+  return runFailed(`The tasdiq CLI exited with ${status} before the run started.`, tail);
 };
 
 const stopFailure = (reason: StopReason, tail: readonly string[]): StoreError =>
   reason.kind === 'timeout'
     ? runFailed(
-        `The attest CLI did not report run_started within ${String(reason.startTimeoutMs / 1000)}s.`,
+        `The tasdiq CLI did not report run_started within ${String(reason.startTimeoutMs / 1000)}s.`,
         tail,
-        { hint: 'Run attest eval run from a terminal in the project to see where it stops.' },
+        { hint: 'Run tasdiq eval run from a terminal in the project to see where it stops.' },
       )
-    : runFailed(`Could not send the run request to the attest CLI: ${reason.error.message}`, tail, {
+    : runFailed(`Could not send the run request to the tasdiq CLI: ${reason.error.message}`, tail, {
         cause: reason.error,
       });
 
@@ -267,13 +267,13 @@ const launchIO = <A>(operation: () => Promise<A>) =>
   Effect.tryPromise({
     try: operation,
     catch: (cause) =>
-      runFailed('Could not observe the attest CLI output.', [], {
+      runFailed('Could not observe the tasdiq CLI output.', [], {
         cause: cause instanceof Error ? cause : new Error('Output operation failed.', { cause }),
       }),
   });
 
 /**
- * Starts `attest eval run` in the project as a detached process with the server's environment
+ * Starts `tasdiq eval run` in the project as a detached process with the server's environment
  * and resolves with the run id once the CLI has recorded the run. The CLI keeps ownership of
  * validation, signals, exit codes and the cancellation registry. Its output goes to an unlinked
  * temporary file rather than a pipe: a Node CLI dies of EPIPE when the reader of its stdout goes
@@ -287,7 +287,7 @@ const spawnEvalRun = Effect.fn('spawnEvalRun')(function* ({
   startTimeoutMs,
   stopChild = killProcessTree,
 }: SpawnEvalRunOptions) {
-  const path = join(tmpdir(), `attest-run-start-${randomUUID()}.log`);
+  const path = join(tmpdir(), `tasdiq-run-start-${randomUUID()}.log`);
   const log = yield* launchIO(() => open(path, 'wx+', 0o600));
   let child: ChildProcess | undefined;
 
@@ -314,7 +314,7 @@ const spawnEvalRun = Effect.fn('spawnEvalRun')(function* ({
             { cwd: projectRoot, env: process.env, detached: true, stdio: ['pipe', log.fd, log.fd] },
           ),
         catch: (cause) =>
-          runFailed('Could not start the attest CLI.', [], {
+          runFailed('Could not start the tasdiq CLI.', [], {
             cause: cause instanceof Error ? cause : new Error('Spawn failed.', { cause }),
           }),
       });

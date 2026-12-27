@@ -7,8 +7,8 @@ import * as Effect from 'effect/Effect';
 import { realpath } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 
-import { isString, type AgentResource, type Argv } from '@attest/contracts';
-import { boundSecretValues } from '@attest/executor/invoke';
+import { isString, type AgentResource, type Argv } from '@tasdiq/contracts';
+import { boundSecretValues } from '@tasdiq/executor/invoke';
 
 import { LocalError } from '../../../errors/index.js';
 import { isProjectPath } from '../../../project/project-path.js';
@@ -217,7 +217,7 @@ const resolveNativeAgent = Effect.fn('resolveNativeAgent')(function* (
 
       addRedactedRequestValues(agent, resolved);
 
-      if (transport.kind === 'http' && transport.response_mode === 'attest_envelope') {
+      if (transport.kind === 'http' && transport.response_mode === 'tasdiq_envelope') {
         return {
           headers: resolved.headers,
           kind: 'direct',

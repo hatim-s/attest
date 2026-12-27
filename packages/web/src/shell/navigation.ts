@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
-import type { ApiCapabilities } from '@attest/api/contract';
-import type { ProjectRecord } from '@attest/core/records';
+import type { ApiCapabilities } from '@tasdiq/api/contract';
+import type { ProjectRecord } from '@tasdiq/core/records';
 
 const identity = Schema.String.check(
   Schema.isMinLength(1),

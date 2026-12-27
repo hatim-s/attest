@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -36,12 +36,12 @@ registerHooks({
   load(url, context, next) { loaded.add(url); return next(url, context); },
 });
 process.on('exit', () =>
-  writeFileSync(process.env.ATTEST_LOAD_LIST, JSON.stringify({ loaded: [...loaded], imports })),
+  writeFileSync(process.env.TASDIQ_LOAD_LIST, JSON.stringify({ loaded: [...loaded], imports })),
 );
 `;
 
 /** Executor modules under `dist/`; workspace packages resolve to `packages/executor`. */
-const EXECUTOR_DIST = /\/(?:packages|@attest)\/executor\/dist\//u;
+const EXECUTOR_DIST = /\/(?:packages|@tasdiq)\/executor\/dist\//u;
 
 /**
  * Cleanup error classes that the CLI path classifies with. They import no transport, so loading
@@ -83,7 +83,7 @@ const runCli = async (argv: readonly string[], loadList?: string): Promise<Comma
 
   const child = spawn(process.execPath, ['--no-warnings', ...preload, CLI_ENTRY, ...argv], {
     cwd: project,
-    env: { ...process.env, ATTEST_HOME: home, ATTEST_LOAD_LIST: loadList ?? '' },
+    env: { ...process.env, TASDIQ_HOME: home, TASDIQ_LOAD_LIST: loadList ?? '' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
@@ -103,7 +103,7 @@ const runCli = async (argv: readonly string[], loadList?: string): Promise<Comma
 /** Runs one CLI setup command and fails with its output when it does not succeed. */
 const setup = async (...argv: string[]): Promise<void> => {
   const result = await runCli(argv);
-  expect(result, `attest ${argv.join(' ')}`).toMatchObject({ exitCode: 0 });
+  expect(result, `tasdiq ${argv.join(' ')}`).toMatchObject({ exitCode: 0 });
 };
 
 /** Runs one eval under the recorder and returns the loaded files and their importers. */
@@ -137,7 +137,7 @@ const loadedTransports = (record: LoadRecord): string[] =>
   });
 
 beforeAll(async () => {
-  home = await mkdtemp(join(tmpdir(), 'attest-transport-imports-'));
+  home = await mkdtemp(join(tmpdir(), 'tasdiq-transport-imports-'));
   project = join(home, 'project');
   await mkdir(project);
 
@@ -146,14 +146,14 @@ beforeAll(async () => {
     request.resume();
     request.once('end', () => {
       response.setHeader('content-type', 'application/json');
-      response.end(JSON.stringify({ protocol: 'attest.agent-invocation', output: 'policy' }));
+      response.end(JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: 'policy' }));
     });
   });
   await new Promise<void>((resolve) => agentServer?.listen(0, '127.0.0.1', resolve));
   // SAFETY: listening on a numeric TCP port and IPv4 host returns AddressInfo.
   const { port } = agentServer.address() as AddressInfo;
 
-  const envelope = JSON.stringify({ protocol: 'attest.agent-invocation', output: 'policy' });
+  const envelope = JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: 'policy' });
 
   await setup('project', 'init', '.', '--name', 'imports', '--non-interactive');
   await setup('agent', 'add', 'echo', '--argv-json', JSON.stringify(['/bin/echo', envelope]));
@@ -191,7 +191,7 @@ describe('eval transport imports', () => {
       record.imports.filter(
         ([parent, url]) =>
           (url === 'node:http2' || url === 'node:tls') &&
-          /\/(?:packages|@attest)\/(?:executor|runtime)\/dist\//u.test(parent),
+          /\/(?:packages|@tasdiq)\/(?:executor|runtime)\/dist\//u.test(parent),
       ),
     ).toEqual([]);
   }, 30_000);

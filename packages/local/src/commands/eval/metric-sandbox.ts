@@ -3,8 +3,8 @@ import * as Effect from 'effect/Effect';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, normalize } from 'node:path';
 
-import type { vercelSandboxIsolation as VercelSandboxIsolation } from '@attest/executor';
-import type { CaseEnvironment, CaseEnvironmentFactory } from '@attest/executor/invoke';
+import type { vercelSandboxIsolation as VercelSandboxIsolation } from '@tasdiq/executor';
+import type { CaseEnvironment, CaseEnvironmentFactory } from '@tasdiq/executor/invoke';
 
 import { loadExecutorAdapters } from '../../internal/executor-adapters.js';
 import { anchoredCall } from '../../internal/open-anchored.js';

@@ -1,10 +1,10 @@
 import { anchoredCall } from '../internal/open-anchored.js';
 import * as Effect from 'effect/Effect';
 import { utcTimestampSchema } from '../internal/utc-timestamp.js';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import { realpath } from 'node:fs/promises';
 import { basename, isAbsolute, resolve } from 'node:path';
-import { projectKeySchema } from '@attest/core/records';
+import { projectKeySchema } from '@tasdiq/core/records';
 import * as Schema from 'effect/Schema';
 import { LocalError } from '../errors/index.js';
 import { errnoCode } from '../internal/errno-code.js';
@@ -12,7 +12,7 @@ import { readPrivateFile, writePrivateFile } from '../internal/private-file.js';
 import { uniqueProjectKey } from '../project/project-key.js';
 import { withRegistryLock } from './registry-lock.js';
 
-const REGISTRY_SCHEMA_ID = 'attest.projects.v1';
+const REGISTRY_SCHEMA_ID = 'tasdiq.projects.v1';
 
 const registryEntrySchema = Schema.Struct({
   key: projectKeySchema,
@@ -58,7 +58,7 @@ const EMPTY_REGISTRY: ProjectRegistry = { schema: REGISTRY_SCHEMA_ID, projects: 
 const invalidRegistry = (registryPath: string, cause: unknown): LocalError =>
   new LocalError('registry_invalid', 'The project registry is unreadable or invalid.', {
     file: registryPath,
-    hint: 'The registry must be a private file (mode 0600) and neither it nor its parent directories may be symbolic links. Fix or delete the file, then register projects again with `attest project register <dir>`.',
+    hint: 'The registry must be a private file (mode 0600) and neither it nor its parent directories may be symbolic links. Fix or delete the file, then register projects again with `tasdiq project register <dir>`.',
     cause,
   });
 
@@ -193,7 +193,7 @@ const unregisterProject = Effect.fn('unregisterProject')(function* (
         return yield* Effect.fail(
           new LocalError('resource_not_found', `No registered project matches ${options.id}.`, {
             path: '<id>',
-            hint: 'Run `attest project list` and pass a listed id or directory.',
+            hint: 'Run `tasdiq project list` and pass a listed id or directory.',
           }),
         );
       }

@@ -20,7 +20,7 @@ const temporaryDirectories: string[] = [];
 
 /** Creates an isolated project root for lock lifecycle tests. */
 const createRoot = async (): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-project-lock-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-project-lock-'));
   temporaryDirectories.push(root);
 
   return root;

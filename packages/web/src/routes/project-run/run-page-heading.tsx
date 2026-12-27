@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
-import type { EvalSlice, RunRecord } from '@attest/core/records';
+import type { EvalSlice, RunRecord } from '@tasdiq/core/records';
 import { ReadError } from '../../components/errors/read-error.js';
 import { RunLifecycle } from '../../components/marks/run-lifecycle.js';
 import { shortRunId } from '../../lib/format.js';
@@ -22,17 +22,17 @@ const RunPageHeading = ({ projectKey, run, shown, evalCount, children }: RunPage
   const lifecycle = shownLifecycle(run.status, shown);
 
   return (
-    <div className="attest-page-head">
-      <div className="attest-page-title">
-        <h1 className="attest-run-title">
-          <span className="attest-mono" title={run.id}>
+    <div className="tasdiq-page-head">
+      <div className="tasdiq-page-title">
+        <h1 className="tasdiq-run-title">
+          <span className="tasdiq-mono" title={run.id}>
             Run {shortRunId(run.id)}
           </span>
           {lifecycle !== null && <RunLifecycle status={lifecycle} />}
         </h1>
         {children}
       </div>
-      <div className="attest-page-end">
+      <div className="tasdiq-page-end">
         <CancelRun
           key={`${projectKey}/${run.id}`}
           projectKey={projectKey}
@@ -56,7 +56,7 @@ const RunPagePending = ({
   back: ReactNode;
 }) =>
   run.error === null ? (
-    <p className="attest-loading" role="status">
+    <p className="tasdiq-loading" role="status">
       Loading run {shortRunId(runId)}...
     </p>
   ) : (

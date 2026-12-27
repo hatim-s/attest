@@ -1,5 +1,5 @@
-import type { JsonValue } from '@attest/contracts';
-import type { CaseRecord, StoredStoryTurn } from '@attest/core/records';
+import type { JsonValue } from '@tasdiq/contracts';
+import type { CaseRecord, StoredStoryTurn } from '@tasdiq/core/records';
 import type { CheckEvidence } from './case-checks.js';
 import { caseOutput, type CaseOutput } from './case-output.js';
 import { expectedOnTurn } from './story.js';
@@ -12,7 +12,7 @@ type Exchange = CheckEvidence & {
   output?: CaseOutput;
   /** Next to an output when a hook failed after the agent had answered. */
   error?: string;
-  /** Absent when the test gave none, and in records from before Attest saved it. */
+  /** Absent when the test gave none, and in records from before Tasdiq saved it. */
   expected: JsonValue | undefined;
 };
 

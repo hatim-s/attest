@@ -1,7 +1,7 @@
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import { foreignMessage, type EvalRun } from '@attest/contracts';
+import { foreignMessage, type EvalRun } from '@tasdiq/contracts';
 import { EvalCaseStageError, isCleanupUncertain } from './errors.js';
 import { observe, ordinaryError, withEvidence, exitError, retainCauses } from './lifecycle.js';
 import type {

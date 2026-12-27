@@ -7,7 +7,7 @@ import {
   projectManifestSchema,
   testResourceSchema,
   type ProjectResources,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { anchoredCall } from '../../internal/open-anchored.js';
 import { PROJECT_MANIFEST_FILE } from '../discover-project.js';
@@ -86,17 +86,17 @@ const scanAuthoredProject = Effect.fn('scanAuthoredProject')(function* (root: st
     );
 
   const diagnostics: ProjectDiagnostic[] = [];
-  const agents = yield* scanJsonResources(root, 'attest/agents', agentResourceSchema, diagnostics);
+  const agents = yield* scanJsonResources(root, 'tasdiq/agents', agentResourceSchema, diagnostics);
 
   const metrics = yield* scanJsonResources(
     root,
-    'attest/metrics',
+    'tasdiq/metrics',
     metricResourceSchema,
     diagnostics,
   );
 
-  const tests = yield* scanJsonResources(root, 'attest/tests', testResourceSchema, diagnostics);
-  const names = new Set(yield* listSources(root, 'attest/datasets'));
+  const tests = yield* scanJsonResources(root, 'tasdiq/tests', testResourceSchema, diagnostics);
+  const names = new Set(yield* listSources(root, 'tasdiq/datasets'));
   const datasets: ProjectResources['datasets'][number][] = [];
 
   const datasetIds = new Set(
@@ -116,14 +116,14 @@ const scanAuthoredProject = Effect.fn('scanAuthoredProject')(function* (root: st
     if (!names.has(name) || !names.has(rows)) {
       diagnostics.push({
         code: 'source_missing',
-        source: `attest/datasets/${names.has(name) ? rows : name}`,
+        source: `tasdiq/datasets/${names.has(name) ? rows : name}`,
         message: 'Dataset file is missing. Restore it or remove both dataset files.',
       });
       continue;
     }
 
-    const metadataPath = `attest/datasets/${name}`;
-    const dataPath = `attest/datasets/${rows}`;
+    const metadataPath = `tasdiq/datasets/${name}`;
+    const dataPath = `tasdiq/datasets/${rows}`;
     yield* resolveSafeProjectPath(root, metadataPath);
     yield* resolveSafeProjectPath(root, dataPath);
     const loaded = yield* loadDataset(root, { metadata_path: metadataPath, data_path: dataPath });

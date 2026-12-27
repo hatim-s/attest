@@ -1,16 +1,16 @@
-import { formatPassGate } from '@attest/contracts';
+import { formatPassGate } from '@tasdiq/contracts';
 import {
   parseWithSchemaSync,
   evalFinalResultDataSchema,
   type CliExitCode,
   type EvalFinalResultData,
-} from '@attest/contracts';
-import { changePhrase } from '@attest/core';
+} from '@tasdiq/contracts';
+import { changePhrase } from '@tasdiq/core';
 
-import type { RunConfigurationOptions } from '@attest/local/eval';
+import type { RunConfigurationOptions } from '@tasdiq/local/eval';
 
 import {
-  AttestCliError,
+  TasdiqCliError,
   serializeCliError,
   type SerializedCliFailure,
 } from '../../errors/cli-error.js';
@@ -39,11 +39,11 @@ const terminalRunFailure: RunConfigurationOptions['terminalFailure'] = (
 
   const hint =
     code === 'run_failed' && details !== undefined && errored !== undefined
-      ? `${options?.retryable === false ? 'Another run would fail the same way. ' : ''}Run \`attest show case ${errored.case_id} --test ${errored.test_id} --run ${details.run_id}\` to see what went wrong.`
+      ? `${options?.retryable === false ? 'Another run would fail the same way. ' : ''}Run \`tasdiq show case ${errored.case_id} --test ${errored.test_id} --run ${details.run_id}\` to see what went wrong.`
       : undefined;
 
   return failedRunResult(
-    serializeCliError(new AttestCliError(code, message, { ...options, details, hint })),
+    serializeCliError(new TasdiqCliError(code, message, { ...options, details, hint })),
   );
 };
 
@@ -69,7 +69,7 @@ const renderFailingCases = (run: ExecutedRun): string[] => {
     ...failing_cases.map(renderCaseLine),
     ...(omitted_failing_cases === 0
       ? []
-      : [`  ${omitted_failing_cases} more not shown. attest show run ${run.runId} lists them.`]),
+      : [`  ${omitted_failing_cases} more not shown. tasdiq show run ${run.runId} lists them.`]),
   ];
 };
 
@@ -95,7 +95,7 @@ const renderComparison = ({ comparison, runId }: ExecutedRun): string[] => {
       change: 'regressed',
       cases: regressed_cases,
       omitted: omitted_regressed_cases,
-      listCommand: `attest diff ${baseline_run_id} ${runId} --output json`,
+      listCommand: `tasdiq diff ${baseline_run_id} ${runId} --output json`,
     }),
   ];
 };
@@ -105,7 +105,7 @@ const renderComparison = ({ comparison, runId }: ExecutedRun): string[] => {
  * run. `latest` finds completed runs only, so a run that did not complete is no baseline.
  */
 const renderDiffHint = ({ comparison, runId }: ExecutedRun, completed: boolean): string[] => {
-  if (comparison !== undefined) return [`  attest diff ${comparison.baseline_run_id} ${runId}`];
+  if (comparison !== undefined) return [`  tasdiq diff ${comparison.baseline_run_id} ${runId}`];
 
   return completed ? ['To compare the next run with this one, pass --baseline latest.'] : [];
 };
@@ -149,10 +149,10 @@ const renderHumanFinalResult = (
     'Next:',
     ...(first === undefined
       ? []
-      : [`  attest show case ${first.case_id} --test ${first.test_id} --run ${runId}`]),
-    `  attest show run ${runId}`,
-    `  attest report ${runId}`,
-    '  attest web --no-open',
+      : [`  tasdiq show case ${first.case_id} --test ${first.test_id} --run ${runId}`]),
+    `  tasdiq show run ${runId}`,
+    `  tasdiq report ${runId}`,
+    '  tasdiq web --no-open',
     ...renderDiffHint(run, completed !== undefined),
     resultLine,
   ].join('\n');

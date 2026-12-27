@@ -1,8 +1,8 @@
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import { StoreError } from '@attest/core';
-import { withReleaseExits } from '@attest/executor/lifecycle';
+import { StoreError } from '@tasdiq/core';
+import { withReleaseExits } from '@tasdiq/executor/lifecycle';
 import { finishStoreCleanup } from './store-effect.js';
 
 type CleanupStep = Effect.Effect<unknown, unknown>;

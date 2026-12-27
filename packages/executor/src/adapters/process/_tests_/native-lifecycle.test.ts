@@ -14,7 +14,7 @@ import {
   AGENT_RESOURCE_SCHEMA_ID,
   isString,
   type AgentRequest,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { startJsonlBridgeAgent, type JsonlBridgeAgentResource } from '../jsonl-bridge-adapter.js';
 import { ProcessCleanupError } from '../process-cleanup.js';
 import { ManagedChild } from '../managed-child.js';
@@ -49,7 +49,7 @@ const request = (caseId: string, delay: number): AgentRequest => ({
 
 describe('native process ownership', () => {
   it('keeps a readiness cleanup failure a ProcessCleanupError with startup evidence', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-readiness-cleanup-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-readiness-cleanup-'));
     await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
 
     const written = join(directory, 'stderr-written');
@@ -115,7 +115,7 @@ describe('native process ownership', () => {
   }, 20_000);
 
   it('retains background cleanup after its first close observer is interrupted', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-background-close-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-background-close-'));
     await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
     const entered = Deferred.makeUnsafe<void>();
     let finishShutdown: (() => void) | undefined;
@@ -302,7 +302,7 @@ describe('native process ownership', () => {
   ] as const)(
     'settles JSONL fallback cleanup in a %s scope with unavailable observations %s',
     async (strategy, unavailable) => {
-      const directory = await mkdtemp(join(tmpdir(), 'attest-jsonl-scope-'));
+      const directory = await mkdtemp(join(tmpdir(), 'tasdiq-jsonl-scope-'));
 
       try {
         // This fixture has no descendants, and scope closure does not depend on host ps latency.
@@ -409,7 +409,7 @@ describe('native process ownership', () => {
   });
 
   it('retains completed evidence and the same failed cleanup Exit on repeated close', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-native-cleanup-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-native-cleanup-'));
     await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
 
     try {
@@ -456,7 +456,7 @@ it.each(['split', 'cap'] as const)(
     const readline = require('node:readline');
     readline.createInterface({ input: process.stdin }).once('line', (line) => {
       const { request_id } = JSON.parse(line);
-      const frame = Buffer.from(JSON.stringify({ type: 'response', request_id, response: { protocol: 'attest.agent-invocation', output: '😀' } }) + '\\n');
+      const frame = Buffer.from(JSON.stringify({ type: 'response', request_id, response: { protocol: 'tasdiq.agent-invocation', output: '😀' } }) + '\\n');
       const index = frame.indexOf(Buffer.from('😀')) + 1;
       process.stdout.write(frame.subarray(0, index));
       setTimeout(() => process.stdout.write(frame.subarray(index)), 5);

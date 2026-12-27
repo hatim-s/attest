@@ -1,4 +1,4 @@
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 
 /** Replaces values that must not reach a model provider. The caller knows which ones. */
 type RedactPromptValue = (value: JsonValue) => JsonValue;
@@ -6,7 +6,7 @@ type RedactPromptValue = (value: JsonValue) => JsonValue;
 /**
  * Redacts a finished prompt document just before it is rendered. It walks whatever fields the
  * document has, so a field added later is covered without a change here. The document's own field
- * names stay, because Attest chose them and a bound value such as `input` can match one.
+ * names stay, because Tasdiq chose them and a bound value such as `input` can match one.
  */
 const redactPromptDocument = <
   Document extends { [Field in keyof Document]: JsonValue | undefined },

@@ -1,8 +1,8 @@
-import { redactTyped, type EvalOutputMode } from '@attest/contracts';
+import { redactTyped, type EvalOutputMode } from '@tasdiq/contracts';
 import type { Command, Option } from 'commander';
 
 import { optionFlag, typedOptionName } from '../../errors/caller-path.js';
-import { AttestCliError } from '../../errors/cli-error.js';
+import { TasdiqCliError } from '../../errors/cli-error.js';
 
 type MissingValue = { option: Option; followedBy: string };
 
@@ -93,7 +93,7 @@ const assertOptionValues = ({ missingValue, outputs }: ArgvReading): void => {
   const formats = [...new Set(outputs)];
 
   if (formats.length > 1) {
-    throw new AttestCliError(
+    throw new TasdiqCliError(
       'cli_usage',
       `\`--output\` was given as ${formats.map(redactTyped).join(' and ')}.`,
       {
@@ -109,7 +109,7 @@ const assertOptionValues = ({ missingValue, outputs }: ArgvReading): void => {
   const follower = typedOptionName(followedBy);
   const attached = follower === followedBy ? followedBy : '<value>';
 
-  throw new AttestCliError(
+  throw new TasdiqCliError(
     'cli_usage',
     `Option \`${option.flags}\` needs a value, but \`${follower}\` follows it.`,
     {

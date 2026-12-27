@@ -12,8 +12,8 @@ import {
   type Span,
   type Trace,
   type TestCase,
-} from '@attest/contracts';
-import type { StoredAttempt, StoredMetricEvaluation } from '@attest/core';
+} from '@tasdiq/contracts';
+import type { StoredAttempt, StoredMetricEvaluation } from '@tasdiq/core';
 import {
   AgentInvocationError,
   REDACTED,
@@ -24,7 +24,7 @@ import {
   redactTransportText,
   toStoredDiagnostics,
   type InvocationResult,
-} from '@attest/executor/invoke';
+} from '@tasdiq/executor/invoke';
 
 import { isSensitiveFieldName } from '../../../internal/redaction.js';
 

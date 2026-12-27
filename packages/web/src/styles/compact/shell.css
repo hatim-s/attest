@@ -1,4 +1,4 @@
-.attest-compact {
+.tasdiq-compact {
   display: grid;
   grid-template-columns: var(--side-w) minmax(0, 1fr);
   min-height: 100dvh;
@@ -9,12 +9,12 @@
   -webkit-font-smoothing: antialiased;
   text-align: left;
 }
-.attest-compact *,
-.attest-compact *::before,
-.attest-compact *::after {
+.tasdiq-compact *,
+.tasdiq-compact *::before,
+.tasdiq-compact *::after {
   box-sizing: border-box;
 }
-.attest-compact :where(.attest-sidebar, .attest-header, .attest-mobile-dialog) button {
+.tasdiq-compact :where(.tasdiq-sidebar, .tasdiq-header, .tasdiq-mobile-dialog) button {
   font: inherit;
   color: inherit;
   cursor: pointer;
@@ -22,14 +22,14 @@
   border: 0;
   border-radius: 4px;
 }
-.attest-compact :where(.attest-sidebar, .attest-header, .attest-mobile-dialog) button:hover {
+.tasdiq-compact :where(.tasdiq-sidebar, .tasdiq-header, .tasdiq-mobile-dialog) button:hover {
   background: var(--side-hover);
 }
-:where(.attest-compact :focus) {
+:where(.tasdiq-compact :focus) {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
-.attest-sidebar {
+.tasdiq-sidebar {
   font-size: 13px;
   position: sticky;
   top: 0;
@@ -40,7 +40,7 @@
   border-right: 1px solid var(--line);
   background: var(--side-bg);
 }
-.attest-side-head {
+.tasdiq-side-head {
   height: var(--bar-h);
   min-height: var(--bar-h);
   padding: 0 20px;
@@ -49,32 +49,32 @@
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
 }
-.attest-compact .attest-wordmark {
+.tasdiq-compact .tasdiq-wordmark {
   font: 600 22px/1 var(--tight);
   letter-spacing: -1px;
   padding: 0;
   color: var(--ink);
 }
 /* Responsive dismissal restores focus here even after a pointer opened the drawer. */
-.attest-sidebar .attest-wordmark[data-restored-focus]:focus {
+.tasdiq-sidebar .tasdiq-wordmark[data-restored-focus]:focus {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
-.attest-tree {
+.tasdiq-tree {
   padding: 20px 12px 8px;
 }
-.attest-tree ul,
-.attest-recents ul {
+.tasdiq-tree ul,
+.tasdiq-recents ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.attest-tree ul ul {
+.tasdiq-tree ul ul {
   margin-left: 14px;
   border-left: 1px solid var(--line);
   padding-left: 6px;
 }
-.attest-compact .attest-nav-item {
+.tasdiq-compact .tasdiq-nav-item {
   border-radius: 6px;
   display: block;
   width: 100%;
@@ -85,23 +85,23 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.attest-nav-item[aria-current='page'] {
+.tasdiq-nav-item[aria-current='page'] {
   background: var(--side-cur);
   color: var(--ink);
   font-weight: 600;
 }
 /* The name truncates, never the mark after it. */
-.attest-compact .attest-nav-item:has(.attest-nav-mark) {
+.tasdiq-compact .tasdiq-nav-item:has(.tasdiq-nav-mark) {
   display: flex;
   align-items: center;
 }
-.attest-nav-label {
+.tasdiq-nav-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 /* Orange only for a failing verdict; a running eval gets an ink ring. */
-.attest-nav-mark {
+.tasdiq-nav-mark {
   display: inline-block;
   flex: none;
   width: 8px;
@@ -110,33 +110,33 @@
   vertical-align: 1px;
   background: var(--fail);
 }
-.attest-nav-mark[data-mark='running'] {
+.tasdiq-nav-mark[data-mark='running'] {
   border-radius: 50%;
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--ink);
 }
-.attest-nav-note {
+.tasdiq-nav-note {
   color: var(--muted);
   font-size: 12px;
   padding: 6px 8px;
   margin: 0;
 }
-.attest-recents {
+.tasdiq-recents {
   padding: 18px 12px;
 }
-.attest-recents h2 {
+.tasdiq-recents h2 {
   margin: 0 8px 6px;
   font-size: 12px;
   color: var(--muted);
   font-weight: 500;
 }
-.attest-side-footer {
+.tasdiq-side-footer {
   margin-top: auto;
   padding: 16px 20px;
   color: var(--muted);
   font-size: 12px;
 }
-.attest-sources {
+.tasdiq-sources {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;
@@ -144,14 +144,14 @@
   border: 1px solid var(--line-2);
   border-radius: 6px;
 }
-.attest-sources button {
+.tasdiq-sources button {
   padding: 3px 10px;
 }
-.attest-sources button[aria-pressed='true'] {
+.tasdiq-sources button[aria-pressed='true'] {
   background: var(--side-cur);
   color: var(--ink);
 }
-.attest-header {
+.tasdiq-header {
   position: sticky;
   top: 0;
   z-index: 20;
@@ -165,11 +165,11 @@
   padding: 0 28px;
   border-bottom: 1px solid var(--line);
 }
-.attest-breadcrumbs {
+.tasdiq-breadcrumbs {
   min-width: 0;
   flex: 1 1 auto;
 }
-.attest-breadcrumbs ol {
+.tasdiq-breadcrumbs ol {
   display: flex;
   align-items: center;
   gap: 2px 0;
@@ -179,31 +179,37 @@
   margin: 0;
   list-style: none;
 }
-.attest-breadcrumbs li {
+.tasdiq-breadcrumbs li {
   display: flex;
   align-items: center;
   min-width: 0;
 }
-.attest-breadcrumbs li + li::before {
+.tasdiq-breadcrumbs li + li::before {
   content: '/';
   color: var(--line-2);
   padding: 0 8px;
 }
-.attest-breadcrumbs a {
+.tasdiq-breadcrumbs a {
   color: var(--muted);
   padding: 2px;
 }
-.attest-theme {
+.tasdiq-header .appearance {
   flex-shrink: 0;
   margin-left: auto;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: 13px;
 }
-.attest-content {
+@media (max-width: 550px) {
+  .tasdiq-header .appearance .appearance-trigger {
+    font-size: 0;
+    min-width: 32px;
+  }
+}
+.tasdiq-content {
   padding: 28px;
   min-width: 0;
 }
-.attest-skip {
+.tasdiq-skip {
   position: fixed;
   z-index: 30;
   top: 8px;
@@ -213,13 +219,13 @@
   background: var(--ink);
   color: var(--on-ink);
 }
-.attest-skip:focus {
+.tasdiq-skip:focus {
   transform: none;
 }
-.attest-compact .attest-menu {
+.tasdiq-compact .tasdiq-menu {
   display: none;
 }
-.attest-mobile-dialog {
+.tasdiq-mobile-dialog {
   padding: 0;
   margin: 0;
   border: 0;
@@ -230,36 +236,36 @@
   background: var(--side-bg);
   color: var(--text);
 }
-.attest-mobile-dialog::backdrop {
+.tasdiq-mobile-dialog::backdrop {
   background: var(--scrim);
 }
-.attest-mobile-panel {
+.tasdiq-mobile-panel {
   font-size: 13px;
   display: flex;
   flex-direction: column;
   min-height: 100%;
 }
 @media (max-width: 960px) {
-  .attest-compact {
+  .tasdiq-compact {
     grid-template-columns: minmax(0, 1fr);
   }
-  .attest-sidebar {
+  .tasdiq-sidebar {
     display: none;
   }
-  .attest-compact .attest-menu {
+  .tasdiq-compact .tasdiq-menu {
     display: block;
     padding: 6px;
   }
-  .attest-header {
+  .tasdiq-header {
     padding: 0 12px;
     gap: 8px;
   }
-  .attest-content {
+  .tasdiq-content {
     padding: 20px 16px;
   }
 }
 
-.attest-compact .attest-sr-only {
+.tasdiq-compact .tasdiq-sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -270,51 +276,51 @@
   white-space: nowrap;
   border: 0;
 }
-.attest-nav-item[data-in-path]:not([aria-current='page']) {
+.tasdiq-nav-item[data-in-path]:not([aria-current='page']) {
   color: var(--ink);
   font-weight: 500;
 }
 
-.attest-compact :where(.attest-wordmark, .attest-nav-item, .attest-breadcrumbs a) {
+.tasdiq-compact :where(.tasdiq-wordmark, .tasdiq-nav-item, .tasdiq-breadcrumbs a) {
   color: inherit;
   text-decoration: none;
   border-radius: 4px;
 }
-.attest-nav-item:hover:not([aria-current='page']) {
+.tasdiq-nav-item:hover:not([aria-current='page']) {
   background: var(--side-hover);
 }
 
-.attest-breadcrumbs a:not([aria-current='page']):hover {
+.tasdiq-breadcrumbs a:not([aria-current='page']):hover {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.attest-breadcrumbs [aria-current='page'] {
+.tasdiq-breadcrumbs [aria-current='page'] {
   color: var(--ink);
   font-weight: 500;
 }
 @media (max-width: 800px) {
-  .attest-breadcrumbs .attest-crumb-far {
+  .tasdiq-breadcrumbs .tasdiq-crumb-far {
     display: none;
   }
-  .attest-breadcrumbs ol {
+  .tasdiq-breadcrumbs ol {
     flex-wrap: nowrap;
   }
-  .attest-breadcrumbs li:last-child a {
+  .tasdiq-breadcrumbs li:last-child a {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .attest-breadcrumbs .attest-crumb-near {
+  .tasdiq-breadcrumbs .tasdiq-crumb-near {
     flex: none;
   }
-  .attest-breadcrumbs .attest-crumb-near::before {
+  .tasdiq-breadcrumbs .tasdiq-crumb-near::before {
     content: none;
   }
 }
 
 @supports selector(:focus-visible) {
-  :where(.attest-compact :focus:not(:focus-visible)) {
+  :where(.tasdiq-compact :focus:not(:focus-visible)) {
     outline: none;
   }
 }

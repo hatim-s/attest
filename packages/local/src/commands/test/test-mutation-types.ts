@@ -3,8 +3,8 @@ import type {
   CliWarning,
   CommandRequest,
   ProjectResources,
-} from '@attest/contracts';
-import type { TabularImportResult } from '@attest/core';
+} from '@tasdiq/contracts';
+import type { TabularImportResult } from '@tasdiq/core';
 
 import type { ProjectMutationRequest } from '../../project/transaction/index.js';
 

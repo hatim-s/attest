@@ -2,14 +2,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { AGENT_PROTOCOL } from '@attest/contracts';
+import { AGENT_PROTOCOL } from '@tasdiq/contracts';
 import {
   diffRuns,
   toDiffCase,
   type RunSource,
   type StoredCaseExecution,
   type StoredMetricEvaluation,
-} from '@attest/core';
+} from '@tasdiq/core';
 import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
 
@@ -91,7 +91,7 @@ const seedHistoricalRun = async (path: string): Promise<void> => {
     );
     await handle
       .prepare(
-        "INSERT INTO runs(id,created_at,status,schema_id,config_hash,config_json) VALUES('historical',?,'running','attest.project','hash','{}')",
+        "INSERT INTO runs(id,created_at,status,schema_id,config_hash,config_json) VALUES('historical',?,'running','tasdiq.project','hash','{}')",
       )
       .run(startedAt);
 
@@ -145,7 +145,7 @@ const seedHistoricalRun = async (path: string): Promise<void> => {
 
 describe('listDiffCases', () => {
   it('compares runs exactly as their fully loaded records do', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-diff-cases-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-diff-cases-'));
     const path = join(directory, 'runs.db');
     await seedHistoricalRun(path);
     const fixture = await openFixture(path);
@@ -154,7 +154,7 @@ describe('listDiffCases', () => {
       const store = fixture.store.runs;
 
       const candidate = await run(
-        store.createRun({ schemaId: 'attest.project', configHash: 'hash', configJson: '{}' }),
+        store.createRun({ schemaId: 'tasdiq.project', configHash: 'hash', configJson: '{}' }),
       );
 
       const recorded: [StoredCaseExecution, StoredMetricEvaluation[]][] = [

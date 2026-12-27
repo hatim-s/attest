@@ -16,14 +16,14 @@ const PORTABLE_MAX_UPLOAD_BYTES = 5_242_880;
 
 const portableFilePathSchema = Schema.String.check(Schema.isMaxLength(240)).check(
   Schema.isPattern(
-    /^(?:attest\.project\.json|attest\/(?!.*(?:^|\/)\.)[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\/[a-zA-Z0-9_-]+\.(?:meta\.json|json|jsonl|ts|py))$/u,
-    { message: 'must be a canonical authored resource or metric source path below attest/' },
+    /^(?:tasdiq\.project\.json|tasdiq\/(?!.*(?:^|\/)\.)[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\/[a-zA-Z0-9_-]+\.(?:meta\.json|json|jsonl|ts|py))$/u,
+    { message: 'must be a canonical authored resource or metric source path below tasdiq/' },
   ),
 );
 
 /** Carries existing authored resources and their UTF-8 source files across hosts. */
 const portableProjectBundleSchema = Schema.Struct({
-  schema: Schema.Literal('attest.project-bundle.v1'),
+  schema: Schema.Literal('tasdiq.project-bundle.v1'),
   resources: projectResourcesSchema,
   files: Schema.Record(
     portableFilePathSchema,

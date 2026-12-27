@@ -2,7 +2,7 @@ import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 
-import { parseWithSchemaSync, cliResultSchema, isJsonObject } from '@attest/contracts';
+import { parseWithSchemaSync, cliResultSchema, isJsonObject } from '@tasdiq/contracts';
 import { describe, expect, inject, it, onTestFinished } from 'vitest';
 
 import { REPOSITORY_ROOT, runPackedCommand } from './packed-cli.js';
@@ -20,7 +20,7 @@ const changedTreePaths = (before: TreeSnapshot, after: TreeSnapshot): string[] =
 
 /** Writes the journey's seed files into a clean directory removed after the test. */
 const seedJourney = async (journey: Journey): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), `attest-journey-${journey.id}-`));
+  const root = await mkdtemp(join(tmpdir(), `tasdiq-journey-${journey.id}-`));
   onTestFinished(() => rm(root, { force: true, recursive: true }));
 
   for (const [path, contents] of Object.entries(journey.seed_files)) {
@@ -121,11 +121,11 @@ describe('documented journeys through the packed CLI', () => {
 
   it('evaluates different expected values for two cases', async () => {
     const packed = inject('packedCli');
-    const root = await mkdtemp(join(tmpdir(), 'attest-expected-'));
+    const root = await mkdtemp(join(tmpdir(), 'tasdiq-expected-'));
     onTestFinished(() => rm(root, { force: true, recursive: true }));
     await writeFile(
       join(root, 'agent.mjs'),
-      `let input = ''; for await (const chunk of process.stdin) input += chunk; const request = JSON.parse(input); process.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output: request.input }));`,
+      `let input = ''; for await (const chunk of process.stdin) input += chunk; const request = JSON.parse(input); process.stdout.write(JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: request.input }));`,
     );
     await writeFile(
       join(root, 'cases.jsonl'),

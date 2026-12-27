@@ -1,12 +1,12 @@
 import * as Effect from 'effect/Effect';
 import { performance } from 'node:perf_hooks';
 
-import type { MetricDefinition } from '@attest/contracts';
-import type { StoredMetricEvaluation } from '@attest/core';
+import type { MetricDefinition } from '@tasdiq/contracts';
+import type { StoredMetricEvaluation } from '@tasdiq/core';
 
 import { evaluateAssertionMetric, usesJsonSchemaCompiler } from './assertion-engine.js';
 import { environmentMetricFailure } from './environment-transport.js';
-import { AttestMetricError, MetricOperationError } from './errors.js';
+import { TasdiqMetricError, MetricOperationError } from './errors.js';
 import { buildEvaluationDocument } from './evaluation-document.js';
 import { executeExecutableMetric, type ExecMetricOptions } from './exec-metric.js';
 import { loadJsonSchemaCompiler } from './internal/json-schema-check.js';
@@ -51,7 +51,7 @@ const evaluateMetric = (
           evaluateAssertionMetric(definition, buildEvaluationDocument(context), jsonSchema),
         catch: (cause) => {
           // Authored regex and schema configuration failures are metric diagnostics. Other throws are defects.
-          if (cause instanceof AttestMetricError) return cause;
+          if (cause instanceof TasdiqMetricError) return cause;
 
           if (cause instanceof SyntaxError)
             return new MetricOperationError({ reason: 'foreign', cause });
@@ -118,9 +118,9 @@ const evaluateMetrics = (
             metricError(
               definition,
               {
-                code: error instanceof AttestMetricError ? error.code : 'internal_error',
+                code: error instanceof TasdiqMetricError ? error.code : 'internal_error',
                 message: error.message,
-                details: error instanceof AttestMetricError ? error.details : undefined,
+                details: error instanceof TasdiqMetricError ? error.details : undefined,
               },
               performance.now() - startedAt,
             ),

@@ -1,12 +1,12 @@
-import { streamFormatSchema } from '@attest/contracts';
+import { streamFormatSchema } from '@tasdiq/contracts';
 import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
-import type { CommandRequest } from '@attest/contracts';
-import type { CurlImportFields } from '@attest/local/agent';
+import type { CommandRequest } from '@tasdiq/contracts';
+import type { CurlImportFields } from '@tasdiq/local/agent';
 import { Option, type Command } from 'commander';
 
-import { AttestCliError } from '../../errors/cli-error.js';
+import { TasdiqCliError } from '../../errors/cli-error.js';
 import { optionFlag } from '../../errors/caller-path.js';
 import { setMutationHelp } from '../../help/command-help.js';
 import {
@@ -54,7 +54,7 @@ const assertJsonImportOptions = Effect.fn('assertJsonImportOptions')(function* (
 
   if (flags.length === 0) return;
 
-  return yield* new AttestCliError(
+  return yield* new TasdiqCliError(
     'cli_usage',
     `This source is read as JSON, which does not take ${flags.join(', ')}.`,
     {
@@ -261,13 +261,13 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
 
   setMutationHelp(importCommand, {
     constraints: [
-      'Fields are JSON pointers such as /question here. Only `attest agent add` takes {{input/question}}.',
+      'Fields are JSON pointers such as /question here. Only `tasdiq agent add` takes {{input/question}}.',
     ],
     examples: [
-      'attest agent import ./agent.json --type json --as support',
-      'attest agent import request.curl --as support --map-body /question=',
-      'attest agent import request.curl --as support --map-body /prompt=/question --response-pointer /reply/text',
-      'attest agent import --from-json ./agent-import.json --output json',
+      'tasdiq agent import ./agent.json --type json --as support',
+      'tasdiq agent import request.curl --as support --map-body /question=',
+      'tasdiq agent import request.curl --as support --map-body /prompt=/question --response-pointer /reply/text',
+      'tasdiq agent import --from-json ./agent-import.json --output json',
     ],
     options: {
       'poll-status-url-pointer': { conflicts: ['poll-status-url-template'] },

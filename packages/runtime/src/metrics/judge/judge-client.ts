@@ -1,5 +1,5 @@
 import type * as Effect from 'effect/Effect';
-import type { JsonValue, MetricRequest } from '@attest/contracts';
+import type { JsonValue, MetricRequest } from '@tasdiq/contracts';
 
 import type { ModelCallOptions } from '../../model-call/model-call-policy.js';
 import type { JudgeOutcome } from './judge-outcome-schema.js';

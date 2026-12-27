@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AGENT_PROTOCOL } from '@attest/contracts';
+import { AGENT_PROTOCOL } from '@tasdiq/contracts';
 import { expect, it, onTestFinished } from 'vitest';
 
 import { openSqliteHandle } from '../internal/open-sqlite-handle.js';
@@ -24,7 +24,7 @@ const seedVersionTwo = async (handle: SqliteHandle): Promise<void> => {
     CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL);
     INSERT INTO schema_migrations VALUES (1,'initial','now'), (2,'dashboard-totals','now');
     INSERT INTO runs(id,created_at,created_order,status,schema_id,config_hash,config_json)
-      VALUES ('${RUN_ID}','${CREATED_AT}','${CREATED_AT}','running','attest.project','hash','{}');
+      VALUES ('${RUN_ID}','${CREATED_AT}','${CREATED_AT}','running','tasdiq.project','hash','{}');
     INSERT INTO cases(id,run_id,case_id,suite_name,outcome,started_at,duration_ms,input_hash,request_json,error_code,error_message,diagnostics_json,attempts_json,expected_metrics_json,run_created_at,is_eval,verdict)
       VALUES ('row','${RUN_ID}','case','suite','invocation_error','${CREATED_AT}',7,'input','{"protocol":"${AGENT_PROTOCOL}","run_id":"${RUN_ID}","case_id":"case","input":"hi"}','network','offline','{}','[]','["quality"]','${CREATED_AT}',0,'error');
     INSERT INTO metric_results(id,case_row_id,metric_name,kind,status,score,pass)
@@ -46,7 +46,7 @@ const readContents = async (handle: SqliteHandle) => ({
 });
 
 it('rebuilds the cases of a version 2 store without losing evidence, and readers need no upgrade', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-error-codes-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-error-codes-'));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
   const path = join(root, 'runs.db');
   const handle = await run(openSqliteHandle(path));
@@ -77,7 +77,7 @@ it('rebuilds the cases of a version 2 store without losing evidence, and readers
 
   try {
     const { id } = await run(
-      store.runs.createRun({ schemaId: 'attest.project', configHash: 'hash', configJson: '{}' }),
+      store.runs.createRun({ schemaId: 'tasdiq.project', configHash: 'hash', configJson: '{}' }),
     );
 
     await run(

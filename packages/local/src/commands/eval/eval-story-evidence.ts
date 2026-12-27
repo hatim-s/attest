@@ -1,12 +1,12 @@
 import { writeFile } from 'node:fs/promises';
 import * as Effect from 'effect/Effect';
-import { isAgentErrorResponse, type AgentRequest } from '@attest/contracts';
-import type { StoredStoryTurn } from '@attest/core';
+import { isAgentErrorResponse, type AgentRequest } from '@tasdiq/contracts';
+import type { StoredStoryTurn } from '@tasdiq/core';
 import {
   classifyCaseVerdict,
   toStoredCaseExecution,
   type EvalCaseRunnerResult,
-} from '@attest/runtime';
+} from '@tasdiq/runtime';
 
 import { LocalError } from '../../errors/index.js';
 import { prepareProjectFile } from '../../project/project-path.js';

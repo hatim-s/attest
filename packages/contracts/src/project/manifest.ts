@@ -70,7 +70,7 @@ const reportNonCanonicalManifestPath = (
   context.push({ path, issue: `must equal canonical path ${expected}` });
 };
 
-/** Encodes the generated project index at attest.project.json. */
+/** Encodes the generated project index at tasdiq.project.json. */
 const projectManifestStructure = Schema.Struct({
   schema: Schema.Literal(PROJECT_SCHEMA_ID),
   project_id: projectIdSchema,
@@ -104,7 +104,7 @@ const collectManifestIssues = (
     project.resources[resourceType].forEach((entry, index) => {
       reportNonCanonicalManifestPath(
         entry.path,
-        `attest/${resourceType}/${entry.id}.json`,
+        `tasdiq/${resourceType}/${entry.id}.json`,
         context,
         [...prefix, 'resources', resourceType, index, 'path'],
       );
@@ -112,7 +112,7 @@ const collectManifestIssues = (
   }
 
   project.resources.datasets.forEach((entry, index) => {
-    reportNonCanonicalManifestPath(entry.data_path, `attest/datasets/${entry.id}.jsonl`, context, [
+    reportNonCanonicalManifestPath(entry.data_path, `tasdiq/datasets/${entry.id}.jsonl`, context, [
       ...prefix,
       'resources',
       'datasets',
@@ -121,7 +121,7 @@ const collectManifestIssues = (
     ]);
     reportNonCanonicalManifestPath(
       entry.metadata_path,
-      `attest/datasets/${entry.id}.meta.json`,
+      `tasdiq/datasets/${entry.id}.meta.json`,
       context,
       [...prefix, 'resources', 'datasets', index, 'metadata_path'],
     );

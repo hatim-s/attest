@@ -5,7 +5,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- CommonJS is required for this fixture. */
 const { spawn } = require('node:child_process');
 
-const protocol = 'attest.agent-invocation';
+const protocol = 'tasdiq.agent-invocation';
 
 const outputChunkBytes = 64 * 1024;
 
@@ -34,7 +34,7 @@ const validTrace = () => {
   const timestamp = utcSecond();
 
   return {
-    schema: 'attest.trace',
+    schema: 'tasdiq.trace',
     trace_id: 'fixture-trace',
     spans: [
       {
@@ -51,7 +51,7 @@ const validTrace = () => {
 };
 
 const malformedTrace = () => ({
-  schema: 'attest.trace',
+  schema: 'tasdiq.trace',
   trace_id: 'fixture-trace',
   spans: [
     {
@@ -107,7 +107,7 @@ const spawnOrphanChild = () => {
 const behaviors = {
   happy: (request) => writeJson(responseFor(request)),
   hang: () => setInterval(() => {}, 1_000),
-  'malformed-json': () => process.stdout.write('{"protocol":"attest.agent-invocation","output":'),
+  'malformed-json': () => process.stdout.write('{"protocol":"tasdiq.agent-invocation","output":'),
   'huge-output': async () => {
     process.stdout.write(`{"protocol":"${protocol}","output":"`);
     // Emit a valid envelope incrementally so output caps can interrupt a live stream.

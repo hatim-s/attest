@@ -1,5 +1,5 @@
-import { createApiClient, type ApiClient } from '@attest/api/client';
-import type { DashboardBootstrap } from '@attest/api/contract';
+import { createApiClient, type ApiClient } from '@tasdiq/api/client';
+import type { DashboardBootstrap } from '@tasdiq/api/contract';
 import type { ShellSource } from '../shell/navigation.js';
 
 /** The one host this page reads from: its shell identity plus the client that reads it. */

@@ -1,4 +1,4 @@
-import { foreignMessage } from '@attest/contracts';
+import { foreignMessage } from '@tasdiq/contracts';
 import * as Data from 'effect/Data';
 
 /** Reasons whose message is fixed text. */

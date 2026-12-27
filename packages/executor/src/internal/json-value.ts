@@ -1,4 +1,4 @@
-import { isJsonValue, type JsonValue } from '@attest/contracts';
+import { isJsonValue, type JsonValue } from '@tasdiq/contracts';
 
 /** Decodes a transport document into the contracts-owned recursive JSON value. */
 const parseJson = (source: string): JsonValue => {

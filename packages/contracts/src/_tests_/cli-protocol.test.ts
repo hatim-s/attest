@@ -16,12 +16,12 @@ import {
 
 const helpCommand = {
   path: ['test', 'case', 'import'],
-  usage: 'attest test case import [options] <test-id> <path|->',
+  usage: 'tasdiq test case import [options] <test-id> <path|->',
   summary: 'Import direct cases into a test.',
   arguments: [{ usage: '<test-id>', description: 'test receiving the imported cases' }],
   options: [{ flags: '--map <destination=source>', description: 'mapping', repeatable: true }],
-  request_schema: 'attest.command-request',
-  examples: ['attest test case import smoke ./cases.jsonl --output json'],
+  request_schema: 'tasdiq.command-request',
+  examples: ['tasdiq test case import smoke ./cases.jsonl --output json'],
 };
 
 describe('CLI protocol contracts', () => {
@@ -94,7 +94,7 @@ describe('CLI protocol contracts', () => {
           likely_causes: ['An option or argument is missing.'],
           retryable: false,
           exit_code: 2,
-          repairs: ['attest help --output json'],
+          repairs: ['tasdiq help --output json'],
         },
       ],
     };

@@ -26,7 +26,7 @@ const CopyButton = ({ text, label }: { text: string; label: string }) => {
   return (
     <button
       type="button"
-      className="attest-mini-btn"
+      className="tasdiq-mini-btn"
       aria-label={state === 'idle' ? `Copy ${label}` : undefined}
       onClick={() => void copy()}
     >

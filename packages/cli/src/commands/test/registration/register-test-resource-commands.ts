@@ -4,10 +4,10 @@ import {
   testCheckSchema,
   type TestCheck,
   type TestResource,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { Option, type Command } from 'commander';
 
-import { AttestCliError } from '../../../errors/cli-error.js';
+import { TasdiqCliError } from '../../../errors/cli-error.js';
 import { setMutationHelp } from '../../../help/command-help.js';
 import {
   addMutationOptions,
@@ -51,7 +51,7 @@ const caseImportFromFlags = Effect.fn('caseImportFromFlags')(function* (options:
   if (cases !== undefined) return { source: cases, options: importRequestFields(source) };
 
   if (Object.values(source).some((value) => value !== undefined)) {
-    return yield* new AttestCliError(
+    return yield* new TasdiqCliError(
       'cli_usage',
       'These flags describe a case file, but there is none.',
       {
@@ -118,7 +118,7 @@ const passGateFromFlags = Effect.fn('passGateFromFlags')(function* ({
       const suggestion =
         /^\d+(?:\.\d+)?$/u.test(rate) && value > 1 && value <= 100 ? ` Did you mean ${rate}%?` : '';
 
-      return yield* new AttestCliError(
+      return yield* new TasdiqCliError(
         'cli_usage',
         `--min-pass-rate must be 0 to 1 or a percentage.${suggestion}`,
         { path: '--min-pass-rate' },
@@ -132,7 +132,7 @@ const passGateFromFlags = Effect.fn('passGateFromFlags')(function* ({
     const value = Number(maxFailures.trim() || NaN);
 
     if (!Number.isSafeInteger(value) || value < 0)
-      return yield* new AttestCliError(
+      return yield* new TasdiqCliError(
         'cli_usage',
         '--max-failures must be a non-negative integer.',
         { path: '--max-failures' },
@@ -201,9 +201,9 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
 
   setMutationHelp(add, {
     examples: [
-      'attest test add faq --agent support --cases ./faq.csv --check output-equals',
-      'attest test add faq --agent support --cases ./faq.csv --map input=question --map expected=answer --check output-contains',
-      'attest test add --from-json ./test-add.json --output json',
+      'tasdiq test add faq --agent support --cases ./faq.csv --check output-equals',
+      'tasdiq test add faq --agent support --cases ./faq.csv --map input=question --map expected=answer --check output-contains',
+      'tasdiq test add --from-json ./test-add.json --output json',
     ],
   });
 
@@ -243,9 +243,9 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
 
   setMutationHelp(edit, {
     examples: [
-      'attest test edit smoke --agent support-v2 --add-metric accuracy --dry-run',
-      'attest test edit smoke --turn-writer-agent customer',
-      'attest test edit --from-json ./test-edit.json --output json',
+      'tasdiq test edit smoke --agent support-v2 --add-metric accuracy --dry-run',
+      'tasdiq test edit smoke --turn-writer-agent customer',
+      'tasdiq test edit --from-json ./test-edit.json --output json',
     ],
   });
 
@@ -272,7 +272,7 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
     },
   });
 
-  setMutationHelp(rename, { examples: ['attest test rename smoke smoke-renamed --dry-run'] });
+  setMutationHelp(rename, { examples: ['tasdiq test rename smoke smoke-renamed --dry-run'] });
 
   const remove = addMutationOptions(
     test.command('remove').description('Remove one test.'),
@@ -300,7 +300,7 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
     },
   });
 
-  setMutationHelp(remove, { examples: ['attest test remove smoke --yes'] });
+  setMutationHelp(remove, { examples: ['tasdiq test remove smoke --yes'] });
 };
 
 export { registerTestResourceCommands };

@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AGENT_PROTOCOL, evalRunSchema, parseWithSchemaSync } from '@attest/contracts';
+import { AGENT_PROTOCOL, evalRunSchema, parseWithSchemaSync } from '@tasdiq/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type StoredCaseExecution } from '@attest/core';
+import { type StoredCaseExecution } from '@tasdiq/core';
 import { run as runEffect, openFixture, openReadonlyFixture } from './store-fixture.js';
 
 /** Keeps native stores under their fixture owner until teardown. */
@@ -68,7 +68,7 @@ const execution = (
 });
 
 const temporaryPath = async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-dashboard-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-dashboard-'));
   roots.push(root);
 
   return join(root, 'runs.db');
@@ -450,7 +450,7 @@ it('excludes probes and canonicalizes timestamp bounds', async () => {
 
   const run = await runEffect(
     store.createRun(
-      { schemaId: 'attest.agent-test', configHash: 'hash', configJson: '{}' },
+      { schemaId: 'tasdiq.agent-test', configHash: 'hash', configJson: '{}' },
       { id: '01K00000000000000000000009', createdAt: '2026-01-01T00:00:00Z' },
     ),
   );

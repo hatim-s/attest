@@ -4,7 +4,7 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import { lstat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { ProjectResources } from '@attest/contracts';
+import type { ProjectResources } from '@tasdiq/contracts';
 import {
   anchoredCall,
   AnchoredCleanup,

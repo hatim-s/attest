@@ -1,4 +1,4 @@
-import { ApiError } from '@attest/api/client';
+import { ApiError } from '@tasdiq/api/client';
 import { fileDiagnostics } from './failure.js';
 import { FileDiagnostics, FILE_ERRORS_TITLE } from './file-diagnostics.js';
 import '../../styles/compact/controls.css';
@@ -12,7 +12,7 @@ const ErrorNotice = ({ error }: { error: Error }) => {
 
   if (files.length > 0)
     return (
-      <div className="attest-error" role="alert">
+      <div className="tasdiq-error" role="alert">
         <p>{FILE_ERRORS_TITLE}</p>
         <FileDiagnostics diagnostics={files} />
       </div>
@@ -21,7 +21,7 @@ const ErrorNotice = ({ error }: { error: Error }) => {
   const diagnostics = error instanceof ApiError ? error.details : undefined;
 
   return (
-    <div className="attest-error" role="alert">
+    <div className="tasdiq-error" role="alert">
       <p>{error.message}</p>
       {diagnostics !== undefined && (
         <dl>

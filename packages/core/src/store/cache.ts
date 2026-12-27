@@ -1,6 +1,6 @@
 import type * as Effect from 'effect/Effect';
 import type { StoreError } from './store-error.js';
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 
 type CacheKind = 'agent' | 'judge';
 

@@ -31,13 +31,13 @@ const storedRunFields = {
   summary: Schema.optional(evalRunSummarySchema),
 };
 
-/** One stored run as `attest list runs` lists it. */
+/** One stored run as `tasdiq list runs` lists it. */
 const storedRunSchema = Schema.Struct(storedRunFields);
 
 /** Which cases of a run to list; `failing` means every case that did not pass. */
 const caseFilterSchema = Schema.Literals(['all', 'failing']);
 
-/** One stored run with a bounded list of its cases, as `attest show run` prints it. */
+/** One stored run with a bounded list of its cases, as `tasdiq show run` prints it. */
 const runDetailSchema = Schema.Struct({
   ...storedRunFields,
   /** The filters and the sample with its seed, which repeat the run. Absent when it ran every case. */

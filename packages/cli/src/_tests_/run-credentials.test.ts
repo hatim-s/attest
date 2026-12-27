@@ -1,7 +1,7 @@
 import { chmod, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { parseWithSchemaSync, stripStruct } from '@attest/contracts';
+import { parseWithSchemaSync, stripStruct } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 
@@ -95,7 +95,7 @@ it('grades a case with an HTTP service, which gets the request that a command ge
     {
       token: 'grade-token-81',
       body: {
-        protocol: 'attest.metric-evaluation',
+        protocol: 'tasdiq.metric-evaluation',
         case: { id: 'one', input: 'hi' },
         output: 'hello',
         trace: null,
@@ -134,7 +134,7 @@ it.each([
           failing_cases: [
             {
               reason:
-                'grade error: missing_credentials: UNSET_GRADE_TOKEN is not set. Set it in the environment that runs Attest.',
+                'grade error: missing_credentials: UNSET_GRADE_TOKEN is not set. Set it in the environment that runs Tasdiq.',
               metrics: [
                 { metric_id: 'grade', status: 'error', kind: 'missing_credentials' },
                 { metric_id: 'same', status: 'evaluated', pass: true },
@@ -155,7 +155,7 @@ it('does not call a missing variable of a metric test worth another try', async 
   await writeFile(
     join(root, 'fixture.json'),
     JSON.stringify({
-      schema: 'attest.metric-test-fixture',
+      schema: 'tasdiq.metric-test-fixture',
       case: { id: 'one', input: 'hi' },
       output: 'hello',
       trace: null,
@@ -171,7 +171,7 @@ it('does not call a missing variable of a metric test worth another try', async 
       error: {
         code: 'metric_infrastructure_failed',
         message:
-          'Metric test failed: UNSET_GRADE_TOKEN is not set. Set it in the environment that runs Attest.',
+          'Metric test failed: UNSET_GRADE_TOKEN is not set. Set it in the environment that runs Tasdiq.',
         retryable: false,
       },
     },
@@ -195,7 +195,7 @@ it('names the missing variable of an agent in a run and in a connection test', a
         failing_cases: [
           {
             reason:
-              'missing_credentials: UNSET_SHOP_TOKEN is not set. Set it in the environment that runs Attest.',
+              'missing_credentials: UNSET_SHOP_TOKEN is not set. Set it in the environment that runs Tasdiq.',
           },
         ],
       },
@@ -208,7 +208,7 @@ it('names the missing variable of an agent in a run and in a connection test', a
     error: {
       code: 'invocation_failed',
       message:
-        'Agent test failed: UNSET_SHOP_TOKEN is not set. Set it in the environment that runs Attest.',
+        'Agent test failed: UNSET_SHOP_TOKEN is not set. Set it in the environment that runs Tasdiq.',
       retryable: false,
       details: { invocation_code: 'missing_credentials' },
     },
@@ -221,7 +221,7 @@ it('refuses a secret file that other users can open, and says how to repair it',
   await chmod(join(root, 'shop.key'), 0o644);
 
   const definition = {
-    schema: 'attest.agent',
+    schema: 'tasdiq.agent',
     id: 'shop',
     name: 'shop',
     transport: {

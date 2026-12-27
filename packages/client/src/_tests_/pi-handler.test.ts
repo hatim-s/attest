@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { parseWithSchemaSync, AGENT_PROTOCOL, traceSchema, type Span } from '@attest/contracts';
+import { parseWithSchemaSync, AGENT_PROTOCOL, traceSchema, type Span } from '@tasdiq/contracts';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -25,7 +25,7 @@ afterEach(async () => {
 });
 
 const temporaryDirectory = async (): Promise<string> => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-client-pi-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-client-pi-'));
 
   directories.push(directory);
 
@@ -37,7 +37,7 @@ const invocation: AgentInvocation = {
   run_id: '01J9Z3K4X5Y6Z7A8B9C0D1E2F3',
   case_id: 'case-1',
   input: { prompt: 'Write answer.ts' },
-  callback: { url: 'http://127.0.0.1:1/attest/completions/run/case', token: 'unused' },
+  callback: { url: 'http://127.0.0.1:1/tasdiq/completions/run/case', token: 'unused' },
 };
 
 const isAlive = (pid: number): boolean => {
@@ -147,7 +147,7 @@ describe('createPiHandler', { timeout: 15_000 }, () => {
   }, 15_000);
 
   it('keeps runner variables out of Pi and passes the handler env', async () => {
-    process.env.ATTEST_CLIENT_RUNNER_SECRET = 'runner-only';
+    process.env.TASDIQ_CLIENT_RUNNER_SECRET = 'runner-only';
 
     try {
       const handler = createPiHandler({
@@ -168,11 +168,11 @@ describe('createPiHandler', { timeout: 15_000 }, () => {
       );
 
       expect(env).toMatchObject({ PROVIDER_KEY: 'given', LC_ALL: 'C' });
-      expect(env).not.toHaveProperty('ATTEST_CLIENT_RUNNER_SECRET');
+      expect(env).not.toHaveProperty('TASDIQ_CLIENT_RUNNER_SECRET');
       expect(env).not.toHaveProperty('UNSET_KEY');
       expect(env.PATH?.split(':').every((entry) => entry.startsWith('/'))).toBe(true);
     } finally {
-      delete process.env.ATTEST_CLIENT_RUNNER_SECRET;
+      delete process.env.TASDIQ_CLIENT_RUNNER_SECRET;
     }
   });
 

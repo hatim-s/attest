@@ -1,6 +1,6 @@
 import { LocalError, type CallerPath } from '../../errors/index.js';
 import { SUGGESTION_LIMIT, didYouMean, findTypos } from '../../internal/find-typos.js';
-import { redactTyped } from '@attest/contracts';
+import { redactTyped } from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 
 /** What a lookup error says about each type: its name, and the commands that list and add it. */
@@ -39,9 +39,9 @@ const LISTED_ID_LIMIT = 10;
 const describeAvailable = (type: ResourceType, available: readonly string[] | undefined) => {
   const { add, list, plural } = RESOURCE_LOOKUPS[type];
 
-  if (available === undefined) return `Run \`attest ${list}\` to inspect available ids.`;
+  if (available === undefined) return `Run \`tasdiq ${list}\` to inspect available ids.`;
 
-  if (available.length === 0) return `There are no ${plural} yet. Add one with \`attest ${add}\`.`;
+  if (available.length === 0) return `There are no ${plural} yet. Add one with \`tasdiq ${add}\`.`;
   const omitted = available.length - LISTED_ID_LIMIT;
   const rest = omitted > 0 ? `, and ${omitted} more` : '';
 

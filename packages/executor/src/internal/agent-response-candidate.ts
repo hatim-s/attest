@@ -3,7 +3,7 @@ import type {
   AgentErrorResponse,
   InlineArtifact,
   JsonValue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 /** Extracted JSON fields awaiting the full native response and trace contract parser. */
 type AgentResponseCandidate = {

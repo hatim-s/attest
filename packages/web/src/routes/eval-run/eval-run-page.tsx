@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import type { RunRecord } from '@attest/core/records';
+import type { RunRecord } from '@tasdiq/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { useLiveProjectOverview } from '../../api/live-updates.js';
 import { evalSlicesQueryOptions } from '../../api/queries/evals.js';
@@ -37,7 +37,7 @@ const RunMeta = ({ run }: { run: RunRecord }) => {
   const branch = run.gitBranch ?? (run.gitSha === undefined ? undefined : shortSha(run.gitSha));
 
   return (
-    <p className="attest-sub attest-meta">
+    <p className="tasdiq-sub tasdiq-meta">
       <span>
         {formatStarted(run.createdAt)}, {took}
       </span>

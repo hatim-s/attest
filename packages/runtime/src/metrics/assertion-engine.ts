@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
-import { parseWithSchemaSync } from '@attest/contracts';
-import type { AssertionCheck, JsonValue, MetricResult } from '@attest/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
+import type { AssertionCheck, JsonValue, MetricResult } from '@tasdiq/contracts';
 
 import type { EvaluationDocument } from './evaluation-document.js';
 import { evaluateLeafCheck } from './internal/checks.js';

@@ -1,8 +1,8 @@
 {
-  "schema": "attest.command-request",
+  "schema": "tasdiq.command-request",
   "command": "agent.add",
   "agent": {
-    "schema": "attest.agent",
+    "schema": "tasdiq.agent",
     "id": "support",
     "name": "Support",
     "transport": {

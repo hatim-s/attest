@@ -1,5 +1,5 @@
 {
-  "name": "@attest/core",
+  "name": "@tasdiq/core",
   "version": "0.1.0-alpha.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -19,7 +19,7 @@
     }
   },
   "dependencies": {
-    "@attest/contracts": "workspace:*"
+    "@tasdiq/contracts": "workspace:*"
   },
   "scripts": {
     "build": "effect-tsgo tsc@7.0.2 --build tsconfig.build.json",

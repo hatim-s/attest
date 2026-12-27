@@ -1,4 +1,4 @@
-import { parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import { StoreError } from '../store/store-error.js';
 import { indexedTimestampSchema } from './dashboard-schemas.js';
 

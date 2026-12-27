@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import type { Command } from 'commander';
-import type { RegistryEntry } from '@attest/local/registry';
+import type { RegistryEntry } from '@tasdiq/local/registry';
 import { setCliCommandHelpMetadata } from '../../help/command-help.js';
 import { commonOption, outputFormat, outputOption } from '../shared/cli-options.js';
 import type { CommonCliOptions } from '../shared/cli-options.js';
@@ -28,12 +28,12 @@ type RegisteredProject = ReturnType<typeof toRegisteredProject>;
 /** One line per project: id, name and root, in registration order. */
 const renderProjectList = ({ items }: { items: readonly RegisteredProject[] }): string =>
   items.length === 0
-    ? 'No registered projects. Run `attest project register <dir>` to register one.'
+    ? 'No registered projects. Run `tasdiq project register <dir>` to register one.'
     : items
         .map(({ id, name, root }) => `  ${id}  ${toTerminalLine(name)}  ${toTerminalLine(root)}`)
         .join('\n');
 
-/** Adds `list`, `register` and `unregister` to `attest project`, over the global registry. */
+/** Adds `list`, `register` and `unregister` to `tasdiq project`, over the global registry. */
 const registerProjectRegistryCommands = (
   project: Command,
   { io, registryPath, submit, workingDirectory }: CommandContext,
@@ -62,7 +62,7 @@ const registerProjectRegistryCommands = (
 
   const register = project
     .command('register')
-    .description('Register a project directory so `attest web --all` serves it.')
+    .description('Register a project directory so `tasdiq web --all` serves it.')
     .argument('[directory]', 'project directory', '.')
     .option('--name <name>', 'display name; defaults to the manifest name or directory name')
     .addOption(commonOption(outputOption()))
@@ -94,7 +94,7 @@ const registerProjectRegistryCommands = (
   const unregister = project
     .command('unregister')
     .description('Remove a project from the registry; its files stay untouched.')
-    .argument('<id>', 'id from `attest project list`, or the project directory')
+    .argument('<id>', 'id from `tasdiq project list`, or the project directory')
     .addOption(commonOption(outputOption()))
     .action((id: string, options: CommonCliOptions) =>
       submit(
@@ -114,11 +114,11 @@ const registerProjectRegistryCommands = (
       ),
     );
 
-  setCliCommandHelpMetadata(list, { examples: ['attest project list --output json'] });
+  setCliCommandHelpMetadata(list, { examples: ['tasdiq project list --output json'] });
   setCliCommandHelpMetadata(register, {
-    examples: ['attest project register', 'attest project register ../support --name Support'],
+    examples: ['tasdiq project register', 'tasdiq project register ../support --name Support'],
   });
-  setCliCommandHelpMetadata(unregister, { examples: ['attest project unregister support'] });
+  setCliCommandHelpMetadata(unregister, { examples: ['tasdiq project unregister support'] });
 };
 
 export { registerProjectRegistryCommands };

@@ -1,5 +1,5 @@
-import type { cliStdoutSchema } from '@attest/contracts';
-import type { StreamFormat } from '@attest/contracts';
+import type { cliStdoutSchema } from '@tasdiq/contracts';
+import type { StreamFormat } from '@tasdiq/contracts';
 
 type ReadInput = () => Promise<string>;
 

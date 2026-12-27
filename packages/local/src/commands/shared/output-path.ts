@@ -37,7 +37,7 @@ type OutputPathOptions = {
 const refusedPathError = ({ source }: OutputPathOptions, message: string, hint: string) =>
   new LocalError('output_path_invalid', message, { path: source, hint });
 
-/** The path is allowed, but the disk did not let Attest check or write it. */
+/** The path is allowed, but the disk did not let Tasdiq check or write it. */
 const outputWriteError = (
   { source }: OutputPathOptions,
   message: string,
@@ -65,8 +65,8 @@ const notFileError = (options: OutputPathOptions, path: string) =>
     'Add a file name to the path.',
   );
 
-/** What Attest keeps in a project: the manifest, the authored resources and the run store. */
-const PROJECT_FILES = [PROJECT_MANIFEST_FILE, 'attest', '.attest'];
+/** What Tasdiq keeps in a project: the manifest, the authored resources and the run store. */
+const PROJECT_FILES = [PROJECT_MANIFEST_FILE, 'tasdiq', '.tasdiq'];
 
 /** Suggests the same file name in a folder of the project. */
 const containedExample = (path: string): string => {
@@ -143,7 +143,7 @@ const assertNotInputFile = Effect.fn('assertNotInputFile')(function* (
 });
 
 /**
- * Refuses an output path that belongs to Attest, whoever named it: a result written over the
+ * Refuses an output path that belongs to Tasdiq, whoever named it: a result written over the
  * manifest, a resource or the run store would destroy the project. The project is the one that
  * holds the file, which need not be the one the command works on. Runs before missing folders are
  * created, so a refused path leaves none behind.
@@ -168,7 +168,7 @@ const assertNotProjectFile = Effect.fn('assertNotProjectFile')(function* (
 
   return yield* refusedPathError(
     options,
-    `The ${options.label} path ${path} belongs to the Attest project, so nothing may be written there.`,
+    `The ${options.label} path ${path} belongs to the Tasdiq project, so nothing may be written there.`,
     `Pass a path outside ${PROJECT_FILES.join(', ')}, such as ${containedExample(path)}.`,
   );
 });
@@ -304,7 +304,7 @@ const assertReplaceableFile = Effect.fn('assertReplaceableFile')(function* (
 
   return yield* refusedPathError(
     options,
-    `The file at ${outputPath} is not a ${options.label} file, so Attest does not replace it.`,
+    `The file at ${outputPath} is not a ${options.label} file, so Tasdiq does not replace it.`,
     `Pass another path, such as ${containedExample(outputPath)}, or delete the file first.`,
   );
 });
@@ -316,7 +316,7 @@ const assertReplaceableFile = Effect.fn('assertReplaceableFile')(function* (
 const preflightOutputFile = (outputPath: string, options: OutputPathOptions) =>
   Effect.tryPromise({
     try: async () => {
-      const probe = join(dirname(outputPath), `.attest-output-${randomUUID()}.tmp`);
+      const probe = join(dirname(outputPath), `.tasdiq-output-${randomUUID()}.tmp`);
       await writeFile(probe, '', { flag: 'wx', mode: 0o600 });
       await unlink(probe);
     },

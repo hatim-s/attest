@@ -9,7 +9,7 @@
     },
     "schema": {
       "enum": [
-        "attest.cli-event"
+        "tasdiq.cli-event"
       ],
       "type": "string"
     },

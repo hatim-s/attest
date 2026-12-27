@@ -48,7 +48,7 @@ const withRegistryLock = <A, E extends Error, R>(
               file: lockPath,
               hint:
                 errnoCode(cause) === 'EEXIST'
-                  ? `Another Attest command is updating the registry. If none is running, delete ${lockPath} and retry.`
+                  ? `Another Tasdiq command is updating the registry. If none is running, delete ${lockPath} and retry.`
                   : 'Check that the registry directory is writable and that no parent is a symbolic link, then retry.',
               cause,
             }),

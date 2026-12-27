@@ -108,7 +108,7 @@ const droppedOtlpTraceWarning = (candidate: unknown): ContractWarning | undefine
 
   return {
     path: 'trace',
-    message: 'Dropped an OTLP trace. Expected an attest.trace document.',
+    message: 'Dropped an OTLP trace. Expected an tasdiq.trace document.',
     code: 'invalid_trace',
   };
 };

@@ -13,13 +13,13 @@ process.stdin.on('end', () => {
   const request = JSON.parse(input);
   process.stdout.write(
     JSON.stringify({
-      protocol: 'attest.agent-invocation',
+      protocol: 'tasdiq.agent-invocation',
       output: {
         argv: process.argv.slice(3),
         handshake: {
-          case_id: process.env.ATTEST_CASE_ID,
-          protocol: process.env.ATTEST_PROTOCOL,
-          run_id: process.env.ATTEST_RUN_ID,
+          case_id: process.env.TASDIQ_CASE_ID,
+          protocol: process.env.TASDIQ_PROTOCOL,
+          run_id: process.env.TASDIQ_RUN_ID,
         },
         input: request.input,
       },

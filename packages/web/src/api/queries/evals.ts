@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { queryOptions } from '@tanstack/react-query';
-import type { EvalRunsQuery } from '@attest/api/contract';
+import type { EvalRunsQuery } from '@tasdiq/api/contract';
 import type { DashboardSource } from '../dashboard-source.js';
 import { queryKeys } from '../query-keys.js';
 import { refreshPolicy } from './refresh.js';

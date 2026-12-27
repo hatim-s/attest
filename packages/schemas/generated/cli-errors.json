@@ -56,7 +56,7 @@
     },
     "schema": {
       "enum": [
-        "attest.cli-errors"
+        "tasdiq.cli-errors"
       ],
       "type": "string"
     }

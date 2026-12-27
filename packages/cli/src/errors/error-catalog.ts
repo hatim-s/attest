@@ -4,9 +4,9 @@ import {
   cliErrorCatalogSchema,
   type CliErrorCatalog,
   type CliErrorDefinition,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
-import type { LocalErrorCode } from '@attest/local';
+import type { LocalErrorCode } from '@tasdiq/local';
 
 type CliErrorCode = LocalErrorCode | 'web_port_in_use';
 
@@ -16,21 +16,21 @@ const CLI_ERROR_DEFINITIONS = {
     likely_causes: ['The CLI session expired or was revoked.'],
     retryable: false,
     exit_code: 2,
-    repairs: ['Run attest cloud login --url <cloud-origin>.'],
+    repairs: ['Run tasdiq cloud login --url <cloud-origin>.'],
   },
   cloud_credentials_invalid: {
     meaning: 'Cloud environment credentials are invalid.',
     likely_causes: ['The cloud URL/token pair is incomplete or malformed.'],
     retryable: false,
     exit_code: 2,
-    repairs: ['Set both ATTEST_CLOUD_URL and ATTEST_CLOUD_TOKEN, or unset both.'],
+    repairs: ['Set both TASDIQ_CLOUD_URL and TASDIQ_CLOUD_TOKEN, or unset both.'],
   },
   cloud_credentials_failed: {
     meaning: 'Private cloud credentials could not be saved.',
     likely_causes: ['The credential directory is not writable.'],
     retryable: true,
     exit_code: 4,
-    repairs: ['Check permissions for the cloud directory under ATTEST_HOME (default ~/.attest).'],
+    repairs: ['Check permissions for the cloud directory under TASDIQ_HOME (default ~/.tasdiq).'],
   },
   cloud_request_failed: {
     meaning: 'The cloud rejected the request.',
@@ -107,14 +107,14 @@ const CLI_ERROR_DEFINITIONS = {
     likely_causes: ['A required flag or command-request field was omitted.'],
     retryable: false,
     exit_code: 2,
-    repairs: ['Run `attest help <command> --output json` and supply every required value.'],
+    repairs: ['Run `tasdiq help <command> --output json` and supply every required value.'],
   },
   cli_usage: {
     meaning: 'The command line does not match the registered command grammar.',
     likely_causes: ['A command, argument, option, or option value is invalid.'],
     retryable: false,
     exit_code: 2,
-    repairs: ['Run `attest help --output json` and use a registered command path.'],
+    repairs: ['Run `tasdiq help --output json` and use a registered command path.'],
   },
   init_conflict: {
     meaning: 'Project initialization would replace an existing file.',
@@ -135,21 +135,21 @@ const CLI_ERROR_DEFINITIONS = {
     likely_causes: ['An unclassified implementation or dependency error occurred.'],
     retryable: false,
     exit_code: 4,
-    repairs: ['Retry with the latest Attest version and report the stable error details.'],
+    repairs: ['Retry with the latest Tasdiq version and report the stable error details.'],
   },
   invocation_failed: {
     meaning: 'An agent invocation failed at the infrastructure boundary.',
     likely_causes: ['The agent process or transport did not produce a valid response.'],
     retryable: true,
     exit_code: 4,
-    repairs: ['Run `attest agent test <agent-id>` and repair the reported transport failure.'],
+    repairs: ['Run `tasdiq agent test <agent-id>` and repair the reported transport failure.'],
   },
   metric_infrastructure_failed: {
     meaning: 'A metric could not execute at the infrastructure boundary.',
     likely_causes: ['A judge provider, executable metric, or HTTP metric was unavailable.'],
     retryable: true,
     exit_code: 4,
-    repairs: ['Run `attest metric test <metric-id> --fixture <path>` and repair the failure.'],
+    repairs: ['Run `tasdiq metric test <metric-id> --fixture <path>` and repair the failure.'],
   },
   output_exists: {
     meaning: 'The requested output path already exists.',
@@ -191,14 +191,14 @@ const CLI_ERROR_DEFINITIONS = {
   },
   project_lock_stale: {
     meaning: 'A dead local process left a lock this command could not reclaim.',
-    likely_causes: ['A prior Attest mutation was interrupted before releasing its lock.'],
+    likely_causes: ['A prior Tasdiq mutation was interrupted before releasing its lock.'],
     retryable: false,
     exit_code: 3,
-    repairs: ['Check write access and run `attest project validate` to recover.'],
+    repairs: ['Check write access and run `tasdiq project validate` to recover.'],
   },
   project_locked: {
     meaning: 'Another live process owns the project mutation lock.',
-    likely_causes: ['A concurrent Attest mutation is still running.'],
+    likely_causes: ['A concurrent Tasdiq mutation is still running.'],
     retryable: true,
     exit_code: 3,
     repairs: ['Wait for the owner to finish; never remove a live lock.'],
@@ -219,7 +219,7 @@ const CLI_ERROR_DEFINITIONS = {
   },
   project_recovery_required: {
     meaning: 'An interrupted project transaction cannot be recovered without human repair.',
-    likely_causes: ['A project file changed outside Attest after the transaction was interrupted.'],
+    likely_causes: ['A project file changed outside Tasdiq after the transaction was interrupted.'],
     retryable: false,
     exit_code: 3,
     repairs: [
@@ -232,7 +232,7 @@ const CLI_ERROR_DEFINITIONS = {
     retryable: false,
     exit_code: 4,
     repairs: [
-      'Run attest project validate in this project to finish cleanup. Do not repeat the mutation.',
+      'Run tasdiq project validate in this project to finish cleanup. Do not repeat the mutation.',
     ],
   },
   project_transaction_failed: {
@@ -248,23 +248,23 @@ const CLI_ERROR_DEFINITIONS = {
     meaning: 'The global project registry could not be read.',
     likely_causes: [
       'projects.json was edited by hand or is not a registry file.',
-      'projects.json or a directory below ATTEST_HOME (default ~/.attest) is a symbolic link.',
-      'projects.json grants access to other users; Attest writes it with mode 0600.',
+      'projects.json or a directory below TASDIQ_HOME (default ~/.tasdiq) is a symbolic link.',
+      'projects.json grants access to other users; Tasdiq writes it with mode 0600.',
     ],
     retryable: false,
     exit_code: 2,
-    repairs: ['Fix or delete the registry file, then run `attest project register <dir>` again.'],
+    repairs: ['Fix or delete the registry file, then run `tasdiq project register <dir>` again.'],
   },
   registry_write_failed: {
     meaning: 'The global project registry could not be saved.',
     likely_causes: [
       'The registry directory is not writable or a parent is a symbolic link.',
-      'Another Attest command held projects.json.lock for ten seconds, or a crashed one left it behind.',
+      'Another Tasdiq command held projects.json.lock for ten seconds, or a crashed one left it behind.',
     ],
     retryable: true,
     exit_code: 4,
     repairs: [
-      'Check permissions for ATTEST_HOME (default ~/.attest), then run `attest project register <dir>`.',
+      'Check permissions for TASDIQ_HOME (default ~/.tasdiq), then run `tasdiq project register <dir>`.',
     ],
   },
   resource_not_found: {
@@ -282,7 +282,7 @@ const CLI_ERROR_DEFINITIONS = {
     repairs: ['Use the reported message to repair the run boundary and retry.'],
   },
   trace_convert_failed: {
-    meaning: 'Trace conversion could not produce a valid Attest trace.',
+    meaning: 'Trace conversion could not produce a valid Tasdiq trace.',
     likely_causes: ['The input is malformed, ambiguous, or contains no selected trace.'],
     retryable: false,
     exit_code: 2,
@@ -298,7 +298,7 @@ const getCliErrorDefinition = (code: CliErrorCode): CliErrorDefinition => ({
   ...CLI_ERROR_DEFINITIONS[code],
 });
 
-/** Builds the registry printed by `attest errors`, in the alphabetical order it is authored in. */
+/** Builds the registry printed by `tasdiq errors`, in the alphabetical order it is authored in. */
 const createCliErrorCatalog = (): CliErrorCatalog =>
   parseWithSchemaSync(cliErrorCatalogSchema, {
     schema: CLI_ERROR_CATALOG_SCHEMA_ID,

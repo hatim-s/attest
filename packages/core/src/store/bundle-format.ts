@@ -1,5 +1,5 @@
-import { stripStruct, SchemaDecodeError } from '@attest/contracts';
-import { parseWithSchema } from '@attest/contracts';
+import { stripStruct, SchemaDecodeError } from '@tasdiq/contracts';
+import { parseWithSchema } from '@tasdiq/contracts';
 
 type CreateContentHasherResult = { add(line: string): void; digest(): string };
 
@@ -14,7 +14,7 @@ import { formatRecordIssues } from './internal/record-validation.js';
 import { StoreError } from './store-error.js';
 import type { CaseRecord, RunRecord } from './types.js';
 
-const BUNDLE_SCHEMA_ID = 'attest.bundle';
+const BUNDLE_SCHEMA_ID = 'tasdiq.bundle';
 
 const bundleLineSchema = Schema.Union([
   stripStruct({

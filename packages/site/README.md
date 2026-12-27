@@ -1,9 +1,11 @@
-# Attest marketing site
+# Tasdiq marketing site
 
-`index.html` contains the page, styles, theme controls, scroll branches, and canvas animation.
-Google Fonts remains its only external asset dependency.
+The landing page follows a refund agent through two jumps. Each fence represents
+a required tool call. The header swatch opens the palette and typeface picker.
+Night with Geist is the default. Share a pairing by copying the address, for
+example `#juniper/space` or `#aubergine/fraunces`. Palette-only links also work.
 
-From the repository root:
+From the repository root, run `bun install --frozen-lockfile`, then choose a command.
 
 ```sh
 bun run --cwd packages/site dev
@@ -11,10 +13,18 @@ bun run --cwd packages/site build
 bun run --cwd packages/site preview
 ```
 
-Dev and preview use `http://127.0.0.1:8735`. Refresh the browser after editing HTML.
-The root `bun run build` also builds this workspace through Turborepo.
-Deploy `packages/site/dist` to any static host. No server runtime is needed.
+Dev and preview use `http://127.0.0.1:8735`. Refresh after editing in dev.
+The root build also produces `packages/site/dist/index.html`. Open that file
+directly or deploy the directory to a static host.
 
-The waitlist form retains the supplied HTML's placeholder behavior: it prevents
-submission and does not save email addresses. Connecting a mailing service is a
-separate change.
+Edit the copy in `index.html` and shared palettes and typefaces in
+`../web/src/appearance/`. The build embeds Three.js, the model and the same
+Latin font files as the dashboard. Georgia uses the system font.
+In `src/scene/`, `main.js` sets the scroll timing, `shots.js` frames each scene,
+and `motion.js` places the horse and rails. Reduced motion uses still poses.
+The copy stays readable without WebGL.
+
+The porcelain model uses the rig and animation clips from
+[Horse by Quaternius](https://poly.pizza/m/qvTrSG9pZF), released under CC0 1.0.
+The sculpt, hooves and shadow mesh are custom. The build includes the Three.js
+MIT license in the HTML.

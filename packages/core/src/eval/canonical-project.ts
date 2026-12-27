@@ -1,7 +1,7 @@
-import { isJsonObject } from '@attest/contracts';
+import { isJsonObject } from '@tasdiq/contracts';
 import { createHash } from 'node:crypto';
 
-import type { DatasetResource, JsonValue, ProjectManifest } from '@attest/contracts';
+import type { DatasetResource, JsonValue, ProjectManifest } from '@tasdiq/contracts';
 import { canonicalStringify, contentHash } from '../internal/canonical-json.js';
 
 /** Serializes ordered JSONL records with one canonical newline separator and no trailing newline. */

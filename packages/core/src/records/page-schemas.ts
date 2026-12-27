@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
-import { stripStruct } from '@attest/contracts';
-import { parseWithSchema } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
+import { parseWithSchema } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
 import { StoreError } from '../store/store-error.js';

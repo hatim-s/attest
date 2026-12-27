@@ -1,7 +1,7 @@
 import * as Data from 'effect/Data';
 
-import { foreignMessage } from '@attest/contracts';
-import type { StoredMetricEvaluation } from '@attest/core';
+import { foreignMessage } from '@tasdiq/contracts';
+import type { StoredMetricEvaluation } from '@tasdiq/core';
 import type { CaseExecution } from './types.js';
 
 const MAXIMUM_ERROR_MESSAGE_LENGTH = 512;

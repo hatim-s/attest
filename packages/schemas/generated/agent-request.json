@@ -49,7 +49,7 @@
     },
     "protocol": {
       "enum": [
-        "attest.agent-invocation"
+        "tasdiq.agent-invocation"
       ],
       "type": "string"
     },

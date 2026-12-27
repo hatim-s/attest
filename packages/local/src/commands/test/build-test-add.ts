@@ -5,7 +5,7 @@ import {
   type ProjectResources,
   type TestCase,
   type TestCheck,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError } from '../../errors/index.js';
@@ -81,7 +81,7 @@ const assertReferences = Effect.fn('assertReferences')(function* (
   { check, test }: TestAddRequest,
 ) {
   yield* assertNewId('test', project.tests, test.id, {
-    hint: `Run \`attest test edit ${test.id}\` to change an existing test.`,
+    hint: `Run \`tasdiq test edit ${test.id}\` to change an existing test.`,
     path: '/test/id',
   });
   yield* findResource('agent', project.agents, test.agent_id, '/test/agent_id');

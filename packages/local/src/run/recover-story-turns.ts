@@ -4,14 +4,14 @@ import * as Effect from 'effect/Effect';
 import * as Struct from 'effect/Struct';
 import * as Schema from 'effect/Schema';
 
-import { isJsonObject, parseWithSchema } from '@attest/contracts';
+import { isJsonObject, parseWithSchema } from '@tasdiq/contracts';
 import {
   storedCaseExecutionSchema,
   storedStoryTurnSchema,
   type RunRecord,
   type RunStore,
   type StoredStoryTurn,
-} from '@attest/core';
+} from '@tasdiq/core';
 
 import { LocalError } from '../errors/index.js';
 import { errnoCode } from '../internal/errno-code.js';

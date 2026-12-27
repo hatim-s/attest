@@ -1,4 +1,4 @@
-import { SandboxAttemptCleanupError } from '@attest/executor';
+import { SandboxAttemptCleanupError } from '@tasdiq/executor';
 import * as Cause from 'effect/Cause';
 import * as Scope from 'effect/Scope';
 import * as Exit from 'effect/Exit';
@@ -19,10 +19,10 @@ import {
   evalRunSchema,
   parseAgentResponse,
   type EvalRun,
-} from '@attest/contracts';
-import { type CacheStore } from '@attest/core';
-import { AgentInvocationError, invokeVercelSandboxAgent } from '@attest/executor';
-import { EvalCaseStageError, type ResolvedEvalCase } from '@attest/runtime';
+} from '@tasdiq/contracts';
+import { type CacheStore } from '@tasdiq/core';
+import { AgentInvocationError, invokeVercelSandboxAgent } from '@tasdiq/executor';
+import { EvalCaseStageError, type ResolvedEvalCase } from '@tasdiq/runtime';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { createEvalCaseRunner } from '../eval-agent-runner.js';
@@ -144,20 +144,20 @@ afterEach(async () => {
 
 describe('sandbox eval lifecycle integration', () => {
   test('runs post-agent lifecycle hooks in order with case and worker environment', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'attest-sandbox-stage-hooks-'));
+    const root = await mkdtemp(join(tmpdir(), 'tasdiq-sandbox-stage-hooks-'));
     directories.push(root);
     await writeFile(
       join(root, 'record-stage.mjs'),
       `
       import { appendFile } from 'node:fs/promises';
       import { join } from 'node:path';
-      await appendFile(join(process.env.ATTEST_PROJECT_ROOT, 'stages.jsonl'), JSON.stringify({
+      await appendFile(join(process.env.TASDIQ_PROJECT_ROOT, 'stages.jsonl'), JSON.stringify({
         phase: process.argv[2],
-        caseId: process.env.ATTEST_CASE_ID,
-        testId: process.env.ATTEST_TEST_ID,
-        workerIndex: process.env.ATTEST_WORKER_INDEX,
-        workerDirectory: process.env.ATTEST_WORKER_DIRECTORY,
-        outcome: process.env.ATTEST_CASE_OUTCOME,
+        caseId: process.env.TASDIQ_CASE_ID,
+        testId: process.env.TASDIQ_TEST_ID,
+        workerIndex: process.env.TASDIQ_WORKER_INDEX,
+        workerDirectory: process.env.TASDIQ_WORKER_DIRECTORY,
+        outcome: process.env.TASDIQ_CASE_OUTCOME,
       }) + '\\n');
     `,
     );
@@ -218,7 +218,7 @@ describe('sandbox eval lifecycle integration', () => {
   test.each(['after_agent', 'after_evaluation'] as const)(
     'retains agent evidence when the local %s hook fails',
     async (stage) => {
-      const root = await mkdtemp(join(tmpdir(), `attest-sandbox-${stage}-`));
+      const root = await mkdtemp(join(tmpdir(), `tasdiq-sandbox-${stage}-`));
       directories.push(root);
       await writeFile(join(root, 'fail-hook.mjs'), 'process.exit(7);\n');
 
@@ -254,7 +254,7 @@ describe('sandbox eval lifecycle integration', () => {
   );
 
   test('latches sandbox cleanup uncertainty before a failing after_agent hook', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'attest-sandbox-after-agent-cleanup-'));
+    const root = await mkdtemp(join(tmpdir(), 'tasdiq-sandbox-after-agent-cleanup-'));
     directories.push(root);
     await writeFile(join(root, 'fail-hook.mjs'), 'process.exit(7);\n');
 
@@ -314,7 +314,7 @@ describe('sandbox eval lifecycle integration', () => {
   });
 
   test('publishes artifacts before after_case and reuses the emptied worker directory', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'attest-sandbox-hooks-'));
+    const root = await mkdtemp(join(tmpdir(), 'tasdiq-sandbox-hooks-'));
     directories.push(root);
     await writeFile(
       join(root, 'collect.mjs'),
@@ -322,7 +322,7 @@ describe('sandbox eval lifecycle integration', () => {
       import { readFile, rm, writeFile } from 'node:fs/promises';
       import { join } from 'node:path';
       const content = await readFile('X', 'utf8');
-      await writeFile(join(process.env.ATTEST_PROJECT_ROOT, process.env.ATTEST_CASE_ID + '.collected'), content);
+      await writeFile(join(process.env.TASDIQ_PROJECT_ROOT, process.env.TASDIQ_CASE_ID + '.collected'), content);
       await rm('X');
     `,
     );
@@ -358,7 +358,7 @@ describe('sandbox eval lifecycle integration', () => {
   });
 
   test('gives concurrent cases separate artifact directories without workers', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'attest-sandbox-artifacts-'));
+    const root = await mkdtemp(join(tmpdir(), 'tasdiq-sandbox-artifacts-'));
     directories.push(root);
     const run = await createRun(undefined);
     sandboxInvoke.mockImplementation(publishArtifact);
@@ -388,7 +388,7 @@ describe('sandbox eval lifecycle integration', () => {
     await runNative(runner.cleanup?.(run.run_id) ?? Effect.void);
   });
   test('blocks worker reuse and retains cleanup ownership when the VM stop fails', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'attest-sandbox-cleanup-'));
+    const root = await mkdtemp(join(tmpdir(), 'tasdiq-sandbox-cleanup-'));
     directories.push(root);
     await writeFile(join(root, 'fail-after-case.mjs'), 'process.exit(7);\n');
 
@@ -441,7 +441,7 @@ const acquireNative = async <A, E extends Error>(operation: Effect.Effect<A, E, 
 };
 
 test('keeps a mixed after-agent Cause native and joins after-case cleanup', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-native-mixed-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-native-mixed-'));
   directories.push(root);
   // A .cjs hook works on both Node and Bun without changing project module mode.
   await writeFile(
@@ -499,7 +499,7 @@ test('keeps a mixed after-agent Cause native and joins after-case cleanup', asyn
 });
 
 test('projects private sandbox cleanup evidence without serializing the original secret', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-private-cleanup-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-private-cleanup-'));
   directories.push(root);
   const run = await createRun(undefined);
   const raw = { protocol: AGENT_PROTOCOL, output: { token: 'private-cleanup-secret' } };
@@ -545,7 +545,7 @@ test('projects private sandbox cleanup evidence without serializing the original
 });
 
 test('retains the earlier retry through private terminal cleanup projection and redaction without replay', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-retry-cleanup-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-retry-cleanup-'));
   directories.push(root);
   const run = await createRun(undefined);
   const controller = new AbortController();

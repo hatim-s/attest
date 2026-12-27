@@ -4,10 +4,10 @@ import {
   redactTyped,
   serializeContractSchema,
   type JsonValue,
-} from '@attest/contracts';
-import { didYouMean, findTypos } from '@attest/local';
+} from '@tasdiq/contracts';
+import { didYouMean, findTypos } from '@tasdiq/local';
 
-import { AttestCliError } from '../../errors/cli-error.js';
+import { TasdiqCliError } from '../../errors/cli-error.js';
 
 type SchemaListItem = {
   id: string;
@@ -20,13 +20,13 @@ type SchemaListResult = { resource_type: 'schema'; items: SchemaListItem[] };
 
 type SchemaPrintResult = SchemaListItem & { schema: JsonValue };
 
-const LIST_HINT = 'Run `attest schema list` to see every id.';
+const LIST_HINT = 'Run `tasdiq schema list` to see every id.';
 
 /** Every contract schema under the id `schema print` accepts, sorted by that id. */
 const listSchemas = (): SchemaListItem[] =>
   [...CONTRACT_JSON_SCHEMAS]
     .map(([file, { documentId }]) => {
-      const item: SchemaListItem = { id: `attest.${file.replace(/\.json$/u, '')}`, file };
+      const item: SchemaListItem = { id: `tasdiq.${file.replace(/\.json$/u, '')}`, file };
 
       return documentId === undefined ? item : { ...item, document_id: documentId };
     })
@@ -38,12 +38,12 @@ const runSchemaListCommand = (): SchemaListResult => ({
 });
 
 /**
- * Finds one schema by `attest.agent`, `agent.json` or `agent`. An id that a document carries also
+ * Finds one schema by `tasdiq.agent`, `agent.json` or `agent`. An id that a document carries also
  * works, unless several schemas share it.
  */
 const findSchema = (name: string): SchemaListItem => {
   const schemas = listSchemas();
-  const id = `attest.${name.replace(/^attest\./u, '').replace(/\.json$/u, '')}`;
+  const id = `tasdiq.${name.replace(/^tasdiq\./u, '').replace(/\.json$/u, '')}`;
   const exact = schemas.find((schema) => schema.id === id);
 
   if (exact !== undefined) return exact;
@@ -54,7 +54,7 @@ const findSchema = (name: string): SchemaListItem => {
   if (shared !== undefined) {
     const ids = [shared, ...others].map((schema) => schema.id);
 
-    throw new AttestCliError('cli_usage', `${name} documents have ${ids.length} schemas.`, {
+    throw new TasdiqCliError('cli_usage', `${name} documents have ${ids.length} schemas.`, {
       path: '<schema-id>',
       hint: `Print one of them: ${ids.join(', ')}.`,
       details: { schema_ids: ids },
@@ -63,7 +63,7 @@ const findSchema = (name: string): SchemaListItem => {
 
   const suggestions = findTypos(id, schemas, (schema) => schema.id).map((schema) => schema.id);
 
-  throw new AttestCliError('resource_not_found', `There is no schema ${redactTyped(name)}.`, {
+  throw new TasdiqCliError('resource_not_found', `There is no schema ${redactTyped(name)}.`, {
     path: '<schema-id>',
     hint: `${didYouMean(suggestions.slice(0, 1))}${LIST_HINT}`,
   });

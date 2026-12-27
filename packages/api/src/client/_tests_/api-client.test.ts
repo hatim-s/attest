@@ -13,8 +13,8 @@ import {
   toDiffCase,
   type RunControl,
   type RunSource,
-} from '@attest/core';
-import type { CaseRecord, RunRecord } from '@attest/core/records';
+} from '@tasdiq/core';
+import type { CaseRecord, RunRecord } from '@tasdiq/core/records';
 import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,7 +25,7 @@ import { ApiError, ApiRequestError } from '../api-error.js';
 const runs: RunRecord[] = ['01ARZ3NDEKTSV4RRFFQ69G5FAV', '01ARZ3NDEKTSV4RRFFQ69G5FAW'].map(
   (id) => ({
     id,
-    schemaId: 'attest.project',
+    schemaId: 'tasdiq.project',
     configHash: id,
     configJson: '{}',
     createdAt: '2026-10-18T00:00:00.000Z',
@@ -43,7 +43,7 @@ const cases: CaseRecord[] = ['one', 'two'].map((caseId) => ({
   startedAt: '2026-10-18T00:00:00.000Z',
   durationMs: 10,
   request: {
-    protocol: 'attest.agent-invocation',
+    protocol: 'tasdiq.agent-invocation',
     run_id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
     case_id: caseId,
     input: {},
@@ -253,7 +253,7 @@ describe('ApiClient', () => {
 
     await expect(
       Effect.runPromiseExit(proxy.listRuns({ projectKey }, {})).then(valueFromExit),
-    ).rejects.toEqual(new ApiError(502, 'INVALID_RESPONSE', 'Attest API request failed (502).'));
+    ).rejects.toEqual(new ApiError(502, 'INVALID_RESPONSE', 'Tasdiq API request failed (502).'));
     const aborted = new DOMException('Aborted', 'AbortError');
 
     const cancelled = createApiClient({

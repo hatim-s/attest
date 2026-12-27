@@ -1,8 +1,8 @@
-import type { DatasetResource, ProjectResources, TestCase } from '@attest/contracts';
+import type { DatasetResource, ProjectResources, TestCase } from '@tasdiq/contracts';
 
 import type { ProjectDiagnostic } from '../project-errors.js';
 
-import type { ProjectContentHashes } from '@attest/core';
+import type { ProjectContentHashes } from '@tasdiq/core';
 
 type LoadedProject = ProjectResources & {
   contentHashes: ProjectContentHashes;

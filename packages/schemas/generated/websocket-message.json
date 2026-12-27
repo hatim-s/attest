@@ -5,7 +5,7 @@
   "properties": {
     "protocol": {
       "enum": [
-        "attest.websocket-message"
+        "tasdiq.websocket-message"
       ],
       "type": "string"
     },

@@ -1,8 +1,8 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import type { InvocationErrorCode, TurnWriterInput } from '@attest/contracts';
-import { canonicalStringify } from '@attest/core';
-import { AgentInvocationError } from '@attest/executor/invoke';
+import type { InvocationErrorCode, TurnWriterInput } from '@tasdiq/contracts';
+import { canonicalStringify } from '@tasdiq/core';
+import { AgentInvocationError } from '@tasdiq/executor/invoke';
 import type { ModelCallCode } from '../model-call/model-call-error.js';
 import type { ModelCallOptions } from '../model-call/model-call-policy.js';
 import { redactPromptDocument, type RedactPromptValue } from '../model-call/redact-prompt.js';

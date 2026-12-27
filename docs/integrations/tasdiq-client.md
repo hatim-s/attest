@@ -1,6 +1,6 @@
-# Attest client
+# Tasdiq client
 
-`@attest/client` has two parts:
+`@tasdiq/client` has two parts:
 
 - `runAgent` and `serveAgent` connect a Node function. See
   [native agents](./native.md#use-a-node-function). Most agents need only these.
@@ -15,7 +15,7 @@ The runner's API uses [Effect](https://effect.website).
 The packages are not on npm yet. Run `bun run release:pack` in the source checkout. Then, in your project:
 
 ```sh
-npm install /path/to/attest/dist/release/attest-{client,contracts}-*.tgz
+npm install /path/to/tasdiq/dist/release/tasdiq-{client,contracts}-*.tgz
 npm install effect@4.1.2
 ```
 
@@ -23,18 +23,18 @@ Save this as `runner.ts`:
 
 ```ts
 import { Effect } from 'effect';
-import { createAgentRunner } from '@attest/client';
-import { serveCallbackRunner } from '@attest/client/node';
-import { createPiHandler } from '@attest/client/pi';
+import { createAgentRunner } from '@tasdiq/client';
+import { serveCallbackRunner } from '@tasdiq/client/node';
+import { createPiHandler } from '@tasdiq/client/pi';
 
 /** Owns the listener and accepted invocations until an operator requests shutdown. */
 const program = Effect.scoped(
   Effect.gen(function* () {
-    const triggerToken = process.env.ATTEST_TRIGGER_TOKEN;
+    const triggerToken = process.env.TASDIQ_TRIGGER_TOKEN;
 
     // A missing token is a deployment mistake, so stop the process instead of recovering.
     if (triggerToken === undefined)
-      return yield* Effect.die(new Error('Set ATTEST_TRIGGER_TOKEN.'));
+      return yield* Effect.die(new Error('Set TASDIQ_TRIGGER_TOKEN.'));
 
     const runner = yield* createAgentRunner({
       handler: createPiHandler({
@@ -65,14 +65,14 @@ await Effect.runPromise(program);
 ```
 
 ```sh
-ATTEST_TRIGGER_TOKEN=change-me bun runner.ts
+TASDIQ_TRIGGER_TOKEN=change-me bun runner.ts
 ```
 
-In your Attest project, save this as `pi-agent.json`:
+In your Tasdiq project, save this as `pi-agent.json`:
 
 ```json
 {
-  "schema": "attest.agent",
+  "schema": "tasdiq.agent",
   "id": "pi",
   "name": "Pi coding agent",
   "transport": {
@@ -81,7 +81,7 @@ In your Attest project, save this as `pi-agent.json`:
     "trigger": {
       "url": "http://127.0.0.1:8790/",
       "method": "POST",
-      "headers": { "authorization": { "from_env": "ATTEST_TRIGGER_AUTHORIZATION" } }
+      "headers": { "authorization": { "from_env": "TASDIQ_TRIGGER_AUTHORIZATION" } }
     },
     "idempotency_header": "Idempotency-Key"
   },
@@ -91,9 +91,9 @@ In your Attest project, save this as `pi-agent.json`:
 ```
 
 ```sh
-export ATTEST_TRIGGER_AUTHORIZATION='Bearer change-me'
-attest agent import ./pi-agent.json --type json --as pi
-attest agent test pi --input 'Write hello.txt'
+export TASDIQ_TRIGGER_AUTHORIZATION='Bearer change-me'
+tasdiq agent import ./pi-agent.json --type json --as pi
+tasdiq agent test pi --input 'Write hello.txt'
 ```
 
 `packages/client/examples/` has this runner and a Pi extension.
@@ -111,9 +111,9 @@ You need:
 
 | Import                | Runs on            | Exports                                                              |
 | --------------------- | ------------------ | -------------------------------------------------------------------- |
-| `@attest/client`      | Node, Bun, Workers | `createAgentRunner` and the handler types.                           |
-| `@attest/client/node` | Node, Bun          | `runAgent`, `serveAgent`, `serveCallbackRunner`, `collectArtifacts`. |
-| `@attest/client/pi`   | Node, Bun          | `createPiHandler`.                                                   |
+| `@tasdiq/client`      | Node, Bun, Workers | `createAgentRunner` and the handler types.                           |
+| `@tasdiq/client/node` | Node, Bun          | `runAgent`, `serveAgent`, `serveCallbackRunner`, `collectArtifacts`. |
+| `@tasdiq/client/pi`   | Node, Bun          | `createPiHandler`.                                                   |
 
 The root entry imports no Node modules.
 
@@ -143,7 +143,7 @@ Trigger responses:
 | Status | When                                                                  |
 | ------ | --------------------------------------------------------------------- |
 | `202`  | Accepted. Body `{ "accepted": true, "run_id": ..., "case_id": ... }`. |
-| `400`  | Not JSON, not an `attest.agent-invocation`, or no `callback` field.   |
+| `400`  | Not JSON, not an `tasdiq.agent-invocation`, or no `callback` field.   |
 | `401`  | The `Authorization` header is not `Bearer <triggerToken>`.            |
 | `404`  | Any path other than `/`.                                              |
 | `405`  | Any method other than `POST` on `/`.                                  |
@@ -152,12 +152,12 @@ Trigger responses:
 | `503`  | The runner is closing.                                                |
 
 A trigger whose callback token was already admitted answers `202` again without starting a second
-handler, so Attest's idempotent trigger retries are safe. Two tests in one run can send the same
+handler, so Tasdiq's idempotent trigger retries are safe. Two tests in one run can send the same
 run and case id with different tokens; each gets its own handler.
 
 Completion delivery posts to `callback.url` with `Authorization: Bearer <callback.token>`. It
 makes up to three attempts, 250 ms and then 1 s apart, on confirmed `5xx` responses only. Any other
-non-`2xx` is final: Attest has already judged the completion (`401`, `409` duplicate, `413`
+non-`2xx` is final: Tasdiq has already judged the completion (`401`, `409` duplicate, `413`
 too large). Each attempt times out after 30 s.
 
 Failures the trigger response could no longer report go to `onError` with a `kind`:
@@ -284,7 +284,7 @@ trace and changed files.
 
 ### Trace
 
-The trace is an [`attest.trace`](../specs/trace-schema.md):
+The trace is an [`tasdiq.trace`](../specs/trace-schema.md):
 
 | Pi records                                    | Span                                          |
 | --------------------------------------------- | --------------------------------------------- |
@@ -301,13 +301,13 @@ rather than cut, because a cut JSON string no longer parses.
 
 Pi's RPC records have no timestamps. Span times are when the handler received each record,
 not times Pi reported. A trace keeps at most 1,000 spans and counts the rest in
-`attest.trace.dropped_spans`.
+`tasdiq.trace.dropped_spans`.
 
 ## Post the completion from inside Pi
 
-`packages/client/examples/pi-extension-attest-hook.ts` is a Pi extension that posts the
-completion itself on `agent_settled`, reading `ATTEST_CALLBACK_URL`, `ATTEST_CALLBACK_TOKEN`,
-`ATTEST_RUN_ID` and `ATTEST_CASE_ID`. Use it when your own process starts Pi. It reports the
+`packages/client/examples/pi-extension-tasdiq-hook.ts` is a Pi extension that posts the
+completion itself on `agent_settled`, reading `TASDIQ_CALLBACK_URL`, `TASDIQ_CALLBACK_TOKEN`,
+`TASDIQ_RUN_ID` and `TASDIQ_CASE_ID`. Use it when your own process starts Pi. It reports the
 final text or error only; the runner is the way to get artifacts and a trace.
 
 ## Security
@@ -318,4 +318,4 @@ final text or error only; the runner is the way to get artifacts and a trace.
 - Triggers must be `application/json`. A cross-origin page cannot send that without a CORS
   preflight, and the runner answers the preflight with `405`.
 - `triggerToken` is compared in time that depends only on its length. Neither token is logged.
-- Completions go wherever `callback.url` says. Only accept triggers from your own Attest.
+- Completions go wherever `callback.url` says. Only accept triggers from your own Tasdiq.

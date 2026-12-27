@@ -120,7 +120,7 @@ const runPiProcess = ({ argv, cwd, env, message, signal, timeoutMs, onRecord }: 
           if (record.type === 'agent_settled')
             publish({ kind: 'settled', aborted: record.aborted });
 
-          if (record.type === 'response' && record.id === 'attest-prompt') {
+          if (record.type === 'response' && record.id === 'tasdiq-prompt') {
             if (!record.success)
               publish({ kind: 'rejected', message: record.error ?? 'Pi rejected the prompt.' });
             else if (record.data?.disposition === 'handled') publish({ kind: 'handled' });
@@ -238,7 +238,7 @@ const runPiProcess = ({ argv, cwd, env, message, signal, timeoutMs, onRecord }: 
         restore(
           Effect.gen(function* () {
             child.stdin.write(
-              `${JSON.stringify({ id: 'attest-prompt', type: 'prompt', message })}\n`,
+              `${JSON.stringify({ id: 'tasdiq-prompt', type: 'prompt', message })}\n`,
             );
             const observed = yield* Deferred.await(terminal).pipe(Effect.timeoutOption(timeoutMs));
 

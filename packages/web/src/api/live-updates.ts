@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ProjectRunOverview } from '@attest/core/records';
+import type { ProjectRunOverview } from '@tasdiq/core/records';
 import type { DashboardSource } from './dashboard-source.js';
 import { projectOverviewQueryOptions } from './queries/projects.js';
 import { queryKeys, type ProjectScope } from './query-keys.js';

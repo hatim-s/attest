@@ -1,4 +1,4 @@
-import { stripStruct } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
 /** Portable token counts, kept when the selected provider reports them. */

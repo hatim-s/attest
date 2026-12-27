@@ -7,7 +7,7 @@ import {
   type FailingCaseList,
   type MetricOutcomes,
   type SampledCaseList,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import type { StoredStoryTurn } from './internal/record-schema.js';
 import { createMetricNamer } from './metric-names.js';

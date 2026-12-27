@@ -69,7 +69,7 @@ export {
   type AskedCorrection,
 } from './story-flow.js';
 
-export type { InlineArtifact } from '@attest/contracts';
+export type { InlineArtifact } from '@tasdiq/contracts';
 
 export { StoreError } from '../store/store-error.js';
 

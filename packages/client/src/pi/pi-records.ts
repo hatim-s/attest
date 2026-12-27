@@ -1,7 +1,7 @@
 import * as SchemaGetter from 'effect/SchemaGetter';
-import { looseStruct } from '@attest/contracts';
-import { parseWithSchema } from '@attest/contracts';
-import type { JsonValue } from '@attest/contracts';
+import { looseStruct } from '@tasdiq/contracts';
+import { parseWithSchema } from '@tasdiq/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
 /**

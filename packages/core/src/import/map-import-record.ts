@@ -12,7 +12,7 @@ import {
   type ImportFormat,
   type JsonValue,
   type TestCase,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
 import { contentHash } from '../internal/canonical-json.js';

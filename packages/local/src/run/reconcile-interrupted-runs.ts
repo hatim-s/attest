@@ -73,7 +73,7 @@ const reconcileInterruptedRuns = Effect.fn('reconcileInterruptedRuns')(function*
             Effect.catch(() =>
               Effect.sync(() => {
                 report.warnings.push(
-                  `Could not repair interrupted run ${record.run_id} at ${storePath}. Retry with attest eval cancel ${record.run_id}.`,
+                  `Could not repair interrupted run ${record.run_id} at ${storePath}. Retry with tasdiq eval cancel ${record.run_id}.`,
                 );
               }),
             ),
@@ -117,7 +117,7 @@ const reportRunHistory = Effect.fn('reportRunHistory')(function* (
 const reportRunStoreHistory = (path: string, notice: RunHistoryNotice | undefined) => {
   const directory = dirname(path);
 
-  return basename(directory) === '.attest' && basename(path) === 'runs.db'
+  return basename(directory) === '.tasdiq' && basename(path) === 'runs.db'
     ? reportRunHistory(dirname(directory), notice)
     : Effect.void;
 };

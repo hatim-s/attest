@@ -1,5 +1,5 @@
-import { isJsonArray, isString, hasUnknownRequestPlaceholder } from '@attest/contracts';
-import type { AgentResource, JsonValue, SecretReference } from '@attest/contracts';
+import { isJsonArray, isString, hasUnknownRequestPlaceholder } from '@tasdiq/contracts';
+import type { AgentResource, JsonValue, SecretReference } from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError, type RequestPointer } from '../../../errors/index.js';
@@ -75,13 +75,13 @@ const findUrlProblem = (url: URL): UrlProblem | undefined => {
   if ([...url.searchParams.keys()].some(isImportCredentialName))
     return {
       message: 'The URL holds a credential after the `?`.',
-      hint: `${SEND_IN_HEADER} If the API reads it only from the URL, use \`attest agent import\` with \`--query-env\`.`,
+      hint: `${SEND_IN_HEADER} If the API reads it only from the URL, use \`tasdiq agent import\` with \`--query-env\`.`,
     };
 
   if (url.search.length > 0)
     return {
       message: 'The URL has query values after the `?`.',
-      hint: 'Delete them from the URL. A callback agent takes them with `--query NAME=VALUE`. For another API, save the request as a cURL file and use `attest agent import`.',
+      hint: 'Delete them from the URL. A callback agent takes them with `--query NAME=VALUE`. For another API, save the request as a cURL file and use `tasdiq agent import`.',
     };
 
   if (url.hash.length > 0)

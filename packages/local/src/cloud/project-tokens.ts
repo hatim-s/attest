@@ -9,7 +9,7 @@ const tokenProject = Effect.fn('tokenProject')(function* (options: CloudProjectO
     return yield* Effect.fail(
       new LocalError(
         'token_scope',
-        'Token management requires a saved device session. Unset ATTEST_CLOUD_URL and ATTEST_CLOUD_TOKEN.',
+        'Token management requires a saved device session. Unset TASDIQ_CLOUD_URL and TASDIQ_CLOUD_TOKEN.',
       ),
     );
   }

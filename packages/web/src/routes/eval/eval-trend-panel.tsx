@@ -1,4 +1,4 @@
-import type { EvalRunPage, EvalSlice } from '@attest/core/records';
+import type { EvalRunPage, EvalSlice } from '@tasdiq/core/records';
 import { PassRateTrend } from '../../components/charts/compact/pass-rate-trend.js';
 import { TREND_LIMIT, type TrendAxis } from '../../components/charts/compact/trend-model.js';
 import { formatCount } from '../../lib/format.js';
@@ -26,11 +26,11 @@ const EvalTrendPanel = ({ suiteName, slices, ...trend }: EvalTrendPanelProps) =>
   const oldest = slices.items.at(-1);
 
   return (
-    <section className="attest-panel attest-trend-panel" aria-label="Pass rate">
-      <div className="attest-panel-h">
+    <section className="tasdiq-panel tasdiq-trend-panel" aria-label="Pass rate">
+      <div className="tasdiq-panel-h">
         <h2>Pass rate</h2>
         {newest !== undefined && oldest !== undefined && (
-          <span className="attest-dim">
+          <span className="tasdiq-dim">
             {completed} of {formatCount(slices.items.length, 'run')} with a pass rate,{' '}
             {newest === oldest
               ? day(newest.createdAt)
@@ -38,10 +38,10 @@ const EvalTrendPanel = ({ suiteName, slices, ...trend }: EvalTrendPanelProps) =>
           </span>
         )}
       </div>
-      <div className="attest-panel-b">
+      <div className="tasdiq-panel-b">
         <PassRateTrend runs={slices.items} label={suiteName} {...trend} />
         {slices.nextCursor !== undefined && (
-          <p className="attest-panel-note">Showing the newest {TREND_LIMIT} runs.</p>
+          <p className="tasdiq-panel-note">Showing the newest {TREND_LIMIT} runs.</p>
         )}
       </div>
     </section>

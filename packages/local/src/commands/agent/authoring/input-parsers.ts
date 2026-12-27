@@ -4,7 +4,7 @@ import {
   tryOwned,
   vercelSandboxSchema,
   type Argv,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import * as Effect from 'effect/Effect';
 

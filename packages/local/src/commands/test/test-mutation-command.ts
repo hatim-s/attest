@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import type { ChangeResult } from '@attest/contracts';
+import type { ChangeResult } from '@tasdiq/contracts';
 
 import type { CommandResult } from '../shared/command-result.js';
 import { nextCommand } from '../shared/next-command.js';

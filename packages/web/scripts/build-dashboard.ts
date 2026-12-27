@@ -22,7 +22,7 @@ const writeEmbeddedDashboard = async (html: string): Promise<void> => {
 
 /** Builds in an isolated temporary directory so concurrent workspace commands cannot race. */
 const buildDashboard = async (): Promise<void> => {
-  const temporaryDirectory = await mkdtemp(join(tmpdir(), 'attest-web-build-'));
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), 'tasdiq-web-build-'));
 
   try {
     await build({
@@ -34,7 +34,13 @@ const buildDashboard = async (): Promise<void> => {
       },
     });
     const html = await readFile(resolve(temporaryDirectory, 'index.html'), 'utf8');
-    await writeEmbeddedDashboard(html);
+
+    const fontLicense = await readFile(
+      resolve(packageDirectory, 'src/appearance/FONT-LICENSE.txt'),
+      'utf8',
+    );
+
+    await writeEmbeddedDashboard(html.replace('</head>', () => `<!-- ${fontLicense} --></head>`));
   } finally {
     await rm(temporaryDirectory, { recursive: true });
   }

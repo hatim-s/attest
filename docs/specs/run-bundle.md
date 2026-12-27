@@ -5,7 +5,7 @@ title: Run bundle format
 # Run bundle format
 
 A run bundle is one run and its cases in a single NDJSON file. No CLI command writes or reads
-bundles. Use `exportRunBundle` and `readRunBundle` from `@attest/local/store`.
+bundles. Use `exportRunBundle` and `readRunBundle` from `@tasdiq/local/store`.
 
 ## Format
 
@@ -13,7 +13,7 @@ Each bundle is UTF-8 NDJSON. Every line is canonical, whitespace-free JSON with 
 
 | Position              | `type`          | Required fields              | Meaning                                                              |
 | --------------------- | --------------- | ---------------------------- | -------------------------------------------------------------------- |
-| First                 | `bundle_header` | `schema`, `run`              | Declares `attest.bundle` and embeds a `RunRecord`-shaped JSON value. |
+| First                 | `bundle_header` | `schema`, `run`              | Declares `tasdiq.bundle` and embeds a `RunRecord`-shaped JSON value. |
 | Middle (zero or more) | `case`          | `case`                       | Embeds one `CaseRecord`-shaped JSON value, including its `metrics`.  |
 | Final                 | `bundle_footer` | `case_count`, `content_hash` | States the number of case lines and the SHA-256 integrity hash.      |
 
@@ -21,7 +21,7 @@ Each bundle is UTF-8 NDJSON. Every line is canonical, whitespace-free JSON with 
 
 ## Validation
 
-The header schema is `attest.bundle`. `readRunBundle` reads the whole bundle and verifies it
+The header schema is `tasdiq.bundle`. `readRunBundle` reads the whole bundle and verifies it
 before yielding any line. It checks for exactly one header in first position, the header schema,
 each case record's shape, a single final footer, `case_count`, and `content_hash`.
 

@@ -88,7 +88,7 @@ const withHttpSignal = <A, E, R>(
 
 /** Internal diagnostics remain attached to the selected primary Cause. */
 class HttpCleanup extends Context.Service<HttpCleanup, readonly Exit.Exit<unknown, unknown>[]>()(
-  'attest/http/cleanup',
+  'tasdiq/http/cleanup',
 ) {}
 
 /**

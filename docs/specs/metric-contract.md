@@ -1,6 +1,6 @@
-# Metric contract: `attest.metric-evaluation`
+# Metric contract: `tasdiq.metric-evaluation`
 
-A metric resource in `attest/metrics/<id>.json` has a `definition.kind` of `assertion`, `judge`,
+A metric resource in `tasdiq/metrics/<id>.json` has a `definition.kind` of `assertion`, `judge`,
 `exec`, or `http`. Every kind produces the same result shape, so reports and diffs read them the
 same way. The [metric guide](../cli/metrics.md) owns authoring commands and presets.
 
@@ -92,10 +92,10 @@ Executable metrics run your scoring code. The runner sends this request body:
 
 ```json
 {
-  "protocol": "attest.metric-evaluation",
+  "protocol": "tasdiq.metric-evaluation",
   "case": { "id": "greeting", "input": {}, "expected": {}, "params": {} },
   "output": "the agent's output",
-  "trace": { "schema": "attest.trace", "trace_id": "trace-1", "spans": [] },
+  "trace": { "schema": "tasdiq.trace", "trace_id": "trace-1", "spans": [] },
   "artifacts": [
     {
       "kind": "inline",
@@ -105,7 +105,7 @@ Executable metrics run your scoring code. The runner sends this request body:
       "content": "export const answer = 42;\n"
     }
   ],
-  "artifact_dir": "/tmp/attest-metric-Xc81qa"
+  "artifact_dir": "/tmp/tasdiq-metric-Xc81qa"
 }
 ```
 
@@ -129,7 +129,7 @@ one [result](#result-shape) on stdout. A non-zero exit, malformed output, or tim
 error.
 
 ```bash
-attest metric add scorer --preset command --argv-json '["node","./score.mjs"]' --timeout 30s --output json
+tasdiq metric add scorer --preset command --argv-json '["node","./score.mjs"]' --timeout 30s --output json
 ```
 
 ```json
@@ -137,20 +137,20 @@ attest metric add scorer --preset command --argv-json '["node","./score.mjs"]' -
   "definition": { "argv": ["node", "./score.mjs"], "kind": "exec", "timeout_ms": 30000 },
   "id": "scorer",
   "name": "scorer",
-  "schema": "attest.metric"
+  "schema": "tasdiq.metric"
 }
 ```
 
 An HTTP metric (`kind: http`) sends the request as the JSON body. JSON pointers read `score` and
 `pass` from the response. `rationale_pointer` and `details_pointer` are optional.
 Set `corrections_pointer` to read story corrections from an array of `{id, instruction}` objects.
-Without this pointer, Attest ignores corrections in the HTTP response.
+Without this pointer, Tasdiq ignores corrections in the HTTP response.
 Each case sends up to 4 judge and HTTP metric requests at once, so your endpoint can receive the
 run's concurrency limit times 4 requests at once. A rate-limit or other error response is a metric
 error.
 
 ```bash
-attest metric add remote --preset http --url https://metrics.example.com/score \
+tasdiq metric add remote --preset http --url https://metrics.example.com/score \
   --score-pointer /score --pass-pointer /pass --output json
 ```
 
@@ -163,7 +163,7 @@ attest metric add remote --preset http --url https://metrics.example.com/score \
   },
   "id": "remote",
   "name": "remote",
-  "schema": "attest.metric"
+  "schema": "tasdiq.metric"
 }
 ```
 

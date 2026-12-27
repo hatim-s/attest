@@ -3,7 +3,7 @@ import {
   type MetricResource,
   type TestCase,
   type TestResource,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { contentHash } from '../internal/canonical-json.js';
 
@@ -213,12 +213,12 @@ const hasGradingMetrics = ({
 
 /** Distinguishes a missing test metric from overrides that disable grading for one case. */
 const ungradedTestDiagnostic = (test: TestResource, testCase?: TestCase) => {
-  const attachHint = `Attach a grading metric with attest test edit ${test.id} --add-metric <id>.`;
+  const attachHint = `Attach a grading metric with tasdiq test edit ${test.id} --add-metric <id>.`;
 
   if (test.metrics.length === 0 || testCase === undefined)
     return {
       message: `Test ${test.id} has no metrics, so nothing would be checked.`,
-      hint: `Attach one with attest test edit ${test.id} --add-metric <id>.`,
+      hint: `Attach one with tasdiq test edit ${test.id} --add-metric <id>.`,
     };
 
   const overrides = [
@@ -229,7 +229,7 @@ const ungradedTestDiagnostic = (test: TestResource, testCase?: TestCase) => {
   return overrides.some(({ enabled }) => enabled === false)
     ? {
         message: `Case ${test.id}/${testCase.id} has no grading metric after applying metric_overrides.`,
-        hint: `Run \`attest show test ${test.id}\` to review the attached metrics, then enable one in the case or turn overrides.`,
+        hint: `Run \`tasdiq show test ${test.id}\` to review the attached metrics, then enable one in the case or turn overrides.`,
       }
     : { message: `Case ${test.id}/${testCase.id} has no grading metric.`, hint: attachHint };
 };

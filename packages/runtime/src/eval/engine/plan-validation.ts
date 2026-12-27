@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import type { EvalRun } from '@attest/contracts';
+import type { EvalRun } from '@tasdiq/contracts';
 
 import type { ResolvedEvalPlan } from '../types.js';
 

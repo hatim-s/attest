@@ -1,4 +1,4 @@
-import { looseStruct, parseWithSchema, type JsonValue } from '@attest/contracts';
+import { looseStruct, parseWithSchema, type JsonValue } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import * as SchemaGetter from 'effect/SchemaGetter';
 
@@ -99,7 +99,7 @@ const decodeValue = (value: unknown): JsonValue | undefined => {
   return Object.fromEntries(entries);
 };
 
-/** Preserves structured values as JSON text in scalar Attest attributes. */
+/** Preserves structured values as JSON text in scalar Tasdiq attributes. */
 // BOUNDARY: Untrusted OTLP attributes are checked as an array, then each entry is decoded.
 const decodeAttributes = (
   raw: unknown,

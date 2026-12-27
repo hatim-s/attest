@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import type { TestAuthoringCommand } from '@attest/local/test';
+import type { TestAuthoringCommand } from '@tasdiq/local/test';
 
 import { promptContext, type MutationCliOptions } from '../../shared/cli-options.js';
 import type { CommandContext } from '../../shared/command-context.js';

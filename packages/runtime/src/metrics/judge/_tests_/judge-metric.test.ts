@@ -1,12 +1,12 @@
-import { valueFromExit } from '@attest/executor/lifecycle';
+import { valueFromExit } from '@tasdiq/executor/lifecycle';
 import { foreign } from '../../internal/operation.js';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { describe, expect, it } from 'vitest';
 
 import { deferred } from '../../../_tests_/support/deferred.js';
-import { AttestMetricError } from '../../errors.js';
+import { TasdiqMetricError } from '../../errors.js';
 import type { CompletedMetricContext } from '../../metric-evaluation.js';
 import type { JudgeMetricDefinition } from '../../metric-definitions.js';
 import type { JudgeCache } from '../judge-cache.js';
@@ -52,7 +52,7 @@ const verdict = (score: number): JudgeOutcome => ({
 
 /** Returns scripted outcomes in order; an error entry fails that call. */
 const scriptedClient = (
-  scripts: Array<JudgeOutcome | AttestMetricError>,
+  scripts: Array<JudgeOutcome | TasdiqMetricError>,
 ): JudgeClient & { calls: number } => {
   const client = {
     calls: 0,
@@ -420,7 +420,7 @@ describe('evaluateJudgeMetric', () => {
     ['judge_provider_error', 'provider unavailable'],
     ['judge_unparseable_response', 'Judge response remained unparseable after one retry.'],
   ] as const)('keeps the %s code and its judge record without a score', async (code, message) => {
-    const client = scriptedClient([new AttestMetricError(code, message, { details: record })]);
+    const client = scriptedClient([new TasdiqMetricError(code, message, { details: record })]);
 
     const evaluation = await Effect.runPromiseExit(
       evaluateJudgeMetric(definition, context, { client }),

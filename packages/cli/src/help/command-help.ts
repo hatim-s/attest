@@ -5,7 +5,7 @@ import {
   cliHelpSchema,
   type CliHelp,
   type MetricPreset,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { Help, type Argument, type Command, type Option } from 'commander';
 
 import { collect, isSharedOption, requestContextFlags } from '../commands/shared/cli-options.js';

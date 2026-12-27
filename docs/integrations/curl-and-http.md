@@ -1,7 +1,7 @@
 # cURL and HTTP
 
 Use this for a JSON API that does not speak the [native envelope](../cli/agents.md#the-native-envelope). You
-give Attest a cURL command that works, and say where the input goes and where the answer is.
+give Tasdiq a cURL command that works, and say where the input goes and where the answer is.
 [Connect your agent](../cli/agents.md#a-curl-command) has a first example that you can run. This page adds
 credentials, errors, retries and limits.
 
@@ -14,12 +14,12 @@ curl 'https://api.example.com/v1/answer' \
   -H 'Content-Type: application/json' \
   --data-raw '{"prompt":"replace-me"}'
 EOF
-attest agent import ./request.curl --type curl --as support-http \
+tasdiq agent import ./request.curl --type curl --as support-http \
   --map-body /prompt=/question \
   --header-env Authorization=SUPPORT_API_TOKEN \
   --response-pointer /answer --error-pointer /error \
   --attempt-timeout 30s --retries 2 --retry-delay 250ms
-attest show agent support-http
+tasdiq show agent support-http
 ```
 
 Importing reads the file and calls nothing. The agent file holds `{ "from_env": "SUPPORT_API_TOKEN" }`, not
@@ -28,7 +28,7 @@ Set the variable with the full header value, including `Bearer`, and try it:
 
 ```sh
 export SUPPORT_API_TOKEN='Bearer your-real-token'
-attest agent test support-http --input '{"question":"What is your refund policy?"}'
+tasdiq agent test support-http --input '{"question":"What is your refund policy?"}'
 ```
 
 If your variable holds only the token, use `--bearer-env SUPPORT_API_TOKEN` instead of `--header-env`.
@@ -53,7 +53,7 @@ An input field can also be part of the URL path or of a query value. Write the p
 
 ## Captured credentials
 
-Attest refuses a captured value whose name looks like a credential. It compares whole parts of the name, so
+Tasdiq refuses a captured value whose name looks like a credential. It compares whole parts of the name, so
 `monkey` is not a key.
 
 | Names with a part such as                                                                   | In a header or query value                  | In a body field                                                         |
@@ -65,7 +65,7 @@ A header value that starts with `Bearer` or `Basic` belongs to the first group, 
 called only `key` is allowed.
 
 No list of names is complete. The preview shows every value that stays in the file, and `warnings` names them.
-Check them before you commit. Attest cannot tell whether a part of a URL path is secret.
+Check them before you commit. Tasdiq cannot tell whether a part of a URL path is secret.
 
 ## Read the reply
 
@@ -73,7 +73,7 @@ Check them before you commit. Attest cannot tell whether a part of a URL path is
 | ----------------------------- | --------------------------------------------------------------------------------------------------- |
 | `--response-pointer /answer`  | The answer. `/answer` is the default. Not needed with `--stream-format`.                            |
 | `--error-pointer /error`      | A string, or an object with `message` and an optional `code`. When present, the case fails with it. |
-| `--trace-pointer /trace`      | An Attest trace.                                                                                    |
+| `--trace-pointer /trace`      | An Tasdiq trace.                                                                                    |
 | `--remote-job-id-pointer /id` | An id to store with the result, so that you can find the request in the provider's logs.            |
 | `--stream-format openai-chat` | Reads a [chat stream](./polling-and-streams.md#chat-streams) instead of one JSON reply.             |
 | `--response-cap-bytes <n>`    | Largest response body.                                                                              |
@@ -90,7 +90,7 @@ For an API that accepts a job and must be asked for the result, see [polling](./
 | `--attempt-timeout <duration>`              | The whole attempt.                        |
 | `--retries <n>`, `--retry-delay <duration>` | Extra attempts, and the wait before each. |
 
-Attest retries only when it knows that a new request is safe: the first one never left, or the server answered
+Tasdiq retries only when it knows that a new request is safe: the first one never left, or the server answered
 with a status that allows it. It does not retry after a timeout or a broken connection, because the agent may
 already be working. An `error` in the reply is a result, so it is not retried.
 
@@ -101,7 +101,7 @@ JSON, plain text or a URL-encoded form, inline or in a file of the project (`--d
 @file`). `--json` works. Flags that only change what cURL prints, such as `--silent`, `--compressed` and `-N`,
 are ignored.
 
-Attest reports every flag it cannot support in one error: redirects, proxies, cookie jars, client
+Tasdiq reports every flag it cannot support in one error: redirects, proxies, cookie jars, client
 certificates, uploads, multipart forms, user and password flags, and anything a shell would expand. For
 `-b` or `--cookie`, bind the header with `--header-env Cookie=COOKIE_VARIABLE`.
 
@@ -109,10 +109,10 @@ The source is a file, or `-` for stdin. It is never run.
 
 ## Network rules
 
-These hold for every agent that Attest calls over HTTP or WebSocket:
+These hold for every agent that Tasdiq calls over HTTP or WebSocket:
 
 - A request with a secret needs HTTPS or `wss://`, except on loopback.
-- Attest refuses private and special-use addresses, except loopback. It resolves a name once and uses that
+- Tasdiq refuses private and special-use addresses, except loopback. It resolves a name once and uses that
   address.
 - Mapped HTTP follows only a few redirects, on the same origin and with the same method. Native HTTP follows
   none.

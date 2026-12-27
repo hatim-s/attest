@@ -1,5 +1,5 @@
-.attest-meter,
-.attest-case-strip {
+.tasdiq-meter,
+.tasdiq-case-strip {
   --meter-ink: var(--ink, var(--text, CanvasText));
   --meter-fail: var(--fail, #ff5c00);
   display: inline-flex;
@@ -9,76 +9,76 @@
   color: var(--meter-ink);
   font: inherit;
 }
-.attest-meter {
+.tasdiq-meter {
   width: 180px;
   flex-wrap: wrap;
 }
-.attest-case-strip {
+.tasdiq-case-strip {
   flex-wrap: wrap;
 }
-.attest-meter-mark {
+.tasdiq-meter-mark {
   display: block;
   flex: 1 1 0;
   min-width: 0;
   height: 16px;
   background: var(--meter-ink);
 }
-.attest-case-strip .attest-meter-mark {
+.tasdiq-case-strip .tasdiq-meter-mark {
   flex: 0 0 12px;
   height: 24px;
 }
-.attest-meter-mark.fail {
+.tasdiq-meter-mark.fail {
   background: var(--meter-fail);
 }
-.attest-meter-mark.error {
+.tasdiq-meter-mark.error {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--meter-fail);
 }
-.attest-meter-mark.skipped {
+.tasdiq-meter-mark.skipped {
   background: repeating-linear-gradient(135deg, transparent 0 2px, var(--muted, GrayText) 2px 3px);
 }
-.attest-case-strip a:focus-visible {
+.tasdiq-case-strip a:focus-visible {
   outline: 2px solid var(--meter-ink);
   outline-offset: 3px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .attest-meter *,
-  .attest-case-strip * {
+  .tasdiq-meter *,
+  .tasdiq-case-strip * {
     animation: none;
     transition: none;
   }
 }
 
-.attest-meter-unknown {
+.tasdiq-meter-unknown {
   flex-basis: 100%;
   font-size: 11px;
 }
-.attest-case-strip .attest-meter-mark.fail {
+.tasdiq-case-strip .tasdiq-meter-mark.fail {
   border-top: 4px solid var(--meter-ink);
   box-sizing: border-box;
 }
-.attest-case-strip .attest-meter-mark.error {
+.tasdiq-case-strip .tasdiq-meter-mark.error {
   border-top: 4px double var(--meter-fail);
   box-sizing: border-box;
 }
-.attest-case-strip .attest-meter-mark.not-run:focus-visible {
+.tasdiq-case-strip .tasdiq-meter-mark.not-run:focus-visible {
   outline: 2px solid var(--meter-ink);
   outline-offset: 3px;
 }
 
-.attest-meter-mark.notRun,
-.attest-meter-mark.not-run {
+.tasdiq-meter-mark.notRun,
+.tasdiq-meter-mark.not-run {
   background: transparent;
   border: 1px dotted var(--muted, GrayText);
   box-sizing: border-box;
 }
-.attest-case-strip a[href] {
+.tasdiq-case-strip a[href] {
   cursor: pointer;
 }
-.attest-case-strip a:not([href]) {
+.tasdiq-case-strip a:not([href]) {
   cursor: default;
 }
-.attest-strip-key {
+.tasdiq-strip-key {
   display: flex;
   flex-basis: 100%;
   flex-wrap: wrap;
@@ -87,33 +87,33 @@
   color: var(--muted, GrayText);
   font-size: 12px;
 }
-.attest-strip-key > span {
+.tasdiq-strip-key > span {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.attest-case-strip .attest-strip-key .attest-meter-mark {
+.tasdiq-case-strip .tasdiq-strip-key .tasdiq-meter-mark {
   flex: 0 0 8px;
   height: 14px;
 }
 
 @supports not (color: light-dark(white, black)) {
-  .attest-compact[data-theme='light'] :is(.attest-meter, .attest-case-strip) {
+  .tasdiq-compact[data-theme='light'] :is(.tasdiq-meter, .tasdiq-case-strip) {
     --meter-fail: var(--fail, #ff5c00);
   }
-  .attest-compact[data-theme='dark'] :is(.attest-meter, .attest-case-strip) {
+  .tasdiq-compact[data-theme='dark'] :is(.tasdiq-meter, .tasdiq-case-strip) {
     --meter-fail: var(--fail, #ff6a1a);
   }
   @media (prefers-color-scheme: dark) {
-    .attest-compact[data-theme='system'] :is(.attest-meter, .attest-case-strip) {
+    .tasdiq-compact[data-theme='system'] :is(.tasdiq-meter, .tasdiq-case-strip) {
       --meter-fail: var(--fail, #ff6a1a);
     }
   }
 }
 
 @supports (color: light-dark(white, black)) {
-  .attest-meter,
-  .attest-case-strip {
+  .tasdiq-meter,
+  .tasdiq-case-strip {
     --meter-fail: var(--fail, light-dark(#ff5c00, #ff6a1a));
   }
 }

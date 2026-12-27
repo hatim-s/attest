@@ -9,7 +9,7 @@ import {
   tryOwned,
   type AgentRequest,
   type JsonValue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
 import { extractRemoteError } from '../../internal/remote-error.js';

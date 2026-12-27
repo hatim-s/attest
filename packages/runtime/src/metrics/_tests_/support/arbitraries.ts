@@ -1,4 +1,4 @@
-import { isJsonValue, type JsonValue } from '@attest/contracts';
+import { isJsonValue, type JsonValue } from '@tasdiq/contracts';
 import fc from 'fast-check';
 
 import type { EvaluationDocument } from '../../evaluation-document.js';

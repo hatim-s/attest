@@ -109,7 +109,7 @@ const validProject = {
       {
         id: validAgent.id,
         schema: AGENT_RESOURCE_SCHEMA_ID,
-        path: 'attest/agents/support.json',
+        path: 'tasdiq/agents/support.json',
         content_hash: contentHash,
       },
     ],
@@ -122,8 +122,8 @@ const validProject = {
 const validCliHelpCommand = {
   path: ['help'],
   summary: 'Show command help.',
-  usage: 'attest help [options] [command...]',
-  examples: ['attest help --output json'],
+  usage: 'tasdiq help [options] [command...]',
+  examples: ['tasdiq help --output json'],
 };
 
 const webSocketRequest = {
@@ -419,7 +419,7 @@ const fixtures: ConformanceFixture[] = [
           likely_causes: ['An option is missing.'],
           retryable: false,
           exit_code: 2,
-          repairs: ['attest help --output json'],
+          repairs: ['tasdiq help --output json'],
         },
       ],
     },
@@ -555,7 +555,7 @@ const divergenceFixtures: DivergenceFixture[] = [
       run_id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
       case_id: 'case-01',
       input: {},
-      callback: { url: 'ftp://attest.example/completions', token: 'secret' },
+      callback: { url: 'ftp://tasdiq.example/completions', token: 'secret' },
     },
     reason: 'JSON Schema format "uri" accepts every scheme; the http(s) rule is runtime-only.',
   },

@@ -1,7 +1,7 @@
-# Attest
+# Tasdiq
 
-Attest is a command-line tool for testing AI agents. You connect an agent, give it cases with
-expected answers, and run them. Attest grades every answer, keeps each run on your machine, and
+Tasdiq is a command-line tool for testing AI agents. You connect an agent, give it cases with
+expected answers, and run them. Tasdiq grades every answer, keeps each run on your machine, and
 shows which cases changed between two runs.
 
 It works with an agent you start as a command, call over HTTP, or write as a Node function. The
@@ -12,22 +12,22 @@ Linux. Windows is not supported yet.
 
 ## Install
 
-Attest is not on npm yet, so build it from source. You need git, Node.js 22.15 through 22.x or
+Tasdiq is not on npm yet, so build it from source. You need git, Node.js 22.15 through 22.x or
 23.4 and newer, and [Bun](https://bun.sh) 1.4.
 
 ```bash
-git clone https://github.com/hatim-s/attest.git
-cd attest
+git clone https://github.com/hatim-s/attest.git tasdiq
+cd tasdiq
 bun install --frozen-lockfile
 bun run build
-ATTEST_CLI="$PWD/packages/cli/dist/cli.js"
-attest() { node "$ATTEST_CLI" "$@"; }
-attest --version
+TASDIQ_CLI="$PWD/packages/cli/dist/cli.js"
+tasdiq() { node "$TASDIQ_CLI" "$@"; }
+tasdiq --version
 ```
 
-The last line prints the version. `attest` is now a shell function in this terminal, and it works
+The last line prints the version. `tasdiq` is now a shell function in this terminal, and it works
 from any folder. A new shell does not have it. There, define both lines again with the full path in
-`ATTEST_CLI`, or run `node /path/to/attest/packages/cli/dist/cli.js` directly. This also applies to
+`TASDIQ_CLI`, or run `node /path/to/tasdiq/packages/cli/dist/cli.js` directly. This also applies to
 coding agents that start a new shell for every command.
 
 ## First run
@@ -52,35 +52,35 @@ map for coding agents.
 
 ## Your files and your data
 
-Commit `attest.project.json` and the `attest/` folder. They hold your agents, tests and metrics.
-Runs are stored in `.attest/runs.db`. Attest makes git ignore `.attest/`, because runs contain agent
+Commit `tasdiq.project.json` and the `tasdiq/` folder. They hold your agents, tests and metrics.
+Runs are stored in `.tasdiq/runs.db`. Tasdiq makes git ignore `.tasdiq/`, because runs contain agent
 inputs and outputs.
 
 Results stay on your machine unless you [upload them](docs/cli/cloud.md). HTTP agents and model
-judges call the services you configure. Attest [sends no telemetry](docs/TELEMETRY.md).
+judges call the services you configure. Tasdiq [sends no telemetry](docs/TELEMETRY.md).
 
-`attest eval run` starts the commands a project defines. Read [SECURITY.md](SECURITY.md) before you
+`tasdiq eval run` starts the commands a project defines. Read [SECURITY.md](SECURITY.md) before you
 run a project you did not write, use the dashboard on a shared machine, or send someone a report.
 
 ## Packages
 
 | Package             | What it does                                                                      |
 | ------------------- | --------------------------------------------------------------------------------- |
-| `@attest/cli`       | The `attest` command.                                                             |
-| `@attest/client`    | [Helpers for agents](docs/integrations/native.md#use-a-node-function) in Node.js. |
-| `@attest/contracts` | Schemas and types for agent, metric, trace, project and CLI documents.            |
-| `@attest/schemas`   | The same contracts as JSON Schema files.                                          |
-| `@attest/core`      | Run records, comparisons, case selection and trace conversion.                    |
-| `@attest/executor`  | Calls agents over processes, HTTP, streams, WebSockets and sandboxes.             |
-| `@attest/runtime`   | Evaluates metrics and schedules runs.                                             |
-| `@attest/local`     | Project files, the SQLite run store and the dashboard server.                     |
-| `@attest/api`       | The read and run control API, its server and its client.                          |
-| `@attest/web`       | The dashboard, built into the CLI.                                                |
+| `@tasdiq/cli`       | The `tasdiq` command.                                                             |
+| `@tasdiq/client`    | [Helpers for agents](docs/integrations/native.md#use-a-node-function) in Node.js. |
+| `@tasdiq/contracts` | Schemas and types for agent, metric, trace, project and CLI documents.            |
+| `@tasdiq/schemas`   | The same contracts as JSON Schema files.                                          |
+| `@tasdiq/core`      | Run records, comparisons, case selection and trace conversion.                    |
+| `@tasdiq/executor`  | Calls agents over processes, HTTP, streams, WebSockets and sandboxes.             |
+| `@tasdiq/runtime`   | Evaluates metrics and schedules runs.                                             |
+| `@tasdiq/local`     | Project files, the SQLite run store and the dashboard server.                     |
+| `@tasdiq/api`       | The read and run control API, its server and its client.                          |
+| `@tasdiq/web`       | The dashboard, built into the CLI.                                                |
 
 ## Contribute
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the required checks. To report a problem, open
-an [issue](https://github.com/hatim-s/attest/issues) with the Attest version, your OS, the command,
+an [issue](https://github.com/hatim-s/attest/issues) with the Tasdiq version, your OS, the command,
 the exit code and a small input that shows it. Remove secrets first. Report a vulnerability
 [privately](SECURITY.md#report-a-vulnerability).
 

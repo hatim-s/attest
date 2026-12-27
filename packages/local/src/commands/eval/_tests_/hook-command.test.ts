@@ -11,7 +11,7 @@ import {
   METRIC_RESOURCE_SCHEMA_ID,
   type AgentResource,
   type MetricResource,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { createRunSecrets } from '../eval-secrets.js';
 import { runHookCommand } from '../hook-command.js';
@@ -52,7 +52,7 @@ const metric = (id: string, definition: MetricResource['definition']) => ({
 
 describe('eval hook commands', () => {
   test('kills a hook descendant when the deadline expires', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-hook-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-hook-'));
     temporaryDirectories.push(directory);
     const childProcessIdPath = join(directory, 'child.pid');
 
@@ -64,7 +64,7 @@ describe('eval hook commands', () => {
               '/bin/sh',
               '-c',
               'sleep 30 & echo $! > "$1"; wait',
-              'attest-hook',
+              'tasdiq-hook',
               childProcessIdPath,
             ],
             timeout_ms: 3_000,
@@ -90,12 +90,12 @@ describe('eval hook commands', () => {
             argv: [
               process.execPath,
               '-e',
-              "process.stderr.write('old '.repeat(2_000) + 'new diagnostic: ' + process.env.ATTEST_TEST_TOKEN + ' shop-login-77', () => process.exit(7))",
+              "process.stderr.write('old '.repeat(2_000) + 'new diagnostic: ' + process.env.TASDIQ_TEST_TOKEN + ' shop-login-77', () => process.exit(7))",
               'secret-argv',
             ],
           },
           cwd: process.cwd(),
-          env: { PATH: process.env.PATH ?? '', ATTEST_TEST_TOKEN: 'secret-output' },
+          env: { PATH: process.env.PATH ?? '', TASDIQ_TEST_TOKEN: 'secret-output' },
           phase: 'after_case',
           // Bound to an agent of the run under a name that does not look like a secret.
           secrets: Effect.succeed(['shop-login-77']),
@@ -197,7 +197,7 @@ test('lists every value bound to a run, whatever else of its agents and metrics 
 });
 
 test('lists a value from a file that other users can open, and reads it again on each use', async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'attest-run-secrets-')));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'tasdiq-run-secrets-')));
   temporaryDirectories.push(root);
   const file = join(root, 'grade.key');
   await writeFile(file, 'first-value-1', { mode: 0o644 });

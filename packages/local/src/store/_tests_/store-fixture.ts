@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import type { StoreError } from '@attest/core';
+import type { StoreError } from '@tasdiq/core';
 import { valueFromExit } from '../../internal/effect-exit.js';
 import { openStore, openReadonlyRunStore } from '../run-store.js';
 import { withStoreScope, type StoreScope } from '../internal/store-scope.js';

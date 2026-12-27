@@ -1,4 +1,4 @@
-import { parseWithSchema, parseWithSchemaSync, SchemaDecodeError } from '@attest/contracts';
+import { parseWithSchema, parseWithSchemaSync, SchemaDecodeError } from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 import { pageQuerySchema, runStartRequestSchema, diffParamsSchema } from '../requests.js';
 

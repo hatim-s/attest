@@ -1,7 +1,7 @@
 import { type AnchoredFileFailure, anchoredCall } from '../internal/open-anchored.js';
 import { withOperationCleanup } from '../internal/operation-cleanup.js';
 import * as Effect from 'effect/Effect';
-import { parseWithSchema } from '@attest/contracts';
+import { parseWithSchema } from '@tasdiq/contracts';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -17,7 +17,7 @@ import type { CloudClient } from './client.js';
 import { linkedProjectSchema } from './protocol.js';
 
 const cloudLinkSchema = Schema.Struct({
-  schema: Schema.Literal('attest.cloud-link.v1'),
+  schema: Schema.Literal('tasdiq.cloud-link.v1'),
   base_url: Schema.String.check(Schema.makeFilter((value) => URL.canParse(value))),
   project_id: Schema.String.check(Schema.isMinLength(1)),
   revision_id: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
@@ -126,8 +126,8 @@ const resolveCloudProjectAtRoot = Effect.fn('resolveCloudProjectAtRoot')(functio
 
   if (link === undefined) {
     return yield* Effect.fail(
-      new LocalError('cli_missing_input', 'This project is not linked to Attest Cloud.', {
-        hint: 'Run attest cloud link <project-id> first.',
+      new LocalError('cli_missing_input', 'This project is not linked to Tasdiq Cloud.', {
+        hint: 'Run tasdiq cloud link <project-id> first.',
       }),
     );
   }
@@ -194,7 +194,7 @@ const linkCloudProject = Effect.fn('linkCloudProject')(function* (
         }
 
         const link: CloudLink = current ?? {
-          schema: 'attest.cloud-link.v1',
+          schema: 'tasdiq.cloud-link.v1',
           base_url: options.client.baseUrl,
           project_id: options.projectId,
           file_hashes: {},

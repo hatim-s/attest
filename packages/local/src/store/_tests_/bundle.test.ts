@@ -5,13 +5,13 @@ import { Readable, Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import * as Schema from 'effect/Schema';
-import { parseWithSchemaSync, AGENT_PROTOCOL, type JsonValue } from '@attest/contracts';
+import { parseWithSchemaSync, AGENT_PROTOCOL, type JsonValue } from '@tasdiq/contracts';
 import {
   BUNDLE_SCHEMA_ID,
   canonicalStringify,
   createContentHasher,
   type RunStore,
-} from '@attest/core';
+} from '@tasdiq/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { exportRunBundle, readRunBundle } from '../bundle-io.js';
@@ -27,7 +27,7 @@ const openTemporaryStore = async (): Promise<{
   directory: string;
   store: RunStore & { close: () => Promise<void> };
 }> => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-bundle-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-bundle-'));
   const store = (await openStore(join(directory, 'runs.db'))).runs;
   directories.push(directory);
   stores.push(store);
@@ -39,7 +39,7 @@ const openTemporaryStore = async (): Promise<{
 const createStoredRun = async (store: RunStore) => {
   const run = await executeB1(
     store.createRun({
-      schemaId: 'attest.project',
+      schemaId: 'tasdiq.project',
       configHash: 'hash',
       configJson: '{}',
     }),
@@ -108,7 +108,7 @@ afterEach(async () => {
 
 describe('run bundles', () => {
   it('round-trips a structurally verified run and case', async () => {
-    expect(BUNDLE_SCHEMA_ID).toBe('attest.bundle');
+    expect(BUNDLE_SCHEMA_ID).toBe('tasdiq.bundle');
     const { directory, store } = await openTemporaryStore();
     const run = await createStoredRun(store);
     const destination = join(directory, 'run.ndjson');
@@ -226,11 +226,11 @@ describe('run bundles', () => {
     await executeB1(exportRunBundle(store, run.id, destination));
 
     const source = await mutateAndRehashBundle(destination, (header) => {
-      header.schema = 'attest.bundle/future';
+      header.schema = 'tasdiq.bundle/future';
     });
 
     await expect(collect(source)).rejects.toThrow(
-      'Run bundle header uses unsupported schema "attest.bundle/future"',
+      'Run bundle header uses unsupported schema "tasdiq.bundle/future"',
     );
   });
 

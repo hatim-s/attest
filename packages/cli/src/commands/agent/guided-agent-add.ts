@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
-import type { AgentAddFields } from '@attest/local/agent';
+import type { AgentAddFields } from '@tasdiq/local/agent';
 
-import { AttestCliError } from '../../errors/cli-error.js';
+import { TasdiqCliError } from '../../errors/cli-error.js';
 import {
   promptChoice,
   promptDefault,
@@ -49,7 +49,7 @@ const readTransport = Effect.fn('readTransport')(function* (context: PromptConte
 
   if (transport !== undefined) return transport;
 
-  return yield* new AttestCliError(
+  return yield* new TasdiqCliError(
     'cli_usage',
     'Transport must be cli, text, json, http, background, jsonl, stream, or websocket.',
   );

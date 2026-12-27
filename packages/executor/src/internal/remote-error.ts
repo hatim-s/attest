@@ -1,4 +1,4 @@
-import { isJsonObject, isString, type AgentErrorResponse, type JsonValue } from '@attest/contracts';
+import { isJsonObject, isString, type AgentErrorResponse, type JsonValue } from '@tasdiq/contracts';
 
 /**
  * Converts an authored error extraction into the native error shape. Agents report errors as a

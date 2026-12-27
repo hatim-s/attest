@@ -43,7 +43,7 @@ type WebSocketConnectionOptions = {
 };
 
 /**
- * Close handshake progress. `closing` means attest sent its close frame; `received` means the peer's
+ * Close handshake progress. `closing` means tasdiq sent its close frame; `received` means the peer's
  * close frame arrived and was answered; `closed` means the socket is gone. A failure after the
  * peer's close frame keeps that frame's details.
  */

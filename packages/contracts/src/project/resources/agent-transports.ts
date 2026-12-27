@@ -261,7 +261,7 @@ const jsonlBridgeTransportSchema = Schema.Struct({
 const httpTransportSchema = Schema.Struct({
   kind: Schema.Literal('http'),
   lifecycle: Schema.Literal('external'),
-  response_mode: Schema.Literals(['attest_envelope', 'mapped']),
+  response_mode: Schema.Literals(['tasdiq_envelope', 'mapped']),
   request: httpRequestTemplateSchema,
   extraction: responseExtractionSchema,
 });
@@ -332,7 +332,7 @@ const streamTransportSchema = Schema.Union([
 ]);
 
 /**
- * Triggers an async agent and waits for it to post an `attest.agent-completion` back. Attest sends
+ * Triggers an async agent and waits for it to post an `tasdiq.agent-completion` back. Tasdiq sends
  * the request envelope as the trigger body, and the fetch templates resolve reference artifacts
  * (`{{artifact_id}}`) and trace references (`{{trace_ref}}`).
  */
@@ -369,7 +369,7 @@ const callbackTransportSchema = Schema.Struct({
     if (callback.trigger.body !== undefined) {
       context.push({
         path: ['trigger', 'body'],
-        issue: 'must be omitted; attest sends the request envelope as the body',
+        issue: 'must be omitted; tasdiq sends the request envelope as the body',
       });
     }
 

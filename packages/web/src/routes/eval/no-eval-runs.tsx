@@ -16,7 +16,7 @@ const NoEvalRuns = ({ projectKey, suiteName }: { projectKey: string; suiteName: 
 
   if (control && tests.isPending)
     return (
-      <p className="attest-loading" role="status">
+      <p className="tasdiq-loading" role="status">
         Looking for {suiteName}...
       </p>
     );
@@ -55,7 +55,7 @@ const NoEvalRuns = ({ projectKey, suiteName }: { projectKey: string; suiteName: 
     <EmptyState
       title="No runs yet"
       description={`A run sends each case of ${suiteName} to the agent and records its output, steps and checks.`}
-      command={source.kind === 'local' ? `attest eval run ${suiteName}` : undefined}
+      command={source.kind === 'local' ? `tasdiq eval run ${suiteName}` : undefined}
     />
   );
 };

@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 
-import { environmentNameSchema, parseWithSchema } from '@attest/contracts';
+import { environmentNameSchema, parseWithSchema } from '@tasdiq/contracts';
 
 import { LocalError, type CallerPath } from '../../errors/index.js';
 import { holdsCredential } from './process-credentials.js';
@@ -134,7 +134,7 @@ const parseProcessEnvironment = Effect.fn('parseProcessEnvironment')(function* (
       `--env-literal saves plain text, and ${variable ?? 'this value'} looks like a secret.`,
       {
         path: '--env-literal',
-        hint: `Set the variable in your shell, then pass \`--env ${variable ?? 'NAME'}\`. Attest saves only its name.`,
+        hint: `Set the variable in your shell, then pass \`--env ${variable ?? 'NAME'}\`. Tasdiq saves only its name.`,
       },
     );
   }

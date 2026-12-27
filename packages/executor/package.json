@@ -1,5 +1,5 @@
 {
-  "name": "@attest/executor",
+  "name": "@tasdiq/executor",
   "version": "0.1.0-alpha.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -23,7 +23,7 @@
     }
   },
   "dependencies": {
-    "@attest/contracts": "workspace:*",
+    "@tasdiq/contracts": "workspace:*",
     "@types/async-retry": "1.4.9",
     "@vercel/sandbox": "3.3.0"
   },

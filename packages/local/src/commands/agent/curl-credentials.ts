@@ -4,7 +4,7 @@ import {
   isJsonObject,
   isString,
   type JsonValue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { isImportCredentialName, isSensitiveFieldName } from '../../internal/redaction.js';
 import { shellWord } from '../shared/shell-word.js';
@@ -102,7 +102,7 @@ const assertBodyFieldAllowed = (field: BodyField, allowed: AllowedLiterals): voi
 
   const hints = alwaysRefused
     ? [
-        'Delete this field and send the credential with --header-env NAME=VARIABLE. Attest accepts no body field with this name.',
+        'Delete this field and send the credential with --header-env NAME=VARIABLE. Tasdiq accepts no body field with this name.',
       ]
     : [
         'A body field cannot read an environment variable. If it is a secret, delete the field and send the credential with --header-env NAME=VARIABLE.',

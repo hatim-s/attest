@@ -29,7 +29,7 @@ import type { ProjectMutationRequest } from './transaction-types.js';
 type ProjectCommitEvidence = { committed: boolean; transaction_id?: string };
 
 const currentFileHashes = (project: LoadedProject): ReadonlyMap<string, string> => {
-  const hashes = new Map<string, string>([['attest.project.json', project.contentHashes.manifest]]);
+  const hashes = new Map<string, string>([['tasdiq.project.json', project.contentHashes.manifest]]);
   project.project.resources.agents.forEach(({ id, path }) =>
     hashes.set(path, project.contentHashes.agents[id]!),
   );
@@ -68,11 +68,11 @@ const createFileChanges = (
   }
 
   return changes.sort((left, right) => {
-    if (left.path === 'attest.project.json') {
+    if (left.path === 'tasdiq.project.json') {
       return 1;
     }
 
-    if (right.path === 'attest.project.json') {
+    if (right.path === 'tasdiq.project.json') {
       return -1;
     }
 
@@ -279,10 +279,10 @@ const runPreparedTransaction = Effect.fn('runPreparedTransaction')(function* <
     return yield* Effect.fail(
       new ProjectTransactionError(
         'project_saved_cleanup_failed',
-        'Project change was saved, but Attest could not finish the transaction.',
+        'Project change was saved, but Tasdiq could not finish the transaction.',
         {
           details: { committed: true, transaction_id: prepared.journal.transaction_id },
-          hint: 'Run attest project validate in this project to finish cleanup. Do not repeat the mutation.',
+          hint: 'Run tasdiq project validate in this project to finish cleanup. Do not repeat the mutation.',
           cause: cleanup.cause,
         },
       ),

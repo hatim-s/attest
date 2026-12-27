@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
-import type { CliWarning } from '@attest/contracts';
-import type { TestAuthoringCommand } from '@attest/local/test';
+import type { CliWarning } from '@tasdiq/contracts';
+import type { TestAuthoringCommand } from '@tasdiq/local/test';
 import type { Command } from 'commander';
 
 import { outputFormat, type MutationCliOptions } from '../../shared/cli-options.js';

@@ -1,6 +1,6 @@
 import { readRecordedEvalRun } from '../store/internal/recorded-alpha-runs.js';
 import * as Effect from 'effect/Effect';
-import { EVAL_RUN_SCHEMA_ID, type EvalRun } from '@attest/contracts';
+import { EVAL_RUN_SCHEMA_ID, type EvalRun } from '@tasdiq/contracts';
 
 import { StoreError } from '../store/store-error.js';
 import type { RunRecord, RunSource } from '../store/types.js';

@@ -1,4 +1,4 @@
-import type { CaseVerdict } from '@attest/core/records';
+import type { CaseVerdict } from '@tasdiq/core/records';
 import type { StatusTone } from './status-mark.js';
 
 /** A case's place in a run: its verdict, or why it has none. */

@@ -7,7 +7,7 @@ import { CancellationRegistry } from '../../commands/eval/eval-cancellation-regi
 import { valueFromExit } from '../../internal/effect-exit.js';
 import { currentProcessOwner } from '../../internal/process-presence.js';
 import * as Effect from 'effect/Effect';
-import { stripStruct } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
 import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,15 +28,15 @@ import {
   type EvalRunRequest,
   type ProjectManifest,
   type TestCase,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import {
   contentHash,
   hashCanonicalJsonLines,
   StoreError,
   type ProjectCatalog,
   type ProjectRecord,
-} from '@attest/core';
-import type { RunStartRequest } from '@attest/core/records';
+} from '@tasdiq/core';
+import type { RunStartRequest } from '@tasdiq/core/records';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import * as Schema from 'effect/Schema';
 
@@ -50,13 +50,13 @@ import { spawnEvalRun } from '../spawn-eval-run.js';
 
 const fakeCli = {
   command: process.execPath,
-  args: [fileURLToPath(new URL('fixtures/fake-attest-cli.mjs', import.meta.url))],
+  args: [fileURLToPath(new URL('fixtures/fake-tasdiq-cli.mjs', import.meta.url))],
 };
 
 const receivedSchema = stripStruct({ argv: Schema.Array(Schema.String), document: Schema.Unknown });
 
 const temporaryRoot = async (): Promise<string> => {
-  const root = await mkdtemp(join(await realpath(tmpdir()), 'attest-run-launcher-'));
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'tasdiq-run-launcher-'));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
 
   return root;
@@ -108,7 +108,7 @@ const writeTaggedDatasetRows = async (root: string): Promise<void> => {
     case_count: rows.length,
   };
 
-  const manifestPath = join(root, 'attest.project.json');
+  const manifestPath = join(root, 'tasdiq.project.json');
 
   const manifest = parseWithSchemaSync(
     projectManifestSchema,
@@ -122,10 +122,10 @@ const writeTaggedDatasetRows = async (root: string): Promise<void> => {
   }));
 
   await writeFile(
-    join(root, 'attest/datasets/refunds.jsonl'),
+    join(root, 'tasdiq/datasets/refunds.jsonl'),
     `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`,
   );
-  await writeFile(join(root, 'attest/datasets/refunds.meta.json'), JSON.stringify(metadata));
+  await writeFile(join(root, 'tasdiq/datasets/refunds.meta.json'), JSON.stringify(metadata));
   await writeFile(
     manifestPath,
     JSON.stringify({ ...manifest, resources: { ...manifest.resources, datasets } }),
@@ -218,7 +218,7 @@ describe('createRunLauncher', { timeout: 20_000 }, () => {
       details: {
         code: 'resource_not_found',
         message: 'Test nope was not found.',
-        hint: 'Run attest list tests.',
+        hint: 'Run tasdiq list tests.',
         retryable: false,
       },
     });
@@ -234,7 +234,7 @@ describe('createRunLauncher', { timeout: 20_000 }, () => {
       }),
     ).then(valueFromExit);
 
-    const message = 'The attest CLI exited with code 3 before the run started.';
+    const message = 'The tasdiq CLI exited with code 3 before the run started.';
 
     // The raw output stays out of the message, which the API sends as display text.
     await expect(failure).rejects.toMatchObject({
@@ -285,7 +285,7 @@ describe('createRunLauncher', { timeout: 20_000 }, () => {
       ).then(valueFromExit),
     );
 
-    const message = 'The attest CLI did not report run_started within 0.5s.';
+    const message = 'The tasdiq CLI did not report run_started within 0.5s.';
 
     expect(failure).toMatchObject({
       code: 'RUN_START_FAILED',
@@ -301,14 +301,14 @@ describe('createRunLauncher', { timeout: 20_000 }, () => {
 
   it('fails to start when the CLI cannot be executed', async () => {
     const root = await temporaryRoot();
-    const launcher = launcherIn(root, { command: join(root, 'missing-attest'), args: [] });
+    const launcher = launcherIn(root, { command: join(root, 'missing-tasdiq'), args: [] });
 
     const failure = Effect.runPromiseExit(
       launcher.startRun('demo', { selection: { all: true } }),
     ).then(valueFromExit);
 
     await expect(failure).rejects.toMatchObject({ code: 'RUN_START_FAILED' });
-    await expect(failure).rejects.toThrow(`Could not run ${join(root, 'missing-attest')}`);
+    await expect(failure).rejects.toThrow(`Could not run ${join(root, 'missing-tasdiq')}`);
   });
 
   it('refuses projects it cannot reach before spawning anything', async () => {
@@ -383,7 +383,7 @@ describe('createRunLauncher', { timeout: 20_000 }, () => {
       resources: { agents: [], tests: [], datasets: [], metrics: [] },
     };
 
-    await writeFile(join(root, 'attest.project.json'), JSON.stringify(manifest));
+    await writeFile(join(root, 'tasdiq.project.json'), JSON.stringify(manifest));
 
     expect(
       await Effect.runPromiseExit(launcherIn(root).listTests('demo')).then(valueFromExit),
@@ -402,7 +402,7 @@ describe('createRunLauncher', { timeout: 20_000 }, () => {
     });
 
     await writeFile(
-      join(root, 'attest.project.json'),
+      join(root, 'tasdiq.project.json'),
       JSON.stringify({ schema: PROJECT_SCHEMA_ID }),
     );
     const invalid = { code: 'PROJECT_UNLOADABLE', details: { code: 'project_invalid' } };
@@ -421,9 +421,9 @@ describe('createRunLauncher', { timeout: 20_000 }, () => {
     const root = await temporaryRoot();
     await writeFixtureProject(root);
     const runId = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
-    const registry = join(root, '.attest', 'eval-runs');
+    const registry = join(root, '.tasdiq', 'eval-runs');
     await mkdir(registry, { recursive: true });
-    // This process stands in for a terminal `attest eval run`. The launcher holds no controller
+    // This process stands in for a terminal `tasdiq eval run`. The launcher holds no controller
     // for the token, so it has to ask through the registry.
     const owner = await Effect.runPromiseExit(currentProcessOwner()).then(valueFromExit);
     await writeFile(
@@ -445,9 +445,9 @@ describe('createRunLauncher', { timeout: 20_000 }, () => {
   it('reports runs that already finished and refuses ids that name no run', async () => {
     const root = await temporaryRoot();
     await writeFixtureProject(root);
-    await mkdir(join(root, '.attest'));
-    const store = await openStore(join(root, '.attest', 'runs.db'));
-    const metadata = { schemaId: 'attest.project', configHash: 'hash', configJson: '{}' };
+    await mkdir(join(root, '.tasdiq'));
+    const store = await openStore(join(root, '.tasdiq', 'runs.db'));
+    const metadata = { schemaId: 'tasdiq.project', configHash: 'hash', configJson: '{}' };
     const completed = await executeB2(store.runs.createRun(metadata));
     const cancelled = await executeB2(store.runs.createRun(metadata));
     await executeB2(store.runs.finalizeRun(completed.id, 'completed'));
@@ -478,7 +478,7 @@ describe('createRunLauncher', { timeout: 20_000 }, () => {
 
 it('retains unconfirmed timeout cleanup with the owned child receipt and never relaunches', async () => {
   const { OperationReleases } = await import('../../internal/operation-cleanup.js');
-  const { killProcessTree } = await import('@attest/executor');
+  const { killProcessTree } = await import('@tasdiq/executor');
   const root = await temporaryRoot();
   let stops = 0;
 

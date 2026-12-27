@@ -1,7 +1,7 @@
 import { Data } from 'effect';
 
 /**
- * The one failure type an `AgentHandler` may return. The runner reports `message` to attest as a
+ * The one failure type an `AgentHandler` may return. The runner reports `message` to tasdiq as a
  * `handler_failed` completion; `cause` keeps the original failure for local diagnostics only.
  */
 class AgentHandlerError extends Data.TaggedError('AgentHandlerError')<{

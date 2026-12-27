@@ -39,7 +39,7 @@ type TurnWriterInput = typeof turnWriterInputSchema.Type;
 
 type StoryCorrection = typeof storyCorrectionSchema.Type;
 
-/** Where and how an async agent posts its `attest.agent-completion`; only callback runs send it. */
+/** Where and how an async agent posts its `tasdiq.agent-completion`; only callback runs send it. */
 const agentCallbackSchema = Schema.Struct({
   // Callback receivers may use loopback IP addresses.
   url: httpUrlSchema,

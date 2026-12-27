@@ -4,7 +4,7 @@ import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { flow } from 'effect/Function';
-import { foreignMessage } from '@attest/contracts';
+import { foreignMessage } from '@tasdiq/contracts';
 import { ApiRequestError } from './api-error.js';
 
 /** Internal evidence never authorizes replay of an opaque remote mutation. */
@@ -24,7 +24,7 @@ const toApiRequestError =
     new ApiRequestError({ message: foreignMessage(cause, fallback), cause });
 
 class RequestObservation extends Context.Service<RequestObservation, RequestReceipt>()(
-  'attest/RequestObservation',
+  'tasdiq/RequestObservation',
 ) {}
 
 /** Observes one foreign operation, joins abort for a bounded interval, and retains late cleanup. */

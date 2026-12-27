@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 import { ProjectLoadError, type ProjectDiagnostic } from './project-errors.js';
 
-const PROJECT_MANIFEST_FILE = 'attest.project.json' as const;
+const PROJECT_MANIFEST_FILE = 'tasdiq.project.json' as const;
 
 type DiscoverProjectOptions = {
   project?: string;
@@ -129,7 +129,7 @@ const discoverProject = Effect.fn('discoverProject')(function* (
     if (!(yield* pathExists(manifestPath, PROJECT_MANIFEST_FILE))) {
       return yield* new ProjectLoadError(
         'project_not_found',
-        `There is no Attest project in ${requestedRoot}.`,
+        `There is no Tasdiq project in ${requestedRoot}.`,
         [
           missingDiagnostic(
             PROJECT_MANIFEST_FILE,
@@ -137,7 +137,7 @@ const discoverProject = Effect.fn('discoverProject')(function* (
           ),
         ],
         {
-          hint: `Pass the folder that holds ${PROJECT_MANIFEST_FILE}, or create one there with \`attest init --name <name>\`.`,
+          hint: `Pass the folder that holds ${PROJECT_MANIFEST_FILE}, or create one there with \`tasdiq init --name <name>\`.`,
           path: '--project',
         },
       );
@@ -175,7 +175,7 @@ const discoverProject = Effect.fn('discoverProject')(function* (
 
   return yield* new ProjectLoadError(
     'project_not_found',
-    `There is no Attest project in ${workingDirectory} or the folders above it.`,
+    `There is no Tasdiq project in ${workingDirectory} or the folders above it.`,
     [
       missingDiagnostic(
         PROJECT_MANIFEST_FILE,
@@ -183,7 +183,7 @@ const discoverProject = Effect.fn('discoverProject')(function* (
       ),
     ],
     {
-      hint: 'Run `attest init --name <name>` to create one here, or pass `--project <dir>`.',
+      hint: 'Run `tasdiq init --name <name>` to create one here, or pass `--project <dir>`.',
     },
   );
 });

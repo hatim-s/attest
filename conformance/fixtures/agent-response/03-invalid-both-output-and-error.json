@@ -3,7 +3,7 @@
   "expect": "invalid",
   "issue_paths": ["output"],
   "input": {
-    "protocol": "attest.agent-invocation",
+    "protocol": "tasdiq.agent-invocation",
     "output": "Paris",
     "error": { "message": "failed" }
   }

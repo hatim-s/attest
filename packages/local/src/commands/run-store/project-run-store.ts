@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { resolve } from 'node:path';
 
-import type { RunStore } from '@attest/core';
+import type { RunStore } from '@tasdiq/core';
 
 import { LocalError } from '../../errors/index.js';
 import { discoverProject } from '../../project/discover-project.js';

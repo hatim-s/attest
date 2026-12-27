@@ -19,7 +19,7 @@ type CompactShellProps = Omit<NavigationProps, 'recents'> & {
 
 /** Callback-driven chrome shared by local, cloud and offline report hosts. */
 const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactShellProps) => {
-  const { theme, cycleTheme } = useTheme();
+  const { theme, font, pickerRef, cycleTheme } = useTheme();
   const recents = useRecents(navigation.current, loaded);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
@@ -70,9 +70,9 @@ const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactS
   }, []);
 
   return (
-    <div className="attest-compact" data-theme={theme}>
+    <div className="tasdiq-compact" data-theme={theme} data-font={font}>
       <a
-        className="attest-skip"
+        className="tasdiq-skip"
         href={`#${mainId}`}
         onClick={(event) => {
           event.preventDefault();
@@ -81,23 +81,23 @@ const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactS
       >
         Skip to content
       </a>
-      <aside className="attest-sidebar" aria-label="Workspace navigation">
-        <div className="attest-side-head">
+      <aside className="tasdiq-sidebar" aria-label="Workspace navigation">
+        <div className="tasdiq-side-head">
           <ShellLink
-            className="attest-wordmark"
+            className="tasdiq-wordmark"
             hrefFor={navigation.hrefFor}
             onNavigate={props.onNavigate}
             target={{ kind: 'projects', sourceId: navigation.source.id }}
           >
-            attest
+            Tasdiq
           </ShellLink>
         </div>
         <ShellNavigation {...props} />
       </aside>
-      <div className="attest-workspace">
-        <header className="attest-header">
+      <div className="tasdiq-workspace">
+        <header className="tasdiq-header">
           <button
-            className="attest-menu"
+            className="tasdiq-menu"
             type="button"
             aria-label="Open navigation"
             aria-expanded={drawerOpen}
@@ -105,16 +105,16 @@ const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactS
           >
             Menu
           </button>
-          <nav className="attest-breadcrumbs" aria-label="Breadcrumb">
+          <nav className="tasdiq-breadcrumbs" aria-label="Breadcrumb">
             <ol>
               {breadcrumbs.map((crumb, index) => (
                 <li
                   key={index}
                   className={
                     index < breadcrumbs.length - 2
-                      ? 'attest-crumb-far'
+                      ? 'tasdiq-crumb-far'
                       : index === breadcrumbs.length - 2
-                        ? 'attest-crumb-near'
+                        ? 'tasdiq-crumb-near'
                         : undefined
                   }
                 >
@@ -130,17 +130,9 @@ const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactS
               ))}
             </ol>
           </nav>
-          <button
-            type="button"
-            className="attest-theme"
-            title={`Theme: ${theme}. Switch theme (t)`}
-            aria-label={`Theme: ${theme}. Switch theme`}
-            onClick={cycleTheme}
-          >
-            {theme === 'system' ? 'System' : theme === 'light' ? 'Light' : 'Dark'}
-          </button>
+          <div className="appearance" ref={pickerRef} />
         </header>
-        <main id={mainId} tabIndex={-1} className="attest-content">
+        <main id={mainId} tabIndex={-1} className="tasdiq-content">
           {children}
         </main>
       </div>
@@ -149,12 +141,12 @@ const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactS
           onClose={closeDrawer}
           wordmark={
             <ShellLink
-              className="attest-wordmark"
+              className="tasdiq-wordmark"
               hrefFor={navigation.hrefFor}
               onNavigate={props.onNavigate}
               target={{ kind: 'projects', sourceId: navigation.source.id }}
             >
-              attest
+              Tasdiq
             </ShellLink>
           }
         >

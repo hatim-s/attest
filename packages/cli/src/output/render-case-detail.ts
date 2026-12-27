@@ -1,5 +1,5 @@
-import { isString, type CaseDetail, type CaseTurn, type JsonValue } from '@attest/contracts';
-import { askedCorrections, correctionRoute, formatScore, storyStop } from '@attest/core';
+import { isString, type CaseDetail, type CaseTurn, type JsonValue } from '@tasdiq/contracts';
+import { askedCorrections, correctionRoute, formatScore, storyStop } from '@tasdiq/core';
 
 import { toTerminalLine, toTerminalText } from '../commands/shared/terminal-text.js';
 
@@ -139,7 +139,7 @@ const renderStory = (turns: readonly CaseTurn[], detail: CaseDetail): string[] =
 
 /**
  * Renders the evidence of a story turn by turn, and of any other case once. A story recorded
- * before Attest kept the turn a hook broke can have no turns, and then the case still has its input.
+ * before Tasdiq kept the turn a hook broke can have no turns, and then the case still has its input.
  */
 const renderEvidence = (detail: CaseDetail): string[] =>
   detail.turns === undefined || detail.turns.length === 0
@@ -189,8 +189,8 @@ const renderCaseDetail = (detail: CaseDetail): string => {
       : ['Stderr excerpt:', ...indent(clipTail(stderr_excerpt))]),
     ...renderTrace(detail),
     'Next:',
-    `  attest show run ${run_id}`,
-    `  attest report ${run_id}`,
+    `  tasdiq show run ${run_id}`,
+    `  tasdiq report ${run_id}`,
   ].join('\n');
 };
 

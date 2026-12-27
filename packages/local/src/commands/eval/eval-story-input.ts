@@ -7,8 +7,8 @@ import {
   type StoryCorrection,
   type TestCase,
   type TurnWriterInput,
-} from '@attest/contracts';
-import type { EvalCaseRunnerResult } from '@attest/runtime';
+} from '@tasdiq/contracts';
+import type { EvalCaseRunnerResult } from '@tasdiq/runtime';
 
 import { redactCaseDefinition } from '../agent/adapter/evidence-redaction.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';

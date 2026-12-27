@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parseWithSchemaSync, stripStruct } from '@attest/contracts';
+import { parseWithSchemaSync, stripStruct } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -112,7 +112,7 @@ it('explains every case that did not pass, in the run and when it is read back',
             case_id: 'shared',
             verdict: 'error',
             reason:
-              'tone error: missing_credentials: ANTHROPIC_API_KEY is not set. Set it in the environment that runs Attest.',
+              'tone error: missing_credentials: ANTHROPIC_API_KEY is not set. Set it in the environment that runs Tasdiq.',
           },
           {
             test_id: 'third',
@@ -352,11 +352,11 @@ it('names the option or command a usage error was probably after', async () => {
   const option = await runCommand(process.cwd(), ['agent', 'add', 'x', '--url', 'http://h/']);
   expect(option.exitCode).toBe(2);
   expect(option.errors.join('\n')).toContain('--native-http <url>');
-  expect(option.errors.join('\n')).toContain('attest agent add --help');
+  expect(option.errors.join('\n')).toContain('tasdiq agent add --help');
 
   const command = await runJson(process.cwd(), ['shw']);
   expect(command.document).toMatchObject({ error: { code: 'cli_usage' } });
-  expect(command.output.join('')).toContain('Did you mean `attest show`');
+  expect(command.output.join('')).toContain('Did you mean `tasdiq show`');
 
   const choice = await runCommand(process.cwd(), ['show', 'cases', 'x']);
   expect(choice.errors.join('\n')).toContain('Did you mean `case`');

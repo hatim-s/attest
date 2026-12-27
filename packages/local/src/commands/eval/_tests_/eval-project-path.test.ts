@@ -53,24 +53,24 @@ afterEach(async () => {
 
 describe('openEvalProjectStore', () => {
   it('preserves final SQLite file symlink rejection', async () => {
-    const projectRoot = await createTemporaryDirectory('attest-store-boundary-');
-    const outside = await createTemporaryDirectory('attest-store-outside-');
-    await mkdir(join(projectRoot, '.attest'));
-    await symlink(join(outside, 'runs.db'), join(projectRoot, '.attest', 'runs.db'));
+    const projectRoot = await createTemporaryDirectory('tasdiq-store-boundary-');
+    const outside = await createTemporaryDirectory('tasdiq-store-outside-');
+    await mkdir(join(projectRoot, '.tasdiq'));
+    await symlink(join(outside, 'runs.db'), join(projectRoot, '.tasdiq', 'runs.db'));
 
     await expect(withEvalStore(projectRoot, async () => {})).rejects.toMatchObject({
       code: 'run_failed',
-      details: { file: join(projectRoot, '.attest', 'runs.db') },
+      details: { file: join(projectRoot, '.tasdiq', 'runs.db') },
     });
     expect(await readdir(outside)).toEqual([]);
   });
 
   it('keeps the canonical directory in place while SQLite is open', async () => {
-    const projectRoot = await createTemporaryDirectory('attest-store-boundary-');
+    const projectRoot = await createTemporaryDirectory('tasdiq-store-boundary-');
 
     const runId = await withEvalStore(projectRoot, async (store) => {
-      expect(await readdir(projectRoot)).toEqual(['.attest']);
-      expect(await readFile(join(projectRoot, '.attest', '.gitignore'), 'utf8')).toBe('*\n');
+      expect(await readdir(projectRoot)).toEqual(['.tasdiq']);
+      expect(await readFile(join(projectRoot, '.tasdiq', '.gitignore'), 'utf8')).toBe('*\n');
 
       const run = await executeB2(
         store.runs.createRun({
@@ -88,11 +88,11 @@ describe('openEvalProjectStore', () => {
       return run.id;
     });
 
-    expect((await lstat(join(projectRoot, '.attest'))).isSymbolicLink()).toBe(false);
-    expect((await lstat(join(projectRoot, '.attest', 'runs.db'))).isFile()).toBe(true);
+    expect((await lstat(join(projectRoot, '.tasdiq'))).isSymbolicLink()).toBe(false);
+    expect((await lstat(join(projectRoot, '.tasdiq', 'runs.db'))).isFile()).toBe(true);
     expect((await readdir(projectRoot)).filter((entry) => entry.endsWith('.opening'))).toEqual([]);
 
-    const reopened = await openStore(join(projectRoot, '.attest', 'runs.db'));
+    const reopened = await openStore(join(projectRoot, '.tasdiq', 'runs.db'));
 
     try {
       await expect(executeB2(reopened.runs.getRun(runId))).resolves.toMatchObject({
@@ -103,9 +103,9 @@ describe('openEvalProjectStore', () => {
     }
   });
   it('names the damaged store and a repair in the run error', async () => {
-    const root = await realpath(await createTemporaryDirectory('attest-damaged-store-'));
-    const path = join(root, '.attest', 'runs.db');
-    await mkdir(join(root, '.attest'));
+    const root = await realpath(await createTemporaryDirectory('tasdiq-damaged-store-'));
+    const path = join(root, '.tasdiq', 'runs.db');
+    await mkdir(join(root, '.tasdiq'));
     await writeFile(path, 'This file is not a SQLite database.');
 
     await expect(withEvalStore(root, async () => {})).rejects.toMatchObject({

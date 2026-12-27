@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 import { withCleanup } from '../runner/lifetime.js';
-import { isJsonObject, isString, type JsonValue } from '@attest/contracts';
+import { isJsonObject, isString, type JsonValue } from '@tasdiq/contracts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
@@ -174,7 +174,7 @@ const createPiHandler = ({
         const cwd =
           workspace === undefined
             ? yield* Effect.tryPromise({
-                try: () => mkdtemp(join(tmpdir(), 'attest-pi-')),
+                try: () => mkdtemp(join(tmpdir(), 'tasdiq-pi-')),
                 catch: (cause) =>
                   new AgentHandlerError({ message: 'Pi workspace creation failed.', cause }),
               })

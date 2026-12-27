@@ -1,11 +1,11 @@
 import * as Effect from 'effect/Effect';
 import { lstat } from 'node:fs/promises';
 
-import { StoreError, type ProjectCatalog, type RunSource } from '@attest/core';
+import { StoreError, type ProjectCatalog, type RunSource } from '@tasdiq/core';
 
 import { projectStorePath } from '../project/project-store-path.js';
 import { storeDecode } from '../store/internal/store-effect.js';
-import { activityBounds } from '@attest/core/records';
+import { activityBounds } from '@tasdiq/core/records';
 import { anchoredCall } from '../internal/open-anchored.js';
 import { openReadonlyRunStore, type StoreScope } from '../store/index.js';
 import { readRegistry, type RegistryEntry } from './project-registry.js';

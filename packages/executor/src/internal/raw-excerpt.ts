@@ -1,4 +1,4 @@
-import type { RawExcerpt } from '@attest/contracts';
+import type { RawExcerpt } from '@tasdiq/contracts';
 import { createHash } from 'node:crypto';
 
 const RAW_EXCERPT_CHARACTERS = 4096;

@@ -88,7 +88,7 @@ const curlImportCommand = (
   // What came from stdin is gone, so the reader has to name a file.
   const file = source === '-' ? '<file>' : shellWord(source);
 
-  return ['attest agent import', file, ...words, '--replace'].join(' ');
+  return ['tasdiq agent import', file, ...words, '--replace'].join(' ');
 };
 
 export { DEFAULT_RESPONSE_POINTER, curlImportCommand };

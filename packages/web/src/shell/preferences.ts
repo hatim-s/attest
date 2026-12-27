@@ -1,4 +1,5 @@
-import { parseWithSchema } from '@attest/contracts';
+import { dashboardThemes, defaultTheme, defaultFont, fonts } from '../appearance/choices.js';
+import { parseWithSchema } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import {
   recentTargetSchema,
@@ -10,9 +11,11 @@ import {
   type ShellTarget,
 } from './navigation.js';
 
-const RECENTS_KEY = 'attest-recents';
+const RECENTS_KEY = 'tasdiq-recents';
 
-const THEME_KEY = 'attest-theme';
+const THEME_KEY = 'tasdiq-theme';
+
+const FONT_KEY = 'tasdiq-font';
 
 const RECENT_STORAGE_LIMIT = 20;
 
@@ -21,7 +24,11 @@ const RECENT_DISPLAY_LIMIT = 4;
 // Five 256-character identities may each serialize as six-character JSON escapes.
 const RECENT_BYTE_LIMIT = RECENT_STORAGE_LIMIT * (5 * 256 * 6 + 128);
 
-const themeSchema = Schema.Literals(['system', 'light', 'dark']);
+const themeSchema = Schema.Literals(dashboardThemes);
+
+const fontSchema = Schema.Literals(fonts);
+
+type Typeface = typeof fontSchema.Type;
 
 const recentsSchema = Schema.Array(Schema.Unknown).check(Schema.isMaxLength(100));
 
@@ -38,25 +45,40 @@ const browserStorage = (): PreferenceStorage | undefined => {
   }
 };
 
-/** Invalid or inaccessible preferences fall back to the operating system. */
+/** The picker also works when a browser blocks storage for a local report. */
+const readChoice = (storage: PreferenceStorage | undefined, key: string) => {
+  try {
+    return storage?.getItem(key);
+  } catch {
+    return undefined;
+  }
+};
+
+const writeChoice = (storage: PreferenceStorage | undefined, key: string, value: string) => {
+  try {
+    storage?.setItem(key, value);
+  } catch {
+    // Keep the in-memory selection.
+  }
+};
+
 const readTheme = (storage: PreferenceStorage | undefined): ThemeMode => {
-  try {
-    const parsed = parseWithSchema(themeSchema, storage?.getItem(THEME_KEY));
+  const parsed = parseWithSchema(themeSchema, readChoice(storage, THEME_KEY));
 
-    return parsed.ok ? parsed.value : 'system';
-  } catch {
-    return 'system';
-  }
+  return parsed.ok ? parsed.value : defaultTheme;
 };
 
-/** Explicit system mode is persisted too, so all three choices survive reload. */
-const writeTheme = (storage: PreferenceStorage | undefined, mode: ThemeMode): void => {
-  try {
-    storage?.setItem(THEME_KEY, mode);
-  } catch {
-    // A blocked store must not prevent an in-memory theme change.
-  }
+const readFont = (storage: PreferenceStorage | undefined): Typeface => {
+  const parsed = parseWithSchema(fontSchema, readChoice(storage, FONT_KEY));
+
+  return parsed.ok ? parsed.value : defaultFont;
 };
+
+const writeTheme = (storage: PreferenceStorage | undefined, mode: ThemeMode) =>
+  writeChoice(storage, THEME_KEY, mode);
+
+const writeFont = (storage: PreferenceStorage | undefined, font: Typeface) =>
+  writeChoice(storage, FONT_KEY, font);
 
 /** Only strict identity records cross the storage boundary; labels and payloads never do. */
 const readRecents = (storage: PreferenceStorage | undefined): RecentTarget[] => {
@@ -203,6 +225,9 @@ export {
   writeTheme,
   readRecents,
   contextualRecents,
+  readFont,
+  writeFont,
+  type Typeface,
   type ThemeMode,
   type PreferenceStorage,
 };

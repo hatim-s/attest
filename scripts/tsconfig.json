@@ -6,12 +6,12 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "paths": {
-      "@attest/*": ["../packages/*"],
-      "@attest/cli": ["../packages/cli/src/index.ts"],
-      "@attest/api/client": ["../packages/api/dist/client/index.d.ts"],
-      "@attest/client/*": ["../packages/client/dist/*"],
-      "@attest/local/*": ["../packages/local/dist/*/index.d.ts"],
-      "@attest/web/embedded": ["../packages/web/dist/embedded-dashboard.d.ts"],
+      "@tasdiq/*": ["../packages/*"],
+      "@tasdiq/cli": ["../packages/cli/src/index.ts"],
+      "@tasdiq/api/client": ["../packages/api/dist/client/index.d.ts"],
+      "@tasdiq/client/*": ["../packages/client/dist/*"],
+      "@tasdiq/local/*": ["../packages/local/dist/*/index.d.ts"],
+      "@tasdiq/web/embedded": ["../packages/web/dist/embedded-dashboard.d.ts"],
       "effect": ["../packages/client/node_modules/effect/dist/index.d.ts"]
     }
   },

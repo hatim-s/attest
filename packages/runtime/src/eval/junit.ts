@@ -1,4 +1,4 @@
-import { formatPassGate, type EvalPassGateResult } from '@attest/contracts';
+import { formatPassGate, type EvalPassGateResult } from '@tasdiq/contracts';
 import { createHash } from 'node:crypto';
 
 import type { EvalJUnitPayload, NormalizedEvalCaseResult } from './types.js';
@@ -79,7 +79,7 @@ const createEvalJUnitPayload = (
 
     if (gate !== undefined)
       lines.push(
-        `    <properties><property name="attest.pass_gate" value="${escapeXml(formatPassGate(gate))}"/></properties>`,
+        `    <properties><property name="tasdiq.pass_gate" value="${escapeXml(formatPassGate(gate))}"/></properties>`,
       );
 
     lines.push(...testCases.map(serializeCase), '  </testsuite>');

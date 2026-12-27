@@ -6,7 +6,7 @@ import {
   type AgentResource,
   type HttpRequestTemplate,
   type StreamFormat,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 
 import { parseJsonText } from '../../../internal/source-text.js';
@@ -65,7 +65,7 @@ const incompatibleFieldHint = (
     return `${flagOf(field)} needs an agent that is a command. Add it with ${flags}, or leave ${flagOf(field)} out.`;
 
   return selected === 'native_http'
-    ? '--native-http takes no mapping. Use attest agent import --type curl.'
+    ? '--native-http takes no mapping. Use tasdiq agent import --type curl.'
     : `${flagOf(field)} works with ${flags}.`;
 };
 
@@ -144,7 +144,7 @@ const STREAM_BODY_EXAMPLES: Record<StreamFormat, string> = {
   'openai-chat':
     '{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"{{input}}"}]}',
   'ai-sdk-ui':
-    '{"messages":[{"id":"attest","role":"user","parts":[{"type":"text","text":"{{input}}"}]}]}',
+    '{"messages":[{"id":"tasdiq","role":"user","parts":[{"type":"text","text":"{{input}}"}]}]}',
   'anthropic-messages':
     '{"model":"claude-haiku-5-5","stream":true,"max_tokens":512,"messages":[{"role":"user","content":"{{input}}"}]}',
 };
@@ -320,7 +320,7 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
       selections.length === 0 ? 'cli_missing_input' : 'cli_usage',
       'Select exactly one agent transport.',
       {
-        hint: 'Pass one of `--argv-json`, `--native-command`, `--native-http`, `--background-command`, `--jsonl-command`, `--stream-url`, `--websocket-url`, or `--callback-trigger-url`. For any other JSON API, save a cURL command that calls it in a file and run `attest agent import <file> --as <agent-id>`.',
+        hint: 'Pass one of `--argv-json`, `--native-command`, `--native-http`, `--background-command`, `--jsonl-command`, `--stream-url`, `--websocket-url`, or `--callback-trigger-url`. For any other JSON API, save a cURL command that calls it in a file and run `tasdiq agent import <file> --as <agent-id>`.',
         details: {
           selected_transports: selections,
         },
@@ -414,7 +414,7 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
     transport = {
       kind: 'http',
       lifecycle: 'external',
-      response_mode: 'attest_envelope',
+      response_mode: 'tasdiq_envelope',
       request: {
         url: fields.nativeHttp,
         method: 'POST',

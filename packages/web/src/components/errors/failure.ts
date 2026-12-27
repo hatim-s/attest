@@ -1,5 +1,5 @@
-import { parseWithSchema, stripStruct } from '@attest/contracts';
-import { ApiError } from '@attest/api/client';
+import { parseWithSchema, stripStruct } from '@tasdiq/contracts';
+import { ApiError } from '@tasdiq/api/client';
 import * as Schema from 'effect/Schema';
 
 /** The part of a project load failure that names files. The API types `details` as any JSON. */

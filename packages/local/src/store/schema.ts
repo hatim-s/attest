@@ -1,11 +1,11 @@
-import type { CaseOutcome, InvocationErrorCode, SpanKind } from '@attest/contracts';
+import type { CaseOutcome, InvocationErrorCode, SpanKind } from '@tasdiq/contracts';
 import type {
   SliceTotals,
   CaseVerdict,
   CacheKind,
   RunStatus,
   StoredMetricEvaluation,
-} from '@attest/core';
+} from '@tasdiq/core';
 
 /** Kysely row shape for the initial schema runs table. */
 interface RunsTable {

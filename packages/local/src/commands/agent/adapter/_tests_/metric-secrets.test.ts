@@ -5,13 +5,13 @@ import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { expect, it, vi } from 'vitest';
 import { valueFromExit } from '../../../../internal/effect-exit.js';
-import { REDACTED } from '@attest/executor/invoke';
+import { REDACTED } from '@tasdiq/executor/invoke';
 import { evaluateMetricResource } from '../../../eval/eval-metric-runner.js';
 import { resolveProcessEnvironment } from '../metric-secrets.js';
 import { MetricCleanupDiagnostics, MetricCleanupError, withRelease } from '../metric-operation.js';
 
 it('retains secret descriptor cleanup evidence without retaining the read secret', async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'attest-secret-cleanup-')));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'tasdiq-secret-cleanup-')));
   const secret = 'fixture-secret-must-not-escape';
   const closeFailure = new Error('fixture close failed');
   await writeFile(join(root, 'token'), secret, { mode: 0o600 });
@@ -143,7 +143,7 @@ const handlePrototype = async (root: string) => {
 };
 
 it('interruption during cwd acquisition closes the transferred descriptor before returning', async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'attest-metric-ownership-')));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'tasdiq-metric-ownership-')));
   const prototype = await handlePrototype(root);
   let acquired!: () => void;
 
@@ -216,7 +216,7 @@ it('interruption during cwd acquisition closes the transferred descriptor before
 });
 
 it('cwd cleanup failure retains redacted completed metric evidence and the full cleanup Cause', async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'attest-metric-cleanup-')));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'tasdiq-metric-cleanup-')));
   const secret = 'metric-cleanup-private-token';
   const cleanupFailure = new Error('fixture cwd close failure');
   await writeFile(join(root, 'token'), secret, { mode: 0o600 });

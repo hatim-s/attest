@@ -1,4 +1,4 @@
-import { isJsonObject } from '@attest/contracts';
+import { isJsonObject } from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { parseJson } from '../json-value.js';

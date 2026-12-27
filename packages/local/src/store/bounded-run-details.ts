@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { MAX_PAGE_LIMIT, type CaseRecord, type RunStore } from '@attest/core';
+import { MAX_PAGE_LIMIT, type CaseRecord, type RunStore } from '@tasdiq/core';
 
 /** Counts snapshot rows without hydrating blobs beyond the report's detail budget. */
 const readBoundedRunDetails = Effect.fn('readBoundedRunDetails')(function* (

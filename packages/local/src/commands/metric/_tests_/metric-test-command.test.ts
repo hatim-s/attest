@@ -1,6 +1,6 @@
 import { valueFromExit } from '../../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
-import { stripStruct } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
 import { renameSync, symlinkSync } from 'node:fs';
 import { access, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,12 +14,12 @@ import {
   METRIC_TEST_FIXTURE_SCHEMA_ID,
   type MetricResource,
   type MetricTestFixture,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as Schema from 'effect/Schema';
 
 import { writeFixtureProject } from '../../../_tests_/support/project-transaction.js';
-import { REDACTED } from '@attest/executor/invoke';
+import { REDACTED } from '@tasdiq/executor/invoke';
 import { runMetricMutationCommand } from '../metric-mutation-command.js';
 import { runMetricTestCommand } from '../metric-test-command.js';
 import { LocalError } from '../../../errors/index.js';
@@ -39,7 +39,7 @@ const temporaryDirectory = async (prefix: string): Promise<string> => {
 };
 
 const createProject = async (): Promise<string> => {
-  const root = await temporaryDirectory('attest-metric-test-');
+  const root = await temporaryDirectory('tasdiq-metric-test-');
   await writeFixtureProject(root);
 
   return root;
@@ -50,7 +50,7 @@ const fixture = (answer: string, expectedPass: boolean): MetricTestFixture => ({
   case: { id: 'local-case', input: { question: 'Capital?' }, expected: 'Paris' },
   expected_pass: expectedPass,
   output: { answer },
-  trace: { schema: 'attest.trace', trace_id: 'trace-local', spans: [] },
+  trace: { schema: 'tasdiq.trace', trace_id: 'trace-local', spans: [] },
 });
 
 const execMetric = (
@@ -126,8 +126,8 @@ describe('runMetricTestCommand', () => {
   it('runs argv without a shell, redacts env secrets, and passes only the base environment', async () => {
     const root = await createProject();
     const marker = join(root, 'must-not-exist');
-    vi.stubEnv('ATTEST_METRIC_SOURCE_SECRET', 'metric-super-secret');
-    vi.stubEnv('ATTEST_METRIC_AMBIENT_SECRET', 'ambient-must-not-reach-child');
+    vi.stubEnv('TASDIQ_METRIC_SOURCE_SECRET', 'metric-super-secret');
+    vi.stubEnv('TASDIQ_METRIC_AMBIENT_SECRET', 'ambient-must-not-reach-child');
     onTestFinished(() => {
       vi.unstubAllEnvs();
     });
@@ -135,7 +135,7 @@ describe('runMetricTestCommand', () => {
       root,
       execMetric('with-secret', {
         argv: [process.execPath, EXEC_FIXTURE, 'redact', ';', 'touch', marker],
-        env: { METRIC_SECRET: { from_env: 'ATTEST_METRIC_SOURCE_SECRET' } },
+        env: { METRIC_SECRET: { from_env: 'TASDIQ_METRIC_SOURCE_SECRET' } },
       }),
     );
     await addMetric(
@@ -169,7 +169,7 @@ describe('runMetricTestCommand', () => {
     const root = await createProject();
     await addMetric(
       root,
-      execMetric('broken', { argv: ['attest-metric-command-that-does-not-exist'] }),
+      execMetric('broken', { argv: ['tasdiq-metric-command-that-does-not-exist'] }),
     );
     await expect(testMetric(root, 'broken')).rejects.toMatchObject({
       code: 'metric_infrastructure_failed',
@@ -179,7 +179,7 @@ describe('runMetricTestCommand', () => {
 
   it('rejects an executable cwd symlink that escapes the project', async () => {
     const root = await createProject();
-    const outside = await temporaryDirectory('attest-metric-cwd-outside-');
+    const outside = await temporaryDirectory('tasdiq-metric-cwd-outside-');
     await symlink(outside, join(root, 'linkout'));
     await addMetric(
       root,
@@ -193,7 +193,7 @@ describe('runMetricTestCommand', () => {
 
   it('rejects a cwd swapped for an outside symlink while metric secrets resolve', async () => {
     const root = await createProject();
-    const outside = await temporaryDirectory('attest-metric-cwd-race-');
+    const outside = await temporaryDirectory('tasdiq-metric-cwd-race-');
     const cwd = join(root, 'metric-cwd');
     await mkdir(cwd);
     await addMetric(
@@ -201,7 +201,7 @@ describe('runMetricTestCommand', () => {
       execMetric('race', {
         argv: [process.execPath, '-e', "require('node:fs').writeFileSync('spawned.txt', 'x')"],
         cwd: 'metric-cwd',
-        env: { RACE: { from_env: 'ATTEST_METRIC_RACE_SECRET' } },
+        env: { RACE: { from_env: 'TASDIQ_METRIC_RACE_SECRET' } },
       }),
     );
 
@@ -211,7 +211,7 @@ describe('runMetricTestCommand', () => {
     let swapped = false;
     process.env = new Proxy(environment, {
       get: (target, key) => {
-        if (key !== 'ATTEST_METRIC_RACE_SECRET') return target[String(key)];
+        if (key !== 'TASDIQ_METRIC_RACE_SECRET') return target[String(key)];
 
         if (!swapped) {
           swapped = true;

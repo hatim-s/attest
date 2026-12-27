@@ -4,15 +4,15 @@ import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { parseWithSchemaSync, type AgentResource, type AgentRequest } from '@attest/contracts';
+import { parseWithSchemaSync, type AgentResource, type AgentRequest } from '@tasdiq/contracts';
 import {
   CliCleanupError,
   isSandboxAttemptCleanupError,
   toStoredDiagnostics,
   type InvocationResult,
-} from '@attest/executor/invoke';
-import type { invokeVercelSandboxAgent } from '@attest/executor';
-import type { CaseExecution, CaseExecutionBase } from '@attest/runtime';
+} from '@tasdiq/executor/invoke';
+import type { invokeVercelSandboxAgent } from '@tasdiq/executor';
+import type { CaseExecution, CaseExecutionBase } from '@tasdiq/runtime';
 
 import { recoverOrdinary } from '../agent/adapter/lifecycle-cause.js';
 import { finishWithRelease } from '../../internal/lifecycle-cause.js';

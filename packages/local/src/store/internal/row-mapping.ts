@@ -1,7 +1,7 @@
-import { runFailureReasonSchema } from '@attest/contracts';
-import { isString, parseWithSchema, parseWithSchemaSync, stripStruct } from '@attest/contracts';
+import { runFailureReasonSchema } from '@tasdiq/contracts';
+import { isString, parseWithSchema, parseWithSchemaSync, stripStruct } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 import {
   StoreError,
   runRecordSchema,
@@ -15,7 +15,7 @@ import {
   type DiffCase,
   type RunRecord,
   type StoredMetricEvaluation,
-} from '@attest/core';
+} from '@tasdiq/core';
 
 import type { Kysely } from 'kysely';
 import type { RunTotals } from './dashboard-totals.js';

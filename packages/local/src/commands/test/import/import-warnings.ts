@@ -1,5 +1,5 @@
-import type { CliWarning } from '@attest/contracts';
-import type { TabularImportResult } from '@attest/core';
+import type { CliWarning } from '@tasdiq/contracts';
+import type { TabularImportResult } from '@tasdiq/core';
 
 /** Warns about columns the CSV headers did not map, and about a test that should use a dataset. */
 const importWarnings = (

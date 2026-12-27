@@ -80,7 +80,7 @@ const project: ProjectManifest = {
     eval: {
       workers: {
         count: 4,
-        directory: '.attest/runs/{run_id}/workers/{worker_index}',
+        directory: '.tasdiq/runs/{run_id}/workers/{worker_index}',
       },
       hooks: {
         before_run: { argv: ['node', 'scripts/prepare-run.mjs'], timeout_ms: 30_000 },
@@ -96,7 +96,7 @@ const project: ProjectManifest = {
       {
         id: agent.id,
         schema: AGENT_RESOURCE_SCHEMA_ID,
-        path: `attest/agents/${agent.id}.json`,
+        path: `tasdiq/agents/${agent.id}.json`,
         content_hash: contentHash,
       },
     ],
@@ -104,7 +104,7 @@ const project: ProjectManifest = {
       {
         id: test.id,
         schema: TEST_RESOURCE_SCHEMA_ID,
-        path: `attest/tests/${test.id}.json`,
+        path: `tasdiq/tests/${test.id}.json`,
         content_hash: contentHash,
       },
     ],
@@ -112,9 +112,9 @@ const project: ProjectManifest = {
       {
         id: dataset.id,
         schema: DATASET_SCHEMA_ID,
-        data_path: `attest/datasets/${dataset.id}.jsonl`,
+        data_path: `tasdiq/datasets/${dataset.id}.jsonl`,
         data_content_hash: contentHash,
-        metadata_path: `attest/datasets/${dataset.id}.meta.json`,
+        metadata_path: `tasdiq/datasets/${dataset.id}.meta.json`,
         metadata_content_hash: contentHash,
       },
     ],
@@ -122,7 +122,7 @@ const project: ProjectManifest = {
       {
         id: metric.id,
         schema: METRIC_RESOURCE_SCHEMA_ID,
-        path: `attest/metrics/${metric.id}.json`,
+        path: `tasdiq/metrics/${metric.id}.json`,
         content_hash: contentHash,
       },
     ],
@@ -174,7 +174,7 @@ describe('authored resource contracts', () => {
 
     expect(result.error.issues[0]).toMatchObject({
       path: ['resources', 'agents', 0, 'path'],
-      message: 'must equal canonical path attest/agents/support.json',
+      message: 'must equal canonical path tasdiq/agents/support.json',
     });
   });
 
@@ -321,7 +321,7 @@ describe('agent transport contract', () => {
         image: 'node:22',
         files: [{ source: 'src/agent.mjs', destination: 'workspace/agent.mjs', mode: 0o755 }],
         artifacts: [{ source: 'workspace/output.json', destination: 'artifacts/output.json' }],
-        artifact_directory: '.attest/artifacts',
+        artifact_directory: '.tasdiq/artifacts',
       },
     },
     {
@@ -398,7 +398,7 @@ describe('agent transport contract', () => {
       idempotency_header: 'Idempotency-Key',
       artifact_fetch: { url: 'https://example.com/artifacts/{{artifact_id}}', method: 'GET' },
       trace_fetch: { url: 'https://example.com/traces/{{trace_ref}}', method: 'GET' },
-      receiver: { listen_port: 0, public_url: 'https://attest.example.com' },
+      receiver: { listen_port: 0, public_url: 'https://tasdiq.example.com' },
     },
   ];
 
@@ -569,7 +569,7 @@ describe('agent transport contract', () => {
       ['trace_fetch', 'method'],
     ],
     [{ receiver: { listen_port: 65_536 } }, ['receiver', 'listen_port']],
-    [{ receiver: { public_url: 'ftp://attest.example.com' } }, ['receiver', 'public_url']],
+    [{ receiver: { public_url: 'ftp://tasdiq.example.com' } }, ['receiver', 'public_url']],
   ] as const)('rejects the callback transport change %j', (change, path) => {
     const callback = transports.find((transport) => transport.kind === 'callback');
 
@@ -681,7 +681,7 @@ describe('command request contract', () => {
       source: 'request.curl',
       source_type: 'curl',
       agent_id: 'polling-agent',
-      header_env: { Authorization: 'ATTEST_API_TOKEN' },
+      header_env: { Authorization: 'TASDIQ_API_TOKEN' },
       placeholders: [{ target_pointer: '/prompt', input_pointer: '/question' }],
       extraction: { result_pointer: '/answer', error_pointer: '/error' },
       polling: {

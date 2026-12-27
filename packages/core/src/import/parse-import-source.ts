@@ -5,7 +5,7 @@ import {
   resolveJsonPointer,
   type ImportFormat,
   type JsonValue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import { createHash } from 'node:crypto';
 

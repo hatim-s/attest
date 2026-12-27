@@ -12,8 +12,8 @@ import {
   TEST_RESOURCE_SCHEMA_ID,
   datasetResourceSchema,
   projectManifestSchema,
-} from '@attest/contracts';
-import { contentHash } from '@attest/core';
+} from '@tasdiq/contracts';
+import { contentHash } from '@tasdiq/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { LocalError } from '../../../errors/index.js';
@@ -26,7 +26,7 @@ import { runTestMutationCommand } from '../test-mutation-command.js';
 const schema = COMMAND_REQUEST_SCHEMA_ID;
 
 const createProject = async (): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-test-mutation-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-test-mutation-'));
   onTestFinished(() => rm(root, { force: true, recursive: true }));
   await writeFixtureProject(root);
 
@@ -346,7 +346,7 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
 
     const metadata = parseWithSchemaSync(
       datasetResourceSchema,
-      JSON.parse(await readFile(join(root, 'attest/datasets/stable.meta.json'), 'utf8')),
+      JSON.parse(await readFile(join(root, 'tasdiq/datasets/stable.meta.json'), 'utf8')),
     );
 
     const importedAt = Date.parse(metadata.provenance?.imported_at ?? '');
@@ -355,7 +355,7 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
 
     const manifest = parseWithSchemaSync(
       projectManifestSchema,
-      JSON.parse(await readFile(join(root, 'attest.project.json'), 'utf8')),
+      JSON.parse(await readFile(join(root, 'tasdiq.project.json'), 'utf8')),
     );
 
     expect(

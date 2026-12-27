@@ -1,4 +1,4 @@
-import type { CommandRequest } from '@attest/contracts';
+import type { CommandRequest } from '@tasdiq/contracts';
 
 import type { Prompt } from '../shared/prompt.js';
 import type { ReadInput } from './authoring/types.js';

@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import type { ChangeResult, CommandRequest } from '@attest/contracts';
+import type { ChangeResult, CommandRequest } from '@tasdiq/contracts';
 
 import { LocalError } from '../../errors/index.js';
 import { discoverProject } from '../../project/discover-project.js';
@@ -40,7 +40,7 @@ const runProjectSyncCommand = Effect.fn('runProjectSyncCommand')(function* (
   if (!dryRun && preview.operations.length > 0 && request.yes !== true) {
     if (options.prompt === undefined)
       return yield* new LocalError('cli_missing_input', 'Project sync requires confirmation.', {
-        hint: 'Review attest project sync --dry-run, then pass --yes or set yes: true in JSON.',
+        hint: 'Review tasdiq project sync --dry-run, then pass --yes or set yes: true in JSON.',
       });
 
     const lines = preview.operations.map(

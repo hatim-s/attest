@@ -1,5 +1,5 @@
 {
-  "name": "@attest/schemas",
+  "name": "@tasdiq/schemas",
   "version": "0.1.0-alpha.0",
   "type": "module",
   "exports": {
@@ -11,7 +11,7 @@
     "test": "bun src/_tests_/validate-artifacts.ts",
     "prepublishOnly": "node ../../scripts/block-source-publish.mjs"
   },
-  "description": "JSON Schemas for Attest projects, agents, metrics, and protocols.",
+  "description": "JSON Schemas for Tasdiq projects, agents, metrics, and protocols.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -36,7 +36,7 @@
     "NOTICE"
   ],
   "devDependencies": {
-    "@attest/contracts": "workspace:*"
+    "@tasdiq/contracts": "workspace:*"
   },
   "keywords": [
     "ai-agents",

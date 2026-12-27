@@ -1,4 +1,4 @@
-import type { AgentCallback } from '@attest/contracts';
+import type { AgentCallback } from '@tasdiq/contracts';
 import { Cause, Effect, Exit } from 'effect';
 import { RunnerIoError } from './runner-errors.js';
 

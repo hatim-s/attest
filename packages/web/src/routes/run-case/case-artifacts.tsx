@@ -1,4 +1,4 @@
-import type { InlineArtifact } from '@attest/core/records';
+import type { InlineArtifact } from '@tasdiq/core/records';
 import { FoldBox } from '../../components/values/value-block.js';
 
 /** Text previews stop here so one large file cannot push the rest of the page away. */
@@ -21,25 +21,25 @@ const artifactBytes = ({ content, encoding }: InlineArtifact): number => {
  * small utf8 files. Base64 and large files show their size only.
  */
 const CaseArtifacts = ({ artifacts }: { artifacts: readonly InlineArtifact[] }) => (
-  <details className="attest-disc">
+  <details className="tasdiq-disc">
     <summary>
-      Artifacts <span className="attest-dim">{artifacts.length}</span>
+      Artifacts <span className="tasdiq-dim">{artifacts.length}</span>
     </summary>
-    <ul className="attest-disc-b attest-arts">
+    <ul className="tasdiq-disc-b tasdiq-arts">
       {artifacts.map((artifact) => {
         const bytes = artifactBytes(artifact);
 
         return (
           <li key={artifact.path}>
             <code>{artifact.path}</code>
-            <span className="attest-dim">
+            <span className="tasdiq-dim">
               {artifact.media_type}, {bytes} B
             </span>
             {artifact.encoding === 'utf8' && bytes < PREVIEW_LIMIT_BYTES && (
               <details>
                 <summary>Preview</summary>
                 <FoldBox label={artifact.path}>
-                  <pre className="attest-json">{artifact.content}</pre>
+                  <pre className="tasdiq-json">{artifact.content}</pre>
                 </FoldBox>
               </details>
             )}

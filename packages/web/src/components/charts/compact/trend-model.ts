@@ -1,4 +1,4 @@
-import type { EvalSlice } from '@attest/core/records';
+import type { EvalSlice } from '@tasdiq/core/records';
 
 type TrendAxis = 'run' | 'date';
 

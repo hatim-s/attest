@@ -6,7 +6,7 @@ import type {
   ProjectResources,
   SemanticOperation,
   TestCase,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { ungradedTestWarnings } from '../test/ungraded-test-warnings.js';
 import { LocalError } from '../../errors/index.js';

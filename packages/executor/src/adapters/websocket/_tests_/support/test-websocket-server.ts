@@ -5,7 +5,7 @@ import {
   isString,
   type AgentRequest,
   type JsonValue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { parseJson } from '../../../../internal/json-value.js';
 import { createHash } from 'node:crypto';

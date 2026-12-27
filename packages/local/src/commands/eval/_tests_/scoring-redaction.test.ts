@@ -4,7 +4,7 @@ import * as Exit from 'effect/Exit';
 import { onTestFinished as finishNative } from 'vitest';
 import { valueFromExit } from '../../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
-import { stripStruct } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
 import { createServer } from 'node:http';
 import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -19,13 +19,13 @@ import {
   evalRunSchema,
   type EvalRun,
   type MetricResource,
-} from '@attest/contracts';
-import { type CacheStore } from '@attest/core';
-import { writeModelTurn, type CaseExecution, type ResolvedEvalCase } from '@attest/runtime';
+} from '@tasdiq/contracts';
+import { type CacheStore } from '@tasdiq/core';
+import { writeModelTurn, type CaseExecution, type ResolvedEvalCase } from '@tasdiq/runtime';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import * as Schema from 'effect/Schema';
 
-import { REDACTED, redactSecretJson } from '@attest/executor/invoke';
+import { REDACTED, redactSecretJson } from '@tasdiq/executor/invoke';
 import { openTestStore as openStore, run as executeB2 } from '../../../store/_tests_/b1-fixture.js';
 import { createEvalCaseRunner } from '../eval-agent-runner.js';
 import { createEvalMetricEvaluator } from '../eval-metric-runner.js';
@@ -43,7 +43,7 @@ const emptyCache: CacheStore = {
 const tokenAgent = (token: string): string =>
   [
     "process.stdin.resume().on('end', () => {",
-    `  process.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output: { token: ${JSON.stringify(token)} } }));`,
+    `  process.stdout.write(JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: { token: ${JSON.stringify(token)} } }));`,
     '});',
   ].join('\n');
 
@@ -152,13 +152,13 @@ const startRejectingProvider = async (key: string, token: string): Promise<void>
 const LEAKY_AGENT = [
   "process.stdin.resume().on('end', () => {",
   "  const output = { answer: `key is ${process.env.AGENT_KEY}`, token: 'ok' };",
-  "  process.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output }));",
+  "  process.stdout.write(JSON.stringify({ protocol: 'tasdiq.agent-invocation', output }));",
   '});',
 ].join('\n');
 
 /** Creates a project root holding the token agent and the echo metric. */
 const createRoot = async (token: string): Promise<string> => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'attest-scoring-redaction-')));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'tasdiq-scoring-redaction-')));
   directories.push(root);
   await writeFile(join(root, 'agent.mjs'), tokenAgent(token));
   await writeFile(join(root, 'metric.mjs'), ECHO_METRIC);
@@ -446,7 +446,7 @@ test('an answer cannot store or send a value bound to a metric or to another age
       "process.stdin.resume().on('end', () => {",
       "  const output = `found ${read('./grade.key')} and ${read('./other.key')}`;",
       '  console.error(output);',
-      "  console.log(JSON.stringify({ protocol: 'attest.agent-invocation', output }));",
+      "  console.log(JSON.stringify({ protocol: 'tasdiq.agent-invocation', output }));",
       '});',
     ].join('\n'),
   );
@@ -805,7 +805,7 @@ test('a case that never started is stored as redacted as one that ran', async ()
 });
 
 test('publishes only verified JUnit bytes and leaves no stage after rejection', async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'attest-junit-native-')));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'tasdiq-junit-native-')));
   directories.push(root);
 
   const writer = createEvalArtifactWriter({

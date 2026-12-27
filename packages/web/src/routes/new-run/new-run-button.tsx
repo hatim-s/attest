@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import type { RunStartRequest } from '@attest/core/records';
+import type { RunStartRequest } from '@tasdiq/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { NewRunDialog } from './new-run-dialog.js';
 import '../../styles/compact/controls.css';
@@ -36,7 +36,7 @@ const NewRunButton = ({ projectKey, suiteName }: NewRunButtonProps) => {
 
   return (
     <>
-      <button type="button" className="attest-btn" onClick={() => setOpen(true)}>
+      <button type="button" className="tasdiq-btn" onClick={() => setOpen(true)}>
         New run
       </button>
       {open && (

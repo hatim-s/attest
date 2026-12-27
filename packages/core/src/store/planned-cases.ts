@@ -1,5 +1,5 @@
 import { readRecordedEvalRun } from './internal/recorded-alpha-runs.js';
-import { EVAL_RUN_SCHEMA_ID, evalRunSchema, parseWithSchemaSync } from '@attest/contracts';
+import { EVAL_RUN_SCHEMA_ID, evalRunSchema, parseWithSchemaSync } from '@tasdiq/contracts';
 
 /** Derives exact membership and counts once from either strict live or narrow historical input. */
 const deriveSelectedCases = (snapshot: {

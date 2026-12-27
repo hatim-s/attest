@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import type { JsonValue, TestCase } from '@attest/contracts';
+import type { JsonValue, TestCase } from '@tasdiq/contracts';
 
 import { canonicalStringify, contentHash } from '../internal/canonical-json.js';
 

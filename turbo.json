@@ -20,12 +20,12 @@
         "FUZZ_ITERATIONS",
         "VITEST_MAX_THREADS",
         "VITEST_MAX_FORKS",
-        "ATTEST_HOME",
-        "ATTEST_CLOUD_URL",
-        "ATTEST_CLOUD_TOKEN",
-        "ATTEST_WS_TOKEN",
-        "ATTEST_EVAL_METRIC_SECRET",
-        "ATTEST_SOURCE_SECRET"
+        "TASDIQ_HOME",
+        "TASDIQ_CLOUD_URL",
+        "TASDIQ_CLOUD_TOKEN",
+        "TASDIQ_WS_TOKEN",
+        "TASDIQ_EVAL_METRIC_SECRET",
+        "TASDIQ_SOURCE_SECRET"
       ]
     },
     "test:acceptance": {
@@ -41,13 +41,17 @@
       "dependsOn": ["^build"],
       "outputs": ["generated/**"]
     },
-    "@attest/cli#test": {
+    "@tasdiq/cli#test": {
       "dependsOn": ["^build", "build"]
     },
-    "@attest/client#test": {
+    "@tasdiq/client#test": {
       "dependsOn": ["^build", "build"]
     },
-    "@attest/site#typecheck": {
+    "@tasdiq/site#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/web/src/appearance/**"],
+      "outputs": ["dist/**"]
+    },
+    "@tasdiq/site#typecheck": {
       "outputs": []
     }
   }

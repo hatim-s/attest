@@ -10,7 +10,7 @@
         },
         "case_schema": {
           "enum": [
-            "attest.case"
+            "tasdiq.case"
           ],
           "type": "string"
         },
@@ -143,7 +143,7 @@
         },
         "schema": {
           "enum": [
-            "attest.dataset"
+            "tasdiq.dataset"
           ],
           "type": "string"
         }

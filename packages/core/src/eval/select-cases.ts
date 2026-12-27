@@ -3,7 +3,7 @@ type SelectCasesResult<T extends SelectableCase> = { cases: T[]; summary: CaseSe
 import { createHash, randomUUID } from 'node:crypto';
 
 import {
-  AttestError,
+  TasdiqError,
   looksLikeToken,
   REDACTED,
   redactTypedCaseId,
@@ -11,7 +11,7 @@ import {
   type CaseSelectionSummary,
   type EvalRunSelectedCase,
   type TestCase,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 /** The fields of an authored case that selection filters and sampling read. */
 type SelectableCase = Pick<EvalRunSelectedCase, 'test_id' | 'source'> & {
@@ -21,7 +21,7 @@ type SelectableCase = Pick<EvalRunSelectedCase, 'test_id' | 'source'> & {
 type CaseSelectionErrorCode = 'invalid_selection' | 'case_not_found' | 'no_matching_cases';
 
 /** Identifies invalid or empty selections independently of any host or CLI. */
-class CaseSelectionError extends AttestError {
+class CaseSelectionError extends TasdiqError {
   declare readonly code: CaseSelectionErrorCode;
   readonly details: { missing_ids?: string[]; resource_type?: 'case' };
   readonly hint: string | undefined;

@@ -39,7 +39,7 @@ describe('createDashboardHtml', () => {
         project: { key: 'demo', name: "$' $& </script>" },
         run: {
           id: 'run-one',
-          schemaId: 'attest.project',
+          schemaId: 'tasdiq.project',
           configHash: 'hash',
           configJson: "$' $& $` $$ </script>",
           createdAt: '2026-10-18T00:00:00.000Z',
@@ -51,7 +51,7 @@ describe('createDashboardHtml', () => {
     };
 
     const result = createDashboardHtml(html, bootstrap);
-    const serialized = result.split('window.__ATTEST_BOOTSTRAP__=')[1]?.split(';</script>')[0];
+    const serialized = result.split('window.__TASDIQ_BOOTSTRAP__=')[1]?.split(';</script>')[0];
 
     expect(JSON.parse(serialized ?? 'null')).toEqual(bootstrap);
     expect(result.match(/<\/script>/g)).toHaveLength(2);

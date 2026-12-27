@@ -37,7 +37,7 @@ const findBaselineRun = Effect.fn('findBaselineRun')(function* (
     `There is no completed run of ${testIds.join(', ')} to compare with.`,
     {
       path: '/baseline_run_id',
-      hint: 'Run the same tests once without --baseline, or pass an id from `attest list runs`.',
+      hint: 'Run the same tests once without --baseline, or pass an id from `tasdiq list runs`.',
     },
   );
 });

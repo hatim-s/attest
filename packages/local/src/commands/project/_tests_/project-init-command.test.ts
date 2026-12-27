@@ -8,7 +8,7 @@ import { access, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hashCanonicalContent } from '@attest/core';
+import { hashCanonicalContent } from '@tasdiq/core';
 import { AnchoredFileFailure } from '../../../internal/open-anchored.js';
 import { ProjectLoadError } from '../../../project/project-errors.js';
 import { LocalError } from '../../../errors/index.js';
@@ -27,7 +27,7 @@ afterEach(async () => {
 
 /** Creates an isolated init target with a private registry path. */
 const fixture = async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'attest-init-native-')));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'tasdiq-init-native-')));
   directories.push(root);
 
   return {
@@ -58,15 +58,15 @@ describe('native project initialization', () => {
 
     if (!(failure instanceof LocalError)) throw failure;
     expect(failure.code).toBe('registry_write_failed');
-    expect(failure.hint).toMatch(/attest project register '.*space root'/u);
+    expect(failure.hint).toMatch(/tasdiq project register '.*space root'/u);
     await expect(
-      readFile(join(options.workingDirectory, 'space root', 'attest.project.json'), 'utf8'),
-    ).resolves.toContain('attest.project');
+      readFile(join(options.workingDirectory, 'space root', 'tasdiq.project.json'), 'utf8'),
+    ).resolves.toContain('tasdiq.project');
   });
 
   it('B1 preserves the base recovery error when rollback cannot remove changed bytes', async () => {
     const options = await fixture();
-    const path = join(options.workingDirectory, 'project', 'attest.project.json');
+    const path = join(options.workingDirectory, 'project', 'tasdiq.project.json');
     const primary = new ProjectLoadError('project_invalid', 'Verification failed.', []);
     vi.spyOn(loader, 'loadProject').mockImplementation(() =>
       Effect.andThen(
@@ -103,7 +103,7 @@ describe('native project initialization', () => {
       Effect.andThen(
         Effect.promise(async () => {
           stagedHash = hashCanonicalContent(
-            await readFile(join(root, 'attest.project.json'), 'utf8'),
+            await readFile(join(root, 'tasdiq.project.json'), 'utf8'),
           );
         }),
         Effect.fail(
@@ -122,7 +122,7 @@ describe('native project initialization', () => {
       .catch((cause: unknown) => cause);
 
     expect(error).toMatchObject(
-      new LocalError('init_failed', 'Could not initialize the Attest project.', {
+      new LocalError('init_failed', 'Could not initialize the Tasdiq project.', {
         file: root,
         hint: 'Check the target permissions and retry in an uninitialized directory.',
         details: { staged_content_hash: stagedHash },
@@ -170,9 +170,9 @@ describe('native project initialization', () => {
         yield* Deferred.await(entered);
         expect(
           yield* Effect.promise(() =>
-            readFile(join(options.workingDirectory, 'project', 'attest.project.json'), 'utf8'),
+            readFile(join(options.workingDirectory, 'project', 'tasdiq.project.json'), 'utf8'),
           ),
-        ).toContain('attest.project');
+        ).toContain('tasdiq.project');
         yield* Fiber.interrupt(fiber);
         const exit = yield* Fiber.await(fiber);
         expect(Exit.isFailure(exit)).toBe(true);

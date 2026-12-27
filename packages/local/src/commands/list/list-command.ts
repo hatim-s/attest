@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { parseWithSchemaSync, storedRunSchema, type StoredRun } from '@attest/contracts';
+import { parseWithSchemaSync, storedRunSchema, type StoredRun } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
 import { discoverProject } from '../../project/discover-project.js';

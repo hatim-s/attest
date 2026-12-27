@@ -1,4 +1,4 @@
-import { AGENT_PROTOCOL } from '@attest/contracts';
+import { AGENT_PROTOCOL } from '@tasdiq/contracts';
 import { expect, it } from 'vitest';
 
 import { createBundle, verifyBundleLines, parseBundleLine } from '../bundle-format.js';
@@ -8,7 +8,7 @@ import type { CaseRecord, RunRecord } from '../types.js';
 const run: RunRecord = {
   id: '01JA0000000000000000000000',
   status: 'completed',
-  schemaId: 'attest.project',
+  schemaId: 'tasdiq.project',
   configHash: 'hash',
   configJson: '{}',
   createdAt: '2026-10-20T00:00:00.000Z',
@@ -49,7 +49,7 @@ it('rejects the first duplicate case identity or row ID even when the bundle has
 it('keeps bundle corruption diagnostics attached to the identified record type', () => {
   expect(() =>
     parseBundleLine(JSON.stringify({ type: 'bundle_header', schema: 'foreign', run }), 0),
-  ).toThrow('Run bundle header uses unsupported schema "foreign"; expected "attest.bundle".');
+  ).toThrow('Run bundle header uses unsupported schema "foreign"; expected "tasdiq.bundle".');
   expect(() =>
     parseBundleLine(JSON.stringify({ type: 'case', case: { ...record, durationMs: -1 } }), 1),
   ).toThrow('Run bundle case line 2 is malformed.');

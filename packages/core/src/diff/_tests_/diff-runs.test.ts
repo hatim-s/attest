@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { EVAL_RUN_SCHEMA_ID } from '@attest/contracts';
+import { EVAL_RUN_SCHEMA_ID } from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { StoreError } from '../../store/store-error.js';
@@ -46,7 +46,7 @@ describe('diffRuns', () => {
     async ({ configJson, position }) => {
       const corrupt = runRecord(position, EVAL_RUN_SCHEMA_ID, configJson);
       const otherId = position === 'base' ? 'candidate' : 'base';
-      const other = runRecord(otherId, 'attest.other-run', '{}');
+      const other = runRecord(otherId, 'tasdiq.other-run', '{}');
       const store = storeWith([corrupt, other]);
 
       await expect(run(diffRuns(store, 'base', 'candidate'))).rejects.toMatchObject({

@@ -1,4 +1,4 @@
-import type { ContractWarning } from '@attest/contracts';
+import type { ContractWarning } from '@tasdiq/contracts';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Exit from 'effect/Exit';
@@ -66,6 +66,6 @@ class ProcessCleanupError extends AgentInvocationError {
 class ProcessCleanupDiagnostics extends Context.Service<
   ProcessCleanupDiagnostics,
   Cause.Cause<unknown>
->()('attest/executor/ProcessCleanupDiagnostics') {}
+>()('tasdiq/executor/ProcessCleanupDiagnostics') {}
 
 export { ProcessCleanupError, ProcessCleanupDiagnostics, ProcessConfirmationError };

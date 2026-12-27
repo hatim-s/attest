@@ -5,10 +5,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { AGENT_PROTOCOL, TRACE_SCHEMA_ID, type AgentRequest, type Trace } from '@attest/contracts';
+import { AGENT_PROTOCOL, TRACE_SCHEMA_ID, type AgentRequest, type Trace } from '@tasdiq/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { StoreError, type StoredCaseExecution, type StoredMetricEvaluation } from '@attest/core';
+import { StoreError, type StoredCaseExecution, type StoredMetricEvaluation } from '@tasdiq/core';
 import { Kysely } from 'kysely';
 
 import { createSqliteDialect } from '../internal/kysely-sqlite-dialect.js';
@@ -21,7 +21,7 @@ const stores: { close(): Promise<void> }[] = [];
 const directories: string[] = [];
 
 const openTemporaryStore = async (): Promise<{ path: string; store: RunStore }> => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-run-store-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-run-store-'));
   const path = join(directory, 'runs.db');
   const fixture = await openFixture(path);
   const store = fixture.store.runs;
@@ -115,7 +115,7 @@ describe('RunStore', () => {
     for (const id of ['a', 'c', 'b']) {
       await runEffect(
         store.createRun(
-          { schemaId: 'attest.project', configHash: 'hash', configJson: '{}' },
+          { schemaId: 'tasdiq.project', configHash: 'hash', configJson: '{}' },
           { id, createdAt: '2026-10-18T00:00:00.000Z' },
         ),
       );
@@ -140,7 +140,7 @@ describe('RunStore', () => {
 
     const run = await runEffect(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
         labels: { environment: 'test' },
@@ -190,7 +190,7 @@ describe('RunStore', () => {
 
     const run = await runEffect(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),
@@ -227,7 +227,7 @@ describe('RunStore', () => {
 
     const run = await runEffect(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),
@@ -277,7 +277,7 @@ describe('RunStore', () => {
 
     const run = await runEffect(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),
@@ -320,7 +320,7 @@ describe('RunStore', () => {
 
     const run = await runEffect(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),
@@ -340,7 +340,7 @@ describe('RunStore', () => {
 
     const run = await runEffect(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),
@@ -358,7 +358,7 @@ describe('RunStore', () => {
 
     const run = await runEffect(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),
@@ -441,7 +441,7 @@ describe('RunStore', () => {
 
     const firstRun = await runEffect(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),
@@ -449,7 +449,7 @@ describe('RunStore', () => {
 
     const secondRun = await runEffect(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),
@@ -488,7 +488,7 @@ describe('RunStore adversarial persistence', () => {
 
     const run = await runEffect(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),
@@ -547,7 +547,7 @@ describe('RunStore adversarial persistence', () => {
 
     const run = await runEffect(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),
@@ -598,7 +598,7 @@ describe('RunStore adversarial persistence', () => {
 
     const run = await runEffect(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),
@@ -636,7 +636,7 @@ describe('RunStore adversarial persistence', () => {
 
     const run = await runEffect(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),
@@ -665,7 +665,7 @@ describe('RunStore adversarial persistence', () => {
 
     const run = await runEffect(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),
@@ -691,7 +691,7 @@ describe('RunStore adversarial persistence', () => {
 
     const run = await runEffect(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),
@@ -708,9 +708,9 @@ describe('RunStore adversarial persistence', () => {
     const database = new Kysely<Database>({ dialect: createSqliteDialect(handle) });
     await expect(
       database.updateTable('runs').set({ summary_json: '{}' }).where('id', '=', run.id).execute(),
-    ).rejects.toThrow('attest: finalized runs are immutable');
+    ).rejects.toThrow('tasdiq: finalized runs are immutable');
     await expect(database.deleteFrom('runs').where('id', '=', run.id).execute()).rejects.toThrow(
-      'attest: finalized runs are immutable',
+      'tasdiq: finalized runs are immutable',
     );
     await expect(
       database
@@ -738,12 +738,12 @@ describe('RunStore adversarial persistence', () => {
           trace_json: null,
         })
         .execute(),
-    ).rejects.toThrow('attest: finalized runs are immutable');
+    ).rejects.toThrow('tasdiq: finalized runs are immutable');
     const [metric] = await database.selectFrom('metric_results').select(['id']).execute();
     expect(metric).toBeDefined();
     await expect(
       database.deleteFrom('metric_results').where('id', '=', metric!.id).execute(),
-    ).rejects.toThrow('attest: finalized runs are immutable');
+    ).rejects.toThrow('tasdiq: finalized runs are immutable');
     await database.destroy();
   });
 });

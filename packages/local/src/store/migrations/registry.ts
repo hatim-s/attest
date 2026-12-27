@@ -85,21 +85,21 @@ CREATE TRIGGER runs_no_terminal_update
 BEFORE UPDATE ON runs
 WHEN OLD.status != 'running'
 BEGIN
-  SELECT RAISE(ABORT, 'attest: finalized runs are immutable');
+  SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable');
 END;
 
 CREATE TRIGGER runs_no_terminal_delete
 BEFORE DELETE ON runs
 WHEN OLD.status != 'running'
 BEGIN
-  SELECT RAISE(ABORT, 'attest: finalized runs are immutable');
+  SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable');
 END;
 
 CREATE TRIGGER cases_no_finalized_insert
 BEFORE INSERT ON cases
 WHEN (SELECT status FROM runs WHERE id = NEW.run_id) != 'running'
 BEGIN
-  SELECT RAISE(ABORT, 'attest: finalized runs are immutable');
+  SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable');
 END;
 
 CREATE TRIGGER cases_no_finalized_update
@@ -107,21 +107,21 @@ BEFORE UPDATE ON cases
 WHEN (SELECT status FROM runs WHERE id = OLD.run_id) != 'running'
   OR (SELECT status FROM runs WHERE id = NEW.run_id) != 'running'
 BEGIN
-  SELECT RAISE(ABORT, 'attest: finalized runs are immutable');
+  SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable');
 END;
 
 CREATE TRIGGER cases_no_finalized_delete
 BEFORE DELETE ON cases
 WHEN (SELECT status FROM runs WHERE id = OLD.run_id) != 'running'
 BEGIN
-  SELECT RAISE(ABORT, 'attest: finalized runs are immutable');
+  SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable');
 END;
 
 CREATE TRIGGER metric_results_no_finalized_insert
 BEFORE INSERT ON metric_results
 WHEN (SELECT runs.status FROM runs JOIN cases ON cases.run_id = runs.id WHERE cases.id = NEW.case_row_id) != 'running'
 BEGIN
-  SELECT RAISE(ABORT, 'attest: finalized runs are immutable');
+  SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable');
 END;
 
 CREATE TRIGGER metric_results_no_finalized_update
@@ -129,21 +129,21 @@ BEFORE UPDATE ON metric_results
 WHEN (SELECT runs.status FROM runs JOIN cases ON cases.run_id = runs.id WHERE cases.id = OLD.case_row_id) != 'running'
   OR (SELECT runs.status FROM runs JOIN cases ON cases.run_id = runs.id WHERE cases.id = NEW.case_row_id) != 'running'
 BEGIN
-  SELECT RAISE(ABORT, 'attest: finalized runs are immutable');
+  SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable');
 END;
 
 CREATE TRIGGER metric_results_no_finalized_delete
 BEFORE DELETE ON metric_results
 WHEN (SELECT runs.status FROM runs JOIN cases ON cases.run_id = runs.id WHERE cases.id = OLD.case_row_id) != 'running'
 BEGIN
-  SELECT RAISE(ABORT, 'attest: finalized runs are immutable');
+  SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable');
 END;
 
 CREATE TRIGGER spans_no_finalized_insert
 BEFORE INSERT ON spans
 WHEN (SELECT runs.status FROM runs JOIN cases ON cases.run_id = runs.id WHERE cases.id = NEW.case_row_id) != 'running'
 BEGIN
-  SELECT RAISE(ABORT, 'attest: finalized runs are immutable');
+  SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable');
 END;
 
 CREATE TRIGGER spans_no_finalized_update
@@ -151,14 +151,14 @@ BEFORE UPDATE ON spans
 WHEN (SELECT runs.status FROM runs JOIN cases ON cases.run_id = runs.id WHERE cases.id = OLD.case_row_id) != 'running'
   OR (SELECT runs.status FROM runs JOIN cases ON cases.run_id = runs.id WHERE cases.id = NEW.case_row_id) != 'running'
 BEGIN
-  SELECT RAISE(ABORT, 'attest: finalized runs are immutable');
+  SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable');
 END;
 
 CREATE TRIGGER spans_no_finalized_delete
 BEFORE DELETE ON spans
 WHEN (SELECT runs.status FROM runs JOIN cases ON cases.run_id = runs.id WHERE cases.id = OLD.case_row_id) != 'running'
 BEGIN
-  SELECT RAISE(ABORT, 'attest: finalized runs are immutable');
+  SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable');
 END;
 
 CREATE INDEX idx_cases_run ON cases(run_id);
@@ -206,20 +206,20 @@ CREATE TABLE suite_cases (suite_name TEXT NOT NULL, case_id TEXT NOT NULL, PRIMA
 
 const dashboardTriggersSql = `
 CREATE TRIGGER selections_no_update BEFORE UPDATE ON run_selected_cases
-BEGIN SELECT RAISE(ABORT, 'attest: selection is immutable'); END;
+BEGIN SELECT RAISE(ABORT, 'tasdiq: selection is immutable'); END;
 CREATE TRIGGER selections_no_delete BEFORE DELETE ON run_selected_cases
-BEGIN SELECT RAISE(ABORT, 'attest: selection is immutable'); END;
+BEGIN SELECT RAISE(ABORT, 'tasdiq: selection is immutable'); END;
 CREATE TRIGGER selections_no_insert BEFORE INSERT ON run_selected_cases
 WHEN (SELECT status FROM runs WHERE id = NEW.run_id) != 'running'
  OR (SELECT selection_known FROM runs WHERE id = NEW.run_id) = 1
-BEGIN SELECT RAISE(ABORT, 'attest: selection is immutable'); END;
+BEGIN SELECT RAISE(ABORT, 'tasdiq: selection is immutable'); END;
 CREATE TRIGGER runs_no_selection_update BEFORE UPDATE OF selection_known ON runs
 WHEN OLD.selection_known = 1 OR NEW.selection_known != 1
-BEGIN SELECT RAISE(ABORT, 'attest: selection is immutable'); END;
+BEGIN SELECT RAISE(ABORT, 'tasdiq: selection is immutable'); END;
 CREATE TRIGGER runs_no_terminal_update BEFORE UPDATE ON runs
 WHEN OLD.status != 'running'
 BEGIN
- SELECT RAISE(ABORT, 'attest: finalized runs are immutable');
+ SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable');
 END;
 CREATE INDEX idx_runs_running ON runs(schema_id, id) WHERE status = 'running';
 CREATE INDEX idx_totals_eval ON run_suite_totals(suite_name, is_eval, run_created_at DESC, run_id DESC);
@@ -235,45 +235,45 @@ BEFORE UPDATE ON cases
 WHEN (SELECT status FROM runs WHERE id = OLD.run_id) != 'running'
  OR (SELECT status FROM runs WHERE id = NEW.run_id) != 'running'
 BEGIN
- SELECT RAISE(ABORT, 'attest: finalized runs are immutable');
+ SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable');
 END;
 CREATE TRIGGER cases_no_projection_update BEFORE UPDATE ON cases
 BEGIN
- SELECT RAISE(ABORT, 'attest: case projections are immutable');
+ SELECT RAISE(ABORT, 'tasdiq: case projections are immutable');
 END;
 CREATE TRIGGER cases_no_projection_delete BEFORE DELETE ON cases
 BEGIN
- SELECT RAISE(ABORT, 'attest: case projections are immutable');
+ SELECT RAISE(ABORT, 'tasdiq: case projections are immutable');
 END;
 CREATE TRIGGER cases_require_projection BEFORE INSERT ON cases
 WHEN NEW.verdict IS NULL OR NEW.run_created_at IS NULL OR NEW.is_eval IS NULL
 BEGIN
- SELECT RAISE(ABORT, 'attest: missing case projection');
+ SELECT RAISE(ABORT, 'tasdiq: missing case projection');
 END;
 CREATE TRIGGER totals_no_finalized_insert BEFORE INSERT ON run_suite_totals
 WHEN (SELECT status FROM runs WHERE id = NEW.run_id) != 'running'
 BEGIN
- SELECT RAISE(ABORT, 'attest: finalized runs are immutable');
+ SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable');
 END;
 CREATE TRIGGER totals_no_finalized_update BEFORE UPDATE ON run_suite_totals
 WHEN (SELECT status FROM runs WHERE id = OLD.run_id) != 'running'
  OR (SELECT status FROM runs WHERE id = NEW.run_id) != 'running'
 BEGIN
- SELECT RAISE(ABORT, 'attest: finalized runs are immutable');
+ SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable');
 END;
 CREATE TRIGGER totals_no_delete BEFORE DELETE ON run_suite_totals
 BEGIN
- SELECT RAISE(ABORT, 'attest: totals are immutable');
+ SELECT RAISE(ABORT, 'tasdiq: totals are immutable');
 END;
 CREATE TRIGGER metrics_no_update BEFORE UPDATE ON metric_results
 WHEN (SELECT status FROM runs JOIN cases ON cases.run_id = runs.id WHERE cases.id = OLD.case_row_id) = 'running'
 BEGIN
- SELECT RAISE(ABORT, 'attest: metric evidence is immutable');
+ SELECT RAISE(ABORT, 'tasdiq: metric evidence is immutable');
 END;
 CREATE TRIGGER metrics_no_delete BEFORE DELETE ON metric_results
 WHEN (SELECT status FROM runs JOIN cases ON cases.run_id = runs.id WHERE cases.id = OLD.case_row_id) = 'running'
 BEGIN
- SELECT RAISE(ABORT, 'attest: metric evidence is immutable');
+ SELECT RAISE(ABORT, 'tasdiq: metric evidence is immutable');
 END;
 `;
 
@@ -330,21 +330,21 @@ CREATE INDEX idx_cases_window ON cases(run_id, suite_name, case_id, verdict, out
 CREATE INDEX idx_cases_scoped ON cases(run_id, suite_name, id);
 CREATE TRIGGER cases_no_finalized_insert BEFORE INSERT ON cases
 WHEN (SELECT status FROM runs WHERE id = NEW.run_id) != 'running'
-BEGIN SELECT RAISE(ABORT, 'attest: finalized runs are immutable'); END;
+BEGIN SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable'); END;
 CREATE TRIGGER cases_no_finalized_update BEFORE UPDATE ON cases
 WHEN (SELECT status FROM runs WHERE id = OLD.run_id) != 'running'
  OR (SELECT status FROM runs WHERE id = NEW.run_id) != 'running'
-BEGIN SELECT RAISE(ABORT, 'attest: finalized runs are immutable'); END;
+BEGIN SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable'); END;
 CREATE TRIGGER cases_no_finalized_delete BEFORE DELETE ON cases
 WHEN (SELECT status FROM runs WHERE id = OLD.run_id) != 'running'
-BEGIN SELECT RAISE(ABORT, 'attest: finalized runs are immutable'); END;
+BEGIN SELECT RAISE(ABORT, 'tasdiq: finalized runs are immutable'); END;
 CREATE TRIGGER cases_no_projection_update BEFORE UPDATE ON cases
-BEGIN SELECT RAISE(ABORT, 'attest: case projections are immutable'); END;
+BEGIN SELECT RAISE(ABORT, 'tasdiq: case projections are immutable'); END;
 CREATE TRIGGER cases_no_projection_delete BEFORE DELETE ON cases
-BEGIN SELECT RAISE(ABORT, 'attest: case projections are immutable'); END;
+BEGIN SELECT RAISE(ABORT, 'tasdiq: case projections are immutable'); END;
 CREATE TRIGGER cases_require_projection BEFORE INSERT ON cases
 WHEN NEW.verdict IS NULL OR NEW.run_created_at IS NULL OR NEW.is_eval IS NULL
-BEGIN SELECT RAISE(ABORT, 'attest: missing case projection'); END;
+BEGIN SELECT RAISE(ABORT, 'tasdiq: missing case projection'); END;
 PRAGMA legacy_alter_table=OFF;
 `;
 

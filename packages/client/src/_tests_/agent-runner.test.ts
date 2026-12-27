@@ -7,7 +7,7 @@ import {
   TRACE_SCHEMA_ID,
   agentCompletionSchema,
   type Trace,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -125,7 +125,7 @@ describe('createAgentRunner', () => {
     );
 
     expect(completion).toEqual({
-      protocol: 'attest.agent-completion',
+      protocol: 'tasdiq.agent-completion',
       run_id: RUN_ID,
       case_id: 'case-1',
       output: { echoed: 'hello' },

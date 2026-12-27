@@ -1,5 +1,5 @@
-import { EVAL_RUN_SCHEMA_ID } from '@attest/contracts';
-import { canonicalTime } from '@attest/core/records';
+import { EVAL_RUN_SCHEMA_ID } from '@tasdiq/contracts';
+import { canonicalTime } from '@tasdiq/core/records';
 import type { Transaction } from 'kysely';
 
 import {
@@ -13,7 +13,7 @@ import {
   type CaseRecord,
   type StoredCaseExecution,
   type StoredMetricEvaluation,
-} from '@attest/core';
+} from '@tasdiq/core';
 
 import { incrementSuiteTotals } from './dashboard-totals.js';
 import type { Database } from '../schema.js';

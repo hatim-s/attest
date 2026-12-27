@@ -400,7 +400,7 @@
                   },
                   "schema": {
                     "enum": [
-                      "attest.agent"
+                      "tasdiq.agent"
                     ],
                     "type": "string"
                   }
@@ -454,7 +454,7 @@
                   },
                   "schema": {
                     "enum": [
-                      "attest.dataset"
+                      "tasdiq.dataset"
                     ],
                     "type": "string"
                   }
@@ -496,7 +496,7 @@
                   },
                   "schema": {
                     "enum": [
-                      "attest.metric"
+                      "tasdiq.metric"
                     ],
                     "type": "string"
                   }
@@ -536,7 +536,7 @@
                   },
                   "schema": {
                     "enum": [
-                      "attest.test"
+                      "tasdiq.test"
                     ],
                     "type": "string"
                   }
@@ -562,7 +562,7 @@
         },
         "schema": {
           "enum": [
-            "attest.project"
+            "tasdiq.project"
           ],
           "type": "string"
         }

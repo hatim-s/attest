@@ -36,8 +36,8 @@ type NavigationProps = {
 
 /** A square for a failing verdict, a ring while running; the word is for assistive technology. */
 const NavMark = ({ mark }: { mark: 'failing' | 'running' }) => (
-  <span className="attest-nav-mark" data-mark={mark}>
-    <span className="attest-sr-only">, {mark}</span>
+  <span className="tasdiq-nav-mark" data-mark={mark}>
+    <span className="tasdiq-sr-only">, {mark}</span>
   </span>
 );
 
@@ -60,7 +60,7 @@ const ShellNavigation = ({
       target={target}
       hrefFor={hrefFor}
       onNavigate={onNavigate}
-      className="attest-nav-item"
+      className="tasdiq-nav-item"
       inPath={inPath}
       current={targetKey(target) === targetKey(current)}
     >
@@ -70,10 +70,10 @@ const ShellNavigation = ({
 
   const dataNote = <T,>(data: NavigationData<T>, noun: string) => {
     if (data.status === 'ready')
-      return data.items.length === 0 ? <p className="attest-nav-note">No {noun} yet</p> : null;
+      return data.items.length === 0 ? <p className="tasdiq-nav-note">No {noun} yet</p> : null;
 
     return (
-      <p className="attest-nav-note" role="status">
+      <p className="tasdiq-nav-note" role="status">
         {data.status === 'loading' ? `Loading ${noun}...` : data.message}
         {data.status === 'error' && data.retry && (
           <>
@@ -97,7 +97,7 @@ const ShellNavigation = ({
 
   return (
     <>
-      <nav className="attest-tree" aria-label="Projects">
+      <nav className="tasdiq-tree" aria-label="Projects">
         <ul>
           {showAllProjects && (
             <li>{item({ kind: 'projects', sourceId: source.id }, 'All projects')}</li>
@@ -121,7 +121,7 @@ const ShellNavigation = ({
                   {item(
                     { kind: 'project', sourceId: source.id, projectKey: project.key },
                     <>
-                      <span className="attest-nav-label">{project.name}</span>
+                      <span className="tasdiq-nav-label">{project.name}</span>
                       {!open && project.failing && <NavMark mark="failing" />}
                     </>,
                     open && current.kind !== 'project',
@@ -155,10 +155,10 @@ const ShellNavigation = ({
                                 target={{ ...scope, kind: 'runs' }}
                                 hrefFor={hrefFor}
                                 onNavigate={onNavigate}
-                                className="attest-nav-item"
+                                className="tasdiq-nav-item"
                                 inPath={selected}
                               >
-                                <span className="attest-nav-label">{evaluation.name}</span>
+                                <span className="tasdiq-nav-label">{evaluation.name}</span>
                                 {evaluation.mark && <NavMark mark={evaluation.mark} />}
                               </ShellLink>
                               {selected && (
@@ -190,7 +190,7 @@ const ShellNavigation = ({
         </ul>
         {dataNote(projectData, 'projects')}
       </nav>
-      <section className="attest-recents" aria-label="Recent pages">
+      <section className="tasdiq-recents" aria-label="Recent pages">
         <h2>Recent</h2>
         <ul>
           {recentRows.map(({ target, text }) => (
@@ -199,7 +199,7 @@ const ShellNavigation = ({
                 target={target}
                 hrefFor={hrefFor}
                 onNavigate={onNavigate}
-                className="attest-nav-item"
+                className="tasdiq-nav-item"
                 title={text.context}
                 label={`${text.label}, ${text.context}`}
               >
@@ -209,12 +209,12 @@ const ShellNavigation = ({
           ))}
         </ul>
         {recentRows.length === 0 && (
-          <p className="attest-nav-note">Runs and cases you open show up here.</p>
+          <p className="tasdiq-nav-note">Runs and cases you open show up here.</p>
         )}
       </section>
-      <footer className="attest-side-footer">
+      <footer className="tasdiq-side-footer">
         {sources.length > 1 ? (
-          <div className="attest-sources" role="group" aria-label="Data source">
+          <div className="tasdiq-sources" role="group" aria-label="Data source">
             {sources.map((available) => (
               <button
                 type="button"
@@ -231,7 +231,7 @@ const ShellNavigation = ({
         ) : (
           <span title={source.capabilities.control ? 'Can start and cancel runs' : 'Read only'}>
             {source.label}
-            <span className="attest-sr-only">
+            <span className="tasdiq-sr-only">
               {source.capabilities.control ? ', can start and cancel runs' : ', read only'}
             </span>
           </span>

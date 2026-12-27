@@ -5,7 +5,7 @@ import {
   looksLikeToken,
   type JsonValue,
   type SecretReference,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError, type RequestPointer } from '../../errors/index.js';

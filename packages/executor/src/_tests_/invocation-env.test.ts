@@ -1,4 +1,4 @@
-import { AGENT_PROTOCOL } from '@attest/contracts';
+import { AGENT_PROTOCOL } from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { resolveInvocationEnv } from '../invocation-env.js';
@@ -28,9 +28,9 @@ describe('resolveInvocationEnv', () => {
       TMPDIR: '/attempt/tmp',
       LC_ALL: 'C',
       PRESENT_SECRET: 'present',
-      ATTEST_RUN_ID: 'run-1',
-      ATTEST_CASE_ID: 'case-1',
-      ATTEST_PROTOCOL: AGENT_PROTOCOL,
+      TASDIQ_RUN_ID: 'run-1',
+      TASDIQ_CASE_ID: 'case-1',
+      TASDIQ_PROTOCOL: AGENT_PROTOCOL,
     });
     expect(environment).not.toHaveProperty('ABSENT_SECRET');
     expect(environment).not.toHaveProperty('BLOCKED_SECRET');
@@ -52,14 +52,14 @@ describe('resolveInvocationEnv', () => {
     });
   });
 
-  it('lets mandatory attest values override colliding allowlisted values', () => {
+  it('lets mandatory tasdiq values override colliding allowlisted values', () => {
     const environment = resolveInvocationEnv(
-      ['ATTEST_RUN_ID'],
-      { ATTEST_RUN_ID: 'stale' },
+      ['TASDIQ_RUN_ID'],
+      { TASDIQ_RUN_ID: 'stale' },
       { runId: 'current', caseId: 'case-1' },
       '/attempt',
     );
 
-    expect(environment.ATTEST_RUN_ID).toBe('current');
+    expect(environment.TASDIQ_RUN_ID).toBe('current');
   });
 });

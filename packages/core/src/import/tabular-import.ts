@@ -6,7 +6,7 @@ import {
   type DatasetImportMapping,
   type JsonValue,
   type TestCase,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { dedupeImportRows } from './dedupe-import-rows.js';
 import { sortImportDiagnostics } from './import-diagnostics.js';
 import {

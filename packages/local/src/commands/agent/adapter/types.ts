@@ -1,7 +1,7 @@
-import type { MappedCliMapping } from '@attest/contracts';
+import type { MappedCliMapping } from '@tasdiq/contracts';
 import type * as Effect from 'effect/Effect';
-import type { AgentResource, JsonValue } from '@attest/contracts';
-import type { StoredCaseExecution } from '@attest/core';
+import type { AgentResource, JsonValue } from '@tasdiq/contracts';
+import type { StoredCaseExecution } from '@tasdiq/core';
 import type {
   BackgroundAgentResource,
   CallbackAgentResource,
@@ -10,7 +10,7 @@ import type {
   NativeAgentTarget,
   StreamAgentResource,
   WebSocketAgentResource,
-} from '@attest/executor';
+} from '@tasdiq/executor';
 
 type NativeAgentTestOptions = {
   agent: AgentResource;

@@ -1,4 +1,4 @@
-import type { AgentResponse, TestCase, Trace } from '@attest/contracts';
+import type { AgentResponse, TestCase, Trace } from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { caseExecutionToMetricContext } from '../case-execution-adapter.js';
@@ -9,12 +9,12 @@ const caseDefinition: TestCase = {
   expected: 'Paris',
 };
 
-const trace: Trace = { schema: 'attest.trace', trace_id: 'trace-1', spans: [] };
+const trace: Trace = { schema: 'tasdiq.trace', trace_id: 'trace-1', spans: [] };
 
-const successResponse: AgentResponse = { protocol: 'attest.agent-invocation', output: 'Paris' };
+const successResponse: AgentResponse = { protocol: 'tasdiq.agent-invocation', output: 'Paris' };
 
 const errorResponse: AgentResponse = {
-  protocol: 'attest.agent-invocation',
+  protocol: 'tasdiq.agent-invocation',
   error: { code: 'AGENT_ERROR', message: 'Agent could not answer.' },
 };
 

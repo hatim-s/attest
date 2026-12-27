@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { AGENT_PROTOCOL } from '@attest/contracts';
+import { AGENT_PROTOCOL } from '@tasdiq/contracts';
 import { Kysely, sql } from 'kysely';
 import { expect, it } from 'vitest';
 
@@ -15,7 +15,7 @@ import { openTestStore as openStore, run as executeB1 } from './b1-fixture.js';
 import type { Database } from '../schema.js';
 
 it('counts omitted cases without hydrating their corrupt detail blobs', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-bounded-details-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-bounded-details-'));
   const path = join(root, 'runs.db');
   const store = await openStore(path);
 
@@ -28,7 +28,7 @@ it('counts omitted cases without hydrating their corrupt detail blobs', async ()
   try {
     const run = await executeB1(
       store.runs.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),

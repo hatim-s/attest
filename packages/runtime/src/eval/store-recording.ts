@@ -1,5 +1,5 @@
-import type { StoredCaseExecution } from '@attest/core';
-import { toStoredDiagnostics } from '@attest/executor/invoke';
+import type { StoredCaseExecution } from '@tasdiq/core';
+import { toStoredDiagnostics } from '@tasdiq/executor/invoke';
 
 import type { CaseExecution } from './types.js';
 

@@ -48,7 +48,7 @@ input.on('line', (line) => {
       type: 'response',
       request_id: envelope.request_id,
       response: {
-        protocol: 'attest.agent-invocation',
+        protocol: 'tasdiq.agent-invocation',
         output: envelope.request.input,
       },
     });

@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import type { ProjectInitCommandOptions, ListResourceType } from '@attest/local/project';
+import type { ProjectInitCommandOptions, ListResourceType } from '@tasdiq/local/project';
 import { Argument, type Command } from 'commander';
 
 import { setMutationHelp, setCliCommandHelpMetadata } from '../help/command-help.js';
@@ -67,9 +67,9 @@ const registerProjectInit = (
   setCliCommandHelpMetadata(command, {
     aliasFor,
     examples: [
-      'attest project init --name support',
-      'attest project init --from-json ./request.json --output json',
-      'attest project init --dry-run --non-interactive --output json',
+      'tasdiq project init --name support',
+      'tasdiq project init --from-json ./request.json --output json',
+      'tasdiq project init --dry-run --non-interactive --output json',
     ],
     readsRequest: true,
     options: { project: { conflicts: ['directory'] } },
@@ -83,13 +83,13 @@ const registerProjectCommands = (context: CommandContext): void => {
     .description('Initialize, inspect and register projects.');
 
   registerProjectInit(
-    project.command('init').description('Initialize one canonical Attest project.'),
+    project.command('init').description('Initialize one canonical Tasdiq project.'),
     undefined,
     context,
   );
   // Commander aliases only name siblings, so the top-level `init` is its own registration.
   registerProjectInit(
-    context.program.command('init').description('Alias for `attest project init`.'),
+    context.program.command('init').description('Alias for `tasdiq project init`.'),
     'project.init',
     context,
   );
@@ -117,7 +117,7 @@ const registerProjectCommands = (context: CommandContext): void => {
     },
   });
   setMutationHelp(sync, {
-    examples: ['attest project sync --dry-run', 'attest project sync --yes'],
+    examples: ['tasdiq project sync --dry-run', 'tasdiq project sync --yes'],
   });
 
   const inspections = [
@@ -154,15 +154,15 @@ const registerProjectCommands = (context: CommandContext): void => {
 
     setCliCommandHelpMetadata(inspection, {
       examples: [
-        `attest project ${name}`,
-        `attest --project ./evals project ${name} --output json`,
+        `tasdiq project ${name}`,
+        `tasdiq --project ./evals project ${name} --output json`,
       ],
     });
   }
 
   registerProjectRegistryCommands(project, context);
   setCliCommandHelpMetadata(project, {
-    examples: ['attest project init', 'attest project show --output json', 'attest project list'],
+    examples: ['tasdiq project init', 'tasdiq project show --output json', 'tasdiq project list'],
   });
 };
 
@@ -200,7 +200,7 @@ const registerListCommand = (context: CommandContext): void => {
     );
 
   setCliCommandHelpMetadata(list, {
-    examples: ['attest list tests', 'attest list runs --output json'],
+    examples: ['tasdiq list tests', 'tasdiq list runs --output json'],
   });
 };
 
@@ -225,12 +225,12 @@ const registerSchemaCommands = (context: CommandContext): void => {
       );
     });
 
-  setCliCommandHelpMetadata(schemaList, { examples: ['attest schema list --output json'] });
+  setCliCommandHelpMetadata(schemaList, { examples: ['tasdiq schema list --output json'] });
 
   const schemaPrint = schema
     .command('print')
     .description('Print one registered contract JSON Schema.')
-    .argument('<schema-id>', 'schema id such as attest.agent, or its short name agent')
+    .argument('<schema-id>', 'schema id such as tasdiq.agent, or its short name agent')
     .addOption(commonOption(outputOption()))
     .action((schemaId: string, options: CommonCliOptions) => {
       context.io.output(
@@ -244,10 +244,10 @@ const registerSchemaCommands = (context: CommandContext): void => {
     });
 
   setCliCommandHelpMetadata(schemaPrint, {
-    examples: ['attest schema print attest.agent', 'attest schema print attest.case --output json'],
+    examples: ['tasdiq schema print tasdiq.agent', 'tasdiq schema print tasdiq.case --output json'],
   });
   setCliCommandHelpMetadata(schema, {
-    examples: ['attest schema list', 'attest schema print attest.agent --output json'],
+    examples: ['tasdiq schema list', 'tasdiq schema print tasdiq.agent --output json'],
   });
 };
 

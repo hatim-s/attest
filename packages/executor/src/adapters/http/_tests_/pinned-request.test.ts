@@ -8,7 +8,7 @@ import { requestWithRetries } from '../mapped-http-execution.js';
 // EFFECT-ROOT: owned HTTP fixture execution.
 import { once } from 'node:events';
 import { createServer, type Socket } from 'node:net';
-import { isString } from '@attest/contracts';
+import { isString } from '@tasdiq/contracts';
 
 import { expect, it, vi } from 'vitest';
 
@@ -530,10 +530,10 @@ it('releases guarded headers that arrive after fiber interruption without extend
 
 it('names a host that does not exist and says what to check', async () => {
   // Names under .invalid never resolve, so this needs no network.
-  const url = 'http://attest-no-such-host.invalid/run';
+  const url = 'http://tasdiq-no-such-host.invalid/run';
   const lookup = Effect.runPromise(resolveSafeHttpUrl(url, { timeoutMs: 10_000 }));
 
   await expect(lookup).rejects.toThrow(
-    'attest-no-such-host.invalid could not be resolved. Check the host name and your network.',
+    'tasdiq-no-such-host.invalid could not be resolved. Check the host name and your network.',
   );
 });

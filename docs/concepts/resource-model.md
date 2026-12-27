@@ -1,15 +1,15 @@
 # Resource model
 
-A project has four kinds of resources, and a store of runs. You write the resources. Attest writes the runs.
+A project has four kinds of resources, and a store of runs. You write the resources. Tasdiq writes the runs.
 
 | Resource | File                         | What it holds                                                            |
 | -------- | ---------------------------- | ------------------------------------------------------------------------ |
-| Agent    | `attest/agents/<id>.json`    | How to reach one agent: transport, timeouts and retries.                 |
-| Test     | `attest/tests/<id>.json`     | One agent, its direct cases, attached datasets, metrics and a pass gate. |
-| Metric   | `attest/metrics/<id>.json`   | One way to grade: an assertion, a judge, a command or an HTTP service.   |
-| Dataset  | `attest/datasets/<id>.jsonl` | Cases that several tests share, with a `.meta.json` file next to it.     |
+| Agent    | `tasdiq/agents/<id>.json`    | How to reach one agent: transport, timeouts and retries.                 |
+| Test     | `tasdiq/tests/<id>.json`     | One agent, its direct cases, attached datasets, metrics and a pass gate. |
+| Metric   | `tasdiq/metrics/<id>.json`   | One way to grade: an assertion, a judge, a command or an HTTP service.   |
+| Dataset  | `tasdiq/datasets/<id>.jsonl` | Cases that several tests share, with a `.meta.json` file next to it.     |
 
-`attest.project.json` is the manifest. It has the project's id, name and defaults, and the path and hash of
+`tasdiq.project.json` is the manifest. It has the project's id, name and defaults, and the path and hash of
 every resource file.
 
 ## References
@@ -29,8 +29,8 @@ last. If a check fails, nothing changes. Preview any change with
 
 ## Runs
 
-`.attest/runs.db` holds the runs. Each one stores a snapshot of the resources it used, so old results keep
-their meaning after you edit a file. `attest eval run` creates it, and so does `attest agent test --record`. You
+`.tasdiq/runs.db` holds the runs. Each one stores a snapshot of the resources it used, so old results keep
+their meaning after you edit a file. `tasdiq eval run` creates it, and so does `tasdiq agent test --record`. You
 cannot edit a run.
 
 [Evaluation lifecycle](./eval-lifecycle.md) explains how resources become a run, and

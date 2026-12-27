@@ -5,7 +5,7 @@ import {
   tryOwned,
   type AgentRequest,
   type AgentResource,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
 import { resolveTimeouts, DEFAULT_REQUEST_BYTES } from '../../internal/agent-defaults.js';

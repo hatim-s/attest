@@ -1,4 +1,4 @@
-import { isString } from '@attest/contracts';
+import { isString } from '@tasdiq/contracts';
 import { importDiagnostic } from './import-diagnostics.js';
 import type { ImportDiagnostic } from './import-types.js';
 

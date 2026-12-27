@@ -53,12 +53,12 @@ const EvalCasePage = () => {
 
   const pagerLink = (target: string | undefined, label: string, keys: string) =>
     target === undefined ? (
-      <span className="attest-btn-2" aria-disabled="true">
+      <span className="tasdiq-btn-2" aria-disabled="true">
         {label}
       </span>
     ) : (
       <Link
-        className="attest-btn-2"
+        className="tasdiq-btn-2"
         to="/projects/$projectKey/evals/$suiteName/cases/$caseId"
         params={{ projectKey, suiteName, caseId: target }}
         aria-keyshortcuts={keys}
@@ -71,7 +71,7 @@ const EvalCasePage = () => {
   const body = () => {
     if (history.data === undefined)
       return history.error === null ? (
-        <p className="attest-loading" role="status">
+        <p className="tasdiq-loading" role="status">
           Loading the history of {caseId}...
         </p>
       ) : (
@@ -113,7 +113,7 @@ const EvalCasePage = () => {
 
     return (
       <>
-        <section className="attest-hist-sum" aria-label="History">
+        <section className="tasdiq-hist-sum" aria-label="History">
           <p>
             Passed {passed} of {history.hasNextPage ? `the newest ${runs}` : runs}
             {outcomes.length > EXACT_STRIP_LIMIT &&
@@ -126,10 +126,10 @@ const EvalCasePage = () => {
             marks={outcomes}
           />
         </section>
-        <h2 className="attest-sec-h" id="attest-outcomes-h">
+        <h2 className="tasdiq-sec-h" id="tasdiq-outcomes-h">
           Outcomes by run
         </h2>
-        <section className="attest-card" aria-labelledby="attest-outcomes-h">
+        <section className="tasdiq-card" aria-labelledby="tasdiq-outcomes-h">
           <CaseOutcomes
             projectKey={projectKey}
             suiteName={suiteName}
@@ -139,10 +139,10 @@ const EvalCasePage = () => {
           {(expanded
             ? history.hasNextPage
             : outcomes.length > NEWEST_OUTCOMES || history.hasNextPage) && (
-            <div className="attest-card-foot">
+            <div className="tasdiq-card-foot">
               <button
                 type="button"
-                className="attest-mini-btn"
+                className="tasdiq-mini-btn"
                 disabled={history.isFetchingNextPage}
                 onClick={() => {
                   setExpandedFor(caseId);
@@ -161,11 +161,11 @@ const EvalCasePage = () => {
 
   return (
     <>
-      <div className="attest-page-head">
-        <div className="attest-page-title">
-          <h1 className="attest-mono-title">{caseId}</h1>
+      <div className="tasdiq-page-head">
+        <div className="tasdiq-page-title">
+          <h1 className="tasdiq-mono-title">{caseId}</h1>
           {neighbours.position !== undefined && (
-            <p className="attest-sub attest-meta">
+            <p className="tasdiq-sub tasdiq-meta">
               <span>
                 Case {neighbours.position}
                 {neighbours.total !== undefined && ` of ${neighbours.total}`}
@@ -173,7 +173,7 @@ const EvalCasePage = () => {
             </p>
           )}
         </div>
-        <nav className="attest-page-end attest-pager" aria-label={`Cases of ${suiteName}`}>
+        <nav className="tasdiq-page-end tasdiq-pager" aria-label={`Cases of ${suiteName}`}>
           {pagerLink(neighbours.previous, 'Previous', 'k')}
           {pagerLink(neighbours.next, 'Next', 'j')}
         </nav>

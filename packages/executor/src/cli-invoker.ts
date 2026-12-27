@@ -1,4 +1,4 @@
-import { foreignMessage, isString, tryOwned } from '@attest/contracts';
+import { foreignMessage, isString, tryOwned } from '@tasdiq/contracts';
 import { transportCleanupWarning } from './internal/transport-cleanup-warning.js';
 import { errnoCode } from './internal/errno-code.js';
 import * as Cause from 'effect/Cause';
@@ -10,7 +10,7 @@ import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import * as Option from 'effect/Option';
 import { decodeCliStdout, materializeCli, parseCliOutput } from './internal/cli-mapping.js';
-import type { AgentRequest, RawExcerpt } from '@attest/contracts';
+import type { AgentRequest, RawExcerpt } from '@tasdiq/contracts';
 import type { ChildProcess } from 'node:child_process';
 import { createHash, type Hash } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -231,13 +231,13 @@ class CliCleanupError extends Data.TaggedError('CliCleanupError')<{
 class CliCleanupDiagnostics extends Context.Service<
   CliCleanupDiagnostics,
   { causes: readonly Cause.Cause<CliInfrastructureError>[] }
->()('attest/executor/CliCleanupDiagnostics') {}
+>()('tasdiq/executor/CliCleanupDiagnostics') {}
 
 /** Keeps directory release diagnostics separate from nested child release diagnostics. */
 class CliDirectoryCleanupDiagnostics extends Context.Service<
   CliDirectoryCleanupDiagnostics,
   Cause.Cause<CliInfrastructureError>
->()('attest/executor/CliDirectoryCleanupDiagnostics') {}
+>()('tasdiq/executor/CliDirectoryCleanupDiagnostics') {}
 
 /** Prepares a caller-owned workspace and creates a separate, disposable attempt directory. */
 const createAttemptDirectory = Effect.fn('cli.createAttemptDirectory')(function* (
@@ -251,7 +251,7 @@ const createAttemptDirectory = Effect.fn('cli.createAttemptDirectory')(function*
   }
 
   return yield* Effect.tryPromise({
-    try: () => mkdtemp(join(tmpdir(), 'attest-')),
+    try: () => mkdtemp(join(tmpdir(), 'tasdiq-')),
     catch: (cause) => new CliInfrastructureError({ operation: 'create_directory', cause }),
   });
 });
@@ -506,7 +506,7 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
               code: 'process_cleanup_unconfirmed',
               path: '/transport',
               message:
-                'An inherited pipe stayed open. Any answer Attest received was kept and is unchanged. An agent process may still be running.',
+                'An inherited pipe stayed open. Any answer Tasdiq received was kept and is unchanged. An agent process may still be running.',
             });
           }
 
@@ -704,7 +704,7 @@ const invokeCliAgent = Effect.fn('cli.invokeAgent')(function* (
             ).text;
 
             const warning = transportCleanupWarning(
-              `The CLI reply was kept. Attest could not remove the attempt directory. ${evidence}`,
+              `The CLI reply was kept. Tasdiq could not remove the attempt directory. ${evidence}`,
             );
 
             return { ...validated, warnings: [...validated.warnings, warning] };

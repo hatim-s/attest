@@ -1,4 +1,4 @@
-import { createAgentRunner } from '@attest/client';
+import { createAgentRunner } from '@tasdiq/client';
 import { Effect } from 'effect';
 
 await Effect.runPromise(

@@ -2,12 +2,12 @@ import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import { withReleaseExits } from '@attest/executor/lifecycle';
+import { withReleaseExits } from '@tasdiq/executor/lifecycle';
 import { LocalError } from '../errors/local-error.js';
 
 /** Retains release diagnostics on the primary Cause without exposing them in public JSON. */
 class OperationCleanup extends Context.Service<OperationCleanup, Cause.Cause<Error>>()(
-  'attest/OperationCleanup',
+  'tasdiq/OperationCleanup',
 ) {}
 
 /** Captures every release Exit and retains completed evidence when release alone fails. */
@@ -49,13 +49,13 @@ const withOperationCleanup = <A, E extends Error, R, E2 extends Error, R2>(
 class OperationReleases extends Context.Service<
   OperationReleases,
   readonly Exit.Exit<unknown, Error>[]
->()('attest/OperationReleases') {}
+>()('tasdiq/OperationReleases') {}
 
 /** Retains completed work when mandatory release fails after success. */
 class OperationCompletion extends Context.Service<
   OperationCompletion,
   Exit.Exit<unknown, unknown>
->()('attest/OperationCompletion') {}
+>()('tasdiq/OperationCompletion') {}
 
 /** Applies primary precedence after the owner has attempted every release. */
 const finishOperation = <A, E, E2 extends Error>(

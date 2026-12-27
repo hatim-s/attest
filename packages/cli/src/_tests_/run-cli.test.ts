@@ -1,4 +1,4 @@
-import { valueFromExit } from '@attest/local';
+import { valueFromExit } from '@tasdiq/local';
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 import {
@@ -22,12 +22,12 @@ import {
   evalEventStreamSchema,
   type EvalFinalResultData,
   type JsonValue,
-} from '@attest/contracts';
-import { StoreError } from '@attest/core';
-import { LocalError } from '@attest/local';
-import { EvalApplication } from '@attest/local/application';
-import { openStore, withStoreScope } from '@attest/local/store';
-import { runConfiguration } from '@attest/local/eval';
+} from '@tasdiq/contracts';
+import { StoreError } from '@tasdiq/core';
+import { LocalError } from '@tasdiq/local';
+import { EvalApplication } from '@tasdiq/local/application';
+import { openStore, withStoreScope } from '@tasdiq/local/store';
+import { runConfiguration } from '@tasdiq/local/eval';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { runCli } from '../run-cli.js';
@@ -117,8 +117,8 @@ describe('runCli', () => {
     'keeps the admission failure when the shared store also fails to close in %s mode',
     async (output) => {
       const root = await createFixtureProject();
-      await mkdir(join(root, '.attest'), { recursive: true });
-      await writeFile(join(root, '.attest', 'eval-runs'), 'not a directory');
+      await mkdir(join(root, '.tasdiq'), { recursive: true });
+      await writeFile(join(root, '.tasdiq', 'eval-runs'), 'not a directory');
       let primary: SerializedCliFailure | undefined;
 
       const result = await runCommand(root, ['eval', 'run', 'refund', '--output', output], {
@@ -215,7 +215,7 @@ describe('runCli', () => {
       const root = await createFixtureProject({
         kind: 'http',
         lifecycle: 'external',
-        response_mode: 'attest_envelope',
+        response_mode: 'tasdiq_envelope',
         request: { url: 'https://agent.example/invoke', method: 'POST' },
         extraction: { result_pointer: '' },
       });
@@ -223,7 +223,7 @@ describe('runCli', () => {
       const fetch = vi
         .spyOn(globalThis, 'fetch')
         .mockResolvedValue(
-          Response.json({ protocol: 'attest.agent-invocation', output: 'expected' }),
+          Response.json({ protocol: 'tasdiq.agent-invocation', output: 'expected' }),
         );
 
       onTestFinished(() => {
@@ -298,7 +298,7 @@ describe('runCli', () => {
         expect(result.errors[0]).toContain('Warning:');
       } else {
         expect(result.errors).toEqual([
-          'Warning: Attest could not confirm that the run store closed cleanly.',
+          'Warning: Tasdiq could not confirm that the run store closed cleanly.',
         ]);
 
         const documents = result.output.map((line) =>
@@ -329,8 +329,8 @@ describe('runCli', () => {
     'reports an eval admission failure once with its catalogued exit in %s mode',
     async (output) => {
       const root = await createFixtureProject();
-      await mkdir(join(root, '.attest'), { recursive: true });
-      await writeFile(join(root, '.attest', 'eval-runs'), 'not a directory');
+      await mkdir(join(root, '.tasdiq'), { recursive: true });
+      await writeFile(join(root, '.tasdiq', 'eval-runs'), 'not a directory');
 
       const result = await runCommand(root, ['eval', 'run', 'refund', '--output', output]);
 
@@ -373,8 +373,8 @@ describe('runCli', () => {
 
     expect(command).toEqual({
       path: ['trace', 'convert'],
-      usage: 'attest trace convert [options] <input>',
-      summary: 'Convert OTLP JSON or JSONL exports to attest.trace JSON.',
+      usage: 'tasdiq trace convert [options] <input>',
+      summary: 'Convert OTLP JSON or JSONL exports to tasdiq.trace JSON.',
       arguments: [{ usage: '<input>', description: 'OTLP JSON or JSONL input path' }],
       options: [
         {
@@ -387,7 +387,7 @@ describe('runCli', () => {
         },
         { flags: '--force', description: 'replace an existing output file' },
       ],
-      examples: ['attest trace convert export.json --output-file trace.json'],
+      examples: ['tasdiq trace convert export.json --output-file trace.json'],
     });
     // It reads no project and asks nothing.
     expect(common_options?.map(({ flags }) => flags)).toEqual(['--output <format>']);
@@ -404,7 +404,7 @@ describe('runCli', () => {
     expect(Buffer.byteLength(index.output.join(''))).toBeLessThan(10_000);
     expect(command.path).toEqual([]);
     expect([...options.keys()]).toEqual(expect.arrayContaining(['output', 'project', 'dry-run']));
-    expect(commands.map(({ usage }) => usage)).toContain('attest eval run [options] [test-id...]');
+    expect(commands.map(({ usage }) => usage)).toContain('tasdiq eval run [options] [test-id...]');
 
     expect([...new Set(commands.map(({ usage }) => usage.split(' ')[1]))]).toEqual([
       ...['project', 'init', 'agent', 'metric', 'test', 'eval'],
@@ -433,7 +433,7 @@ describe('runCli', () => {
       ['test', 'case', 'import', 'smoke', 'cases.csv'],
       ['test', 'case', 'import'],
     ],
-  ])('finds the command in `attest help` with %j', async (words, path) => {
+  ])('finds the command in `tasdiq help` with %j', async (words, path) => {
     expect((await runHelp(process.cwd(), words)).command.path).toEqual(path);
   });
 
@@ -441,13 +441,13 @@ describe('runCli', () => {
     const help = await runJson(process.cwd(), ['help', 'unknown']);
 
     expect(help.exitCode).toBe(2);
-    expect(help.document).toHaveProperty('error.hint', expect.stringContaining('`attest help`'));
+    expect(help.document).toHaveProperty('error.hint', expect.stringContaining('`tasdiq help`'));
     expect(help.document).toMatchObject({
       ok: false,
       command: 'help',
       error: {
         code: 'cli_usage',
-        message: 'There is no command `attest unknown`.',
+        message: 'There is no command `tasdiq unknown`.',
         path: '<command>',
         retryable: false,
         details: { unknown: 'unknown', suggestions: [] },
@@ -486,15 +486,15 @@ describe('runCli', () => {
   });
 
   it.each([
-    [['test', 'run', 'smoke'], 'Did you mean `attest eval run`'],
-    [['list', 'cases'], '`attest test case list`'],
-    [['help', 'list', 'cases'], '`attest test case list`'],
-    [['list', 'projects'], '`attest project list`'],
-    [['agent', 'list'], '`attest list agents`'],
-    [['test', 'show', 'smoke'], '`attest show test smoke`'],
-    [['help', 'test', 'show', 'it is'], "`attest show test 'it is'`"],
-    [['dataset', 'list'], '`attest list datasets`'],
-    [['run', 'show', 'latest', '--cases', 'all'], '`attest show run latest`'],
+    [['test', 'run', 'smoke'], 'Did you mean `tasdiq eval run`'],
+    [['list', 'cases'], '`tasdiq test case list`'],
+    [['help', 'list', 'cases'], '`tasdiq test case list`'],
+    [['list', 'projects'], '`tasdiq project list`'],
+    [['agent', 'list'], '`tasdiq list agents`'],
+    [['test', 'show', 'smoke'], '`tasdiq show test smoke`'],
+    [['help', 'test', 'show', 'it is'], "`tasdiq show test 'it is'`"],
+    [['dataset', 'list'], '`tasdiq list datasets`'],
+    [['run', 'show', 'latest', '--cases', 'all'], '`tasdiq show run latest`'],
     [['eval', 'run', '--out', 'json'], '`--output <format>`'],
     [['report', 'latest', '--html', 'x.html'], '`--output-file <path>`'],
     [['report', 'latest', '--output', 'x.html'], '`--output-file <path>`'],
@@ -511,7 +511,7 @@ describe('runCli', () => {
 
   it('says in a few words how to repair the schema or command of a request', async () => {
     const root = await createFixtureProject();
-    const request = { schema: 'attest.command-request', command: 'eval.rnu', test_ids: ['refund'] };
+    const request = { schema: 'tasdiq.command-request', command: 'eval.rnu', test_ids: ['refund'] };
 
     const reject = async (document: JsonValue) => {
       const result = await runCommand(
@@ -531,7 +531,7 @@ describe('runCli', () => {
       error: {
         message: '`command` in the command request is "eval.rnu".',
         path: '/command',
-        hint: 'Set `command` to `eval.run`. `attest help` lists every command, and each one reads its own request.',
+        hint: 'Set `command` to `eval.run`. `tasdiq help` lists every command, and each one reads its own request.',
       },
     });
     // The name of another real command needs the same repair.
@@ -542,7 +542,7 @@ describe('runCli', () => {
       error: {
         message: '`schema` in the command request is missing.',
         path: '/schema',
-        hint: 'Set `schema` to `attest.command-request`.',
+        hint: 'Set `schema` to `tasdiq.command-request`.',
       },
     });
     expect(await reject([request])).toMatchObject({
@@ -621,11 +621,11 @@ describe('runCli', () => {
     expect((await run('agent', 'add', 'bot', 'one', 'two')).document).toMatchObject({
       error: {
         code: 'cli_usage',
-        message: '`attest agent add` takes 1 argument, <agent-id>. There are 2 extra arguments.',
+        message: '`tasdiq agent add` takes 1 argument, <agent-id>. There are 2 extra arguments.',
       },
     });
     expect((await run('schema', 'list', 'one')).document).toMatchObject({
-      error: { message: '`attest schema list` takes no arguments. There is 1 extra argument.' },
+      error: { message: '`tasdiq schema list` takes no arguments. There is 1 extra argument.' },
     });
   });
 
@@ -645,7 +645,7 @@ describe('runCli', () => {
     ['schema', 'show', SECRET],
     ['eval', 'run', 'faq', '--concurrency', SECRET],
   ])('repeats no secret from %j', async (...argv) => {
-    const directory = await temporaryDirectory('attest-cli-command-');
+    const directory = await temporaryDirectory('tasdiq-cli-command-');
     const json = await runJson(directory, argv);
     const human = await runCommand(directory, argv);
 
@@ -656,7 +656,7 @@ describe('runCli', () => {
   });
 
   it('takes no value that starts with two dashes unless it is attached', async () => {
-    const directory = await temporaryDirectory('attest-cli-command-');
+    const directory = await temporaryDirectory('tasdiq-cli-command-');
     const run = (input: string[]) => runJson(directory, ['agent', 'test', 'support', ...input]);
     const separate = await run(['--input', '--bogus']);
 
@@ -707,7 +707,7 @@ describe('runCli', () => {
   });
 
   it('returns an actionable project discovery error', async () => {
-    const directory = await temporaryDirectory('attest-cli-command-');
+    const directory = await temporaryDirectory('tasdiq-cli-command-');
     const run = await runCommand(directory, ['eval', 'run', 'smoke']);
 
     expect(run.exitCode).toBe(2);
@@ -719,13 +719,13 @@ describe('runCli', () => {
     await mkdir(join(root, 'src'));
     await writeFile(
       join(root, 'src/agent.mjs'),
-      'console.log(JSON.stringify({ protocol: "attest.agent-invocation", output: "expected" }));',
+      'console.log(JSON.stringify({ protocol: "tasdiq.agent-invocation", output: "expected" }));',
     );
     expect((await runJson(root, ['eval', 'run', 'refund'])).exitCode).toBe(0);
 
-    const directory = await temporaryDirectory('attest-cli-portable-store-');
+    const directory = await temporaryDirectory('tasdiq-cli-portable-store-');
     const portable = join(directory, 'portable.db');
-    await copyFile(join(root, '.attest/runs.db'), portable);
+    await copyFile(join(root, '.tasdiq/runs.db'), portable);
     const original = await readFile(portable);
     await link(portable, join(directory, 'hard.db'));
     await symlink(portable, join(directory, 'link.db'));
@@ -762,7 +762,7 @@ describe('runCli', () => {
     }
 
     const junit = join(directory, 'junit.xml');
-    await link(join(root, '.attest/runs.db'), junit);
+    await link(join(root, '.tasdiq/runs.db'), junit);
     // Nothing ran, so this is wrong input and not a failed run.
     expect(await runJson(root, ['eval', 'run', 'refund', '--junit', junit])).toMatchObject({
       exitCode: 2,
@@ -780,7 +780,7 @@ describe('runCli', () => {
   });
 
   it('reads the format from --output and the file from --output-file in trace, report, and diff', async () => {
-    const directory = await temporaryDirectory('attest-cli-output-');
+    const directory = await temporaryDirectory('tasdiq-cli-output-');
     const traceId = '00112233445566778899aabbccddeeff';
     await writeFile(
       join(directory, 'trace.json'),
@@ -862,8 +862,8 @@ describe('runCli', () => {
       trace_id: traceId,
     });
 
-    await mkdir(join(directory, '.attest'));
-    const storePath = join(directory, '.attest', 'runs.db');
+    await mkdir(join(directory, '.tasdiq'));
+    const storePath = join(directory, '.tasdiq', 'runs.db');
 
     const { first, second } = valueFromExit(
       await Effect.runPromiseExit(
@@ -872,7 +872,7 @@ describe('runCli', () => {
             const store = yield* openStore(storePath, owner);
 
             const first = yield* store.runs.createRun({
-              schemaId: 'attest.project',
+              schemaId: 'tasdiq.project',
               configHash: 'first',
               configJson: '{}',
             });
@@ -880,7 +880,7 @@ describe('runCli', () => {
             yield* store.runs.finalizeRun(first.id, 'completed');
 
             const second = yield* store.runs.createRun({
-              schemaId: 'attest.project',
+              schemaId: 'tasdiq.project',
               configHash: 'second',
               configJson: '{}',
             });
@@ -959,7 +959,7 @@ describe('runCli', () => {
     expect(run.document).toMatchObject({
       error: { code: 'resource_not_found', path: call.path },
     });
-    expect(run.output.join('')).toContain('attest eval run --all');
+    expect(run.output.join('')).toContain('tasdiq eval run --all');
     expect(await readdir(subfolder)).toEqual([]);
   });
 
@@ -977,16 +977,16 @@ describe('runCli', () => {
         { argv: ['eval', 'run', 'refund', '--baseline', runId], path: '--baseline' },
       ];
 
-      await mkdir(join(root, '.attest'));
+      await mkdir(join(root, '.tasdiq'));
 
       valueFromExit(
         await Effect.runPromiseExit(
           withStoreScope((owner) =>
             Effect.gen(function* () {
-              const { runs } = yield* openStore(join(root, '.attest', 'runs.db'), owner);
+              const { runs } = yield* openStore(join(root, '.tasdiq', 'runs.db'), owner);
 
               const run = yield* runs.createRun({
-                schemaId: 'attest.project',
+                schemaId: 'tasdiq.project',
                 configHash: 'only',
                 configJson: '{}',
               });
@@ -1009,7 +1009,7 @@ describe('runCli', () => {
         });
         expect(run.document).toHaveProperty(
           'error.hint',
-          expect.stringContaining('`attest list runs`'),
+          expect.stringContaining('`tasdiq list runs`'),
         );
       }
     },
@@ -1024,31 +1024,31 @@ describe('runCli', () => {
     });
     expect(listed.document).toHaveProperty(
       'result.items',
-      expect.arrayContaining([{ file: 'command-request.json', id: 'attest.command-request' }]),
+      expect.arrayContaining([{ file: 'command-request.json', id: 'tasdiq.command-request' }]),
     );
 
-    const printed = await runJson(process.cwd(), ['schema', 'print', 'attest.command-request']);
+    const printed = await runJson(process.cwd(), ['schema', 'print', 'tasdiq.command-request']);
     expect(printed.exitCode).toBe(0);
     expect(printed.document).toMatchObject({
       ok: true,
       command: 'schema.print',
       result: {
         file: 'command-request.json',
-        id: 'attest.command-request',
+        id: 'tasdiq.command-request',
         schema: { $schema: 'https://json-schema.org/draft/2020-12/schema' },
       },
     });
 
-    for (const name of ['attest.agent', 'agent.json', 'agent']) {
+    for (const name of ['tasdiq.agent', 'agent.json', 'agent']) {
       const agent = await runJson(process.cwd(), ['schema', 'print', name]);
-      expect(agent.document).toMatchObject({ result: { file: 'agent.json', id: 'attest.agent' } });
+      expect(agent.document).toMatchObject({ result: { file: 'agent.json', id: 'tasdiq.agent' } });
     }
 
-    const shared = await runJson(process.cwd(), ['schema', 'print', 'attest.agent-invocation']);
+    const shared = await runJson(process.cwd(), ['schema', 'print', 'tasdiq.agent-invocation']);
     expect(shared.document).toMatchObject({
       error: {
         code: 'cli_usage',
-        details: { schema_ids: ['attest.agent-request', 'attest.agent-response'] },
+        details: { schema_ids: ['tasdiq.agent-request', 'tasdiq.agent-response'] },
       },
     });
 

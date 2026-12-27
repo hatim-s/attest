@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { RunStartRequest, TestSummary } from '@attest/core/records';
+import type { RunStartRequest, TestSummary } from '@tasdiq/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { projectOverviewQueryOptions } from '../../api/queries/projects.js';
 import { testsQueryOptions, useStartRun } from '../../api/queries/runs.js';
@@ -25,11 +25,11 @@ const TestOption = ({
   checked: boolean;
   onToggle: () => void;
 }) => (
-  <label className="attest-check">
+  <label className="tasdiq-check">
     <input type="checkbox" checked={checked} onChange={onToggle} />
     <span>
       <strong>{test.name}</strong>
-      <span className="attest-dim">
+      <span className="tasdiq-dim">
         <code>{test.id}</code> {formatCount(test.caseCount, 'case')}
         {test.tags.length > 0 && `, ${test.tags.join(', ')}`}
       </span>
@@ -50,7 +50,7 @@ const NumberField = ({
   const id = useId();
 
   return (
-    <div className="attest-field">
+    <div className="tasdiq-field">
       <label htmlFor={id}>{label}</label>
       <input
         id={id}
@@ -115,7 +115,7 @@ const NewRunDialog = ({ projectKey, suiteName, onClose, onStarted }: NewRunDialo
   return (
     <dialog
       ref={dialog}
-      className="attest-dialog"
+      className="tasdiq-dialog"
       aria-labelledby={titleId}
       onClose={onClose}
       onClick={(event) => {
@@ -124,7 +124,7 @@ const NewRunDialog = ({ projectKey, suiteName, onClose, onStarted }: NewRunDialo
       }}
     >
       <form
-        className="attest-dialog-panel"
+        className="tasdiq-dialog-panel"
         onSubmit={(event) => {
           event.preventDefault();
 
@@ -135,42 +135,42 @@ const NewRunDialog = ({ projectKey, suiteName, onClose, onStarted }: NewRunDialo
           });
         }}
       >
-        <header className="attest-dialog-head">
+        <header className="tasdiq-dialog-head">
           <h2 id={titleId}>New run</h2>
           <button
             type="button"
-            className="attest-mini-btn"
+            className="tasdiq-mini-btn"
             aria-label="Close the new run form"
             onClick={() => dialog.current?.close()}
           >
             Close
           </button>
         </header>
-        <div className="attest-dialog-body">
+        <div className="tasdiq-dialog-body">
           {running && (
-            <p className="attest-dim">
+            <p className="tasdiq-dim">
               Another run in this project is still running. This one runs alongside it.
             </p>
           )}
-          <fieldset className="attest-fieldset">
+          <fieldset className="tasdiq-fieldset">
             <legend>
               Tests{' '}
               {items.length > 0 && (
-                <span className="attest-dim">
+                <span className="tasdiq-dim">
                   {items.length - items.filter((test) => skipped.has(test.id)).length} of{' '}
                   {items.length} selected
                 </span>
               )}
             </legend>
             {tests.isPending && (
-              <p className="attest-loading" role="status">
+              <p className="tasdiq-loading" role="status">
                 Loading tests...
               </p>
             )}
             {tests.error !== null && <ErrorNotice error={tests.error} />}
             {tests.data?.length === 0 && (
-              <p className="attest-dim">
-                This project has no tests. Add one with <code>attest test add</code>.
+              <p className="tasdiq-dim">
+                This project has no tests. Add one with <code>tasdiq test add</code>.
               </p>
             )}
             {items.map((test) => (
@@ -182,7 +182,7 @@ const NewRunDialog = ({ projectKey, suiteName, onClose, onStarted }: NewRunDialo
               />
             ))}
           </fieldset>
-          <div className="attest-field">
+          <div className="tasdiq-field">
             <label htmlFor={tagsId}>Tags</label>
             <input
               id={tagsId}
@@ -196,7 +196,7 @@ const NewRunDialog = ({ projectKey, suiteName, onClose, onStarted }: NewRunDialo
               Runs only the cases that carry every tag. Separate tags with commas.
             </small>
           </div>
-          <div className="attest-field-row">
+          <div className="tasdiq-field-row">
             <NumberField
               label="Concurrency (parallel cases)"
               value={concurrency}
@@ -209,11 +209,11 @@ const NewRunDialog = ({ projectKey, suiteName, onClose, onStarted }: NewRunDialo
             />
           </div>
         </div>
-        <footer className="attest-dialog-foot">
+        <footer className="tasdiq-dialog-foot">
           {startRun.error !== null && <ErrorNotice error={startRun.error} />}
           <button
             type="submit"
-            className="attest-btn"
+            className="tasdiq-btn"
             disabled={selection === undefined || startRun.isPending}
           >
             {startRun.isPending ? 'Starting...' : 'Start run'}

@@ -31,7 +31,7 @@ const readJsonlFixture = async (relativePath: string): Promise<JsonValue[]> =>
     .map((line) => parseWithSchemaSync(Schema.Json, JSON.parse(line)));
 
 const structuredTestRequest = {
-  schema: 'attest.command-request',
+  schema: 'tasdiq.command-request',
   command: 'eval.run',
   test_ids: ['refund'],
   case_ids: ['refund-basic'],
@@ -43,7 +43,7 @@ const structuredTestRequest = {
 } as const satisfies EvalRunRequest;
 
 const failedResult = {
-  schema: 'attest.cli-result',
+  schema: 'tasdiq.cli-result',
   ok: false,
   command: 'eval.run',
   error: {
@@ -62,7 +62,7 @@ describe('eval run request contract', () => {
   it('accepts all-selection with watch, and leaves the output format to the call', () => {
     expect(
       parseWithSchema(evalRunRequestSchema, {
-        schema: 'attest.command-request',
+        schema: 'tasdiq.command-request',
         command: 'eval.run',
         all: true,
         watch: true,
@@ -70,7 +70,7 @@ describe('eval run request contract', () => {
     ).toBe(true);
     expect(
       parseWithSchema(evalRunRequestSchema, {
-        schema: 'attest.command-request',
+        schema: 'tasdiq.command-request',
         command: 'eval.run',
         all: true,
         output: 'json',
@@ -81,7 +81,7 @@ describe('eval run request contract', () => {
   it('rejects missing or ambiguous selection and unknown fields', () => {
     expect(
       parseWithSchema(evalRunRequestSchema, {
-        schema: 'attest.command-request',
+        schema: 'tasdiq.command-request',
         command: 'eval.run',
       }).ok,
     ).toBe(false);
@@ -94,7 +94,7 @@ describe('eval run request contract', () => {
     expect(
       parseWithSchema(evalRunRequestSchema, {
         ...structuredTestRequest,
-        config_path: 'attest.config.ts',
+        config_path: 'tasdiq.config.ts',
         suites: ['unknown-suite'],
       }).ok,
     ).toBe(false);
@@ -132,7 +132,7 @@ describe('immutable eval run metadata contract', () => {
       execution: {
         workers: {
           count: 4,
-          directory: '.attest/runs/{run_id}/workers/{worker_index}',
+          directory: '.tasdiq/runs/{run_id}/workers/{worker_index}',
         },
       },
     });
@@ -152,7 +152,7 @@ describe('immutable eval run metadata contract', () => {
     expect(
       parseWithSchema(evalRunSchema, {
         ...run,
-        snapshot: { ...run.snapshot, config_path: 'attest.config.ts' },
+        snapshot: { ...run.snapshot, config_path: 'tasdiq.config.ts' },
       }).ok,
     ).toBe(false);
   });
@@ -317,7 +317,7 @@ describe('eval event conformance and sequencing', () => {
       expect(
         parseWithSchema(evalEventStreamSchema, [
           {
-            schema: 'attest.cli-event',
+            schema: 'tasdiq.cli-event',
             sequence: 0,
             time: '2026-08-08T10:00:00.000Z',
             event: 'result',

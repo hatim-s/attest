@@ -1,5 +1,5 @@
-import { TOOL_CALL_LIMIT, type Trace, type TraceSummary } from '@attest/contracts';
-import { listToolSpans, toolName } from '@attest/core';
+import { TOOL_CALL_LIMIT, type Trace, type TraceSummary } from '@tasdiq/contracts';
+import { listToolSpans, toolName } from '@tasdiq/core';
 
 /**
  * Sizes a trace: its spans by kind, how many failed, the time from first start to last end, and the

@@ -1,4 +1,4 @@
-import type { AgentRequest } from '@attest/contracts';
+import type { AgentRequest } from '@tasdiq/contracts';
 import type * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
 import * as Effect from 'effect/Effect';

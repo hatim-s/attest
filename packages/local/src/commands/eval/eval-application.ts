@@ -4,7 +4,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Scope from 'effect/Scope';
 import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
-import { StoreError, type AttestStore } from '@attest/core';
+import { StoreError, type TasdiqStore } from '@tasdiq/core';
 import { PROJECT_STORE_PATH } from '../../project/project-store-path.js';
 import { runStoreError } from '../../store/internal/store-diagnostics.js';
 import * as Semaphore from 'effect/Semaphore';
@@ -16,7 +16,7 @@ import { CancellationRegistry } from './eval-cancellation-registry.js';
 type Application = {
   scope: Scope.Scope;
   owner: StoreScope;
-  stores: Map<string, AttestStore>;
+  stores: Map<string, TasdiqStore>;
   opens: Semaphore.Semaphore;
   runs: { fiber: Fiber.Fiber<unknown, Error>; controller: AbortController }[];
 };
@@ -25,11 +25,11 @@ type Application = {
 class EvalApplicationCompletion extends Context.Service<
   EvalApplicationCompletion,
   readonly Exit.Exit<unknown, Error>[]
->()('attest/EvalApplicationCompletion') {}
+>()('tasdiq/EvalApplicationCompletion') {}
 
 /** Captures the application scope rather than a request or Commander action scope. */
 class EvalApplication extends Context.Service<EvalApplication, Application>()(
-  'attest/EvalApplication',
+  'tasdiq/EvalApplication',
 ) {}
 
 /** Joins every admitted run before the store owner closes its shared handles. */
@@ -79,7 +79,7 @@ const withEvalApplication = <A, E, R>(
           }),
         ),
       ),
-    () => onWarning?.('Attest could not confirm that the run store closed cleanly.'),
+    () => onWarning?.('Tasdiq could not confirm that the run store closed cleanly.'),
   ).pipe(
     Effect.mapError((error) =>
       error instanceof StoreError ? runStoreError(PROJECT_STORE_PATH, error) : error,

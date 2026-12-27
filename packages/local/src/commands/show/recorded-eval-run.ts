@@ -1,5 +1,5 @@
-import { EVAL_RUN_SCHEMA_ID, SchemaDecodeError, type EvalRun } from '@attest/contracts';
-import { readRecordedEvalRun, type RunRecord } from '@attest/core';
+import { EVAL_RUN_SCHEMA_ID, SchemaDecodeError, type EvalRun } from '@tasdiq/contracts';
+import { readRecordedEvalRun, type RunRecord } from '@tasdiq/core';
 
 /** Reads known run metadata, including the first-turn mode saved by alpha builds. */
 const recordedEvalRun = (run: RunRecord): EvalRun | undefined => {

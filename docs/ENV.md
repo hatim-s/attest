@@ -2,28 +2,28 @@
 
 ## Lifecycle hooks
 
-Attest gives a [hook](concepts/eval-lifecycle.md) a small environment:
+Tasdiq gives a [hook](concepts/eval-lifecycle.md) a small environment:
 
 | Variable                                                  | Hooks                                           |
 | --------------------------------------------------------- | ----------------------------------------------- |
-| `ATTEST_PROJECT_ROOT`, `ATTEST_RUN_ID`                    | every hook                                      |
-| `ATTEST_TEST_ID`, `ATTEST_CASE_ID`, `ATTEST_WORKER_INDEX` | case hooks                                      |
-| `ATTEST_WORKER_DIRECTORY`                                 | case hooks, when the test sets up workers       |
-| `ATTEST_CASE_OUTCOME`                                     | `after_agent`, `after_evaluation`, `after_case` |
-| `ATTEST_RUN_STATUS`, `ATTEST_RUN_SUMMARY` as JSON         | `after_run`                                     |
+| `TASDIQ_PROJECT_ROOT`, `TASDIQ_RUN_ID`                    | every hook                                      |
+| `TASDIQ_TEST_ID`, `TASDIQ_CASE_ID`, `TASDIQ_WORKER_INDEX` | case hooks                                      |
+| `TASDIQ_WORKER_DIRECTORY`                                 | case hooks, when the test sets up workers       |
+| `TASDIQ_CASE_OUTCOME`                                     | `after_agent`, `after_evaluation`, `after_case` |
+| `TASDIQ_RUN_STATUS`, `TASDIQ_RUN_SUMMARY` as JSON         | `after_run`                                     |
 
 ## Vercel Sandbox credentials
 
 A `native_cli` agent with `sandbox.kind` set to `vercel` creates a remote Vercel Sandbox even
-when Attest itself runs on a developer machine. It is not a local or offline sandbox.
+when Tasdiq itself runs on a developer machine. It is not a local or offline sandbox.
 
-Use one of these credential routes in the environment of the `attest` process:
+Use one of these credential routes in the environment of the `tasdiq` process:
 
 - `VERCEL_OIDC_TOKEN`
 - `VERCEL_TOKEN`, `VERCEL_TEAM_ID`, and `VERCEL_PROJECT_ID` together
 
-The three variables in the second route form one credential set. Attest rejects an incomplete set.
-Do not put credential values in `attest/agents/*.json`, `--sandbox-json`, argv, or checked-in shell
+The three variables in the second route form one credential set. Tasdiq rejects an incomplete set.
+Do not put credential values in `tasdiq/agents/*.json`, `--sandbox-json`, argv, or checked-in shell
 scripts.
 
 ## CLI and model providers
@@ -45,26 +45,26 @@ Messages API and adds `/v1/messages`.
 
 ## Native process environment
 
-Native CLI invocations receive `ATTEST_PROTOCOL`, `ATTEST_RUN_ID`, and `ATTEST_CASE_ID`.
+Native CLI invocations receive `TASDIQ_PROTOCOL`, `TASDIQ_RUN_ID`, and `TASDIQ_CASE_ID`.
 These identifiers override allowlisted host values. By default `HOME` and `TMPDIR`
 point inside the attempt directory, `LC_ALL` is `C`, and `PATH` contains only absolute
 host entries. Explicit allowlisting can replace these environment defaults.
 
-## Attest home directory
+## Tasdiq home directory
 
-`ATTEST_HOME` overrides the `~/.attest` directory. When it is set, Attest reads the project
-registry from `<ATTEST_HOME>/projects.json` and the cloud credentials from
-`<ATTEST_HOME>/cloud/credentials.json`. When it is unset, both live under `~/.attest`.
-Attest resolves symbolic links in `ATTEST_HOME` once at startup, so a path under a linked
-directory such as macOS `/var` works, and the directory may not exist yet. `~/.attest` is not
-resolved: if it or a parent is a symbolic link, Attest refuses to read or write files there.
+`TASDIQ_HOME` overrides the `~/.tasdiq` directory. When it is set, Tasdiq reads the project
+registry from `<TASDIQ_HOME>/projects.json` and the cloud credentials from
+`<TASDIQ_HOME>/cloud/credentials.json`. When it is unset, both live under `~/.tasdiq`.
+Tasdiq resolves symbolic links in `TASDIQ_HOME` once at startup, so a path under a linked
+directory such as macOS `/var` works, and the directory may not exist yet. `~/.tasdiq` is not
+resolved: if it or a parent is a symbolic link, Tasdiq refuses to read or write files there.
 See [file layout](reference/file-layout.md#project-registry).
 
 ## Cloud credentials
 
 Cloud login takes its URL explicitly and saves credentials in
-`~/.attest/cloud/credentials.json`, or under `ATTEST_HOME` when it is set.
-Set `ATTEST_CLOUD_URL` and `ATTEST_CLOUD_TOKEN` together for CI. The pair overrides
+`~/.tasdiq/cloud/credentials.json`, or under `TASDIQ_HOME` when it is set.
+Set `TASDIQ_CLOUD_URL` and `TASDIQ_CLOUD_TOKEN` together for CI. The pair overrides
 saved session credentials. The URL must be an HTTPS origin, or HTTP on loopback.
 An incomplete or malformed pair fails without falling back to the credentials file.
 The project token identifies its project through the server. If a local cloud link
@@ -87,10 +87,10 @@ Without them Turbo uses its shared local cache. No account linking is required b
 these scripts. Configure credentials in GitHub settings; never commit their values.
 
 Build hashes include `NODE_ENV` and `VITE_*`. Test hashes include `CI`, `FUZZ`,
-`FUZZ_ITERATIONS`, `VITEST_MAX_THREADS`, `VITEST_MAX_FORKS`, and the Attest
+`FUZZ_ITERATIONS`, `VITEST_MAX_THREADS`, `VITEST_MAX_FORKS`, and the Tasdiq
 home, cloud and test-secret overrides listed in `turbo.json`. Runtime-only provider
 credentials are not needed by the offline test suite.
 
 ## Named localhost address
 
-`PORTLESS_URL=http://attest.localhost` makes `attest web` open the Portless address when listening on port 4412.
+`PORTLESS_URL=http://tasdiq.localhost` makes `tasdiq web` open the Portless address when listening on port 4412.

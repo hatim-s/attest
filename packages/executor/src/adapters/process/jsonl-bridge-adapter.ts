@@ -18,7 +18,7 @@ import {
   type AgentRequest,
   type AgentResource,
   type JsonValue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
 import {
@@ -57,7 +57,7 @@ type JsonlBridgeSessionOptions = {
 type CancellationCode = 'cancelled' | 'timeout';
 
 type PendingInvocation = {
-  /** Why attest cancelled the request; absent until it does. */
+  /** Why tasdiq cancelled the request; absent until it does. */
   cancellation?: CancellationCode;
   cancellationTimer?: NodeJS.Timeout;
   callerAbort?: () => void;
@@ -79,7 +79,7 @@ type ParsedOutput = { output: typeof jsonlBridgeOutputSchema.Type; raw: JsonValu
 const capError = (message: string): AgentInvocationError =>
   new AgentInvocationError('output_cap_exceeded', message);
 
-/** Reports a request that attest stopped, either on caller cancellation or on its deadline. */
+/** Reports a request that tasdiq stopped, either on caller cancellation or on its deadline. */
 const cancellationError = (code: CancellationCode, cause?: unknown): AgentInvocationError =>
   new AgentInvocationError(
     code,
@@ -523,7 +523,7 @@ class JsonlBridgeProcess {
 
     const excerpt = this.frameExcerpt(raw);
 
-    // After attest cancels, both the acknowledgement and a late response settle as cancelled.
+    // After tasdiq cancels, both the acknowledgement and a late response settle as cancelled.
     if (output.type === 'cancelled' || pending.cancellation !== undefined) {
       this.settleCancellation(output.request_id, pending, excerpt);
 

@@ -14,9 +14,9 @@ import {
   type FailingCaseList,
   type SampledCaseList,
   type SelectionResult,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
-import { toSampledCaseList } from '@attest/core';
+import { toSampledCaseList } from '@tasdiq/core';
 
 import { summarizeEvalCases, toSelectionResult } from '../normalization.js';
 import type { RunFailure } from './run-failures.js';
@@ -250,7 +250,7 @@ const compactTerminalResult = (
   { run, summary, failingCases }: RunResultFacts,
   status: EvalRunStatus,
 ): EvalFinalResultData => {
-  const message = `Some terminal details were omitted. Run attest show run ${run.run_id} to inspect the saved result.`;
+  const message = `Some terminal details were omitted. Run tasdiq show run ${run.run_id} to inspect the saved result.`;
 
   const details = {
     run_id: run.run_id,

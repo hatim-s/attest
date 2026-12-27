@@ -1,6 +1,6 @@
-# Effect in Attest
+# Effect in Tasdiq
 
-Attest uses Effect 4.1.2 for operations and resource lifetime. Package ownership is
+Tasdiq uses Effect 4.1.2 for operations and resource lifetime. Package ownership is
 specified in [ARCHITECTURE.md](ARCHITECTURE.md). The installed Effect source is the
 reference for API signatures. Do not mix v3 platform packages into this version.
 
@@ -59,7 +59,7 @@ needs a schema. Keep expected operational errors separate from defects and
 interruption. Persisted failed cases, agent-reported failures, metric scores and
 requested cancellation responses are domain outcomes, not automatically failures.
 
-AttestError subclasses are yieldable. Use `return yield* error` in generators.
+TasdiqError subclasses are yieldable. Use `return yield* error` in generators.
 Synchronous pure parsers may throw their own error class. The Effect caller maps
 that class once with `Effect.try`. Synchronous twins of Effect validators exist
 only while a synchronous caller remains.
@@ -69,9 +69,9 @@ edge. Never classify errors by message text, use blanket `orDie`, or turn failed
 reads into missing records or empty lists. A disconnect, user cancellation and a
 deadline are different inputs even if each can interrupt a fiber.
 
-At throwing or Promise boundaries, `@attest/executor/lifecycle` owns `valueFromExit`.
+At throwing or Promise boundaries, `@tasdiq/executor/lifecycle` owns `valueFromExit`.
 It throws the original typed error and keeps the complete Cause on defects and
-interruption. The `@attest/local` root re-exports the same function.
+interruption. The `@tasdiq/local` root re-exports the same function.
 
 Keep the full `Cause` internally. Inspect reason tags and `Cause.hasInterrupts`,
 never `Cause.pretty`. Credentials, owner tokens, raw Causes and database details
@@ -132,7 +132,7 @@ construction transformations remain allowed.
 
 ## Stores and local state
 
-`@attest/local/store` exports `withStoreScope`, `openStore`,
+`@tasdiq/local/store` exports `withStoreScope`, `openStore`,
 `openReadonlyRunStore` and the opaque `StoreScope` type. Constructors capture the
 owner and return Effects without an ambient Scope requirement. Store and catalog
 methods require no services. There is no public store `close()`.
@@ -247,7 +247,7 @@ The local launcher captures cancellation services once and starts detached CLI
 processes. Accepted starts outlive the HTTP request. `startViewServer` requires
 Scope; close stops admission and joins listener and accepted callbacks before
 catalog release. The view command keeps StoreScope outside server lifetime.
-Static reports supply no run control. The canonical dashboard command is `attest web`.
+Static reports supply no run control. The canonical dashboard command is `tasdiq web`.
 
 ## Agent client
 

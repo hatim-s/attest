@@ -12,10 +12,10 @@ const CASE_REASON_LIMIT = 300;
 /** Longest input excerpt, in UTF-16 units. */
 const INPUT_EXCERPT_LIMIT = 200;
 
-/** Most cases a run result names; `attest show run` lists the rest. */
+/** Most cases a run result names; `tasdiq show run` lists the rest. */
 const FAILING_CASE_LIMIT = 20;
 
-/** Most regressed cases a run result names; `attest diff` lists the rest. */
+/** Most regressed cases a run result names; `tasdiq diff` lists the rest. */
 const REGRESSED_CASE_LIMIT = 20;
 
 /** Most tool calls a trace summary names. */
@@ -78,7 +78,7 @@ const sampledCaseFields = {
 };
 
 /**
- * How a run compares with the baseline it was given. `counts` has the names and meaning `attest
+ * How a run compares with the baseline it was given. `counts` has the names and meaning `tasdiq
  * diff` gives them. `newly_errored_count` counts the cases that error now and did not in the baseline.
  */
 const baselineComparisonSchema = Schema.Struct({
@@ -96,7 +96,7 @@ const baselineComparisonSchema = Schema.Struct({
   omitted_regressed_cases: nonnegativeIntegerSchema,
 });
 
-/** One case as `attest show run` lists it. */
+/** One case as `tasdiq show run` lists it. */
 const caseResultSchema = Schema.Struct({
   test_id: Schema.NonEmptyString,
   case_id: Schema.NonEmptyString,
@@ -179,7 +179,7 @@ const caseTurnSchema = Schema.Union([
   }),
 ]);
 
-/** Something Attest noticed about a case that did not change its verdict by itself. */
+/** Something Tasdiq noticed about a case that did not change its verdict by itself. */
 const caseWarningSchema = Schema.Struct({
   code: Schema.NonEmptyString,
   message: Schema.NonEmptyString,
@@ -199,7 +199,7 @@ const traceSummarySchema = Schema.Struct({
 });
 
 /**
- * One stored case as `attest show case` prints it.
+ * One stored case as `tasdiq show case` prints it.
  * For a story, `turns` holds every turn, and the fields beside it describe the last one.
  */
 const caseDetailSchema = Schema.Struct({

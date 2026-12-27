@@ -1,4 +1,4 @@
-import { AGENT_PROTOCOL, type JsonValue } from '@attest/contracts';
+import { AGENT_PROTOCOL, type JsonValue } from '@tasdiq/contracts';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Exit from 'effect/Exit';

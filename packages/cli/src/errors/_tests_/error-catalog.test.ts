@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { EvalResolutionError, StoreError } from '@attest/core';
-import { LocalError } from '@attest/local';
+import { EvalResolutionError, StoreError } from '@tasdiq/core';
+import { LocalError } from '@tasdiq/local';
 import { CommanderError } from 'commander';
 import * as Cause from 'effect/Cause';
 
 import { createCliErrorCatalog } from '../error-catalog.js';
-import { AttestCliError, renderCliError, serializeCliError } from '../cli-error.js';
+import { TasdiqCliError, renderCliError, serializeCliError } from '../cli-error.js';
 
 describe('CLI error contracts', () => {
   it('serializes expected errors identically for human and JSON boundaries', () => {
     const failure = serializeCliError(
-      new AttestCliError('project_changed', 'The project changed.', {
+      new TasdiqCliError('project_changed', 'The project changed.', {
         path: '--if-project-hash',
         hint: 'Retry with the current hash.',
         details: { current_hash: 'a'.repeat(64) },
@@ -42,7 +42,7 @@ describe('CLI error contracts', () => {
       error: {
         code: 'internal_error',
         message: 'The command failed with an unknown internal error.',
-        hint: 'Retry with the latest Attest version and report the stable error details.',
+        hint: 'Retry with the latest Tasdiq version and report the stable error details.',
         retryable: false,
       },
       exitCode: 4,
@@ -64,8 +64,8 @@ it('retains the safe public store code after native error migration', () => {
   expect(failure).toEqual({
     error: {
       code: 'internal_error',
-      message: 'The command failed with an unclassified Attest error.',
-      hint: 'Retry with the latest Attest version and report the stable error details.',
+      message: 'The command failed with an unclassified Tasdiq error.',
+      hint: 'Retry with the latest Tasdiq version and report the stable error details.',
       retryable: false,
       details: { cause_code: 'READ_FAILED' },
     },
@@ -77,7 +77,7 @@ it.each([
   [
     'a local error by its catalog code',
     new LocalError('project_locked', 'The project is locked.', {
-      file: '.attest/project.lock',
+      file: '.tasdiq/project.lock',
       hint: 'Wait for the other process.',
       details: { lock_state: 'held' },
     }),
@@ -87,7 +87,7 @@ it.each([
         message: 'The project is locked.',
         hint: 'Wait for the other process.',
         retryable: true,
-        details: { lock_state: 'held', file: '.attest/project.lock' },
+        details: { lock_state: 'held', file: '.tasdiq/project.lock' },
       },
       exitCode: 3,
     },
@@ -99,7 +99,7 @@ it.each([
       error: {
         code: 'cli_usage',
         message: "error: unknown option '--nope'",
-        hint: 'Run `attest help --output json` and use a registered command path.',
+        hint: 'Run `tasdiq help --output json` and use a registered command path.',
         retryable: false,
       },
       exitCode: 2,
@@ -111,8 +111,8 @@ it.each([
     {
       error: {
         code: 'internal_error',
-        message: 'The command failed with an unclassified Attest error.',
-        hint: 'Retry with the latest Attest version and report the stable error details.',
+        message: 'The command failed with an unclassified Tasdiq error.',
+        hint: 'Retry with the latest Tasdiq version and report the stable error details.',
         retryable: false,
         details: { cause_code: 'resource_not_found' },
       },
@@ -126,7 +126,7 @@ it.each([
       error: {
         code: 'internal_error',
         message: 'The command failed with an unknown internal error.',
-        hint: 'Retry with the latest Attest version and report the stable error details.',
+        hint: 'Retry with the latest Tasdiq version and report the stable error details.',
         retryable: false,
       },
       exitCode: 4,

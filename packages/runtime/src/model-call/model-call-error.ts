@@ -1,4 +1,4 @@
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 
 /** Stable failure classes shared by model consumers, before their own error mapping. */
 type ModelCallCode =

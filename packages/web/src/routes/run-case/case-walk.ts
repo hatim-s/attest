@@ -1,5 +1,5 @@
-import { caseCell } from '@attest/core/analytics';
-import type { CaseSummary } from '@attest/core/records';
+import { caseCell } from '@tasdiq/core/analytics';
+import type { CaseSummary } from '@tasdiq/core/records';
 import { didNotPass } from '../../components/marks/verdict-words.js';
 
 type CaseWalk = {

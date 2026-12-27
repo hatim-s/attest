@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import { isJsonObject, isString, type JsonValue } from '@attest/contracts';
+import { isJsonObject, isString, type JsonValue } from '@tasdiq/contracts';
 import type { Command } from 'commander';
 
 import { setCliCommandHelpMetadata, setMutationHelp } from '../../../help/command-help.js';
@@ -139,8 +139,8 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
 
   setMutationHelp(caseAdd, {
     examples: [
-      'attest test case add smoke refund --input "refund policy" --expected "30 days"',
-      'attest test case add smoke --input \'{"question":"ping"}\'',
+      'tasdiq test case add smoke refund --input "refund policy" --expected "30 days"',
+      'tasdiq test case add smoke --input \'{"question":"ping"}\'',
     ],
   });
 
@@ -175,10 +175,10 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
 
   setMutationHelp(caseImport, {
     examples: [
-      'attest test case import smoke ./cases.jsonl',
-      'attest test case import smoke ./cases.csv --map input.question=prompt --key external_id',
-      'attest test case import smoke - --format jsonl --output json',
-      'attest test case import --from-json ./import.json --output json',
+      'tasdiq test case import smoke ./cases.jsonl',
+      'tasdiq test case import smoke ./cases.csv --map input.question=prompt --key external_id',
+      'tasdiq test case import smoke - --format jsonl --output json',
+      'tasdiq test case import --from-json ./import.json --output json',
     ],
     constraints: IMPORT_CONSTRAINTS,
   });
@@ -207,7 +207,7 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
       ),
     );
 
-  setCliCommandHelpMetadata(list, { examples: ['attest test case list smoke'] });
+  setCliCommandHelpMetadata(list, { examples: ['tasdiq test case list smoke'] });
 
   const show = addCommonOptions(testCase.command('show').description('Show one direct case.'))
     .argument('[test-id]', 'test id')
@@ -243,7 +243,7 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
       ),
     );
 
-  setCliCommandHelpMetadata(show, { examples: ['attest test case show smoke refund-basic'] });
+  setCliCommandHelpMetadata(show, { examples: ['tasdiq test case show smoke refund-basic'] });
 
   const caseRename = addMutationOptions(
     testCase.command('rename').description('Rename a direct case.'),
@@ -269,7 +269,7 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
   });
 
   setMutationHelp(caseRename, {
-    examples: ['attest test case rename smoke old-case new-case'],
+    examples: ['tasdiq test case rename smoke old-case new-case'],
   });
 
   const caseRemove = addMutationOptions(
@@ -302,7 +302,7 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
   });
 
   setMutationHelp(caseRemove, {
-    examples: ['attest test case remove smoke old-case --yes'],
+    examples: ['tasdiq test case remove smoke old-case --yes'],
   });
 };
 

@@ -1,4 +1,4 @@
-import type { ProjectRunOverview } from '@attest/core/records';
+import type { ProjectRunOverview } from '@tasdiq/core/records';
 import { formatCount } from '../../lib/format.js';
 
 /** `failing` is the only tone drawn in orange. */

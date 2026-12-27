@@ -1,10 +1,10 @@
-import type { CliWarning, ProjectResources } from '@attest/contracts';
+import type { CliWarning, ProjectResources } from '@tasdiq/contracts';
 import {
   expandTestCases,
   hasGradingMetrics,
   resolveGradingMetrics,
   ungradedTestDiagnostic,
-} from '@attest/core';
+} from '@tasdiq/core';
 
 /** Identifies tests that would admit a case without any grading. */
 const ungradedTestWarnings = (

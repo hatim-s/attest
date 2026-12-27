@@ -5,10 +5,10 @@ import {
   metricResourceSchema,
   projectManifestSchema,
   testResourceSchema,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
-import { hashProjectManifest } from '@attest/core';
+import { hashProjectManifest } from '@tasdiq/core';
 import {
   PROJECT_MANIFEST_FILE,
   discoverProject,

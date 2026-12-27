@@ -4,7 +4,7 @@ import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Schema from 'effect/Schema';
-import { stripStruct, parseWithSchema } from '@attest/contracts';
+import { stripStruct, parseWithSchema } from '@tasdiq/contracts';
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -29,7 +29,7 @@ type ProjectLockFailure = AnchoredFileFailure | AnchoredCleanupFailure | Project
 
 /** Per-operation diagnostic annotation, retaining release uncertainty on primary Causes. */
 class ProjectLockCleanup extends Context.Service<ProjectLockCleanup, Cause.Cause<Error>>()(
-  'attest/ProjectLockCleanup',
+  'tasdiq/ProjectLockCleanup',
 ) {}
 
 /** Accumulates nested cleanup evidence instead of replacing an earlier diagnostic. */
@@ -48,7 +48,7 @@ const annotateProjectCleanup = <E>(primary: Cause.Cause<E>, cleanup: Cause.Cause
 
 const PROJECT_LOCK_FILE = `${STATE_DIRECTORY}/project.lock`;
 
-const PROJECT_LOCK_SCHEMA = 'attest.project-lock';
+const PROJECT_LOCK_SCHEMA = 'tasdiq.project-lock';
 
 /** The lock file's contents: who owns the project mutation lock and how to prove it is stale. */
 const projectLockSchema = stripStruct({
@@ -84,7 +84,7 @@ const unsafeLockPath = () =>
     file: PROJECT_LOCK_FILE,
   });
 
-/** Resolves the parent without following a symlinked .attest directory. */
+/** Resolves the parent without following a symlinked .tasdiq directory. */
 const projectLockPath = (root: string) =>
   resolveContainedPath(root, dirname(PROJECT_LOCK_FILE), {
     expect: 'directory',
@@ -185,7 +185,7 @@ const lockConflict = (inspection: ProjectLockConflict, now: number) => {
   if (inspection.state === 'invalid')
     return new ProjectTransactionError('project_locked', 'The project lock is malformed.', {
       file: PROJECT_LOCK_FILE,
-      hint: 'Inspect .attest/project.lock and remove it only after confirming no mutation is active.',
+      hint: 'Inspect .tasdiq/project.lock and remove it only after confirming no mutation is active.',
       details,
     });
 
@@ -268,7 +268,7 @@ const waitUntilUnlocked = Effect.fn('waitUntilUnlocked')(function* (
               'Could not reclaim the stale project lock.',
               {
                 file: PROJECT_LOCK_FILE,
-                hint: 'Check write access to the .attest directory, then retry.',
+                hint: 'Check write access to the .tasdiq directory, then retry.',
                 cause,
               },
             ),

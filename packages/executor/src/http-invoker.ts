@@ -5,7 +5,7 @@ import * as Option from 'effect/Option';
 import { readWebJson } from './adapters/http/web-response-body.js';
 import { openGuardedResponse } from './adapters/http/guarded-response.js';
 import { withHttpSignal, withHttpCleanup } from './adapters/http/http-effects.js';
-import type { AgentRequest } from '@attest/contracts';
+import type { AgentRequest } from '@tasdiq/contracts';
 
 import { AgentInvocationError, abortedError } from './errors.js';
 import { startTimer } from './internal/elapsed.js';

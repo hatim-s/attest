@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import { lstat, realpath, type FileHandle } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-import { StoreError, type RunStore } from '@attest/core';
+import { StoreError, type RunStore } from '@tasdiq/core';
 
 import { projectStorePath } from '../../project/project-store-path.js';
 import { anchoredCall, openAnchored } from '../../internal/open-anchored.js';

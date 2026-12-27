@@ -11,8 +11,8 @@ import {
   TEST_RESOURCE_SCHEMA_ID,
   type ProjectResources,
   type TestCase,
-} from '@attest/contracts';
-import { applyProjectMutation, loadProject } from '@attest/local/project';
+} from '@tasdiq/contracts';
+import { applyProjectMutation, loadProject } from '@tasdiq/local/project';
 import { createEmptyProject } from './cli-test-support.js';
 
 const readRequest = `
@@ -33,7 +33,7 @@ if (structured) {
   assert.deepEqual(story.corrections, [{id:'size',instruction:'Restore size'}]);
 }
 if (turn) {
-  const prior = JSON.parse(readFileSync(import.meta.dirname + '/.attest/stories/' + run_id + '/refund/' + case_id + '/' + (turn-1) + '.json', 'utf8'));
+  const prior = JSON.parse(readFileSync(import.meta.dirname + '/.tasdiq/stories/' + run_id + '/refund/' + case_id + '/' + (turn-1) + '.json', 'utf8'));
   assert.equal(prior.metrics.length, 2);
   assert.deepEqual(story.history.at(-1), {turn_id:prior.turn_id,input:prior.input,output:prior.output});
 }

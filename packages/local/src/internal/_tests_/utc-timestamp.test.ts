@@ -1,4 +1,4 @@
-import { parseWithSchema } from '@attest/contracts';
+import { parseWithSchema } from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { utcTimestampSchema } from '../utc-timestamp.js';

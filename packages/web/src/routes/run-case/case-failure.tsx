@@ -1,5 +1,5 @@
-import type { CaseRecord } from '@attest/core/records';
-import { caseReason, caseRecordVerdict } from '@attest/core/records';
+import type { CaseRecord } from '@tasdiq/core/records';
+import { caseReason, caseRecordVerdict } from '@tasdiq/core/records';
 import { ValueBlock } from '../../components/values/value-block.js';
 import { quotesMessage } from './quotes-message.js';
 
@@ -35,7 +35,7 @@ const CaseFailure = ({
 
   return (
     <>
-      <p className="attest-note" data-tone="error">
+      <p className="tasdiq-note" data-tone="error">
         {reason}
       </p>
       {!errorInTurn && message !== undefined && !quotesMessage(reason, message) && (

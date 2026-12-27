@@ -18,9 +18,9 @@ import { runPreparedTransaction } from '../transactional-writer.js';
 const roots: string[] = [];
 
 const createRoot = async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-transaction-lifecycle-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-transaction-lifecycle-'));
   roots.push(root);
-  await writeFile(join(root, 'attest.project.json'), 'old');
+  await writeFile(join(root, 'tasdiq.project.json'), 'old');
 
   return root;
 };
@@ -37,7 +37,7 @@ it.each(['preparing', 'cleanup'])('removes interrupted %s residue under the lock
   try {
     const interrupted = join(
       root,
-      `.attest/transactions/.${kind}-00000000-0000-4000-8000-000000000000`,
+      `.tasdiq/transactions/.${kind}-00000000-0000-4000-8000-000000000000`,
     );
 
     await mkdir(join(interrupted, 'staged'), { recursive: true });
@@ -47,10 +47,10 @@ it.each(['preparing', 'cleanup'])('removes interrupted %s residue under the lock
         valueFromExit(exit),
       ),
     ).toEqual([]);
-    expect(await readdir(join(root, '.attest/transactions'))).toEqual([]);
+    expect(await readdir(join(root, '.tasdiq/transactions'))).toEqual([]);
 
     const prepared = await Effect.runPromiseExit(
-      prepareTransaction(root, [{ type: 'write', path: 'attest.project.json', contents: 'new' }]),
+      prepareTransaction(root, [{ type: 'write', path: 'tasdiq.project.json', contents: 'new' }]),
     ).then((exit) => valueFromExit(exit));
 
     expect(
@@ -58,7 +58,7 @@ it.each(['preparing', 'cleanup'])('removes interrupted %s residue under the lock
         valueFromExit(exit),
       ),
     ).toEqual([{ action: 'rolled_back', transactionId: prepared.journal.transaction_id }]);
-    expect(await readFile(join(root, 'attest.project.json'), 'utf8')).toBe('old');
+    expect(await readFile(join(root, 'tasdiq.project.json'), 'utf8')).toBe('old');
   } finally {
     await lock.release();
   }
@@ -70,14 +70,14 @@ it('cleans a failed preparation without publishing a recoverable directory', asy
   const lock = await holdProjectLock(root);
 
   try {
-    await mkdir(join(root, 'attest'));
-    await mkdir(join(root, 'attest/not-a-file'));
+    await mkdir(join(root, 'tasdiq'));
+    await mkdir(join(root, 'tasdiq/not-a-file'));
     await expect(
       Effect.runPromiseExit(
-        prepareTransaction(root, [{ type: 'write', path: 'attest/not-a-file', contents: 'new' }]),
+        prepareTransaction(root, [{ type: 'write', path: 'tasdiq/not-a-file', contents: 'new' }]),
       ).then((exit) => valueFromExit(exit)),
     ).rejects.toMatchObject({ code: 'project_invalid' });
-    expect(await readdir(join(root, '.attest/transactions'))).toEqual([]);
+    expect(await readdir(join(root, '.tasdiq/transactions'))).toEqual([]);
     expect(
       await Effect.runPromiseExit(recoverProjectTransactions(root, lock)).then((exit) =>
         valueFromExit(exit),
@@ -93,12 +93,12 @@ it('retains committed bytes and recovery evidence when cleanup fails', async () 
 
   const lock = await holdProjectLock(root);
 
-  const transactionsRoot = join(root, '.attest/transactions');
+  const transactionsRoot = join(root, '.tasdiq/transactions');
   let collision: string | undefined;
 
   try {
     const prepared = await Effect.runPromiseExit(
-      prepareTransaction(root, [{ type: 'write', path: 'attest.project.json', contents: 'new' }]),
+      prepareTransaction(root, [{ type: 'write', path: 'tasdiq.project.json', contents: 'new' }]),
     ).then((exit) => valueFromExit(exit));
 
     collision = join(transactionsRoot, `.cleanup-${prepared.journal.transaction_id}`);
@@ -113,7 +113,7 @@ it('retains committed bytes and recovery evidence when cleanup fails', async () 
       code: 'project_saved_cleanup_failed',
       details: { committed: true, transaction_id: prepared.journal.transaction_id },
     });
-    expect(await readFile(join(root, 'attest.project.json'), 'utf8')).toBe('new');
+    expect(await readFile(join(root, 'tasdiq.project.json'), 'utf8')).toBe('new');
     expect(await readFile(prepared.journalPath, 'utf8')).toContain('"committed"');
     expect(
       await Effect.runPromiseExit(recoverProjectTransactions(root, lock)).then((exit) =>
@@ -131,7 +131,7 @@ it('preserves a project_changed error thrown before publication', async () => {
   const root = await createRoot();
 
   const prepared = await Effect.runPromiseExit(
-    prepareTransaction(root, [{ type: 'write', path: 'attest.project.json', contents: 'new' }]),
+    prepareTransaction(root, [{ type: 'write', path: 'tasdiq.project.json', contents: 'new' }]),
   ).then((exit) => valueFromExit(exit));
 
   const conflict = new LocalError('project_changed', 'A local file changed while staging.');
@@ -149,12 +149,12 @@ it('preserves a project_changed error thrown before publication', async () => {
       }),
     ).then((exit) => valueFromExit(exit)),
   ).rejects.toBe(conflict);
-  expect(await readFile(join(root, 'attest.project.json'), 'utf8')).toBe('old');
+  expect(await readFile(join(root, 'tasdiq.project.json'), 'utf8')).toBe('old');
 });
 
 it('joins pending journal fsync before releasing an interrupted transaction lock', async () => {
   const root = await createRoot();
-  const probe = await open(join(root, 'attest.project.json'), 'r');
+  const probe = await open(join(root, 'tasdiq.project.json'), 'r');
   // SAFETY: The prototype comes from a real Node FileHandle, whose sync method is exercised below.
   const prototype = Object.getPrototypeOf(probe) as { sync: (this: typeof probe) => Promise<void> };
   await probe.close();
@@ -193,7 +193,7 @@ it('joins pending journal fsync before releasing an interrupted transaction lock
         active = true;
 
         return yield* prepareTransaction(root, [
-          { type: 'write', path: 'attest.project.json', contents: 'new' },
+          { type: 'write', path: 'tasdiq.project.json', contents: 'new' },
         ]);
       }),
     ),
@@ -212,7 +212,7 @@ it('joins pending journal fsync before releasing an interrupted transaction lock
     expect(await readCurrentLock(root)).toContain('owner_token');
     unblock();
     await running;
-    await expect(readFile(join(root, '.attest/project.lock'))).rejects.toMatchObject({
+    await expect(readFile(join(root, '.tasdiq/project.lock'))).rejects.toMatchObject({
       code: 'ENOENT',
     });
   } finally {
@@ -224,7 +224,7 @@ it('joins pending journal fsync before releasing an interrupted transaction lock
 
 /** Reads the owner metadata from the published generation directory. */
 const readCurrentLock = async (root: string) => {
-  const directory = join(root, '.attest/project.lock');
+  const directory = join(root, '.tasdiq/project.lock');
   const [owner] = await readdir(directory);
 
   if (owner === undefined) throw new Error('Expected a published lock owner.');
@@ -288,14 +288,14 @@ it.each(['failure', 'defect', 'success'] as const)(
 
 it('requires recovery when publication and automatic rollback both fail', async () => {
   const root = await createRoot();
-  await mkdir(join(root, 'attest'));
-  await writeFile(join(root, 'attest/resource.json'), 'original');
+  await mkdir(join(root, 'tasdiq'));
+  await writeFile(join(root, 'tasdiq/resource.json'), 'original');
 
   const prepared = valueFromExit(
     await Effect.runPromiseExit(
       prepareTransaction(root, [
-        { type: 'write', path: 'attest/resource.json', contents: 'updated' },
-        { type: 'write', path: 'attest.project.json', contents: 'new' },
+        { type: 'write', path: 'tasdiq/resource.json', contents: 'updated' },
+        { type: 'write', path: 'tasdiq.project.json', contents: 'new' },
       ]),
     ),
   );
@@ -315,7 +315,7 @@ it('requires recovery when publication and automatic rollback both fail', async 
     message: 'Transaction failed and automatic rollback could not complete.',
     details: { transaction_id: prepared.journal.transaction_id },
   });
-  expect(await readFile(join(root, 'attest/resource.json'), 'utf8')).toBe('updated');
+  expect(await readFile(join(root, 'tasdiq/resource.json'), 'utf8')).toBe('updated');
   expect(await readFile(prepared.journalPath, 'utf8')).toContain(prepared.journal.transaction_id);
 });
 
@@ -324,11 +324,11 @@ it('reports restored state when writing the commit journal fails', async () => {
 
   const prepared = valueFromExit(
     await Effect.runPromiseExit(
-      prepareTransaction(root, [{ type: 'write', path: 'attest.project.json', contents: 'new' }]),
+      prepareTransaction(root, [{ type: 'write', path: 'tasdiq.project.json', contents: 'new' }]),
     ),
   );
 
-  const probe = await open(join(root, 'attest.project.json'), 'r');
+  const probe = await open(join(root, 'tasdiq.project.json'), 'r');
   // SAFETY: This prototype belongs to a real Node FileHandle; only one commit fsync fails.
   const prototype = Object.getPrototypeOf(probe) as { sync: (this: typeof probe) => Promise<void> };
   await probe.close();
@@ -367,8 +367,8 @@ it('reports restored state when writing the commit journal fails', async () => {
     spy.mockRestore();
   }
 
-  expect(await readFile(join(root, 'attest.project.json'), 'utf8')).toBe('old');
-  expect(await readdir(join(root, '.attest/transactions'))).toEqual([]);
+  expect(await readFile(join(root, 'tasdiq.project.json'), 'utf8')).toBe('old');
+  expect(await readdir(join(root, '.tasdiq/transactions'))).toEqual([]);
 });
 
 it('keeps a verification defect and both failed recovery steps', async () => {
@@ -376,7 +376,7 @@ it('keeps a verification defect and both failed recovery steps', async () => {
 
   const prepared = valueFromExit(
     await Effect.runPromiseExit(
-      prepareTransaction(root, [{ type: 'write', path: 'attest.project.json', contents: 'new' }]),
+      prepareTransaction(root, [{ type: 'write', path: 'tasdiq.project.json', contents: 'new' }]),
     ),
   );
 

@@ -1,12 +1,12 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { PROJECT_SCHEMA_ID } from '@attest/contracts';
+import { PROJECT_SCHEMA_ID } from '@tasdiq/contracts';
 
-/** Makes a directory an Attest project without any resources. */
+/** Makes a directory an Tasdiq project without any resources. */
 const writeProjectManifest = (directory: string): Promise<void> =>
   writeFile(
-    join(directory, 'attest.project.json'),
+    join(directory, 'tasdiq.project.json'),
     JSON.stringify({
       schema: PROJECT_SCHEMA_ID,
       project_id: '01ARZ3NDEKTSV4RRFFQ69G5FAB',

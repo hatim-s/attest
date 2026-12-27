@@ -9,7 +9,7 @@ import {
   evalFinalResultDataSchema,
   parseWithSchemaSync,
   runComparisonSchema,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import {
   createEmptyProject,
   runCommand,
@@ -399,7 +399,7 @@ it('rejects a missing writer before dispatch and accepts the repair as a command
     });
     expect(run.document).toHaveProperty(
       'error.hint',
-      expect.stringContaining('`attest test edit refund --turn-writer-model <provider/model>`'),
+      expect.stringContaining('`tasdiq test edit refund --turn-writer-model <provider/model>`'),
     );
   }
 
@@ -419,7 +419,7 @@ it('rejects a missing writer before dispatch and accepts the repair as a command
 
   const edited = await runJson(root, ['test', 'edit', '--from-json', '-'], {
     stdin: JSON.stringify({
-      schema: 'attest.command-request',
+      schema: 'tasdiq.command-request',
       command: 'test.edit',
       test_id: 'refund',
       turn_writer: { agent_id: 'customer' },
@@ -447,7 +447,7 @@ it('hides a value bound to the turn writer from turns recorded before the writer
   const root = await createEmptyProject();
 
   const reply = (output: string) =>
-    `console.log(JSON.stringify({ protocol: 'attest.agent-invocation', output: ${output} }));`;
+    `console.log(JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: ${output} }));`;
 
   await writeFile(join(root, 'agent.mjs'), reply(`'the key is ${secret}'`));
   await writeFile(join(root, 'writer.mjs'), reply(`'go on'`));
@@ -494,7 +494,7 @@ it('hides a value bound to the turn writer from turns recorded before the writer
     expect(stored).not.toContain(secret);
   }
 
-  const database = await readFile(join(root, '.attest/runs.db'));
+  const database = await readFile(join(root, '.tasdiq/runs.db'));
   expect(database.includes(secret)).toBe(false);
 });
 
@@ -584,7 +584,7 @@ console.log(JSON.stringify({ score: 1, pass: true,
 const HOOK = `
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 const phase = process.argv[2];
-const id = process.env.ATTEST_CASE_ID;
+const id = process.env.TASDIQ_CASE_ID;
 if (phase === 'after_case') {
   writeFileSync(import.meta.dirname + '/hook.pid', String(process.pid));
   setInterval(() => {}, 100);
@@ -687,7 +687,7 @@ it('recovers a turn a hook broke when the run is killed before it saves the case
 
   const child = spawn(process.execPath, [cli, 'eval', 'run', 'refund', '--output', 'jsonl'], {
     cwd: root,
-    env: { ...process.env, ATTEST_HOME: await temporaryDirectory('attest-story-hook-home-') },
+    env: { ...process.env, TASDIQ_HOME: await temporaryDirectory('tasdiq-story-hook-home-') },
     stdio: 'ignore',
   });
 
@@ -733,7 +733,7 @@ it.each(['SIGINT', 'SIGKILL'] as const)(
   'keeps a finished story turn after %s',
   async (signal) => {
     const root = await createStoryProject(['passing']);
-    const home = await temporaryDirectory('attest-story-recovery-home-');
+    const home = await temporaryDirectory('tasdiq-story-recovery-home-');
     const ready = join(root, 'waiting-for-second-turn');
     const source = join(root, 'agent.mjs');
     const agent = await readFile(source, 'utf8');
@@ -756,7 +756,7 @@ it.each(['SIGINT', 'SIGKILL'] as const)(
 
     const child = spawn(process.execPath, [cli, 'eval', 'run', 'refund', '--output', 'jsonl'], {
       cwd: root,
-      env: { ...process.env, ATTEST_HOME: home },
+      env: { ...process.env, TASDIQ_HOME: home },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 

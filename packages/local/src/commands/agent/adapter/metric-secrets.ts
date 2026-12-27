@@ -1,8 +1,8 @@
 import * as Effect from 'effect/Effect';
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, resolve } from 'node:path';
-import type { HttpHeaderValue, SecretReference } from '@attest/contracts';
-import { AgentInvocationError, boundSecretValues } from '@attest/executor/invoke';
+import type { HttpHeaderValue, SecretReference } from '@tasdiq/contracts';
+import { AgentInvocationError, boundSecretValues } from '@tasdiq/executor/invoke';
 import { anchoredCall, openAnchored } from '../../../internal/open-anchored.js';
 import { isLiteralTemplateValue } from '../../../internal/template-value.js';
 import { isProjectPath } from '../../../project/project-path.js';
@@ -32,7 +32,7 @@ const readSecretReference = (
 
       if (value === undefined)
         return yield* missingSecret(
-          `${reference.from_env} is not set. Set it in the environment that runs Attest.`,
+          `${reference.from_env} is not set. Set it in the environment that runs Tasdiq.`,
         );
 
       return value;

@@ -5,9 +5,9 @@ import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createAgentRunner } from '@attest/client';
-import { serveCallbackRunner } from '@attest/client/node';
-import { createPiHandler } from '@attest/client/pi';
+import { createAgentRunner } from '@tasdiq/client';
+import { serveCallbackRunner } from '@tasdiq/client/node';
+import { createPiHandler } from '@tasdiq/client/pi';
 import {
   parseWithSchemaSync,
   AGENT_RESOURCE_SCHEMA_ID,
@@ -15,14 +15,14 @@ import {
   evalFinalResultDataSchema,
   type AgentResource,
   type EvalFinalResultData,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import {
   caseRecordSchema,
   caseSummaryPageSchema,
   runPageSchema,
   type CaseRecord,
   type CaseSummary,
-} from '@attest/core/records';
+} from '@tasdiq/core/records';
 import { describe, expect, inject, it, vi } from 'vitest';
 
 import { REPOSITORY_ROOT, runPackedCommand, type PackedCli } from './packed-cli.js';
@@ -67,7 +67,7 @@ const runOk = async (packed: PackedCli, argv: readonly string[], root: string): 
   expect(parseWithSchemaSync(cliResultSchema, JSON.parse(result.stdout)).ok).toBe(true);
 };
 
-/** Starts `attest web` on a free loopback port and returns its API origin and a stop function. */
+/** Starts `tasdiq web` on a free loopback port and returns its API origin and a stop function. */
 const startView = async (
   packed: PackedCli,
   root: string,
@@ -77,7 +77,7 @@ const startView = async (
     ['--no-warnings', packed.cliPath, 'web', '--no-open', '--port', '0'],
     {
       cwd: root,
-      env: { ...process.env, ATTEST_HOME: packed.attestHome },
+      env: { ...process.env, TASDIQ_HOME: packed.tasdiqHome },
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
@@ -95,15 +95,15 @@ const startView = async (
   child.stdout.setEncoding('utf8');
 
   const origin = new Promise<string>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('attest web did not start in 30s.')), 30_000);
+    const timer = setTimeout(() => reject(new Error('tasdiq web did not start in 30s.')), 30_000);
 
     child.once('exit', (code) => {
       clearTimeout(timer);
-      reject(new Error(`attest web exited with ${String(code)} before it was ready.`));
+      reject(new Error(`tasdiq web exited with ${String(code)} before it was ready.`));
     });
     child.stdout.on('data', (chunk: string) => {
       stdout += chunk;
-      const match = /Attest web: (http:\/\/127\.0\.0\.1:\d+)\//u.exec(stdout);
+      const match = /Tasdiq web: (http:\/\/127\.0\.0\.1:\d+)\//u.exec(stdout);
 
       if (match?.[1] === undefined) return;
       clearTimeout(timer);
@@ -129,14 +129,14 @@ const fetchOk = async (url: string): Promise<Response> => {
 };
 
 /**
- * Serves the `@attest/client` Pi runner over the mock Pi, authors a callback agent against it in a
- * temp project with the packed CLI, runs `attest eval run --all`, and reads the persisted case back
+ * Serves the `@tasdiq/client` Pi runner over the mock Pi, authors a callback agent against it in a
+ * temp project with the packed CLI, runs `tasdiq eval run --all`, and reads the persisted case back
  * through the dashboard API. `mockPiFlags` go to the mock Pi, such as `--mock-fail`.
  */
 const runCallbackJourney = async (mockPiFlags: readonly string[]): Promise<Journey> => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'attest-callback-pi-')));
-  const attestHome = await mkdtemp(join(tmpdir(), 'attest-callback-pi-home-'));
-  const packed: PackedCli = { ...inject('packedCli'), attestHome };
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'tasdiq-callback-pi-')));
+  const tasdiqHome = await mkdtemp(join(tmpdir(), 'tasdiq-callback-pi-home-'));
+  const packed: PackedCli = { ...inject('packedCli'), tasdiqHome };
   const triggerToken = randomBytes(32).toString('base64url');
 
   const owner = await Effect.runPromise(Scope.make());
@@ -160,7 +160,7 @@ const runCallbackJourney = async (mockPiFlags: readonly string[]): Promise<Journ
 
   try {
     // The packed CLI inherits this; the agent resource names it instead of holding the token.
-    vi.stubEnv('ATTEST_TRIGGER_AUTHORIZATION', `Bearer ${triggerToken}`);
+    vi.stubEnv('TASDIQ_TRIGGER_AUTHORIZATION', `Bearer ${triggerToken}`);
 
     const agent: AgentResource = {
       schema: AGENT_RESOURCE_SCHEMA_ID,
@@ -172,7 +172,7 @@ const runCallbackJourney = async (mockPiFlags: readonly string[]): Promise<Journ
         trigger: {
           url: `${served.url}/`,
           method: 'POST',
-          headers: { authorization: { from_env: 'ATTEST_TRIGGER_AUTHORIZATION' } },
+          headers: { authorization: { from_env: 'TASDIQ_TRIGGER_AUTHORIZATION' } },
         },
         idempotency_header: 'Idempotency-Key',
       },
@@ -240,11 +240,11 @@ const runCallbackJourney = async (mockPiFlags: readonly string[]): Promise<Journ
     await Effect.runPromise(served.close());
     await Effect.runPromise(Scope.close(owner, Exit.void));
     await rm(root, { force: true, recursive: true });
-    await rm(attestHome, { force: true, recursive: true });
+    await rm(tasdiqHome, { force: true, recursive: true });
   }
 };
 
-describe('callback agent through the packed CLI and the @attest/client Pi runner', () => {
+describe('callback agent through the packed CLI and the @tasdiq/client Pi runner', () => {
   it('scores the file Pi wrote and records it with the trace', async () => {
     const { evaluation, record, summary } = await runCallbackJourney([]);
 

@@ -11,11 +11,11 @@ import {
   evalFinalResultDataSchema,
   type EvalEvent,
   type EvalEventStream,
-} from '@attest/contracts';
-import { classifyForeignFailure, schemaIssueDiagnostics } from '@attest/local';
+} from '@tasdiq/contracts';
+import { classifyForeignFailure, schemaIssueDiagnostics } from '@tasdiq/local';
 
 import {
-  AttestCliError,
+  TasdiqCliError,
   serializeCliError,
   type SerializedCliFailure,
 } from '../../errors/cli-error.js';
@@ -165,7 +165,7 @@ const recoverFailedJsonlStream = (
 
   const failure = withRunDetails(
     serializeCliError(
-      new AttestCliError('run_failed', 'Eval event source failed after orchestration started.', {
+      new TasdiqCliError('run_failed', 'Eval event source failed after orchestration started.', {
         cause: cause,
       }),
     ),
@@ -242,7 +242,7 @@ const collectEvalEvents = (source: EvalEventSource, options: CollectEvalEventsOp
 
             if (event.sequence !== events.length) {
               return yield* Effect.fail(
-                new AttestCliError('run_failed', 'Eval event sequence is not deterministic.', {
+                new TasdiqCliError('run_failed', 'Eval event sequence is not deterministic.', {
                   details: { sequence: event.sequence },
                   hint: `Expected sequence ${events.length}; the dispatcher must emit contiguous zero-based events.`,
                 }),
@@ -279,7 +279,7 @@ const collectEvalEvents = (source: EvalEventSource, options: CollectEvalEventsOp
 
         if (!parsed.ok) {
           return yield* Effect.fail(
-            new AttestCliError('run_failed', 'Eval event stream is out of order or incomplete.', {
+            new TasdiqCliError('run_failed', 'Eval event stream is out of order or incomplete.', {
               hint: 'Repair dispatcher event ordering and terminal result metadata.',
               details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
             }),

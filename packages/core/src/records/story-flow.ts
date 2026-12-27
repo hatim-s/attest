@@ -1,4 +1,4 @@
-import { isString, type JsonValue, type StoryCorrection } from '@attest/contracts';
+import { isString, type JsonValue, type StoryCorrection } from '@tasdiq/contracts';
 import type { StoredStoryTurn } from '../store/internal/record-schema.js';
 import type { CaseVerdict } from '../store/types.js';
 

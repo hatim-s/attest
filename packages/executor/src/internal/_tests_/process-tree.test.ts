@@ -240,7 +240,7 @@ describe('killProcessTree', () => {
     }
   });
   it('stops waiting out the grace once the group is dead when discovery is unavailable', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-failing-ps-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-failing-ps-'));
     await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
 
     const child = spawnInProcessGroup(
@@ -281,7 +281,7 @@ describe('killProcessTree', () => {
   });
 
   it('bounds an unresponsive ps observation inside a masked cleanup sweep', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-stalled-ps-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-stalled-ps-'));
     const command = join(directory, 'ps');
     const pendingRead = join(directory, 'pending-read');
     // A FIFO keeps the observer blocked and gives ps a unique argument to check after cleanup.

@@ -8,13 +8,13 @@ import {
   toJsonPointer,
   type AgentResource,
   type JsonValue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { shellWord } from '../../shared/shell-word.js';
 
 type Transport = AgentResource['transport'];
 
-/** The request a mapped transport sends for each case. Absent when Attest sends its own envelope. */
+/** The request a mapped transport sends for each case. Absent when Tasdiq sends its own envelope. */
 const mappedRequest = (transport: Transport) => {
   switch (transport.kind) {
     case 'polling':
@@ -24,7 +24,7 @@ const mappedRequest = (transport: Transport) => {
     case 'stream':
       return transport.request;
     case 'http':
-      return transport.response_mode === 'attest_envelope' ? undefined : transport.request;
+      return transport.response_mode === 'tasdiq_envelope' ? undefined : transport.request;
     default:
       return undefined;
   }
@@ -37,7 +37,7 @@ const mappedInputPointers = (transport: Transport): string[] => {
 
   if (transport.kind === 'websocket') return caseInputPointers(transport.request_template);
 
-  // The trigger can read the case input, but without a body it still sends Attest's own envelope.
+  // The trigger can read the case input, but without a body it still sends Tasdiq's own envelope.
   const request = transport.kind === 'callback' ? transport.trigger : mappedRequest(transport);
 
   if (request === undefined) return [];
@@ -75,7 +75,7 @@ const exampleAt = (paths: readonly (readonly string[])[]): JsonValue => {
 const agentTestCommand = ({ id, transport }: AgentResource): string => {
   const input = exampleAt(mappedInputPointers(transport).map(splitJsonPointer));
 
-  return `attest agent test ${id} --input ${shellWord(isString(input) ? input : JSON.stringify(input))}`;
+  return `tasdiq agent test ${id} --input ${shellWord(isString(input) ? input : JSON.stringify(input))}`;
 };
 
 /** Names the first field the agent reads that an input does not have, as `history/0/text`. */

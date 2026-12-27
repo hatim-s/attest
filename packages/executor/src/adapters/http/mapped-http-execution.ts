@@ -10,7 +10,7 @@ import {
   isNumber,
   isString,
   type AgentRequest,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import { startTimer } from '../../internal/elapsed.js';

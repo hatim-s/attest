@@ -12,7 +12,7 @@ import {
   isNumber,
   isString,
   type AgentRequest,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { startLoopbackServer } from '../../../_tests_/support/loopback-server.js';
@@ -371,7 +371,7 @@ describe('background process adapter', () => {
 it.each(['cancelled', 'timeout'] as const)(
   'keeps startup %s primary when background cleanup is unconfirmed',
   async (code) => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-background-cleanup-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-background-cleanup-'));
     await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
     const controller = new AbortController();
     const configured = agent(await freePort(), { kind: 'stderr', pattern: 'NEVER_READY' });

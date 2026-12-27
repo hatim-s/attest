@@ -6,7 +6,7 @@ or an API you cannot change, see [connect your agent](../cli/agents.md).
 
 ## Use a Node function
 
-`@attest/client` handles the envelope for you. It is not on npm yet, so install it from the source
+`@tasdiq/client` handles the envelope for you. It is not on npm yet, so install it from the source
 checkout. In the checkout, build the packages:
 
 ```sh
@@ -16,13 +16,13 @@ bun run release:pack
 Then, in your project, install the two archives with the path of your checkout:
 
 ```sh
-npm install /path/to/attest/dist/release/attest-{client,contracts}-*.tgz
+npm install /path/to/tasdiq/dist/release/tasdiq-{client,contracts}-*.tgz
 ```
 
 `agent.mjs`:
 
 ```js
-import { runAgent } from '@attest/client/node';
+import { runAgent } from '@tasdiq/client/node';
 
 await runAgent(async (input) => {
   console.log('Received a case');
@@ -31,8 +31,8 @@ await runAgent(async (input) => {
 ```
 
 ```sh
-attest agent add echo --argv-json '["node","agent.mjs"]'
-attest agent test echo --input hello
+tasdiq agent add echo --argv-json '["node","agent.mjs"]'
+tasdiq agent test echo --input hello
 ```
 
 `runAgent` keeps stdout for the reply and sends `console.log` to stderr. It ends the process when the
@@ -49,7 +49,7 @@ The handler returns `{ output }` or `{ error: { message, code? } }`, and may add
 `server.mjs`:
 
 ```js
-import { serveAgent } from '@attest/client/node';
+import { serveAgent } from '@tasdiq/client/node';
 
 const server = await serveAgent({
   port: 8791,
@@ -61,8 +61,8 @@ console.log(server.url);
 ```sh
 node server.mjs &
 sleep 1
-attest agent add echo-http --native-http http://127.0.0.1:8791
-attest agent test echo-http --input hello
+tasdiq agent add echo-http --native-http http://127.0.0.1:8791
+tasdiq agent test echo-http --input hello
 kill $!
 ```
 
@@ -76,10 +76,10 @@ cat > agent.py <<'EOF'
 import json, sys
 
 request = json.load(sys.stdin)
-json.dump({"protocol": "attest.agent-invocation", "output": request["input"]}, sys.stdout)
+json.dump({"protocol": "tasdiq.agent-invocation", "output": request["input"]}, sys.stdout)
 EOF
-attest agent add python-echo --argv-json '["python3","agent.py"]'
-attest agent test python-echo --input hello
+tasdiq agent add python-echo --argv-json '["python3","agent.py"]'
+tasdiq agent test python-echo --input hello
 ```
 
 - Write logs to stderr. Anything else on stdout breaks the reply.
@@ -92,18 +92,18 @@ The [agent contract](../specs/agent-contract.md) has every field.
 ## Native HTTP
 
 ```sh
-attest agent add native-api --native-http https://agent.example.com/invoke \
+tasdiq agent add native-api --native-http https://agent.example.com/invoke \
   --header-env Authorization=AGENT_API_TOKEN --timeout 30s
 ```
 
-Attest sends the request envelope with `POST` and expects a response envelope with status 200. Set
-`AGENT_API_TOKEN` where you run Attest. Only its name is saved. The
+Tasdiq sends the request envelope with `POST` and expects a response envelope with status 200. Set
+`AGENT_API_TOKEN` where you run Tasdiq. Only its name is saved. The
 [network rules](./curl-and-http.md#network-rules) apply.
 
 ## Map stdin
 
 A `--stdout text` or `--stdout json` command gets its input from `{{input}}` in the arguments. When no
-argument uses it, Attest writes the input to stdin. `--stdin` sets a template instead, as plain text or
+argument uses it, Tasdiq writes the input to stdin. `--stdin` sets a template instead, as plain text or
 as a JSON object:
 
 ```sh
@@ -112,12 +112,12 @@ import { readFileSync } from 'node:fs';
 const { prompt } = JSON.parse(readFileSync(0, 'utf8'));
 console.log(JSON.stringify({ answer: `You asked: ${prompt}` }));
 EOF
-attest agent add stdin-bot --argv-json '["node","read-stdin.mjs"]' \
+tasdiq agent add stdin-bot --argv-json '["node","read-stdin.mjs"]' \
   --stdin '{"prompt":"{{input/question}}"}' --stdout json --response-pointer /answer
-attest agent test stdin-bot --input '{"question":"Where is my order?"}'
+tasdiq agent test stdin-bot --input '{"question":"Where is my order?"}'
 ```
 
-`--error-pointer` and `--trace-pointer` select an error or an Attest trace from the JSON. If the output
+`--error-pointer` and `--trace-pointer` select an error or an Tasdiq trace from the JSON. If the output
 has log lines after the reply, the last complete object or array that starts at the beginning of a line
 wins. In a [story](../cli/tests-and-datasets.md#stories), the command gets only the input of the
 current turn.
@@ -129,9 +129,9 @@ It needs network access and
 [Vercel credentials](https://github.com/hatim-s/attest/blob/main/docs/ENV.md#vercel-sandbox-credentials).
 
 ```sh
-attest agent add remote-echo \
+tasdiq agent add remote-echo \
   --argv-json '["node","./agent.mjs"]' \
-  --sandbox-json '{"kind":"vercel","files":[{"source":"agent.mjs","destination":"agent.mjs"}],"artifacts":[{"source":"result.json","destination":"result.json"}],"artifact_directory":".attest/artifacts"}' \
+  --sandbox-json '{"kind":"vercel","files":[{"source":"agent.mjs","destination":"agent.mjs"}],"artifacts":[{"source":"result.json","destination":"result.json"}],"artifact_directory":".tasdiq/artifacts"}' \
   --timeout 30s
 ```
 
@@ -142,7 +142,7 @@ attest agent add remote-echo \
 | `artifacts`          | no               | Files to download after the command ends.                                                        |
 | `artifact_directory` | with `artifacts` | Where they go in the project. Not needed when the eval has worker directories.                   |
 
-- Attest copies only the files you list. It does not expand globs, copy folders, follow symbolic links
+- Tasdiq copies only the files you list. It does not expand globs, copy folders, follow symbolic links
   or read the arguments to find files. List every file the command needs.
 - The working folder is `/vercel/sandbox/workspace`. `--cwd` is relative to it, and `--fresh-cwd` is
   not allowed.
@@ -154,9 +154,9 @@ attest agent add remote-echo \
 
 ## Safety
 
-- A command runs as you, with your files and your network. Attest does not isolate it.
+- A command runs as you, with your files and your network. Tasdiq does not isolate it.
 - Do not put a credential in the arguments. Other processes can see them. Use `--env` or
   `--header-env`.
-- Attest limits the size of stdout and response bodies, and hides the secret values it knows before it
+- Tasdiq limits the size of stdout and response bodies, and hides the secret values it knows before it
   stores anything.
 - Ctrl+C or SIGTERM cancels a call and stops the process with its children.

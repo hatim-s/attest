@@ -1,4 +1,4 @@
-import type { CommandRequest, ProjectResources } from '@attest/contracts';
+import type { CommandRequest, ProjectResources } from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError } from '../../errors/index.js';
@@ -32,7 +32,7 @@ const editTest = Effect.fn('editTest')(function* (
     request.pass_gate === undefined
   ) {
     return yield* new LocalError('cli_usage', `No changes to test ${request.test_id}.`, {
-      hint: `Pass --agent, --name, --add-metric, --remove-metric, a pass gate flag, --turn-writer-agent, or --turn-writer-model. Run \`attest show test ${request.test_id}\` to see its settings.`,
+      hint: `Pass --agent, --name, --add-metric, --remove-metric, a pass gate flag, --turn-writer-agent, or --turn-writer-model. Run \`tasdiq show test ${request.test_id}\` to see its settings.`,
     });
   }
 
@@ -71,7 +71,7 @@ const editTest = Effect.fn('editTest')(function* (
         `Metric ${id} is already attached to test ${test.id}.`,
         {
           path,
-          hint: `Review the attachments with \`attest show test ${test.id}\`. Use --add-metric for a new attachment and --remove-metric for an existing one.`,
+          hint: `Review the attachments with \`tasdiq show test ${test.id}\`. Use --add-metric for a new attachment and --remove-metric for an existing one.`,
         },
       );
     }
@@ -89,7 +89,7 @@ const editTest = Effect.fn('editTest')(function* (
         `Metric ${id} is not attached to test ${test.id}.`,
         {
           path,
-          hint: `Review the attachments with \`attest show test ${test.id}\`. Use --add-metric for a new attachment and --remove-metric for an existing one.`,
+          hint: `Review the attachments with \`tasdiq show test ${test.id}\`. Use --add-metric for a new attachment and --remove-metric for an existing one.`,
         },
       );
     }

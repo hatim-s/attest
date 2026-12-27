@@ -1,9 +1,9 @@
 # Alpha releases
 
 The first candidate is `0.1.0-alpha.0`. Alpha packages use the npm `alpha` tag. The
-release includes `@attest/contracts`, `@attest/core`, `@attest/api`, `@attest/executor`,
-`@attest/client`, `@attest/runtime`, `@attest/local`, `@attest/web`, `@attest/cli`, and
-`@attest/schemas`. Their versions move together. The web package contains the
+release includes `@tasdiq/contracts`, `@tasdiq/core`, `@tasdiq/api`, `@tasdiq/executor`,
+`@tasdiq/client`, `@tasdiq/runtime`, `@tasdiq/local`, `@tasdiq/web`, `@tasdiq/cli`, and
+`@tasdiq/schemas`. Their versions move together. The web package contains the
 prebuilt dashboard and does not install a frontend toolchain for CLI users.
 
 ## Prepare a candidate
@@ -32,7 +32,7 @@ bun run release:check
 
 `release:check` builds the packages, regenerates JSON Schemas, and creates ten
 archives and their `SHA256SUMS` file in `dist/release/`. It serves the archives from a
-temporary loopback registry and installs `@attest/cli@alpha` with npm and pnpm in separate
+temporary loopback registry and installs `@tasdiq/cli@alpha` with npm and pnpm in separate
 projects. It checks for dependency install scripts, runs the installed CLI's quickstart
 and evaluation, and verifies its persisted HTML report. It also runs the CLI with npm
 beside Effect 3. A separate npm install adds the standalone SDK and schemas for
@@ -60,8 +60,8 @@ verify the files with `shasum -a 256 -c SHA256SUMS` on macOS or
 ```sh
 npm init -y
 npm install -D /absolute/path/to/release/*.tgz
-npx attest --version
-npx attest --help
+npx tasdiq --version
+npx tasdiq --help
 ```
 
 Install all ten archives together because their exact alpha versions may not yet
@@ -69,7 +69,7 @@ exist on npm. The CLI archive alone cannot satisfy unpublished sibling packages.
 
 ## Publish to npm
 
-Publishing requires an npm account with permission to publish every `@attest`
+Publishing requires an npm account with permission to publish every `@tasdiq`
 package. A missing package on npm does not establish ownership of its scope.
 Confirm the final package scope before the first publication. If it changes, see
 [If the scope changes](#if-the-scope-changes).
@@ -81,20 +81,20 @@ manifest intentionally requires Bun as its development package manager. After th
 candidate checks pass, publish the reviewed archives in dependency order:
 
 ```sh
-RELEASE_DIR=/absolute/path/to/attest/dist/release
+RELEASE_DIR=/absolute/path/to/tasdiq/dist/release
 PUBLISH_WORKDIR="$(mktemp -d)"
 cd "$PUBLISH_WORKDIR"
 npm whoami
-npm publish "$RELEASE_DIR/attest-contracts-0.1.0-alpha.0.tgz" --access public --tag alpha
-npm publish "$RELEASE_DIR/attest-core-0.1.0-alpha.0.tgz" --access public --tag alpha
-npm publish "$RELEASE_DIR/attest-api-0.1.0-alpha.0.tgz" --access public --tag alpha
-npm publish "$RELEASE_DIR/attest-executor-0.1.0-alpha.0.tgz" --access public --tag alpha
-npm publish "$RELEASE_DIR/attest-client-0.1.0-alpha.0.tgz" --access public --tag alpha
-npm publish "$RELEASE_DIR/attest-runtime-0.1.0-alpha.0.tgz" --access public --tag alpha
-npm publish "$RELEASE_DIR/attest-web-0.1.0-alpha.0.tgz" --access public --tag alpha
-npm publish "$RELEASE_DIR/attest-local-0.1.0-alpha.0.tgz" --access public --tag alpha
-npm publish "$RELEASE_DIR/attest-cli-0.1.0-alpha.0.tgz" --access public --tag alpha
-npm publish "$RELEASE_DIR/attest-schemas-0.1.0-alpha.0.tgz" --access public --tag alpha
+npm publish "$RELEASE_DIR/tasdiq-contracts-0.1.0-alpha.0.tgz" --access public --tag alpha
+npm publish "$RELEASE_DIR/tasdiq-core-0.1.0-alpha.0.tgz" --access public --tag alpha
+npm publish "$RELEASE_DIR/tasdiq-api-0.1.0-alpha.0.tgz" --access public --tag alpha
+npm publish "$RELEASE_DIR/tasdiq-executor-0.1.0-alpha.0.tgz" --access public --tag alpha
+npm publish "$RELEASE_DIR/tasdiq-client-0.1.0-alpha.0.tgz" --access public --tag alpha
+npm publish "$RELEASE_DIR/tasdiq-runtime-0.1.0-alpha.0.tgz" --access public --tag alpha
+npm publish "$RELEASE_DIR/tasdiq-web-0.1.0-alpha.0.tgz" --access public --tag alpha
+npm publish "$RELEASE_DIR/tasdiq-local-0.1.0-alpha.0.tgz" --access public --tag alpha
+npm publish "$RELEASE_DIR/tasdiq-cli-0.1.0-alpha.0.tgz" --access public --tag alpha
+npm publish "$RELEASE_DIR/tasdiq-schemas-0.1.0-alpha.0.tgz" --access public --tag alpha
 ```
 
 Wait for each package to appear on the registry before publishing its dependents.
@@ -105,20 +105,20 @@ Then verify from a new directory using only the registry:
 
 ```sh
 npm init -y
-npm install -D @attest/cli@alpha
-npx attest --version
-npx attest project init demo --name Demo --output json
+npm install -D @tasdiq/cli@alpha
+npx tasdiq --version
+npx tasdiq project init demo --name Demo --output json
 ```
 
-Outside an Attest project, use `npx @attest/cli@alpha`. The unscoped npm package
-named `attest` belongs to a different project.
+Outside an Tasdiq project, use `npx @tasdiq/cli@alpha`. The unscoped npm package
+named `tasdiq` belongs to a different project.
 
 At the first publish, confirm whether npm points `latest` at the first version
 even with `--tag alpha`. If it does, publishing later alphas with `--tag alpha`
 will leave `latest` on the first version. While the alpha is the default release,
 move `latest` after each subsequent alpha with
 [`npm dist-tag add`](https://docs.npmjs.com/cli/v11/commands/npm-dist-tag/).
-For example, run `npm dist-tag add @attest/cli@0.1.0-alpha.1 latest` and repeat for
+For example, run `npm dist-tag add @tasdiq/cli@0.1.0-alpha.1 latest` and repeat for
 the other release packages.
 
 Tag the reviewed commit and write release notes only after the registry check
@@ -132,19 +132,19 @@ change these places in one commit:
 
 | File                                 | What to change                                                                                                                                                                                               |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `README.md`, "Install"               | Replace the clone, the build and the shell function with `npm install -D @attest/cli@alpha` and `npx attest`. Remove "not on npm yet" and Bun from the requirements.                                         |
-| `docs/quickstart.md`                 | Commands call `attest`. Say that a local install needs `npx attest`, or tell readers to define `attest() { npx attest "$@"; }`. The quickstart works in a temporary folder, so say how it finds the install. |
-| `docs/index.md`, "Start here"        | "builds Attest from source" in the first step.                                                                                                                                                               |
+| `README.md`, "Install"               | Replace the clone, the build and the shell function with `npm install -D @tasdiq/cli@alpha` and `npx tasdiq`. Remove "not on npm yet" and Bun from the requirements.                                         |
+| `docs/quickstart.md`                 | Commands call `tasdiq`. Say that a local install needs `npx tasdiq`, or tell readers to define `tasdiq() { npx tasdiq "$@"; }`. The quickstart works in a temporary folder, so say how it finds the install. |
+| `docs/index.md`, "Start here"        | "builds Tasdiq from source" in the first step.                                                                                                                                                               |
 | `llms.txt`                           | The paragraph that starts with "Not on npm yet", and "install from source" under "The path, in order".                                                                                                       |
-| `docs/cli/ci.md`, "GitHub Actions"   | Replace the second checkout, `setup-bun` and "Build Attest" with one install step. Change the bullet about `ref: main` to a pinned package version.                                                          |
-| `docs/integrations/native.md`        | "Use a Node function": replace `release:pack` and the archive path with `npm install @attest/client@alpha`.                                                                                                  |
-| `docs/integrations/typescript.md`    | The install steps before "Write a native agent": `npm install -D @attest/cli@alpha` and `npm install @attest/contracts@alpha`.                                                                               |
-| `docs/integrations/attest-client.md` | The install steps under "Example": `npm install @attest/client@alpha`.                                                                                                                                       |
+| `docs/cli/ci.md`, "GitHub Actions"   | Replace the second checkout, `setup-bun` and "Build Tasdiq" with one install step. Change the bullet about `ref: main` to a pinned package version.                                                          |
+| `docs/integrations/native.md`        | "Use a Node function": replace `release:pack` and the archive path with `npm install @tasdiq/client@alpha`.                                                                                                  |
+| `docs/integrations/typescript.md`    | The install steps before "Write a native agent": `npm install -D @tasdiq/cli@alpha` and `npm install @tasdiq/contracts@alpha`.                                                                               |
+| `docs/integrations/tasdiq-client.md` | The install steps under "Example": `npm install @tasdiq/client@alpha`.                                                                                                                                       |
 
 Find anything this list misses:
 
 ```sh
-grep -rnE 'not on npm|release:pack|dist/release|attest-source|ATTEST_CLI' README.md llms.txt docs
+grep -rnE 'not on npm|release:pack|dist/release|tasdiq-source|TASDIQ_CLI' README.md llms.txt docs
 ```
 
 The READMEs of `packages/cli`, `packages/client` and `packages/contracts` already use the npm commands,
@@ -156,7 +156,7 @@ Update the package names, imports, packaging and docs together. In the docs and 
 wherever this finds it:
 
 ```sh
-grep -rln '@attest/' README.md llms.txt docs packages/*/README.md
+grep -rln '@tasdiq/' README.md llms.txt docs packages/*/README.md
 ```
 
 `release:check` runs the commands in `packages/cli/README.md` and `docs/integrations/typescript.md`, so it

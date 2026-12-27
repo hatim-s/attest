@@ -2,7 +2,7 @@ import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { expect, it } from 'vitest';
 
-import { isString } from '@attest/contracts';
+import { isString } from '@tasdiq/contracts';
 import { describeNetworkFailure } from '../network-failure.js';
 
 /** Binds and frees a port, so nothing listens on it when the request arrives. */

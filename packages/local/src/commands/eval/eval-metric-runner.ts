@@ -1,9 +1,9 @@
 import { MetricCleanupError, withRelease } from '../agent/adapter/metric-operation.js';
-import { storyCorrectionSchema, type StoryCorrection } from '@attest/contracts';
+import { storyCorrectionSchema, type StoryCorrection } from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 import * as Struct from 'effect/Struct';
 /**
- * The local metric bridge. `attest metric test` and eval both dispatch metrics through it, so
+ * The local metric bridge. `tasdiq metric test` and eval both dispatch metrics through it, so
  * every exec metric gets the same cwd containment, secret handling and redaction.
  *
  * ```text
@@ -17,7 +17,7 @@ import * as Struct from 'effect/Struct';
  * evaluation + metric secrets ─▶ caller redacts with agent and field-hidden secrets ─▶ stored
  * ```
  */
-import { readUntrustedJsonPointer, stripStruct } from '@attest/contracts';
+import { readUntrustedJsonPointer, stripStruct } from '@tasdiq/contracts';
 import { lstat, realpath } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 
@@ -31,14 +31,14 @@ import {
   type MetricDefinition,
   type MetricRequest,
   type MetricResource,
-} from '@attest/contracts';
-import { type CacheStore, type StoredMetricEvaluation } from '@attest/core';
-import type { HttpAgentResource } from '@attest/executor';
+} from '@tasdiq/contracts';
+import { type CacheStore, type StoredMetricEvaluation } from '@tasdiq/core';
+import type { HttpAgentResource } from '@tasdiq/executor';
 import {
   AgentInvocationError,
   redactSecretJson,
   type CaseEnvironment,
-} from '@attest/executor/invoke';
+} from '@tasdiq/executor/invoke';
 import { loadExecutorAdapters } from '../../internal/executor-adapters.js';
 import {
   buildMetricRequest,
@@ -52,7 +52,7 @@ import {
   type JudgeCache,
   judgeOutcomeSchema,
   type MetricContext,
-} from '@attest/runtime';
+} from '@tasdiq/runtime';
 import * as Schema from 'effect/Schema';
 
 import { assertSafeEnvironment } from '../shared/process-credentials.js';
@@ -86,7 +86,7 @@ const createJudgeCache = (cacheStore: CacheStore, secrets: readonly string[]): J
     }),
 });
 
-/** Copies a value that Attest built itself into JSON, without the fields that are not set. */
+/** Copies a value that Tasdiq built itself into JSON, without the fields that are not set. */
 const toJson = (value: MetricRequest | Parameters<JudgeCache['set']>[1]): JsonValue =>
   parseWithSchemaSync(Schema.Json, JSON.parse(JSON.stringify(value)));
 
@@ -225,7 +225,7 @@ type EvaluateMetricResourceOptions = {
 };
 
 /**
- * Runs one assertion or exec metric for both `attest metric test` and eval, so the definition
+ * Runs one assertion or exec metric for both `tasdiq metric test` and eval, so the definition
  * mapping, exec cwd containment, the identity recheck and the secret environment follow one rule.
  * The caller redacts the returned evidence.
  */

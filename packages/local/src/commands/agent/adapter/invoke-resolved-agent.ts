@@ -1,12 +1,12 @@
-import type { CaseExecution } from '@attest/runtime';
+import type { CaseExecution } from '@tasdiq/runtime';
 import * as Effect from 'effect/Effect';
 import type * as Cause from 'effect/Cause';
 import { recoverOrdinary } from './lifecycle-cause.js';
 import type * as Scope from 'effect/Scope';
 import { resolve } from 'node:path';
 
-import type { AgentRequest, AgentResource, ContractWarning } from '@attest/contracts';
-import type { invokeVercelSandboxAgent } from '@attest/executor';
+import type { AgentRequest, AgentResource, ContractWarning } from '@tasdiq/contracts';
+import type { invokeVercelSandboxAgent } from '@tasdiq/executor';
 import {
   getInvocationPriorAttempts,
   isSandboxAttemptCleanupError,
@@ -20,7 +20,7 @@ import {
   invokeAgent,
   type InvocationAttempt,
   type InvocationResult,
-} from '@attest/executor/invoke';
+} from '@tasdiq/executor/invoke';
 
 import { loadExecutorAdapters } from '../../../internal/executor-adapters.js';
 import type { ResolvedNativeAgent } from './types.js';

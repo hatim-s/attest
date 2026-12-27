@@ -1,4 +1,4 @@
-import type { CaseRecord, StoredStoryTurn } from '@attest/core/records';
+import type { CaseRecord, StoredStoryTurn } from '@tasdiq/core/records';
 
 /**
  * The turns a story ran. A record from before turns were saved has none, and an older one

@@ -1,4 +1,4 @@
-import { stripStruct } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
 import { modelRecordSchema, type ModelRecord } from '../../model-call/model-record.js';
 import { judgeResponseSchema } from './rubric-prompt.js';
 

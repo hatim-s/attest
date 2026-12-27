@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import type { EvalPage, EvalSlice, EvalSummary } from '@attest/core/records';
+import type { EvalPage, EvalSlice, EvalSummary } from '@tasdiq/core/records';
 import { StatusMark, type StatusTone } from '../../components/marks/status-mark.js';
 import { formatPercent, formatStarted, shortRunId } from '../../lib/format.js';
 import { runCounts } from '../eval-run/run-verdict.js';
@@ -44,13 +44,13 @@ const LatestResult = ({
   return (
     <>
       {running && (
-        <span className="attest-status" data-tone="running">
+        <span className="tasdiq-status" data-tone="running">
           <StatusMark tone="running" />
           {phrase === null ? 'Running' : 'Running.'}
         </span>
       )}{' '}
       {phrase !== null && (
-        <span className="attest-status" data-tone={phrase.tone}>
+        <span className="tasdiq-status" data-tone={phrase.tone}>
           {!running && phrase.tone !== 'none' && <StatusMark tone={phrase.tone} />}
           {running ? `Last finished: ${lowerFirst(phrase.text)}` : phrase.text}
         </span>
@@ -65,16 +65,16 @@ const LatestResult = ({
  * the eval's Runs tab.
  */
 const EvalsTable = ({ projectKey, evals }: { projectKey: string; evals: EvalPage }) => (
-  <section className="attest-card" aria-label="Evals">
-    <table className="attest-table">
+  <section className="tasdiq-card" aria-label="Evals">
+    <table className="tasdiq-table">
       <thead>
         <tr>
           <th scope="col">Eval</th>
           <th scope="col">Latest run</th>
-          <th scope="col" className="attest-num">
+          <th scope="col" className="tasdiq-num">
             Pass rate
           </th>
-          <th scope="col" className="attest-hide-narrow">
+          <th scope="col" className="tasdiq-hide-narrow">
             Started
           </th>
         </tr>
@@ -85,27 +85,27 @@ const EvalsTable = ({ projectKey, evals }: { projectKey: string; evals: EvalPage
             <td>
               <Link
                 {...ROW_LINK}
-                className="attest-rowlink"
+                className="tasdiq-rowlink"
                 to="/projects/$projectKey/evals/$suiteName/runs"
                 params={{ projectKey, suiteName }}
               >
                 {suiteName}
               </Link>
             </td>
-            <td className="attest-latest">
+            <td className="tasdiq-latest">
               <LatestResult latest={latest} latestTerminal={latestTerminal} />
             </td>
-            <td className="attest-num">
+            <td className="tasdiq-num">
               {latestComplete?.state === 'complete' && (
                 <>
                   {latestComplete.runId !== (latestTerminal ?? latest).runId && (
-                    <span className="attest-dim">in {shortRunId(latestComplete.runId)} </span>
+                    <span className="tasdiq-dim">in {shortRunId(latestComplete.runId)} </span>
                   )}
                   {formatPercent(latestComplete.passRate)}
                 </>
               )}
             </td>
-            <td className="attest-nw attest-dim attest-hide-narrow">
+            <td className="tasdiq-nw tasdiq-dim tasdiq-hide-narrow">
               {formatStarted(latest.createdAt)}
             </td>
           </tr>
@@ -113,7 +113,7 @@ const EvalsTable = ({ projectKey, evals }: { projectKey: string; evals: EvalPage
       </tbody>
     </table>
     {evals.nextCursor !== undefined && (
-      <p className="attest-panel-note">Showing the first {evals.items.length} evals.</p>
+      <p className="tasdiq-panel-note">Showing the first {evals.items.length} evals.</p>
     )}
   </section>
 );

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 import { CopyButton } from './copy-button.js';
 import type { MarkedValue } from './compare-values.js';
 import { copyText, readValue } from './read-value.js';
@@ -47,13 +47,13 @@ const FoldBox = ({ label, children }: { label: string; children: ReactNode }) =>
 
   return (
     <div>
-      <div ref={box} className="attest-fold" data-open={open} data-long={long}>
+      <div ref={box} className="tasdiq-fold" data-open={open} data-long={long}>
         <div ref={content}>{children}</div>
       </div>
       {long && (
         <button
           type="button"
-          className="attest-mini-btn attest-fold-btn"
+          className="tasdiq-mini-btn tasdiq-fold-btn"
           aria-expanded={open}
           aria-label={`${open ? 'Show less of' : 'Show all of'} ${label}`}
           onClick={() => setOpen(!open)}
@@ -71,23 +71,23 @@ const ValueContent = ({ value }: { value: JsonValue }) => {
 
   if (shown.kind === 'text')
     return shown.text === '' ? (
-      <p className="attest-dim attest-text">Empty text</p>
+      <p className="tasdiq-dim tasdiq-text">Empty text</p>
     ) : (
-      <p className="attest-text">{shown.text}</p>
+      <p className="tasdiq-text">{shown.text}</p>
     );
 
-  if (shown.kind === 'json') return <pre className="attest-json">{shown.text}</pre>;
+  if (shown.kind === 'json') return <pre className="tasdiq-json">{shown.text}</pre>;
 
   return (
     <>
-      {shown.rest !== undefined && <pre className="attest-json">{shown.rest}</pre>}
-      <ol className="attest-msgs">
+      {shown.rest !== undefined && <pre className="tasdiq-json">{shown.rest}</pre>}
+      <ol className="tasdiq-msgs">
         {shown.messages.map((message, index) => (
           <li key={index}>
             <b>{message.role}</b>
             <div>
-              {message.text !== '' && <p className="attest-text">{message.text}</p>}
-              {message.rest !== undefined && <pre className="attest-json">{message.rest}</pre>}
+              {message.text !== '' && <p className="tasdiq-text">{message.text}</p>}
+              {message.rest !== undefined && <pre className="tasdiq-json">{message.rest}</pre>}
             </div>
           </li>
         ))}
@@ -103,9 +103,9 @@ const MarkedContent = ({ format, pieces }: MarkedValue) => {
   );
 
   return format === 'json' ? (
-    <pre className="attest-json">{content}</pre>
+    <pre className="tasdiq-json">{content}</pre>
   ) : (
-    <p className="attest-text">{content}</p>
+    <p className="tasdiq-text">{content}</p>
   );
 };
 
@@ -120,15 +120,15 @@ type ValueBlockProps = {
 
 /** A titled recorded value with a Copy button, cut short until somebody opens it. */
 const ValueBlock = ({ title, value, marked, format = 'value' }: ValueBlockProps) => (
-  <section className="attest-value" aria-label={title}>
-    <div className="attest-value-h">
+  <section className="tasdiq-value" aria-label={title}>
+    <div className="tasdiq-value-h">
       <h3>{title}</h3>
       <CopyButton text={copyText(value)} label={title.toLowerCase()} />
     </div>
     {/* Marks can arrive after the value, and only a new box looks for the first of them. */}
     <FoldBox key={marked === undefined ? 'plain' : 'marked'} label={title.toLowerCase()}>
       {format === 'log' ? (
-        <pre className="attest-json">{copyText(value)}</pre>
+        <pre className="tasdiq-json">{copyText(value)}</pre>
       ) : marked === undefined || value === '' ? (
         <ValueContent value={value} />
       ) : (

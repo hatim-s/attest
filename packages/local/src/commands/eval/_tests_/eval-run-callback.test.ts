@@ -1,8 +1,8 @@
-import type { EvalTerminalFailureFactory } from '@attest/runtime';
+import type { EvalTerminalFailureFactory } from '@tasdiq/runtime';
 import { evalApplicationFixture } from '../../../run/_tests_/eval-application-fixture.js';
 import { valueFromExit } from '../../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
-import { stripStruct } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
 import { createServer, type IncomingMessage } from 'node:http';
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -22,7 +22,7 @@ import {
   evalRunRequestSchema,
   type AgentResource,
   type EvalEvent,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import * as Schema from 'effect/Schema';
 
@@ -138,7 +138,7 @@ const terminalFailure: EvalTerminalFailureFactory = (code, message) =>
 
 /** Creates a project, imports the callback agent from a JSON file, and adds the metric and test. */
 const createCallbackProject = async (origin: string): Promise<string> => {
-  const root = await temporaryDirectory('attest-eval-callback-');
+  const root = await temporaryDirectory('tasdiq-eval-callback-');
 
   await Effect.runPromiseExit(
     runProjectInitCommand({
@@ -146,7 +146,7 @@ const createCallbackProject = async (origin: string): Promise<string> => {
       interactive: false,
       name: 'Callback eval',
       readStdin: () => Promise.resolve(''),
-      registryPath: join(await temporaryDirectory('attest-registry-'), 'projects.json'),
+      registryPath: join(await temporaryDirectory('tasdiq-registry-'), 'projects.json'),
       workingDirectory: root,
     }),
   ).then(valueFromExit);
@@ -229,7 +229,7 @@ afterEach(async () => {
 });
 
 test('runs a callback agent, persists inline artifacts only, and scores them as files', async () => {
-  vi.stubEnv('ATTEST_HOME', await temporaryDirectory('attest-home-'));
+  vi.stubEnv('TASDIQ_HOME', await temporaryDirectory('tasdiq-home-'));
   const root = await createCallbackProject(await startMockAgent());
 
   const events: EvalEvent[] = [];
@@ -255,7 +255,7 @@ test('runs a callback agent, persists inline artifacts only, and scores them as 
 
   if (started?.event !== 'run_started') throw new Error('Expected run_started first.');
 
-  const store = await openStore(join(root, '.attest', 'runs.db'));
+  const store = await openStore(join(root, '.tasdiq', 'runs.db'));
 
   try {
     const { cases } = await executeB2(store.runs.getRunWithCases(started.data.run_id));
@@ -282,7 +282,7 @@ test('runs a callback agent, persists inline artifacts only, and scores them as 
     await store.close();
   }
 
-  // `attest agent test` reuses the same session runtime for a callback agent.
+  // `tasdiq agent test` reuses the same session runtime for a callback agent.
   const probe = await Effect.runPromiseExit(
     runAgentTestCommand({
       project: root,
@@ -307,8 +307,8 @@ test('runs a callback agent, persists inline artifacts only, and scores them as 
 }, 30_000);
 
 test('completes two hooked cases and prints and stores the missing ps warning once', async () => {
-  vi.stubEnv('ATTEST_HOME', await temporaryDirectory('attest-home-'));
-  const root = await temporaryDirectory('attest-eval-hooks-');
+  vi.stubEnv('TASDIQ_HOME', await temporaryDirectory('tasdiq-home-'));
+  const root = await temporaryDirectory('tasdiq-eval-hooks-');
 
   await Effect.runPromiseExit(
     runProjectInitCommand({
@@ -334,7 +334,7 @@ test('completes two hooked cases and prints and stores the missing ps warning on
     join(root, 'hook.mjs'),
     `
     import { writeFile } from 'node:fs/promises';
-    await writeFile('ready.txt', process.env.ATTEST_CASE_ID);
+    await writeFile('ready.txt', process.env.TASDIQ_CASE_ID);
   `,
   );
 
@@ -393,7 +393,7 @@ test('completes two hooked cases and prints and stores the missing ps warning on
     }),
   ).then(valueFromExit);
 
-  vi.stubEnv('PATH', await temporaryDirectory('attest-no-ps-'));
+  vi.stubEnv('PATH', await temporaryDirectory('tasdiq-no-ps-'));
   const emitted = vi.spyOn(process, 'emitWarning');
   onTestFinished(() => emitted.mockRestore());
 
@@ -424,7 +424,7 @@ test('completes two hooked cases and prints and stores the missing ps warning on
     emitted.mock.calls.filter(([message]) => String(message).includes('could not find ps on PATH')),
   ).toHaveLength(1);
 
-  const store = await openStore(join(root, '.attest', 'runs.db'));
+  const store = await openStore(join(root, '.tasdiq', 'runs.db'));
 
   try {
     const { cases } = await executeB2(store.runs.getRunWithCases(started.data.run_id));

@@ -1,4 +1,4 @@
-import type { CliWarning, JsonValue } from '@attest/contracts';
+import type { CliWarning, JsonValue } from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError, type CallerPath } from '../../errors/index.js';

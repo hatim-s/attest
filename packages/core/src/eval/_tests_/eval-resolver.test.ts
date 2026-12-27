@@ -13,7 +13,7 @@ import {
   type ProjectManifest,
   type TestCase,
   type TestResource,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { contentHash } from '../../internal/canonical-json.js';
@@ -137,7 +137,7 @@ const createProject = (): ResolutionProject => {
     {
       metadata: {
         schema: DATASET_SCHEMA_ID,
-        case_schema: 'attest.case',
+        case_schema: 'tasdiq.case',
         id: 'shared',
         name: 'Shared cases',
         case_count: 2,
@@ -162,27 +162,27 @@ const createProject = (): ResolutionProject => {
       agents: agents.map(({ id }) => ({
         schema: AGENT_RESOURCE_SCHEMA_ID,
         id,
-        path: `attest/agents/${id}.json`,
+        path: `tasdiq/agents/${id}.json`,
         content_hash: '0'.repeat(64),
       })),
       tests: tests.map(({ id }) => ({
         schema: TEST_RESOURCE_SCHEMA_ID,
         id,
-        path: `attest/tests/${id}.json`,
+        path: `tasdiq/tests/${id}.json`,
         content_hash: '0'.repeat(64),
       })),
       datasets: datasets.map(({ metadata: { id } }) => ({
         schema: DATASET_SCHEMA_ID,
         id,
-        data_path: `attest/datasets/${id}.jsonl`,
+        data_path: `tasdiq/datasets/${id}.jsonl`,
         data_content_hash: '0'.repeat(64),
-        metadata_path: `attest/datasets/${id}.meta.json`,
+        metadata_path: `tasdiq/datasets/${id}.meta.json`,
         metadata_content_hash: '0'.repeat(64),
       })),
       metrics: metrics.map(({ id }) => ({
         schema: METRIC_RESOURCE_SCHEMA_ID,
         id,
-        path: `attest/metrics/${id}.json`,
+        path: `tasdiq/metrics/${id}.json`,
         content_hash: '0'.repeat(64),
       })),
     },

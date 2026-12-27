@@ -3,8 +3,8 @@ import {
   type ProjectResources,
   type TestCase,
   type TestResource,
-} from '@attest/contracts';
-import { createContentCaseId, type ImportCollisionContext } from '@attest/core';
+} from '@tasdiq/contracts';
+import { createContentCaseId, type ImportCollisionContext } from '@tasdiq/core';
 import * as Effect from 'effect/Effect';
 
 import { LocalError, type CallerPath } from '../../errors/index.js';
@@ -110,7 +110,7 @@ const assertDatasetRemovable = Effect.fn('assertDatasetRemovable')(function* (
   if (references.length === 0) return;
 
   const detachCommands = references.map(
-    (testId) => `attest test dataset detach ${testId} ${datasetId}`,
+    (testId) => `tasdiq test dataset detach ${testId} ${datasetId}`,
   );
 
   return yield* new LocalError('project_invalid', 'Attached datasets cannot be removed.', {

@@ -5,7 +5,7 @@ const FILE_ERRORS_TITLE = "This project's files have errors";
 
 /** One line per problem in the project's files: where it is, then what is wrong. */
 const FileDiagnostics = ({ diagnostics }: { diagnostics: readonly FileDiagnostic[] }) => (
-  <ul className="attest-diagnostics">
+  <ul className="tasdiq-diagnostics">
     {diagnostics.map(({ source, path, code, message }) => (
       <li key={JSON.stringify([source, path, code, message])}>
         <code>

@@ -8,7 +8,7 @@ import {
   parseWithSchemaEffect,
   cloudRunRequestSchema,
   type EvalRunRequest,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import { LocalError } from '../errors/local-error.js';
 import { createCloudClient, type CloudClient } from './client.js';
@@ -139,12 +139,12 @@ const loginCloud = Effect.fn('loginCloud')(function* (options: {
           else if (error.outcome.code === 'expired_token') {
             return yield* new LocalError(
               'cloud_auth_required',
-              'Cloud approval code expired. Run attest cloud login again.',
+              'Cloud approval code expired. Run tasdiq cloud login again.',
             );
           } else if (error.outcome.code === 'access_denied') {
             return yield* new LocalError(
               'cloud_auth_required',
-              'Cloud login was denied. Run attest cloud login again.',
+              'Cloud login was denied. Run tasdiq cloud login again.',
             );
           }
         }),
@@ -157,7 +157,7 @@ const loginCloud = Effect.fn('loginCloud')(function* (options: {
 
   return yield* new LocalError(
     'cloud_auth_required',
-    'Cloud approval code expired. Run attest cloud login again.',
+    'Cloud approval code expired. Run tasdiq cloud login again.',
   );
 });
 

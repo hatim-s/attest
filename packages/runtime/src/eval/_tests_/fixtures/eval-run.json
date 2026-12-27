@@ -1,5 +1,5 @@
 {
-  "schema": "attest.eval-run",
+  "schema": "tasdiq.eval-run",
   "run_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
   "created_at": "2026-08-08T10:00:00.000Z",
   "snapshot_hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
@@ -27,7 +27,7 @@
     "command_path": ["eval", "run"],
     "argv": ["eval", "run", "refund"],
     "request": {
-      "schema": "attest.command-request",
+      "schema": "tasdiq.command-request",
       "command": "eval.run",
       "test_ids": ["refund"]
     },

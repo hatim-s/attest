@@ -13,7 +13,7 @@ const createDashboardHtml = (dashboardHtml: string, bootstrap: DashboardBootstra
     .replaceAll('\u2028', '\\u2028')
     .replaceAll('\u2029', '\\u2029');
 
-  const preload = `<script>window.__ATTEST_BOOTSTRAP__=${serialized};</script>\n    `;
+  const preload = `<script>window.__TASDIQ_BOOTSTRAP__=${serialized};</script>\n    `;
 
   return dashboardHtml.replace(MODULE_SCRIPT_MARKER, () => `${preload}${MODULE_SCRIPT_MARKER}`);
 };

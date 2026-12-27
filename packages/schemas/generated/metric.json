@@ -542,7 +542,7 @@
         },
         "schema": {
           "enum": [
-            "attest.metric"
+            "tasdiq.metric"
           ],
           "type": "string"
         }

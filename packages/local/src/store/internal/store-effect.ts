@@ -3,13 +3,13 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 
-import { StoreError, type StoreErrorCode } from '@attest/core';
+import { StoreError, type StoreErrorCode } from '@tasdiq/core';
 
 type StoreFailureCode = Extract<StoreErrorCode, 'READ_FAILED' | 'WRITE_FAILED'>;
 
 /** Records failed cleanup without replacing a primary failure, defect or interruption. */
 class StoreCleanup extends Context.Service<StoreCleanup, Cause.Cause<StoreError>>()(
-  'attest/StoreCleanup',
+  'tasdiq/StoreCleanup',
 ) {}
 
 /** Wraps one driver call, preserving deliberate domain failures and their identity. */

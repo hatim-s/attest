@@ -26,7 +26,7 @@ const validTransport: WebSocketTransport = {
   framing: 'text_json',
   url: 'wss://agent.example.test/invoke',
   headers: { Authorization: { from_env: 'AGENT_TOKEN' } },
-  subprotocol: 'attest-json',
+  subprotocol: 'tasdiq-json',
   request_template: { type: 'invoke', request_id: '{{request_id}}' },
   request_id_pointer: '/request_id',
   acknowledgement_pointer: '/acknowledged',
@@ -47,7 +47,7 @@ const validRequest: WebSocketInvocationRequest = {
   protocol: WEBSOCKET_REQUEST_PROTOCOL,
   request_id: 'run-01:case-01',
   request: {
-    protocol: 'attest.agent-invocation',
+    protocol: 'tasdiq.agent-invocation',
     run_id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
     case_id: 'case-01',
     input: { question: 'Ready?' },

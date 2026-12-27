@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
-import { EVAL_RUN_SCHEMA_ID } from '@attest/contracts';
-import { summarizeCaseRecord } from '@attest/core';
-import type { CaseRecord, RunRecord } from '@attest/core/records';
+import { EVAL_RUN_SCHEMA_ID } from '@tasdiq/contracts';
+import { summarizeCaseRecord } from '@tasdiq/core';
+import type { CaseRecord, RunRecord } from '@tasdiq/core/records';
 import { describe, expect, it } from 'vitest';
 
 import { createApiClient } from '../api-client.js';
@@ -9,7 +9,7 @@ import { valueFromExit } from './native-root.js';
 
 // A trimmed copy of the public eval-run fixture; it plans two `refund` cases.
 const configJson = JSON.stringify({
-  schema: 'attest.eval-run',
+  schema: 'tasdiq.eval-run',
   run_id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
   created_at: '2026-08-08T10:00:00.000Z',
   snapshot_hash: 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
@@ -61,7 +61,7 @@ const configJson = JSON.stringify({
     command_path: ['eval', 'run'],
     argv: ['eval', 'run', 'refund', '--output', 'jsonl'],
     request: {
-      schema: 'attest.command-request',
+      schema: 'tasdiq.command-request',
       command: 'eval.run',
       test_ids: ['refund'],
       case_ids: ['refund-basic', 'refund-delayed'],
@@ -106,7 +106,7 @@ const base = (caseId: string) => ({
   startedAt: '2026-10-18T10:00:00.000Z',
   durationMs: 10,
   request: {
-    protocol: 'attest.agent-invocation' as const,
+    protocol: 'tasdiq.agent-invocation' as const,
     run_id: 'run-1',
     case_id: caseId,
     input: {},

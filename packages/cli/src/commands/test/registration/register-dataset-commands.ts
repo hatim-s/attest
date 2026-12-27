@@ -1,5 +1,5 @@
-import type { CommandRequest } from '@attest/contracts';
-import { CASE_SCHEMA_ID, DATASET_SCHEMA_ID } from '@attest/contracts';
+import type { CommandRequest } from '@tasdiq/contracts';
+import { CASE_SCHEMA_ID, DATASET_SCHEMA_ID } from '@tasdiq/contracts';
 import type { Command } from 'commander';
 
 import { setMutationHelp } from '../../../help/command-help.js';
@@ -62,7 +62,7 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
     },
   });
 
-  setMutationHelp(datasetAdd, { examples: ['attest test dataset add smoke regression'] });
+  setMutationHelp(datasetAdd, { examples: ['tasdiq test dataset add smoke regression'] });
 
   const datasetImport = addImportOptions(
     dataset
@@ -116,13 +116,13 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
 
   setMutationHelp(datasetImport, {
     examples: [
-      'attest test dataset import smoke ./cases.jsonl --as regression',
-      'attest test dataset import smoke ./cases.csv --as regression --map input.question=prompt',
-      'attest test dataset import --from-json ./import.json --output json',
+      'tasdiq test dataset import smoke ./cases.jsonl --as regression',
+      'tasdiq test dataset import smoke ./cases.csv --as regression --map input.question=prompt',
+      'tasdiq test dataset import --from-json ./import.json --output json',
     ],
     constraints: [
       ...IMPORT_CONSTRAINTS,
-      'To change a dataset that exists, name it with --as and pass --on-conflict update. Attest shows the change and asks first. --yes skips the question.',
+      'To change a dataset that exists, name it with --as and pass --on-conflict update. Tasdiq shows the change and asks first. --yes skips the question.',
     ],
   });
 
@@ -154,7 +154,7 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
     },
   });
 
-  setMutationHelp(datasetAttach, { examples: ['attest test dataset attach smoke regression'] });
+  setMutationHelp(datasetAttach, { examples: ['tasdiq test dataset attach smoke regression'] });
 
   const datasetDetach = addMutationOptions(
     dataset.command('detach').description('Detach a dataset.'),
@@ -177,7 +177,7 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
     },
   });
 
-  setMutationHelp(datasetDetach, { examples: ['attest test dataset detach smoke regression'] });
+  setMutationHelp(datasetDetach, { examples: ['tasdiq test dataset detach smoke regression'] });
 
   const datasetRename = addMutationOptions(
     dataset.command('rename').description('Rename a dataset and every attachment atomically.'),
@@ -205,7 +205,7 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
   });
 
   setMutationHelp(datasetRename, {
-    examples: ['attest test dataset rename regression regression-renamed'],
+    examples: ['tasdiq test dataset rename regression regression-renamed'],
   });
 
   const datasetRemove = addMutationOptions(
@@ -248,7 +248,7 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
     },
   });
 
-  setMutationHelp(datasetRemove, { examples: ['attest test dataset remove regression --yes'] });
+  setMutationHelp(datasetRemove, { examples: ['tasdiq test dataset remove regression --yes'] });
 };
 
 export { registerTestDatasetCommands };

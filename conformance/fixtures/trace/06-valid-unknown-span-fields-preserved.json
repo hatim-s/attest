@@ -3,7 +3,7 @@
   "expect": "valid",
   "preserve_paths": ["vendor_document", "spans.0.vendor_span"],
   "input": {
-    "schema": "attest.trace",
+    "schema": "tasdiq.trace",
     "trace_id": "trace-extension",
     "vendor_document": { "nested": ["alpha", { "beta": true }] },
     "spans": [

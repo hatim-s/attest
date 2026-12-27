@@ -9,7 +9,7 @@ import {
   type AgentResource,
   type CliHelp,
   type CliResult,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { expect, onTestFinished } from 'vitest';
 
 import type { CliInteraction } from '../../commands/shared/cli-interaction.js';
@@ -141,9 +141,9 @@ const snapshotTree = async (root: string): Promise<Record<string, string>> => {
   return snapshot;
 };
 
-/** Initializes an empty project through `attest project init` and returns its root. */
+/** Initializes an empty project through `tasdiq project init` and returns its root. */
 const createEmptyProject = async (): Promise<string> => {
-  const parent = await temporaryDirectory('attest-cli-project-');
+  const parent = await temporaryDirectory('tasdiq-cli-project-');
   const init = await runJson(parent, ['project', 'init', 'demo', '--name', 'Demo']);
   expect(init.exitCode).toBe(0);
 
@@ -152,7 +152,7 @@ const createEmptyProject = async (): Promise<string> => {
 
 /** Writes the shared agent, test, dataset, and metric fixture project and returns its root. */
 const createFixtureProject = async (transport?: AgentResource['transport']): Promise<string> => {
-  const root = await temporaryDirectory('attest-cli-fixture-');
+  const root = await temporaryDirectory('tasdiq-cli-fixture-');
   await writeFixtureProject(root, transport);
 
   return root;

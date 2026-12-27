@@ -18,7 +18,7 @@ const roots: string[] = [];
 
 /** Uses a real temporary root so macOS aliases do not affect containment. */
 const fixture = async () => {
-  const root = await mkdtemp(join(await realpath(tmpdir()), 'attest-anchored-'));
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'tasdiq-anchored-'));
   roots.push(root);
   const path = join(root, 'source.json');
   await writeFile(path, '{}');

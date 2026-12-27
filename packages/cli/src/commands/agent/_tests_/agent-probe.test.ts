@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { isString } from '@attest/contracts';
+import { isString } from '@tasdiq/contracts';
 
 import { expect, it } from 'vitest';
 
@@ -166,7 +166,7 @@ it('shows native stdout or stderr failures and treats absent commands as nonretr
     ['plain', [process.execPath, '-e', 'console.log("plain agent reply")']],
     ['stderr', [process.execPath, '-e', 'console.error("explained failure"); process.exit(1)']],
     ['missing-script', [process.execPath, 'missing-agent.cjs']],
-    ['missing-command', ['attest-command-absent']],
+    ['missing-command', ['tasdiq-command-absent']],
     ['permission-denied', [nonExecutable]],
   ] as const) {
     const flags = id === 'stderr' ? ['--fresh-cwd'] : [];
@@ -185,7 +185,7 @@ it('shows native stdout or stderr failures and treats absent commands as nonretr
 
   const plain = await runCommand(root, ['agent', 'test', 'plain']);
   expect(plain.errors.join('\n')).toContain('plain agent reply');
-  expect(plain.errors.join('\n')).toContain('attest.agent-invocation');
+  expect(plain.errors.join('\n')).toContain('tasdiq.agent-invocation');
   expect(plain.errors.join('\n')).toContain('--stdout text');
   expect(plain.errors.join('\n')).not.toContain('fresh temporary directory');
 

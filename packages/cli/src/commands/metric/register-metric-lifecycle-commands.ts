@@ -43,7 +43,7 @@ const registerMetricLifecycleCommands = (metric: Command, context: CommandContex
     },
   });
 
-  setMutationHelp(rename, { examples: ['attest metric rename correct correctness'] });
+  setMutationHelp(rename, { examples: ['tasdiq metric rename correct correctness'] });
 
   const remove = addMutationOptions(
     metric.command('remove').description('Remove one metric resource.'),
@@ -70,7 +70,7 @@ const registerMetricLifecycleCommands = (metric: Command, context: CommandContex
     },
   });
 
-  setMutationHelp(remove, { examples: ['attest metric remove correct --dry-run'] });
+  setMutationHelp(remove, { examples: ['tasdiq metric remove correct --dry-run'] });
 };
 
 export { registerMetricLifecycleCommands };

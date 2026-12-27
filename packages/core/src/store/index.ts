@@ -53,7 +53,7 @@ export { StoreError, type StoreErrorCode } from './store-error.js';
 export { createSingleProjectCatalog } from './single-project-catalog.js';
 
 export {
-  type AttestStore,
+  type TasdiqStore,
   type CaseRecord,
   type CaseSummary,
   type CaseVerdict,

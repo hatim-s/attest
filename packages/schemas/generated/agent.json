@@ -308,7 +308,7 @@
         },
         "schema": {
           "enum": [
-            "attest.agent"
+            "tasdiq.agent"
           ],
           "type": "string"
         },
@@ -1562,7 +1562,7 @@
                 },
                 "response_mode": {
                   "enum": [
-                    "attest_envelope",
+                    "tasdiq_envelope",
                     "mapped"
                   ],
                   "type": "string"

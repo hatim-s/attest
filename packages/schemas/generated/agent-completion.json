@@ -181,7 +181,7 @@
     },
     "protocol": {
       "enum": [
-        "attest.agent-completion"
+        "tasdiq.agent-completion"
       ],
       "type": "string"
     },

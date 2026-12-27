@@ -8,7 +8,7 @@ import type { InvocationResult } from '../../types.js';
 
 /** Cleanup outcomes remain attached to the original Cause without changing its reasons. */
 const WebSocketCleanup =
-  Context.Service<readonly Cause.Cause<unknown>[]>('attest/WebSocketCleanup');
+  Context.Service<readonly Cause.Cause<unknown>[]>('tasdiq/WebSocketCleanup');
 
 /** A completed case remains available when its socket release fails. */
 class WebSocketCleanupError extends AgentInvocationError {

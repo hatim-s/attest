@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { caseVerdictSchema, stripStruct } from '@attest/contracts';
+import { caseVerdictSchema, stripStruct } from '@tasdiq/contracts';
 
 /** ISO evidence timestamps allow offsets and arbitrary fractional precision without rounding bytes. */
 const indexedTimestampSchema = Schema.String.check(

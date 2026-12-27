@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
-import { tryPromiseClassify } from '@attest/contracts';
-import { LocalError, type CallerPath } from '@attest/local';
-import { AttestCliError } from '../../errors/cli-error.js';
+import { tryPromiseClassify } from '@tasdiq/contracts';
+import { LocalError, type CallerPath } from '@tasdiq/local';
+import { TasdiqCliError } from '../../errors/cli-error.js';
 import type { CliPrompt } from './cli-interaction.js';
 
 /** Whether a command may ask, how it asks, and the command signal that cancels a pending question. */
@@ -18,7 +18,7 @@ type RequiredInput = {
 };
 
 /** Cancellation of a pending question. Its literal code lets `localPrompt` map it by type. */
-class PromptCancelledError extends AttestCliError {
+class PromptCancelledError extends TasdiqCliError {
   override readonly code = 'cancelled';
 
   constructor() {
@@ -83,7 +83,7 @@ const requiredInput = Effect.fn('requiredInput')(function* (
     if (answer.length > 0) return answer;
   }
 
-  return yield* new AttestCliError(
+  return yield* new TasdiqCliError(
     'cli_missing_input',
     `Required input ${input.path} is missing.`,
     {

@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
-import { parseWithSchema, COMMAND_REQUEST_SCHEMA_ID, evalRunIdSchema } from '@attest/contracts';
-import { StoreError, type ProjectCatalog, type RunControl } from '@attest/core';
+import { parseWithSchema, COMMAND_REQUEST_SCHEMA_ID, evalRunIdSchema } from '@tasdiq/contracts';
+import { StoreError, type ProjectCatalog, type RunControl } from '@tasdiq/core';
 
 import { LocalError } from '../errors/local-error.js';
 import { CancellationRegistry } from '../commands/eval/eval-cancellation-registry.js';
@@ -11,7 +11,7 @@ import { spawnEvalRun, START_TIMEOUT_MS, type CliCommand } from './spawn-eval-ru
 
 type RunLauncherOptions = {
   catalog: ProjectCatalog;
-  /** The attest CLI to spawn for each run; `run-view-command.ts` resolves the running one. */
+  /** The tasdiq CLI to spawn for each run; `run-view-command.ts` resolves the running one. */
   command: CliCommand;
 };
 
@@ -33,7 +33,7 @@ const failProjectUnloadable = (error: Error): Effect.Effect<never, StoreError> =
   error instanceof LocalError ? Effect.fail(toProjectUnloadable(error)) : Effect.die(error);
 
 /**
- * Starts runs by spawning the attest CLI in the project root and cancels them through the
+ * Starts runs by spawning the tasdiq CLI in the project root and cancels them through the
  * cross-process cancellation registry, so the dashboard can cancel runs a terminal started.
  * Every catalog project with a local root can be controlled.
  */

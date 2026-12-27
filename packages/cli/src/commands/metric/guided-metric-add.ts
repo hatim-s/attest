@@ -1,8 +1,8 @@
 import * as Effect from 'effect/Effect';
-import { METRIC_PRESETS, type MetricPresetId } from '@attest/contracts';
-import type { loadCommandProject } from '@attest/local/project';
+import { METRIC_PRESETS, type MetricPresetId } from '@tasdiq/contracts';
+import type { loadCommandProject } from '@tasdiq/local/project';
 
-import { AttestCliError } from '../../errors/cli-error.js';
+import { TasdiqCliError } from '../../errors/cli-error.js';
 import type { CommandContext } from '../shared/command-context.js';
 import { localProject } from '../shared/local-modules.js';
 import { ask, type PromptContext } from '../shared/required-input.js';
@@ -71,7 +71,7 @@ const guidedChoice = <Choice extends string>(
     if (choice !== undefined) return choice;
 
     return yield* Effect.fail(
-      new AttestCliError('cli_usage', `Unknown guided metric choice for ${field}.`, {
+      new TasdiqCliError('cli_usage', `Unknown guided metric choice for ${field}.`, {
         hint: `Choose one of: ${choices.join(', ')}.`,
       }),
     );
@@ -117,7 +117,7 @@ const guidedTraceCapability = (
 
     if (selected === undefined) {
       return yield* Effect.fail(
-        new AttestCliError('cli_usage', 'Unknown agent selected for trace guidance.', {
+        new TasdiqCliError('cli_usage', 'Unknown agent selected for trace guidance.', {
           path: '<agent-id>',
           hint: `Choose one of: ${loaded.agents.map(({ id }) => id).join(', ')}.`,
         }),
@@ -145,7 +145,7 @@ const selectGuidedMetricFields = (
   context: CommandContext,
 ): Effect.Effect<
   GuidedMetricOptions,
-  AttestCliError | Effect.Error<ReturnType<typeof loadCommandProject>>
+  TasdiqCliError | Effect.Error<ReturnType<typeof loadCommandProject>>
 > =>
   Effect.gen(function* () {
     if (options.preset !== undefined) return options;

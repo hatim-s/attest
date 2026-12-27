@@ -1,10 +1,10 @@
 import * as Effect from 'effect/Effect';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import type { Kysely } from 'kysely';
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
-import { canonicalStringify, StoreError, type CacheKind, type CacheStore } from '@attest/core';
+import { canonicalStringify, StoreError, type CacheKind, type CacheStore } from '@tasdiq/core';
 
 import type { StoreScope } from './internal/store-scope.js';
 import { storeCall } from './internal/store-effect.js';
@@ -17,7 +17,7 @@ const nextUseTimestamp = (previousTimestamp: string): string => {
   return new Date(Math.max(Date.now(), previousTime + 1)).toISOString();
 };
 
-/** Constructs a cache over the database explicitly owned by an AttestStore context. */
+/** Constructs a cache over the database explicitly owned by an TasdiqStore context. */
 const createCacheStore = (database: Kysely<Database>, owner: StoreScope): CacheStore => {
   /** Reads and touches one cache identity; a miss deliberately resolves to `undefined`. */
   const get = Effect.fn('SqliteCacheStore.get')(function* (kind: CacheKind, requestHash: string) {

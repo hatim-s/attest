@@ -32,10 +32,10 @@ const projectDirectory = async (parent: string, name: string): Promise<string> =
 
 describe('project registry', () => {
   it('reads a missing registry as empty and writes a private file on first registration', async () => {
-    const home = await temporaryDirectory('attest-registry-');
-    const registryPath = join(home, 'attest', 'projects.json');
+    const home = await temporaryDirectory('tasdiq-registry-');
+    const registryPath = join(home, 'tasdiq', 'projects.json');
     expect(await executeB1(readRegistry(registryPath))).toEqual({
-      schema: 'attest.projects.v1',
+      schema: 'tasdiq.projects.v1',
       projects: [],
     });
     const root = await projectDirectory(home, 'workflow');
@@ -51,14 +51,14 @@ describe('project registry', () => {
       projectId: '01PROJECT',
     });
     expect(await executeB1(readRegistry(registryPath))).toEqual({
-      schema: 'attest.projects.v1',
+      schema: 'tasdiq.projects.v1',
       projects: [entry],
     });
     expect((await stat(registryPath)).mode & 0o777).toBe(0o600);
-    expect((await stat(join(home, 'attest'))).mode & 0o777).toBe(0o700);
+    expect((await stat(join(home, 'tasdiq'))).mode & 0o777).toBe(0o700);
   });
   it('slugs names, dedupes keys and keeps the first registration of a root', async () => {
-    const home = await temporaryDirectory('attest-registry-');
+    const home = await temporaryDirectory('tasdiq-registry-');
     const registryPath = join(home, 'projects.json');
     const first = await projectDirectory(home, 'one');
     const second = await projectDirectory(home, 'two');
@@ -92,7 +92,7 @@ describe('project registry', () => {
     expect((await executeB1(readRegistry(registryPath))).projects).toHaveLength(3);
   });
   it('removes an entry by key or by directory', async () => {
-    const home = await temporaryDirectory('attest-registry-');
+    const home = await temporaryDirectory('tasdiq-registry-');
     const registryPath = join(home, 'projects.json');
 
     const first = await Effect.runPromiseExit(
@@ -118,13 +118,13 @@ describe('project registry', () => {
     ).rejects.toMatchObject({ code: 'resource_not_found' });
   });
   it('takes name and id from a manifest when adding a directory', async () => {
-    const home = await temporaryDirectory('attest-registry-');
+    const home = await temporaryDirectory('tasdiq-registry-');
     const registryPath = join(home, 'projects.json');
     const root = await projectDirectory(home, 'checkout');
     await writeFile(
-      join(root, 'attest.project.json'),
+      join(root, 'tasdiq.project.json'),
       JSON.stringify({
-        schema: 'attest.project',
+        schema: 'tasdiq.project',
         project_id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
         name: 'Support Bot',
         resources: { agents: [], datasets: [], metrics: [], tests: [] },
@@ -141,7 +141,7 @@ describe('project registry', () => {
     });
   });
   it('rejects an empty name override and keeps the existing registry readable', async () => {
-    const home = await temporaryDirectory('attest-registry-');
+    const home = await temporaryDirectory('tasdiq-registry-');
     const registryPath = join(home, 'projects.json');
 
     const existing = await executeB1(
@@ -158,7 +158,7 @@ describe('project registry', () => {
     expect((await executeB1(readRegistry(registryPath))).projects).toEqual([existing]);
   });
   it('keeps both of two concurrent registrations', async () => {
-    const home = await temporaryDirectory('attest-registry-');
+    const home = await temporaryDirectory('tasdiq-registry-');
     const registryPath = join(home, 'projects.json');
     const roots = [await projectDirectory(home, 'left'), await projectDirectory(home, 'right')];
     await Promise.all(
@@ -172,22 +172,22 @@ describe('project registry', () => {
     await expect(stat(`${registryPath}.lock`)).rejects.toMatchObject({ code: 'ENOENT' });
   });
   it('rejects malformed registries and symlinked ancestors', async () => {
-    const home = await temporaryDirectory('attest-registry-');
+    const home = await temporaryDirectory('tasdiq-registry-');
     const registryPath = join(home, 'projects.json');
 
     for (const content of [
       '{',
-      JSON.stringify({ schema: 'attest.projects.v0', projects: [] }),
-      JSON.stringify({ schema: 'attest.projects.v1', projects: [], extra: true }),
+      JSON.stringify({ schema: 'tasdiq.projects.v0', projects: [] }),
+      JSON.stringify({ schema: 'tasdiq.projects.v1', projects: [], extra: true }),
       JSON.stringify({
-        schema: 'attest.projects.v1',
+        schema: 'tasdiq.projects.v1',
         projects: [
           { key: 'a', name: 'a', root: '/a', registeredAt: '2026-10-18T12:00:00.000Z' },
           { key: 'a', name: 'b', root: '/b', registeredAt: '2026-10-18T12:00:00.000Z' },
         ],
       }),
       JSON.stringify({
-        schema: 'attest.projects.v1',
+        schema: 'tasdiq.projects.v1',
         projects: [
           { key: 'a', name: 'a', root: 'relative/a', registeredAt: '2026-10-18T12:00:00.000Z' },
         ],

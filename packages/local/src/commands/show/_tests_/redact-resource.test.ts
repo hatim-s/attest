@@ -5,7 +5,7 @@ import {
   agentResourceSchema,
   metricResourceSchema,
   type AgentResource,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { redactAgentResource, redactMetricResource } from '../redact-resource.js';

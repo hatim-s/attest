@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { COMMAND_REQUEST_SCHEMA_ID, type AgentResource } from '@attest/contracts';
+import { COMMAND_REQUEST_SCHEMA_ID, type AgentResource } from '@tasdiq/contracts';
 import { onTestFinished } from 'vitest';
 
 import { writeFixtureProject } from '../../../../_tests_/support/project-transaction.js';
@@ -12,7 +12,7 @@ import { runAgentAddCommand } from '../../add.js';
 
 /** Writes the shared fixture project (agent `support`, test `refund`) into a removed-after-test directory. */
 const createAgentProject = async (): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-local-agent-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-local-agent-'));
   onTestFinished(() => rm(root, { force: true, recursive: true }));
   await writeFixtureProject(root);
 

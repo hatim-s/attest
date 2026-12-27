@@ -19,7 +19,7 @@ import {
   type InvocationErrorCode,
   type JsonValue,
   type RawExcerpt,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import {
   AgentInvocationError,
   keepCompletedReply,
@@ -27,7 +27,7 @@ import {
   redactTransportText,
   toStoredDiagnostics,
   type InvocationResult,
-} from '@attest/executor/invoke';
+} from '@tasdiq/executor/invoke';
 
 import { LocalError } from '../../../errors/index.js';
 import {
@@ -180,7 +180,7 @@ const responsePointer = (
 ): { pointer: string | undefined; again: 'Add' | 'Import' } | undefined => {
   switch (transport.kind) {
     case 'http':
-      return transport.response_mode === 'attest_envelope'
+      return transport.response_mode === 'tasdiq_envelope'
         ? undefined
         : { pointer: transport.extraction.result_pointer, again: 'Import' };
     case 'polling':
@@ -269,8 +269,8 @@ const testFailureHint = (
     case 'input_mapping_failed':
       return `Send the input fields that the agent definition reads: run \`${command}\`.`;
     case 'invalid_envelope':
-      return transport.kind === 'http' && transport.response_mode === 'attest_envelope'
-        ? 'Reply in the Attest agent protocol, or use `attest agent import` for an API with a reply of its own.'
+      return transport.kind === 'http' && transport.response_mode === 'tasdiq_envelope'
+        ? 'Reply in the Tasdiq agent protocol, or use `tasdiq agent import` for an API with a reply of its own.'
         : replyHint(transport, rawExcerpt);
     default:
       return `Repair the agent, then run \`${command}\`.`;

@@ -1,4 +1,4 @@
-import type { EvalSlice, EvalSummary } from '@attest/core/records';
+import type { EvalSlice, EvalSummary } from '@tasdiq/core/records';
 import { expect, it } from 'vitest';
 import { projectStatus } from '../directory-status.js';
 

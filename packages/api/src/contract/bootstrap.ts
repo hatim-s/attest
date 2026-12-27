@@ -1,4 +1,4 @@
-import { stripStruct } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import { reportSnapshotSchema } from './snapshot.js';
 

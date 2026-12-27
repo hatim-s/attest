@@ -1,4 +1,4 @@
-import type { Activity } from '@attest/core/records';
+import type { Activity } from '@tasdiq/core/records';
 
 type ActivityDay = Activity['days'][number];
 

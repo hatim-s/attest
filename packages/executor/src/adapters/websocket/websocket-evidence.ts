@@ -7,7 +7,7 @@ import {
   type RawExcerpt,
   type WebSocketAttemptEvidence,
   type WebSocketErrorClassification,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
 import {

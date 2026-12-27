@@ -6,7 +6,7 @@ import {
   type AgentResource,
   type JsonValue,
   type WebSocketErrorClassification,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
 import { parseJson } from '../../internal/json-value.js';

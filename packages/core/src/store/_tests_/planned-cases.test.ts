@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { EVAL_RUN_SCHEMA_ID, evalRunSchema, parseWithSchemaSync } from '@attest/contracts';
+import { EVAL_RUN_SCHEMA_ID, evalRunSchema, parseWithSchemaSync } from '@tasdiq/contracts';
 import { expect, it } from 'vitest';
 import { plannedSuiteCases } from '../planned-cases.js';
 

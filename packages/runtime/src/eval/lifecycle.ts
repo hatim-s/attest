@@ -8,7 +8,7 @@ import type { EvalCaseRunnerResult } from './types.js';
 class EvalLifecycleEvidence extends Context.Service<
   EvalLifecycleEvidence,
   { causes: readonly Cause.Cause<Error>[]; completed?: unknown }
->()('attest/EvalLifecycleEvidence') {}
+>()('tasdiq/EvalLifecycleEvidence') {}
 
 /** Observes each callback once; the owner decides which operational errors become evidence. */
 const observe = <A>(operation: () => Effect.Effect<A, Error>) =>

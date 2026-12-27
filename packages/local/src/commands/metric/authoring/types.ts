@@ -1,4 +1,4 @@
-import type { MetricPresetId } from '@attest/contracts';
+import type { MetricPresetId } from '@tasdiq/contracts';
 
 import type { ReadInput } from '../../agent/authoring/types.js';
 

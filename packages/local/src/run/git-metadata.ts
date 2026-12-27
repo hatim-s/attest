@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import type { EvalRun } from '@attest/contracts';
+import type { EvalRun } from '@tasdiq/contracts';
 
 const execFileAsync = promisify(execFile);
 
@@ -43,7 +43,7 @@ const parseGitStatus = (output: string): GitMetadata | undefined => {
 };
 
 /**
- * Settings that keep a project's own git configuration from starting a program. Attest reads git
+ * Settings that keep a project's own git configuration from starting a program. Tasdiq reads git
  * for a project the user may not trust yet, and git runs what the repository configures.
  *
  * - `core.fsmonitor` names a command that `status` runs.

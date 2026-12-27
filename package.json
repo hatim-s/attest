@@ -1,5 +1,5 @@
 {
-  "name": "attest-monorepo",
+  "name": "tasdiq-monorepo",
   "private": true,
   "version": "0.0.0",
   "workspaces": [
@@ -21,11 +21,11 @@
     "typecheck": "turbo run typecheck && bun run typecheck:scripts",
     "lint": "eslint . --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
     "test": "turbo run test --concurrency=1",
-    "generate:schemas": "turbo run generate --filter=@attest/schemas",
+    "generate:schemas": "turbo run generate --filter=@tasdiq/schemas",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
     "lint:fix": "eslint --fix .",
-    "test:fuzz": "turbo run test:fuzz --filter=@attest/conformance",
+    "test:fuzz": "turbo run test:fuzz --filter=@tasdiq/conformance",
     "release:pack": "rm -rf packages/*/dist packages/*/*.tsbuildinfo && turbo run build generate --force && bun scripts/pack-release.ts",
     "release:check": "bun run release:pack && bun scripts/check-release.ts",
     "typecheck:scripts": "effect-tsgo tsc@7.0.2 --noEmit -p scripts/tsconfig.json",

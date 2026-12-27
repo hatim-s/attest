@@ -11,7 +11,7 @@ import {
   agentRequestSchema,
   parseWithSchemaSync,
   type AgentRequest,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { expect, it } from 'vitest';
 import { startCallbackSession } from '../adapter/callback-session.js';
 
@@ -36,7 +36,7 @@ it('keeps the receiver alive while close joins every accepted invocation', async
     startCallbackSession({
       kind: 'callback',
       agent: {
-        schema: 'attest.agent',
+        schema: 'tasdiq.agent',
         id: 'callback',
         name: 'Callback',
         transport: {

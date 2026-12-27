@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
-import { caseCell } from '@attest/core/analytics';
-import type { CaseSummary } from '@attest/core/records';
+import { caseCell } from '@tasdiq/core/analytics';
+import type { CaseSummary } from '@tasdiq/core/records';
 import { StatusMark } from '../../components/marks/status-mark.js';
 import { VERDICT_TONES, VERDICT_WORDS } from '../../components/marks/verdict-words.js';
 import { formatDuration } from '../../lib/format.js';
@@ -18,7 +18,7 @@ const RunCaseList = ({
   /** Position of each case in the run, counted from 1. A search leaves gaps. */
   positions: ReadonlyMap<string, number>;
 }) => (
-  <ul className="attest-rlist">
+  <ul className="tasdiq-rlist">
     {cases.map((summary) => (
       <li key={summary.caseId}>
         <Link
@@ -27,9 +27,9 @@ const RunCaseList = ({
           aria-label={`Case ${positions.get(summary.caseId)}, ${summary.caseId}: ${VERDICT_WORDS[caseCell(summary)]}`}
         >
           <StatusMark tone={VERDICT_TONES[caseCell(summary)]} />
-          <span className="attest-pos">#{positions.get(summary.caseId)}</span>
-          <span className="attest-nm">{summary.caseId}</span>
-          <span className="attest-du">{formatDuration(summary.durationMs)}</span>
+          <span className="tasdiq-pos">#{positions.get(summary.caseId)}</span>
+          <span className="tasdiq-nm">{summary.caseId}</span>
+          <span className="tasdiq-du">{formatDuration(summary.durationMs)}</span>
         </Link>
       </li>
     ))}

@@ -5,16 +5,16 @@ import * as Scope from 'effect/Scope';
 import * as Exit from 'effect/Exit';
 import { valueFromExit } from '../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
-import { stripStruct } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { get } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { dashboardHtml } from '@attest/web/embedded';
-import { parseWithSchemaSync, AGENT_PROTOCOL } from '@attest/contracts';
-import { createSingleProjectCatalog, type RunControl, type RunStore } from '@attest/core';
+import { dashboardHtml } from '@tasdiq/web/embedded';
+import { parseWithSchemaSync, AGENT_PROTOCOL } from '@tasdiq/contracts';
+import { createSingleProjectCatalog, type RunControl, type RunStore } from '@tasdiq/core';
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 
 import { openTestStore as openStore, run as executeB2 } from '../../store/_tests_/b1-fixture.js';
@@ -39,7 +39,7 @@ const servers: ViewServerHandle[] = [];
 const createRun = async (store: RunStore, pass: boolean): Promise<string> => {
   const run = await executeB2(
     store.createRun({
-      schemaId: 'attest.project',
+      schemaId: 'tasdiq.project',
       configHash: 'same-config',
       configJson: '{}',
     }),
@@ -87,7 +87,7 @@ const createStoreFixture = async (): Promise<{
   candidateRunId: string;
   storePath: string;
 }> => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-view-server-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-view-server-'));
   directories.push(directory);
   const storePath = join(directory, 'runs.db');
   const store = (await openStore(storePath)).runs;
@@ -140,7 +140,7 @@ describe('view server', () => {
 
     expect(server.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     expect(await fetch(server.url).then((response) => response.text())).toContain(
-      'window.__ATTEST_BOOTSTRAP__=',
+      'window.__TASDIQ_BOOTSTRAP__=',
     );
 
     const runs = parseWithSchemaSync(

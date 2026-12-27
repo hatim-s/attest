@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 
-import { CONTRACT_JSON_SCHEMAS, serializeContractSchema } from '@attest/contracts';
+import { CONTRACT_JSON_SCHEMAS, serializeContractSchema } from '@tasdiq/contracts';
 
 const generatedDirectory = new URL('../../generated/', import.meta.url);
 

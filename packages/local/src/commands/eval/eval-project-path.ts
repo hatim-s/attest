@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import { access, lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { StoreError } from '@attest/core';
+import { StoreError } from '@tasdiq/core';
 
 import { PROJECT_STORE_PATH } from '../../project/project-store-path.js';
 import { LocalError } from '../../errors/index.js';
@@ -23,7 +23,7 @@ const boundaryCall = <A>(operation: () => Promise<A>) =>
 const openEvalProjectStore = Effect.fn('openEvalProjectStore')(
   function* (projectRoot: string, owner: StoreScope) {
     const configuredPath = join(projectRoot, PROJECT_STORE_PATH);
-    const unsafe = `The run store at ${configuredPath} needs a regular file inside a non-symlinked .attest directory. Move the entry blocking that path, then retry.`;
+    const unsafe = `The run store at ${configuredPath} needs a regular file inside a non-symlinked .tasdiq directory. Move the entry blocking that path, then retry.`;
 
     const storePath = yield* prepareProjectFile(projectRoot, PROJECT_STORE_PATH, {
       createDirectories: true,

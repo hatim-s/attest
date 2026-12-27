@@ -79,7 +79,7 @@ const packRelease = async (): Promise<void> => {
   }
 
   const byName = new Map(manifests.map(({ manifest }) => [manifest.name, manifest]));
-  const staging = await mkdtemp(join(tmpdir(), 'attest-pack-'));
+  const staging = await mkdtemp(join(tmpdir(), 'tasdiq-pack-'));
   await rm(releaseDirectory, { force: true, recursive: true });
   await mkdir(releaseDirectory, { recursive: true });
 

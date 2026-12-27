@@ -1,4 +1,4 @@
-import type { EvalTerminalFailureFactory } from '@attest/runtime';
+import type { EvalTerminalFailureFactory } from '@tasdiq/runtime';
 import * as Deferred from 'effect/Deferred';
 import * as Fiber from 'effect/Fiber';
 import * as Cause from 'effect/Cause';
@@ -46,14 +46,14 @@ import {
   type MetricResource,
   type TestCase,
   type TestResource,
-} from '@attest/contracts';
-import { diffRuns, StoreError } from '@attest/core';
+} from '@tasdiq/contracts';
+import { diffRuns, StoreError } from '@tasdiq/core';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { resolveEvalRun } from '../../commands/eval/eval-resolver.js';
 import { candidateFromLoadedProject } from '../../commands/project/load-command-project.js';
 import { runProjectInitCommand } from '../../commands/project/project-init-command.js';
-import { REDACTED } from '@attest/executor/invoke';
+import { REDACTED } from '@tasdiq/executor/invoke';
 import { loadProject } from '../../project/project-loader/index.js';
 import { applyProjectMutation } from '../../project/transaction/transactional-writer.js';
 import { openTestStore as openStore, run as executeB2 } from '../../store/_tests_/b1-fixture.js';
@@ -78,12 +78,12 @@ const ECHO_AGENT = [
   "process.stdin.setEncoding('utf8');",
   'for await (const chunk of process.stdin) source += chunk;',
   'const request = JSON.parse(source);',
-  "process.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output: request.input }));",
+  "process.stdout.write(JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: request.input }));",
 ].join('\n');
 
 const temporaryDirectories: string[] = [];
 
-const originalMetricSecret = process.env.ATTEST_EVAL_METRIC_SECRET;
+const originalMetricSecret = process.env.TASDIQ_EVAL_METRIC_SECRET;
 
 const temporaryDirectory = async (prefix: string): Promise<string> => {
   const directory = await mkdtemp(join(tmpdir(), prefix));
@@ -97,7 +97,7 @@ const markerAgent = (markerPath: string): string =>
   [
     "import { writeFileSync } from 'node:fs';",
     `writeFileSync(${JSON.stringify(markerPath)}, 'invoked');`,
-    "process.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output: 'Paris' }));",
+    "process.stdout.write(JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: 'Paris' }));",
   ].join('\n');
 
 const testResource = (id: string, metricId: string, cases: TestCase[]): TestResource => ({
@@ -127,7 +127,7 @@ const terminalFailure: EvalTerminalFailureFactory = (code, message) =>
  * test with one `capital` case, plus any extra metrics and tests.
  */
 const createEvalProject = async (options: EvalProjectOptions = {}): Promise<string> => {
-  const root = await temporaryDirectory('attest-run-configuration-');
+  const root = await temporaryDirectory('tasdiq-run-configuration-');
   await Effect.runPromiseExit(
     runProjectInitCommand({
       directory: '.',
@@ -136,7 +136,7 @@ const createEvalProject = async (options: EvalProjectOptions = {}): Promise<stri
       readStdin: () => Promise.resolve(''),
       // The registry rejects symlinked ancestors, and macOS `tmpdir()` sits behind `/var`.
       registryPath: join(
-        await realpath(await temporaryDirectory('attest-registry-')),
+        await realpath(await temporaryDirectory('tasdiq-registry-')),
         'projects.json',
       ),
       workingDirectory: root,
@@ -240,8 +240,8 @@ const runEval = async (root: string, selection: Partial<EvalRunRequest>): Promis
   collectEval(await startEval(root, selection));
 
 afterEach(async () => {
-  if (originalMetricSecret === undefined) delete process.env.ATTEST_EVAL_METRIC_SECRET;
-  else process.env.ATTEST_EVAL_METRIC_SECRET = originalMetricSecret;
+  if (originalMetricSecret === undefined) delete process.env.TASDIQ_EVAL_METRIC_SECRET;
+  else process.env.TASDIQ_EVAL_METRIC_SECRET = originalMetricSecret;
   await Promise.all(
     temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true })),
   );
@@ -277,12 +277,12 @@ describe('runConfiguration', () => {
     ).then(valueFromExit);
 
     const authoredPaths = (
-      await readdir(join(root, 'attest'), { recursive: true, withFileTypes: true })
+      await readdir(join(root, 'tasdiq'), { recursive: true, withFileTypes: true })
     )
       .filter((entry) => entry.isFile())
       .map((entry) => join(entry.parentPath, entry.name));
 
-    const paths = [join(root, 'attest.project.json'), ...authoredPaths];
+    const paths = [join(root, 'tasdiq.project.json'), ...authoredPaths];
     const before = await Promise.all(paths.map((path) => readFile(path)));
     const base = await runEval(root, { test_ids: ['smoke'] });
 
@@ -302,7 +302,7 @@ describe('runConfiguration', () => {
     });
     expect(await Promise.all(paths.map((path) => readFile(path)))).toEqual(before);
 
-    const store = await openStore(join(root, '.attest', 'runs.db'));
+    const store = await openStore(join(root, '.tasdiq', 'runs.db'));
 
     try {
       const record = await executeB2(store.runs.getRun(override.runId));
@@ -330,7 +330,7 @@ describe('runConfiguration', () => {
       code: 'resource_not_found',
       details: { available_ids: ['support'] },
     });
-    await expect(access(join(root, '.attest', 'runs.db'))).rejects.toMatchObject({
+    await expect(access(join(root, '.tasdiq', 'runs.db'))).rejects.toMatchObject({
       code: 'ENOENT',
     });
   });
@@ -343,7 +343,7 @@ describe('runConfiguration', () => {
     const all = await runEval(root, { all: true });
     const smoke = await runEval(root, { test_ids: ['smoke'] });
 
-    const store = await openStore(join(root, '.attest', 'runs.db'));
+    const store = await openStore(join(root, '.tasdiq', 'runs.db'));
 
     try {
       const diff = await executeB2(diffRuns(store.runs, all.runId, smoke.runId));
@@ -411,7 +411,7 @@ describe('runConfiguration', () => {
       result: { result: { selection: started.data.selection, summary: { total_cases: 3 } } },
     });
 
-    const store = await openStore(join(root, '.attest', 'runs.db'));
+    const store = await openStore(join(root, '.tasdiq', 'runs.db'));
 
     try {
       const stored = await executeB2(store.runs.getRunWithCases(selected.runId));
@@ -474,7 +474,7 @@ describe('runConfiguration', () => {
       ).then(valueFromExit);
 
       let hooked: Awaited<ReturnType<typeof runEval>>;
-      vi.stubEnv('ATTEST_TEST_HOOK_TOKEN', secret);
+      vi.stubEnv('TASDIQ_TEST_HOOK_TOKEN', secret);
 
       try {
         hooked = await runEval(root, { test_ids: ['smoke'] });
@@ -487,7 +487,7 @@ describe('runConfiguration', () => {
         exit_code: 4,
         result: { error: { code: 'run_failed', message } },
       });
-      const store = await openStore(join(root, '.attest', 'runs.db'));
+      const store = await openStore(join(root, '.tasdiq', 'runs.db'));
 
       try {
         const run = await executeB2(store.runs.getRun(hooked.runId));
@@ -534,7 +534,7 @@ describe('runConfiguration', () => {
       summary: { passed_cases: 0, error_cases: 1 },
     });
 
-    const store = await openStore(join(root, '.attest', 'runs.db'));
+    const store = await openStore(join(root, '.tasdiq', 'runs.db'));
 
     try {
       expect((await executeB2(store.runs.getRun(hooked.runId))).summary).toMatchObject({
@@ -624,7 +624,7 @@ describe('runConfiguration', () => {
 
     expect(cancelled).toMatchObject({ runId: second.runId, status: 'already_terminal' });
 
-    const store = await openStore(join(root, '.attest', 'runs.db'));
+    const store = await openStore(join(root, '.tasdiq', 'runs.db'));
 
     try {
       const firstRun = await executeB2(store.runs.getRun(first.runId));
@@ -653,12 +653,12 @@ describe('runConfiguration', () => {
       await store.close();
     }
 
-    expect(await readdir(join(root, '.attest', 'eval-runs'))).toEqual([]);
+    expect(await readdir(join(root, '.tasdiq', 'eval-runs'))).toEqual([]);
   }, 15_000);
 
   it('writes a typed JUnit path from the working folder, outside the project too', async () => {
     const root = await createEvalProject();
-    const outside = await temporaryDirectory('attest-junit-outside-');
+    const outside = await temporaryDirectory('tasdiq-junit-outside-');
 
     const outcome = await collectEval(
       await evalApplicationFixture(
@@ -675,7 +675,7 @@ describe('runConfiguration', () => {
   });
 
   it('keeps a JUnit path from a request file inside the project before any agent call', async () => {
-    const outside = await temporaryDirectory('attest-junit-outside-');
+    const outside = await temporaryDirectory('tasdiq-junit-outside-');
     const markerPath = join(outside, 'agent-invoked');
     const root = await createEvalProject({ agentSource: markerAgent(markerPath) });
     await symlink(outside, join(root, 'linked'));
@@ -701,13 +701,13 @@ describe('runConfiguration', () => {
     'refuses to write JUnit over a file of the project when a %s names it',
     async (junitPathOrigin) => {
       const root = await createEvalProject();
-      const manifest = await readFile(join(root, 'attest.project.json'), 'utf8');
+      const manifest = await readFile(join(root, 'tasdiq.project.json'), 'utf8');
 
       for (const path of [
-        'attest.project.json',
-        'ATTEST.PROJECT.JSON',
-        'attest/tests/smoke.json',
-        '.attest/runs.db',
+        'tasdiq.project.json',
+        'TASDIQ.PROJECT.JSON',
+        'tasdiq/tests/smoke.json',
+        '.tasdiq/runs.db',
       ]) {
         await expect(
           evalApplicationFixture(
@@ -720,13 +720,13 @@ describe('runConfiguration', () => {
         ).rejects.toMatchObject({
           code: 'output_path_invalid',
           hint:
-            'Pass a path outside attest.project.json, attest, .attest, such as artifacts/' +
+            'Pass a path outside tasdiq.project.json, tasdiq, .tasdiq, such as artifacts/' +
             path.split('/').at(-1) +
             '.',
         });
       }
 
-      expect(await readFile(join(root, 'attest.project.json'), 'utf8')).toBe(manifest);
+      expect(await readFile(join(root, 'tasdiq.project.json'), 'utf8')).toBe(manifest);
     },
   );
 
@@ -736,16 +736,16 @@ describe('runConfiguration', () => {
     /** Stores two running evals, oldest first, each registered to an owner. */
     const startTwoRuns = async (owners: readonly [ProcessOwner, ProcessOwner]) => {
       const root = await createEvalProject();
-      const store = await openStore(join(root, '.attest', 'runs.db'));
+      const store = await openStore(join(root, '.tasdiq', 'runs.db'));
       onTestFinished(() => store.close());
-      const registry = join(root, '.attest', 'eval-runs');
+      const registry = join(root, '.tasdiq', 'eval-runs');
       await mkdir(registry);
       const ids = ['01ARZ3NDEKTSV4RRFFQ69G5FA1', '01ARZ3NDEKTSV4RRFFQ69G5FA2'] as const;
 
       for (const [index, id] of ids.entries()) {
         await executeB2(
           store.runs.createRun(
-            { schemaId: 'attest.project', configHash: 'hash', configJson: '{}' },
+            { schemaId: 'tasdiq.project', configHash: 'hash', configJson: '{}' },
             { id, createdAt: `2026-12-27T10:00:0${index}.000Z` },
           ),
         );
@@ -797,7 +797,7 @@ describe('runConfiguration', () => {
       // Looking for the owner is the first step after the run was chosen, so the run ends there.
       const kill = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
         if (pid !== ending.pid) return realKill(pid, signal);
-        const driver = new DatabaseSync(join(root, '.attest', 'runs.db'));
+        const driver = new DatabaseSync(join(root, '.tasdiq', 'runs.db'));
         driver
           .prepare("UPDATE runs SET status = 'completed', finished_at = created_at WHERE id = ?")
           .run(ids[1]);
@@ -835,7 +835,7 @@ describe('runConfiguration', () => {
 
     await expect(start('agent-copy.mjs')).rejects.toMatchObject({
       code: 'output_path_invalid',
-      message: `The file at ${agent} is not a JUnit file, so Attest does not replace it.`,
+      message: `The file at ${agent} is not a JUnit file, so Tasdiq does not replace it.`,
       path: '--junit',
     });
     expect(await readFile(agent, 'utf8')).toBe('console.log("the code of the agent");');
@@ -871,7 +871,7 @@ describe('runConfiguration', () => {
   it.each(['01ARZ3NDEKTSV4RRFFQ69G5FAA', 'latest'])(
     'rejects the missing baseline %s before agent, run-store, or registry side effects',
     async (baseline) => {
-      const root = await temporaryDirectory('attest-run-configuration-marker-');
+      const root = await temporaryDirectory('tasdiq-run-configuration-marker-');
       const markerPath = join(root, 'agent-invoked');
       const project = await createEvalProject({ agentSource: markerAgent(markerPath) });
 
@@ -879,32 +879,32 @@ describe('runConfiguration', () => {
         startEval(project, { test_ids: ['smoke'], baseline_run_id: baseline }),
       ).rejects.toMatchObject({ code: 'resource_not_found' });
       await expect(access(markerPath)).rejects.toMatchObject({ code: 'ENOENT' });
-      await expect(access(join(project, '.attest', 'runs.db'))).rejects.toMatchObject({
+      await expect(access(join(project, '.tasdiq', 'runs.db'))).rejects.toMatchObject({
         code: 'ENOENT',
       });
-      await expect(access(join(project, '.attest', 'eval-runs'))).rejects.toMatchObject({
+      await expect(access(join(project, '.tasdiq', 'eval-runs'))).rejects.toMatchObject({
         code: 'ENOENT',
       });
     },
   );
 
   it('rejects a symlinked eval storage boundary before agent or outside-project writes', async () => {
-    const outside = await temporaryDirectory('attest-eval-storage-outside-');
+    const outside = await temporaryDirectory('tasdiq-eval-storage-outside-');
     const markerPath = join(outside, 'agent-invoked');
     const root = await createEvalProject({ agentSource: markerAgent(markerPath) });
-    await rm(join(root, '.attest'), { force: true, recursive: true });
-    await symlink(outside, join(root, '.attest'));
+    await rm(join(root, '.tasdiq'), { force: true, recursive: true });
+    await symlink(outside, join(root, '.tasdiq'));
 
     await expect(startEval(root, { test_ids: ['smoke'] })).rejects.toMatchObject({
       code: 'project_invalid',
-      details: { file: '.attest/project.lock' },
+      details: { file: '.tasdiq/project.lock' },
     });
     expect(await readdir(outside)).toEqual([]);
   });
 
   it('redacts executable metric secrets from results and persisted evidence', async () => {
     const secret = 'eval-metric-secret-must-never-persist';
-    process.env.ATTEST_EVAL_METRIC_SECRET = secret;
+    process.env.TASDIQ_EVAL_METRIC_SECRET = secret;
 
     const secretMetric = (mode: 'pass' | 'error'): MetricResource => ({
       schema: METRIC_RESOURCE_SCHEMA_ID,
@@ -913,7 +913,7 @@ describe('runConfiguration', () => {
       definition: {
         kind: 'exec',
         argv: [process.execPath, './metric.mjs', mode],
-        env: { METRIC_SECRET: { from_env: 'ATTEST_EVAL_METRIC_SECRET' } },
+        env: { METRIC_SECRET: { from_env: 'TASDIQ_EVAL_METRIC_SECRET' } },
       },
     });
 
@@ -956,7 +956,7 @@ describe('runConfiguration', () => {
     });
     expect(JSON.stringify([passed.events, failed.events])).not.toContain(secret);
 
-    const store = await openStore(join(root, '.attest', 'runs.db'));
+    const store = await openStore(join(root, '.tasdiq', 'runs.db'));
 
     try {
       const passedEvidence = JSON.stringify(
@@ -979,7 +979,7 @@ describe('runConfiguration', () => {
   }, 20_000);
 
   it('cancels only the addressed run when two evals share one process', async () => {
-    const root = await temporaryDirectory('attest-run-configuration-release-');
+    const root = await temporaryDirectory('tasdiq-run-configuration-release-');
     const releasePath = join(root, 'release-agent');
 
     const project = await createEvalProject({
@@ -992,7 +992,7 @@ describe('runConfiguration', () => {
         `while (!existsSync(${JSON.stringify(releasePath)})) {`,
         '  await new Promise((resolve) => setTimeout(resolve, 10));',
         '}',
-        "process.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output: request.input }));",
+        "process.stdout.write(JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: request.input }));",
       ].join('\n'),
     });
 
@@ -1009,7 +1009,7 @@ describe('runConfiguration', () => {
       const second = collectEval(await application.run(evalRun(project, { test_ids: ['smoke'] })));
       collections.push(second);
 
-      const [firstRunId] = (await readdir(join(project, '.attest', 'eval-runs')))
+      const [firstRunId] = (await readdir(join(project, '.tasdiq', 'eval-runs')))
         .filter((file) => file.endsWith('.json') && !file.endsWith('.cancel.json'))
         .map((file) => file.slice(0, -'.json'.length))
         .sort();
@@ -1046,11 +1046,11 @@ describe('runConfiguration', () => {
       await application.close();
     }
 
-    expect(await readdir(join(project, '.attest', 'eval-runs'))).toEqual([]);
+    expect(await readdir(join(project, '.tasdiq', 'eval-runs'))).toEqual([]);
   }, 15_000);
   it('retains cancellation ownership after failed durable finalization while closing its store', async () => {
     const root = await createEvalProject();
-    const databasePath = join(root, '.attest', 'runs.db');
+    const databasePath = join(root, '.tasdiq', 'runs.db');
     const setup = await openStore(databasePath);
     await setup.close();
     const driver = new DatabaseSync(databasePath);
@@ -1065,7 +1065,7 @@ describe('runConfiguration', () => {
 
     const outcome = await runEval(root, { test_ids: ['smoke'] });
     expect(outcome.final.result.ok).toBe(false);
-    expect(await readdir(join(root, '.attest', 'eval-runs'))).toContain(`${outcome.runId}.json`);
+    expect(await readdir(join(root, '.tasdiq', 'eval-runs'))).toContain(`${outcome.runId}.json`);
     expect((await readdir(root)).filter((name) => name.endsWith('.opening'))).toEqual([]);
     const store = await openStore(databasePath);
 
@@ -1109,13 +1109,13 @@ it('keeps an eval alive after its action scope returns and joins it before datab
 
   if (source === undefined) throw new Error('Expected an event source.');
   const outcome = await collectEval(source);
-  const store = await openStore(join(root, '.attest', 'runs.db'));
+  const store = await openStore(join(root, '.tasdiq', 'runs.db'));
 
   try {
     expect(await executeB2(store.runs.getRun(outcome.runId))).toMatchObject({
       status: 'completed',
     });
-    expect(await readdir(join(root, '.attest', 'eval-runs'))).toEqual([]);
+    expect(await readdir(join(root, '.tasdiq', 'eval-runs'))).toEqual([]);
   } finally {
     await store.close();
   }
@@ -1177,7 +1177,7 @@ it('native root interruption cancels as input and joins evidence before propagat
           result: { ok: false, error: { code: 'cancelled' } },
         });
         expect(outcome.events.some((event) => event.event === 'case_completed')).toBe(true);
-        expect(yield* Effect.promise(() => readdir(join(root, '.attest', 'eval-runs')))).toEqual(
+        expect(yield* Effect.promise(() => readdir(join(root, '.tasdiq', 'eval-runs')))).toEqual(
           [],
         );
       }),

@@ -12,9 +12,9 @@ const registerTestCommands = (context: CommandContext): void => {
   registerTestDatasetCommands(test, context);
   setCliCommandHelpMetadata(test, {
     examples: [
-      'attest test add smoke --agent support',
-      'attest test case add smoke --input \'{"question":"ping"}\'',
-      'attest test dataset import smoke ./cases.jsonl --as regression',
+      'tasdiq test add smoke --agent support',
+      'tasdiq test case add smoke --input \'{"question":"ping"}\'',
+      'tasdiq test dataset import smoke ./cases.jsonl --as regression',
     ],
   });
 };

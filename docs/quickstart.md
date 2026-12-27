@@ -3,14 +3,14 @@
 You connect a small bot, run two cases, see one fail, fix the bot and compare the runs. It takes
 about five minutes and needs no API key and no network.
 
-First [install Attest](../README.md#install). Then use the same terminal and paste the blocks in
+First [install Tasdiq](../README.md#install). Then use the same terminal and paste the blocks in
 order.
 
 ## 1. Create a bot and two cases
 
 ```bash
-ATTEST_DEMO="$(mktemp -d "${TMPDIR:-/tmp}/attest-quickstart.XXXXXX")"
-cd "$ATTEST_DEMO"
+TASDIQ_DEMO="$(mktemp -d "${TMPDIR:-/tmp}/tasdiq-quickstart.XXXXXX")"
+cd "$TASDIQ_DEMO"
 
 cat > bot.mjs <<'EOF'
 const question = process.argv[2].toLowerCase();
@@ -32,9 +32,9 @@ case. If your own file is a CSV or uses other names than `input` and `expected`,
 ## 2. Connect the bot
 
 ```bash
-attest init . --name quickstart
-attest agent add bot --stdout text --argv-json '["node","bot.mjs","{{input}}"]'
-attest agent test bot --input 'How long does a refund take?'
+tasdiq init . --name quickstart
+tasdiq agent add bot --stdout text --argv-json '["node","bot.mjs","{{input}}"]'
+tasdiq agent test bot --input 'How long does a refund take?'
 ```
 
 `{{input}}` is replaced with the input of each case. `agent test` calls the bot once and grades
@@ -43,8 +43,8 @@ nothing. It should print `Refunds take 5 days.`
 ## 3. Add a test and run it
 
 ```bash
-attest test add faq --agent bot --cases cases.jsonl --check output-contains
-attest eval run faq
+tasdiq test add faq --agent bot --cases cases.jsonl --check output-contains
+tasdiq eval run faq
 ```
 
 `--check output-contains` passes a case when the answer contains its `expected` text. The second
@@ -61,7 +61,7 @@ Result: FAIL (exit 1)
 ## 4. Read the failure
 
 ```bash
-attest show case shipping
+tasdiq show case shipping
 ```
 
 This prints the input, the output, the expected value and the reason. The bot answered
@@ -78,7 +78,7 @@ else if (question.includes('ship')) console.log('We ship to all of Europe.');
 else console.log('Sorry, I do not know.');
 EOF
 
-attest eval run faq --baseline latest
+tasdiq eval run faq --baseline latest
 ```
 
 `--baseline latest` compares the new run with the one before it:
@@ -91,25 +91,25 @@ Result: PASS (exit 0)
 ## 6. Look at the results
 
 ```bash
-attest list runs
-attest show run latest --cases all
-attest web
+tasdiq list runs
+tasdiq show run latest --cases all
+tasdiq web
 ```
 
-`attest web` opens a local dashboard with both runs. Stop it with Ctrl+C.
+`tasdiq web` opens a local dashboard with both runs. Stop it with Ctrl+C.
 
 ## What you have now
 
 ```text
-attest.project.json                the project and a hash of each file below
-attest/agents/bot.json             how to call the bot
-attest/metrics/output-contains.json  the check
-attest/tests/faq.json              the test and its two cases
-.attest/runs.db                    the runs, ignored by git
+tasdiq.project.json                the project and a hash of each file below
+tasdiq/agents/bot.json             how to call the bot
+tasdiq/metrics/output-contains.json  the check
+tasdiq/tests/faq.json              the test and its two cases
+.tasdiq/runs.db                    the runs, ignored by git
 ```
 
 In a real project, commit the first four. To clean up this one, run
-`attest project unregister "$ATTEST_DEMO"` and delete the folder.
+`tasdiq project unregister "$TASDIQ_DEMO"` and delete the folder.
 
 ## For scripts and coding agents
 

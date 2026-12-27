@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import type { CaseExecution } from '../types.js';
-import type { StoredMetricEvaluation } from '@attest/core';
-import { justBashIsolation, type CaseEnvironment } from '@attest/executor';
+import type { StoredMetricEvaluation } from '@tasdiq/core';
+import { justBashIsolation, type CaseEnvironment } from '@tasdiq/executor';
 import { describe, expect, it, vi } from 'vitest';
 import { executeResolvedEvalPlan } from '../engine/execute-eval.js';
 import { EvalCaseStageError } from '../errors.js';

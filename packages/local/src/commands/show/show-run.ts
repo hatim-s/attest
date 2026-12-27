@@ -5,8 +5,8 @@ import {
   type CaseFilter,
   type CaseResult,
   type RunDetail,
-} from '@attest/contracts';
-import { evaluatePassGates, toSelectionResult } from '@attest/runtime';
+} from '@tasdiq/contracts';
+import { evaluatePassGates, toSelectionResult } from '@tasdiq/runtime';
 import {
   caseInputExcerpt,
   caseReason,
@@ -18,7 +18,7 @@ import {
   type CaseSummary,
   type RunRecord,
   type RunStore,
-} from '@attest/core';
+} from '@tasdiq/core';
 
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
 import { missingRun, resolveRun } from '../run-store/resolve-run.js';

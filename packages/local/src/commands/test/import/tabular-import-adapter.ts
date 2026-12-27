@@ -9,7 +9,7 @@ import {
   type DatasetImportMapping,
   type ImportFormat,
   type TestCase,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import {
   DEFAULT_IMPORT_LIMITS,
   discoverCsvHeaders,
@@ -18,7 +18,7 @@ import {
   suggestCsvMappings,
   TabularImportError,
   type ImportDiagnostic,
-} from '@attest/core';
+} from '@tasdiq/core';
 
 import { LocalError, type CallerPath } from '../../../errors/index.js';
 import { errnoCode } from '../../../internal/errno-code.js';

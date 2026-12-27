@@ -3,8 +3,8 @@ import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import { lstat, mkdir, realpath, rmdir } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
-import { PROJECT_SCHEMA_ID, type ProjectResources } from '@attest/contracts';
-import { hashCanonicalContent } from '@attest/core';
+import { PROJECT_SCHEMA_ID, type ProjectResources } from '@tasdiq/contracts';
+import { hashCanonicalContent } from '@tasdiq/core';
 import { ulid } from 'ulid';
 import { anchoredCall } from '../../internal/open-anchored.js';
 import { shellWord } from '../shared/shell-word.js';
@@ -115,23 +115,23 @@ const pathExists = Effect.fn('projectInit.pathExists')(function* (path: string) 
   );
 });
 
-/** Rejects a target that already contains an Attest manifest or a file where its folders must go. */
+/** Rejects a target that already contains an Tasdiq manifest or a file where its folders must go. */
 const assertUninitialized = Effect.fn('projectInit.assertUninitialized')(function* (root: string) {
-  const manifestPath = join(root, 'attest.project.json');
+  const manifestPath = join(root, 'tasdiq.project.json');
 
   if (yield* pathExists(manifestPath)) {
     return yield* new LocalError(
       'init_conflict',
-      'An Attest project already exists at the target.',
+      'An Tasdiq project already exists at the target.',
       {
         file: manifestPath,
-        hint: 'Use `attest project show` to inspect the existing project.',
+        hint: 'Use `tasdiq project show` to inspect the existing project.',
       },
     );
   }
 
   // Init creates neither folder, so without this check the first authoring command fails instead.
-  for (const name of ['attest', STATE_DIRECTORY]) {
+  for (const name of ['tasdiq', STATE_DIRECTORY]) {
     const path = join(root, name);
 
     const occupied = yield* anchoredCall('lstat', path, () => lstat(path)).pipe(
@@ -142,7 +142,7 @@ const assertUninitialized = Effect.fn('projectInit.assertUninitialized')(functio
     );
 
     if (occupied) {
-      return yield* new LocalError('init_conflict', `Attest needs a folder at ${name}/.`, {
+      return yield* new LocalError('init_conflict', `Tasdiq needs a folder at ${name}/.`, {
         file: path,
         hint: `Move or rename the existing \`${name}\` file, or initialize another directory.`,
       });
@@ -222,7 +222,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
   }
 
   const prepared = prepareProjectCandidate(emptyProject(ulid(), name));
-  const manifest = prepared.files.get('attest.project.json');
+  const manifest = prepared.files.get('tasdiq.project.json');
 
   if (manifest === undefined) {
     return yield* new LocalError('internal_error', 'The project candidate omitted its manifest.');
@@ -261,7 +261,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
   const initFailure = (cause: unknown) =>
     cause instanceof LocalError
       ? cause
-      : new LocalError('init_failed', 'Could not initialize the Attest project.', {
+      : new LocalError('init_failed', 'Could not initialize the Tasdiq project.', {
           file: inspected.root,
           hint: 'Check the target permissions and retry in an uninitialized directory.',
           cause,
@@ -273,7 +273,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
       let createdDirectory = false;
       let published = false;
       // Set once the published manifest is verified. From then on the manifest stays, even if
-      // registration fails, and the error tells the user to run `attest project register`.
+      // registration fails, and the error tells the user to run `tasdiq project register`.
       let verified = false;
 
       // Only expected failures map to init codes. A defect keeps its Die so the CLI reports
@@ -320,7 +320,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
                   'The project was initialized but not registered.',
                   {
                     file: options.registryPath,
-                    hint: `Run \`attest project register ${shellWord(inspected.root)}\` to register it.`,
+                    hint: `Run \`tasdiq project register ${shellWord(inspected.root)}\` to register it.`,
                     cause,
                   },
                 ),
@@ -353,7 +353,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
             rollbackPublishedManifest(inspected.root, manifest.contents).pipe(
               recoveryRequired(
                 'Initialization failed and the published manifest could not be rolled back.',
-                join(inspected.root, 'attest.project.json'),
+                join(inspected.root, 'tasdiq.project.json'),
                 'Preserve the manifest and reconcile it before retrying.',
               ),
             ),

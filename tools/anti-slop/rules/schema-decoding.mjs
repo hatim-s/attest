@@ -43,7 +43,7 @@ const schemaDecodingRule = {
     schema: [],
     messages: {
       owner:
-        'Decode schemas through @attest/contracts parseWithSchema, parseWithSchemaEffect or parseWithSchemaSync.',
+        'Decode schemas through @tasdiq/contracts parseWithSchema, parseWithSchemaEffect or parseWithSchemaSync.',
     },
   },
   create(context) {

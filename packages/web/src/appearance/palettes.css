@@ -1,0 +1,175 @@
+@font-face {
+  font-family: 'Bodoni Moda';
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('@fontsource-variable/bodoni-moda/files/bodoni-moda-latin-wght-normal.woff2')
+    format('woff2');
+}
+@font-face {
+  font-family: 'Geist';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Space Grotesk';
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2')
+    format('woff2');
+}
+@font-face {
+  font-family: 'Fraunces';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Besley';
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('@fontsource-variable/besley/files/besley-latin-wght-normal.woff2') format('woff2');
+}
+/* The same paint samples drive the WebGL stage, picker and dashboard. */
+:root {
+  --ui: Geist, system-ui, sans-serif;
+  --display: var(--ui);
+}
+[data-font='georgia'],
+[data-sample='georgia'] {
+  --display: Georgia, 'Times New Roman', serif;
+}
+[data-font='geist'],
+[data-sample='geist'] {
+  --display: Geist, system-ui, sans-serif;
+  --ui: Geist, system-ui, sans-serif;
+}
+[data-font='space'],
+[data-sample='space'] {
+  --display: 'Space Grotesk', system-ui, sans-serif;
+  --ui: 'Space Grotesk', system-ui, sans-serif;
+}
+[data-font='besley'],
+[data-sample='besley'] {
+  --display: Besley, Georgia, serif;
+}
+[data-font='fraunces'],
+[data-sample='fraunces'] {
+  --display: Fraunces, Georgia, serif;
+}
+[data-font='bodoni'],
+[data-sample='bodoni'] {
+  --display: 'Bodoni Moda', 'Times New Roman', serif;
+}
+:root:has(.tasdiq-compact[data-theme='night']),
+[data-theme='night'],
+[data-sample='night'] {
+  color-scheme: dark;
+  --ground: #23253e;
+  --glaze: #fff1d5;
+  --horse: #fff0da;
+  --rail: #fc543e;
+  --post: #a4abde;
+  --floor-shadow: #020316;
+}
+:root:has(.tasdiq-compact[data-theme='juniper']),
+[data-theme='juniper'],
+[data-sample='juniper'] {
+  color-scheme: dark;
+  --ground: #0b302c;
+  --glaze: #dcf6db;
+  --horse: #a4e4bf;
+  --rail: #f49560;
+  --post: #94b9a7;
+  --floor-shadow: #010e0f;
+}
+:root:has(.tasdiq-compact[data-theme='aubergine']),
+[data-theme='aubergine'],
+[data-sample='aubergine'] {
+  color-scheme: dark;
+  --ground: #382139;
+  --glaze: #ffe2ed;
+  --horse: #f6a9c3;
+  --rail: #f7ad47;
+  --post: #e1bdde;
+  --floor-shadow: #150617;
+}
+:root:has(.tasdiq-compact[data-theme='copper']),
+[data-theme='copper'],
+[data-sample='copper'] {
+  color-scheme: dark;
+  --ground: #322421;
+  --glaze: #ffead5;
+  --horse: #f6b578;
+  --rail: #53c8c0;
+  --post: #e6ccaf;
+  --floor-shadow: #0d0604;
+}
+:root:has(.tasdiq-compact[data-theme='eclipse']),
+[data-theme='eclipse'],
+[data-sample='eclipse'] {
+  color-scheme: dark;
+  --ground: #161d28;
+  --glaze: #e1f1ff;
+  --horse: #97c7fa;
+  --rail: #ff7864;
+  --post: #a1b5d0;
+  --floor-shadow: #030713;
+}
+:root:has(.tasdiq-compact[data-theme='celadon']),
+[data-theme='celadon'],
+[data-sample='celadon'] {
+  color-scheme: light;
+  --ground: #c5d8c8;
+  --glaze: #062b20;
+  --horse: #032c20;
+  --rail: #f02800;
+  --post: #f7f8f4;
+  --floor-shadow: #17382c;
+}
+:root:has(.tasdiq-compact[data-theme='delft']),
+[data-theme='delft'],
+[data-sample='delft'] {
+  color-scheme: light;
+  --ground: #deeaff;
+  --glaze: #112f8a;
+  --horse: #102fa5;
+  --rail: #ff5431;
+  --post: #f7f8f4;
+  --floor-shadow: #182966;
+}
+:root:has(.tasdiq-compact[data-theme='garnet']),
+[data-theme='garnet'],
+[data-sample='garnet'] {
+  color-scheme: light;
+  --ground: #ffcbd1;
+  --glaze: #630831;
+  --horse: #96032d;
+  --rail: #e68000;
+  --post: #ffede3;
+  --floor-shadow: #6f1630;
+}
+:root:has(.tasdiq-compact[data-theme='light']),
+[data-theme='light'],
+[data-sample='light'] {
+  color-scheme: light;
+  --ground: #ffffff;
+  --glaze: #141414;
+  --horse: #141414;
+}
+:root:has(.tasdiq-compact[data-theme='dark']),
+[data-theme='dark'],
+[data-sample='dark'] {
+  color-scheme: dark;
+  --ground: #0c0c0d;
+  --glaze: #f4f4f2;
+  --horse: #f4f4f2;
+}
+:root:has(.tasdiq-compact[data-theme='system']),
+[data-theme='system'],
+[data-sample='system'] {
+  color-scheme: light dark;
+  --ground: light-dark(#ffffff, #0c0c0d);
+  --glaze: light-dark(#141414, #f4f4f2);
+  --horse: var(--glaze);
+}

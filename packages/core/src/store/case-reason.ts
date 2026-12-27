@@ -4,7 +4,7 @@ import {
   isJsonObject,
   isString,
   type JsonValue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { clip, toSingleLine } from '../internal/single-line.js';
 import { formatScore } from '../records/format-score.js';
 import type { StoredStoryTurn } from './internal/record-schema.js';

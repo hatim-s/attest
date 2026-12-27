@@ -3,7 +3,7 @@ import {
   metricReasons,
   metricStderr,
   type StoredMetricEvaluation,
-} from '@attest/core/records';
+} from '@tasdiq/core/records';
 import { StatusMark } from '../../components/marks/status-mark.js';
 import { ValueBlock } from '../../components/values/value-block.js';
 import { formatCount } from '../../lib/format.js';
@@ -44,19 +44,19 @@ const CheckRow = ({ metric }: { metric: StoredMetricEvaluation }) => {
   return (
     <li data-pass={passed(metric)}>
       <StatusMark tone={passed(metric) ? 'passing' : 'failing'} />
-      <span className="attest-an">
-        <code>{metric.metricName}</code> <span className="attest-dim">{metric.kind}</span>
+      <span className="tasdiq-an">
+        <code>{metric.metricName}</code> <span className="tasdiq-dim">{metric.kind}</span>
       </span>
-      <span className="attest-dim">
+      <span className="tasdiq-dim">
         {metric.status === 'evaluated' ? `score ${formatScore(metric.score)}` : 'did not evaluate'}
       </span>
       {reasons.map((reason, index) => (
-        <p key={index} className={passed(metric) ? 'attest-why' : 'attest-why attest-hot'}>
+        <p key={index} className={passed(metric) ? 'tasdiq-why' : 'tasdiq-why tasdiq-hot'}>
           {reason}
         </p>
       ))}
       {evidence.map(({ title, value }) => (
-        <div key={title} className="attest-why">
+        <div key={title} className="tasdiq-why">
           <ValueBlock title={title} value={value} format="log" />
         </div>
       ))}
@@ -84,22 +84,22 @@ const FailedChecks = (evidence: CheckEvidence) => {
   if (count === 0) return null;
 
   return (
-    <section className="attest-ev-sec" aria-label="Failed checks">
+    <section className="tasdiq-ev-sec" aria-label="Failed checks">
       <h3>
         Failed checks{' '}
-        <span className="attest-dim">
+        <span className="tasdiq-dim">
           {count} of {evidence.metrics.length + missing.length}
         </span>
       </h3>
       {failing.length > 0 && (
-        <ul className="attest-checks">
+        <ul className="tasdiq-checks">
           {failing.map((metric) => (
             <CheckRow key={metric.metricName} metric={metric} />
           ))}
         </ul>
       )}
       {missing.length > 0 && (
-        <p className="attest-hot">Expected but not evaluated: {missing.join(', ')}.</p>
+        <p className="tasdiq-hot">Expected but not evaluated: {missing.join(', ')}.</p>
       )}
     </section>
   );
@@ -116,9 +116,9 @@ const PassedChecks = (evidence: CheckEvidence) => {
     (evidence.metrics.length === 0 && missingMetrics(evidence).length === 0)
   )
     return (
-      <section className="attest-ev-sec" aria-label="Checks">
+      <section className="tasdiq-ev-sec" aria-label="Checks">
         <h3>Checks</h3>
-        <p className="attest-dim">
+        <p className="tasdiq-dim">
           {skipped.length === 0
             ? 'No checks ran.'
             : `Not run, because there is no output to check: ${skipped.map((metric) => metric.metricName).join(', ')}.`}
@@ -129,10 +129,10 @@ const PassedChecks = (evidence: CheckEvidence) => {
   if (passing.length === 0) return null;
 
   return (
-    <section className="attest-ev-sec attest-ev-fold" aria-label="Passed checks">
-      <details className="attest-disc attest-disc-sm" open={allPassed}>
+    <section className="tasdiq-ev-sec tasdiq-ev-fold" aria-label="Passed checks">
+      <details className="tasdiq-disc tasdiq-disc-sm" open={allPassed}>
         <summary>{formatCount(passing.length, 'passed check')}</summary>
-        <ul className="attest-checks">
+        <ul className="tasdiq-checks">
           {passing.map((metric) => (
             <CheckRow key={metric.metricName} metric={metric} />
           ))}

@@ -1,34 +1,34 @@
 # Cloud commands
 
-Attest Cloud is the hosted dashboard. You run evaluations on your machine or in CI and upload the results.
+Tasdiq Cloud is the hosted dashboard. You run evaluations on your machine or in CI and upload the results.
 Some deployments can also run evaluations themselves. The others answer `execution_unavailable` to
 `cloud run`.
 
 ## Sign in and link a project
 
-In a folder with an Attest project:
+In a folder with an Tasdiq project:
 
 ```sh
-attest cloud login --url https://YOUR-CLOUD-ORIGIN
-attest cloud project create 'Support evaluation'
-attest cloud link PROJECT_ID
-attest cloud upload
+tasdiq cloud login --url https://YOUR-CLOUD-ORIGIN
+tasdiq cloud project create 'Support evaluation'
+tasdiq cloud link PROJECT_ID
+tasdiq cloud upload
 ```
 
 `login` prints an address and a short code. Approve it in your browser. The session is stored in
-`~/.attest/cloud/credentials.json`, or under [`ATTEST_HOME`](https://github.com/hatim-s/attest/blob/main/docs/ENV.md#attest-home-directory),
-and works only for that origin. `attest cloud logout` revokes it and deletes it.
+`~/.tasdiq/cloud/credentials.json`, or under [`TASDIQ_HOME`](https://github.com/hatim-s/attest/blob/main/docs/ENV.md#tasdiq-home-directory),
+and works only for that origin. `tasdiq cloud logout` revokes it and deletes it.
 
-`project create` prints the project id. `attest cloud project list` shows the projects of your account.
-`link` stores the origin, the project id and the state of the last sync in `.attest/cloud.json`. It does not
+`project create` prints the project id. `tasdiq cloud project list` shows the projects of your account.
+`link` stores the origin, the project id and the state of the last sync in `.tasdiq/cloud.json`. It does not
 replace a link to another project.
 
 ## Upload local results
 
 ```sh
-attest cloud upload
-attest cloud upload RUN_ID --output json
-attest eval run --all --upload
+tasdiq cloud upload
+tasdiq cloud upload RUN_ID --output json
+tasdiq eval run --all --upload
 ```
 
 `upload` takes a run id and uses the newest finished run without one. It prints the dashboard URL. JSON has
@@ -46,17 +46,17 @@ test failed. The URL or the upload error goes to stderr. The exit code is still 
 Create a token on your machine, in a linked project:
 
 ```sh
-attest cloud token create --name ci
-attest cloud token list
-attest cloud token revoke TOKEN_ID
+tasdiq cloud token create --name ci
+tasdiq cloud token list
+tasdiq cloud token revoke TOKEN_ID
 ```
 
 `create` prints the secret once. It starts with `atp_`. A token can only upload results to its own project.
 These three commands need your saved session, so they stop with `token_scope` while the variables below are
 set.
 
-In CI, set `ATTEST_CLOUD_URL` to the origin and `ATTEST_CLOUD_TOKEN` to the secret, from your CI secret
-manager. Then add `--upload` to `attest eval run`. CI needs no link, because the token names the project. If
+In CI, set `TASDIQ_CLOUD_URL` to the origin and `TASDIQ_CLOUD_TOKEN` to the secret, from your CI secret
+manager. Then add `--upload` to `tasdiq eval run`. CI needs no link, because the token names the project. If
 there is a link, it must be for the same project.
 
 The two variables replace a saved session. Setting only one of them is an error.
@@ -64,18 +64,18 @@ The two variables replace a saved session. Setting only one of them is an error.
 ## Push and pull a project
 
 ```sh
-attest cloud push --confirm-no-secrets
-attest cloud pull
-attest cloud pull --revision REVISION_ID
+tasdiq cloud push --confirm-no-secrets
+tasdiq cloud pull
+tasdiq cloud pull --revision REVISION_ID
 ```
 
 `push` uploads the manifest, the files it names and the code of custom metrics as a new revision. It does not
-read `.env`, `.attest` or any other file. Attest rejects credentials in the request fields it knows, but it
+read `.env`, `.tasdiq` or any other file. Tasdiq rejects credentials in the request fields it knows, but it
 cannot find every secret in text or code. Read your cases, request templates and metric code first, and then
 pass `--confirm-no-secrets`. You need the flag only when files changed. A push must fit in 5 MiB, and files
 must be UTF-8 text.
 
-A custom metric that runs in the cloud must be one TypeScript or Python file in `attest/metrics/code/`. Its
+A custom metric that runs in the cloud must be one TypeScript or Python file in `tasdiq/metrics/code/`. Its
 command must be `bun`, `python3` or `python` and that path, with no other arguments. It cannot import your
 own modules or installed packages.
 
@@ -88,16 +88,16 @@ differs also counts as a conflict.
 This needs a deployment that can run evaluations.
 
 ```sh
-attest cloud run faq
-attest cloud status RUN_ID
-attest cloud result RUN_ID
-attest cloud events RUN_ID --after CURSOR
-attest cloud cancel RUN_ID
+tasdiq cloud run faq
+tasdiq cloud status RUN_ID
+tasdiq cloud result RUN_ID
+tasdiq cloud events RUN_ID --after CURSOR
+tasdiq cloud cancel RUN_ID
 ```
 
 `run` submits the linked revision and returns at once. Closing the terminal does not cancel the run. It takes
 test ids or `--all`, and the same `--case`, `--tag`, `--folder`, `--dataset`, `--sample`, `--seed`,
-`--concurrency` and `--timeout` as [`attest eval run`](./eval-runs.md). `--revision` runs an older revision.
+`--concurrency` and `--timeout` as [`tasdiq eval run`](./eval-runs.md). `--revision` runs an older revision.
 
 It prints a retry key before it submits. If the connection drops, repeat the command with
 `--idempotency-key KEY` to get the same run instead of a second one. A different selection or revision needs a

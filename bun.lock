@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "attest-monorepo",
+      "name": "tasdiq-monorepo",
       "devDependencies": {
         "@effect/tsgo": "0.67.5",
         "@types/node": "^22",
@@ -17,20 +17,20 @@
       },
     },
     "conformance": {
-      "name": "@attest/conformance",
+      "name": "@tasdiq/conformance",
       "version": "0.0.0",
       "devDependencies": {
-        "@attest/contracts": "workspace:*",
+        "@tasdiq/contracts": "workspace:*",
         "effect": "4.1.2",
         "fast-check": "^4",
       },
     },
     "packages/api": {
-      "name": "@attest/api",
+      "name": "@tasdiq/api",
       "version": "0.1.0-alpha.0",
       "dependencies": {
-        "@attest/contracts": "workspace:*",
-        "@attest/core": "workspace:*",
+        "@tasdiq/contracts": "workspace:*",
+        "@tasdiq/core": "workspace:*",
         "hono": "^4.13.0",
       },
       "devDependencies": {
@@ -42,28 +42,28 @@
       },
     },
     "packages/cli": {
-      "name": "@attest/cli",
+      "name": "@tasdiq/cli",
       "version": "0.1.0-alpha.0",
       "bin": {
-        "attest": "./dist/cli.js",
+        "tasdiq": "./dist/cli.js",
       },
       "dependencies": {
-        "@attest/contracts": "workspace:*",
-        "@attest/core": "workspace:*",
-        "@attest/local": "workspace:*",
+        "@tasdiq/contracts": "workspace:*",
+        "@tasdiq/core": "workspace:*",
+        "@tasdiq/local": "workspace:*",
         "commander": "^15.0.0",
         "effect": "4.1.2",
       },
       "devDependencies": {
-        "@attest/client": "workspace:*",
+        "@tasdiq/client": "workspace:*",
         "vitest": "^3",
       },
     },
     "packages/client": {
-      "name": "@attest/client",
+      "name": "@tasdiq/client",
       "version": "0.1.0-alpha.0",
       "dependencies": {
-        "@attest/contracts": "workspace:*",
+        "@tasdiq/contracts": "workspace:*",
         "effect": "4.1.2",
       },
       "devDependencies": {
@@ -71,7 +71,7 @@
       },
     },
     "packages/contracts": {
-      "name": "@attest/contracts",
+      "name": "@tasdiq/contracts",
       "version": "0.1.0-alpha.0",
       "devDependencies": {
         "ajv": "^8",
@@ -83,10 +83,10 @@
       },
     },
     "packages/core": {
-      "name": "@attest/core",
+      "name": "@tasdiq/core",
       "version": "0.1.0-alpha.0",
       "dependencies": {
-        "@attest/contracts": "workspace:*",
+        "@tasdiq/contracts": "workspace:*",
       },
       "devDependencies": {
         "effect": "4.1.2",
@@ -97,10 +97,10 @@
       },
     },
     "packages/executor": {
-      "name": "@attest/executor",
+      "name": "@tasdiq/executor",
       "version": "0.1.0-alpha.0",
       "dependencies": {
-        "@attest/contracts": "workspace:*",
+        "@tasdiq/contracts": "workspace:*",
         "@types/async-retry": "1.4.9",
         "@vercel/sandbox": "3.3.0",
       },
@@ -119,16 +119,16 @@
       ],
     },
     "packages/local": {
-      "name": "@attest/local",
+      "name": "@tasdiq/local",
       "version": "0.1.0-alpha.0",
       "dependencies": {
-        "@attest/api": "workspace:*",
-        "@attest/contracts": "workspace:*",
-        "@attest/core": "workspace:*",
-        "@attest/executor": "workspace:*",
-        "@attest/runtime": "workspace:*",
-        "@attest/web": "workspace:*",
         "@hono/node-server": "^2.1.0",
+        "@tasdiq/api": "workspace:*",
+        "@tasdiq/contracts": "workspace:*",
+        "@tasdiq/core": "workspace:*",
+        "@tasdiq/executor": "workspace:*",
+        "@tasdiq/runtime": "workspace:*",
+        "@tasdiq/web": "workspace:*",
         "hono": "^4.13.0",
         "kysely": "^0.29.4",
         "ulid": "^3.0.2",
@@ -142,15 +142,15 @@
       },
     },
     "packages/runtime": {
-      "name": "@attest/runtime",
+      "name": "@tasdiq/runtime",
       "version": "0.1.0-alpha.0",
       "dependencies": {
-        "@attest/contracts": "workspace:*",
-        "@attest/core": "workspace:*",
-        "@attest/executor": "workspace:*",
         "@tanstack/ai": "0.43.0",
         "@tanstack/ai-anthropic": "0.16.4",
         "@tanstack/ai-openai": "0.18.0",
+        "@tasdiq/contracts": "workspace:*",
+        "@tasdiq/core": "workspace:*",
+        "@tasdiq/executor": "workspace:*",
         "ajv": "^8.20.0",
       },
       "devDependencies": {
@@ -163,25 +163,34 @@
       },
     },
     "packages/schemas": {
-      "name": "@attest/schemas",
+      "name": "@tasdiq/schemas",
       "version": "0.1.0-alpha.0",
       "devDependencies": {
-        "@attest/contracts": "workspace:*",
+        "@tasdiq/contracts": "workspace:*",
       },
     },
     "packages/site": {
-      "name": "@attest/site",
+      "name": "@tasdiq/site",
       "version": "0.0.0",
+      "devDependencies": {
+        "esbuild": "0.28.1",
+        "three": "0.188.0",
+      },
     },
     "packages/web": {
-      "name": "@attest/web",
+      "name": "@tasdiq/web",
       "version": "0.1.0-alpha.0",
       "devDependencies": {
-        "@attest/api": "workspace:*",
-        "@attest/contracts": "workspace:*",
-        "@attest/core": "workspace:*",
+        "@fontsource-variable/besley": "^6.0.0",
+        "@fontsource-variable/bodoni-moda": "^6.0.0",
+        "@fontsource-variable/fraunces": "^6.0.1",
+        "@fontsource-variable/geist": "^6.0.1",
+        "@fontsource-variable/space-grotesk": "^6.0.1",
         "@tanstack/react-query": "^5.101.4",
         "@tanstack/react-router": "^1.170.45",
+        "@tasdiq/api": "workspace:*",
+        "@tasdiq/contracts": "workspace:*",
+        "@tasdiq/core": "workspace:*",
         "@types/react": "^19.2.18",
         "@types/react-dom": "^19.2.4",
         "@vitejs/plugin-react": "^6.0.5",
@@ -200,30 +209,6 @@
     "@ag-ui/core": ["@ag-ui/core@0.1.1-canary.beta.0", "", { "peerDependencies": { "zod": "^3.25.18 || ^4.0.0" }, "optionalPeers": ["zod"] }, "sha512-zcP3RH5p3HJTZ0kyQxNOL1blnVFTDpaShitR7UMS/thwFdl48V6CAG+WQBcYEu/dfa8mKonRez88N0Ok+nEI+w=="],
 
     "@anthropic-ai/sdk": ["@anthropic-ai/sdk@0.97.1", "", { "dependencies": { "json-schema-to-ts": "^3.1.1", "standardwebhooks": "^1.0.0" }, "peerDependencies": { "zod": "^3.25.0 || ^4.0.0" }, "optionalPeers": ["zod"], "bin": { "anthropic-ai-sdk": "bin/cli" } }, "sha512-wOf7AUeJPitcVpvKO4UMu63mWH5SaVipkGd7OOQJt/G6VYGlV8D2Gp9dLxOrttDJh/9gqPqdaBwDGcBevumeAg=="],
-
-    "@attest/api": ["@attest/api@workspace:packages/api"],
-
-    "@attest/cli": ["@attest/cli@workspace:packages/cli"],
-
-    "@attest/client": ["@attest/client@workspace:packages/client"],
-
-    "@attest/conformance": ["@attest/conformance@workspace:conformance"],
-
-    "@attest/contracts": ["@attest/contracts@workspace:packages/contracts"],
-
-    "@attest/core": ["@attest/core@workspace:packages/core"],
-
-    "@attest/executor": ["@attest/executor@workspace:packages/executor"],
-
-    "@attest/local": ["@attest/local@workspace:packages/local"],
-
-    "@attest/runtime": ["@attest/runtime@workspace:packages/runtime"],
-
-    "@attest/schemas": ["@attest/schemas@workspace:packages/schemas"],
-
-    "@attest/site": ["@attest/site@workspace:packages/site"],
-
-    "@attest/web": ["@attest/web@workspace:packages/web"],
 
     "@babel/runtime": ["@babel/runtime@7.29.7", "", {}, "sha512-Nq8OhGWiZIZGV6hLHoyAKLLcJihP/xFeBMGJoUrxTX2psI8dCifzLhZISFb+VWS3wFMRDmCGw5R+dOySCqPLhw=="],
 
@@ -314,6 +299,16 @@
     "@eslint/object-schema": ["@eslint/object-schema@2.1.7", "", {}, "sha512-VtAOaymWVfZcmZbp6E2mympDIHvyjXs/12LqWYjVw6qjrfF+VK+fyG33kChz3nnK+SU5/NeHOqrTEHS8sXO3OA=="],
 
     "@eslint/plugin-kit": ["@eslint/plugin-kit@0.4.1", "", { "dependencies": { "@eslint/core": "^0.17.0", "levn": "^0.4.1" } }, "sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA=="],
+
+    "@fontsource-variable/besley": ["@fontsource-variable/besley@6.0.0", "", {}, "sha512-kNFyw4RbeskYAWcbOHU3XG3R37qHxjh389GRfEqTg0f1JmwFYaDQp6ae3IYjTx9lT0grQJmY6G0RG8iiYF17Nw=="],
+
+    "@fontsource-variable/bodoni-moda": ["@fontsource-variable/bodoni-moda@6.0.0", "", {}, "sha512-GZzd3eTezwHWBPZ5xxlEkTIi/hZF3cyViyf0L3xvhLcBWg6PzLu30gtuUPUMMOIR2hxuMIB0BMUBcNyn5ZeMMw=="],
+
+    "@fontsource-variable/fraunces": ["@fontsource-variable/fraunces@6.0.1", "", {}, "sha512-pJIQNJ5Wkg0HlNkhGlqeSHkOKeHlJPhYE9kDREBEk2+WXuKY4npe7rAE4WpollFdsx25KcuEdba3Fi+r8TCZVw=="],
+
+    "@fontsource-variable/geist": ["@fontsource-variable/geist@6.0.1", "", {}, "sha512-4/ativG71vj54y7bqfHT6PvSzTmKAIQSg8h9ESi0PeSIdCzwrlrcGW/H9P3yE9UkJ3V1ef6U5XSqrZyKzYzgYw=="],
+
+    "@fontsource-variable/space-grotesk": ["@fontsource-variable/space-grotesk@6.0.1", "", {}, "sha512-Ao3YgLXRRPgzwOa57VNGdGcLIoc/bIf8AGRt70Tz3+YoWTKUZAY1540aO3QkX5L5Yj345ze+1vh4AkQS8LimxA=="],
 
     "@hono/node-server": ["@hono/node-server@2.1.0", "", { "peerDependencies": { "hono": "^4" } }, "sha512-XovyyCCnBzW+zKu+z/zq8hwNs4KOR5rEMAOxo2f40Q5xoOI37IMm6MIg2COOUtUApo0i6850MTBKH2u4QLGIqg=="],
 
@@ -460,6 +455,30 @@
     "@tanstack/router-core": ["@tanstack/router-core@1.171.38", "", { "dependencies": { "@tanstack/history": "1.162.5", "cookie-es": "^3.0.0", "seroval": "^1.6.7", "seroval-plugins": "^1.6.7" } }, "sha512-XRZVxiO6BIexICmEo3XfPmpoyyLhbjgaMJsONz4gIf5oYys0UiaG1BJGRyj9x8QZPDZcBhvAMuTYN70wSxV0gA=="],
 
     "@tanstack/store": ["@tanstack/store@0.11.2", "", {}, "sha512-sJ4mjol8uQsHV0gOJzzjwXfh2Fwm+Sz0+8deqiTm4jGbMdjzNSW+xZCFm0kUa870uhd8yi+DpKnZb5Kc4apa0Q=="],
+
+    "@tasdiq/api": ["@tasdiq/api@workspace:packages/api"],
+
+    "@tasdiq/cli": ["@tasdiq/cli@workspace:packages/cli"],
+
+    "@tasdiq/client": ["@tasdiq/client@workspace:packages/client"],
+
+    "@tasdiq/conformance": ["@tasdiq/conformance@workspace:conformance"],
+
+    "@tasdiq/contracts": ["@tasdiq/contracts@workspace:packages/contracts"],
+
+    "@tasdiq/core": ["@tasdiq/core@workspace:packages/core"],
+
+    "@tasdiq/executor": ["@tasdiq/executor@workspace:packages/executor"],
+
+    "@tasdiq/local": ["@tasdiq/local@workspace:packages/local"],
+
+    "@tasdiq/runtime": ["@tasdiq/runtime@workspace:packages/runtime"],
+
+    "@tasdiq/schemas": ["@tasdiq/schemas@workspace:packages/schemas"],
+
+    "@tasdiq/site": ["@tasdiq/site@workspace:packages/site"],
+
+    "@tasdiq/web": ["@tasdiq/web@workspace:packages/web"],
 
     "@tokenizer/inflate": ["@tokenizer/inflate@0.4.1", "", { "dependencies": { "debug": "^4.4.3", "token-types": "^6.1.1" } }, "sha512-2mAv+8pkG6GIZiF1kNg1jAjh27IDxEPKwdGul3snfztFerfPGI1LjDezZp3i7BElXompqEtPmoPx6c2wgtWsOA=="],
 
@@ -976,6 +995,8 @@
     "tar-stream": ["tar-stream@3.1.7", "", { "dependencies": { "b4a": "^1.6.4", "fast-fifo": "^1.2.0", "streamx": "^2.15.0" } }, "sha512-qJj60CXt7IU1Ffyc3NJMjh6EkuCFej46zUqJ4J7pqYlThyd9bO0XBTmcOIhSzZJVWfsLks0+nle/j538YAW9RQ=="],
 
     "text-decoder": ["text-decoder@1.2.7", "", { "dependencies": { "b4a": "^1.6.4" } }, "sha512-vlLytXkeP4xvEq2otHeJfSQIRyWxo/oZGEbXrtEEF9Hnmrdly59sUbzZ/QgyWuLYHctCHxFF4tRQZNQ9k60ExQ=="],
+
+    "three": ["three@0.188.0", "", {}, "sha512-GaivmqgAanchd5Jcw3qV2BY6HwWjkJsYDIuG7MHFNAiVFqrJJjgUtZR+wfCNNIfoWb7pFGcI5nywzfeyvCamYg=="],
 
     "tinybench": ["tinybench@2.9.0", "", {}, "sha512-0+DUvqWMValLmha6lr4kD8iAMK1HzV0/aKnCtWb9v9641TnP/MFb7Pc2bxoxQjTXAErryXVgUOfv2YqNllqGeg=="],
 

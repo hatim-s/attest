@@ -16,7 +16,7 @@ Run workspace commands from the repository root. To run one package script, use
 | `generate:schemas` | Regenerates JSON schemas from contracts.                                                                                    |
 | `format:check`     | Checks repository formatting with Prettier.                                                                                 |
 | `format`           | Formats repository files with Prettier.                                                                                     |
-| `bench:eval`       | Times `attest eval run` end to end on a generated project. Build first. See [Eval benchmark](#eval-benchmark).              |
+| `bench:eval`       | Times `tasdiq eval run` end to end on a generated project. Build first. See [Eval benchmark](#eval-benchmark).              |
 
 ## Application packages
 
@@ -48,9 +48,9 @@ Run workspace commands from the repository root. To run one package script, use
 | `typecheck` | web         | Checks dashboard source and tests.                                        |
 | `test`      | web         | Runs focused dashboard tests.                                             |
 | `dev`       | site        | Serves the marketing page at `http://127.0.0.1:8735`.                     |
-| `build`     | site        | Copies the marketing page into `dist/index.html`.                         |
+| `build`     | site        | Bundles the page, scene and model into `dist/index.html`.                 |
 | `preview`   | site        | Serves the built marketing page on the same loopback address.             |
-| `typecheck` | site        | Checks the dev and preview server script.                                 |
+| `typecheck` | site        | Checks the site build and preview server.                                 |
 | `test`      | conformance | Runs public protocol fixtures.                                            |
 | `test:fuzz` | conformance | Runs parser fuzzing with `FUZZ=1`.                                        |
 | `typecheck` | conformance | Checks conformance source.                                                |
@@ -73,9 +73,9 @@ Runtime also provides `test:node` and `test:bun`. They run the same compiled eva
 
 `bun run bench:eval --cases 200 --runs 3 [--concurrency <n>]` generates a throwaway project in
 a temp dir, then runs `node packages/cli/dist/cli.js eval run` against it. The project has one
-native CLI agent (`/bin/echo` printing a fixed `attest.agent-invocation` response) and three
+native CLI agent (`/bin/echo` printing a fixed `tasdiq.agent-invocation` response) and three
 assertion metrics, so the run needs no network and no LLM. Each timed run starts with an empty
-`.attest/` directory. The script also times `--help` and a one-case eval as the startup floor.
+`.tasdiq/` directory. The script also times `--help` and a one-case eval as the startup floor.
 
 Stdout is one JSON object with min, median and raw samples for each measure, plus ms per case.
 Stderr has a short table. `concurrency` in the report is the value the CLI resolved, read from the
@@ -83,7 +83,7 @@ Stderr has a short table. `concurrency` in the report is the value the CLI resol
 (`DEFAULT_EVAL_CONCURRENCY` in `packages/core/src/eval/eval-resolver.ts`). Timed runs pass
 `--timeout 30m` to bound the benchmark. Project setup is not timed.
 
-Every CLI call runs with `ATTEST_HOME` set inside the temp dir, so the benchmark never writes to
+Every CLI call runs with `TASDIQ_HOME` set inside the temp dir, so the benchmark never writes to
 your project registry. The script deletes its temp dir when it finishes, fails, or receives
 SIGINT or SIGTERM (exit 130 or 143).
 
@@ -92,7 +92,7 @@ SIGINT or SIGTERM (exit 130 or 143).
 Every `typecheck` script, the eight package `build` scripts and `typecheck:scripts`
 run `effect-tsgo tsc@7.0.2`. Effect language service errors and warnings fail
 these scripts; [EFFECT.md](EFFECT.md#language-service) describes the setup. The web
-build bundles with Bun and the site build copies a file, so neither runs tsc.
+build bundles with Bun and the site build bundles with esbuild, so neither runs tsc.
 `effect-tsgo` runs the TypeScript 7.0.2 build from its platform package and
 ignores any `tsc` binary on PATH. `typescript7`, an exact npm alias for
 `typescript@7.0.2`, stays installed for editors. The ordinary `typescript@5.9.3`

@@ -1,6 +1,6 @@
 import { reportRunHistory, type RunHistoryNotice } from '../../run/reconcile-interrupted-runs.js';
 import * as Effect from 'effect/Effect';
-import type { CaseFilter, JsonValue } from '@attest/contracts';
+import type { CaseFilter, JsonValue } from '@tasdiq/contracts';
 
 import type { LoadedProject } from '../../project/project-loader/index.js';
 import type { CommandResult, ResourceShowResult } from '../shared/command-result.js';

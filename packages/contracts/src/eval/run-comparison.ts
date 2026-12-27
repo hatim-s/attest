@@ -24,7 +24,7 @@ const metricChangeSchema = Schema.Struct({
   pass_transition: Schema.Literals(['unchanged', 'gained', 'lost']),
 });
 
-/** Two stored runs compared case by case, as `attest diff` prints them. */
+/** Two stored runs compared case by case, as `tasdiq diff` prints them. */
 const runComparisonSchema = Schema.Struct({
   baseline_run_id: Schema.NonEmptyString,
   candidate_run_id: Schema.NonEmptyString,

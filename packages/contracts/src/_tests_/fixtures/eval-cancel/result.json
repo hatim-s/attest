@@ -1,5 +1,5 @@
 {
-  "schema": "attest.cli-result",
+  "schema": "tasdiq.cli-result",
   "ok": true,
   "command": "eval.cancel",
   "project_hash_before": null,
