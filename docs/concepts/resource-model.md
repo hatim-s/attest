@@ -32,7 +32,7 @@ references, hashes, canonical paths, and duplicate ids.
 
 [File layout](../reference/file-layout.md) lists the path of each file.
 
-Ids use lower-case kebab case and are unique within a resource type. References use ids,
+Ids use lower-case kebab case, have at most 200 characters and are unique within a resource type. References use ids,
 not filesystem paths: a test names one `agent_id`, attaches datasets by `dataset_id`, and
 attaches metrics by `metric_id`. Renames and removals therefore validate or update the
 whole reference graph atomically.

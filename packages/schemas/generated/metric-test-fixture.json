@@ -322,6 +322,7 @@
           ]
         },
         "id": {
+          "maxLength": 200,
           "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
           "type": "string"
         },
@@ -343,6 +344,7 @@
                     ]
                   },
                   "metric_id": {
+                    "maxLength": 200,
                     "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                     "type": "string"
                   },
@@ -420,6 +422,7 @@
                                       ]
                                     },
                                     "metric_id": {
+                                      "maxLength": 200,
                                       "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                       "type": "string"
                                     },
@@ -489,6 +492,7 @@
                                       ]
                                     },
                                     "metric_id": {
+                                      "maxLength": 200,
                                       "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
                                       "type": "string"
                                     },

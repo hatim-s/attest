@@ -156,7 +156,7 @@ tests. Dataset attachment tag filters still apply before this population is form
 
 `--sample N` selects up to N cases without replacement. If fewer match, all matching cases run.
 Zero matches fail before execution. `--seed` requires `--sample`; an omitted seed is generated
-and recorded. The versioned `hash-rank-v1` algorithm ranks SHA-256 hashes of the JSON tuple
+and recorded. A seed has at most 200 characters. The versioned `hash-rank-v1` algorithm ranks SHA-256 hashes of the JSON tuple
 `[algorithm, seed, test_id, case_id]`, takes the lowest N, and restores configured case order.
 The same seed and candidate identities reproduce membership regardless of input enumeration.
 Changing the population can change membership; the persisted selected identities are the record

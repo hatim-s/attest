@@ -265,6 +265,35 @@ it('compares a run with the baseline it was given', async () => {
   });
 }, 60_000);
 
+it('says which field is too long', async () => {
+  const root = await createAnswerProject();
+  const long = 'a'.repeat(201);
+
+  const added = await runCommand(root, [
+    'test',
+    'case',
+    'add',
+    'first',
+    '--id',
+    long,
+    '--input',
+    '1',
+  ]);
+  expect(added.exitCode).toBe(2);
+  expect(added.errors.join('\n')).toContain('/case/id: must have at most 200 characters');
+
+  await writeFile(join(root, 'long.json'), JSON.stringify([{ id: long, input: 1 }]));
+  const imported = await runCommand(root, [
+    ...['test', 'dataset', 'import', 'first', './long.json', '--as', 'long'],
+  ]);
+  expect(imported.exitCode).toBe(1);
+  expect(imported.errors.join('\n')).toContain('must have at most 200 characters');
+
+  const seeded = await runCommand(root, ['eval', 'run', 'first', '--sample', '1', '--seed', long]);
+  expect(seeded.exitCode).toBe(2);
+  expect(seeded.errors.join('\n')).toContain('`--seed` must have at most 200 characters.');
+}, 60_000);
+
 it('names the option or command a usage error was probably after', async () => {
   const option = await runCommand(process.cwd(), ['agent', 'add', 'x', '--url', 'http://h/']);
   expect(option.exitCode).toBe(2);
