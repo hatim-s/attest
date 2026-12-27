@@ -9,6 +9,7 @@ import { formatCount, formatStarted } from '../../lib/format.js';
 import { RunPageHeading, RunPagePending } from './run-page-heading.js';
 import { runResult } from '../eval-run/run-verdict.js';
 import '../../styles/compact/pages.css';
+import { ROW_LINK, rowLinkProps } from '../../lib/row-link.js';
 import '../../styles/compact/runs.css';
 
 const route = getRouteApi('/projects/$projectKey/runs/$runId');
@@ -27,7 +28,7 @@ const ProjectRunPage = () => {
   const running = run.data?.status === 'running';
   const suites = useQuery(runSuitesQueryOptions(source, projectKey, runId, running));
 
-  if (run.data === undefined) return <RunPagePending runId={runId} error={run.error} />;
+  if (run.data === undefined) return <RunPagePending runId={runId} run={run} />;
 
   const evals = suites.data?.suites ?? [];
 
@@ -50,7 +51,11 @@ const ProjectRunPage = () => {
             Loading the evals in this run...
           </p>
         ) : (
-          <EmptyState title="Could not load this run's evals" description={suites.error.message} />
+          <EmptyState
+            title="Could not load this run's evals"
+            description={suites.error.message}
+            action={{ label: 'Try again', onAction: () => void suites.refetch() }}
+          />
         )
       ) : evals.length === 0 ? (
         <EmptyState
@@ -73,9 +78,10 @@ const ProjectRunPage = () => {
             </thead>
             <tbody>
               {evals.map((slice) => (
-                <tr key={slice.suiteName}>
+                <tr key={slice.suiteName} {...rowLinkProps}>
                   <td>
                     <Link
+                      {...ROW_LINK}
                       className="attest-rowlink"
                       to="/projects/$projectKey/evals/$suiteName/runs/$runId"
                       params={{ projectKey, suiteName: slice.suiteName, runId }}

@@ -11,6 +11,7 @@ import { formatStarted, shortRunId } from '../../lib/format.js';
 import { wholeRunResult } from '../eval-run/run-verdict.js';
 import { NewRunButton } from '../new-run/new-run-button.js';
 import '../../styles/compact/pages.css';
+import { ROW_LINK, rowLinkProps } from '../../lib/row-link.js';
 import '../../styles/compact/runs.css';
 
 const route = getRouteApi('/projects/$projectKey/runs');
@@ -53,7 +54,11 @@ const AllRunsPage = () => {
             Loading runs...
           </p>
         ) : (
-          <EmptyState title="Could not load runs" description={runs.error.message} />
+          <EmptyState
+            title="Could not load runs"
+            description={runs.error.message}
+            action={{ label: 'Try again', onAction: () => void runs.refetch() }}
+          />
         )
       ) : rows.length === 0 ? (
         <EmptyState
@@ -76,9 +81,10 @@ const AllRunsPage = () => {
             </thead>
             <tbody>
               {rows.map((run) => (
-                <tr key={run.id}>
+                <tr key={run.id} {...rowLinkProps}>
                   <td>
                     <Link
+                      {...ROW_LINK}
                       className="attest-rowlink attest-mono"
                       to="/projects/$projectKey/runs/$runId"
                       params={{ projectKey, runId: run.id }}

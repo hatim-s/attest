@@ -15,6 +15,7 @@ import {
   createRoute,
   createRouter,
   redirect,
+  useRouter,
   type RouterHistory,
   type ErrorComponentProps,
 } from '@tanstack/react-router';
@@ -237,6 +238,9 @@ const routeTree = rootRoute.addChildren([
 
 /** A bad URL names the parameter that failed; any other error shows its own message. */
 const RouteError = ({ error }: ErrorComponentProps) => {
+  const router = useRouter();
+  const badAddress = error instanceof Error && error.cause instanceof SchemaDecodeError;
+
   const description =
     error instanceof Error && error.cause instanceof SchemaDecodeError
       ? `Invalid dashboard URL. ${error.cause.issues.map((issue) => issue.message).join(' ')}`
@@ -244,7 +248,16 @@ const RouteError = ({ error }: ErrorComponentProps) => {
         ? error.message
         : 'Something went wrong.';
 
-  return <EmptyState title="This page could not load" description={description} />;
+  return (
+    <EmptyState
+      title="This page could not load"
+      description={description}
+      // Another try cannot fix an address that does not parse.
+      action={
+        badAddress ? undefined : { label: 'Try again', onAction: () => void router.invalidate() }
+      }
+    />
+  );
 };
 
 /** Uses hash history in the dashboard and accepts memory history for non-browser callers. */

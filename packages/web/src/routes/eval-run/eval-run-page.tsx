@@ -75,7 +75,7 @@ const EvalRunPage = () => {
     enabled: run.data !== undefined,
   });
 
-  if (run.data === undefined) return <RunPagePending runId={runId} error={run.error} />;
+  if (run.data === undefined) return <RunPagePending runId={runId} run={run} />;
 
   const slice = suites.data?.suites.find((item) => item.suiteName === suiteName);
   const rows = cases.data?.pages.flatMap((page) => page.items) ?? [];
@@ -92,7 +92,11 @@ const EvalRunPage = () => {
         <RunMeta run={run.data} />
       </RunPageHeading>
       {suites.error !== null && suites.data === undefined && (
-        <EmptyState title="Could not load this run's results" description={suites.error.message} />
+        <EmptyState
+          title="Could not load this run's results"
+          description={suites.error.message}
+          action={{ label: 'Try again', onAction: () => void suites.refetch() }}
+        />
       )}
       {suites.data !== undefined && slice === undefined && (
         <EmptyState

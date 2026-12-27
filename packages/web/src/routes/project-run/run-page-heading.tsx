@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { UseQueryResult } from '@tanstack/react-query';
 import type { EvalSlice, RunRecord } from '@attest/core/records';
 import { EmptyState } from '../../components/empty/empty-state.js';
 import { RunLifecycle } from '../../components/marks/run-lifecycle.js';
@@ -44,13 +45,23 @@ const RunPageHeading = ({ projectKey, run, shown, evalCount, children }: RunPage
 };
 
 /** Displays the initial run read on both detail routes. */
-const RunPagePending = ({ runId, error }: { runId: string; error: Error | null }) =>
-  error === null ? (
+const RunPagePending = ({
+  runId,
+  run,
+}: {
+  runId: string;
+  run: Pick<UseQueryResult, 'error' | 'refetch'>;
+}) =>
+  run.error === null ? (
     <p className="attest-loading" role="status">
       Loading run {shortRunId(runId)}...
     </p>
   ) : (
-    <EmptyState title="Could not load this run" description={error.message} />
+    <EmptyState
+      title="Could not load this run"
+      description={run.error.message}
+      action={{ label: 'Try again', onAction: () => void run.refetch() }}
+    />
   );
 
 export { RunPageHeading, RunPagePending };

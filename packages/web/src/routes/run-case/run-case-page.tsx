@@ -223,7 +223,11 @@ const RunCasePage = () => {
             Loading case {caseId}...
           </p>
         ) : (
-          <EmptyState title="Could not load this case" description={record.error.message} />
+          <EmptyState
+            title="Could not load this case"
+            description={record.error.message}
+            action={{ label: 'Try again', onAction: () => void record.refetch() }}
+          />
         )
       ) : (
         <CaseEvidence key={caseId} record={record.data} />
