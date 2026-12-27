@@ -86,7 +86,7 @@ failing score returns `ok: true`, `verdict: "fail"`, and exit code `1`.
 ## Local files and execution
 
 Commit `attest.project.json` and the authored resources under `attest/` with your
-tests. Runs live in `.attest/runs.db`; keep `.attest/` out of version control. Reports
+tests. Runs live in `.attest/runs.db`. Attest makes git ignore `.attest/`, because reports
 and run data can contain agent inputs, outputs, and traces.
 
 Attest runs the processes and requests configured in your project. Use projects and

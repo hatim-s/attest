@@ -2,14 +2,13 @@ import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
 import { finishWithRelease } from '../../internal/lifecycle-cause.js';
-import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import type { JsonValue } from '@attest/contracts';
 
 import { projectStorePath } from '../../project/project-store-path.js';
 import { LocalError, classifyForeignFailure } from '../../errors/index.js';
-import { anchoredCall } from '../../internal/open-anchored.js';
+import { createStoreDirectory } from '../../project/state-directory.js';
 import { parseJsonText, readSourceText } from '../../internal/source-text.js';
 import { openStore, withStoreScope } from '../../store/index.js';
 import { loadCommandProject } from '../project/load-command-project.js';
@@ -86,9 +85,7 @@ const runAgentTestCommand = Effect.fn('runAgentTestCommand')(function* (
       : yield* withStoreScope((owner) =>
           Effect.gen(function* () {
             const storePath = projectStorePath(loaded.root);
-            yield* anchoredCall('mkdir', dirname(storePath), () =>
-              mkdir(dirname(storePath), { recursive: true }),
-            );
+            yield* createStoreDirectory(dirname(storePath));
             const store = yield* openStore(storePath, owner);
 
             return yield* Effect.uninterruptibleMask((restore) =>

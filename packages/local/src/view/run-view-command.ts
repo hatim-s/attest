@@ -1,6 +1,6 @@
 import { tryPromiseClassify } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
-import { mkdir, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
 import { createSingleProjectCatalog, type RunControl, type ProjectCatalog } from '@attest/core';
@@ -12,7 +12,7 @@ import { createRegistryCatalog, readRegistry } from '../registry/index.js';
 import { createRunLauncher, type CliCommand } from '../run-control/index.js';
 import { openStore, type StoreScope } from '../store/index.js';
 import { withStoreScope } from '../store/index.js';
-import { anchoredCall } from '../internal/open-anchored.js';
+import { createStoreDirectory } from '../project/state-directory.js';
 import { finishOperation } from '../internal/operation-cleanup.js';
 import { CancellationRegistry } from '../commands/eval/eval-cancellation-registry.js';
 import { classifyForeignFailure } from '../errors/index.js';
@@ -53,9 +53,7 @@ const openViewCatalog = Effect.fn('openViewCatalog')(function* (
 
   const storePath = resolve(workingDirectory, scope.storePath ?? PROJECT_STORE_PATH);
   const project = yield* describeStoreProject(storePath);
-  yield* anchoredCall('mkdir', dirname(storePath), () =>
-    mkdir(dirname(storePath), { recursive: true }),
-  );
+  yield* createStoreDirectory(dirname(storePath));
   const store = yield* openStore(storePath, owner);
   const catalog = createSingleProjectCatalog(project, store.runs);
 

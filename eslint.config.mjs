@@ -56,6 +56,11 @@ const effectRoots = [
     owner: 'native command invariant test root',
   },
   {
+    files: ['packages/local/src/project/_tests_/state-directory.test.ts'],
+    operations: ['Effect.runPromiseExit'],
+    owner: 'native command invariant test root',
+  },
+  {
     files: ['packages/local/src/commands/shared/_tests_/secret-bindings.test.ts'],
     operations: ['Effect.runPromiseExit'],
     owner: 'native command invariant test root',
