@@ -39,3 +39,5 @@ export {
   type ResolvedEvalCase,
   type ResolvedEvalPlan,
 } from './eval/index.js';
+
+export { writeModelTurn } from './metrics/judge/model-turn-writer.js';

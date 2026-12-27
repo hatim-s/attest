@@ -56,9 +56,6 @@ const traceRules = 'span end_time must not precede start_time, and span ids must
 const assertionRules =
   'regex checks must compile, and threshold checks need at least one comparison';
 
-const agentRequestRules =
-  'messages, turn_index, and conversation_id must appear together in the agent request';
-
 /** Gives each published schema its own mutable branch definitions. */
 const agentOutcomeBranches = () => [
   { required: ['output'], not: { required: ['error'] } },
@@ -94,19 +91,7 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
   ],
   ['cloud-run-request.json', { schema: cloudRunRequestSchema }],
   ['cloud-queue-message.json', { schema: cloudQueueMessageSchema }],
-  [
-    'agent-request.json',
-    {
-      schema: agentRequestSchema,
-      invariants: {
-        dependentRequired: {
-          messages: ['turn_index', 'conversation_id'],
-          turn_index: ['messages', 'conversation_id'],
-          conversation_id: ['messages', 'turn_index'],
-        },
-      },
-    },
-  ],
+  ['agent-request.json', { schema: agentRequestSchema }],
   [
     'agent-response.json',
     {
@@ -199,18 +184,12 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
   ['cli-event.json', { schema: cliEventSchema }],
   ['cli-help.json', { schema: cliHelpSchema, invariants: runtimeOnly(assertionRules) }],
   ['cli-errors.json', { schema: cliErrorCatalogSchema }],
-  [
-    'jsonl-bridge-input.json',
-    { schema: jsonlBridgeInputSchema, invariants: runtimeOnly(agentRequestRules) },
-  ],
+  ['jsonl-bridge-input.json', { schema: jsonlBridgeInputSchema }],
   [
     'jsonl-bridge-output.json',
     { schema: jsonlBridgeOutputSchema, invariants: runtimeOnly(agentResponseRules) },
   ],
-  [
-    'websocket-request.json',
-    { schema: webSocketInvocationRequestSchema, invariants: runtimeOnly(agentRequestRules) },
-  ],
+  ['websocket-request.json', { schema: webSocketInvocationRequestSchema }],
   ['websocket-message.json', { schema: webSocketCorrelatedMessageSchema }],
   [
     'websocket-evidence.json',

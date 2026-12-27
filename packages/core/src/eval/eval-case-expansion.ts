@@ -127,6 +127,7 @@ const resolveMetrics = (
   test: TestResource,
   testCase: TestCase,
   metricsById: ReadonlyMap<string, MetricResource>,
+  turnOverrides?: TestCase['metric_overrides'],
 ): ResolvedEvalMetric[] => {
   const resolved = new Map(
     test.metrics.map(({ metric_id, threshold }) => [
@@ -147,7 +148,16 @@ const resolveMetrics = (
     }
   }
 
-  testCase.metric_overrides?.forEach((override) => {
+  const overrides = new Map(
+    testCase.metric_overrides?.map((override) => [override.metric_id, override]),
+  );
+
+  for (const override of turnOverrides ?? []) {
+    const base = overrides.get(override.metric_id);
+    overrides.set(override.metric_id, { ...base, ...override });
+  }
+
+  overrides.forEach((override) => {
     const current = resolved.get(override.metric_id);
 
     if (current === undefined || current.metric === undefined) {

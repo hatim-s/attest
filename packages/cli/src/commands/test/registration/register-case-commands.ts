@@ -35,6 +35,7 @@ type CaseAddOptions = MutationCliOptions & {
   input?: string;
   params?: string;
   tag?: string[];
+  turn?: string[];
 };
 
 /** Case fields authored in JSON before validating the params object and generated id policy. */
@@ -45,6 +46,7 @@ type AuthoredCaseDraft = {
   params?: JsonValue;
   tags?: string[];
   folder?: string;
+  story?: { turns: JsonValue[] };
 };
 
 /** Registers direct case authoring, import, and inspection commands. */
@@ -58,7 +60,8 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
     .option('--expected <json>', 'optional expected JSON')
     .option('--params <json>', 'optional params object JSON')
     .option('--folder <folder>', 'logical case folder, such as billing/refunds')
-    .option('--tag <tag>', 'case tag', collect);
+    .option('--tag <tag>', 'case tag', collect)
+    .option('--turn <json>', 'authored or generated story turn', collect);
 
   registerTestMutationAction(caseAdd, context, {
     command: 'test.case.add',
@@ -85,6 +88,12 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
       if (options.tag !== undefined) authoredCase.tags = options.tag;
 
       if (options.folder !== undefined) authoredCase.folder = options.folder;
+
+      if (options.turn !== undefined) {
+        authoredCase.story = {
+          turns: yield* Effect.forEach(options.turn, (turn) => parseJsonFlag(turn, '--turn')),
+        };
+      }
 
       return yield* validateCommandRequest('test.case.add', {
         ...mutationRequestFields('test.case.add', options),

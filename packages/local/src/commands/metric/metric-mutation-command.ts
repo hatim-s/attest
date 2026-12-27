@@ -1,7 +1,8 @@
 import * as Effect from 'effect/Effect';
-import type { CommandRequest, MetricResource, ProjectResources } from '@attest/contracts';
+import type { CommandRequest, MetricResource, ProjectResources, TestCase } from '@attest/contracts';
 
 import { LocalError } from '../../errors/index.js';
+import { caseMetricReferences } from '../../project/case-metric-references.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
 import type { SemanticProjectOperation } from '../../project/transaction/index.js';
 import type { CommandResult, MutationResult } from '../shared/command-result.js';
@@ -37,30 +38,22 @@ type MutationBuildResult = {
 const metricReferencePaths = (project: ProjectResources, metricId: string): string[] => {
   const paths: string[] = [];
 
+  const collectCaseRefs = (cases: readonly TestCase[], prefix: string) =>
+    cases.forEach((testCase, caseIndex) => {
+      for (const { id, path } of caseMetricReferences(testCase)) {
+        if (id === metricId) paths.push(`${prefix}/cases/${caseIndex}${path}`);
+      }
+    });
+
   for (const test of project.tests) {
     test.metrics.forEach(({ metric_id: id }, index) => {
       if (id === metricId) paths.push(`/tests/${test.id}/metrics/${index}`);
     });
-    test.cases.forEach((testCase, caseIndex) =>
-      testCase.metric_overrides?.forEach(({ metric_id: id }, overrideIndex) => {
-        if (id === metricId) {
-          paths.push(`/tests/${test.id}/cases/${caseIndex}/metric_overrides/${overrideIndex}`);
-        }
-      }),
-    );
+    collectCaseRefs(test.cases, `/tests/${test.id}`);
   }
 
-  for (const dataset of project.datasets) {
-    dataset.cases.forEach((testCase, caseIndex) =>
-      testCase.metric_overrides?.forEach(({ metric_id: id }, overrideIndex) => {
-        if (id === metricId) {
-          paths.push(
-            `/datasets/${dataset.metadata.id}/cases/${caseIndex}/metric_overrides/${overrideIndex}`,
-          );
-        }
-      }),
-    );
-  }
+  for (const dataset of project.datasets)
+    collectCaseRefs(dataset.cases, `/datasets/${dataset.metadata.id}`);
 
   return paths.sort();
 };
@@ -71,20 +64,27 @@ const rewriteMetricReferences = (
   from: string,
   to: string | undefined,
 ): ProjectResources => {
-  const rewriteCases = (cases: ProjectResources['tests'][number]['cases']) =>
-    cases.map((testCase) => {
-      if (testCase.metric_overrides === undefined) return testCase;
+  const rewriteOverrides = (overrides: TestCase['metric_overrides']) =>
+    to === undefined
+      ? overrides?.filter(({ metric_id }) => metric_id !== from)
+      : overrides?.map((override) =>
+          override.metric_id === from ? { ...override, metric_id: to } : override,
+        );
 
-      return {
-        ...testCase,
-        metric_overrides:
-          to === undefined
-            ? testCase.metric_overrides.filter(({ metric_id }) => metric_id !== from)
-            : testCase.metric_overrides.map((override) =>
-                override.metric_id === from ? { ...override, metric_id: to } : override,
-              ),
-      };
-    });
+  const rewriteCases = (cases: readonly TestCase[]) =>
+    cases.map((testCase) => ({
+      ...testCase,
+      metric_overrides: rewriteOverrides(testCase.metric_overrides),
+      story:
+        testCase.story === undefined
+          ? undefined
+          : {
+              turns: testCase.story.turns.map((turn) => ({
+                ...turn,
+                metric_overrides: rewriteOverrides(turn.metric_overrides),
+              })),
+            },
+    }));
 
   return {
     ...project,

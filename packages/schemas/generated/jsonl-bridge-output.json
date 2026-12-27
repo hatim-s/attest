@@ -120,14 +120,6 @@
               ],
               "type": "string"
             },
-            "state": {
-              "anyOf": [
-                {},
-                {
-                  "not": {}
-                }
-              ]
-            },
             "trace": {
               "anyOf": [
                 {},

@@ -1,11 +1,8 @@
-import * as Fiber from 'effect/Fiber';
-import * as Scope from 'effect/Scope';
+import type * as Scope from 'effect/Scope';
 import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
-import { recoverOrdinary } from '../agent/adapter/lifecycle-cause.js';
-import { finishWithRelease } from '../../internal/lifecycle-cause.js';
 import * as Effect from 'effect/Effect';
-import { performance } from 'node:perf_hooks';
+import * as Schema from 'effect/Schema';
 
 import {
   parseWithSchemaSync,
@@ -14,41 +11,28 @@ import {
   type AgentRequest,
   type EvalRun,
 } from '@attest/contracts';
-import { type CacheStore } from '@attest/core';
-import {
-  CliCleanupError,
-  isSandboxAttemptCleanupError,
-  type InvocationResult,
-} from '@attest/executor/invoke';
+import type { CacheStore } from '@attest/core';
 import type { invokeVercelSandboxAgent } from '@attest/executor';
 import {
   EvalCaseStageError,
   type CaseExecution,
-  type CaseExecutionBase,
   type EvalCaseExecutionContext,
   type EvalCaseRunner,
   type EvalCaseRunnerResult,
 } from '@attest/runtime';
 
-import * as Schema from 'effect/Schema';
-
+import { recoverOrdinary } from '../agent/adapter/lifecycle-cause.js';
+import { finishWithRelease } from '../../internal/lifecycle-cause.js';
 import { LocalError } from '../../errors/index.js';
-import { validateNativeAgentResource } from '../agent/authoring/resource-validation.js';
-import {
-  invocationOutcome,
-  invokeResolvedAgent,
-  startAgentRuntime,
-  startupFailure,
-  type AgentRuntime,
-} from '../agent/adapter/invoke-resolved-agent.js';
 import {
   redactAgentRequest,
   redactInvocation,
   sensitiveFieldValues,
 } from '../agent/adapter/evidence-redaction.js';
-import { resolveNativeAgent } from '../agent/adapter/resolve-native-agent.js';
+import { caseExecutionFrom, createEvalAgentInvocation } from './eval-agent-invocation.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 import { createEvalMetricEvaluator } from './eval-metric-runner.js';
+import { generateTurn } from './eval-turn-writer.js';
 import { executeStory } from './eval-story.js';
 import { createEvalLifecycle } from './eval-lifecycle.js';
 
@@ -87,52 +71,6 @@ const appendLifecycleFailure = (
   };
 };
 
-/** Builds the case shape runtime consumes from one invocation, original or redacted. */
-const caseExecutionFrom = Effect.fn('caseExecutionFrom')(function* (
-  invocation: InvocationResult,
-  base: Omit<CaseExecutionBase, 'attempts' | 'diagnostics' | 'warnings'>,
-): Effect.fn.Return<CaseExecution, LocalError> {
-  const common = {
-    ...base,
-    attempts: invocation.attempts,
-    diagnostics: invocation.diagnostics,
-    warnings: invocation.warnings,
-  };
-
-  if (invocation.status === 'invocation_error') {
-    return { ...common, invocationError: invocation.error, outcome: invocationOutcome(invocation) };
-  }
-
-  if (invocation.report?.ok !== true) {
-    // A successful adapter result must already contain a validated report.
-    return yield* Effect.die(
-      new LocalError(
-        'internal_error',
-        'Agent adapter returned an unvalidated successful response.',
-      ),
-    );
-  }
-
-  return {
-    ...common,
-    outcome: 'completed',
-    response: invocation.report.value,
-    trace: invocation.report.value.trace,
-    warnings: invocation.report.warnings,
-  };
-});
-
-/** Resolves and starts one agent runtime; session transports are reused across cases. */
-const startRuntime = Effect.fn('startRuntime')(function* (
-  payload: ResolvedEvalCaseInput,
-  projectRoot: string,
-  signal: AbortSignal,
-): Effect.fn.Return<AgentRuntime, Error, Scope.Scope> {
-  yield* validateNativeAgentResource(payload.agent);
-
-  return yield* startAgentRuntime(yield* resolveNativeAgent(payload.agent, projectRoot), signal);
-});
-
 /** Builds the engine runner that reuses per-run transports and evaluates current metrics per completed case. */
 const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
   projectRoot: string,
@@ -140,31 +78,9 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
   run: EvalRun,
   transports: { invokeSandbox?: typeof invokeVercelSandboxAgent } = {},
 ): Effect.fn.Return<EvalCaseRunner<ResolvedEvalCaseInput>, never, Scope.Scope> {
-  const scope = yield* Effect.scope;
-  const runtimes = new Map<string, Fiber.Fiber<AgentRuntime, Error>>();
+  const agentInvocation = yield* createEvalAgentInvocation(projectRoot, transports.invokeSandbox);
   const metricEvaluator = createEvalMetricEvaluator(projectRoot, cacheStore);
   const lifecycle = createEvalLifecycle(projectRoot, run);
-  let sandboxCleanupUncertain = false;
-  const sandboxReleaseCauses: Cause.Cause<Error>[] = [];
-
-  const runtimeFor = (payload: ResolvedEvalCaseInput, signal: AbortSignal) =>
-    Effect.uninterruptibleMask((restore) =>
-      Effect.gen(function* () {
-        if (sandboxCleanupUncertain)
-          return yield* new LocalError('run_failed', 'Sandbox cleanup was not confirmed.');
-        let fiber = runtimes.get(payload.agent.id);
-
-        if (fiber === undefined) {
-          fiber = yield* Effect.forkIn(
-            Scope.provide(startRuntime(payload, projectRoot, signal), scope),
-            scope,
-          );
-          runtimes.set(payload.agent.id, fiber);
-        }
-
-        return yield* restore(Fiber.join(fiber));
-      }),
-    );
 
   /** Executes one case and retains raw runner evidence alongside its metric evaluations. */
   const executeCase = Effect.fn('executeCase')(function* (
@@ -188,6 +104,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
     const runTurn = Effect.fn('runTurn')(function* (
       payload: ResolvedEvalCaseInput,
       story?: AgentRequest['story'],
+      inheritedSecrets: readonly string[] = [],
     ) {
       let request: AgentRequest = {
         protocol: AGENT_PROTOCOL,
@@ -204,48 +121,17 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
 
       const startedAt = new Date().toISOString();
       const started = performance.now();
-      let runtime: AgentRuntime | undefined;
 
-      const invocation = yield* recoverOrdinary(
-        Effect.gen(function* () {
-          runtime = yield* runtimeFor(payload, signal);
-
-          return yield* invokeResolvedAgent(runtime, request, {
-            invokeSandbox: transports.invokeSandbox,
-            agent: payload.agent,
-            attemptTimeoutMs: payload.attempt_timeout_ms,
-            projectRoot,
-            sandboxArtifactSegment:
-              story === undefined
-                ? String(resolvedCase.configured_index)
-                : `${resolvedCase.configured_index}-${story.turn_index}`,
-            signal,
-            workerDirectory,
-          });
-        }),
-        (error, cause) => Effect.succeed(startupFailure(error, performance.now() - started, cause)),
-      );
-
-      const cleanupSecrets: string[] = [];
-
-      if (invocation.status === 'invocation_error') {
-        const cause = invocation.error.cause;
-
-        if (cause instanceof CliCleanupError && cause.attempt?.status === 'ok')
-          cleanupSecrets.push(
-            ...sensitiveFieldValues(parseWithSchemaSync(Schema.Json, cause.attempt.raw)),
-          );
-
-        if (isSandboxAttemptCleanupError(cause)) {
-          sandboxReleaseCauses.push(cause.cleanupCause);
-          const completed = cause.attempt;
-
-          if (completed.status === 'ok')
-            cleanupSecrets.push(
-              ...sensitiveFieldValues(parseWithSchemaSync(Schema.Json, completed.raw)),
-            );
-        }
-      }
+      const { invocation, secrets: invocationSecrets } = yield* agentInvocation.invoke(request, {
+        agent: payload.agent,
+        attemptTimeoutMs: payload.attempt_timeout_ms,
+        sandboxArtifactSegment:
+          story === undefined
+            ? String(resolvedCase.configured_index)
+            : `${resolvedCase.configured_index}-${story.turn_index}`,
+        signal,
+        workerDirectory,
+      });
 
       const base = {
         caseDefinition: payload.case,
@@ -263,15 +149,9 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
       // Field-name redaction hides these values in structured evidence. Raw excerpts, stderr and
       // metric text quote the original, so they are redacted as secrets everywhere.
       const secrets = [
-        ...cleanupSecrets,
-        ...(runtime?.resolved.secrets ?? []),
-        ...sensitiveFieldValues(
-          parseWithSchemaSync(Schema.Json, {
-            case: payload.case,
-            request,
-            response: original.outcome === 'completed' ? original.response : null,
-          }),
-        ),
+        ...inheritedSecrets,
+        ...invocationSecrets,
+        ...sensitiveFieldValues(parseWithSchemaSync(Schema.Json, payload.case)),
       ];
 
       let execution = yield* caseExecutionFrom(redactInvocation(invocation, secrets), {
@@ -282,8 +162,6 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
       outcome = execution.outcome;
 
       if (execution.diagnostics.sandboxCleanupConfirmed === false) {
-        sandboxCleanupUncertain = true;
-
         const uncertainCleanup = appendLifecycleFailure(
           { execution, metrics: [] },
           new LocalError('run_failed', 'Vercel sandbox cleanup was not confirmed.'),
@@ -334,7 +212,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
           ? original.response.output
           : undefined;
 
-      return { execution, metrics, output };
+      return { execution, metrics, output, secrets };
     });
 
     return yield* Effect.uninterruptibleMask((restore) =>
@@ -355,9 +233,36 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
                 return { execution, metrics };
               }
 
-              const edits = run.snapshot.create_only ? [] : payload.case.story.edits;
+              const story = yield* executeStory({
+                projectRoot,
+                runId,
+                payload,
+                turns: run.snapshot.first_turn_only ? [] : payload.case.story.turns,
+                runTurn,
+                writeTurn: (turnId, index, input, secrets) => {
+                  const writer = payload.turnWriter;
 
-              return yield* executeStory(projectRoot, payload, edits, runTurn);
+                  // Resolution checks this before any cases are admitted.
+                  if (writer === undefined)
+                    return Effect.die(new Error('Generated turn has no resolved writer.'));
+
+                  return generateTurn(agentInvocation.invoke, {
+                    writer,
+                    request: { run_id: runId, case_id: payload.case_id },
+                    turnId,
+                    input,
+                    timeoutMs: payload.attempt_timeout_ms,
+                    signal,
+                    secrets,
+                    sandboxArtifactSegment: `${resolvedCase.configured_index}-writer-${index}`,
+                    workerDirectory,
+                  });
+                },
+              });
+
+              outcome = story.execution.outcome;
+
+              return story;
             }),
           ),
         );
@@ -386,55 +291,13 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
     );
   });
 
-  /** Joins acquisitions and observes every session close before the store can close. */
-  const cleanup = () =>
-    Effect.uninterruptible(
-      Effect.gen(function* () {
-        const acquired = yield* Effect.forEach([...runtimes.values()], Fiber.await);
+  /** Observes session and hook cleanup even when one fails. */
+  const cleanup = Effect.fn('cleanupEvalRunner')(function* () {
+    const agents = yield* Effect.exit(agentInvocation.cleanup());
+    const hooks = yield* Effect.exit(lifecycle.assertCleanup());
 
-        const releases = yield* Effect.forEach(acquired, (exit) =>
-          Exit.isSuccess(exit) && exit.value.kind === 'session'
-            ? Effect.exit(exit.value.session.close())
-            : Effect.succeed(Exit.void),
-        );
-
-        const hooks = yield* Effect.exit(lifecycle.assertCleanup());
-
-        const sandbox = sandboxCleanupUncertain
-          ? Exit.fail(
-              new LocalError(
-                'run_failed',
-                'One or more Vercel sandbox cleanups were not confirmed.',
-              ),
-            )
-          : Exit.void;
-
-        const failures = [
-          ...sandboxReleaseCauses.map(Exit.failCause),
-          ...acquired.filter(Exit.isFailure),
-          ...releases,
-          hooks,
-          sandbox,
-        ].filter(Exit.isFailure);
-
-        if (
-          failures.length > 0 &&
-          failures.every(
-            (exit) => exit.cause.reasons.length === 1 && Cause.isFailReason(exit.cause.reasons[0]!),
-          )
-        ) {
-          const errors = failures.flatMap((exit) =>
-            exit.cause.reasons.flatMap((reason) =>
-              Cause.isFailReason(reason) ? [reason.error] : [],
-            ),
-          );
-
-          return yield* Effect.fail(new AggregateError(errors, 'Eval agent cleanup failed.'));
-        }
-
-        return yield* finishWithRelease(Exit.void, failures);
-      }),
-    );
+    return yield* finishWithRelease(agents, [hooks]);
+  }, Effect.uninterruptible);
 
   return {
     afterRun: (_runId, status, summary) => lifecycle.afterRun(status, summary),

@@ -1,132 +1,217 @@
-import { writeFile } from 'node:fs/promises';
 import * as Effect from 'effect/Effect';
 import * as Struct from 'effect/Struct';
-import * as Schema from 'effect/Schema';
 import {
+  AGENT_PROTOCOL,
   isJsonObject,
+  isString,
   parseWithSchema,
+  storyCorrectionSchema,
   type AgentRequest,
   type InvocationDiagnostics,
   type JsonValue,
+  type StoryCorrection,
   type TestCase,
+  type TurnWriterInput,
 } from '@attest/contracts';
-import type { StoredMetricEvaluation } from '@attest/core';
-import {
-  classifyCaseVerdict,
-  toStoredCaseExecution,
-  type EvalCaseRunnerResult,
-} from '@attest/runtime';
-import { LocalError } from '../../errors/index.js';
-import { prepareEvalProjectFile } from './eval-project-path.js';
+import type { StoredMetricEvaluation, StoredStoryTurn } from '@attest/core';
+import type { EvalCaseRunnerResult } from '@attest/runtime';
+
+import { redactAgentRequest } from '../agent/adapter/evidence-redaction.js';
+import { recordStoryTurn } from './eval-story-evidence.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
+import type { WriterResult } from './eval-turn-writer.js';
 
-type Turn = NonNullable<InvocationDiagnostics['storyTurns']>[number];
+type Story = NonNullable<AgentRequest['story']>;
 
-const feedbackSchema = Schema.Struct({
-  id: Schema.String.check(Schema.isPattern(/\S/u)),
-  instruction: Schema.String.check(Schema.isPattern(/\S/u)),
-});
+type TurnResult = EvalCaseRunnerResult & { output?: JsonValue; secrets: readonly string[] };
 
-/** Only explicit correction instructions from the immediately preceding turn may reach the agent. */
-const editPrompt = (input: string, metrics: readonly StoredMetricEvaluation[]): string => {
-  const instructions = new Map<string, string>();
+type ExecuteStoryOptions = {
+  projectRoot: string;
+  runId: string;
+  payload: ResolvedEvalCaseInput;
+  turns: NonNullable<TestCase['story']>['turns'];
+  runTurn: (
+    current: ResolvedEvalCaseInput,
+    story: Story,
+    secrets: readonly string[],
+  ) => Effect.Effect<TurnResult, Error>;
+  writeTurn: (
+    turnId: string,
+    index: number,
+    input: TurnWriterInput,
+    secrets: readonly string[],
+  ) => Effect.Effect<WriterResult, Error>;
+};
+
+/** Takes the first explicit correction for each id from the immediately preceding grades. */
+const storyCorrections = (metrics: readonly StoredMetricEvaluation[]): StoryCorrection[] => {
+  const corrections = new Map<string, StoryCorrection>();
 
   for (const { status, details } of metrics) {
     if (status !== 'evaluated' || !isJsonObject(details) || !Array.isArray(details.storyFeedback))
       continue;
 
     for (const item of details.storyFeedback) {
-      const parsed = parseWithSchema(feedbackSchema, item);
+      const parsed = parseWithSchema(storyCorrectionSchema, item);
 
-      if (parsed.ok && !instructions.has(parsed.value.id)) {
-        instructions.set(parsed.value.id, parsed.value.instruction.trim());
-      }
+      if (parsed.ok && !corrections.has(parsed.value.id))
+        corrections.set(parsed.value.id, {
+          id: parsed.value.id,
+          instruction: parsed.value.instruction.trim(),
+        });
     }
   }
 
-  if (instructions.size === 0) return input;
-
-  return [
-    input,
-    '',
-    'Corrections from the previous turn:',
-    ...Array.from(instructions.values(), (instruction) => `- ${instruction}`),
-  ].join('\n');
+  return [...corrections.values()];
 };
 
-/** The next agent invocation can start only after this turn has a durable, exclusive file. */
-const recordTurn = Effect.fn('recordTurn')(function* (
-  projectRoot: string,
-  identity: Pick<Turn, 'turn_id' | 'turn_index'>,
-  { execution, metrics }: EvalCaseRunnerResult,
-) {
-  const path = `.attest/stories/${execution.request.run_id}/${execution.suiteName}/${execution.caseId}/${identity.turn_index}.json`;
-  const message = 'Could not store story turn evidence.';
+/** Applies corrections to an authored string, keeping structured authored input intact. */
+const authoredInput = (input: JsonValue, corrections: readonly StoryCorrection[]) =>
+  isString(input) && corrections.length
+    ? [
+        input,
+        '',
+        'Corrections from the previous turn:',
+        ...corrections.map(({ instruction }) => `- ${instruction}`),
+      ].join('\n')
+    : input;
 
-  const file = yield* prepareEvalProjectFile(projectRoot, path, {
-    createDirectories: true,
-    errorCode: 'output_write_failed',
-    message,
-  });
-
-  const verdict = classifyCaseVerdict(execution, metrics);
-  const evidence = { ...identity, verdict, execution: toStoredCaseExecution(execution), metrics };
-  yield* Effect.tryPromise({
-    try: () => writeFile(file, JSON.stringify(evidence), { flag: 'wx', mode: 0o600, flush: true }),
-    catch: (cause) => new LocalError('output_write_failed', message, { path, cause }),
-  });
-
-  return { ...identity, verdict, path };
-});
-
-/** One worker owns the whole story. Metric names include the turn so earlier failures survive repairs. */
-const executeStory = Effect.fn('executeStory')(function* (
-  projectRoot: string,
-  payload: ResolvedEvalCaseInput,
-  edits: NonNullable<TestCase['story']>['edits'],
-  runTurn: (
-    current: ResolvedEvalCaseInput,
-    metadata: NonNullable<AgentRequest['story']>,
-  ) => Effect.Effect<EvalCaseRunnerResult & { output?: JsonValue }, Error>,
-): Effect.fn.Return<EvalCaseRunnerResult, Error> {
-  const turns: Turn[] = [];
+/** One worker owns the whole story, including generation and durable per-turn evidence. */
+const executeStory = Effect.fn('executeStory')(function* ({
+  projectRoot,
+  runId,
+  payload,
+  turns,
+  runTurn,
+  writeTurn,
+}: ExecuteStoryOptions): Effect.fn.Return<EvalCaseRunnerResult, Error> {
+  const receipts: NonNullable<InvocationDiagnostics['storyTurns']>[number][] = [];
+  const storyEvidence: StoredStoryTurn[] = [];
+  const transcript: Story['turns'][number][] = [];
   const metrics: StoredMetricEvaluation[] = [];
   const expectedMetrics: string[] = [];
-  const create = Struct.omit(payload.case, ['story']);
-  let current = create;
-  let metadata: NonNullable<AgentRequest['story']> = { turn_id: 'create', turn_index: 0 };
+  const first = Struct.omit(payload.case, ['story']);
   const started = performance.now();
   const startedAt = new Date().toISOString();
+  let corrections: StoryCorrection[] = [];
+  let secrets: readonly string[] = [];
 
-  while (true) {
-    const result = yield* runTurn({ ...payload, case: current }, metadata);
+  for (let turnIndex = 0; ; turnIndex++) {
+    const followup = turns[turnIndex - 1];
+    const turnId = followup?.id ?? 'first';
+    const story: Story = { turn_id: turnId, turn_index: turnIndex, turns: [...transcript] };
+    const turnStartedAt = new Date().toISOString();
+    const turnStarted = performance.now();
+
+    const generated =
+      followup && 'generate' in followup
+        ? yield* writeTurn(
+            turnId,
+            turnIndex,
+            { instructions: followup.generate, turns: story.turns, corrections },
+            secrets,
+          )
+        : undefined;
+
+    if (generated) secrets = generated.secrets;
+    const turnMetrics = payload.storyMetrics?.[turnIndex - 1] ?? payload.metrics;
+    let result: TurnResult;
+    let effectiveInput: JsonValue;
+
+    if (generated && 'error' in generated) {
+      effectiveInput = null;
+      result = {
+        execution: {
+          caseId: payload.case_id,
+          suiteName: payload.test_id,
+          caseDefinition: first,
+          request: redactAgentRequest(
+            {
+              protocol: AGENT_PROTOCOL,
+              run_id: runId,
+              case_id: payload.case_id,
+              story,
+              input: null,
+            },
+            secrets,
+          ),
+          outcome: 'invocation_error',
+          invocationError: generated.error,
+          diagnostics: {},
+          attempts: [],
+          warnings: [],
+          expectedMetrics: [],
+          startedAt: turnStartedAt,
+          durationMs: performance.now() - turnStarted,
+        },
+        metrics: [],
+        secrets,
+      };
+    } else {
+      const authored = followup && 'input' in followup;
+      effectiveInput = generated
+        ? generated.output
+        : authored
+          ? authoredInput(followup.input, corrections)
+          : first.input;
+
+      const metadata =
+        authored && !isString(followup.input) && corrections.length
+          ? { ...story, corrections }
+          : story;
+
+      const current =
+        followup === undefined
+          ? first
+          : { ...first, input: effectiveInput, expected: followup.expected };
+
+      result = yield* runTurn(
+        { ...payload, case: current, metrics: turnMetrics },
+        metadata,
+        secrets,
+      );
+    }
+
     const { execution, output } = result;
-    const { turn_id, turn_index } = metadata;
-    const turn = yield* recordTurn(projectRoot, { turn_id, turn_index }, result);
-    turns.push(turn);
-    const name = (id: string) => `${turn_index}:${id}`;
+
+    const { receipt, evidence } = yield* recordStoryTurn(
+      projectRoot,
+      { turn_id: turnId, turn_index: turnIndex },
+      {
+        execution: {
+          ...execution,
+          startedAt: turnStartedAt,
+          durationMs: performance.now() - turnStarted,
+        },
+        metrics: result.metrics,
+      },
+      generated?.generated,
+    );
+
+    receipts.push(receipt);
+    storyEvidence.push(evidence);
+    const name = (id: string) => `${turnIndex}:${id}`;
     expectedMetrics.push(...execution.expectedMetrics.map(name));
     metrics.push(
       ...result.metrics.map((metric) => ({ ...metric, metricName: name(metric.metricName) })),
     );
 
-    const edit = edits[turn_index];
-
-    if (!edit || output === undefined || turn.verdict === 'error') {
+    if (turnIndex === turns.length || output === undefined || receipt.verdict === 'error') {
       return {
         execution: {
           ...execution,
           startedAt,
           durationMs: performance.now() - started,
           expectedMetrics,
-          diagnostics: { ...execution.diagnostics, storyTurns: turns },
+          diagnostics: { ...execution.diagnostics, storyTurns: receipts, storyEvidence },
         },
         metrics,
       };
     }
 
-    current = { ...create, input: editPrompt(edit.input, result.metrics), expected: edit.expected };
-    metadata = { turn_id: edit.id, turn_index: turn_index + 1, previous_output: output };
+    transcript.push({ turn_id: turnId, input: effectiveInput, output });
+    corrections = storyCorrections(result.metrics);
+    secrets = result.secrets;
   }
 });
 

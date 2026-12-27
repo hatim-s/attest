@@ -26,15 +26,23 @@ const showRun = Effect.fn('showRun')(function* (project: LoadedProject, id: stri
         Effect.gen(function* () {
           const summary = toSafeRunSummary(yield* store.getRun(id));
 
-          // Ordinary runs only need the summary. The story index never includes raw prompts or outputs.
+          // Load case evidence only for runs that recorded stories.
           if (summary.labels?.stories !== 'true') return summary;
           const { cases } = yield* store.getRunWithCases(id);
 
-          const stories = cases.flatMap(({ suiteName, caseId, diagnostics }) =>
-            diagnostics.storyTurns === undefined
-              ? []
-              : [{ test_id: suiteName, case_id: caseId, story_turns: diagnostics.storyTurns }],
-          );
+          const stories = cases.flatMap(({ suiteName, caseId, diagnostics }) => {
+            if (diagnostics.storyTurns === undefined) return [];
+
+            const index = {
+              test_id: suiteName,
+              case_id: caseId,
+              story_turns: diagnostics.storyTurns,
+            };
+
+            return diagnostics.storyEvidence === undefined
+              ? [index]
+              : [{ ...index, story_evidence: diagnostics.storyEvidence }];
+          });
 
           return { ...summary, stories };
         }),

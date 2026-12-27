@@ -1,4 +1,4 @@
-import type { JsonValue, Trace } from '@attest/contracts';
+import type { JsonValue, MetricRequest, Trace } from '@attest/contracts';
 
 import type { CompletedMetricContext } from './metric-evaluation.js';
 import { parsePathSegments, type PathSegment } from './internal/path.js';
@@ -8,6 +8,7 @@ type EvaluationDocument = {
   input: JsonValue;
   output?: JsonValue;
   expected?: JsonValue;
+  story?: MetricRequest['case']['story'];
   trace: Trace | null;
 };
 
@@ -15,12 +16,18 @@ type EvaluationDocument = {
 type PathResolution = { found: true; value: unknown } | { found: false };
 
 /** Maps runner state into the stable evaluation document metric paths resolve against. */
-const buildEvaluationDocument = (context: CompletedMetricContext): EvaluationDocument => ({
-  input: context.caseDefinition.input,
-  output: context.execution.output,
-  expected: context.caseDefinition.expected,
-  trace: context.execution.trace,
-});
+const buildEvaluationDocument = (context: CompletedMetricContext): EvaluationDocument => {
+  const document: EvaluationDocument = {
+    input: context.caseDefinition.input,
+    output: context.execution.output,
+    expected: context.caseDefinition.expected,
+    trace: context.execution.trace,
+  };
+
+  if (context.execution.story !== undefined) document.story = context.execution.story;
+
+  return document;
+};
 
 /** Takes one path step, or undefined when the step leaves the value. */
 // BOUNDARY: Trace vendor fields and JSON values are inspected for own path segments without asserting their domain types.

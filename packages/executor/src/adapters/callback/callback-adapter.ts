@@ -443,8 +443,6 @@ const completeCallbackAgent = Effect.fn('callback.completeCallbackAgent')(functi
             ? { protocol: AGENT_PROTOCOL, error: completion.error }
             : { protocol: AGENT_PROTOCOL, output: completion.output };
 
-        if (completion.state !== undefined) envelope.state = completion.state;
-
         if (trace !== undefined) envelope.trace = trace;
 
         if (resolved.length > 0) envelope.artifacts = resolved;
