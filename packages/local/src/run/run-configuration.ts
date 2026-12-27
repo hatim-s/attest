@@ -36,6 +36,10 @@ import {
   createEvalPersistenceAdapter,
 } from '../commands/eval/eval-persistence.js';
 import { resolveEvalRun } from '../commands/eval/eval-resolver.js';
+import {
+  resolveProjectOutputPath,
+  resolveTypedOutputPath,
+} from '../commands/shared/output-path.js';
 import { metricSandboxIsolation } from '../commands/eval/metric-sandbox.js';
 import { loadCommandProject } from '../commands/project/load-command-project.js';
 import { findBaselineRun } from './find-baseline-run.js';
@@ -44,6 +48,11 @@ import { readStoredRun } from './read-stored-run.js';
 
 type RunConfigurationOptions = {
   argv: readonly string[];
+  /**
+   * Where the request's JUnit path came from. A path typed as a flag may leave the project; one from
+   * a request file, the default, may not, because people share such files.
+   */
+  junitPathOrigin?: 'flag' | 'file';
   project?: string;
   signal: AbortSignal;
   terminalFailure: EvalTerminalFailureFactory;
@@ -89,6 +98,19 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
   } else if (request.baseline_run_id !== undefined) {
     yield* readStoredRun(storePath, request.baseline_run_id);
   }
+
+  const resolveJUnitPath = (path: string) =>
+    options.junitPathOrigin === 'flag'
+      ? resolveTypedOutputPath(options.workingDirectory, path, {
+          label: 'JUnit',
+        })
+      : resolveProjectOutputPath(project.root, path, {
+          flag: '--junit',
+          label: 'JUnit',
+        });
+
+  // The file is written after the last case, so a wrong path must fail before any case is paid for.
+  if (request.junit_path !== undefined) yield* resolveJUnitPath(request.junit_path);
 
   const identity = createRunIdentity();
 
@@ -145,7 +167,7 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
               projectRoot: project.root,
             }),
             {
-              artifacts: createEvalArtifactWriter(project.root),
+              artifacts: createEvalArtifactWriter(resolveJUnitPath),
               baseline: createEvalBaselineAdapter(store),
               isolation:
                 metricSandbox === undefined

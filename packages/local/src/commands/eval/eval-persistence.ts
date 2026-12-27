@@ -18,7 +18,6 @@ import { redactTransportText } from '@attest/executor/invoke';
 import { LocalError } from '../../errors/index.js';
 import { redactAgentRequest } from '../agent/adapter/evidence-redaction.js';
 import { resolveCaseSecrets } from './eval-case-secrets.js';
-import { prepareEvalProjectFile } from './eval-project-path.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 
 /** Binds immutable eval records and raw runner evidence to the existing SQLite run-store schema. */
@@ -132,19 +131,17 @@ const verifyJUnitPayload = Effect.fn('verifyJUnitPayload')(function* (payload: E
   }
 });
 
+/** Turns the run's JUnit path into the file to write, creating its folder. */
+type ResolveJUnitPath = (path: string) => Effect.Effect<string, LocalError>;
+
 /** Publishes JUnit through a synced sibling temporary file and one atomic rename. */
-const createEvalArtifactWriter = (projectRoot: string): EvalArtifactWriter => ({
+const createEvalArtifactWriter = (resolveJUnitPath: ResolveJUnitPath): EvalArtifactWriter => ({
   writeJUnitAtomically: (path, payload) =>
     Effect.uninterruptibleMask(() =>
       Effect.gen(function* () {
         yield* verifyJUnitPayload(payload);
 
-        const outputPath = yield* prepareEvalProjectFile(projectRoot, path, {
-          allowAbsolute: true,
-          createDirectories: true,
-          errorCode: 'output_write_failed',
-          message: 'The JUnit output path is not a safe project file.',
-        });
+        const outputPath = yield* resolveJUnitPath(path);
 
         const temporaryPath = `${outputPath}.${randomUUID()}.tmp`;
 

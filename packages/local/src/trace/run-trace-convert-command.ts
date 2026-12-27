@@ -1,11 +1,11 @@
 import { AttestError, tryClassify } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 
 import { convertOtlpJson, selectConvertedTrace } from '@attest/core';
 
-import { errnoCode } from '../internal/errno-code.js';
+import { publishOutputFile } from '../commands/shared/publish-output-file.js';
 import { LocalError } from '../errors/index.js';
 
 type RunTraceConvertCommandOptions = {
@@ -69,27 +69,13 @@ const runTraceConvertCommand = Effect.fn('runTraceConvertCommand')(function* (
   const json = `${JSON.stringify(trace, null, 2)}\n`;
 
   if (options.outputPath === undefined) return { json, trace };
-  const outputPath = resolve(options.workingDirectory, options.outputPath);
 
-  const outputError = (cause: unknown) =>
-    errnoCode(cause) === 'EEXIST'
-      ? new LocalError(
-          'output_exists',
-          `Trace output already exists at ${outputPath}; pass --force to replace it.`,
-          { cause },
-        )
-      : new LocalError('output_write_failed', `Could not write converted trace to ${outputPath}.`, {
-          cause,
-        });
-
-  yield* Effect.tryPromise({
-    try: () => mkdir(dirname(outputPath), { recursive: true }),
-    catch: outputError,
-  });
-  yield* Effect.tryPromise({
-    try: () =>
-      writeFile(outputPath, json, { encoding: 'utf8', flag: options.force === true ? 'w' : 'wx' }),
-    catch: outputError,
+  const outputPath = yield* publishOutputFile({
+    contents: json,
+    force: options.force,
+    label: 'trace',
+    path: options.outputPath,
+    workingDirectory: options.workingDirectory,
   });
 
   return { json, outputPath, trace };

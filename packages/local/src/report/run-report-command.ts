@@ -1,16 +1,11 @@
 import * as Effect from 'effect/Effect';
-import { randomUUID } from 'node:crypto';
-import { link, open, rename, unlink } from 'node:fs/promises';
 
 import { createDashboardHtml } from '@attest/api';
 import type { ReportSnapshot } from '@attest/api/contract';
 import { summarizeCaseRecord } from '@attest/core';
 import { dashboardHtml } from '@attest/web/embedded';
 
-import { withReadCleanup } from '../store/internal/read-cleanup.js';
-import { errnoCode } from '../internal/errno-code.js';
-import { LocalError } from '../errors/index.js';
-import { prepareEvalProjectFile } from '../commands/eval/eval-project-path.js';
+import { publishOutputFile } from '../commands/shared/publish-output-file.js';
 import {
   locateRunStore,
   withProjectRunStore,
@@ -62,60 +57,13 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
     truncated: truncated,
   };
 
-  const outputPath = yield* prepareEvalProjectFile(
-    options.workingDirectory,
-    options.outputPath ?? `attest-report-${runWithCases.run.id}.html`,
-    {
-      allowAbsolute: true,
-      createDirectories: true,
-      errorCode: 'output_write_failed',
-      message: 'The report output path is not a safe project file.',
-    },
-  );
-
-  const temporaryPath = `${outputPath}.${randomUUID()}.tmp`;
-  let handle: Awaited<ReturnType<typeof open>> | undefined;
-
-  const outputError = (cause: unknown) =>
-    errnoCode(cause) === 'EEXIST'
-      ? new LocalError(
-          'output_exists',
-          `Report already exists at ${outputPath}; pass --force to replace it.`,
-          { cause },
-        )
-      : new LocalError('output_write_failed', `Could not write report to ${outputPath}.`, {
-          cause,
-        });
-
-  const call = <A>(operation: () => Promise<A>) =>
-    Effect.tryPromise({ try: operation, catch: outputError });
-
-  yield* withReadCleanup(
-    Effect.gen(function* () {
-      const opened = yield* call(() => open(temporaryPath, 'wx', 0o600));
-      handle = opened;
-      yield* call(() =>
-        opened.writeFile(
-          createDashboardHtml(dashboardHtml, { kind: 'snapshot', snapshot }),
-          'utf8',
-        ),
-      );
-      yield* call(() => opened.sync());
-      yield* call(() => opened.close());
-      handle = undefined;
-
-      if (options.force === true) yield* call(() => rename(temporaryPath, outputPath));
-      else yield* call(() => link(temporaryPath, outputPath));
-    }),
-    () => [
-      ...(handle === undefined ? [] : [call(() => handle!.close())]),
-      call(() => unlink(temporaryPath)).pipe(
-        Effect.catch((error) =>
-          errnoCode(error.cause) === 'ENOENT' ? Effect.void : Effect.fail(error),
-        ),
-      ),
-    ],
-  );
+  const outputPath = yield* publishOutputFile({
+    contents: createDashboardHtml(dashboardHtml, { kind: 'snapshot', snapshot }),
+    force: options.force,
+    label: 'report',
+    path: options.outputPath ?? `attest-report-${runWithCases.run.id}.html`,
+    workingDirectory: options.workingDirectory,
+  });
 
   return {
     caseCount: cases.length,

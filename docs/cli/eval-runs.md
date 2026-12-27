@@ -18,14 +18,17 @@ attest eval run smoke --timeout 60s --output jsonl
 
 - Run inside a valid Attest project with at least one test, agent, metric, and resolved case.
 - Set every environment variable that the selected agents and metrics reference.
-- The project-local `.attest` path and requested JUnit parent must be safe, writable paths.
+- The project-local `.attest` path must be a real folder, and you must be able to write to the
+  folder of the JUnit file.
 
 ## Expected files
 
 The first evaluation creates `.attest/runs.db` and may use SQLite `-wal` and `-shm` sidecars. The
 run stores its immutable snapshot, effective command, case attempts, metric results, and summary.
 `--junit artifacts/smoke.xml` atomically writes that JUnit file for every run that recorded a case,
-including one that errored, timed out or was cancelled. Active runs temporarily register under
+including one that errored, timed out or was cancelled. The path may be outside the project, and a
+relative one starts from the current folder. A `junit_path` in a `--from-json` request starts from
+the project folder and must stay inside it, because people share such files. Active runs temporarily register under
 `.attest/eval-runs/`; owned registry files are removed after termination.
 
 ## Expected stdout

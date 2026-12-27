@@ -91,6 +91,8 @@ Every command follows these rules, and a new command must too.
 - `--output` is the format. A command that writes one file takes `--output-file <path>` and returns
   `output_path`. An extra file next to the result has a flag named after its format, such as
   `--junit`.
+- An output path typed as a flag may point anywhere, and a relative one starts from the current
+  folder. An output path that comes from a file must stay inside the project.
 - `add` takes the new id as an argument. `import` takes it as `--as`, because its argument is the
   source. Only a case can go without an id: `test case add <test-id> [case-id]` makes one from the
   content.

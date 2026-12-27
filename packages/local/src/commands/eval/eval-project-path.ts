@@ -18,7 +18,6 @@ type CapturedAliases = {
 };
 
 type PrepareEvalProjectFileOptions = {
-  allowAbsolute?: boolean;
   createDirectories?: boolean;
   errorCode: LocalErrorCode;
   message: string;
@@ -38,7 +37,6 @@ const prepareEvalProjectFile = Effect.fn('prepareEvalProjectFile')(function* (
     new LocalError(options.errorCode, options.message, { path: configuredPath });
 
   return yield* resolveContainedPath(projectRoot, configuredPath, {
-    allowAbsolute: options.allowAbsolute,
     createDirectories: options.createDirectories,
     expect: 'file',
     problem: unsafe,

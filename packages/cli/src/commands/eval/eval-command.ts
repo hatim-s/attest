@@ -97,11 +97,13 @@ const executeEvalRun = (
     project: string | undefined;
     signal: AbortSignal;
     context: CommandContext;
+    /** Set when the request came from a file instead of flags. */
+    fromJson: string | undefined;
     upload: boolean;
   },
 ) =>
   Effect.gen(function* () {
-    const { project, signal, context, upload } = options;
+    const { project, signal, context, fromJson, upload } = options;
     const overrides = context.services;
     // The eval adapter loads only without an override; the cloud adapter only for --upload.
     const execute = overrides?.eval?.runConfiguration ?? (yield* localEval).runConfiguration;
@@ -119,6 +121,7 @@ const executeEvalRun = (
 
     const source = yield* execute(request, {
       argv: context.argv,
+      junitPathOrigin: fromJson === undefined ? 'flag' : 'file',
       project,
       signal,
       terminalFailure: (code, message, details) =>
@@ -248,9 +251,9 @@ const registerEvalCommands = (context: CommandContext): void => {
     .option('--timeout <duration>', 'cap the complete eval run, such as 60s or 2m')
     .option(
       '--baseline <run-id>',
-      'compare with a prior run; `latest` is the newest finished run of the same tests',
+      'compare with a prior run; `latest` is the newest completed run of the same tests',
     )
-    .option('--junit <path>', 'write JUnit XML atomically')
+    .option('--junit <path>', 'JUnit XML file to write, inside or outside the project')
     .option('--upload', 'upload the finished run to Attest Cloud')
     .option('--watch', 'render live human progress')
     .option('--from-json <path|->', 'read one eval run request from a file or stdin')
@@ -281,6 +284,7 @@ const registerEvalCommands = (context: CommandContext): void => {
             project: options.project,
             signal,
             context,
+            fromJson: options.fromJson,
             upload: options.upload === true,
           });
         }),

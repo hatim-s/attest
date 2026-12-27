@@ -1,6 +1,6 @@
-import { access, mkdir, mkdtemp, readFile, readdir, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
 import { AGENT_PROTOCOL } from '@attest/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -95,28 +95,33 @@ describe('runReportCommand', () => {
     ).resolves.toMatchObject({ caseCount: 1 });
   });
 
-  it('rejects a symlinked report output directory before outside-boundary writes', async () => {
+  it('writes a typed path outside the project but never through a symlinked name', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-report-command-'));
     const outside = await mkdtemp(join(tmpdir(), 'attest-report-outside-'));
     directories.push(directory, outside);
     const runId = await createRunFixture(directory);
-    await symlink(outside, join(directory, 'reports'));
 
+    const report = (outputPath: string, force = false) =>
+      executeB1(runReportCommand({ force, outputPath, runId, workingDirectory: directory }));
+
+    const absolute = join(outside, 'ci', 'run.html');
+    await expect(report(absolute)).resolves.toMatchObject({ outputPath: absolute });
     await expect(
-      executeB1(
-        runReportCommand({ outputPath: 'reports/run.html', runId, workingDirectory: directory }),
-      ),
-    ).rejects.toMatchObject({ code: 'output_write_failed', path: 'reports/run.html' });
-    await expect(
-      executeB1(
-        runReportCommand({
-          outputPath: 'reports/../escaped.html',
-          runId,
-          workingDirectory: directory,
-        }),
-      ),
-    ).rejects.toMatchObject({ code: 'output_write_failed' });
-    expect(await readdir(outside)).toEqual([]);
-    await expect(access(join(directory, 'escaped.html'))).rejects.toMatchObject({ code: 'ENOENT' });
+      report(relative(directory, join(outside, 'relative.html'))),
+    ).resolves.toBeDefined();
+    expect((await readdir(outside)).sort()).toEqual(['ci', 'relative.html']);
+    expect(await readdir(join(outside, 'ci'))).toEqual(['run.html']);
+
+    const target = join(outside, 'target.txt');
+    await writeFile(target, 'keep');
+    await symlink(target, join(outside, 'link.html'));
+
+    for (const force of [false, true]) {
+      await expect(report(join(outside, 'link.html'), force)).rejects.toMatchObject({
+        code: 'output_write_failed',
+      });
+    }
+
+    expect(await readFile(target, 'utf8')).toBe('keep');
   });
 });

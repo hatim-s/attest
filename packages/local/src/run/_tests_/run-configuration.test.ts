@@ -188,7 +188,11 @@ const createEvalProject = async (options: EvalProjectOptions = {}): Promise<stri
 };
 
 /** Builds the eval run operation for one selection; callers choose which application runs it. */
-const evalRun = (root: string, selection: Partial<EvalRunRequest>) =>
+const evalRun = (
+  root: string,
+  selection: Partial<EvalRunRequest>,
+  overrides: Partial<Parameters<typeof runConfiguration>[1]> = {},
+) =>
   runConfiguration(
     parseWithSchemaSync(evalRunRequestSchema, {
       schema: COMMAND_REQUEST_SCHEMA_ID,
@@ -201,6 +205,7 @@ const evalRun = (root: string, selection: Partial<EvalRunRequest>) =>
       signal: new AbortController().signal,
       terminalFailure,
       workingDirectory: root,
+      ...overrides,
     },
   );
 
@@ -474,6 +479,47 @@ describe('runConfiguration', () => {
 
     expect(await readdir(join(root, '.attest', 'eval-runs'))).toEqual([]);
   }, 15_000);
+
+  it('writes a typed JUnit path from the working folder, outside the project too', async () => {
+    const root = await createEvalProject();
+    const outside = await temporaryDirectory('attest-junit-outside-');
+
+    const outcome = await collectEval(
+      await evalApplicationFixture(
+        evalRun(
+          root,
+          { test_ids: ['smoke'], junit_path: 'ci/smoke.xml' },
+          { junitPathOrigin: 'flag', project: root, workingDirectory: outside },
+        ),
+      ),
+    );
+
+    expect(outcome.final.exit_code).toBe(0);
+    expect(await readdir(join(outside, 'ci'))).toEqual(['smoke.xml']);
+  });
+
+  it('keeps a JUnit path from a request file inside the project before any agent call', async () => {
+    const outside = await temporaryDirectory('attest-junit-outside-');
+    const markerPath = join(outside, 'agent-invoked');
+    const root = await createEvalProject({ agentSource: markerAgent(markerPath) });
+    await symlink(outside, join(root, 'linked'));
+
+    for (const path of ['../smoke.xml', join(outside, 'smoke.xml')]) {
+      await expect(
+        startEval(root, { test_ids: ['smoke'], junit_path: path }),
+      ).rejects.toMatchObject({
+        code: 'output_write_failed',
+        message: `The JUnit path ${path} has to be inside the project folder, because it comes from a file.`,
+        hint: 'Write a path such as artifacts/smoke.xml. To write anywhere else, pass --junit <path> on the command line.',
+        path,
+      });
+    }
+
+    await expect(
+      startEval(root, { test_ids: ['smoke'], junit_path: 'linked/smoke.xml' }),
+    ).rejects.toMatchObject({ code: 'output_write_failed', path: 'linked/smoke.xml' });
+    expect(await readdir(outside)).toEqual([]);
+  });
 
   it('reports store cleanup failure after delivering successful run events', async () => {
     const root = await createEvalProject();

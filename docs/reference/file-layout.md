@@ -181,6 +181,11 @@ Artifacts selected by a caller are outside the fixed authored tree:
   also refuses replacement without `--force`.
 - `attest web` serves a read snapshot; it does not author project resources.
 
+A path typed as a flag may point anywhere you can write. A relative one starts from the folder the
+command runs in. Each file is written to a temporary name and then renamed, and a path whose last
+name is a symbolic link is refused. A path that a file names, such as `junit_path` in a `--from-json`
+request, must stay inside the project.
+
 These paths are not added to `attest.project.json` and do not affect the project hash.
 
 ## Integrity and mutation rules
