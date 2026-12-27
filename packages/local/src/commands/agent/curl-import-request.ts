@@ -2,7 +2,6 @@ import { parseWithSchema, commandRequestSchema, tryOwned } from '@attest/contrac
 import * as Effect from 'effect/Effect';
 
 import { LocalError } from '../../errors/index.js';
-import { isSensitiveFieldName } from '../../internal/redaction.js';
 import { schemaIssueDiagnostics } from '../../internal/schema-issue-diagnostics.js';
 import { parseSecretBindings } from '../shared/secret-bindings.js';
 import { parseDuration } from '../shared/authoring-parsing.js';
@@ -335,24 +334,6 @@ const createCurlImportRequest = Effect.fn('createCurlImportRequest')(function* (
   return parsed.value;
 });
 
-/** Reads the first `unsafe_header:NAME` or `unsafe_query:NAME` parser diagnostic. */
-const firstUnboundCredential = (
-  diagnostics: readonly string[],
-): { kind: 'header' | 'query'; name: string; literalAllowed: boolean } | undefined => {
-  for (const diagnostic of diagnostics) {
-    const [kind, name] = diagnostic.split(':');
-
-    if (name === undefined) continue;
-    const literalAllowed = !isSensitiveFieldName(name);
-
-    if (kind === 'unsafe_header') return { kind: 'header', name, literalAllowed };
-
-    if (kind === 'unsafe_query') return { kind: 'query', name, literalAllowed };
-  }
-
-  return undefined;
-};
-
 /**
  * Finds the first sensitive header or query value in a cURL source that has no environment
  * binding yet, so a guided import can ask for one. Returns the name and whether `--allow-literal`
@@ -365,7 +346,7 @@ const findUnboundCurlCredential = Effect.fn('findUnboundCurlCredential')(functio
   const headerSecrets = yield* parseEnvironmentBindings(bindings.headerEnv, '--header-env');
   const querySecrets = yield* parseEnvironmentBindings(bindings.queryEnv, '--query-env');
 
-  // The parser throws its own class; only its diagnostics name an unbound credential.
+  // The parser throws its own class; only its credential field names an unbound credential.
   return yield* tryOwned(CurlImportError, () => {
     parseCurlCommand(source, {
       allowLiterals: bindings.allowLiteral,
@@ -374,7 +355,7 @@ const findUnboundCurlCredential = Effect.fn('findUnboundCurlCredential')(functio
     });
   }).pipe(
     Effect.as(undefined),
-    Effect.catch((error) => Effect.succeed(firstUnboundCredential(error.diagnostics))),
+    Effect.catch((error) => Effect.succeed(error.credential)),
   );
 });
 

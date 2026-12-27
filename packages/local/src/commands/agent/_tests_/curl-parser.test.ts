@@ -115,18 +115,104 @@ describe('safe cURL parser', () => {
     expect(`${error.message}${error.hint}${error.diagnostics.join()}`).not.toContain('FAKE');
   });
 
-  it.each(['passwd', 'credential', 'credentials'])('always refuses a body field %s', (name) => {
+  it.each(['passwd', 'credential', 'credentials', 'password', 'token'])(
+    'refuses a body field %s even when it is allowed or mapped, and never suggests a mapping',
+    (name) => {
+      const options = {
+        allowLiterals: [name],
+        placeholders: [{ targetPointer: `/${name}`, inputPointer: '/value' }],
+      };
+
+      for (const request of [
+        `-d '{"${name}":"FAKE"}'`,
+        `-H 'Content-Type: application/x-www-form-urlencoded' -d '${name}=FAKE'`,
+      ]) {
+        const error = importError(() =>
+          parseCurlCommand(`curl https://a.test ${request}`, options),
+        );
+
+        expect(error.diagnostics).toEqual([`unsafe_body_field:${name}`]);
+        expect(error.hint).toContain('Delete this field');
+        expect(error.hint).toContain('--header-env NAME=VARIABLE');
+        expect(error.hint).not.toContain('--map-body');
+      }
+    },
+  );
+
+  it('says what to do with a raw body that may hold a credential', () => {
+    const error = importError(() =>
+      parseCurlCommand("curl https://a.test -H 'Content-Type: text/plain' -d 'my token FAKE'"),
+    );
+
+    expect(error.diagnostics).toEqual(['unsafe_raw_body']);
+    expect(error.hint).toContain('--header-env NAME=VARIABLE');
+    expect(error.hint).not.toContain('FAKE');
+  });
+
+  it('escapes a field name in the mapping it suggests, so the suggestion works', () => {
+    const headers = "-H 'Content-Type: application/x-www-form-urlencoded'";
+
+    for (const command of [
+      `curl https://a.test -d '{"a/sort_key":"FAKE"}'`,
+      `curl https://a.test ${headers} -d 'a%2Fsort_key=FAKE'`,
+    ]) {
+      const hint = importError(() => parseCurlCommand(command)).hint ?? '';
+      const [, target, input] = /--map-body ([^=]+)=(\S+)\.$/u.exec(hint) ?? [];
+      const mapping = { targetPointer: target ?? '', inputPointer: input ?? '' };
+
+      expect(
+        JSON.stringify(parseCurlCommand(command, { placeholders: [mapping] }).request.body),
+      ).toContain('{{input/a~1sort_key}}');
+    }
+  });
+
+  it('names an unbound credential as the command spells it', () => {
     expect(
-      diagnostics(() =>
-        parseCurlCommand(`curl https://a.test -d '{"${name}":"FAKE"}'`, { allowLiterals: [name] }),
-      ),
-    ).toEqual([`unsafe_body_field:${name}`]);
+      importError(() => parseCurlCommand("curl https://a.test -H 'X-AuthToken: FAKE'")).credential,
+    ).toEqual({ kind: 'header', name: 'X-AuthToken', literalAllowed: false });
+    expect(
+      importError(() => parseCurlCommand("curl 'https://a.test?sort:key=FAKE'")).credential,
+    ).toEqual({ kind: 'query', name: 'sort:key', literalAllowed: true });
+  });
+
+  it.each(['jwt', 'pwd', 'sig', 'id_jwt', 'userPwd', 'x-sig-v2'])(
+    'refuses the captured query value %s unless it is allowed',
+    (name) => {
+      const command = `curl 'https://a.test?${name}=FAKE'`;
+      expect(importError(() => parseCurlCommand(command)).credential?.literalAllowed).toBe(true);
+      expect(parseCurlCommand(command, { allowLiterals: [name] }).request.query).toEqual({
+        [name]: 'FAKE',
+      });
+    },
+  );
+
+  it.each(['Bearer', 'basic'])('treats any header with a %s value as a credential', (scheme) => {
+    const command = `curl https://a.test -H 'Authentication: ${scheme} FAKE'`;
+
+    const error = importError(() =>
+      parseCurlCommand(command, { allowLiterals: ['Authentication'] }),
+    );
+
+    expect(error.credential).toMatchObject({ name: 'Authentication', literalAllowed: false });
+    expect(`${error.message}${error.hint}`).not.toContain('FAKE');
+  });
+
+  it('keeps ordinary words that only contain a credential name', () => {
+    expect(
+      parseCurlCommand(
+        `curl 'https://a.test?monkey=1&author=2&design=3' -H 'X-Turkey: 4' -d '{"key":"x"}'`,
+      ).request,
+    ).toMatchObject({
+      query: { monkey: '1', author: '2', design: '3' },
+      headers: { 'X-Turkey': '4' },
+      body: { key: 'x' },
+    });
   });
 
   it('keeps a value the user allows, a mapped body field and ordinary names', () => {
     expect(
       parseCurlCommand(
-        `curl 'https://a.test?key=theme&monkeys=2' -H 'Idempotency-Key: 1' -d '{"sort_key":"name","key":"x"}'`,
+        `curl 'https://a.test?key=theme&monkeys=2' -H 'Idempotency-Key: 1' -d '{"sort_key":"name"}'`,
         {
           allowLiterals: ['KEY', 'idempotency-key', 'sort_key'],
         },
@@ -134,13 +220,13 @@ describe('safe cURL parser', () => {
     ).toMatchObject({
       headers: { 'Idempotency-Key': '1' },
       query: { key: 'theme', monkeys: '2' },
-      body: { sort_key: 'name', key: 'x' },
+      body: { sort_key: 'name' },
     });
     expect(
-      parseCurlCommand(`curl https://a.test -d '{"key":"x"}'`, {
-        placeholders: [{ targetPointer: '/key', inputPointer: '/key' }],
+      parseCurlCommand(`curl https://a.test -d '{"sort_key":"x"}'`, {
+        placeholders: [{ targetPointer: '/sort_key', inputPointer: '/key' }],
       }).request.body,
-    ).toEqual({ key: '{{input/key}}' });
+    ).toEqual({ sort_key: '{{input/key}}' });
   });
 
   it('says that a name every run refuses cannot be allowed', () => {

@@ -273,7 +273,8 @@ const literalValueWarnings = (request: HttpRequestTemplate): string[] =>
     ] as const
   ).flatMap(([kind, values]) => {
     const names = Object.entries(values ?? {}).flatMap(([name, value]) =>
-      isLiteralTemplateValue(value) ? [name] : [],
+      // Quoted, because a query name can hold a line break that would forge a line of the preview.
+      isLiteralTemplateValue(value) ? [JSON.stringify(name)] : [],
     );
 
     return names.length === 0

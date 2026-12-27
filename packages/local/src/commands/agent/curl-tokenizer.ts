@@ -1,16 +1,31 @@
 import { ShellWordsError, splitShellWords } from './shell-words.js';
 
+/** A captured header or query value that needs an environment binding. It never holds the value. */
+type UnboundCurlCredential = {
+  kind: 'header' | 'query';
+  /** The name as the cURL command spells it, because its case decides how it is read. */
+  name: string;
+  /** False when `--allow-literal` cannot keep the value. */
+  literalAllowed: boolean;
+};
+
 /** A cURL import failure with machine-readable diagnostic codes for the CLI. */
 class CurlImportError extends Error {
   readonly diagnostics: string[];
   /** Names the flag that fixes this failure. It never holds a captured value. */
   readonly hint: string | undefined;
+  readonly credential: UnboundCurlCredential | undefined;
 
-  constructor(message: string, diagnostics: readonly string[], hint?: string) {
+  constructor(
+    message: string,
+    diagnostics: readonly string[],
+    options: { hint?: string; credential?: UnboundCurlCredential } = {},
+  ) {
     super(message);
     this.name = 'CurlImportError';
     this.diagnostics = [...diagnostics];
-    this.hint = hint;
+    this.hint = options.hint;
+    this.credential = options.credential;
   }
 }
 
@@ -43,4 +58,4 @@ const optionValue = (tokens: readonly string[], index: number, flag: string): st
   return value;
 };
 
-export { CurlImportError, optionValue, tokenizeCurl };
+export { CurlImportError, optionValue, tokenizeCurl, type UnboundCurlCredential };

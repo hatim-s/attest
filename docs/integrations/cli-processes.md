@@ -134,7 +134,7 @@ Exactly one readiness mode is allowed: repeat the command with either `--readine
 ## Security and redaction
 
 - Commands are tokenized to argv and executed directly. Pipes, redirects, globbing, and shell expansion do not run.
-- `--cwd` must remain inside the project. Use repeatable `--env TARGET=SOURCE_ENV`; Attest stores references and resolves them only at invocation.
+- `--cwd` must remain inside the project. Use repeatable `--env NAME=VARIABLE_NAME` for secrets; Attest stores references and resolves them only at invocation. Use `--env-literal NAME=VALUE` for settings.
 - Do not emit secrets or logs on stdout. Stderr is retained only as bounded diagnostic evidence and resolved secret values are redacted.
 - A background service is intentionally restricted to loopback so this mode cannot become a general network pivot.
 - Apply finite request, response, event-count, event-size, and total-evidence limits in an imported resource for untrusted peer output.

@@ -4,8 +4,12 @@ const REDACTED = '[REDACTED]';
 const SENSITIVE_FIELD_NAME =
   /(?:^|[-_])(?:authorization|cookie|credentials?|passwd|password|secret|token|api[-_]?key)(?:$|[-_])/iu;
 
-/** Names that usually hold a credential in a captured request but are ordinary words in evidence. */
-const IMPORT_CREDENTIAL_NAME = /(?:^|-)(?:auth|signature)(?:$|-)|key$/u;
+/**
+ * Names that usually hold a credential in a captured request but are ordinary words in evidence.
+ * Only whole name parts count, so `monkey` is not a key. The joined spellings have no part to split.
+ */
+const IMPORT_CREDENTIAL_NAME =
+  /(?:^|-)(?:(?:auth|jwt|pwd|sig|signature)(?:$|-)|(?:access|auth|private|secret|subscription)?key$)/u;
 
 /** Normalizes camelCase, snake_case, and Unicode variants to one kebab-case form. */
 const canonicalFieldName = (name: string): string =>

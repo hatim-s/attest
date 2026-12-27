@@ -1,4 +1,10 @@
-import { isJsonArray, isJsonObject, isString, type JsonValue } from '@attest/contracts';
+import {
+  escapeJsonPointerSegment,
+  isJsonArray,
+  isJsonObject,
+  isString,
+  type JsonValue,
+} from '@attest/contracts';
 
 import { isImportCredentialName, isSensitiveFieldName } from '../../internal/redaction.js';
 import { CurlImportError } from './curl-tokenizer.js';
@@ -22,19 +28,25 @@ const environmentNameFor = (name: string): string =>
     .replace(/[^A-Z0-9]+/gu, '_')
     .replace(/^(?=\d|$)/u, '_');
 
+/** `Bearer x` and `Basic x` are credentials whatever the header is called. */
+const AUTHORIZATION_VALUE = /^(?:basic|bearer)\s/iu;
+
 /**
- * Refuses a captured header or query value whose name looks like a credential and that has no
+ * Refuses a captured header or query value that looks like a credential and that has no
  * environment mapping. The hint holds the exact flag and never the captured value.
  */
 const assertLiteralAllowed = (
   kind: 'header' | 'query',
   name: string,
+  value: string,
   allowed: AllowedLiterals,
 ): void => {
-  if (!isImportCredentialName(name)) return;
-  const isAllowed = allowed.has(name.toLowerCase());
   // Every later load and run refuses these names too, so the import cannot make an exception.
-  const alwaysRefused = isSensitiveFieldName(name);
+  const alwaysRefused =
+    isSensitiveFieldName(name) || (kind === 'header' && AUTHORIZATION_VALUE.test(value));
+
+  if (!alwaysRefused && !isImportCredentialName(name)) return;
+  const isAllowed = allowed.has(name.toLowerCase());
 
   if (isAllowed && !alwaysRefused) return;
   const binding = flagValue(`${name}=${environmentNameFor(name)}`);
@@ -42,12 +54,12 @@ const assertLiteralAllowed = (
 
   if (!alwaysRefused)
     hints.push(`If it is not a secret, pass --allow-literal ${flagValue(name)} to keep it.`);
-  else if (isAllowed) hints.push('--allow-literal does not apply to this name.');
+  else if (isAllowed) hints.push(`--allow-literal does not apply to this ${kind}.`);
 
   throw new CurlImportError(
     `A sensitive cURL ${kind} needs an environment reference.`,
     [`unsafe_${kind}:${kind === 'header' ? name.toLowerCase() : name}`],
-    hints.join(' '),
+    { hint: hints.join(' '), credential: { kind, name, literalAllowed: !alwaysRefused } },
   );
 };
 
@@ -63,25 +75,37 @@ const holdsLiteral = (value: JsonValue): boolean => {
   return !(value === null || value === true || value === false);
 };
 
+/** Where a body field sits. Only a field with a pointer can be filled with `--map-body`. */
+type BodyField = { name: string; value: JsonValue; pointer?: string; encoding: 'form' | 'json' };
+
 /**
- * Refuses one body field that still holds a captured value under a credential-like name. `pointer`
- * is the field's `--map-body` target, or undefined when the body does not support mappings.
+ * Refuses one body field with a credential-like name. Every later load refuses the names
+ * `isSensitiveFieldName` knows, even when a mapping fills them, so the import refuses those whatever
+ * they hold. It refuses the other names only while they still hold a captured value.
  */
-const assertBodyFieldAllowed = (
-  name: string,
-  value: JsonValue,
-  pointer: string | undefined,
-  allowed: AllowedLiterals,
-): void => {
-  if (!isImportCredentialName(name) || allowed.has(name.toLowerCase()) || !holdsLiteral(value))
-    return;
+const assertBodyFieldAllowed = (field: BodyField, allowed: AllowedLiterals): void => {
+  const { encoding, name, pointer, value } = field;
+  const alwaysRefused = isSensitiveFieldName(name);
+  // `key` alone is an ordinary field in a JSON body, where it often means a lookup or sort key.
+  const isOrdinaryKey = encoding === 'json' && name.toLowerCase() === 'key';
 
-  const hints = [
-    'A body field cannot read an environment variable. If it is a secret, send it in a header with --header-env.',
-    `If it is not a secret, pass --allow-literal ${flagValue(name)} to keep it.`,
-  ];
+  if (!alwaysRefused) {
+    if (!isImportCredentialName(name) || isOrdinaryKey) return;
 
-  if (pointer !== undefined) {
+    if (allowed.has(name.toLowerCase()) || !holdsLiteral(value)) return;
+  }
+
+  const hints = alwaysRefused
+    ? [
+        'Delete this field and send the credential with --header-env NAME=VARIABLE. Attest accepts no body field with this name.',
+      ]
+    : [
+        'A body field cannot read an environment variable. If it is a secret, delete the field and send the credential with --header-env NAME=VARIABLE.',
+        `If it is not a secret, pass --allow-literal ${flagValue(name)} to keep it.`,
+      ];
+
+  // `--map-body` splits at the first `=`, so it cannot name a field that holds one.
+  if (!alwaysRefused && pointer !== undefined && !pointer.includes('=')) {
     const mapping = flagValue(`${pointer}=${pointer.slice(pointer.lastIndexOf('/'))}`);
     hints.push(`To fill it from the case input, pass --map-body ${mapping}.`);
   }
@@ -89,20 +113,15 @@ const assertBodyFieldAllowed = (
   throw new CurlImportError(
     'The cURL body contains an unsafe credential field.',
     [`unsafe_body_field:${name.toLowerCase()}`],
-    hints.join(' '),
+    { hint: hints.join(' ') },
   );
 };
 
 /** Checks a JSON body after its mappings are applied, so a mapped field is not a literal. */
-const assertNoLiteralBodyCredentials = (
-  value: JsonValue,
-  allowed: AllowedLiterals,
-  pointer = '',
-): void => {
+// BOUNDARY: Imported curl JSON bodies are checked recursively for sensitive field names before they become project resources.
+const assertSafeJsonBody = (value: JsonValue, allowed: AllowedLiterals, parent = ''): void => {
   if (isJsonArray(value)) {
-    value.forEach((item, index) =>
-      assertNoLiteralBodyCredentials(item, allowed, `${pointer}/${String(index)}`),
-    );
+    value.forEach((item, index) => assertSafeJsonBody(item, allowed, `${parent}/${String(index)}`));
 
     return;
   }
@@ -110,9 +129,9 @@ const assertNoLiteralBodyCredentials = (
   if (!isJsonObject(value)) return;
 
   for (const [name, item] of Object.entries(value)) {
-    const itemPointer = `${pointer}/${name.replaceAll('~', '~0').replaceAll('/', '~1')}`;
-    assertBodyFieldAllowed(name, item, itemPointer, allowed);
-    assertNoLiteralBodyCredentials(item, allowed, itemPointer);
+    const pointer = `${parent}/${escapeJsonPointerSegment(name)}`;
+    assertBodyFieldAllowed({ name, value: item, pointer, encoding: 'json' }, allowed);
+    assertSafeJsonBody(item, allowed, pointer);
   }
 };
 
@@ -120,6 +139,6 @@ export {
   allowedLiterals,
   assertBodyFieldAllowed,
   assertLiteralAllowed,
-  assertNoLiteralBodyCredentials,
+  assertSafeJsonBody,
   type AllowedLiterals,
 };

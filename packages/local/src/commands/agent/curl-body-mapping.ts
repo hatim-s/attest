@@ -1,32 +1,15 @@
-import { isJsonArray, parseJsonPointer, isJsonObject, type JsonValue } from '@attest/contracts';
+import {
+  escapeJsonPointerSegment,
+  isJsonArray,
+  parseJsonPointer,
+  isJsonObject,
+  type JsonValue,
+} from '@attest/contracts';
 
-import { isSensitiveFieldName } from '../../internal/redaction.js';
 import { assertBodyFieldAllowed, type AllowedLiterals } from './curl-credentials.js';
 import { CurlImportError } from './curl-tokenizer.js';
 
 type CurlPlaceholderMapping = { inputPointer: string; targetPointer: string };
-
-/** Rejects credential-shaped JSON fields because body secret resolution is intentionally unsupported. */
-// BOUNDARY: Imported curl JSON bodies are checked recursively for sensitive field names before they become project resources.
-const assertNoSensitiveBodyFields = (value: JsonValue): void => {
-  if (isJsonArray(value)) {
-    for (const entry of value) assertNoSensitiveBodyFields(entry);
-
-    return;
-  }
-
-  if (value === null || typeof value !== 'object') return;
-
-  for (const [name, entry] of Object.entries(value)) {
-    if (isSensitiveFieldName(name)) {
-      throw new CurlImportError('The cURL body contains an unsafe credential field.', [
-        `unsafe_body_field:${name.toLowerCase()}`,
-      ]);
-    }
-
-    assertNoSensitiveBodyFields(entry);
-  }
-};
 
 /** Replaces one existing JSON target with a typed input placeholder and never creates guessed paths. */
 // BOUNDARY: CLI placeholder mappings address imported curl JSON; validate pointer syntax and own-container paths before writing.
@@ -73,14 +56,6 @@ const mapFormBody = (
 ): string => {
   const form = new URLSearchParams(body);
 
-  for (const name of form.keys()) {
-    if (isSensitiveFieldName(name)) {
-      throw new CurlImportError('The cURL form body contains an unsafe credential field.', [
-        `unsafe_body_field:${name.toLowerCase()}`,
-      ]);
-    }
-  }
-
   for (const mapping of mappings) {
     const tokens = parseJsonPointer(mapping.targetPointer) ?? [];
 
@@ -93,15 +68,21 @@ const mapFormBody = (
     form.set(tokens[0]!, `{{input${mapping.inputPointer}}}`);
   }
 
-  for (const [name, value] of form) assertBodyFieldAllowed(name, value, `/${name}`, allowed);
+  for (const [name, value] of form) {
+    const pointer = `/${escapeJsonPointerSegment(name)}`;
+    assertBodyFieldAllowed({ name, value, pointer, encoding: 'form' }, allowed);
+  }
 
   if (mappings.length === 0) return body;
 
   return mappings.reduce((serialized, mapping) => {
     const placeholder = `{{input${mapping.inputPointer}}}`;
 
-    return serialized.replaceAll(encodeURIComponent(placeholder), placeholder);
+    // Form encoding escapes more than encodeURIComponent, such as the `~` of a JSON Pointer.
+    const encoded = new URLSearchParams([['', placeholder]]).toString().slice(1);
+
+    return serialized.replaceAll(encoded, placeholder);
   }, form.toString());
 };
 
-export { applyPlaceholder, assertNoSensitiveBodyFields, mapFormBody, type CurlPlaceholderMapping };
+export { applyPlaceholder, mapFormBody, type CurlPlaceholderMapping };

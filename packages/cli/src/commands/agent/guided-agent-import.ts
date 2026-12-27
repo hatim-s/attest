@@ -13,6 +13,7 @@ import {
 } from './agent-prompts.js';
 import { localAgent } from '../shared/local-modules.js';
 import type { PromptContext } from '../shared/required-input.js';
+import { toTerminalLine } from '../shared/terminal-text.js';
 
 type CurlFlags = Omit<CurlImportFields, 'responsePointer'> & { responsePointer?: string };
 
@@ -40,15 +41,16 @@ const promptCredentialBindings = Effect.fn('promptCredentialBindings')(function*
     if (credential === undefined) break;
     const flag = credential.kind === 'header' ? '--header-env' : '--query-env';
     const label = credential.kind === 'header' ? 'Header' : 'Query';
+    const shownName = toTerminalLine(credential.name);
 
     const keep = credential.literalAllowed
-      ? ` (not a secret? stop and pass --allow-literal ${credential.name})`
+      ? ` (not a secret? stop and pass --allow-literal ${shownName})`
       : '';
 
     const environment = yield* promptRequired(
       context,
       flag,
-      `${label} ${credential.name} environment variable${keep}`,
+      `${label} ${shownName} environment variable${keep}`,
     );
 
     const binding = `${credential.name}=${environment}`;

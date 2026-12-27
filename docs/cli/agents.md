@@ -102,10 +102,38 @@ See [callback integrations](../integrations/callbacks.md#author-a-callback-agent
 the trigger method, header and query flags.
 
 Use `attest help agent add --output json` for the current options, conflicts, implied flags, choices,
-examples, and request schema. Environment mappings such as `--env TARGET=SOURCE_ENV` and
-`--header-env Authorization=AGENT_TOKEN` persist only the source environment-variable name. The part
-after `=` must be a variable name, made of letters, digits and `_`. Attest refuses anything else
-without printing it, so a secret pasted there is not saved.
+examples, and request schema.
+
+### Variables, secrets and settings
+
+`--env NAME=VARIABLE_NAME` gives the agent process a variable `NAME`. Attest saves only
+`VARIABLE_NAME` and reads its value when the agent runs. `--header-env Authorization=AGENT_TOKEN`
+does the same for an HTTP header. The part after `=` must be the name of a variable. Attest refuses a
+value there, such as `ghp_` and 36 letters, without printing it, so a secret pasted there is not
+saved. The same check covers `from_env` in a file you edit by hand.
+
+Attest hides every value it reads through `--env` in stored runs, reports and judge prompts. A
+setting such as `DEBUG=1` is not a secret, and hiding every `1` would damage those texts. Pass it with
+`--env-literal` instead:
+
+```sh
+attest agent add support \
+  --native-command 'node ./agent.mjs' \
+  --env API_KEY=SUPPORT_API_KEY \
+  --env-literal LOG_LEVEL=debug
+```
+
+The agent file then holds both forms:
+
+```json
+"env": { "API_KEY": { "from_env": "SUPPORT_API_KEY" }, "LOG_LEVEL": "debug" }
+```
+
+A literal is saved as plain text and never redacted. Attest refuses one whose name looks like a
+credential or whose value looks like a token, and points to `--env`.
+
+Attest also refuses a credential in the command itself, such as `--token VALUE` or `password=VALUE`,
+in agents, metrics and hooks. A path like `./credentials/agent.mjs` is fine.
 
 ### Vercel Sandbox for native processes
 
@@ -153,14 +181,21 @@ intervals. Unsupported cURL flags, embedded URL credentials, redirects and unsaf
 before any project write.
 
 Import also refuses a captured value whose name looks like a credential, in headers, query values and
-body fields. These names contain a word such as `authorization`, `auth`, `cookie`, `credential`,
-`password`, `passwd`, `secret`, `signature` or `token`, or they end in `key`. The error shows the
-exact `--header-env` or `--query-env` flag. A body field cannot read an environment variable, so send
-that credential in a header, or fill the field from the case input with `--map-body`.
+body fields. It compares whole parts of a name, so `monkey` is not a key. There are two groups:
 
-If a name ends in `key` or contains `auth` or `signature` but the value is not a secret, keep it with
-`--allow-literal`. The flag is repeatable and ignores case. It does not work for the other names,
-because every later run refuses them too:
+| Names with a part such as | In a header or query value | In a body field |
+| --- | --- | --- |
+| `authorization`, `cookie`, `credential`, `passwd`, `password`, `secret`, `token`, `api_key` | Pass `--header-env` or `--query-env` | Delete the field and send the credential with `--header-env` |
+| `auth`, `jwt`, `pwd`, `sig`, `signature`, or a last part `key` | The same, or keep it with `--allow-literal` | Delete it, fill it from the case input with `--map-body`, or keep it with `--allow-literal` |
+
+A header whose value starts with `Bearer` or `Basic` belongs to the first group, whatever its name. A
+field called just `key` is allowed in a JSON body. The error names the exact flag for a header or
+query value.
+
+A body field cannot read an environment variable, and `--map-body` does not make a name from the first
+group acceptable, because every later run refuses these names in a body too.
+
+`--allow-literal` is repeatable and ignores case:
 
 ```sh
 attest agent import ./request.curl --type curl --as support-http --allow-literal sort_key --dry-run
