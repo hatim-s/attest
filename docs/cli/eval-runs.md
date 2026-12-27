@@ -55,14 +55,14 @@ lower `--concurrency` when that happens.
 
 ## The result
 
-| Exit | Meaning                                                                                             |
-| ---: | --------------------------------------------------------------------------------------------------- |
-|    0 | Every test passed.                                                                                  |
-|    1 | The run finished and a test failed. Also: the project is invalid, or a test or case does not exist. |
-|    2 | A wrong option, or a missing value.                                                                 |
-|    3 | Another command is changing the project.                                                            |
-|    4 | At least one case could not be graded, or Attest could not save the run.                            |
-|  130 | The run was cancelled.                                                                              |
+| Exit | Meaning                                                                                 |
+| ---: | --------------------------------------------------------------------------------------- |
+|    0 | Every test passed.                                                                      |
+|    1 | The run finished and a test failed.                                                     |
+|    2 | A wrong option, an invalid project, or a test or case that does not exist. Nothing ran. |
+|    3 | Another command is changing the project.                                                |
+|    4 | At least one case could not be graded, or Attest could not save the run.                |
+|  130 | The run was cancelled.                                                                  |
 
 With `--output json`, `ok: true` means that the run finished. Then `result.verdict` is `pass` or `fail`,
 and `result.run_id` names the run. With exit 4, `ok` is `false`, and `error.details` has the `run_id`, the
@@ -97,7 +97,7 @@ When a case could not be graded or the run was cancelled, the gate is `not evalu
 `result`. Its `data.exit_code` is the exit code, and `data.result` is the document that `--output json`
 would print. A command that fails before the run starts prints only the `result` line.
 
-`--output jsonl` works only on `eval run`, and must come after `eval run`.
+`--output jsonl` works only on `eval run`.
 
 ## Stop a run
 

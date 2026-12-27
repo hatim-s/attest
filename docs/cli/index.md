@@ -91,8 +91,7 @@ for a usage error, and never asks a question:
 | `--help`            | every command                   | Print the help.                                                                     |
 
 `--output`, `--project` and `--non-interactive` may stand before the command or after it, so
-`attest --output json list agents` and `attest list agents --output json` are the same. Only
-`--output jsonl` must come after `eval run`.
+`attest --output json list agents` and `attest list agents --output json` are the same.
 
 `--output` is always a format, never a file. `report` and `trace convert` write their file to
 `--output-file`, and `eval run` writes JUnit to `--junit`.

@@ -2,7 +2,7 @@
 
 An agent is anything Attest can send a case input to and get an answer from. You describe how to
 reach it once, with `attest agent add` or `attest agent import`. Then you call it once with
-`attest agent test` to check the connection.
+`attest agent test` to test it.
 
 ## What do you have?
 
@@ -120,9 +120,10 @@ attest agent test curl-bot --input '{"question":"Where is my order?"}'
 ```
 
 `--map-body TARGET=INPUT` takes two JSON Pointers: the body field to replace, then the input field to
-put there. When the input is plain text, leave the second one empty: `--map-body /prompt=`. Attest
-reads the command as data and never runs it. [cURL import](../integrations/curl-and-http.md) covers
-credentials, retries and timeouts.
+put there. When the input is plain text, leave the second one empty: `--map-body /prompt=`. The
+`{{input/question}}` notation is only for `agent add`. Without `--response-pointer`, the answer is read
+from `/answer`. Attest reads the command as data and never runs it.
+[cURL import](../integrations/curl-and-http.md) covers credentials, retries and timeouts.
 
 ### A stream
 
@@ -324,15 +325,16 @@ attest agent import ./agent.json --type json --as support
 
 The source may be a file, an HTTP(S) URL, or `-` for stdin.
 
-## Check the connection
+## Test an agent
 
 ```sh
 attest agent test text-bot --input 'hello'
 attest agent test text-bot --input-file ./input.json
 ```
 
-`--input` takes JSON. Text that is not JSON is read as plain text, and the result has the warning
-`value_read_as_text`. `--input-file -` reads stdin. A failed call exits 4 and names the cause. See
+`--input` takes JSON. Text that is not JSON is read as plain text. If it looks like broken JSON, such as
+`True`, the result has the warning `value_read_as_text`. `--input-file -` reads stdin. A failed call
+exits 4 and names the cause. See
 [agent transport failures](../reference/errors.md#agent-transport-failures).
 
 The call is not saved. `--record` saves it as a run, and `--watch` shows progress in human output.

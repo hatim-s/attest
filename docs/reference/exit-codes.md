@@ -2,14 +2,14 @@
 
 The exit code is a broad class. The error code or the verdict says exactly what happened.
 
-| Exit | Class                         | Examples                                                                                                               | Try again?                                                          |
-| ---: | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-|    0 | Success                       | The command worked. An evaluation passed.                                                                              | Not needed.                                                         |
-|    1 | A failed test, or bad data    | An evaluation failed, the project is invalid, a resource does not exist, or a metric fixture did not match.            | Not before you change something.                                    |
-|    2 | Wrong input, or not signed in | An unknown option, a missing value, or an expired cloud session.                                                       | Fix the command or sign in.                                         |
-|    3 | The project is busy           | Another command changed or locked the project, or an interrupted change needs repair.                                  | Reload the project, or follow the repair. Never delete a live lock. |
-|    4 | Something could not be done   | A case could not be graded, an agent or a judge failed, a file could not be written, or the cloud refused the request. | After you fix the cause. Check first what was already done.         |
-|  130 | Cancelled                     | Ctrl+C, SIGTERM, SIGHUP, `attest eval cancel`, or an output pipe that closed during a run.                             | If you still need the result.                                       |
+| Exit | Class                         | Examples                                                                                                                    | Try again?                                                          |
+| ---: | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+|    0 | Success                       | The command worked. An evaluation passed.                                                                                   | Not needed.                                                         |
+|    1 | Graded, and did not pass      | An evaluation failed, or `metric test` did not match its fixture.                                                           | Not before you change something.                                    |
+|    2 | Wrong input, or not signed in | An unknown option, an invalid project, a test that does not exist, an output file that exists, or an expired cloud session. | Fix the command or the file, or sign in.                            |
+|    3 | The project is busy           | Another command changed or locked the project, or an interrupted change needs repair.                                       | Reload the project, or follow the repair. Never delete a live lock. |
+|    4 | Something could not be done   | A case could not be graded, an agent or a judge failed, a file could not be written, or the cloud refused the request.      | After you fix the cause. Check first what was already done.         |
+|  130 | Cancelled                     | Ctrl+C, SIGTERM, SIGHUP, `attest eval cancel`, or an output pipe that closed during a run.                                  | If you still need the result.                                       |
 
 Several error codes share an exit code. This lists them:
 
@@ -19,7 +19,8 @@ attest errors --output json | jq '.result.errors[] | {code, exit_code, retryable
 
 ## An evaluation that failed exits 1
 
-The run finished, so `ok` is `true`. Check `result.verdict` too:
+Exit 1 always comes with `ok: true`: Attest did the work, and the answer is no. For an evaluation,
+`result.verdict` is `fail`:
 
 ```json
 {
@@ -60,7 +61,28 @@ The run finished, so `ok` is `true`. Check `result.verdict` too:
 }
 ```
 
-Exit 1 with `ok: false` is an error such as `project_invalid` or `resource_not_found`. Then nothing ran.
+`attest metric test` exits 1 in the same way, with `result.matched: false`. See
+[try a metric](../cli/metrics.md#try-a-metric-without-an-agent).
+
+## Wrong input exits 2
+
+Nothing ran. The error names what to fix:
+
+```json
+{
+  "schema": "attest.cli-result",
+  "ok": false,
+  "command": "eval.run",
+  "error": {
+    "code": "resource_not_found",
+    "message": "Test nope was not found.",
+    "path": "<test-id>",
+    "hint": "Existing tests: faq.",
+    "retryable": false,
+    "details": { "missing_ids": ["nope"], "suggestions": [] }
+  }
+}
+```
 
 ## An evaluation with errors exits 4
 
@@ -109,11 +131,14 @@ because the agent gave no output.
 Without a `run_id` in `error.details`, the run did not start. If the run store is damaged, full, read-only
 or from a newer version, the message names the file and says what to do.
 
+A command also exits 4 when the reader of its output stops before the end, such as `head`. It prints
+nothing about it, and saved work stays saved. A command that already has another exit code keeps it.
+
 ## Events
 
 The last line of `--output jsonl` is a `result` event. Its `data.exit_code` is the exit code of the process,
-and `data.result` is the document above. Exit 0 always comes with `ok: true` and the verdict `pass`. Exits
-2, 3, 4 and 130 always come with `ok: false`.
+and `data.result` is the document above. Exit 0 always comes with `ok: true` and the verdict `pass`,
+and exit 1 with `ok: true` and the verdict `fail`. Exits 2, 3, 4 and 130 always come with `ok: false`.
 
 ## In a shell script
 

@@ -83,8 +83,8 @@ terminal.
 | Exit | The job should                                                                                                                    |
 | ---: | --------------------------------------------------------------------------------------------------------------------------------- |
 |    0 | Pass. Every test passed.                                                                                                          |
-|    1 | Fail. A test failed. If there is no JUnit file, the project is invalid or a test does not exist, and nothing ran.                 |
-|    2 | Fail. The command line is wrong.                                                                                                  |
+|    1 | Fail. A test failed.                                                                                                              |
+|    2 | Fail. The command line is wrong, the project is invalid, or a test does not exist. Nothing ran.                                   |
 |    3 | Retry. Another command was changing the project.                                                                                  |
 |    4 | Fail, and look at the setup. At least one case could not be graded: a crash, a timeout, a missing key or a service that was down. |
 |  130 | Nothing. Someone cancelled the run.                                                                                               |
