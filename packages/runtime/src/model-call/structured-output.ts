@@ -1,3 +1,4 @@
+import { redactCutText } from '@attest/executor/invoke';
 import * as Effect from 'effect/Effect';
 import {
   foreignMessage,
@@ -52,12 +53,19 @@ const structuredOutputCompleteSchema = stripStruct({
   value: stripStruct({ raw: Schema.String }),
 });
 
+const runErrorChunkSchema = stripStruct({
+  type: Schema.Literal('RUN_ERROR'),
+  message: Schema.optional(Schema.String),
+  error: Schema.optional(stripStruct({ message: Schema.String })),
+});
+
 /** Captures one provider attempt without conflating its evidence with an earlier structured-output retry. */
 type ModelAttemptObservation = {
   inputTokens: number;
   outputTokens: number;
   usageObserved: boolean;
   rawResponse: string | undefined;
+  providerError?: string;
 };
 
 /** Inputs for one schema-constrained chat call. */
@@ -67,6 +75,7 @@ type StructuredChatRequest = {
   user: string;
   signal: AbortSignal;
   observation: ModelAttemptObservation;
+  secrets?: readonly string[];
   outputSchema: ReturnType<typeof structuredOutputSchema>;
 };
 
@@ -122,6 +131,11 @@ const createRecordMiddleware = (observation: ModelAttemptObservation): ChatMiddl
   name: 'attest-model-record',
   onChunk: (_context, chunk) => {
     if (chunk.type !== 'CUSTOM') {
+      const runError = parseWithSchema(runErrorChunkSchema, chunk);
+
+      if (runError.ok)
+        observation.providerError = runError.value.error?.message ?? runError.value.message;
+
       return;
     }
 
@@ -162,6 +176,18 @@ const executeStructuredChat: StructuredChatExecutor = (request) =>
           abortController,
           middleware: [createRecordMiddleware(request.observation)],
           debug: false,
+        }),
+      ).pipe(
+        Effect.mapError((error) => {
+          const message = request.observation.providerError;
+
+          return message === undefined || message.trim() === ''
+            ? error
+            : new ModelCallError(
+                'provider_error',
+                redactCutText({ text: message, cut: undefined }, request.secrets ?? []).text,
+                { cause: error },
+              );
         }),
       );
 

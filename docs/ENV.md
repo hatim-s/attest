@@ -36,6 +36,12 @@ inherit provider secrets automatically. Explicit `from_env` mappings resolve nam
 host variables for configured secret fields; process environment allowlists opt in
 host values. Never put the secret value in an authored resource.
 
+Set `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` to route a judge or generated story turn
+to a compatible provider gateway. The OpenAI adapter uses the Responses API, so the
+gateway must serve `/responses` under the configured base URL. Include `/v1` in the
+OpenAI base URL when the gateway uses that prefix. The Anthropic adapter uses the
+Messages API and adds `/v1/messages`.
+
 ## Native process environment
 
 Native CLI invocations receive `ATTEST_PROTOCOL`, `ATTEST_RUN_ID`, and `ATTEST_CASE_ID`.
