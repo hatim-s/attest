@@ -1,5 +1,12 @@
 import type { CallerPath } from '@attest/local';
-import { parseWithSchema, splitJsonPointer, toJsonPointer, type CliError } from '@attest/contracts';
+import {
+  looksLikeToken,
+  parseWithSchema,
+  REDACTED,
+  splitJsonPointer,
+  toJsonPointer,
+  type CliError,
+} from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import type { Command, Option } from 'commander';
 
@@ -29,6 +36,16 @@ const kebab = (field: string): string => field.replaceAll('_', '-');
 
 /** An option as errors name it: `--store`, without its value. */
 const optionFlag = (option: Option): `--${string}` => `--${option.name()}`;
+
+/**
+ * Cuts a flag that a person typed down to its name, because what is attached to it is a value:
+ * `--api-key=secret` is `--api-key`, and `-psecret` is `-p`.
+ */
+const typedOptionName = (flag: string): string => {
+  const name = /^(?:--[\w-]+|-\w)/u.exec(flag)?.[0] ?? '';
+
+  return looksLikeToken(name.replace(/^-+/u, '')) ? REDACTED : name;
+};
 
 /** The words an option answers to: its name's parts and its value, as `url` in `--http <url>`. */
 const optionWords = (option: Option): string[] =>
@@ -222,4 +239,4 @@ const nameTypedInput = (error: CliError, command: Command): CliError => {
   };
 };
 
-export { nameTypedInput, optionFlag, optionWords, toCallerPath };
+export { nameTypedInput, optionFlag, optionWords, toCallerPath, typedOptionName };

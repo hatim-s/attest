@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import {
   AttestError,
+  redactTyped,
   type CaseSelection,
   type CaseSelectionSummary,
   type EvalRunSelectedCase,
@@ -67,7 +68,9 @@ const noMatchingCases = (
     },
   ].flatMap(({ wanted, ...filter }) => (wanted === undefined ? [] : [{ ...filter, wanted }]));
 
-  const asked = filters.map(({ label, wanted }) => `${label} ${wanted.join(', ')}`);
+  const asked = filters.map(
+    ({ label, wanted }) => `${label} ${wanted.map(redactTyped).join(', ')}`,
+  );
 
   const offered = filters.map(({ existing, label }) =>
     existing.length === 0
@@ -136,11 +139,13 @@ const selectCases = <T extends SelectableCase>(
   const missing = selection.case_ids?.filter((id) => !availableIds.has(id)) ?? [];
 
   if (missing.length > 0) {
+    const shown = missing.map(redactTyped);
+
     throw new CaseSelectionError(
       'case_not_found',
-      `Selected case ids do not exist: ${missing.join(', ')}.`,
+      `Selected case ids do not exist: ${shown.join(', ')}.`,
       {
-        details: { missing_ids: missing, resource_type: 'case' },
+        details: { missing_ids: shown, resource_type: 'case' },
         hint: `Cases in the selected tests: ${listNames(availableIds)}.`,
       },
     );

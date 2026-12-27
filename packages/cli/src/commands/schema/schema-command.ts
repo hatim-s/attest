@@ -1,6 +1,7 @@
 import {
   CONTRACT_JSON_SCHEMAS,
   isJsonValue,
+  redactTyped,
   serializeContractSchema,
   type JsonValue,
 } from '@attest/contracts';
@@ -62,7 +63,7 @@ const findSchema = (name: string): SchemaListItem => {
 
   const suggestions = findTypos(id, schemas, (schema) => schema.id).map((schema) => schema.id);
 
-  throw new AttestCliError('resource_not_found', `There is no schema ${name}.`, {
+  throw new AttestCliError('resource_not_found', `There is no schema ${redactTyped(name)}.`, {
     path: '<schema-id>',
     hint: `${didYouMean(suggestions.slice(0, 1))}${LIST_HINT}`,
   });

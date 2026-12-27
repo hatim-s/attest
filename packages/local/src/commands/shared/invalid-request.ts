@@ -4,6 +4,7 @@ import {
   isString,
   parseWithSchema,
   parseWithSchemaSync,
+  redactTyped,
   resolveJsonPointer,
   resourceIdSchema,
   toJsonPointer,
@@ -74,11 +75,13 @@ const describeId = (kind: string, value: string, isNew: boolean): Problem => {
     };
   }
 
-  const suggestion = suggestId(value);
+  const shown = redactTyped(value);
+  // A suggestion is made of the same text, so a secret would come back in lowercase.
+  const suggestion = shown === value ? suggestId(value) : undefined;
   const example = suggestion === undefined ? '' : `, like ${suggestion}`;
 
   return {
-    message: `"${value}" is not a valid ${kind} id.`,
+    message: `"${shown}" is not a valid ${kind} id.`,
     hint: `Use lowercase letters, digits and hyphens, and start with a letter${example}.${isNew && kind !== 'case' ? ' Put the display name in --name.' : ''}`,
   };
 };
