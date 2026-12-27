@@ -174,6 +174,12 @@ describe('convertOtlpJson', () => {
     expect(warnings).toEqual(['Span bbbbbbbbbbbbbbbb: skipped malformed attribute "bad".']);
   });
 
+  it('names the source line for a duplicate span in a collector export', async () => {
+    const line = JSON.stringify(await loadFixture('vercel-ai-sdk.otlp.json'));
+
+    expect(() => convertOtlpText(`${line}\n${line}\n`)).toThrow(/Duplicate span id.*line 2/u);
+  });
+
   it('rejects malformed trace ids', () => {
     expect(() =>
       convertOtlpJson({

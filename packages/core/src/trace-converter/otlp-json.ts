@@ -274,7 +274,7 @@ const convertExports = (
   documents: Iterable<{ document: unknown; line?: number }>,
   warn: Warn,
 ): Trace[] => {
-  const spansByTrace = new Map<string, Span[]>();
+  const spansByTrace = new Map<string, Map<string, Span>>();
 
   for (const { document, line } of documents) {
     const parsed = parseWithSchema(otlpExportSchema, document);
@@ -295,16 +295,21 @@ const convertExports = (
         const inherited = scopeAttributes(scope, resourceAttributes, warn);
 
         for (const span of scope.spans) {
-          const spans = spansByTrace.get(span.traceId) ?? [];
+          const spans = spansByTrace.get(span.traceId) ?? new Map<string, Span>();
 
-          spans.push(convertSpan(span, inherited, warn));
+          if (spans.has(span.spanId))
+            throw new TraceConversionError(
+              'invalid_otlp_json',
+              `Duplicate span id ${span.spanId} in trace ${span.traceId}${line === undefined ? '' : ` on line ${line}`}.`,
+            );
+          spans.set(span.spanId, convertSpan(span, inherited, warn));
           spansByTrace.set(span.traceId, spans);
         }
       }
     }
   }
 
-  return [...spansByTrace].map(([traceId, spans]) => toTrace(traceId, spans));
+  return [...spansByTrace].map(([traceId, spans]) => toTrace(traceId, [...spans.values()]));
 };
 
 /** Converts one OTLP/HTTP export into Attest traces grouped by trace ID. */
