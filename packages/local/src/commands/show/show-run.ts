@@ -12,7 +12,6 @@ import {
   type RunStore,
 } from '@attest/core';
 
-import { reconcileInterruptedRuns } from '../../run/reconcile-interrupted-runs.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
 import { toSafeRunSummary } from '../list/list-command.js';
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
@@ -132,8 +131,6 @@ const showRun = Effect.fn('showRun')(function* (
   project: LoadedProject,
   options: { id: string; cases: CaseFilter },
 ) {
-  yield* reconcileInterruptedRuns(project.root);
-
   const run = yield* withRunNotFound(
     () =>
       withReadonlyRunStore(project.root, (store) =>

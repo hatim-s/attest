@@ -62,6 +62,8 @@ export {
   caseRecordSchema,
   diffCaseSchema,
   runRecordSchema,
+  runFailureReasonSchema,
+  type RunFailureReason,
   storedCaseExecutionSchema,
   storedMetricEvaluationSchema,
   type StoredStoryTurn,

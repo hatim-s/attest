@@ -41,9 +41,16 @@ const cancelConfiguration = Effect.fn('cancelConfiguration')(function* (
   if (requested === 'cancellation_requested') return { ...result, status: requested };
 
   if (requested === 'owner_gone') {
-    const repaired = yield* reconcileInterruptedRuns(project.root, request.run_id, request.force);
+    const { repaired, warnings } = yield* reconcileInterruptedRuns(
+      project.root,
+      request.run_id,
+      request.force,
+    );
 
     if (repaired.length > 0) return { ...result, status: 'interrupted' };
+
+    if (warnings.length > 0)
+      return yield* new LocalError('run_failed', warnings.join(' '), { path: request.run_id });
   }
 
   const run = yield* readStoredRun(projectStorePath(project.root), request.run_id);

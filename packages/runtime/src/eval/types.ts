@@ -1,3 +1,4 @@
+import type { RunFailureReason } from '@attest/core';
 import type * as Effect from 'effect/Effect';
 import type {
   AgentRequest,
@@ -194,7 +195,7 @@ type EvalPersistenceAdapter<Payload = unknown> = {
     runId: string,
     status: EvalRunStatus,
     summary: EvalRunSummary,
-    reason?: string,
+    reason?: RunFailureReason,
   ): Effect.Effect<void, Error>;
 };
 

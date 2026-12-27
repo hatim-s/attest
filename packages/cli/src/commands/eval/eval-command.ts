@@ -121,6 +121,7 @@ const executeEvalRun = (
           });
 
     const source = yield* execute(request, {
+      onRepair: context.io.error,
       allowExternalJUnit: options.allowExternalJUnit,
       argv: context.argv,
       project,

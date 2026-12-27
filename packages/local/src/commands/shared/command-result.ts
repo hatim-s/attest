@@ -1,3 +1,4 @@
+import type { RunFailureReason } from '@attest/core';
 import type {
   AgentResource,
   CaseDetail,
@@ -64,7 +65,10 @@ type MetricListItem = Pick<MetricResource, 'id' | 'name' | 'schema'> & {
   kind: MetricResource['definition']['kind'];
 };
 
-type RunListItem = Omit<RunRecord, 'configJson'> & { agent_ids?: string[]; reason?: string };
+type RunListItem = Omit<RunRecord, 'configJson'> & {
+  agent_ids?: string[];
+  reason?: RunFailureReason;
+};
 
 type TestListItem = Pick<TestResource, 'agent_id' | 'id' | 'name' | 'schema'> & {
   case_count: number;

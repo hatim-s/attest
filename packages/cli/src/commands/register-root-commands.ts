@@ -95,6 +95,7 @@ const registerRootCommands = ({
           const { runViewCommand } = yield* localRuns;
 
           yield* runViewCommand({
+            onRepair: io.error,
             allowPortFallback: command.getOptionValueSource('port') !== 'cli',
             onReady: async ({ url }) => {
               const address =
@@ -141,6 +142,7 @@ const registerRootCommands = ({
           const { runReportCommand } = yield* localRuns;
 
           const result = yield* runReportCommand({
+            onRepair: io.error,
             allowExternalOutput: options.html !== undefined,
             force: options.force,
             outputPath: options.html,
@@ -221,6 +223,7 @@ const registerRootCommands = ({
           const { compareLocalRuns } = yield* localRuns;
 
           const diff = yield* compareLocalRuns({
+            onRepair: io.error,
             baseRunId,
             candidateRunId,
             storePath: options.store,

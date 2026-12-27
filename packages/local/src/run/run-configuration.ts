@@ -39,10 +39,11 @@ import { resolveEvalRun } from '../commands/eval/eval-resolver.js';
 import { metricSandboxIsolation } from '../commands/eval/metric-sandbox.js';
 import { loadCommandProject } from '../commands/project/load-command-project.js';
 import { readGitMetadata } from './git-metadata.js';
-import { reconcileInterruptedRuns } from './reconcile-interrupted-runs.js';
+import { reportRunHistory, type RunHistoryNotice } from './reconcile-interrupted-runs.js';
 import { readStoredRun } from './read-stored-run.js';
 
 type RunConfigurationOptions = {
+  onRepair?: RunHistoryNotice;
   allowExternalJUnit?: boolean;
   argv: readonly string[];
   project?: string;
@@ -91,7 +92,7 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
     message: 'The eval run store is not a safe project file.',
   });
 
-  yield* reconcileInterruptedRuns(project.root);
+  yield* reportRunHistory(project.root, options.onRepair);
 
   // Confirm the baseline exists before any candidate side effect.
   const baselineRunId = resolved.effectiveCommand.resolved.baseline_run_id;

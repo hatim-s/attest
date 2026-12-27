@@ -1,3 +1,8 @@
+import {
+  reportRunHistory,
+  reportRunStoreHistory,
+  type RunHistoryNotice,
+} from '../run/reconcile-interrupted-runs.js';
 import { tryPromiseClassify } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 import { mkdir, stat } from 'node:fs/promises';
@@ -22,6 +27,7 @@ import { startViewServer, type ViewServerHandle } from '../view-server/index.js'
 type ViewScope = { kind: 'store'; storePath?: string } | { kind: 'registry'; registryPath: string };
 
 type RunViewCommandOptions = {
+  onRepair?: RunHistoryNotice;
   allowPortFallback?: boolean;
   onReady?: (server: ViewServerHandle) => void | Promise<void>;
   port?: number;
@@ -44,15 +50,20 @@ const openViewCatalog = Effect.fn('openViewCatalog')(function* (
   workingDirectory: string,
   command: CliCommand,
   owner: StoreScope,
+  onRepair?: RunHistoryNotice,
 ) {
   if (scope.kind === 'registry') {
-    yield* readRegistry(scope.registryPath);
+    const registry = yield* readRegistry(scope.registryPath);
+    yield* Effect.forEach(registry.projects, ({ root }) => reportRunHistory(root, onRepair), {
+      discard: true,
+    });
     const catalog = createRegistryCatalog({ registryPath: scope.registryPath }, owner);
 
     return { catalog, control: yield* createRunLauncher({ catalog, command }) };
   }
 
   const storePath = resolve(workingDirectory, scope.storePath ?? PROJECT_STORE_PATH);
+  yield* reportRunStoreHistory(storePath, onRepair);
   const project = yield* describeStoreProject(storePath);
   yield* anchoredCall('mkdir', dirname(storePath), () =>
     mkdir(dirname(storePath), { recursive: true }),
@@ -103,6 +114,7 @@ const runViewCommand = Effect.fn('runViewCommand')(function* (options: RunViewCo
             options.workingDirectory,
             command,
             owner,
+            options.onRepair,
           );
 
           const listen = (port?: number) =>

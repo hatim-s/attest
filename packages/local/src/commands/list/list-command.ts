@@ -4,12 +4,13 @@ import type { RunRecord } from '@attest/core';
 import type { LoadedProject } from '../../project/project-loader/index.js';
 import type { CommandResult, ResourceListResult, RunListItem } from '../shared/command-result.js';
 import { loadCommandProject } from '../project/load-command-project.js';
-import { reconcileInterruptedRuns } from '../../run/reconcile-interrupted-runs.js';
+import { reportRunHistory, type RunHistoryNotice } from '../../run/reconcile-interrupted-runs.js';
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
 
 type ListResourceType = 'agents' | 'datasets' | 'metrics' | 'runs' | 'tests';
 
 type ListCommandOptions = {
+  onRepair?: RunHistoryNotice;
   project?: string;
   resourceType: ListResourceType;
   workingDirectory: string;
@@ -68,10 +69,8 @@ const toSafeRunSummary = (run: RunRecord): RunListItem => {
   return assembledFields;
 };
 
-/** Reconciles interrupted runs before listing the project's history. */
+/** Lists the project history from a consistent store snapshot. */
 const listRuns = Effect.fn('listRuns')(function* (project: LoadedProject) {
-  yield* reconcileInterruptedRuns(project.root);
-
   return (
     (yield* withReadonlyRunStore(project.root, (store) =>
       Effect.gen(function* () {
@@ -157,6 +156,8 @@ const runListCommand = Effect.fn('runListCommand')(function* (options: ListComma
     project: options.project,
     workingDirectory: options.workingDirectory,
   });
+
+  if (options.resourceType === 'runs') yield* reportRunHistory(project.root, options.onRepair);
 
   const result = yield* listResourceSummaries(project, options.resourceType);
 

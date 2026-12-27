@@ -28,6 +28,7 @@ import {
   type AttestStore,
   type CaseSummary,
   type RunIdentity,
+  type RunFailureReason,
   type RunMetadata,
   type RunRecord,
   type RunStatus,
@@ -304,7 +305,7 @@ class SqliteRunStore implements RunStore {
       this: SqliteRunStore,
       runId: string,
       status: Exclude<RunStatus, 'running'>,
-      reason?: string,
+      reason?: RunFailureReason,
     ) {
       yield* storeCall('WRITE_FAILED', 'Could not finalize the run.', async () =>
         this.#database.transaction().execute(async (database) => {

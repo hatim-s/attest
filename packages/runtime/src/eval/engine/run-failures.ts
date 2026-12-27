@@ -1,5 +1,5 @@
 import { AttestError } from '@attest/contracts';
-import { StoreError } from '@attest/core';
+import { StoreError, type RunFailureReason } from '@attest/core';
 import type * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -90,7 +90,12 @@ const createRunFailureRecorder = () => {
 };
 
 /** Keeps hook failures with the stored run even when cancellation has priority in the CLI. */
-const storedReasonFor = (failures: readonly RunFailure[]): string | undefined =>
-  failures.flatMap(({ step, message }) => (isHook(step) ? [message] : [])).join(' ') || undefined;
+const storedReasonFor = (failures: readonly RunFailure[]): RunFailureReason | undefined => {
+  const message = failures
+    .flatMap(({ step, message }) => (isHook(step) ? [message] : []))
+    .join(' ');
+
+  if (message.length > 0) return { code: 'hook_failed', message };
+};
 
 export { createRunFailureRecorder, describeRunFailure, storedReasonFor, type RunFailure };

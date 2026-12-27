@@ -257,7 +257,10 @@ describe('executeResolvedEvalPlan', () => {
     expect(finalization?.slice(0, 3)).toEqual([RUN_ID, 'failed', result.summary]);
 
     if (scenario.failure === 'after_run reports uncertain cleanup')
-      expect(finalization?.[3]).toBe('The after_run hook failed.');
+      expect(finalization?.[3]).toEqual({
+        code: 'hook_failed',
+        message: 'The after_run hook failed.',
+      });
     expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
   });
   it('fails and retains cancellation ownership when any case record is not durable', async () => {

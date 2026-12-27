@@ -1,3 +1,4 @@
+import { reportRunStoreHistory, type RunHistoryNotice } from '../run/reconcile-interrupted-runs.js';
 import * as Effect from 'effect/Effect';
 import { randomUUID } from 'node:crypto';
 import { link, open, rename, unlink } from 'node:fs/promises';
@@ -23,6 +24,7 @@ import { readBoundedRunDetails } from '../store/bounded-run-details.js';
 const MAX_REPORT_CASES = 10_000;
 
 type RunReportCommandOptions = {
+  onRepair?: RunHistoryNotice;
   allowExternalOutput?: boolean;
   force?: boolean;
   outputPath?: string;
@@ -42,6 +44,8 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
     errorCode: 'project_read_failed',
     message: 'The report run store is not a safe project file.',
   });
+
+  yield* reportRunStoreHistory(storePath, options.onRepair);
 
   const runNotFound = (cause?: unknown): LocalError =>
     new LocalError('resource_not_found', `Run ${options.runId} was not found.`, {
