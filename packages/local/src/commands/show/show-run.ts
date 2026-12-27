@@ -1,9 +1,10 @@
 import * as Effect from 'effect/Effect';
-import { evalRunSchema, parseWithSchema, type CaseResult, type EvalRun } from '@attest/contracts';
+import type { CaseResult, EvalRun } from '@attest/contracts';
 import { evaluatePassGates } from '@attest/runtime';
 import {
   caseReason,
   MAX_PAGE_LIMIT,
+  readRecordedEvalRun,
   summarizeCaseRecord,
   toMetricOutcomes,
   type CaseRecord,
@@ -77,9 +78,7 @@ const storedPassGates = (
   config: string,
 ): EvalRun['effective_command']['resolved']['pass_gates'] => {
   try {
-    const parsed = parseWithSchema(evalRunSchema, JSON.parse(config));
-
-    return parsed.ok ? parsed.value.effective_command.resolved.pass_gates : undefined;
+    return readRecordedEvalRun(config).effective_command.resolved.pass_gates;
   } catch {
     return undefined;
   }
