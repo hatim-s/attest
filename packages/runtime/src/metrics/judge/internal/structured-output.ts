@@ -13,31 +13,31 @@ import type { AnyTextAdapter, ChatMiddleware } from '@tanstack/ai';
 import * as Schema from 'effect/Schema';
 
 import { AttestMetricError, MetricOperationError } from '../../errors.js';
-import { judgeResponseSchema } from '../rubric-prompt.js';
 
-/** Adapts the verdict owner for SDK validation and provider JSON Schema generation. */
-const nativeJudgeOutputSchema = Schema.toStandardJSONSchemaV1(
-  Schema.toStandardSchemaV1(judgeResponseSchema, {
-    parseOptions: { onExcessProperty: 'error', errors: 'all' },
-  }),
-);
+/** Adapts a strict output contract for both SDK validation and provider JSON Schema generation. */
+const structuredOutputSchema = <S extends Schema.ConstraintDecoder<unknown>>(schema: S) => {
+  const native = Schema.toStandardJSONSchemaV1(
+    Schema.toStandardSchemaV1(schema, {
+      parseOptions: { onExcessProperty: 'error', errors: 'all' },
+    }),
+  );
 
-// Effect's Standard JSON Schema converter defaults to allowing excess keys. The verdict has
-// only scalar fields, so closing its root aligns provider JSON with the strict owner decoder.
-const judgeOutputSchema = {
-  '~standard': {
-    ...nativeJudgeOutputSchema['~standard'],
-    jsonSchema: {
-      input: (options) => ({
-        ...nativeJudgeOutputSchema['~standard'].jsonSchema.input(options),
-        additionalProperties: false,
-      }),
-      output: (options) => ({
-        ...nativeJudgeOutputSchema['~standard'].jsonSchema.output(options),
-        additionalProperties: false,
-      }),
-    } satisfies (typeof nativeJudgeOutputSchema)['~standard']['jsonSchema'],
-  },
+  // Effect's Standard JSON Schema converter allows extra keys by default.
+  return {
+    '~standard': {
+      ...native['~standard'],
+      jsonSchema: {
+        input: (options: Parameters<(typeof native)['~standard']['jsonSchema']['input']>[0]) => ({
+          ...native['~standard'].jsonSchema.input(options),
+          additionalProperties: false,
+        }),
+        output: (options: Parameters<(typeof native)['~standard']['jsonSchema']['output']>[0]) => ({
+          ...native['~standard'].jsonSchema.output(options),
+          additionalProperties: false,
+        }),
+      },
+    },
+  };
 };
 
 /** SDK finalization errors for structured output the provider returned but that failed to parse. */
@@ -69,6 +69,7 @@ type StructuredChatRequest = {
   user: string;
   signal: AbortSignal;
   observation: JudgeAttemptObservation;
+  outputSchema: ReturnType<typeof structuredOutputSchema>;
 };
 
 /** Executes one schema-constrained chat call; injected by tests to avoid provider network calls. */
@@ -156,7 +157,7 @@ const executeStructuredChat: StructuredChatExecutor = (request) =>
               adapter: request.adapter,
               systemPrompts: [request.system],
               messages: [{ role: 'user', content: request.user }],
-              outputSchema: judgeOutputSchema,
+              outputSchema: request.outputSchema,
               stream: false,
               abortController,
               middleware: [createRecordMiddleware(request.observation)],
@@ -174,7 +175,7 @@ const executeStructuredChat: StructuredChatExecutor = (request) =>
 export {
   callStructuredChat,
   executeStructuredChat,
-  judgeOutputSchema,
+  structuredOutputSchema,
   loadJudgeSdk,
   type JudgeAttemptObservation,
   type StructuredChatExecutor,

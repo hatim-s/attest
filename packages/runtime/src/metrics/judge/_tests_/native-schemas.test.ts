@@ -1,9 +1,11 @@
 import { parseWithSchema, parseWithSchemaSync, SchemaDecodeError } from '@attest/contracts';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import { judgeOutputSchema } from '../internal/structured-output.js';
+import { structuredOutputSchema } from '../internal/structured-output.js';
 import { judgeOutcomeSchema } from '../judge-outcome-schema.js';
 import { judgeResponseSchema } from '../rubric-prompt.js';
+
+const judgeOutputSchema = structuredOutputSchema(judgeResponseSchema);
 
 describe('native judge schemas', () => {
   it('exposes concrete structured output inference and rejects extras and nonfinite scores', async () => {
