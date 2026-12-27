@@ -135,8 +135,18 @@ const schemaDiagnostics = (
  * A CSV has no way to leave a field out, so an empty cell means that for the optional fields. JSON
  * can leave a field out, so an empty string there is a value. Tags are a list, written `a,b` or `a;b` unless the cell is JSON.
  */
-const readCsvCell = (destination: string, cell: JsonValue): JsonValue | undefined => {
-  if (cell === '' && ['id', 'expected', 'folder', 'tags'].includes(destination)) return undefined;
+const readCsvCell = (
+  { destination, source }: DatasetImportMapping,
+  cell: JsonValue,
+  parsedSources: readonly string[] = [],
+): JsonValue | undefined => {
+  // A column that holds JSON says `""` when it means an empty string.
+  if (
+    cell === '' &&
+    !parsedSources.includes(source) &&
+    ['id', 'expected', 'folder', 'tags'].includes(destination)
+  )
+    return undefined;
 
   if (destination !== 'tags' || !isString(cell)) return cell;
 
@@ -163,7 +173,7 @@ const mapRecord = (
     if (resolved.found) {
       const field =
         request.format === 'csv'
-          ? readCsvCell(mapping.destination, resolved.value)
+          ? readCsvCell(mapping, resolved.value, request.parseJsonSources)
           : resolved.value;
 
       if (field !== undefined) assignDestination(candidate, mapping.destination, field);

@@ -442,7 +442,11 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
 
   const resolvedMethod = method ?? (body === undefined ? 'GET' : 'POST');
 
-  const request: Mutable<HttpRequestTemplate> = { url: url.toString(), method: resolvedMethod };
+  const request: Mutable<HttpRequestTemplate> = {
+    // `URL` escapes the braces of a placeholder such as `/orders/{{input/id}}`, so that path stays raw.
+    url: rawUrl.includes('{{') ? rawUrl.replace(/\?.*$/su, '') : url.href,
+    method: resolvedMethod,
+  };
 
   if (Object.keys(headers).length > 0) request.headers = headers;
 

@@ -290,6 +290,12 @@ describe('safe cURL parser', () => {
     });
   });
 
+  it('keeps a placeholder in the path of the URL', () => {
+    expect(
+      parseCurlCommand("curl 'https://example.test/orders/{{input/id}}?lang=en'").request,
+    ).toMatchObject({ url: 'https://example.test/orders/{{input/id}}', query: { lang: 'en' } });
+  });
+
   it('accepts safe data files and preserves raw --data-binary bytes', () => {
     expect(
       diagnostics(() => parseCurlCommand('curl https://example.test --data @request.json')),

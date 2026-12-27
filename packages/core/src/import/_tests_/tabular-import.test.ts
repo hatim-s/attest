@@ -207,6 +207,20 @@ describe('tabular import validation and identity', () => {
     expect(result.counts.read).toBe(1);
   });
 
+  it('keeps an empty text that a JSON column spells out', () => {
+    const result = importTabularCases({
+      format: 'csv',
+      mappings: [
+        { destination: 'input', source: 'q' },
+        { destination: 'expected', source: 'a' },
+      ],
+      parseJsonSources: ['a'],
+      source: 'q,a\nsay nothing,""""""\n',
+    });
+
+    expect(result.cases).toMatchObject([{ input: 'say nothing', expected: '' }]);
+  });
+
   it('reports authored mapping provenance without exposing source record values', () => {
     const diagnostics = diagnosticsFrom(() =>
       importTabularCases({

@@ -449,3 +449,22 @@ it('suggests a test input with every field a WebSocket agent reads', () => {
 
   expect(agentTestCommand(agent)).toBe(`attest agent test source --input '{"question":"hello"}'`);
 });
+
+it('suggests a test input with every field a callback trigger reads', () => {
+  const agent: AgentResource = {
+    ...websocketAgent({}),
+    transport: {
+      kind: 'callback',
+      lifecycle: 'external',
+      trigger: {
+        url: 'https://agent.example/{{input/zone}}',
+        method: 'POST',
+        headers: { 'x-order': '{{input/order}}' },
+      },
+    },
+  };
+
+  expect(agentTestCommand(agent)).toBe(
+    `attest agent test source --input '{"zone":"hello","order":"hello"}'`,
+  );
+});

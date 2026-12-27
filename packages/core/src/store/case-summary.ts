@@ -98,12 +98,13 @@ const projectDiffMetrics = (
   if (turns === undefined) return metrics;
   const nameMetric = createMetricNamer(turns);
 
+  // The stored name starts with the turn's position, so turn 10 must not come before turn 2.
   return metrics
-    .toSorted((left, right) => {
-      if (left.metricName === right.metricName) return 0;
-
-      return left.metricName < right.metricName ? -1 : 1;
-    })
+    .toSorted(
+      (left, right) =>
+        Number.parseInt(left.metricName, 10) - Number.parseInt(right.metricName, 10) ||
+        Number(left.metricName > right.metricName) - Number(left.metricName < right.metricName),
+    )
     .map((metric) => {
       const { metric_id, turn_id } = nameMetric(metric.metricName);
       const named = { ...metric, metricName: metric_id };

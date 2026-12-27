@@ -37,7 +37,8 @@ const mappedInputPointers = (transport: Transport): string[] => {
 
   if (transport.kind === 'websocket') return caseInputPointers(transport.request_template);
 
-  const request = mappedRequest(transport);
+  // The trigger can read the case input, but without a body it still sends Attest's own envelope.
+  const request = transport.kind === 'callback' ? transport.trigger : mappedRequest(transport);
 
   if (request === undefined) return [];
 
