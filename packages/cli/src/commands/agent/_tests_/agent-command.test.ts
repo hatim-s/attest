@@ -155,7 +155,7 @@ describe('agent commands', () => {
     expect(executable.output.join(' ')).toMatch(/executable.*could not be found/i);
     expect(executable.output.join(' ')).not.toContain('literal.py');
 
-    const script = await runCommand(root, [
+    const missingScript = await runCommand(root, [
       'agent',
       'add',
       'missing-script',
@@ -163,8 +163,8 @@ describe('agent commands', () => {
       JSON.stringify([process.execPath, 'missing.py']),
     ]);
 
-    expect(script.exitCode).toBe(0);
-    expect(script.output.join(' ')).toContain(
+    expect(missingScript.exitCode).toBe(0);
+    expect(missingScript.output.join(' ')).toContain(
       `The script "missing.py" could not be found from ${JSON.stringify(root)}`,
     );
   }, 45_000);
