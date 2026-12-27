@@ -41,6 +41,48 @@ describe('transport event redaction', () => {
     );
   });
 
+  it.each([
+    ['the token after an auth scheme', 'Bearer hk-fake-AAAA1111', 'hk-fake-AAAA1111'],
+    ['a file value without its final newline', 'ff-fake-EEEE5555\n', 'ff-fake-EEEE5555'],
+    ['one line of a file', 'first-fake-line\r\nsecond-fake-line\n', 'second-fake-line'],
+    ['a token on one line of a file', 'x\nBearer hk-fake-AAAA1111\n', 'hk-fake-AAAA1111'],
+  ])('hides %s', (_name, secret, repeated) => {
+    expect(redactTransportText(`token ${repeated} accepted`, [secret])).toBe(
+      'token [REDACTED] accepted',
+    );
+  });
+
+  it('hides a derived part from 8 characters and the whole value at any length', () => {
+    expect(redactTransportText('is 1234567 ok', ['Bearer 1234567'])).toBe('is 1234567 ok');
+    expect(redactTransportText('is 12345678 ok', ['Bearer 12345678'])).toBe('is [REDACTED] ok');
+    expect(redactTransportText('pin 4711 ok', ['4711'])).toBe('pin [REDACTED] ok');
+  });
+
+  it.each([0, 1, 2, 3, 4, 5])('hides a secret inside base64 at byte offset %i', (offset) => {
+    // The question marks and tildes produce the characters that differ in the URL-safe alphabet.
+    const secret = 'sk-fake-Zq9/Xy+77"Lk\\pQ8rT??~~>>';
+    const payload = Buffer.from(`${'u'.repeat(offset)}${secret}:tail`);
+
+    for (const encoding of ['base64', 'base64url'] as const) {
+      const redacted = redactTransportText(payload.toString(encoding), [secret]);
+      expect(redacted).toContain('[REDACTED]');
+
+      const visible = redacted
+        .split('[REDACTED]')
+        .map((part) => Buffer.from(part, encoding).toString('latin1'))
+        .join('');
+
+      expect(visible).not.toContain(secret.slice(1, 5));
+      expect(visible).not.toContain(secret.slice(-5, -1));
+    }
+  });
+
+  it('hides a bearer token whose whole header value was base64 encoded', () => {
+    const header = Buffer.from('Authorization: Bearer hk-fake-AAAA1111').toString('base64');
+    const redacted = redactTransportText(header, ['Bearer hk-fake-AAAA1111']);
+    expect(Buffer.from(redacted, 'base64').toString('latin1')).not.toContain('fake');
+  });
+
   it('redacts object and array properties', () => {
     const redacted = redactEventEvidence(
       { own: { token: 'own-secret' }, items: [{ token: 'array-secret' }, 'item-secret'] },
