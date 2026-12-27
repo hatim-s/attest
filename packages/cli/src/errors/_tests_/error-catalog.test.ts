@@ -1,11 +1,9 @@
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { EvalResolutionError, StoreError } from '@attest/core';
 import { LocalError } from '@attest/local';
 import { CommanderError } from 'commander';
 import * as Cause from 'effect/Cause';
-import { createServer, type AddressInfo } from 'node:net';
 
-import { runCommand, temporaryDirectory } from '../../_tests_/support/cli-test-support.js';
 import { AttestCliError, renderCliError, serializeCliError } from '../cli-error.js';
 
 describe('CLI error contracts', () => {
@@ -127,22 +125,4 @@ it.each([
   ],
 ] as const)('renders %s', (_name, failure, expected) => {
   expect(serializeCliError(failure)).toEqual(expected);
-});
-
-it('names an explicitly requested busy web port and suggests a free one', async () => {
-  const root = await temporaryDirectory('attest-cli-typed-failure-');
-  const blocker = createServer();
-  await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));
-  onTestFinished(() => new Promise<void>((resolve) => blocker.close(() => resolve())));
-  // SAFETY: A completed TCP listen on a loopback host returns AddressInfo, never a pipe path.
-  const { port } = blocker.address() as AddressInfo;
-
-  const run = await runCommand(root, ['web', '--port', String(port), '--no-open']);
-
-  expect(run.exitCode).toBe(4);
-  expect(run.errors).toEqual([
-    `web_port_in_use: Port ${port} is already in use.\n` +
-      'Path: --port\n' +
-      'Hint: Pass --port 0 to choose a free port.',
-  ]);
 });

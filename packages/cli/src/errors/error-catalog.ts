@@ -8,6 +8,8 @@ import {
 
 import type { LocalErrorCode } from '@attest/local';
 
+type CliErrorCode = LocalErrorCode | 'web_port_in_use';
+
 const CLI_ERROR_DEFINITIONS = {
   cloud_auth_required: {
     meaning: 'Cloud authentication is required.',
@@ -285,9 +287,7 @@ const CLI_ERROR_DEFINITIONS = {
       'Validate the OTLP JSON and provide `--trace-id` when the input has multiple traces.',
     ],
   },
-} satisfies Record<LocalErrorCode, Omit<CliErrorDefinition, 'code'>>;
-
-type CliErrorCode = LocalErrorCode;
+} satisfies Record<CliErrorCode, Omit<CliErrorDefinition, 'code'>>;
 
 /** Looks up the exit code and retryability that every renderer reports for one error code. */
 const getCliErrorDefinition = (code: CliErrorCode): CliErrorDefinition => ({

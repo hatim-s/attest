@@ -36,8 +36,7 @@ type LocalErrorCode =
   | 'run_not_finished'
   | 'token_scope'
   | 'trace_convert_failed'
-  | 'upload_too_large'
-  | 'web_port_in_use';
+  | 'upload_too_large';
 
 type LocalErrorOptions = ErrorOptions & {
   details?: JsonValue;
