@@ -63,14 +63,13 @@ const rejectLock = (
           }),
   });
 
-/** Loads a verified snapshot; retries reads only, never recovery or mutation. */
-const loadCommandProject = Effect.fn('loadCommandProject')(function* (
-  options: LoadCommandProjectOptions,
+/** Recovers an interrupted mutation before a command reads a writable project. */
+const recoverProjectForCommand = Effect.fn('recoverProjectForCommand')(function* (
+  root: string,
+  recover: boolean,
 ) {
-  const discovered = yield* discoverProject(options);
-
-  if (yield* hasRecoveryArtifacts(discovered.root)) {
-    if (options.recover === false)
+  if (yield* hasRecoveryArtifacts(root)) {
+    if (!recover)
       return yield* Effect.fail(
         new ProjectTransactionError(
           'project_recovery_required',
@@ -81,10 +80,17 @@ const loadCommandProject = Effect.fn('loadCommandProject')(function* (
           },
         ),
       );
-    yield* withProjectLock(discovered.root, (lock) =>
-      recoverProjectTransactions(discovered.root, lock),
-    );
+    yield* withProjectLock(root, (lock) => recoverProjectTransactions(root, lock));
   }
+});
+
+/** Loads a verified snapshot; retries reads only, never recovery or mutation. */
+const loadCommandProject = Effect.fn('loadCommandProject')(function* (
+  options: LoadCommandProjectOptions,
+) {
+  const discovered = yield* discoverProject(options);
+
+  yield* recoverProjectForCommand(discovered.root, options.recover !== false);
 
   for (let attempt = 1; ; attempt += 1) {
     const before = yield* inspectProjectLock(discovered.root);
@@ -135,4 +141,4 @@ const candidateFromLoadedProject = (loaded: LoadedProject): ProjectResources =>
     tests: loaded.tests,
   });
 
-export { candidateFromLoadedProject, loadCommandProject };
+export { candidateFromLoadedProject, loadCommandProject, recoverProjectForCommand };

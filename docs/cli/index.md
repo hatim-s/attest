@@ -112,6 +112,18 @@ A dry-run's `project_hash_after` describes the proposed state; use its
 `project_hash_before` when committing that proposal. A mismatch returns `project_changed`
 and exit code `3`; refresh the project state and rebuild the request before retrying.
 
+## Accept edits made outside Attest
+
+After editing resource files by hand or resolving a Git merge that touches the
+manifest, review the resource changes with `attest project sync --dry-run`.
+Run `attest project sync --yes` to accept them. Sync validates the authored files,
+adds valid new resource files to the manifest, and drops entries for missing
+files. For changed resources, the preview compares their recorded and current
+hashes. The previous field values are unavailable on disk.
+
+The JSON request uses `command: "project.sync"`. If you use `--if-project-hash`,
+pass the `project_hash_before` from the sync preview.
+
 ## Project and inspection commands
 
 ```text

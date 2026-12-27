@@ -21,3 +21,5 @@ export {
   type ShowResourceType,
   type ShowTarget,
 } from '../commands/show/show-command.js';
+
+export { runProjectSyncCommand } from '../commands/project/project-sync-command.js';

@@ -107,11 +107,7 @@ const loadProject = Effect.fn('loadProject')(function* (
 
   if (manifest.value === undefined || manifest.hash === undefined) {
     return yield* Effect.fail(
-      new ProjectLoadError(
-        'project_invalid',
-        `Project manifest validation failed with ${manifest.diagnostics.length} diagnostic(s).`,
-        manifest.diagnostics,
-      ),
+      new ProjectLoadError('project_invalid', 'Project manifest is invalid.', manifest.diagnostics),
     );
   }
 
@@ -179,12 +175,18 @@ const loadProject = Effect.fn('loadProject')(function* (
   }
 
   if (diagnostics.length > 0 || !validated.ok) {
+    const authoredErrors = diagnostics.filter(({ code }) => code !== 'content_hash_mismatch');
+    const reported = authoredErrors.length > 0 ? authoredErrors : diagnostics;
+
     return yield* Effect.fail(
       new ProjectLoadError(
         'project_invalid',
-        `Project validation failed with ${diagnostics.length} diagnostic(s).`,
-        diagnostics,
+        reported.length === 1 && reported[0]?.code === 'content_hash_mismatch'
+          ? reported[0].message
+          : 'Project files are invalid.',
+        reported,
         {
+          summaryOnly: true,
           hint: diagnostics.some(
             ({ code, path }) => code === 'schema_invalid' && path?.endsWith('/story/edits'),
           )

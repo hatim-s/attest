@@ -1,5 +1,7 @@
 import {
   isJsonObject,
+  parseWithSchema,
+  stripStruct,
   isJsonArray,
   AttestError,
   type CliError,
@@ -11,6 +13,7 @@ import { StoreError } from '@attest/core';
 import { CommanderError } from 'commander';
 import * as Cause from 'effect/Cause';
 import * as Result from 'effect/Result';
+import * as Schema from 'effect/Schema';
 
 import { getCliErrorDefinition, type CliErrorCode } from './error-catalog.js';
 
@@ -149,6 +152,12 @@ const serializeCliCause = (cause: Cause.Cause<CliFailure>): SerializedCliFailure
     : serializeCliError(Cause.squash(cause));
 };
 
+const shownDiagnosticSchema = stripStruct({
+  message: Schema.String,
+  path: Schema.optional(Schema.String),
+  source: Schema.optional(Schema.String),
+});
+
 /** Renders an error for stderr as code, message, path, and hint lines, never a stack. */
 const renderCliError = (error: CliError): string => {
   const lines = [`${error.code}: ${error.message}`];
@@ -157,12 +166,13 @@ const renderCliError = (error: CliError): string => {
 
   if (isJsonObject(error.details) && isJsonArray(error.details.diagnostics)) {
     const diagnostics = error.details.diagnostics.flatMap((entry) => {
-      if (!isJsonObject(entry) || typeof entry.message !== 'string') return [];
-      const source = typeof entry.source === 'string' ? entry.source : '';
-      const path = typeof entry.path === 'string' ? entry.path : '';
+      const parsed = parseWithSchema(shownDiagnosticSchema, entry);
+
+      if (!parsed.ok || parsed.value.message === error.message) return [];
+      const { source, path, message } = parsed.value;
       const address = [source, path].filter(Boolean).join(':');
 
-      return [address.length === 0 ? entry.message : `${address}: ${entry.message}`];
+      return [address.length === 0 ? message : `${address}: ${message}`];
     });
 
     lines.push(...diagnostics.slice(0, 10));
