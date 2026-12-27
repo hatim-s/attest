@@ -305,10 +305,11 @@ describe('native process ownership', () => {
       let timer: NodeJS.Timeout | undefined;
 
       try {
-        if (unavailable) {
-          await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
-          vi.stubEnv('PATH', directory);
-        }
+        // This fixture has no descendants, and scope closure does not depend on host ps latency.
+        await writeFile(join(directory, 'ps'), `#!/bin/sh\nexit ${unavailable ? 2 : 0}\n`, {
+          mode: 0o755,
+        });
+        vi.stubEnv('PATH', directory);
 
         const scope = await Effect.runPromise(Scope.make(strategy));
 
