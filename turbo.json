@@ -41,6 +41,9 @@
       "dependsOn": ["^build"],
       "outputs": ["generated/**"]
     },
+    "@attest/cli#test": {
+      "dependsOn": ["^build", "build"]
+    },
     "@attest/client#test": {
       "dependsOn": ["^build", "build"]
     },
