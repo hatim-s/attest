@@ -158,6 +158,16 @@ const CLI_ERROR_DEFINITIONS = {
     exit_code: 2,
     repairs: ['Choose another output path or explicitly allow replacement.'],
   },
+  output_path_invalid: {
+    meaning: 'The command may not write its output to this path.',
+    likely_causes: [
+      'The path belongs to the project, to the run store or to the input of the command.',
+      'The path is a folder or a symbolic link, or it holds a file of another kind.',
+    ],
+    retryable: false,
+    exit_code: 2,
+    repairs: ['Pass another output path, such as artifacts/report.html.'],
+  },
   output_write_failed: {
     meaning: 'The CLI could not write the requested output artifact.',
     likely_causes: ['The destination is unavailable, full, or not writable.'],

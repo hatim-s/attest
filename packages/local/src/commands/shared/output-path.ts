@@ -33,22 +33,26 @@ type OutputPathOptions = {
   input?: { path: string; kind: 'run store' | 'trace input' };
 };
 
-const outputPathError = (
+/** The path itself is not allowed. Another path repairs it, and trying again does not. */
+const refusedPathError = ({ source }: OutputPathOptions, message: string, hint: string) =>
+  new LocalError('output_path_invalid', message, { path: source, hint });
+
+/** The path is allowed, but the disk did not let Attest check or write it. */
+const outputWriteError = (
   { source }: OutputPathOptions,
   message: string,
-  hint?: string,
-  cause?: unknown,
+  { hint, cause }: { hint?: string; cause: unknown },
 ) => new LocalError('output_write_failed', message, { path: source, hint, cause });
 
 const symlinkError = (options: OutputPathOptions, path: string) =>
-  outputPathError(
+  refusedPathError(
     options,
     `The ${options.label} path ${path} is or goes through a symbolic link.`,
     'Pass the path of the real file.',
   );
 
 const notFileError = (options: OutputPathOptions, path: string) =>
-  outputPathError(
+  refusedPathError(
     options,
     `The ${options.label} path ${path} is not a regular file.`,
     'Add a file name to the path.',
@@ -84,11 +88,10 @@ const assertNotInputFile = Effect.fn('assertNotInputFile')(function* (
     Effect.tryPromise({
       try: operation,
       catch: (cause) =>
-        outputPathError(
+        outputWriteError(
           options,
           `Could not check whether the ${options.label} path ${path} replaces ${input.path}.`,
-          'Pass another output path, or check access to both paths.',
-          cause,
+          { hint: 'Pass another output path, or check access to both paths.', cause },
         ),
     }).pipe(
       Effect.catchIf(
@@ -99,7 +102,7 @@ const assertNotInputFile = Effect.fn('assertNotInputFile')(function* (
 
   const fileIdentity = (file: string) => inspect(() => stat(file, { bigint: true }));
 
-  const collision = outputPathError(
+  const collision = refusedPathError(
     options,
     `The ${options.label} path ${path} belongs to the ${input.kind} at ${input.path}, so nothing may be written there.`,
     `Pass a different output path, such as ${containedExample(path)}.`,
@@ -156,7 +159,7 @@ const assertNotProjectFile = Effect.fn('assertNotProjectFile')(function* (
   // The default file systems of macOS and Windows ignore case.
   if (!PROJECT_FILES.includes(first.toLowerCase())) return;
 
-  return yield* outputPathError(
+  return yield* refusedPathError(
     options,
     `The ${options.label} path ${path} belongs to the Attest project, so nothing may be written there.`,
     `Pass a path outside ${PROJECT_FILES.join(', ')}, such as ${containedExample(path)}.`,
@@ -180,12 +183,10 @@ const resolveTypedOutputPath = Effect.fn('resolveTypedOutputPath')(function* (
     Effect.tryPromise({
       try: operation,
       catch: (cause) =>
-        outputPathError(
-          options,
-          `Could not write the ${options.label} file to ${requested}.`,
-          'Pass a path in a folder that you can write to.',
+        outputWriteError(options, `Could not write the ${options.label} file to ${requested}.`, {
+          hint: 'Pass a path in a folder that you can write to.',
           cause,
-        ),
+        }),
     });
 
   yield* assertNotProjectFile(requested, path, options);
@@ -223,7 +224,7 @@ const resolveProjectOutputPath = Effect.fn('resolveProjectOutputPath')(function*
     if (kind === 'ancestor_not_directory' || kind === 'wrong_destination_type')
       return notFileError(options, path);
 
-    return outputPathError(
+    return refusedPathError(
       options,
       `The ${options.label} path ${path} has to be inside the project folder, because it comes from a file.`,
       `Write a path such as ${containedExample(path)}. To write anywhere else, pass ${flag} <path> on the command line.`,
@@ -240,12 +241,9 @@ const resolveProjectOutputPath = Effect.fn('resolveProjectOutputPath')(function*
       Effect.mapError((error) =>
         error instanceof LocalError
           ? error
-          : outputPathError(
-              options,
-              `Could not write the ${options.label} file to ${path}.`,
-              undefined,
-              error,
-            ),
+          : outputWriteError(options, `Could not write the ${options.label} file to ${path}.`, {
+              cause: error,
+            }),
       ),
     );
 
@@ -276,11 +274,10 @@ const assertReplaceableFile = Effect.fn('assertReplaceableFile')(function* (
       return buffer.toString('utf8', 0, bytesRead);
     },
     catch: (cause) =>
-      outputPathError(
+      outputWriteError(
         options,
         `Could not read the file at ${outputPath} to check that it may be replaced.`,
-        'Pass another path, or delete the file first.',
-        cause,
+        { hint: 'Pass another path, or delete the file first.', cause },
       ),
   }).pipe(
     Effect.catchIf(
@@ -291,7 +288,7 @@ const assertReplaceableFile = Effect.fn('assertReplaceableFile')(function* (
 
   if (start === '' || isExpectedFormat(start)) return;
 
-  return yield* outputPathError(
+  return yield* refusedPathError(
     options,
     `The file at ${outputPath} is not a ${options.label} file, so Attest does not replace it.`,
     `Pass another path, such as ${containedExample(outputPath)}, or delete the file first.`,
@@ -310,12 +307,10 @@ const preflightOutputFile = (outputPath: string, options: OutputPathOptions) =>
       await unlink(probe);
     },
     catch: (cause) =>
-      outputPathError(
-        options,
-        `Could not write the ${options.label} file to ${outputPath}.`,
-        `Check free space and directory permissions, or pass another path to ${options.source}.`,
+      outputWriteError(options, `Could not write the ${options.label} file to ${outputPath}.`, {
+        hint: `Check free space and directory permissions, or pass another path to ${options.source}.`,
         cause,
-      ),
+      }),
   }).pipe(Effect.uninterruptible);
 
 export {

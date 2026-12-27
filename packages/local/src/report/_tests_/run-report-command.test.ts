@@ -118,7 +118,7 @@ describe('runReportCommand', () => {
 
     for (const force of [false, true]) {
       await expect(report(join(outside, 'link.html'), force)).rejects.toMatchObject({
-        code: 'output_write_failed',
+        code: 'output_path_invalid',
       });
     }
 
@@ -142,7 +142,7 @@ describe('runReportCommand', () => {
           workingDirectory: directory,
         }),
       ),
-    ).rejects.toMatchObject({ code: 'output_write_failed', path: '--output-file' });
+    ).rejects.toMatchObject({ code: 'output_path_invalid', path: '--output-file' });
     expect(await readFile(manifest, 'utf8')).toBe('keep');
   });
 });

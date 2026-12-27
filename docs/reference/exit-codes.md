@@ -2,14 +2,14 @@
 
 The exit code is a broad class. The error code or the verdict says exactly what happened.
 
-| Exit | Class                         | Examples                                                                                                                    | Try again?                                                          |
-| ---: | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-|    0 | Success                       | The command worked. An evaluation passed.                                                                                   | Not needed.                                                         |
-|    1 | Graded, and did not pass      | An evaluation failed, or `metric test` did not match its fixture.                                                           | Not before you change something.                                    |
-|    2 | Wrong input, or not signed in | An unknown option, an invalid project, a test that does not exist, an output file that exists, or an expired cloud session. | Fix the command or the file, or sign in.                            |
-|    3 | The project is busy           | Another command changed or locked the project, or an interrupted change needs repair.                                       | Reload the project, or follow the repair. Never delete a live lock. |
-|    4 | Something could not be done   | A case could not be graded, an agent or a judge failed, a file could not be written, or the cloud refused the request.      | After you fix the cause. Check first what was already done.         |
-|  130 | Cancelled                     | Ctrl+C, SIGTERM, SIGHUP, `attest eval cancel`, or an output pipe that closed during a run.                                  | If you still need the result.                                       |
+| Exit | Class                         | Examples                                                                                                                                                        | Try again?                                                          |
+| ---: | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+|    0 | Success                       | The command worked. An evaluation passed.                                                                                                                       | Not needed.                                                         |
+|    1 | Graded, and did not pass      | An evaluation failed, or `metric test` did not match its fixture.                                                                                               | Not before you change something.                                    |
+|    2 | Wrong input, or not signed in | An unknown option, an invalid project, a test that does not exist, an output file that exists, an output path that is not allowed, or an expired cloud session. | Fix the command or the file, or sign in.                            |
+|    3 | The project is busy           | Another command changed or locked the project, or an interrupted change needs repair.                                                                           | Reload the project, or follow the repair. Never delete a live lock. |
+|    4 | Something could not be done   | A case could not be graded, an agent or a judge failed, a file could not be written, or the cloud refused the request.                                          | After you fix the cause. Check first what was already done.         |
+|  130 | Cancelled                     | Ctrl+C, SIGTERM, SIGHUP, `attest eval cancel`, or an output pipe that closed during a run.                                                                      | If you still need the result.                                       |
 
 Several error codes share an exit code. This lists them:
 

@@ -17,6 +17,7 @@ type LocalErrorCode =
   | 'invocation_failed'
   | 'metric_infrastructure_failed'
   | 'output_exists'
+  | 'output_path_invalid'
   | 'output_write_failed'
   | 'project_changed'
   | 'project_invalid'

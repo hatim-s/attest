@@ -267,7 +267,7 @@ describe('output paths', () => {
         resolveProjectOutputPath(root, path, { ...options, flag: '--junit' }),
       ]) {
         await expect(read(resolved)).rejects.toMatchObject({
-          code: 'output_write_failed',
+          code: 'output_path_invalid',
           path: '--junit',
         });
       }
@@ -279,4 +279,14 @@ describe('output paths', () => {
       ]);
     },
   );
+
+  it('reports a folder that cannot be written as a failed write, not as a wrong path', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'attest-output-path-'));
+    onTestFinished(() => rm(root, { force: true, recursive: true }));
+    await mkdir(join(root, 'locked'), { mode: 0o500 });
+
+    await expect(
+      read(resolveTypedOutputPath(root, 'locked/x.xml', { label: 'JUnit', source: '--junit' })),
+    ).rejects.toMatchObject({ code: 'output_write_failed', path: '--junit' });
+  });
 });

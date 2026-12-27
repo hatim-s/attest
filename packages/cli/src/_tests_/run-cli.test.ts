@@ -714,15 +714,17 @@ describe('runCli', () => {
 
       expect(result.document, path).toMatchObject({
         ok: false,
-        error: { code: 'output_write_failed', path: '--output-file' },
+        error: { code: 'output_path_invalid', path: '--output-file' },
       });
     }
 
     const junit = join(directory, 'junit.xml');
     await link(join(root, '.attest/runs.db'), junit);
-    expect(
-      (await runJson(root, ['eval', 'run', 'refund', '--junit', junit])).document,
-    ).toMatchObject({ ok: false, error: { code: 'output_write_failed', path: '--junit' } });
+    // Nothing ran, so this is wrong input and not a failed run.
+    expect(await runJson(root, ['eval', 'run', 'refund', '--junit', junit])).toMatchObject({
+      exitCode: 2,
+      document: { ok: false, error: { code: 'output_path_invalid', path: '--junit' } },
+    });
 
     expect(await readFile(portable)).toEqual(original);
     expect((await readdir(directory)).toSorted()).toEqual([
@@ -795,7 +797,7 @@ describe('runCli', () => {
 
     expect(sameTrace.document).toMatchObject({
       ok: false,
-      error: { code: 'output_write_failed', path: '--output-file' },
+      error: { code: 'output_path_invalid', path: '--output-file' },
     });
 
     await expect(readFile(join(directory, 'json'), 'utf8')).rejects.toMatchObject({
