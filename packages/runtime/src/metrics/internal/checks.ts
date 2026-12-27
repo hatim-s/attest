@@ -39,7 +39,6 @@ const comparisonFailure = (
   path: string,
   actual: Extract<PathResolution, { found: true }>,
   expected: { value: unknown },
-  reason: string,
 ): CheckEvaluation => {
   const values = parseWithSchema(comparisonValuesSchema, {
     actual: actual.value,
@@ -47,8 +46,8 @@ const comparisonFailure = (
   });
 
   return values.ok
-    ? { passed: false, reason, comparison: { operator, path, ...values.value } }
-    : { passed: false, reason };
+    ? { passed: false, comparison: { operator, path, ...values.value } }
+    : { passed: false, reason: `Comparison at ${path} requires JSON values.` };
 };
 
 /** Evaluates structural JSON equality so object key order does not affect spec assertion results. */
@@ -70,13 +69,7 @@ const evaluateEqualsCheck = (
     return { passed: true };
   }
 
-  return comparisonFailure(
-    'equals',
-    check.path,
-    resolution,
-    expected,
-    `value at ${check.path} did not equal the expected value`,
-  );
+  return comparisonFailure('equals', check.path, resolution, expected);
 };
 
 /** Evaluates substring or array membership and rejects any other target type. */
@@ -101,25 +94,13 @@ const evaluateContainsCheck = (
 
     return resolution.value.includes(expected.value)
       ? { passed: true }
-      : comparisonFailure(
-          'contains',
-          check.path,
-          resolution,
-          expected,
-          `string at ${check.path} did not contain the expected substring`,
-        );
+      : comparisonFailure('contains', check.path, resolution, expected);
   }
 
   if (Array.isArray(resolution.value)) {
     return resolution.value.some((value) => isDeepStrictEqual(value, expected.value))
       ? { passed: true }
-      : comparisonFailure(
-          'contains',
-          check.path,
-          resolution,
-          expected,
-          `array at ${check.path} did not contain the expected value`,
-        );
+      : comparisonFailure('contains', check.path, resolution, expected);
   }
 
   return { passed: false, reason: `contains target at ${check.path} must be a string or array` };

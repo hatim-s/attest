@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CASE_REASON_LIMIT } from '@attest/contracts';
 
-import { caseReason } from '../case-reason.js';
+import { caseReason, failedCheckReasons } from '../case-reason.js';
 import { toFailingCaseList } from '../case-lists.js';
 import type { StoredMetricEvaluation } from '../types.js';
 
@@ -268,5 +268,56 @@ describe('toFailingCaseList', () => {
     expect(Buffer.byteLength(JSON.stringify(list.failing_cases))).toBeLessThan(8 * 1024 + 32);
     expect(list.failing_cases.length + list.omitted_failing_cases).toBe(20);
     expect(list.omitted_failing_cases).toBeGreaterThan(0);
+  });
+});
+
+describe('assertion explanations', () => {
+  it('truncates values without splitting escaped control characters', () => {
+    const [reason] = failedCheckReasons({
+      details: {
+        checks: [
+          {
+            passed: false,
+            comparison: {
+              operator: 'equals',
+              path: '$.output',
+              actual: 'ok',
+              expected: 'x'.repeat(53) + '\u0001tail',
+            },
+          },
+        ],
+      },
+    });
+
+    expect(reason).toBe(`expected "${'x'.repeat(53)}...", got "ok"`);
+  });
+
+  it('explains contains and a forbidden match inside a failed any', () => {
+    expect(
+      failedCheckReasons({
+        details: {
+          checks: [
+            {
+              passed: false,
+              combinator: 'any',
+              children: [
+                {
+                  passed: false,
+                  comparison: {
+                    operator: 'contains',
+                    path: '$.output.text',
+                    actual: 'later',
+                    expected: 'days',
+                  },
+                },
+                { passed: false, match: { equals: { path: '$.output.status', value: 'pending' } } },
+              ],
+            },
+          ],
+        },
+      }),
+    ).toEqual([
+      'none matched (at $.output.text: "later" does not contain "days"; forbidden match: $.output.status equals "pending")',
+    ]);
   });
 });

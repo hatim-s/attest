@@ -88,7 +88,6 @@ const leafCases: LeafCase[] = [
     name: 'equals fails when expected differs',
     check: { equals: { path: '$.output.answer', value_from: '$.expected.answer' } },
     passed: false,
-    reason: /did not equal/,
   },
   {
     name: 'contains resolves expected',
@@ -332,14 +331,14 @@ describe('evaluateAssertionCheck', () => {
     expect(evaluateAssertionCheck(check, document)).toEqual({ check, passed: true });
   });
 
-  it('aggregates failed child reasons for combinators', () => {
+  it('keeps failed child evidence for combinators', () => {
     const check: AssertionCheck = {
       all: [{ exists: { path: '$.output.answer' } }, { exists: { path: '$.output.missing' } }],
     };
 
     const outcome = evaluateAssertionCheck(check, document);
     expect(outcome.passed).toBe(false);
-    expect(outcome.reason).toContain('$.output.missing');
+    expect(outcome.children?.[1]?.reason).toContain('$.output.missing');
   });
 });
 
@@ -363,14 +362,14 @@ describe('evaluateAssertionMetric', () => {
     const checks = parseWithSchemaSync(
       stripStruct({
         checks: Schema.Array(
-          stripStruct({ passed: Schema.Boolean, reason: Schema.optional(Schema.String) }),
+          stripStruct({ passed: Schema.Boolean, comparison: Schema.optional(Schema.Json) }),
         ),
       }),
       result.details,
     );
 
     expect(checks.checks.map(({ passed }) => passed)).toEqual([true, false, true]);
-    expect(checks.checks[1]?.reason).toBeTypeOf('string');
+    expect(checks.checks[1]?.comparison).toMatchObject({ operator: 'equals' });
   });
 
   it('fails a permissive JSON Schema when its root path is absent', () => {

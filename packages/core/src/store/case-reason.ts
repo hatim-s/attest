@@ -22,6 +22,8 @@ type CaseReasonEvidence =
 /** Keeps room for the stderr line, which usually names the real cause. */
 const ERROR_MESSAGE_LIMIT = 160;
 
+const COMPARISON_VALUE_LIMIT = 60;
+
 const UNKNOWN_REASON = 'No failed check was recorded.';
 
 /** Lines a crashed process prints around its error: code frames, carets and runtime banners. */
@@ -70,13 +72,38 @@ const describeError = (code: string, message: string, stderr: string | undefined
     : `${clip(error, ERROR_MESSAGE_LIMIT)} (stderr: ${line})`;
 };
 
-/** Keeps a shortened string quoted so it still reads as a value. */
+/** Shortens a JSON snippet at a token boundary, keeping strings quoted. */
 const displayComparisonValue = (value: JsonValue): string => {
   const json = JSON.stringify(value);
 
-  if (json.length <= 60) return json;
+  if (json.length <= COMPARISON_VALUE_LIMIT) return json;
 
-  return isString(value) ? `${clip(json.slice(0, -1), 59)}"` : clip(json, 60);
+  const quote = isString(value) ? '"' : '';
+  const budget = COMPARISON_VALUE_LIMIT - 3 - quote.length;
+  let head = '';
+
+  for (const [token] of json.matchAll(/\\(?:u[0-9a-f]{4}|.)|[\s\S]/giu)) {
+    if (head.length + token.length > budget) break;
+    head += token;
+  }
+
+  return head + '...' + quote;
+};
+
+/** Names the child that matched a negated check. */
+const forbiddenMatch = (match: JsonValue): string => {
+  if (isJsonObject(match)) {
+    const { equals, contains } = match;
+    const operator = equals === undefined ? 'contains' : 'equals';
+    const check = equals ?? contains;
+
+    if (isJsonObject(check) && isString(check.path)) {
+      const value = check.value === undefined ? check.value_from : check.value;
+      if (value !== undefined) return `${check.path} ${operator} ${displayComparisonValue(value)}`;
+    }
+  }
+
+  return displayComparisonValue(match);
 };
 
 /** Formats only stored, already redacted comparison values. */
@@ -102,7 +129,13 @@ const checkReason = (check: JsonValue): string[] => {
     return [location + message];
   }
 
-  if (isJsonArray(check.children)) return check.children.flatMap(checkReason);
+  if (check.match !== undefined) return [`forbidden match: ${forbiddenMatch(check.match)}`];
+
+  if (isJsonArray(check.children)) {
+    const reasons = check.children.flatMap(checkReason);
+
+    return check.combinator === 'any' ? [`none matched (${reasons.join('; ')})`] : reasons;
+  }
 
   return [isString(check.reason) ? check.reason : 'failed'];
 };

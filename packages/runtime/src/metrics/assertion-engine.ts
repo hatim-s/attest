@@ -1,3 +1,5 @@
+import * as Schema from 'effect/Schema';
+import { parseWithSchemaSync } from '@attest/contracts';
 import type { AssertionCheck, JsonValue, MetricResult } from '@attest/contracts';
 
 import type { EvaluationDocument } from './evaluation-document.js';
@@ -10,18 +12,6 @@ import type { AssertionMetricDefinition } from './metric-definitions.js';
 type AssertionCheckOutcome = CheckEvaluation & {
   check: AssertionCheck;
   children?: AssertionCheckOutcome[];
-};
-
-/** Lists each failed child by its one-based position so nested failures stay traceable. */
-const aggregateFailureReasons = (
-  combinator: 'all' | 'any',
-  outcomes: AssertionCheckOutcome[],
-): string => {
-  const reasons = outcomes.flatMap((outcome, index) =>
-    outcome.passed ? [] : [`${index + 1}: ${outcome.reason ?? 'failed'}`],
-  );
-
-  return `${combinator} failed (${reasons.join('; ')})`;
 };
 
 /** True when any check in the tree is a `json_schema` check that needs the Ajv compiler. */
@@ -54,7 +44,7 @@ const evaluateAssertionCheck = (
       : {
           check,
           passed: false,
-          reason: aggregateFailureReasons('all', outcomes),
+
           children: outcomes,
         };
   }
@@ -68,7 +58,7 @@ const evaluateAssertionCheck = (
       : {
           check,
           passed: false,
-          reason: aggregateFailureReasons('any', outcomes),
+
           children: outcomes,
         };
   }
@@ -76,9 +66,7 @@ const evaluateAssertionCheck = (
   if ('not' in check) {
     const outcome = evaluateAssertionCheck(check.not, document, jsonSchema);
 
-    return outcome.passed
-      ? { check, passed: false, reason: 'not failed because its child passed' }
-      : { check, passed: true };
+    return outcome.passed ? { check, passed: false } : { check, passed: true };
   }
 
   return { check, ...evaluateLeafCheck(check, document, jsonSchema) };
@@ -89,6 +77,8 @@ type AssertionCheckDetails = {
   reason?: string;
   comparison?: CheckEvaluation['comparison'];
   children?: JsonValue[];
+  match?: JsonValue;
+  combinator?: 'any' | 'all';
 };
 
 /** Projects only assertion evidence, without copying the authored check definition. */
@@ -99,7 +89,14 @@ const checkDetails = (outcome: AssertionCheckOutcome): JsonValue => {
 
   if (outcome.comparison !== undefined) details.comparison = outcome.comparison;
 
-  if (outcome.children !== undefined) details.children = outcome.children.map(checkDetails);
+  if (outcome.children !== undefined) {
+    details.children = outcome.children.map(checkDetails);
+    details.combinator = 'any' in outcome.check ? 'any' : 'all';
+  }
+
+  if (!outcome.passed && 'not' in outcome.check) {
+    details.match = parseWithSchemaSync(Schema.Json, outcome.check.not);
+  }
 
   return details;
 };

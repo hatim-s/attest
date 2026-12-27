@@ -91,8 +91,7 @@ the test. For a story, at least one of the turns in the run must have a metric.
 A story runs and grades several turns as one case. The case's `input` is turn zero, with id
 `first`. Put at least one follow-up in `story.turns`. Each follow-up has a unique nonblank
 `id` and either a JSON `input` or a nonblank `generate` instruction. A turn can supply its own
-`expected` and `metric_overrides`. Direct cases and dataset rows have the same shape. Rename
-`story.edits` to `story.turns` in projects written with the first alpha draft.
+`expected` and `metric_overrides`. Direct cases and dataset rows have the same shape.
 
 ### Run a two-turn story
 
@@ -133,18 +132,17 @@ is `turn_writer`, with either `{ "agent_id": "customer" }` or
 `test_id` for `test.edit`.
 
 This example uses a script writer and an executable metric that asks the agent to correct a
-wrong refund deadline. The final turn disables the feedback metric for that turn only. The
+wrong refund deadline. The final turn disables the corrections metric for that turn only. The
 exact metric still runs.
 
 ```sh
 cat > writer.mjs <<'JS'
 import { readFileSync } from 'node:fs';
 const { protocol, input } = JSON.parse(readFileSync(0, 'utf8'));
-const last = input.history.at(-1);
-const output = last ? 'How long will the refund take?' : input.instructions;
+const output = [input.instructions, ...input.corrections.map(({ instruction }) => instruction)].join(' ');
 console.log(JSON.stringify({ protocol, output }));
 JS
-cat > feedback.mjs <<'JS'
+cat > corrections.mjs <<'JS'
 import { readFileSync } from 'node:fs';
 const { case: row, output } = JSON.parse(readFileSync(0, 'utf8'));
 const corrections = row.story.turn_id === 'deadline' && output !== row.expected
@@ -153,14 +151,14 @@ const corrections = row.story.turn_id === 'deadline' && output !== row.expected
 console.log(JSON.stringify({ score: 1, pass: true, corrections }));
 JS
 attest agent add customer --argv-json '["node","./writer.mjs"]'
-attest metric add feedback --preset command --argv-json '["node","./feedback.mjs"]' --yes
-attest test add refunds-with-writer --agent support --metric exact --metric feedback
+attest metric add corrections --preset command --argv-json '["node","./corrections.mjs"]' --yes
+attest test add refunds-with-writer --agent support --metric exact --metric corrections
 attest test edit refunds-with-writer --turn-writer-agent customer
 attest test case add refunds-with-writer --id follow-up --input '"I want a refund."' \
   --expected '"What happened?"' \
-  --turn '{"id":"deadline","generate":"Ask for the refund deadline.","expected":"30 days"}' \
+  --turn '{"id":"deadline","generate":"How long will the refund take?","expected":"30 days"}' \
   --turn '{"id":"repair","input":"Please check that again.","expected":"30 days"}' \
-  --turn '{"id":"final","input":"Confirm the deadline.","expected":"30 days","metric_overrides":[{"metric_id":"feedback","enabled":false}]}'
+  --turn '{"id":"final","input":"Confirm the deadline.","expected":"30 days","metric_overrides":[{"metric_id":"corrections","enabled":false}]}'
 attest project validate
 attest eval run refunds-with-writer --case follow-up --output jsonl > run.jsonl || test "$?" -eq 1
 attest show case follow-up --output json

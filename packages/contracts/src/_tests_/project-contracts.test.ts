@@ -739,9 +739,7 @@ it('accepts JSON story inputs and requires exactly one input source per unique t
   expect(old.ok).toBe(false);
 
   if (old.ok) throw new Error('Expected the legacy story to fail validation.');
-  expect(old.error.issues.map(({ message }) => message).join(' ')).toContain(
-    'Provide story.turns with at least one turn',
-  );
+  expect(old.error.issues.map(({ path }) => path)).toContainEqual(['story', 'edits']);
 });
 
 it('rejects malformed corrections in metric results', () => {
