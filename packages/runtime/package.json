@@ -17,7 +17,6 @@
     "@tanstack/ai-anthropic": "0.16.4",
     "@tanstack/ai-openai": "0.18.0",
     "ajv": "^8.20.0",
-    "effect": "4.1.2",
     "@attest/executor": "workspace:*"
   },
   "scripts": {
@@ -27,10 +26,6 @@
     "test:node": "node --test src/eval/_tests_/portability.check.mjs src/_tests_/lazy-judge-sdks.check.mjs",
     "test:bun": "bun test ./src/eval/_tests_/portability.check.mjs",
     "prepublishOnly": "node ../../scripts/block-source-publish.mjs"
-  },
-  "devDependencies": {
-    "fast-check": "^4.9.0",
-    "vitest": "^3"
   },
   "files": [
     "dist",
@@ -60,5 +55,13 @@
   "homepage": "https://github.com/hatim-s/attest#readme",
   "bugs": {
     "url": "https://github.com/hatim-s/attest/issues"
+  },
+  "peerDependencies": {
+    "effect": "4.1.2"
+  },
+  "devDependencies": {
+    "fast-check": "^4.9.0",
+    "vitest": "^3",
+    "effect": "4.1.2"
   }
 }
