@@ -1,9 +1,10 @@
 # Tasdiq marketing site
 
-`index.html` contains the page, styles, theme controls, scroll branches, and canvas animation.
-Google Fonts remains its only external asset dependency.
+The landing page follows a refund agent through two jumps. Each fence represents
+a required tool call. The Theme menu switches the lettering, glaze, lighting and
+fences. Link to a theme with `#celadon` (default), `#delft`, `#garnet` or `#night`.
 
-From the repository root:
+From the repository root, run `bun install --frozen-lockfile`, then choose a command.
 
 ```sh
 bun run --cwd packages/site dev
@@ -11,10 +12,17 @@ bun run --cwd packages/site build
 bun run --cwd packages/site preview
 ```
 
-Dev and preview use `http://127.0.0.1:8735`. Refresh the browser after editing HTML.
-The root `bun run build` also builds this workspace through Turborepo.
-Deploy `packages/site/dist` to any static host. No server runtime is needed.
+Dev and preview use `http://127.0.0.1:8735`. Refresh after editing in dev.
+The root build also produces `packages/site/dist/index.html`. Open that file
+directly or deploy the directory to a static host.
 
-The waitlist form retains the supplied HTML's placeholder behavior: it prevents
-submission and does not save email addresses. Connecting a mailing service is a
-separate change.
+Edit the copy and palette in `index.html`. The build inlines Three.js and the
+horse model. Google Fonts supplies Besley and Red Hat Mono with system fallbacks.
+In `src/scene/`, `main.js` sets the scroll timing, `shots.js` frames each scene,
+and `motion.js` places the horse and rails. Reduced motion uses still poses.
+The copy stays readable without WebGL.
+
+The porcelain model uses the rig and animation clips from
+[Horse by Quaternius](https://poly.pizza/m/qvTrSG9pZF), released under CC0 1.0.
+The sculpt, hooves and shadow mesh are custom. The build includes the Three.js
+MIT license in the HTML.

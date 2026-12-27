@@ -48,9 +48,9 @@ Run workspace commands from the repository root. To run one package script, use
 | `typecheck` | web         | Checks dashboard source and tests.                                        |
 | `test`      | web         | Runs focused dashboard tests.                                             |
 | `dev`       | site        | Serves the marketing page at `http://127.0.0.1:8735`.                     |
-| `build`     | site        | Copies the marketing page into `dist/index.html`.                         |
+| `build`     | site        | Bundles the page, scene and model into `dist/index.html`.                 |
 | `preview`   | site        | Serves the built marketing page on the same loopback address.             |
-| `typecheck` | site        | Checks the dev and preview server script.                                 |
+| `typecheck` | site        | Checks the site build and preview server.                                 |
 | `test`      | conformance | Runs public protocol fixtures.                                            |
 | `test:fuzz` | conformance | Runs parser fuzzing with `FUZZ=1`.                                        |
 | `typecheck` | conformance | Checks conformance source.                                                |
@@ -92,7 +92,7 @@ SIGINT or SIGTERM (exit 130 or 143).
 Every `typecheck` script, the eight package `build` scripts and `typecheck:scripts`
 run `effect-tsgo tsc@7.0.2`. Effect language service errors and warnings fail
 these scripts; [EFFECT.md](EFFECT.md#language-service) describes the setup. The web
-build bundles with Bun and the site build copies a file, so neither runs tsc.
+build bundles with Bun and the site build bundles with esbuild, so neither runs tsc.
 `effect-tsgo` runs the TypeScript 7.0.2 build from its platform package and
 ignores any `tsc` binary on PATH. `typescript7`, an exact npm alias for
 `typescript@7.0.2`, stays installed for editors. The ordinary `typescript@5.9.3`

@@ -5,8 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "bun --watch src/serve.ts",
-    "build": "mkdir -p dist && cp index.html dist/index.html",
+    "build": "bun src/build.ts",
     "preview": "bun src/serve.ts --built",
     "typecheck": "effect-tsgo tsc@7.0.2 --noEmit"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1",
+    "three": "0.188.0"
   }
 }
