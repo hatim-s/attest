@@ -1848,18 +1848,38 @@
           "additionalProperties": false,
           "properties": {
             "equals": {
-              "additionalProperties": false,
-              "properties": {
-                "path": {
-                  "type": "string"
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "value": {}
+                  },
+                  "required": [
+                    "path",
+                    "value"
+                  ],
+                  "type": "object"
                 },
-                "value": {}
-              },
-              "required": [
-                "path",
-                "value"
-              ],
-              "type": "object"
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "value_from": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "value_from"
+                  ],
+                  "type": "object"
+                }
+              ]
             }
           },
           "required": [
@@ -1871,18 +1891,38 @@
           "additionalProperties": false,
           "properties": {
             "contains": {
-              "additionalProperties": false,
-              "properties": {
-                "path": {
-                  "type": "string"
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "value": {}
+                  },
+                  "required": [
+                    "path",
+                    "value"
+                  ],
+                  "type": "object"
                 },
-                "value": {}
-              },
-              "required": [
-                "path",
-                "value"
-              ],
-              "type": "object"
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "value_from": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "value_from"
+                  ],
+                  "type": "object"
+                }
+              ]
             }
           },
           "required": [

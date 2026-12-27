@@ -28,7 +28,7 @@ printf '%s\n' '{"id":"refund-basic","input":"refund policy","expected":"refund p
 attest project init . --name support --non-interactive --output json
 attest agent add support --argv-json '["node","./agent.mjs"]' --timeout 5s --output json
 attest agent test support --input '"ping"' --output json
-attest metric add exact --preset output-equals --value '"refund policy"' --output json
+attest metric add exact --preset output-equals --output json
 attest test add smoke --agent support --metric exact --output json
 attest test case import smoke ./cases.jsonl --output json
 attest eval run smoke --output json
@@ -74,7 +74,7 @@ journey.
 `attest.project.json` is the `attest.project` manifest. It indexes canonical resource
 files and their content hashes. The `support` agent uses the native
 `attest.agent-invocation` stdin/stdout protocol. The `exact` metric compares output with
-the literal expected value. The `smoke` test binds the agent and metric, and the JSONL
+each case's expected value. The `smoke` test binds the agent and metric, and the JSONL
 import adds the `refund-basic` case.
 
 The final command resolves those authored resources into an immutable evaluation

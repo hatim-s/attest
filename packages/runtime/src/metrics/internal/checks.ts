@@ -24,7 +24,19 @@ const evaluateEqualsCheck = (
     return pathNotFound(check.path);
   }
 
-  if (isDeepStrictEqual(resolution.value, check.value)) {
+  const expected =
+    'value_from' in check
+      ? resolveValuePath(document, check.value_from)
+      : { found: true as const, value: check.value };
+
+  if (!expected.found) {
+    return {
+      passed: false,
+      reason: `case has no value at ${'value_from' in check ? check.value_from : check.path}`,
+    };
+  }
+
+  if (isDeepStrictEqual(resolution.value, expected.value)) {
     return { passed: true };
   }
 
@@ -42,18 +54,30 @@ const evaluateContainsCheck = (
     return pathNotFound(check.path);
   }
 
+  const expected =
+    'value_from' in check
+      ? resolveValuePath(document, check.value_from)
+      : { found: true as const, value: check.value };
+
+  if (!expected.found) {
+    return {
+      passed: false,
+      reason: `case has no value at ${'value_from' in check ? check.value_from : check.path}`,
+    };
+  }
+
   if (isString(resolution.value)) {
-    if (!isString(check.value)) {
+    if (!isString(expected.value)) {
       return { passed: false, reason: `contains on string ${check.path} requires a string value` };
     }
 
-    return resolution.value.includes(check.value)
+    return resolution.value.includes(expected.value)
       ? { passed: true }
       : { passed: false, reason: `string at ${check.path} did not contain the expected substring` };
   }
 
   if (Array.isArray(resolution.value)) {
-    return resolution.value.some((value) => isDeepStrictEqual(value, check.value))
+    return resolution.value.some((value) => isDeepStrictEqual(value, expected.value))
       ? { passed: true }
       : { passed: false, reason: `array at ${check.path} did not contain the expected value` };
   }

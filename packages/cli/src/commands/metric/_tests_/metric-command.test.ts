@@ -107,6 +107,50 @@ describe('metric commands', { timeout: 30_000 }, () => {
     });
   });
 
+  it('defaults comparisons to expected and accepts an exclusive path', async () => {
+    const root = await createEmptyProject();
+    expect(
+      (await runJson(root, ['metric', 'add', 'default', '--preset', 'output-equals'])).exitCode,
+    ).toBe(0);
+    expect(
+      (
+        await runJson(root, [
+          'metric',
+          'add',
+          'custom',
+          '--preset',
+          'output-contains',
+          '--value-from',
+          '$.input.answer',
+        ])
+      ).exitCode,
+    ).toBe(0);
+    expect(
+      (
+        await runJson(root, [
+          'metric',
+          'add',
+          'invalid',
+          '--preset',
+          'output-equals',
+          '--value',
+          '1',
+          '--value-from',
+          '$.expected',
+        ])
+      ).exitCode,
+    ).not.toBe(0);
+    const loaded = await Effect.runPromiseExit(loadProject({ project: root })).then(valueFromExit);
+    expect(loaded.metrics.find(({ id }) => id === 'default')?.definition).toEqual({
+      kind: 'assertion',
+      assertions: [{ equals: { path: '$.output', value_from: '$.expected' } }],
+    });
+    expect(loaded.metrics.find(({ id }) => id === 'custom')?.definition).toEqual({
+      kind: 'assertion',
+      assertions: [{ contains: { path: '$.output', value_from: '$.input.answer' } }],
+    });
+  });
+
   it('keeps guided, flag, stdin, import, and from-json routes on canonical resources', async () => {
     const root = await createEmptyProject();
 
@@ -130,6 +174,7 @@ describe('metric commands', { timeout: 30_000 }, () => {
           'Metric catalog': 'assertion',
           'Assertion evidence': 'expected',
           'Assertion operator': 'contains',
+          'Compare with': 'literal',
           'JSON value: ': '"needle"',
         },
         questions,
@@ -146,7 +191,7 @@ describe('metric commands', { timeout: 30_000 }, () => {
       'Assertion operator for $.expected [equals] (equals|contains|json-schema|regex|exists|lt|lte|gt|gte): ',
     );
     expect(questions).toContain(
-      'Assertion preview: evidence=$.expected; operator=contains.\nJSON value: ',
+      'Assertion preview: evidence=$.expected; operator=contains.\nCompare with [expected] (expected|literal|path): ',
     );
     expect(questions.at(-1)).toContain('Apply these changes? [y/N]');
 
@@ -155,7 +200,7 @@ describe('metric commands', { timeout: 30_000 }, () => {
         'Metric catalog': '',
         'Assertion evidence': '',
         'Assertion operator': '',
-        'JSON value: ': 'null',
+        'Compare with': '',
       }),
     });
 
@@ -235,7 +280,7 @@ describe('metric commands', { timeout: 30_000 }, () => {
     });
     expect(definitions.get('guided-default')).toEqual({
       kind: 'assertion',
-      assertions: [{ equals: { path: '$.output', value: null } }],
+      assertions: [{ equals: { path: '$.output', value_from: '$.expected' } }],
     });
     expect(definitions.get('guided-trace')).toMatchObject({
       kind: 'assertion',

@@ -1,3 +1,4 @@
+import { assertionCheckSchema } from '../metric/protocol.js';
 import { parseWithSchema } from '../schema/parse.js';
 import { describe, expect, it } from 'vitest';
 
@@ -730,4 +731,29 @@ it('requires cumulative story expectations and distinct edit identities', () => 
     { ...create, story: { edits: [{ ...edit, expected: undefined }] } },
   ])
     expect(parseWithSchema(testCaseSchema, candidate).ok).toBe(false);
+});
+
+describe('comparison sources', () => {
+  it('requires exactly one source and keeps tool matchers literal-only', () => {
+    for (const operator of ['equals', 'contains']) {
+      expect(
+        parseWithSchema(assertionCheckSchema, {
+          [operator]: { path: '$.output', value_from: '$.expected' },
+        }).ok,
+      ).toBe(true);
+      expect(parseWithSchema(assertionCheckSchema, { [operator]: { path: '$.output' } }).ok).toBe(
+        false,
+      );
+      expect(
+        parseWithSchema(assertionCheckSchema, {
+          [operator]: { path: '$.output', value: null, value_from: '$.expected' },
+        }).ok,
+      ).toBe(false);
+      expect(
+        parseWithSchema(assertionCheckSchema, {
+          tool_calls: { arguments: [{ [operator]: { path: '$.x', value_from: '$.expected' } }] },
+        }).ok,
+      ).toBe(false);
+    }
+  });
 });

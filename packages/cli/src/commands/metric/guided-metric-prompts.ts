@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import type { MetricAddFields } from '@attest/local/metric';
 
+import { AttestCliError } from '../../errors/cli-error.js';
 import { ask, requiredInput, type PromptContext } from '../shared/required-input.js';
 
 type GuidedMetricFields = Omit<MetricAddFields, 'metricId' | 'readStdin' | 'workingDirectory'>;
@@ -62,13 +63,26 @@ const promptPresetFields = <Options extends GuidedMetricFields>(
     switch (options.preset) {
       case 'output-equals':
       case 'output-contains': {
-        if (options.value !== undefined) return options;
+        if (options.value !== undefined || options.valueFrom !== undefined) return options;
         const operator = options.preset === 'output-equals' ? 'equals' : 'contains';
 
-        return {
-          ...options,
-          value: yield* require('--value', `${preview(evidence, operator)}JSON value: `),
-        };
+        const choice =
+          (yield* ask(
+            prompt,
+            `${preview(evidence, operator)}Compare with [expected] (expected|literal|path): `,
+          )).trim() || 'expected';
+
+        if (choice === 'expected') return options;
+
+        if (choice === 'literal')
+          return { ...options, value: yield* require('--value', 'JSON value: ') };
+
+        if (choice === 'path')
+          return { ...options, valueFrom: yield* require('--value-from', 'Comparison path: ') };
+
+        return yield* new AttestCliError('cli_usage', 'Choose expected, literal, or path.', {
+          path: '--value-from',
+        });
       }
 
       case 'output-schema':

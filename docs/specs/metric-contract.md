@@ -151,3 +151,5 @@ Neither kind has a threshold. Your code decides `pass`.
 `pass: false` is a result. A metric error (crash, timeout, malformed output, provider failure)
 means the metric could not be evaluated. Attest records it separately, never turns it into a
 failing score, and compares it between runs like any other outcome.
+
+`equals` and `contains` each require exactly one of `value`, a JSON literal, or `value_from`, a path resolved against the same evaluation document as `path`. A missing comparison path fails the check. `contains` checks a string substring or one deep-equal array element. Tool argument matchers accept literal `value` only.

@@ -72,6 +72,11 @@ const thresholdSchema = Schema.Struct({
 
 const pathValueCheckSchema = Schema.Struct({ path: pathSchema, value: jsonValueSchema });
 
+const comparisonCheckSchema = Schema.Union([
+  pathValueCheckSchema,
+  Schema.Struct({ path: pathSchema, value_from: pathSchema }),
+]);
+
 const existsCheckSchema = Schema.Struct({ path: pathSchema });
 
 const toolArgumentMatcherSchema = Schema.Union([
@@ -89,8 +94,8 @@ const spanFilterSchema = Schema.Struct({
 });
 
 const leafAssertionCheckSchema = Schema.Union([
-  Schema.Struct({ equals: pathValueCheckSchema }),
-  Schema.Struct({ contains: pathValueCheckSchema }),
+  Schema.Struct({ equals: comparisonCheckSchema }),
+  Schema.Struct({ contains: comparisonCheckSchema }),
   Schema.Struct({ regex: regexCheckSchema }),
   Schema.Struct({
     json_schema: Schema.Struct({

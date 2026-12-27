@@ -5,7 +5,7 @@
 Author an exact-output assertion and reference it from a new test:
 
 ```sh
-attest metric add exact --preset output-equals --value '"refund policy"' --output json
+attest metric add exact --preset output-equals --output json
 attest test add scored-smoke --agent support --metric exact --output json
 attest show metric exact --output json
 ```
@@ -75,8 +75,8 @@ required inputs, configurable fields, and normalized definitions.
 
 | Preset            | Required input                           | Purpose                                                         |
 | ----------------- | ---------------------------------------- | --------------------------------------------------------------- |
-| `output-equals`   | `--value <json>`                         | Deep equality at `--path` (default `$.output`).                 |
-| `output-contains` | `--value <json>`                         | String substring or deep-equal array member.                    |
+| `output-equals`   | none (defaults to `$.expected`)          | Deep equality at `--path` (default `$.output`).                 |
+| `output-contains` | none (defaults to `$.expected`)          | String substring or deep-equal array member.                    |
 | `output-schema`   | `--json-schema` or `--json-schema-file`  | Draft 2020-12 validation.                                       |
 | `judge-rubric`    | `--model`, `--rubric` or `--rubric-file` | Provider/model judge with optional threshold (default 0.8).     |
 | `command`         | `--argv-json`                            | Trusted local executable using `attest.metric-evaluation`.      |
@@ -165,3 +165,5 @@ recreate the test.
 
 `attest help metric add --output json` returns the preset catalog in its `presets` array. For the
 general steps, see [Repair steps for agents](../reference/errors.md#repair-steps-for-agents).
+
+For `output-equals` and `output-contains`, omit `--value` to compare with the case's `expected`. Use `--value <json>` for a literal or `--value-from <path>` for another evaluation document path. These options are mutually exclusive. For `contains`, a string target needs a string value; an array target contains a single deep-equal element, including when that element is an array.
