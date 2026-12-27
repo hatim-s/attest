@@ -1,6 +1,6 @@
 # Schema reference
 
-The JSON Schemas in `packages/schemas/generated` are generated from the Zod schemas the CLI
+The JSON Schemas in `packages/schemas/generated` are generated from the Effect schemas the CLI
 validates with. When this page and a schema disagree, the schema is right.
 
 ## Discover and print

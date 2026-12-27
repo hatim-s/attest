@@ -49,7 +49,7 @@ launching a browser.
 
 | Package             | What it does                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------- |
-| `@attest/contracts` | Zod schemas and types for agent, metric, trace, project and CLI documents.                        |
+| `@attest/contracts` | Effect schemas and types for agent, metric, trace, project and CLI documents.                     |
 | `@attest/core`      | Run records, comparisons, case selection and trace conversion.                                    |
 | `@attest/api`       | Read and run control API, its fetch server and typed client.                                      |
 | `@attest/executor`  | Agent invocation over CLI, HTTP, streams, WebSockets and sandboxes.                               |
