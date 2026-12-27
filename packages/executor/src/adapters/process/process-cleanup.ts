@@ -1,3 +1,4 @@
+import type { ContractWarning } from '@attest/contracts';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Exit from 'effect/Exit';
@@ -29,25 +30,24 @@ class ProcessCleanupError extends AgentInvocationError {
   }
 
   /** Returns warnings only when every failing release step was child-tree confirmation. */
-  confirmationWarnings() {
-    const failures = this.exits.flatMap((exit) => (Exit.isFailure(exit) ? exit.cause.reasons : []));
+  confirmationWarnings(): ContractWarning[] | undefined {
+    const confirmationFailures: ProcessConfirmationError[] = [];
 
-    if (failures.length === 0) return undefined;
+    for (const exit of this.exits) {
+      if (Exit.isSuccess(exit)) continue;
 
-    const warnings = failures.flatMap((reason) =>
-      Cause.isFailReason(reason) && reason.error instanceof ProcessConfirmationError
-        ? processCleanupWarnings(reason.error.cleanup, 'Managed agent')
-        : [],
+      for (const reason of exit.cause.reasons) {
+        if (!Cause.isFailReason(reason) || !(reason.error instanceof ProcessConfirmationError))
+          return undefined;
+        confirmationFailures.push(reason.error);
+      }
+    }
+
+    if (confirmationFailures.length === 0) return undefined;
+
+    return confirmationFailures.flatMap((error) =>
+      processCleanupWarnings(error.cleanup, 'Managed agent'),
     );
-
-    if (
-      !failures.every(
-        (reason) => Cause.isFailReason(reason) && reason.error instanceof ProcessConfirmationError,
-      )
-    )
-      return undefined;
-
-    return warnings;
   }
 
   protected override rebuild(options: AgentInvocationErrorOptions): ProcessCleanupError {

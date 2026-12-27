@@ -260,6 +260,28 @@ const invokeResolvedAgent = (
     (result) => enforceArtifactLimits(result, options.agent.limits),
   );
 
+/** Restores a completed, valid response when only process confirmation failed. */
+const recoverCompletedProcessInvocation = (error: unknown) => {
+  if (!(error instanceof ProcessCleanupError)) return undefined;
+  const completed = error.completed;
+
+  if (completed?.status !== 'ok' || completed.report?.ok !== true) return undefined;
+  const warnings = error.confirmationWarnings();
+
+  if (warnings === undefined) return undefined;
+
+  const attempt = { ...completed, warnings: [...completed.warnings, ...warnings] };
+  const result: InvocationResult = {
+    ...attempt,
+    attempts: [
+      ...completed.attempts.slice(0, -1),
+      { ...(completed.attempts.at(-1) ?? completed), warnings: attempt.warnings },
+    ],
+  };
+
+  return { result, warnings };
+};
+
 /** Projects operational startup or completed-attempt cleanup failures into recordable evidence. */
 const startupFailure = (
   cause: unknown,
@@ -289,21 +311,6 @@ const startupFailure = (
 
   if (cause instanceof ProcessCleanupError && cause.completed !== undefined) {
     const completed = cause.completed;
-
-    const confirmation = cause.confirmationWarnings();
-
-    if (completed.status === 'ok' && completed.report?.ok === true && confirmation !== undefined) {
-      const warnings = [...completed.warnings, ...confirmation];
-      const attempt = { ...completed, warnings };
-
-      return {
-        ...attempt,
-        attempts: [
-          ...completed.attempts.slice(0, -1),
-          { ...(completed.attempts.at(-1) ?? completed), warnings },
-        ],
-      };
-    }
 
     const error = new AgentInvocationError(
       completed.status === 'invocation_error' ? completed.error.code : cause.code,
@@ -421,6 +428,7 @@ export {
   invocationOutcome,
   invokeResolvedAgent,
   startAgentRuntime,
+  recoverCompletedProcessInvocation,
   startupFailure,
   type AgentRuntime,
 };

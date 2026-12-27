@@ -10,7 +10,6 @@ import {
 } from '@attest/contracts';
 import {
   AgentInvocationError,
-  ProcessCleanupError,
   redactTransportText,
   type InvocationResult,
 } from '@attest/executor/invoke';
@@ -30,6 +29,7 @@ import {
 import {
   invocationOutcome,
   invokeResolvedAgent,
+  recoverCompletedProcessInvocation,
   startAgentRuntime,
   startupFailure,
 } from './invoke-resolved-agent.js';
@@ -152,12 +152,11 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
               if (
                 release.cause.reasons.length === 1 &&
                 reason !== undefined &&
-                Cause.isFailReason(reason) &&
-                reason.error instanceof ProcessCleanupError
+                Cause.isFailReason(reason)
               ) {
-                const retained = startupFailure(reason.error, primary.value.durationMs);
+                const recovered = recoverCompletedProcessInvocation(reason.error);
 
-                if (retained.status === 'ok') return retained;
+                if (recovered !== undefined) return recovered.result;
               }
             }
 

@@ -1,3 +1,4 @@
+import type { RunWarnings } from './run-warnings.js';
 import { recoverOrdinary } from '../agent/adapter/lifecycle-cause.js';
 import * as Effect from 'effect/Effect';
 import { isAbsolute, resolve } from 'node:path';
@@ -132,11 +133,7 @@ type CasePhaseRequest = {
 };
 
 /** Owns project-authored run/case hooks and stable worker directories for one immutable run. */
-const createEvalLifecycle = (
-  projectRoot: string,
-  run: EvalRun,
-  retainWarning: (warning: ContractWarning) => boolean,
-) => {
+const createEvalLifecycle = (projectRoot: string, run: EvalRun, runWarnings: RunWarnings) => {
   const config = run.effective_command.resolved.execution;
   const runEnvironment = { ATTEST_PROJECT_ROOT: projectRoot, ATTEST_RUN_ID: run.run_id };
   let cleanupConfirmed = true;
@@ -170,10 +167,8 @@ const createEvalLifecycle = (
       },
     );
 
-    for (const warning of (warnings ?? []).filter(retainWarning)) {
-      if (options.onWarning !== undefined) options.onWarning(warning);
-      else if (warning.code !== 'process_observer_missing') process.emitWarning(warning.message);
-    }
+    if (options.onWarning === undefined) runWarnings.print(warnings ?? []);
+    else runWarnings.record(warnings ?? []).forEach(options.onWarning);
   });
 
   /** Runs one case-scoped hook in the worker directory with the case identity in its env. */

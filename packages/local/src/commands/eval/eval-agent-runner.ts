@@ -1,3 +1,4 @@
+import { createRunWarnings } from './run-warnings.js';
 import type * as Scope from 'effect/Scope';
 import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
@@ -79,27 +80,16 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
   run: EvalRun,
   transports: { invokeSandbox?: typeof invokeVercelSandboxAgent } = {},
 ): Effect.fn.Return<EvalCaseRunner<ResolvedEvalCaseInput>, never, Scope.Scope> {
-  let reportedMissingObserver = false;
-
-  /** The agent and the hooks share the same once-per-run missing ps warning. */
-  const retainWarning = (warning: ContractWarning): boolean => {
-    if (warning.code !== 'process_observer_missing') return true;
-
-    if (reportedMissingObserver) return false;
-    reportedMissingObserver = true;
-    process.emitWarning(warning.message);
-
-    return true;
-  };
+  const runWarnings = createRunWarnings();
 
   const agentInvocation = yield* createEvalAgentInvocation(
     projectRoot,
     transports.invokeSandbox,
-    retainWarning,
+    runWarnings,
   );
 
   const metricEvaluator = createEvalMetricEvaluator(projectRoot, cacheStore);
-  const lifecycle = createEvalLifecycle(projectRoot, run, retainWarning);
+  const lifecycle = createEvalLifecycle(projectRoot, run, runWarnings);
 
   /** Executes one case and retains raw runner evidence alongside its metric evaluations. */
   const executeCase = Effect.fn('executeCase')(function* (

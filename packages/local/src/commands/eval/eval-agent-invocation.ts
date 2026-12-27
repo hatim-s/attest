@@ -4,15 +4,9 @@ import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import {
-  parseWithSchemaSync,
-  type AgentResource,
-  type AgentRequest,
-  type ContractWarning,
-} from '@attest/contracts';
+import { parseWithSchemaSync, type AgentResource, type AgentRequest } from '@attest/contracts';
 import {
   CliCleanupError,
-  ProcessCleanupError,
   isSandboxAttemptCleanupError,
   type InvocationResult,
 } from '@attest/executor/invoke';
@@ -26,12 +20,14 @@ import { validateNativeAgentResource } from '../agent/authoring/resource-validat
 import {
   invocationOutcome,
   invokeResolvedAgent,
+  recoverCompletedProcessInvocation,
   startAgentRuntime,
   startupFailure,
   type AgentRuntime,
 } from '../agent/adapter/invoke-resolved-agent.js';
 import { sensitiveFieldValues } from '../agent/adapter/evidence-redaction.js';
 import { resolveNativeAgent } from '../agent/adapter/resolve-native-agent.js';
+import type { RunWarnings } from './run-warnings.js';
 
 type InvocationOptions = {
   agent: AgentResource;
@@ -106,13 +102,13 @@ const startRuntime = Effect.fn('startRuntime')(function* (
 const createEvalAgentInvocation: (
   projectRoot: string,
   invokeSandbox: typeof invokeVercelSandboxAgent | undefined,
-  retainWarning: (warning: ContractWarning) => boolean,
+  runWarnings: RunWarnings,
 ) => Effect.Effect<EvalAgentInvocation, never, Scope.Scope> = Effect.fn(
   'createEvalAgentInvocation',
 )(function* (
   projectRoot: string,
   invokeSandbox: typeof invokeVercelSandboxAgent | undefined,
-  retainWarning: (warning: ContractWarning) => boolean,
+  runWarnings: RunWarnings,
 ): Effect.fn.Return<EvalAgentInvocation, never, Scope.Scope> {
   const scope = yield* Effect.scope;
   const runtimes = new Map<string, Fiber.Fiber<AgentRuntime, Error>>();
@@ -170,13 +166,16 @@ const createEvalAgentInvocation: (
         });
       }),
       (error, cause) => {
+        const recovered = recoverCompletedProcessInvocation(error);
+
+        if (recovered !== undefined) return Effect.succeed(recovered.result);
         startupError = error;
 
         return Effect.succeed(startupFailure(error, performance.now() - started, cause));
       },
     );
 
-    const warnings = invocation.warnings.filter(retainWarning);
+    const warnings = runWarnings.record(invocation.warnings);
 
     if (warnings.length !== invocation.warnings.length) {
       invocation.warnings = warnings;
@@ -234,17 +233,11 @@ const createEvalAgentInvocation: (
           Exit.isSuccess(exit) && exit.value.kind === 'session'
             ? Effect.exit(
                 recoverOrdinary(exit.value.session.close(), (error) => {
-                  if (error instanceof ProcessCleanupError && error.completed?.status === 'ok') {
-                    const warnings = error.confirmationWarnings();
+                  const recovered = recoverCompletedProcessInvocation(error);
 
-                    if (warnings !== undefined) {
-                      for (const warning of warnings.filter(retainWarning)) {
-                        if (warning.code !== 'process_observer_missing')
-                          process.emitWarning(warning.message);
-                      }
-
-                      return Effect.void;
-                    }
+                  if (recovered !== undefined) {
+                    runWarnings.print(recovered.warnings);
+                    return Effect.void;
                   }
 
                   return Effect.fail(error);
