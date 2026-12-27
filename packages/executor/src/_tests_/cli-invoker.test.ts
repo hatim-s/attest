@@ -173,10 +173,10 @@ const withHeartbeatFile = async (run: (heartbeatFile: string) => Promise<void>):
 };
 
 const parseHeartbeatProcessId = (contents: string): number => {
-  const match = /^PID (\d+)/.exec(contents);
+  const match = /^PID (\d+)/m.exec(contents);
 
   if (match?.[1] === undefined) {
-    throw new Error(`Heartbeat did not start with a PID: ${contents}`);
+    throw new Error(`Heartbeat has no PID: ${contents}`);
   }
 
   return Number(match[1]);
@@ -391,19 +391,25 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
 
   it('kills a grandchild that escaped into a new session', async () => {
     await withHeartbeatFile(async (heartbeatFile) => {
-      const attempt = requireInvocationError(
-        await runCliAgent(
-          createPrivateFixtureTarget('session-escape-agent.cjs'),
-          request,
-          createOptions({
-            timeoutMs: 300,
-            terminationGraceMs: 500,
-            env: createEnvironment({ ORPHAN_HEARTBEAT_FILE: heartbeatFile }),
-          }),
-        ),
+      const controller = new AbortController();
+
+      const running = runCliAgent(
+        createPrivateFixtureTarget('session-escape-agent.cjs'),
+        request,
+        createOptions({
+          timeoutMs: FIXTURE_READINESS_TIMEOUT_MS,
+          terminationGraceMs: 500,
+          signal: controller.signal,
+          env: createEnvironment({ ORPHAN_HEARTBEAT_FILE: heartbeatFile }),
+        }),
       );
 
-      expect(attempt.error.code).toBe('timeout');
+      // The grandchild writes its first line once it runs in its own session.
+      await readHeartbeat(heartbeatFile);
+      controller.abort();
+      const attempt = requireInvocationError(await running);
+
+      expect(attempt.error.code).toBe('cancelled');
       expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
       const processId = parseStderrProcessId(attempt.diagnostics.stderrExcerpt?.text);
       await expectHeartbeatStopped(heartbeatFile);
@@ -413,19 +419,25 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
 
   it('sweeps a detached descendant created by a SIGTERM handler', async () => {
     await withHeartbeatFile(async (heartbeatFile) => {
-      const attempt = requireInvocationError(
-        await runCliAgent(
-          createPrivateFixtureTarget('sigterm-forks-setsid-agent.cjs'),
-          request,
-          createOptions({
-            timeoutMs: 300,
-            terminationGraceMs: 700,
-            env: createEnvironment({ ORPHAN_HEARTBEAT_FILE: heartbeatFile }),
-          }),
-        ),
+      const controller = new AbortController();
+
+      const running = runCliAgent(
+        createPrivateFixtureTarget('sigterm-forks-setsid-agent.cjs'),
+        request,
+        createOptions({
+          timeoutMs: FIXTURE_READINESS_TIMEOUT_MS,
+          terminationGraceMs: 700,
+          signal: controller.signal,
+          env: createEnvironment({ ORPHAN_HEARTBEAT_FILE: heartbeatFile }),
+        }),
       );
 
-      expect(attempt.error.code).toBe('timeout');
+      // Stopping before the agent has its handler would kill it with nothing left to sweep.
+      expect(await readHeartbeat(heartbeatFile)).toBe('READY\n');
+      controller.abort();
+      const attempt = requireInvocationError(await running);
+
+      expect(attempt.error.code).toBe('cancelled');
       expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
       const processId = parseHeartbeatProcessId(await readHeartbeat(heartbeatFile));
       await expectHeartbeatStopped(heartbeatFile);

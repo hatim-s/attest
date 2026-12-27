@@ -63,7 +63,7 @@ test('times out and reaps a child under the current host runtime', async () => {
   assert.equal(result.status, 'invocation_error');
   assert.equal(result.error?.code, 'timeout');
   assert.equal(result.diagnostics.unreapedProcessIds, undefined);
-  const processId = Number(result.diagnostics.stderrExcerpt);
+  const processId = Number(result.diagnostics.stderrExcerpt?.text);
   assert.equal(Number.isSafeInteger(processId), true);
   assert.throws(
     () => process.kill(processId, 0),

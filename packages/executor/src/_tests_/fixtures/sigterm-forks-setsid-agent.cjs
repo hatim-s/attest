@@ -34,4 +34,7 @@ process.on('SIGTERM', () => {
   setTimeout(() => process.exit(0), 600);
 });
 
+// A test must not stop this agent before the handler above exists.
+appendFileSync(heartbeatFile, 'READY\n');
+
 setTimeout(() => process.exit(0), 60_000);
