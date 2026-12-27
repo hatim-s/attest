@@ -150,6 +150,14 @@ it('explains every case that did not pass, in the run and when it is read back',
     result: { sampled_cases: [{ test_id: 'first', case_id: 'yes' }], omitted_sampled_cases: 0 },
   });
 
+  const runs = await runJson(root, ['list', 'runs']);
+  expect(runs.document).toMatchObject({
+    result: { items: [{ test_ids: ['first'] }, { test_ids: ['first', 'second', 'third'] }] },
+  });
+  expect((await runCommand(root, ['list', 'runs'])).output.join('\n')).toMatch(
+    /^ {2}\S+ {2}first\n {2}\S+ {2}first, second, third$/u,
+  );
+
   const latest = await runJson(root, ['show', 'run', 'latest', '--cases', 'all']);
   expect(latest.document).toMatchObject({
     result: {

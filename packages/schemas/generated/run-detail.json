@@ -427,6 +427,20 @@
           "not": {}
         }
       ]
+    },
+    "test_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "not": {}
+        }
+      ]
     }
   },
   "required": [

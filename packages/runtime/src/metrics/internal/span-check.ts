@@ -1,19 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import type { Span, SpanFilter, Trace } from '@attest/contracts';
+import { orderSpans } from '@attest/core';
 
 import { NO_TRACE_REASON, type CheckEvaluation, type LeafCheck } from './leaf-check.js';
-
-/** Orders spans by start instant, keeping document order for equal or unparseable timestamps. */
-const orderSpans = (spans: readonly Span[]): Span[] =>
-  spans
-    .map((span, index) => ({ span, index, startedAt: Date.parse(span.start_time) }))
-    .sort((left, right) => {
-      const difference = left.startedAt - right.startedAt;
-
-      return difference === 0 || Number.isNaN(difference) ? left.index - right.index : difference;
-    })
-    .map(({ span }) => span);
 
 /** Applies stable span fields and partial exact attribute matching. */
 const spanMatchesFilter = (span: Span, filter: SpanFilter): boolean =>
@@ -62,4 +52,4 @@ const evaluateSpansCheck = (check: LeafCheck<'spans'>, trace: Trace | null): Che
   return { passed: true };
 };
 
-export { evaluateSpansCheck, orderSpans };
+export { evaluateSpansCheck };

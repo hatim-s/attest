@@ -18,6 +18,9 @@ const FAILING_CASE_LIMIT = 20;
 /** Most regressed cases a run result names; `attest diff` lists the rest. */
 const REGRESSED_CASE_LIMIT = 20;
 
+/** Most tool calls a trace summary names. */
+const TOOL_CALL_LIMIT = 20;
+
 const caseReasonSchema = Schema.NonEmptyString.check(Schema.isMaxLength(CASE_REASON_LIMIT));
 
 const inputExcerptSchema = Schema.NonEmptyString.check(Schema.isMaxLength(INPUT_EXCERPT_LIMIT));
@@ -177,6 +180,9 @@ const traceSummarySchema = Schema.Struct({
   error_span_count: nonnegativeIntegerSchema,
   duration_ms: durationSchema,
   spans_by_kind: Schema.Record(Schema.String, nonnegativeIntegerSchema),
+  /** Tool names in the order the calls started. */
+  tool_calls: Schema.Array(Schema.String).check(Schema.isMaxLength(TOOL_CALL_LIMIT)),
+  omitted_tool_calls: nonnegativeIntegerSchema,
 });
 
 /**
@@ -230,6 +236,7 @@ export {
   FAILING_CASE_LIMIT,
   INPUT_EXCERPT_LIMIT,
   REGRESSED_CASE_LIMIT,
+  TOOL_CALL_LIMIT,
   baselineComparisonSchema,
   caseDetailSchema,
   caseReasonSchema,

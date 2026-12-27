@@ -109,11 +109,17 @@ const renderEvidence = (detail: CaseDetail): string[] =>
       ]
     : detail.turns.flatMap(renderTurn);
 
-const renderTrace = ({ trace }: CaseDetail): string => {
-  if (trace === undefined) return 'Trace: none';
+const renderTrace = ({ trace }: CaseDetail): string[] => {
+  if (trace === undefined) return ['Trace: none'];
+  const { omitted_tool_calls: omitted, tool_calls: tools } = trace;
   const kinds = Object.entries(trace.spans_by_kind).map(([kind, count]) => `${count} ${kind}`);
 
-  return `Trace: ${trace.span_count} spans, ${trace.error_span_count} failed, ${Math.round(trace.duration_ms)} ms (${kinds.join(', ')})`;
+  return [
+    `Trace: ${trace.span_count} spans, ${trace.error_span_count} failed, ${Math.round(trace.duration_ms)} ms (${kinds.join(', ')})`,
+    ...(tools.length === 0
+      ? []
+      : [`  tools: ${tools.join(', ')}${omitted > 0 ? `, and ${omitted} more` : ''}`]),
+  ];
 };
 
 /** Renders one stored case so a person can see why it ended the way it did. */
@@ -135,7 +141,7 @@ const renderCaseDetail = (detail: CaseDetail): string => {
     ...(stderr_excerpt === undefined
       ? []
       : ['Stderr excerpt:', ...indent(clipTail(stderr_excerpt))]),
-    renderTrace(detail),
+    ...renderTrace(detail),
     'Next:',
     `  attest show run ${run_id}`,
     `  attest report ${run_id}`,

@@ -15,6 +15,8 @@ const storedRunFields = {
   git_sha: Schema.optional(Schema.String),
   git_branch: Schema.optional(Schema.String),
   agent_ids: Schema.optional(Schema.Array(Schema.NonEmptyString)),
+  // The tests the run selected. Absent for a probe that `agent test --record` stored.
+  test_ids: Schema.optional(Schema.Array(Schema.NonEmptyString)),
   // Present when the run graded only the first turn of each story.
   first_turn_only: Schema.optional(Schema.Literal(true)),
   summary: Schema.optional(evalRunSummarySchema),

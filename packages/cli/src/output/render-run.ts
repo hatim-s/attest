@@ -11,6 +11,7 @@ const renderRun = (run: RunDetail): string => {
   return [
     `Run ${id}`,
     `  status: ${run.status}`,
+    ...(run.test_ids === undefined ? [] : [`  tests: ${run.test_ids.join(', ')}`]),
     ...(run.agent_ids === undefined ? [] : [`  agents: ${run.agent_ids.join(', ')}`]),
     ...(run.pass_gates ?? []).map((gate) => `  ${gate.test_id}: ${formatPassGate(gate)}`),
     `  created: ${run.created_at}`,

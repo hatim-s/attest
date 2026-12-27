@@ -294,6 +294,7 @@ export {
   FAILING_CASE_LIMIT,
   INPUT_EXCERPT_LIMIT,
   REGRESSED_CASE_LIMIT,
+  TOOL_CALL_LIMIT,
   caseDetailSchema,
   caseResultSchema,
 } from './eval/case-result.js';

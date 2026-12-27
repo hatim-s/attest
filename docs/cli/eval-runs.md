@@ -69,11 +69,14 @@ when the case did not pass, its `reason`.
 ## Inspect a run and its cases
 
 ```sh
+attest list runs
 attest show run latest
 attest show run latest --cases all --output json
 attest show case refund-basic
 attest show case refund-basic --test refund --run 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json
 ```
+
+`list runs` prints each stored run, newest first, with the tests it covered: `test_ids` in JSON.
 
 `show run` prints the counts and the cases that did not pass, each with its verdict, scores, reason
 and input, in the order the run selected them. JSON adds the duration. The input is one line of the
@@ -84,7 +87,9 @@ skipped because the agent gave no output is left out of the printed scores. JSON
 `"kind": "skipped_no_output"`.
 
 `show case` prints the input, expected value, output or error, stderr excerpt, metrics with their
-rationale, failed checks and the stderr of a crashed metric command, and a trace summary. For a [story](./tests-and-datasets.md#stories) it
+rationale, failed checks and the stderr of a crashed metric command, and a trace summary. The summary names
+up to 20 tools in the order they were called: `tool_calls` in JSON, and `omitted_tool_calls` counts
+the rest. For a [story](./tests-and-datasets.md#stories) it
 prints every turn in order, with its own input, output and metrics, and names the writer of a
 generated turn. Without `--run` it reads the newest run that has the case. When several tests in that
 run have the case id, it exits 2 and lists the test ids to pass to `--test`.

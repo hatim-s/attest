@@ -1,4 +1,10 @@
-import type { ChangeResult, CliWarning, ImportSummary, SemanticOperation } from '@attest/contracts';
+import type {
+  ChangeResult,
+  CliWarning,
+  ImportSummary,
+  SemanticOperation,
+  StoredRun,
+} from '@attest/contracts';
 import type {
   ApplicationCommandResult,
   ResourceListResult,
@@ -135,6 +141,17 @@ const renderMutationResult = (
   ].join('\n\n');
 };
 
+/** Most tests a line of the run list names. */
+const LISTED_TEST_LIMIT = 5;
+
+/** One stored run with the tests it covered. */
+const renderRunLine = ({ run_id: id, test_ids: tests = [] }: StoredRun): string => {
+  const omitted = tests.length - LISTED_TEST_LIMIT;
+  const names = tests.slice(0, LISTED_TEST_LIMIT).join(', ');
+
+  return `  ${id}  ${names}${omitted > 0 ? `, and ${omitted} more` : ''}`.trimEnd();
+};
+
 /** Lists ids and names only; JSON output keeps every list field. */
 const renderResourceList = (result: ResourceListResult): string => {
   if (result.items.length === 0) return `No ${result.resource_type}s.`;
@@ -146,7 +163,7 @@ const renderResourceList = (result: ResourceListResult): string => {
     case 'test':
       return result.items.map(({ id, name }) => `  ${id}  ${name}`).join('\n');
     case 'run':
-      return result.items.map(({ run_id }) => `  ${run_id}`).join('\n');
+      return result.items.map(renderRunLine).join('\n');
     default: {
       result satisfies never;
       throw new Error('Unsupported resource list.');
