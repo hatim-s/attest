@@ -30,6 +30,12 @@ input.on('line', (line) => {
     return;
   }
 
+  if (action === 'invalid-frame') {
+    write({ type: 'wrong-kind', private: 'private-frame-data' });
+
+    return;
+  }
+
   if (action === 'exit') {
     process.exit(23);
   }
