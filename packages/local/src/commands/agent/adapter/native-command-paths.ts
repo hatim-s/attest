@@ -1,15 +1,11 @@
 import * as Effect from 'effect/Effect';
 import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
-import { basename, delimiter, isAbsolute, resolve } from 'node:path';
+import { basename, delimiter, extname, isAbsolute, resolve } from 'node:path';
 import type { Argv } from '@attest/contracts';
-
-const SCRIPT_EXTENSION = /\.(?:[cm]?[jt]sx?|pyw?|rb|sh|bash|zsh|fish|pl|php|lua|ps1)$/iu;
 
 const SCRIPT_INTERPRETER =
   /^(?:node|bun|python(?:\d+(?:\.\d+)?)?|ruby|sh|bash|zsh|fish|perl|php|lua)$/u;
-
-const INLINE_PROGRAM_OPTIONS = new Set(['-c', '-e', '-m', '-p', '--eval', '--print']);
 
 /** Checks an argv path without opening or executing it. */
 const isFile = async (path: string): Promise<boolean> =>
@@ -39,52 +35,41 @@ const executableExists = async (command: string, path: string): Promise<boolean>
   return false;
 };
 
-/** Resolves project file arguments while leaving literal arguments alone. */
+/** Resolves explicit project paths and detects a missing first script for known interpreters. */
 const inspectNativeCommand = Effect.fn('agent.inspectNativeCommand')(function* (
   [executable, ...args]: Argv,
-  cwd: string,
+  projectRoot: string,
+  cwd?: string,
 ) {
-  const command = executable.includes('/') ? resolve(cwd, executable) : executable;
-  const argumentsList: string[] = [];
-  const missingScripts: number[] = [];
-  let scriptPosition: number | undefined;
-  let inlineProgram = false;
+  const resolveArgument = Effect.fn('agent.resolveNativeArgument')(function* (argument: string) {
+    if (argument.startsWith('./') || argument.startsWith('../'))
+      return resolve(projectRoot, argument);
 
-  for (const [index, argument] of args.entries()) {
-    const position = index + 1;
-    const explicit = argument === '.' || argument === '..' || /^\.\.?\//u.test(argument);
-    const resolved = resolve(cwd, argument);
+    if (
+      cwd !== undefined ||
+      isAbsolute(argument) ||
+      argument.startsWith('-') ||
+      (!argument.includes('/') && extname(argument) === '')
+    )
+      return argument;
 
-    const file =
-      argument.length > 0 &&
-      !argument.startsWith('-') &&
-      (yield* Effect.promise(() => isFile(resolved)));
+    const projectPath = resolve(projectRoot, argument);
 
-    if (file || explicit) argumentsList.push(resolved);
-    else argumentsList.push(argument);
+    return (yield* Effect.promise(() => isFile(projectPath))) ? projectPath : argument;
+  });
 
-    if (INLINE_PROGRAM_OPTIONS.has(argument) && scriptPosition === undefined) {
-      inlineProgram = true;
-      continue;
-    }
+  const command = yield* resolveArgument(executable);
+  const argv: Argv = [command, ...(yield* Effect.forEach(args, resolveArgument))];
+  const first = argv[1];
+  let missingScript: string | undefined;
 
-    if (argument.startsWith('-') || (inlineProgram && scriptPosition === undefined)) continue;
+  if (SCRIPT_INTERPRETER.test(basename(command)) && first && !first.startsWith('-')) {
+    const path = resolve(cwd ?? projectRoot, first);
 
-    scriptPosition ??= position;
-
-    if (!file && SCRIPT_EXTENSION.test(argument)) missingScripts.push(position);
+    if (!(yield* Effect.promise(() => isFile(path)))) missingScript = path;
   }
 
-  const argv: Argv = [command, ...argumentsList];
-
-  const missingInterpreterScript =
-    SCRIPT_INTERPRETER.test(basename(command)) &&
-    scriptPosition !== undefined &&
-    missingScripts.includes(scriptPosition)
-      ? scriptPosition
-      : undefined;
-
-  return { argv, missingScripts, missingInterpreterScript };
+  return { argv, missingScript };
 });
 
 export { executableExists, inspectNativeCommand };

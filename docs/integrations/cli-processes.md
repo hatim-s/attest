@@ -2,11 +2,11 @@
 
 A foreground native CLI starts one process per case. A JSONL bridge keeps one process for the whole eval run and correlates requests by id. A background CLI starts a local HTTP service once per run and sends each case to it.
 
-| Transport      | Default working directory                | Relative argv paths                                                                    |
-| -------------- | ---------------------------------------- | -------------------------------------------------------------------------------------- |
-| Native CLI     | A fresh temporary directory per attempt. | An existing file argument resolves against the project root or the configured `--cwd`. |
-| JSONL bridge   | The project root.                        | Explicit relative paths such as `./bridge.mjs` resolve against the working directory.  |
-| Background CLI | The project root.                        | Explicit relative paths such as `./server.mjs` resolve against the working directory.  |
+| Transport      | Default working directory                | Relative argv paths                                                                                                                                |
+| -------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native CLI     | A fresh temporary directory per attempt. | Attest resolves `./` and `../` against the project root. With no `--cwd`, it also resolves existing project files named with a slash or extension. |
+| JSONL bridge   | The project root.                        | Explicit relative paths such as `./bridge.mjs` resolve against the working directory.                                                              |
+| Background CLI | The project root.                        | Explicit relative paths such as `./server.mjs` resolve against the working directory.                                                              |
 
 Set `--cwd .` to start in the project root or `--cwd <path>` to start in a project subdirectory.
 Eval worker directories take precedence for foreground invocations. For a native CLI attempt,

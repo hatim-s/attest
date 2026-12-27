@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import { parseWithSchemaSync } from '@attest/contracts';
 import type { AgentResource, JsonValue, ProjectResources } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
-import { isAbsolute, resolve } from 'node:path';
+import { dirname, isAbsolute, resolve } from 'node:path';
 
 import { LocalError } from '../../errors/index.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
@@ -134,8 +134,8 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
   projectRoot: string,
   redactedPositions: readonly number[] = [],
 ) {
-  const cwd = resolve(projectRoot, transport.cwd ?? '.');
-  const { argv, missingScripts } = yield* inspectNativeCommand(transport.argv, cwd);
+  const cwd = transport.cwd === undefined ? undefined : resolve(projectRoot, transport.cwd);
+  const { argv, missingScript } = yield* inspectNativeCommand(transport.argv, projectRoot, cwd);
 
   const notes =
     transport.cwd === undefined
@@ -148,17 +148,20 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
 
   if (isAbsolute(argv[0]) || transport.env?.PATH === undefined) {
     const found = yield* Effect.promise(() =>
-      executableExists(argv[0], createBaseEnvironment().PATH),
+      executableExists(
+        argv[0].includes('/') ? resolve(cwd ?? projectRoot, argv[0]) : argv[0],
+        createBaseEnvironment().PATH,
+      ),
     );
 
     if (!found) warnings.push('The executable could not be found at its path or on PATH.');
   }
 
-  for (const position of missingScripts) {
-    const script = redactedPositions.includes(position) ? '[REDACTED]' : transport.argv[position];
+  if (missingScript !== undefined) {
+    const script = redactedPositions.includes(1) ? '[REDACTED]' : transport.argv[1];
 
     warnings.push(
-      `The script ${JSON.stringify(script)} could not be found from ${JSON.stringify(cwd)}.`,
+      `The script ${JSON.stringify(script)} could not be found from ${JSON.stringify(dirname(missingScript))}.`,
     );
   }
 

@@ -313,6 +313,36 @@ describe('agent commands', () => {
     });
   });
 
+  it('keeps literal filename-like arguments and interpreter option values unchanged', async () => {
+    const root = await createEmptyProject();
+    await writeFile(join(root, 'report'), '');
+    await writeFile(join(root, 'existing.js'), '');
+    const program =
+      'process.stdin.resume(); process.stdin.on("end", () => console.log(JSON.stringify({ protocol: "attest.agent-invocation", output: process.argv[1] })));';
+
+    for (const [id, argument] of [
+      ['literal', 'report'],
+      ['filename', 'existing.js'],
+    ] as const) {
+      const added = await runJson(root, [
+        'agent',
+        'add',
+        id,
+        '--cwd',
+        '.',
+        '--argv-json',
+        JSON.stringify([process.execPath, '--conditions', 'fixture.js', '-e', program, argument]),
+      ]);
+      expect(added.exitCode).toBe(0);
+
+      const tested = await runJson(root, ['agent', 'test', id]);
+      expect(tested.document).toMatchObject({
+        ok: true,
+        result: { response: { output: argument } },
+      });
+    }
+  }, 20_000);
+
   it('passes --argv-json elements literally without shell semantics', async () => {
     const root = await createEmptyProject();
     const marker = join(root, 'must-not-exist');
