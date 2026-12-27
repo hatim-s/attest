@@ -11,11 +11,10 @@ import { errnoCode } from '../internal/errno-code.js';
 import { syncPath } from '../internal/sync-path.js';
 import { discoverProject, type DiscoverProjectOptions } from '../project/discover-project.js';
 import { resolveContainedPath } from '../project/project-path.js';
+import { CLOUD_LINK_PATH, ensureStateDirectory } from '../project/state-directory.js';
 import { withProjectLock } from '../project/transaction/project-lock.js';
 import type { CloudClient } from './client.js';
 import { linkedProjectSchema } from './protocol.js';
-
-const CLOUD_LINK_PATH = '.attest/cloud.json';
 
 const cloudLinkSchema = Schema.Struct({
   schema: Schema.Literal('attest.cloud-link.v1'),
@@ -38,10 +37,8 @@ type CloudProjectOptions = DiscoverProjectOptions & {
 /** Resolves cloud state without following project-local symlinks. */
 const cloudLinkPath = Effect.fn('cloudLinkPath')(function* (
   root: string,
-  create: boolean = false,
 ): Effect.fn.Return<string, LocalError | AnchoredFileFailure> {
   return yield* resolveContainedPath(root, CLOUD_LINK_PATH, {
-    createDirectories: create,
     expect: 'file',
     problem: (): LocalError => new LocalError('project_invalid', 'Cloud link path is unsafe.'),
   });
@@ -68,7 +65,7 @@ const readCloudLink = Effect.fn('readCloudLink')(function* (root: string) {
 
     if (!parsed.ok)
       return yield* new LocalError('project_invalid', 'Cloud link is unreadable or invalid.', {
-        path: CLOUD_LINK_PATH,
+        file: CLOUD_LINK_PATH,
         cause: parsed.error,
       });
 
@@ -82,7 +79,7 @@ const readCloudLink = Effect.fn('readCloudLink')(function* (root: string) {
 
         return yield* Effect.fail(
           new LocalError('project_invalid', 'Cloud link is unreadable or invalid.', {
-            path: CLOUD_LINK_PATH,
+            file: CLOUD_LINK_PATH,
             cause: error,
           }),
         );
@@ -96,7 +93,8 @@ const serializeCloudLink = (link: CloudLink): string => `${JSON.stringify(link, 
 
 /** Atomically saves project identity and the exact last synchronized file hashes. */
 const writeCloudLink = Effect.fn('writeCloudLink')(function* (root: string, link: CloudLink) {
-  const path = yield* cloudLinkPath(root, true);
+  yield* ensureStateDirectory(root);
+  const path = yield* cloudLinkPath(root);
   const temporary = `${path}.${randomUUID()}.tmp`;
 
   return yield* withOperationCleanup(
@@ -211,7 +209,6 @@ const linkCloudProject = Effect.fn('linkCloudProject')(function* (
 }, Effect.uninterruptible);
 
 export {
-  CLOUD_LINK_PATH,
   linkCloudProject,
   readCloudLink,
   resolveCloudProject,

@@ -20,7 +20,13 @@ import type { LoadedDatasetResource } from './types.js';
 /** Loads an ordered JSONL dataset and preserves physical line context for every row failure. */
 const loadDataset = Effect.fn('loadDataset')(function* (
   root: string,
-  entry: ProjectManifest['resources']['datasets'][number],
+  entry: Pick<ProjectManifest['resources']['datasets'][number], 'metadata_path' | 'data_path'> &
+    Partial<
+      Pick<
+        ProjectManifest['resources']['datasets'][number],
+        'metadata_content_hash' | 'data_content_hash'
+      >
+    >,
 ): Effect.fn.Return<
   LoadedDatasetResource,
   | import('../../internal/open-anchored.js').AnchoredCleanupFailure
@@ -69,10 +75,14 @@ const loadDataset = Effect.fn('loadDataset')(function* (
 
   const dataHash = hashCanonicalJsonLines(canonicalRecords);
 
-  if (dataHash !== entry.data_content_hash) {
+  if (
+    entry.data_content_hash !== undefined &&
+    dataHash !== entry.data_content_hash &&
+    diagnostics.length === 0
+  ) {
     diagnostics.push({
       code: 'content_hash_mismatch',
-      message: `canonical SHA-256 is ${dataHash}, manifest records ${entry.data_content_hash}`,
+      message: `${entry.data_path} was edited outside Attest. Review the change, then run attest project sync to accept it.`,
       source: entry.data_path,
     });
   }

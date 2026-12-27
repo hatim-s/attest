@@ -6,6 +6,22 @@ This page defines the JSON envelopes attest exchanges with an agent. An agent is
 
 The runner invokes your agent once per ordinary case or once per turn in a [story](../cli/tests-and-datasets.md#stories). It sends a request envelope. Your agent returns a response envelope with its final output and, optionally, a [trace](./trace-schema.md) of its internal steps.
 
+## Mapped CLI
+
+`mapped_cli` runs a command for each case or story turn. Its project definition
+sets `lifecycle: per_case` and lists the command and arguments in `argv`.
+The `cwd`, `env`, `sandbox`, and `stdin` fields are optional. Use `stdout: text`
+for trimmed stdout or `stdout: json` for a complete JSON document or
+a trailing JSON object or array. JSON mode can use the optional `extraction` object
+with `result_pointer`, `error_pointer`, and `trace_pointer`. Empty stdout is an invocation error.
+
+Argv entries and stdin template values accept `{{input}}` and
+`{{input/<pointer>}}`. In a pointer that reads a value, `-1` selects the last entry of an array.
+Missing fields and unknown placeholders produce errors.
+Argv interpolation serializes non-string values as JSON. The command receives
+the case input on stdin if neither argv nor the stdin template maps it. A
+story invocation supplies the current turn's input.
+
 ## Request envelope
 
 ```json
@@ -25,19 +41,22 @@ The runner invokes your agent once per ordinary case or once per turn in a [stor
 | `case_id`  | string        | always       | The test case being executed.                               |
 | `input`    | JSON          | always       | The effective input for this invocation.                    |
 | `params`   | object        | optional     | The case's `params`, passed through unchanged.              |
-| `story`    | object        | stories only | Current turn identity and, on edits, the previous output.   |
+| `story`    | object        | stories only | Current turn identity and the transcript so far.            |
 | `callback` | object        | optional     | Sent only by the [callback transport](#callback-transport). |
 
-A story starts with `{"turn_id":"create","turn_index":0}` in `story`. Each edit keeps the same
-`run_id` and `case_id`, increments `story.turn_index`, and supplies the authored edit id as
-`story.turn_id`. The runner sends the last successful output as `story.previous_output`, including
-JSON null. A native CLI process can use it to resume state across fresh working directories.
-Only the current prompt and explicit correction instructions reach `input`. The request omits
-expectations, evaluator results and future edits. As with ordinary cases, keep private data out of
-`params` and use trusted local commands with appropriate file access.
+A story starts with `{"turn_id":"first","turn_index":0,"history":[],"corrections":[]}` in `story`. Follow-up
+requests keep the same `run_id` and `case_id`, increment `story.turn_index`, and use the
+authored id as `story.turn_id`. Each entry in `story.history` has `turn_id`, `input` and
+`output` from an earlier invocation, in order. JSON null is valid for inputs and outputs.
+Every story request carries `story.corrections`. See the [story delivery rules](../cli/tests-and-datasets.md#stories) for when the array contains corrections.
+Expectations, grades and pending turns stay outside this envelope.
 
-The schema also accepts `messages`, `turn_index`, `conversation_id`, and `state`. They are
-reserved for multi-turn runs. The runner does not send them yet.
+An agent used as a turn writer receives a regular invocation with
+`{ "instructions", "history", "corrections" }` as its input. It returns the next input as its
+usual `output`. Attest accepts any JSON output, with nonblank content required for strings.
+A writer failure ends that story and uses the existing invocation code that describes the cause.
+An error envelope or unusable output uses `invalid_envelope`. Model provider failures use
+`timeout` or `network` when applicable. The stored turn identifies the writer failure separately.
 
 ## Response envelope
 
@@ -55,7 +74,6 @@ reserved for multi-turn runs. The runner does not send them yet.
 | `output`    | JSON   | xor `error`  | The agent's final answer. A string or structured JSON. Metrics decide how to read it.                                                             |
 | `error`     | object | xor `output` | `{ "message": string, "code"?: string }`. The agent understood the request but could not answer. This is a case failure, not an invocation error. |
 | `trace`     | object | optional     | An [`attest.trace`](./trace-schema.md) document. Without it, trace-dependent assertions fail; output metrics still run.                           |
-| `state`     | JSON   | optional     | Reserved for multi-turn runs. The parser accepts it and the runner ignores it.                                                                    |
 | `artifacts` | array  | optional     | Files the agent produced, each an [inline artifact](#artifacts). Metrics receive them.                                                            |
 
 Exactly one of `output` and `error` must be present. A response with `output` is a success. A response with `error` is an agent failure.
@@ -63,6 +81,10 @@ Exactly one of `output` and `error` must be present. A response with `output` is
 A malformed `trace` does not invalidate the response. The parser omits it from the normalized response
 and reports an `invalid_trace` warning. The runner still evaluates metrics. Assertions that require
 trace evidence fail because no valid trace is available; output assertions can still pass.
+
+When a CLI attempt directory, callback registration, or streaming connection
+cannot be cleaned up after a valid response, Attest keeps the response and
+records a `transport_cleanup_unconfirmed` warning with the cleanup operation that failed.
 
 ## Artifacts
 
@@ -105,7 +127,7 @@ The runner spawns your command once per invocation:
 - **stdin**: the request envelope as a single JSON document.
 - **stdout**: MUST be exactly one JSON response envelope. All logging goes to **stderr** (surfaced in reports, never parsed).
 - **exit code**: `0` when a valid envelope was written (even if it contains `error`). Any other exit code is an **invocation error**.
-- **cwd**: a fresh temporary directory per invocation. Do not rely on persistent local state.
+- **cwd**: the project root. `transport.cwd` is a relative path, or `{"fresh": true}` for a new empty folder per attempt. See [where a command runs](../cli/agents.md#where-a-command-runs).
 - **environment**: the runner synthesizes `HOME` and `TMPDIR` beneath the per-attempt directory, inherits `PATH` after filtering it to absolute entries, and sets `LC_ALL=C` for a stable locale. Variables listed in the agent's `transport.env` map forward their real values, and those values override the synthesized ones. It also sets `ATTEST_RUN_ID`, `ATTEST_CASE_ID`, and `ATTEST_PROTOCOL`. Nothing else from the parent environment leaks through.
 
 ## HTTP transport
@@ -115,7 +137,7 @@ The runner spawns your command once per invocation:
 - Redirects are not followed; any `3xx` is a terminal **invocation error**.
 - Any other status, malformed body, or network failure is an **invocation error**. Confirmed `5xx` statuses and known pre-dispatch network failures are eligible for up to `retry.retries` retries. The runner does not retry `4xx`, caller cancellation, unconfirmed cleanup, or a request that may have reached the agent when its completion is unknown. A timeout or connection reset does not prove the remote work stopped.
 - The same no-replay rule applies to streaming HTTP header acquisition. A peer reset after possible dispatch cannot be retried merely because no application event arrived. Guarded host transports must report pre-dispatch error codes accurately; an opaque rejection is treated as unknown dispatch.
-- Since the S4a Effect migration, a streaming body failure after successful `2xx` headers is never retried, even before the first event. This includes a connection reset or idle timeout; neither proves the remote work stopped.
+- A streaming body failure after successful `2xx` headers is never retried, even before the first event. This includes a connection reset or idle timeout; neither proves the remote work stopped.
 - A direct HTTP status remains authoritative if an already-errored body rejects cancellation; the cancellation diagnostic is retained. A cancellation that never acknowledges still prohibits replay. Mapped HTTP consumes bounded body evidence before status handling, so a failed body observation can prevent a status retry.
 - Your endpoint receives up to the run's concurrency limit of requests at once.
 
@@ -188,7 +210,6 @@ example.
 | `case_id`   | string        | always       | Copied from the request.                                             |
 | `output`    | JSON          | xor `error`  | Same as the response envelope.                                       |
 | `error`     | object        | xor `output` | Same as the response envelope.                                       |
-| `state`     | JSON          | optional     | Same as the response envelope.                                       |
 | `trace`     | object        | optional     | An inline `attest.trace`. Not allowed together with `trace_ref`.     |
 | `trace_ref` | string        | optional     | 1 to 256 characters. Attest fetches the trace through `trace_fetch`. |
 | `artifacts` | array         | optional     | Inline artifacts or references.                                      |
@@ -216,9 +237,13 @@ reports each one as a warning.
 
 ### Process cleanup confirmation
 
-A CLI attempt cannot be retried when descendant observations or final verification are unavailable, or known descendants remain alive. The completed attempt is retained in a typed cleanup failure. An empty PID list alone does not confirm cleanup: an unavailable `ps` observation can produce no identities while an escaped descendant still runs. Identity checks remain mandatory before signalling; uncertainty never authorizes killing an arbitrary PID or a group whose direct child is no longer owned.
+A CLI attempt cannot be retried when descendant observation or final verification is unavailable, or known descendants remain alive. When the command exited zero and returned a valid envelope, Attest keeps the response and records a cleanup warning. The warning includes the PIDs of any unreaped or unverified descendants. An empty PID list does not confirm cleanup when process observation was unavailable.
 
-CLI execution requires a `ps` implementation supporting the requested process identity fields, including `lstart` (macOS `ps` or a compatible Linux procps installation). Hosts without it fail CLI cleanup verification; an empty observation is not substituted for the missing tool.
+Attest uses `ps` with the process start time and command fields on macOS and compatible Linux installations. If `ps` is missing, Attest prints a warning once per eval run. It still signals a live process group it owns. After the leader exits, Attest checks group membership and process identity before signaling. The sweep reserves time after the grace period to verify survivors and send SIGKILL.
+
+Termination is best effort. A descendant that starts its own process group and reparents before
+Attest observes it can outlive the invocation. Attest reports known surviving or unverified PIDs
+in the cleanup warning. A process it never observed has no PID to report.
 
 On macOS, simultaneous CLI launches can slow down `ps` even when the agent exits successfully. The snapshots taken at launch and first output can each use up to five seconds, including time reserved to reap the observer. A request to terminate the agent cancels any wait beyond the usual two seconds. Attest waits for the original snapshot because a later query could miss a child whose parent already exited.
 

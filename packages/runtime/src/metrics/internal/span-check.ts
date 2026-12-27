@@ -1,19 +1,20 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import type { Span, SpanFilter, Trace } from '@attest/contracts';
+import { orderSpans } from '@attest/core';
 
-import type { CheckEvaluation, LeafCheck } from './leaf-check.js';
+import { NO_TRACE_REASON, type CheckEvaluation, type LeafCheck } from './leaf-check.js';
 
-/** Orders spans by start instant, keeping document order for equal or unparseable timestamps. */
-const orderSpans = (spans: readonly Span[]): Span[] =>
-  spans
-    .map((span, index) => ({ span, index, startedAt: Date.parse(span.start_time) }))
-    .sort((left, right) => {
-      const difference = left.startedAt - right.startedAt;
+/** Most names one failure lists, so a long trace still gives one readable line. */
+const NAME_LIMIT = 10;
 
-      return difference === 0 || Number.isNaN(difference) ? left.index - right.index : difference;
-    })
-    .map(({ span }) => span);
+/** Joins names for a failure message and counts the ones it leaves out. */
+const listNames = (names: readonly string[]): string => {
+  if (names.length === 0) return 'none';
+  const omitted = names.length - NAME_LIMIT;
+
+  return `${names.slice(0, NAME_LIMIT).join(', ')}${omitted > 0 ? ` and ${omitted} more` : ''}`;
+};
 
 /** Applies stable span fields and partial exact attribute matching. */
 const spanMatchesFilter = (span: Span, filter: SpanFilter): boolean =>
@@ -27,7 +28,7 @@ const spanMatchesFilter = (span: Span, filter: SpanFilter): boolean =>
 
 /** Evaluates a declarative span filter, exact count, and chronological name sequence. */
 const evaluateSpansCheck = (check: LeafCheck<'spans'>, trace: Trace | null): CheckEvaluation => {
-  if (trace === null) return { passed: false, reason: 'no trace emitted' };
+  if (trace === null) return { passed: false, reason: NO_TRACE_REASON };
 
   const candidates = orderSpans(trace.spans).filter(
     (span) => check.filter === undefined || spanMatchesFilter(span, check.filter),
@@ -49,17 +50,16 @@ const evaluateSpansCheck = (check: LeafCheck<'spans'>, trace: Trace | null): Che
     };
   }
 
-  if (
-    check.order !== undefined &&
-    !isDeepStrictEqual(
-      candidates.map((span) => span.name),
-      check.order,
-    )
-  ) {
-    return { passed: false, reason: 'span order did not match the expected sequence' };
+  const names = candidates.map((span) => span.name);
+
+  if (check.order !== undefined && !isDeepStrictEqual(names, check.order)) {
+    return {
+      passed: false,
+      reason: `expected span order ${listNames(check.order)}; got ${listNames(names)}`,
+    };
   }
 
   return { passed: true };
 };
 
-export { evaluateSpansCheck, orderSpans };
+export { evaluateSpansCheck, listNames };

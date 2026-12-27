@@ -20,7 +20,7 @@ import { LocalError } from '../../../errors/index.js';
 import { writeFixtureProject } from '../../../_tests_/support/project-transaction.js';
 import { loadProject } from '../../../project/project-loader/index.js';
 import { readCommandRequest } from '../../shared/command-request.js';
-import type { TestAuthoringCommand } from '../test-mutation-build.js';
+import type { TestAuthoringCommand } from '../test-mutation-types.js';
 import { runTestMutationCommand } from '../test-mutation-command.js';
 
 const schema = COMMAND_REQUEST_SCHEMA_ID;
@@ -97,7 +97,7 @@ const addEmptyDataset = (root: string, testId: string, datasetId: string) =>
 
 const importDataset = (
   root: string,
-  options: { as: string; source: string; testId: string },
+  options: { datasetId: string; source: string; testId: string },
   extra: Partial<Extract<TestAuthoringCommand, { command: 'test.dataset.import' }>> = {},
 ) =>
   mutate(root, {
@@ -105,7 +105,7 @@ const importDataset = (
     command: 'test.dataset.import',
     test_id: options.testId,
     source: options.source,
-    as: options.as,
+    dataset_id: options.datasetId,
     import: {},
     ...extra,
   });
@@ -131,7 +131,11 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
           metrics: [],
         },
       }),
-    ).rejects.toMatchObject({ code: 'project_invalid' });
+    ).rejects.toMatchObject({
+      code: 'resource_not_found',
+      message: 'Agent missing was not found.',
+      path: '/test/agent_id',
+    });
     expect(await snapshotProject(root)).toEqual(before);
   });
 
@@ -153,7 +157,7 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
       source,
       import: {},
     });
-    await importDataset(root, { as: 'native', source, testId: 'dataset-owner' });
+    await importDataset(root, { datasetId: 'native', source, testId: 'dataset-owner' });
     await mutate(root, {
       schema,
       command: 'test.dataset.rename',
@@ -185,7 +189,7 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
     );
 
     await addTest(root, 'holding');
-    await importDataset(root, { as: 'collisions', source, testId: 'holding' });
+    await importDataset(root, { datasetId: 'collisions', source, testId: 'holding' });
     await addCase(root, 'refund', 'collision-one');
     await addCase(root, 'refund', 'collision-two');
     const before = await snapshotProject(root);
@@ -266,7 +270,7 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
       '{"id":"attached-id","input":"dataset"}\n',
     );
 
-    await importDataset(root, { as: 'attached', source: datasetSource, testId: 'target' });
+    await importDataset(root, { datasetId: 'attached', source: datasetSource, testId: 'target' });
 
     const directSource = await writeSource(
       root,
@@ -318,8 +322,8 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
 
     const imported = await importDataset(
       root,
-      { as: 'filtered', source, testId: 'filtered-target' },
-      { import: { sync: 'upsert' } },
+      { datasetId: 'filtered', source, testId: 'filtered-target' },
+      { import: { on_conflict: 'update' } },
     );
 
     expect(imported.result.committed).toBe(true);
@@ -328,7 +332,7 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
   it('keeps dataset import results deterministic and binds the manifest to the real timestamp', async () => {
     const root = await createProject();
     const source = await writeSource(root, 'stable.jsonl', '{"input":{"prompt":"same bytes"}}\n');
-    const target = { as: 'stable', source, testId: 'refund' };
+    const target = { datasetId: 'stable', source, testId: 'refund' };
 
     const first = await importDataset(root, target, { dry_run: true });
     const second = await importDataset(root, target, { dry_run: true });
@@ -359,21 +363,21 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
     ).toBe(contentHash(metadata));
   });
 
-  it('upserts keyed dataset rows in order, keeps absent rows, and records provenance', async () => {
+  it('updates keyed dataset rows in order, keeps absent rows, and records provenance', async () => {
     const root = await createProject();
     const source = join(root, 'incremental.csv');
-    const target = { as: 'incremental', source, testId: 'refund' };
+    const target = { datasetId: 'incremental', source, testId: 'refund' };
 
-    const upsert = {
+    const update = {
       import: {
         mapping: [{ destination: 'input', source: 'prompt' }],
         key: 'external_id',
-        sync: 'upsert' as const,
+        on_conflict: 'update' as const,
       },
     };
 
     await writeFile(source, 'external_id,prompt\none,old\ntwo,preserved\n');
-    await importDataset(root, target, upsert);
+    await importDataset(root, target, update);
 
     const initial = (
       await Effect.runPromiseExit(loadProject({ project: root })).then((exit) =>
@@ -382,9 +386,9 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
     ).datasets.find(({ metadata }) => metadata.id === 'incremental')?.cases;
 
     await writeFile(source, 'external_id,prompt\none,new\nthree,added\n');
-    const updated = await importDataset(root, target, upsert);
+    const updated = await importDataset(root, target, update);
     const counts = { inserted: 1, read: 2, skipped: 0, updated: 1 };
-    expect(updated.result).toMatchObject({ imported_case_count: 2, import: { counts } });
+    expect(updated.result).toMatchObject({ import: { counts } });
 
     const dataset = (
       await Effect.runPromiseExit(loadProject({ project: root })).then((exit) =>
@@ -407,7 +411,7 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
     expect(JSON.stringify(dataset)).not.toContain(source);
   });
 
-  it('refuses shared dataset updates without upsert and confirmation', async () => {
+  it('refuses shared dataset updates without on_conflict and confirmation', async () => {
     const root = await createProject();
     await addTest(root, 'shared-owner');
     await addTest(root, 'shared-reader');
@@ -419,32 +423,32 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
       dataset_id: 'shared',
     });
     const source = await writeSource(root, 'shared.jsonl', '{"id":"shared-case","input":"v"}\n');
-    const target = { as: 'shared', source, testId: 'shared-owner' };
-    const upsert = { import: { sync: 'upsert' as const } };
+    const target = { datasetId: 'shared', source, testId: 'shared-owner' };
+    const update = { import: { on_conflict: 'update' as const } };
     const affected = ['shared-owner', 'shared-reader'];
     const before = await snapshotProject(root);
 
     await expect(importDataset(root, target)).rejects.toMatchObject({ code: 'project_invalid' });
-    await expect(importDataset(root, target, upsert)).rejects.toMatchObject({
+    await expect(importDataset(root, target, update)).rejects.toMatchObject({
       code: 'cli_missing_input',
-      details: { affected_tests: affected },
+      details: { affected_test_ids: affected },
     });
     expect(await snapshotProject(root)).toEqual(before);
 
-    const preview = await importDataset(root, target, { ...upsert, dry_run: true });
-    expect(preview.result).toMatchObject({ affected_tests: affected, committed: false });
-    const confirmed = await importDataset(root, target, { ...upsert, yes: true });
-    expect(confirmed.result).toMatchObject({ affected_tests: affected, committed: true });
+    const preview = await importDataset(root, target, { ...update, dry_run: true });
+    expect(preview.result).toMatchObject({ affected_test_ids: affected, committed: false });
+    const confirmed = await importDataset(root, target, { ...update, yes: true });
+    expect(confirmed.result).toMatchObject({ affected_test_ids: affected, committed: true });
 
     await addTest(root, 'shared-new');
 
     const newConsumer = await importDataset(
       root,
       { ...target, testId: 'shared-new' },
-      { ...upsert, yes: true },
+      { ...update, yes: true },
     );
 
-    expect(newConsumer.result.affected_tests).toEqual(['shared-new', ...affected]);
+    expect(newConsumer.result.affected_test_ids).toEqual(['shared-new', ...affected]);
   });
 
   it('rejects a confirmed import whose preview hash went stale after a concurrent attachment', async () => {
@@ -453,10 +457,10 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
     await addTest(root, 'race-reader');
     await addEmptyDataset(root, 'race-owner', 'race');
     const source = await writeSource(root, 'race.jsonl', '{"id":"race-case","input":"late"}\n');
-    const target = { as: 'race', source, testId: 'race-owner' };
-    const upsert = { import: { sync: 'upsert' as const } };
+    const target = { datasetId: 'race', source, testId: 'race-owner' };
+    const update = { import: { on_conflict: 'update' as const } };
 
-    const preview = await importDataset(root, target, { ...upsert, dry_run: true });
+    const preview = await importDataset(root, target, { ...update, dry_run: true });
     await mutate(root, {
       schema,
       command: 'test.dataset.attach',
@@ -467,12 +471,100 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
 
     await expect(
       importDataset(root, target, {
-        ...upsert,
+        ...update,
         if_project_hash: preview.projectHashBefore ?? undefined,
         yes: true,
       }),
     ).rejects.toMatchObject({ code: 'project_changed' });
     expect(await snapshotProject(root)).toEqual(afterAttachment);
+  });
+
+  it('refuses a check that no case has an expected value for, and lists the cases that lack one', async () => {
+    const root = await createProject();
+    const none = await writeSource(root, 'none.jsonl', '{"id":"a","input":"x"}\n');
+
+    const cases = Array.from({ length: 8 }, (_unused, index) => ({
+      id: `c${index}`,
+      input: `x${index}`,
+    }));
+
+    const some = await writeSource(
+      root,
+      'some.jsonl',
+      cases
+        .map((entry, index) => JSON.stringify(index === 0 ? { ...entry, expected: 'y' } : entry))
+        .join('\n'),
+    );
+
+    const addChecked = (source: string) =>
+      mutate(root, {
+        schema,
+        command: 'test.add',
+        test: {
+          schema: TEST_RESOURCE_SCHEMA_ID,
+          id: 'checked',
+          name: 'checked',
+          agent_id: 'support',
+          cases: [],
+          datasets: [],
+          metrics: [],
+        },
+        case_import: { source, options: {} },
+        check: 'output-equals',
+      });
+
+    const empty = await writeSource(root, 'empty.csv', 'input,expected\nx,\n');
+    const before = await snapshotProject(root);
+    await expect(addChecked(empty)).rejects.toMatchObject({ path: '/check' });
+    await expect(addChecked(none)).rejects.toMatchObject({
+      code: 'project_invalid',
+      path: '/check',
+    });
+    expect(await snapshotProject(root)).toEqual(before);
+
+    const added = await addChecked(some);
+    expect(added.result.committed).toBe(true);
+    const warning = added.warnings?.find(({ code }) => code === 'expected_value_missing');
+    expect(warning?.message).toContain('7 of 8 cases');
+    expect(warning?.message).toContain('c1, c2, c3, c4, c5, and 2 more');
+  });
+
+  it('takes an empty string in JSON as an expected value', async () => {
+    const root = await createProject();
+    await writeSource(root, 'blank.json', '[{"id":"blank","input":"","expected":""}]');
+
+    const added = await mutate(root, {
+      schema,
+      command: 'test.add',
+      test: {
+        schema: TEST_RESOURCE_SCHEMA_ID,
+        id: 'silent',
+        name: 'silent',
+        agent_id: 'support',
+        cases: [],
+        datasets: [],
+        metrics: [],
+      },
+      case_import: { source: 'blank.json', options: {} },
+      check: 'output-equals',
+    });
+
+    expect(added.warnings ?? []).toEqual([]);
+  });
+
+  it('refuses to attach a dataset twice', async () => {
+    const root = await createProject();
+    await addTest(root, 'owner');
+    await addEmptyDataset(root, 'owner', 'shared');
+
+    await expect(
+      mutate(root, {
+        schema,
+        command: 'test.dataset.attach',
+        test_id: 'owner',
+        dataset_id: 'shared',
+      }),
+    ).rejects.toMatchObject({ code: 'project_invalid', path: '/dataset_id' });
   });
 
   it('keeps the request path and its contents out of a malformed request error', async () => {

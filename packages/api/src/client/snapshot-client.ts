@@ -3,6 +3,7 @@ import { EVAL_RUN_SCHEMA_ID } from '@attest/contracts';
 import {
   addCaseToTotals,
   bucketActivity,
+  caseCell,
   emptySliceTotals,
   summarizeEvalSlices,
   toEvalSlice,
@@ -13,7 +14,6 @@ import {
   parsePageLimit,
   plannedSuiteCases,
   StoreError,
-  type CaseSummary,
   type EvalSlice,
   type PageQuery,
   type SliceTotals,
@@ -65,10 +65,6 @@ const pageBy = <T>(items: readonly T[], key: (item: T) => string, query: PageQue
     ? { items: page, nextCursor: key(last) }
     : { items: page };
 };
-
-/** Same cell rule as the stores: a case the run cancelled was skipped, not errored. */
-const toCell = (summary: CaseSummary) =>
-  summary.outcome === 'cancelled' ? ('skipped' as const) : summary.verdict;
 
 /**
  * Builds one eval slice per suite from the report's case summaries with the core totals rules.
@@ -144,6 +140,9 @@ const createSnapshotClient = (snapshot: ReportSnapshot): ApiClient => {
       generatedAt: snapshot.generatedAt,
       includedCases: snapshot.cases.length,
       truncated: snapshot.truncated,
+      projectKey: snapshot.project.key,
+      runId: snapshot.run.id,
+      runCreatedAt,
     },
     capabilities: { control: false },
     listOverviews: () =>
@@ -191,7 +190,7 @@ const createSnapshotClient = (snapshot: ReportSnapshot): ApiClient => {
         const cases = summaries
           .filter((summary) => summary.suiteName === suiteName)
           .sort((a, b) => a.caseId.localeCompare(b.caseId))
-          .map((summary) => ({ caseId: summary.caseId, cells: [toCell(summary)] }));
+          .map((summary) => ({ caseId: summary.caseId, cells: [caseCell(summary)] }));
 
         return {
           runs: slice === undefined ? [] : [slice],
@@ -214,7 +213,7 @@ const createSnapshotClient = (snapshot: ReportSnapshot): ApiClient => {
                   runId: snapshot.run.id,
                   createdAt: runCreatedAt,
                   runStatus: snapshot.run.status,
-                  cell: toCell(summary),
+                  cell: caseCell(summary),
                   durationMs: summary.durationMs,
                 },
               ];

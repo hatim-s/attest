@@ -9,16 +9,20 @@ import {
   agentResourceSchema,
   tryOwned,
   type AgentResource,
+  type CliWarning,
   type CommandRequest,
+  type HttpRequestTemplate,
 } from '@attest/contracts';
 
-import { LocalError } from '../../../errors/index.js';
+import { LocalError, type CallerPath } from '../../../errors/index.js';
 import { withAnchored, anchoredCall } from '../../../internal/open-anchored.js';
 import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
 import { parseJsonText, readSourceText } from '../../../internal/source-text.js';
+import { isLiteralTemplateValue } from '../../../internal/template-value.js';
 import { isProjectPath } from '../../../project/project-path.js';
+import { isInputPlaceholder } from '../curl-credentials.js';
 import { findCurlBodyFilePath, parseCurlCommand, type CurlImportPreview } from '../curl-parser.js';
-import { CurlImportError } from '../curl-tokenizer.js';
+import { CURL_MAPPING_DIAGNOSTICS, CurlImportError } from '../curl-tokenizer.js';
 import { validateAssembledAgent, validateNativeAgentResource } from './resource-validation.js';
 import type { ReadInput } from './types.js';
 
@@ -31,7 +35,7 @@ const MAX_REMOTE_JSON_BYTES = 1024 * 1024;
 const REMOTE_JSON_TIMEOUT_MS = 10_000;
 
 /** Fetches one bounded JSON document without following redirects or reflecting its URL. */
-const readRemoteJson = Effect.fn('readRemoteJson')(function* (source: string, path: string) {
+const readRemoteJson = Effect.fn('readRemoteJson')(function* (source: string, path: CallerPath) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REMOTE_JSON_TIMEOUT_MS);
 
@@ -130,15 +134,15 @@ const readImportedAgentResource = Effect.fn('readImportedAgentResource')(functio
   readStdin: ReadInput,
 ) {
   const text = REMOTE_SOURCE.test(source)
-    ? yield* readRemoteJson(source, 'source')
-    : yield* readSourceText(source, { path: 'source', readStdin, workingDirectory });
+    ? yield* readRemoteJson(source, '/source')
+    : yield* readSourceText(source, { path: '/source', readStdin, workingDirectory });
 
-  const value = yield* parseJsonText(text, { path: 'source' });
+  const value = yield* parseJsonText(text, { path: '/source' });
   const parsed = parseWithSchema(agentResourceSchema, value);
 
   if (!parsed.ok) {
     return yield* new LocalError('cli_usage', 'Imported agent JSON does not match its schema.', {
-      path: 'source',
+      path: '/source',
       details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
     });
   }
@@ -162,16 +166,16 @@ const readCurlDocument = Effect.fn('readCurlDocument')(function* (
 ) {
   if (REMOTE_SOURCE.test(source)) {
     return yield* new LocalError('cli_usage', 'Remote cURL sources are not supported.', {
-      path: 'source',
+      path: '/source',
       hint: 'Pass a local cURL file or `-` for stdin.',
     });
   }
 
-  const text = yield* readSourceText(source, { path: 'source', readStdin, workingDirectory });
+  const text = yield* readSourceText(source, { path: '/source', readStdin, workingDirectory });
 
   if (Buffer.byteLength(text) > MAX_CURL_BYTES) {
     return yield* new LocalError('cli_usage', 'The cURL source exceeds the size limit.', {
-      path: 'source',
+      path: '/source',
       details: { maximum_bytes: MAX_CURL_BYTES },
     });
   }
@@ -189,7 +193,7 @@ const readCurlBodyFile = Effect.fn('readCurlBodyFile')(function* (
 
   if (path.length === 0 || isAbsolute(path) || !isProjectPath(projectRoot, candidate))
     return yield* new LocalError('cli_usage', 'The cURL body file must be inside the project.', {
-      path: 'source',
+      path: '/source',
       details: { diagnostic: 'file_body_outside_project' },
     });
 
@@ -197,7 +201,7 @@ const readCurlBodyFile = Effect.fn('readCurlBodyFile')(function* (
     Effect.gen(function* () {
       if (opened.identity.size > BigInt(maximumBytes))
         return yield* new LocalError('cli_usage', 'Could not safely read the cURL body file.', {
-          path: 'source',
+          path: '/source',
           details: { diagnostic: 'unsafe_file_body' },
         });
       const chunks: Buffer[] = [];
@@ -215,17 +219,20 @@ const readCurlBodyFile = Effect.fn('readCurlBodyFile')(function* (
 
         if (bytes > maximumBytes)
           return yield* new LocalError('cli_usage', 'Could not safely read the cURL body file.', {
-            path: 'source',
+            path: '/source',
             details: { diagnostic: 'unsafe_file_body' },
           });
         chunks.push(chunk.subarray(0, read.bytesRead));
       }
 
       return yield* Effect.try({
-        try: () => new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes)),
+        try: () =>
+          new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+            Buffer.concat(chunks, bytes),
+          ),
         catch: (cause) =>
           new LocalError('cli_usage', 'Could not safely read the cURL body file.', {
-            path: 'source',
+            path: '/source',
             details: { diagnostic: 'unsafe_file_body' },
             cause,
           }),
@@ -236,7 +243,7 @@ const readCurlBodyFile = Effect.fn('readCurlBodyFile')(function* (
       cause instanceof LocalError
         ? cause
         : new LocalError('cli_usage', 'Could not safely read the cURL body file.', {
-            path: 'source',
+            path: '/source',
             details: { diagnostic: 'unsafe_file_body' },
             cause,
           }),
@@ -251,11 +258,56 @@ const parseCurlInput = <A>(parse: () => A) =>
     parse,
     (error) =>
       new LocalError('cli_usage', error.message, {
-        path: 'source',
-        hint: 'Use literal HTTP request data and explicit environment-backed secret mappings.',
+        path: error.diagnostics.some((code) => CURL_MAPPING_DIAGNOSTICS.has(code))
+          ? '/placeholders'
+          : '/source',
+        hint:
+          error.hint ??
+          'Use literal HTTP request data and explicit environment-backed secret mappings.',
         details: { diagnostics: error.diagnostics },
       }),
   );
+
+/** Standard request headers that never carry a credential, so naming them would only be noise. */
+const ORDINARY_HEADERS: ReadonlySet<string> = new Set([
+  'accept',
+  'accept-encoding',
+  'accept-language',
+  'cache-control',
+  'content-type',
+  'user-agent',
+]);
+
+/**
+ * Names the captured header and query values that the agent file keeps as plain text. No name list
+ * knows every credential, so the user gets to check the rest. Values stay out of the warning.
+ */
+const literalValueWarnings = (request: HttpRequestTemplate): CliWarning[] =>
+  (
+    [
+      ['header', request.headers],
+      ['query', request.query],
+    ] as const
+  ).flatMap(([kind, values]) => {
+    const names = Object.entries(values ?? {}).flatMap(([name, value]) =>
+      // Quoted, because a query name can hold a line break that would forge a line of the preview.
+      isLiteralTemplateValue(value) &&
+      !isInputPlaceholder(value) &&
+      !(kind === 'header' && ORDINARY_HEADERS.has(name.toLowerCase()))
+        ? [JSON.stringify(name)]
+        : [],
+    );
+
+    return names.length === 0
+      ? []
+      : [
+          {
+            code: 'literal_values_saved',
+            message: `The agent file keeps these ${kind} values as plain text: ${names.join(', ')}.`,
+            hint: `If one is a secret, import again with \`--${kind}-env NAME=VARIABLE_NAME\`.`,
+          },
+        ];
+  });
 
 /** Converts one inert cURL request into a canonical direct or polling agent resource. */
 const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResource')(function* (
@@ -279,7 +331,9 @@ const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResour
 
   const curl = yield* parseCurlInput(() =>
     parseCurlCommand(source, {
+      allowLiterals: request.allow_literals,
       bodyFile,
+      bearerEnv: request.bearer_env,
       headerSecrets: request.header_env,
       querySecrets: request.query_env,
       placeholders: request.placeholders?.map((mapping) => ({
@@ -290,26 +344,33 @@ const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResour
   );
 
   const transport =
-    request.polling === undefined
+    'stream_format' in request
       ? {
-          kind: 'http' as const,
+          kind: 'stream' as const,
           lifecycle: 'external' as const,
-          response_mode: 'mapped' as const,
+          format: request.stream_format,
           request: curl.request,
-          extraction: request.extraction,
         }
-      : {
-          kind: 'polling' as const,
-          lifecycle: 'external' as const,
-          submit: curl.request,
-          extraction: request.extraction,
-          ...request.polling,
-        };
+      : !('polling' in request)
+        ? {
+            kind: 'http' as const,
+            lifecycle: 'external' as const,
+            response_mode: 'mapped' as const,
+            request: curl.request,
+            extraction: request.extraction,
+          }
+        : {
+            kind: 'polling' as const,
+            lifecycle: 'external' as const,
+            submit: curl.request,
+            extraction: request.extraction,
+            ...request.polling,
+          };
 
   const candidate: Mutable<AgentResource> = {
     schema: AGENT_RESOURCE_SCHEMA_ID,
-    id: request.as,
-    name: request.name?.trim() || request.as,
+    id: request.agent_id,
+    name: request.name?.trim() || request.agent_id,
     transport,
   };
 
@@ -320,12 +381,14 @@ const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResour
   if (request.limits !== undefined) candidate.limits = request.limits;
 
   const headerNames = Object.keys(request.header_env ?? {});
+
+  if (request.bearer_env !== undefined) headerNames.push('Authorization');
   const queryNames = Object.keys(request.query_env ?? {});
 
   if (headerNames.length + queryNames.length > 0) {
     const redaction: Mutable<NonNullable<AgentResource['redaction']>> = {};
 
-    if (request.header_env !== undefined) redaction.headers = headerNames;
+    if (headerNames.length > 0) redaction.headers = headerNames;
 
     if (request.query_env !== undefined) redaction.query = queryNames;
     candidate.redaction = redaction;
@@ -334,12 +397,17 @@ const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResour
   const agent = yield* validateAssembledAgent(
     candidate,
     'The cURL mapping does not match the agent schema.',
-    'source',
+    '/source',
   );
 
-  return { agent, preview: curl.preview } satisfies {
+  return {
+    agent,
+    preview: curl.preview,
+    warnings: literalValueWarnings(curl.request),
+  } satisfies {
     agent: AgentResource;
     preview: CurlImportPreview;
+    warnings: readonly CliWarning[];
   };
 });
 

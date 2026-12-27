@@ -1,0 +1,565 @@
+{
+  "$defs": {},
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "agent_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "case_filter": {
+      "enum": [
+        "all",
+        "failing"
+      ],
+      "type": "string"
+    },
+    "cases": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "duration_ms": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "input_excerpt": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "not": {}
+              }
+            ]
+          },
+          "metrics": {
+            "items": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "metric_id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "pass": {
+                      "type": "boolean"
+                    },
+                    "score": {
+                      "type": "number"
+                    },
+                    "status": {
+                      "enum": [
+                        "evaluated"
+                      ],
+                      "type": "string"
+                    },
+                    "turn_id": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "metric_id",
+                    "status",
+                    "score",
+                    "pass"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "metric_id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": [
+                        "error"
+                      ],
+                      "type": "string"
+                    },
+                    "turn_id": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "metric_id",
+                    "status",
+                    "kind"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "not": {}
+              }
+            ]
+          },
+          "test_id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "pass",
+              "fail",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "test_id",
+          "case_id",
+          "verdict",
+          "duration_ms",
+          "metrics"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "created_at": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "first_turn_only": {
+      "anyOf": [
+        {
+          "enum": [
+            true
+          ],
+          "type": "boolean"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "git_branch": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "git_sha": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "omitted_cases": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pass_gates": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "gate": {
+                "additionalProperties": false,
+                "properties": {
+                  "maximum_failed_cases": {
+                    "anyOf": [
+                      {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      {
+                        "not": {}
+                      }
+                    ]
+                  },
+                  "minimum_pass_rate": {
+                    "anyOf": [
+                      {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      {
+                        "not": {}
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "passed_cases": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "recorded_cases": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "test_id": {
+                "maxLength": 200,
+                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              "total_cases": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "verdict": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "not_evaluated"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "test_id",
+              "passed_cases",
+              "total_cases",
+              "recorded_cases",
+              "gate",
+              "verdict"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "interrupted"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "hook_failed"
+              ],
+              "type": "string"
+            },
+            "message": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "type": "object"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "run_id": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "selection": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "available_cases": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "matched_cases": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sample": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "algorithm": {
+                      "enum": [
+                        "hash-rank-v1"
+                      ],
+                      "type": "string"
+                    },
+                    "count": {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    "seed": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "seed",
+                    "algorithm"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
+            "selected_cases": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "available_cases",
+            "matched_cases",
+            "selected_cases"
+          ],
+          "type": "object"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "snapshot_hash": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "running",
+        "completed",
+        "failed",
+        "cancelled"
+      ],
+      "type": "string"
+    },
+    "stories": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "case_id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "test_id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "turn_receipts": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "turn_id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "turn_index": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "verdict": {
+                      "enum": [
+                        "pass",
+                        "fail",
+                        "error"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "turn_id",
+                    "turn_index",
+                    "verdict",
+                    "path"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "test_id",
+              "case_id",
+              "turn_receipts"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "summary": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "error_cases": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "failed_cases": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "metric_error_count": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "passed_cases": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "total_cases": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total_cases",
+            "passed_cases",
+            "failed_cases",
+            "error_cases",
+            "metric_error_count"
+          ],
+          "type": "object"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
+    "test_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "not": {}
+        }
+      ]
+    }
+  },
+  "required": [
+    "run_id",
+    "status",
+    "created_at",
+    "snapshot_hash",
+    "case_filter",
+    "cases",
+    "omitted_cases"
+  ],
+  "type": "object"
+}

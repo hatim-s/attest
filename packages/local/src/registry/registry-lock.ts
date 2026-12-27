@@ -45,7 +45,7 @@ const withRegistryLock = <A, E extends Error, R>(
         Effect.mapError(
           (cause) =>
             new LocalError('registry_write_failed', 'Could not lock the project registry.', {
-              path: lockPath,
+              file: lockPath,
               hint:
                 errnoCode(cause) === 'EEXIST'
                   ? `Another Attest command is updating the registry. If none is running, delete ${lockPath} and retry.`

@@ -45,16 +45,22 @@ describe('native project initialization', () => {
     await Effect.runPromise(runProjectInitCommand({ ...options, directory: 'control' }));
     expect(await readFile(options.registryPath, 'utf8')).toContain('control');
     await writeFile(join(options.workingDirectory, 'blocked'), 'not a directory');
-    await expect(
-      Effect.runPromiseExit(
+
+    const failure = await Effect.runPromise(
+      Effect.flip(
         runProjectInitCommand({
           ...options,
+          directory: 'space root',
           registryPath: join(options.workingDirectory, 'blocked', 'projects.json'),
         }),
-      ).then(valueFromExit),
-    ).rejects.toMatchObject({ code: 'registry_write_failed' });
+      ),
+    );
+
+    if (!(failure instanceof LocalError)) throw failure;
+    expect(failure.code).toBe('registry_write_failed');
+    expect(failure.hint).toMatch(/attest project register '.*space root'/u);
     await expect(
-      readFile(join(options.workingDirectory, 'project', 'attest.project.json'), 'utf8'),
+      readFile(join(options.workingDirectory, 'space root', 'attest.project.json'), 'utf8'),
     ).resolves.toContain('attest.project');
   });
 
@@ -77,7 +83,7 @@ describe('native project initialization', () => {
       new LocalError(
         'project_recovery_required',
         'Initialization failed and the published manifest could not be rolled back.',
-        { path, hint: 'Preserve the manifest and reconcile it before retrying.' },
+        { file: path, hint: 'Preserve the manifest and reconcile it before retrying.' },
       ),
     );
 
@@ -117,7 +123,7 @@ describe('native project initialization', () => {
 
     expect(error).toMatchObject(
       new LocalError('init_failed', 'Could not initialize the Attest project.', {
-        path: root,
+        file: root,
         hint: 'Check the target permissions and retry in an uninitialized directory.',
         details: { staged_content_hash: stagedHash },
       }),

@@ -1,20 +1,24 @@
-import { parseWithSchema, parseWithSchemaSync } from '@attest/contracts';
+import { runFailureReasonSchema } from '@attest/contracts';
+import { isString, parseWithSchema, parseWithSchemaSync, stripStruct } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import type { JsonValue } from '@attest/contracts';
 import {
   StoreError,
   runRecordSchema,
   caseRecordSchema,
+  rememberAlphaStoryReceipts,
   diffCaseSchema,
+  projectDiffMetrics,
+  recordedCaseDiagnosticsSchema,
   storedMetricEvaluationSchema,
   type CaseRecord,
   type DiffCase,
   type RunRecord,
-  type RunSummary,
   type StoredMetricEvaluation,
 } from '@attest/core';
 
 import type { Kysely } from 'kysely';
+import type { RunTotals } from './dashboard-totals.js';
 import type { CasesTable, Database, MetricResultsTable, RunsTable } from '../schema.js';
 
 /** Selects a full run row for hydration or finalization. */
@@ -68,9 +72,18 @@ const parseRequiredJson = (serialized: string, field: string): JsonValue => {
   return value;
 };
 
+const storedFailureSchema = stripStruct({
+  reason: Schema.optional(Schema.Union([runFailureReasonSchema, Schema.String])),
+});
+
 /** Restores a public run record from its row and the totals its caller computed. */
-const toRunRecord = (row: RunsTable, summary: RunSummary | undefined): RunRecord =>
-  parseStored(runRecordSchema, {
+const toRunRecord = (row: RunsTable, totals: RunTotals | undefined): RunRecord => {
+  const { reason } =
+    row.status !== 'running' && row.summary_json !== null
+      ? parseStored(storedFailureSchema, parseJson(row.summary_json))
+      : {};
+
+  return parseStored(runRecordSchema, {
     id: row.id,
     createdAt: row.created_at,
     finishedAt: row.finished_at ?? undefined,
@@ -81,8 +94,14 @@ const toRunRecord = (row: RunsTable, summary: RunSummary | undefined): RunRecord
     gitSha: row.git_sha ?? undefined,
     gitBranch: row.git_branch ?? undefined,
     labels: parseJson(row.labels_json),
-    summary,
+    ...totals,
+    reason: isString(reason)
+      ? reason === 'interrupted'
+        ? { code: 'interrupted' }
+        : { code: 'hook_failed', message: reason }
+      : reason,
   });
+};
 
 /** Restores a metric evaluation while enforcing its persisted status discriminant. */
 type MetricResultRow = Omit<MetricResultsTable, 'status'> & { status: string };
@@ -148,8 +167,12 @@ const toDiffMetric = ({ metric_name, status, score, pass }: DiffRow) => {
 };
 
 /** Folds joined rows, already adjacent per case, into validated comparison projections. */
-const toDiffCases = (rows: readonly DiffRow[]): DiffCase[] => {
+const toDiffCases = (
+  rows: readonly DiffRow[],
+  storyRows: readonly Pick<CasesTable, 'id' | 'diagnostics_json'>[],
+): DiffCase[] => {
   const cases = new Map<string, { row: DiffRow; metrics: ReturnType<typeof toDiffMetric>[] }>();
+  const diagnostics = new Map(storyRows.map(({ id, diagnostics_json }) => [id, diagnostics_json]));
 
   for (const row of rows) {
     const entry = cases.get(row.id) ?? { row, metrics: [] };
@@ -158,20 +181,36 @@ const toDiffCases = (rows: readonly DiffRow[]): DiffCase[] => {
     cases.set(row.id, entry);
   }
 
-  return Array.from(cases.values(), ({ row, metrics }) =>
-    parseStored(diffCaseSchema, {
+  return Array.from(cases.values(), ({ row, metrics }) => {
+    const diffCase = parseStored(diffCaseSchema, {
       suiteName: row.suite_name,
       caseId: row.case_id,
       inputHash: row.input_hash,
       verdict: row.verdict,
       metrics,
-    }),
-  );
+    });
+
+    const json = diagnostics.get(row.id);
+
+    if (json === undefined) return diffCase;
+
+    const { storyTurns } = parseStored(
+      recordedCaseDiagnosticsSchema,
+      parseRequiredJson(json, 'diagnostics'),
+    );
+
+    return { ...diffCase, metrics: projectDiffMetrics(diffCase.metrics, storyTurns) };
+  });
 };
 
 /** Restores a discriminated public case and its metric evidence from initial schema rows. */
-const toCaseRecord = (row: CasesTable, metrics: readonly StoredMetricEvaluation[]): CaseRecord => {
+const toCaseRecord = (
+  row: CasesTable,
+  metrics: readonly StoredMetricEvaluation[],
+  useStoredVerdict = true,
+): CaseRecord => {
   const shared = {
+    verdict: useStoredVerdict ? row.verdict : undefined,
     rowId: row.id,
     runId: row.run_id,
     inputHash: row.input_hash,
@@ -187,13 +226,23 @@ const toCaseRecord = (row: CasesTable, metrics: readonly StoredMetricEvaluation[
     metrics,
   };
 
+  type CaseOutcomeFields =
+    | { outcome: 'completed'; response: JsonValue; trace: JsonValue | undefined }
+    | { outcome: string; errorCode: string; errorMessage: string };
+
+  const decode = (fields: CaseOutcomeFields) => {
+    const record = parseStored(caseRecordSchema, { ...shared, ...fields });
+    rememberAlphaStoryReceipts(record, shared.diagnostics);
+
+    return record;
+  };
+
   if (row.outcome === 'completed') {
     if (row.response_json === null || row.error_code !== null) {
       throw new StoreError('CORRUPT_DATA', 'Stored completed case violates its discriminant.');
     }
 
-    return parseStored(caseRecordSchema, {
-      ...shared,
+    return decode({
       outcome: 'completed',
       response: parseRequiredJson(row.response_json, 'response'),
       trace: parseJson(row.trace_json),
@@ -204,8 +253,7 @@ const toCaseRecord = (row: CasesTable, metrics: readonly StoredMetricEvaluation[
     throw new StoreError('CORRUPT_DATA', 'Stored failed case violates its discriminant.');
   }
 
-  return parseStored(caseRecordSchema, {
-    ...shared,
+  return decode({
     outcome: row.outcome,
     errorCode: row.error_code,
     errorMessage: row.error_message,

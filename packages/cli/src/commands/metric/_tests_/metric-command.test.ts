@@ -4,12 +4,10 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
-  parseWithSchemaSync,
   COMMAND_REQUEST_SCHEMA_ID,
   METRIC_PRESETS,
   METRIC_RESOURCE_SCHEMA_ID,
   METRIC_TEST_FIXTURE_SCHEMA_ID,
-  cliHelpSchema,
   type MetricResource,
   type MetricTestFixture,
 } from '@attest/contracts';
@@ -18,9 +16,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createEmptyProject,
+  createFixtureProject,
   runCommand,
   runJson,
   snapshotTree,
+  runHelp,
 } from '../../../_tests_/support/cli-test-support.js';
 import type { CliInteraction } from '../../shared/cli-interaction.js';
 
@@ -58,11 +58,48 @@ const guidedTerminal = (
 });
 
 /** Options every mutation leaf registers besides its own fields. */
-const COMMON_OPTIONS = ['project', 'output', 'non-interactive', 'from-json'];
-
-const MUTATION_OPTIONS = ['dry-run', 'if-project-hash', 'yes'];
-
 describe('metric commands', { timeout: 30_000 }, () => {
+  it('replaces metrics in place through add and import', async () => {
+    const root = await createFixtureProject();
+    const add = ['metric', 'add', 'correct', '--preset', 'output-equals', '--value', '"Paris"'];
+    const refused = await runJson(root, add);
+
+    expect(refused.document).toMatchObject({
+      error: {
+        message: 'Metric correct already exists.',
+      },
+    });
+    expect(refused.document).toHaveProperty('error.hint', expect.stringContaining('--replace'));
+    expect((await runJson(root, [...add, '--replace'])).exitCode).toBe(0);
+    const imported = { ...assertionMetric('source'), name: 'Replacement' };
+    await writeFile(join(root, 'metric.json'), JSON.stringify(imported));
+    const importArgs = ['metric', 'import', 'metric.json', '--as'];
+    const before = await snapshotTree(root);
+    const preview = await runJson(root, [...importArgs, 'correct', '--replace', '--dry-run']);
+
+    expect(preview.document).toMatchObject({
+      result: {
+        committed: false,
+        operations: [
+          {
+            op: 'update',
+            resource: { type: 'metric', id: 'correct' },
+            references_removed: [],
+          },
+        ],
+      },
+    });
+    expect(JSON.stringify(preview.document)).toContain('"path":"/name"');
+    expect(await snapshotTree(root)).toEqual(before);
+    expect((await runJson(root, [...importArgs, 'correct', '--replace'])).exitCode).toBe(0);
+    expect((await runJson(root, [...importArgs, 'new', '--replace'])).exitCode).toBe(0);
+
+    const loaded = await Effect.runPromiseExit(loadProject({ project: root })).then(valueFromExit);
+    expect(loaded.tests).toMatchObject([{ id: 'refund', metrics: [{ metric_id: 'correct' }] }]);
+    expect(loaded.metrics).toContainEqual({ ...imported, id: 'correct' });
+    expect(loaded.metrics).toContainEqual({ ...imported, id: 'new' });
+  });
+
   it('authors a preset metric and a complete assertion JSON metric', async () => {
     const root = await createEmptyProject();
 
@@ -107,6 +144,50 @@ describe('metric commands', { timeout: 30_000 }, () => {
     });
   });
 
+  it('defaults comparisons to expected and accepts an exclusive path', async () => {
+    const root = await createEmptyProject();
+    expect(
+      (await runJson(root, ['metric', 'add', 'default', '--preset', 'output-equals'])).exitCode,
+    ).toBe(0);
+    expect(
+      (
+        await runJson(root, [
+          'metric',
+          'add',
+          'custom',
+          '--preset',
+          'output-contains',
+          '--value-from',
+          '$.input.answer',
+        ])
+      ).exitCode,
+    ).toBe(0);
+    expect(
+      (
+        await runJson(root, [
+          'metric',
+          'add',
+          'invalid',
+          '--preset',
+          'output-equals',
+          '--value',
+          '1',
+          '--value-from',
+          '$.expected',
+        ])
+      ).exitCode,
+    ).not.toBe(0);
+    const loaded = await Effect.runPromiseExit(loadProject({ project: root })).then(valueFromExit);
+    expect(loaded.metrics.find(({ id }) => id === 'default')?.definition).toEqual({
+      kind: 'assertion',
+      assertions: [{ equals: { path: '$.output', value_from: '$.expected' } }],
+    });
+    expect(loaded.metrics.find(({ id }) => id === 'custom')?.definition).toEqual({
+      kind: 'assertion',
+      assertions: [{ contains: { path: '$.output', value_from: '$.input.answer' } }],
+    });
+  });
+
   it('keeps guided, flag, stdin, import, and from-json routes on canonical resources', async () => {
     const root = await createEmptyProject();
 
@@ -130,6 +211,7 @@ describe('metric commands', { timeout: 30_000 }, () => {
           'Metric catalog': 'assertion',
           'Assertion evidence': 'expected',
           'Assertion operator': 'contains',
+          'Compare with': 'literal',
           'JSON value: ': '"needle"',
         },
         questions,
@@ -146,7 +228,7 @@ describe('metric commands', { timeout: 30_000 }, () => {
       'Assertion operator for $.expected [equals] (equals|contains|json-schema|regex|exists|lt|lte|gt|gte): ',
     );
     expect(questions).toContain(
-      'Assertion preview: evidence=$.expected; operator=contains.\nJSON value: ',
+      'Assertion preview: evidence=$.expected; operator=contains.\nCompare with [expected] (expected|literal|path): ',
     );
     expect(questions.at(-1)).toContain('Apply these changes? [y/N]');
 
@@ -155,7 +237,7 @@ describe('metric commands', { timeout: 30_000 }, () => {
         'Metric catalog': '',
         'Assertion evidence': '',
         'Assertion operator': '',
-        'JSON value: ': 'null',
+        'Compare with': '',
       }),
     });
 
@@ -235,7 +317,7 @@ describe('metric commands', { timeout: 30_000 }, () => {
     });
     expect(definitions.get('guided-default')).toEqual({
       kind: 'assertion',
-      assertions: [{ equals: { path: '$.output', value: null } }],
+      assertions: [{ equals: { path: '$.output', value_from: '$.expected' } }],
     });
     expect(definitions.get('guided-trace')).toMatchObject({
       kind: 'assertion',
@@ -270,8 +352,8 @@ describe('metric commands', { timeout: 30_000 }, () => {
     const mismatch = await runJson(root, ['metric', 'test', 'exact', '--fixture', mismatchPath]);
     expect(mismatch.exitCode).toBe(1);
     expect(mismatch.document).toMatchObject({
-      ok: false,
-      error: { code: 'metric_fixture_mismatch' },
+      ok: true,
+      result: { matched: false, actual_pass: false, expected_pass: true },
     });
   });
 
@@ -309,7 +391,7 @@ describe('metric commands', { timeout: 30_000 }, () => {
     expect(overlap.exitCode).toBe(2);
     expect(overlap.document).toMatchObject({
       ok: false,
-      error: { code: 'cli_usage', message: 'Command request sources overlap.' },
+      error: { code: 'cli_usage', message: '--from-json already holds the whole request.' },
     });
 
     const incompatible = await runJson(root, [
@@ -346,25 +428,18 @@ describe('metric commands', { timeout: 30_000 }, () => {
       JSON.stringify({ accessToken: secret }),
     ]);
 
-    expect(rejected.exitCode).toBe(1);
+    expect(rejected.exitCode).toBe(2);
     expect(rejected.document).toMatchObject({ ok: false, error: { code: 'project_invalid' } });
     expect(rejected.output.join('\n')).not.toContain(secret);
   });
 
-  it('derives repeatable flags and from-json conflicts in metric add help', async () => {
+  it('describes metric add with its presets and repeatable flags', async () => {
     const root = await createEmptyProject();
-    const help = await runJson(root, ['help', 'metric', 'add']);
-
-    if (!help.document.ok) throw new Error('Expected metric help success.');
-    const { command } = parseWithSchemaSync(cliHelpSchema, help.document.result);
-    expect(command.path).toEqual(['metric', 'add']);
+    const { command, options } = await runHelp(root, ['metric', 'add']);
     expect(command.request_schema).toBe(COMMAND_REQUEST_SCHEMA_ID);
     expect(command.presets).toEqual(METRIC_PRESETS);
     expect(
-      command.options
-        .filter(({ repeatable }) => repeatable)
-        .map(({ name }) => name)
-        .sort(),
+      [...options].flatMap(([name, { repeatable }]) => (repeatable ? [name] : [])).sort(),
     ).toEqual([
       'arg-contains',
       'arg-equals',
@@ -372,31 +447,10 @@ describe('metric commands', { timeout: 30_000 }, () => {
       'assert-json',
       'attribute',
       'env',
+      'env-literal',
       'header-env',
       'order',
       'query-env',
     ]);
-
-    const fieldOptions = command.options
-      .map(({ name }) => name)
-      .filter((name) => !COMMON_OPTIONS.includes(name) && !MUTATION_OPTIONS.includes(name));
-
-    const fromJson = command.options.find(({ name }) => name === 'from-json');
-    expect([...(fromJson?.conflicts ?? [])].sort()).toEqual(
-      [...MUTATION_OPTIONS, 'metric-id', ...fieldOptions].sort(),
-    );
-
-    for (const option of command.options.filter(({ name }) => fieldOptions.includes(name))) {
-      expect(option.conflicts).toContain('from-json');
-    }
-
-    const metricHelp = await runJson(root, ['help', 'metric']);
-
-    if (!metricHelp.document.ok) throw new Error('Expected metric help success.');
-    expect(
-      parseWithSchemaSync(cliHelpSchema, metricHelp.document.result).command.subcommands.map(
-        ({ name }) => name,
-      ),
-    ).toEqual(['add', 'import', 'remove', 'rename', 'test']);
   });
 });

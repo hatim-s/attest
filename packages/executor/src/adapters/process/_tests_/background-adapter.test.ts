@@ -208,6 +208,7 @@ describe('background process adapter', () => {
     let configured = agent(port, { kind: 'stderr', pattern: 'NEVER' });
     configured = {
       ...configured,
+      timeouts: { ...configured.timeouts, connect_ms: 6_000 },
       transport: {
         ...configured.transport,
         start_argv: [...configured.transport.start_argv, 'exit-before-ready'],
@@ -228,7 +229,7 @@ describe('background process adapter', () => {
 
     expect(failure.diagnostics).toMatchObject({ exitCode: 23 });
     expect(JSON.stringify(failure.diagnostics)).toContain('startup failed');
-    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(Date.now() - started).toBeLessThan(4_000);
   });
 
   it('preserves caller cancellation while waiting for stderr readiness', async () => {

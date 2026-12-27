@@ -1,6 +1,6 @@
 import {
   ulidSchema,
-  positiveIntegerSchema,
+  evalConcurrencySchema,
   nonnegativeIntegerSchema,
   timestampSchema,
 } from '../schema/scalars.js';
@@ -13,6 +13,7 @@ import {
   resourceIdSchema,
   sha256Schema,
 } from '../project/shared.js';
+import { testPassGateSchema } from '../project/resources/test.js';
 import { evalExecutionConfigSchema } from '../project/eval-execution.js';
 import { COMMAND_REQUEST_SCHEMA_ID, EVAL_RUN_SCHEMA_ID } from '../schema/identifiers.js';
 
@@ -20,44 +21,32 @@ const evalOutputModeSchema = Schema.Literals(['human', 'json', 'jsonl']);
 
 const evalRunIdSchema = ulidSchema;
 
+/** The word a command accepts in place of a run id. */
+const LATEST_RUN = 'latest';
+
+/** Names a run in a request; `latest` is resolved to an id before anything is stored. */
+const runReferenceSchema = Schema.Union([evalRunIdSchema, Schema.Literal(LATEST_RUN)]);
+
 const evalRunCommonRequestFields = {
   schema: Schema.Literal(COMMAND_REQUEST_SCHEMA_ID),
   command: Schema.Literal('eval.run'),
   ...caseSelectionSchema.fields,
-  create_only: Schema.optional(Schema.Boolean),
-  concurrency: Schema.optional(positiveIntegerSchema),
+  agent_id: Schema.optional(resourceIdSchema),
+  first_turn_only: Schema.optional(Schema.Boolean),
+  concurrency: Schema.optional(evalConcurrencySchema),
   timeout_ms: Schema.optional(durationMillisecondsSchema),
-  baseline_run_id: Schema.optional(evalRunIdSchema),
+  baseline_run_id: Schema.optional(runReferenceSchema),
   junit_path: Schema.optional(Schema.NonEmptyString),
-};
-
-const humanOutputFields = {
-  output: Schema.Literal('human'),
   watch: Schema.optional(Schema.Boolean),
 };
 
-const structuredOutputFields = {
-  output: Schema.Literals(['json', 'jsonl']),
-};
-
-/** Builds the explicit-tests and all-tests request branches for one output mode. */
-const testScopeBranches = <OutputFields extends Schema.Struct.Fields>(outputFields: OutputFields) =>
-  [
-    Schema.Struct({
-      ...evalRunCommonRequestFields,
-      test_ids: testIdListSchema,
-      ...outputFields,
-    }),
-    Schema.Struct({ ...evalRunCommonRequestFields, all: Schema.Literal(true), ...outputFields }),
-  ] as const;
-
 /**
- * Encodes the normalized `attest eval run` request produced by flags or JSON input.
- * Strict branches make test/all selection exclusive and keep watch out of structured output.
+ * Encodes the normalized `attest eval run` request produced by flags or JSON input. Strict branches
+ * make test/all selection exclusive. The output format is a flag of the call, not of the request.
  */
 const evalRunRequestSchema = Schema.Union([
-  ...testScopeBranches(humanOutputFields),
-  ...testScopeBranches(structuredOutputFields),
+  Schema.Struct({ ...evalRunCommonRequestFields, test_ids: testIdListSchema }),
+  Schema.Struct({ ...evalRunCommonRequestFields, all: Schema.Literal(true) }),
 ]);
 
 const authoredResourceHashSchema = Schema.Struct({
@@ -88,7 +77,8 @@ const evalRunSelectedCaseSchema = Schema.Struct({
 const evalRunSnapshotSchema = Schema.Struct({
   project_id: projectIdSchema,
   project_hash: sha256Schema,
-  create_only: Schema.optional(Schema.Literal(true)),
+  agent_id: Schema.optional(resourceIdSchema),
+  first_turn_only: Schema.optional(Schema.Literal(true)),
   resource_hashes: Schema.Struct({
     agents: Schema.Array(authoredResourceHashSchema),
     tests: Schema.Array(authoredResourceHashSchema),
@@ -113,8 +103,17 @@ const evalRunEffectiveCommandSchema = Schema.Struct({
   argv: Schema.Array(Schema.String).check(Schema.isMinLength(1)),
   request: evalRunRequestSchema,
   resolved: Schema.Struct({
-    concurrency: positiveIntegerSchema,
-    timeout_ms: durationMillisecondsSchema,
+    agent_ids: Schema.optional(Schema.Array(resourceIdSchema)),
+    pass_gates: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          test_id: resourceIdSchema,
+          gate: testPassGateSchema,
+        }),
+      ),
+    ),
+    concurrency: evalConcurrencySchema,
+    timeout_ms: Schema.optional(durationMillisecondsSchema),
     output: evalOutputModeSchema,
     watch: Schema.Boolean,
     execution: Schema.optional(evalExecutionConfigSchema),
@@ -160,6 +159,7 @@ type EvalRunSelectedCase = typeof evalRunSelectedCaseSchema.Type;
 type EvalRunSnapshot = typeof evalRunSnapshotSchema.Type;
 
 export {
+  LATEST_RUN,
   evalOutputModeSchema,
   evalRunEffectiveCommandSchema,
   evalRunIdSchema,
@@ -167,6 +167,7 @@ export {
   evalRunSchema,
   evalRunSelectedCaseSchema,
   evalRunSnapshotSchema,
+  runReferenceSchema,
   type EvalOutputMode,
   type EvalRun,
   type EvalRunEffectiveCommand,

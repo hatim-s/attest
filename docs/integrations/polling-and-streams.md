@@ -1,121 +1,119 @@
-# Polling and streaming integrations
+# Polling and streams
 
-Use polling for submit-then-check APIs. Use streaming for an HTTP response that carries SSE events or newline-delimited JSON until a configured terminal event arrives.
+Use polling for an API that takes a job and must be asked for the result. Use a stream for an API that sends
+its answer in pieces, as server-sent events (SSE) or JSON Lines.
 
-## Copy-paste example
+## Chat streams
+
+For the three common chat formats, name the format and give the request body:
 
 ```sh
-mkdir attest-async-guide && cd attest-async-guide
+attest agent add chat --stream-url https://api.example.com/v1/chat/completions \
+  --stream-format openai-chat --header-env Authorization=CHAT_AUTHORIZATION \
+  --body '{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"{{input}}"}]}'
+```
+
+`CHAT_AUTHORIZATION` holds the complete header value, such as `Bearer abc`. Attest joins the text and ignores
+tool-call events.
+
+| `--stream-format`    | Protocol                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------- |
+| `openai-chat`        | [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat) |
+| `ai-sdk-ui`          | [AI SDK UI messages](https://ai-sdk.dev/docs/ai-sdk-ui/stream-protocol)               |
+| `anthropic-messages` | [Anthropic Messages](https://platform.claude.com/docs/en/build-with-claude/streaming) |
+
+`attest agent import --type curl` takes `--stream-format` too, and keeps the request of the cURL command.
+[Connect your agent](../cli/agents.md#a-stream) has an example with a local server.
+
+If the connection closes before the format's final event, the case is an error. The message contains the text
+that arrived.
+
+## Other streams
+
+For your own event format, say which event is the last one and where the answer is:
+
+```sh
+cat > stream-server.mjs <<'EOF'
+import { createServer } from 'node:http';
+
+createServer((request, response) => {
+  const events = [{ type: 'delta', delta: 'hel' }, { type: 'delta', delta: 'lo' }, { type: 'result' }];
+  response.setHeader('content-type', 'text/event-stream');
+  for (const event of events) response.write(`event: message\ndata: ${JSON.stringify(event)}\n\n`);
+  response.end();
+}).listen(8788, '127.0.0.1');
+EOF
+node stream-server.mjs &
+sleep 1
+attest agent add stream-agent --stream-url http://127.0.0.1:8788/events \
+  --stream-framing sse --event-name message \
+  --terminal-pointer /type --terminal-value '"result"' \
+  --response-pointer /output --error-pointer /error \
+  --incremental-output-pointer /delta --incremental-output-mode text
+attest agent test stream-agent --input hi
+kill $!
+```
+
+| Option                                   | Meaning                                                                                                                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `--stream-framing`                       | `sse`, or `jsonl` for one JSON object per line.                                                                           |
+| `--event-name`                           | Read only SSE events with this name.                                                                                      |
+| `--terminal-pointer`, `--terminal-value` | The last event is the one with this value at this place. The default is `"result"` at `/type`. Repeat the value for more. |
+| `--response-pointer`                     | The answer in the last event. When it is missing there, Attest uses the collected pieces.                                 |
+| `--incremental-output-pointer`           | The piece in each event.                                                                                                  |
+| `--incremental-output-mode`              | `text` joins strings. `array` collects JSON values.                                                                       |
+| `--error-pointer`, `--trace-pointer`     | An error or an Attest trace in the last event.                                                                            |
+
+Without `--body`, Attest posts the [native request](../cli/agents.md#the-native-envelope). Each `data:` value, or
+each line, must be JSON. SSE comment lines keep the connection alive.
+
+## Polling
+
+Polling starts from a cURL command that submits the job:
+
+```sh
 cat > submit.curl <<'EOF'
-curl 'http://127.0.0.1:8787/jobs' \
+curl 'http://127.0.0.1:8789/jobs' \
   -H 'Content-Type: application/json' \
   --data-raw '{"prompt":"replace-me"}'
 EOF
+cat > job-server.mjs <<'EOF'
+import { createServer } from 'node:http';
 
-attest project init . --name async-guide --non-interactive --output json
-attest agent import ./submit.curl --type curl --as polling-agent \
-  --map-body /prompt=/question \
-  --response-pointer /answer --error-pointer /error \
+let polls = 0;
+
+createServer((request, response) => {
+  const done = request.method === 'GET' && (polls += 1) > 1;
+  const running = { job_id: 'job-1', status: 'running' };
+  response.setHeader('content-type', 'application/json');
+  response.end(JSON.stringify(done ? { status: 'completed', answer: 'hello' } : running));
+}).listen(8789, '127.0.0.1');
+EOF
+node job-server.mjs &
+sleep 1
+attest agent import submit.curl --type curl --as polling-agent \
+  --map-body /prompt=/question --response-pointer /answer --error-pointer /error \
   --poll-job-id-pointer /job_id \
-  --poll-status-url-template 'http://127.0.0.1:8787/jobs/{{job_id}}' \
-  --poll-status-pointer /status \
-  --poll-success '"completed"' --poll-failure '"failed"' \
+  --poll-status-url-template 'http://127.0.0.1:8789/jobs/{{job_id}}' \
+  --poll-status-pointer /status --poll-success '"completed"' --poll-failure '"failed"' \
   --poll-minimum-interval 250ms --poll-maximum-interval 2s \
-  --idempotency-header Idempotency-Key \
-  --attempt-timeout 30s --retries 2 --output json
-attest agent add stream-agent \
-  --stream-url http://127.0.0.1:8788/events \
-  --stream-framing sse --event-name message \
-  --terminal-pointer /type \
-  --response-pointer /output --error-pointer /error \
-  --incremental-output-pointer /delta --incremental-output-mode text \
-  --timeout 30s --output json
+  --idempotency-header Idempotency-Key --attempt-timeout 30s --retries 2
+attest agent test polling-agent --input '{"question":"hello"}'
+kill $!
 ```
 
-## Prerequisites
+| Option                                               | Meaning                                                                                                                                      |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--poll-job-id-pointer`                              | The job id in the first reply.                                                                                                               |
+| `--poll-status-url-template`                         | The address to ask. Or `--poll-status-url-pointer`, when the first reply has the address. It must have the same origin as the first request. |
+| `--poll-status-pointer`                              | The state in each status reply.                                                                                                              |
+| `--poll-success`, `--poll-failure`                   | States that end the job, as JSON values. Repeatable.                                                                                         |
+| `--poll-minimum-interval`, `--poll-maximum-interval` | The wait starts at the minimum and doubles up to the maximum. `Retry-After` is respected within these limits.                                |
+| `--idempotency-header`                               | A header with a stable key per case, so that your service can drop a repeated submission.                                                    |
 
-- `attest` on `PATH` and two external or loopback JSON endpoints.
-- Polling: a submission response containing a job id and either a same-origin status URL or enough data to render one.
-- Streaming: SSE `data:` values or JSONL lines that each decode to one JSON value.
+The answer and the error are read from the last status reply. `--attempt-timeout` covers the submission and all
+waiting. Attest repeats a submission only when `--idempotency-header` is set and no job id has arrived. When a
+run is cancelled, Attest stops asking, but the job goes on.
 
-## Expected files
-
-```text
-attest-async-guide/
-├── submit.curl
-├── attest.project.json
-└── attest/agents/
-    ├── polling-agent.json
-    └── stream-agent.json
-```
-
-Authoring does not contact either endpoint and does not create `.attest/runs.db`.
-
-## Expected stdout
-
-Both authoring commands emit one `attest.cli-result` document with `ok: true`. Their `command` values are `agent.import` and `agent.add`. The persisted transport kinds are `polling` and `stream`.
-
-When the endpoints are running, probe with:
-
-```sh
-attest agent test polling-agent --input '{"question":"hello"}' --output json
-attest agent test stream-agent --input '{"question":"hello"}' --output json
-```
-
-## Cleanup
-
-```sh
-cd ..
-rm -rf ./attest-async-guide
-```
-
-## Polling contract
-
-Submission uses the imported request mapping. `--poll-job-id-pointer` must select a string or number. Configure exactly one status URL source:
-
-- `--poll-status-url-pointer /status_url` reads the URL from the submission response.
-- `--poll-status-url-template 'https://api.example.com/jobs/{{job_id}}'` renders the extracted job id.
-
-The status URL must retain the exact submission origin. Polls are `GET` requests and carry submission headers except `content-length`, `content-type`, and the configured idempotency header.
-
-`--poll-status-pointer` selects the current state. Each repeatable `--poll-success` and `--poll-failure` value is parsed as JSON and compared structurally; the two sets must not overlap. On success, normal result/error/trace extraction runs against the terminal poll body.
-
-### Retry and timing rules
-
-The attempt timeout spans submission, every wait, all polls, and terminal extraction. `Retry-After` is honored within the configured minimum/maximum interval; otherwise the poll interval doubles up to the maximum.
-
-Submission retries are allowed only when `--idempotency-header` is configured and before a job id is observed. Attest generates a stable per-case header value. Safe polling transport failures and retryable HTTP statuses may use the configured retry budget. Cancellation stops local polling; remote cancellation is not implemented.
-
-Replay permission is subject to transport evidence. A timeout or reset after possible dispatch, a failed body observation, or unconfirmed cleanup prevents another request, including polling GETs and submissions with an idempotency header. Only known pre-dispatch failures and fully observed retryable responses remain eligible. A local timeout does not confirm remote cancellation.
-
-## SSE and JSONL stream contract
-
-For SSE, return `Content-Type: text/event-stream` and put one JSON value in the combined `data:` fields of each event:
-
-```text
-event: message
-data: {"type":"delta","delta":"hel"}
-
-event: message
-data: {"type":"result","output":"hello"}
-
-```
-
-For a newline-delimited server stream, use `--stream-framing jsonl` and send the same JSON objects one per nonblank line. `--event-name` filters SSE application events and is not used for JSONL framing.
-
-`agent add` defaults terminal detection to `/type` equal to the JSON string `"result"`; the example makes the pointer explicit. The canonical resource stores the accepted values in `terminal_values`. `--response-pointer`, optional `--error-pointer`, and optional `--trace-pointer` read the terminal event. Incremental output is evidence: `text` concatenates string deltas; `array` appends JSON values. It does not replace the required terminal result.
-
-SSE comment lines are heartbeats. They reset transport idle time; they reset application idle time only when a complete imported resource sets `heartbeat_resets_application_idle: true`.
-
-## Security, caps, and redaction
-
-- Use `--header-env HEADER=SOURCE_ENV` for credentials. Attest redacts resolved secrets from event evidence and errors.
-- The [network rules](./curl-and-http.md#security-and-redaction) for HTTP transports apply.
-- Streams are bounded by request bytes, event count, event bytes, and total evidence bytes. A complete `attest.agent` JSON import can set `limits` and `redaction.event_pointers`.
-- An event above a cap produces `output_cap_exceeded`; malformed UTF-8/JSON or EOF without a terminal event produces `invalid_envelope`.
-
-## Cancellation, testing, and stable errors
-
-Ctrl-C closes the active request. See [Agent transport failures](../reference/errors.md#agent-transport-failures) for the `details.invocation_code` values.
-
-Test terminal success, configured failure, retryable status, `Retry-After`, idle timeout, malformed event, cap overflow, and cancellation against a local fake before using production credentials.
+Credentials, limits and the [network rules](./curl-and-http.md#network-rules) are the same as for other HTTP
+agents.

@@ -20,10 +20,10 @@ const readImportedMetricResource = Effect.fn('readImportedMetricResource')(funct
   workingDirectory: string,
   readStdin: ReadInput,
 ) {
-  const text = yield* readSourceText(source, { path: '<path|->', readStdin, workingDirectory });
+  const text = yield* readSourceText(source, { path: '/source', readStdin, workingDirectory });
 
   const value = yield* parseJsonText(text, {
-    path: '<path|->',
+    path: '/source',
     hint: 'Provide one canonical metric resource or metric.add request.',
   });
 
@@ -36,7 +36,7 @@ const readImportedMetricResource = Effect.fn('readImportedMetricResource')(funct
 
   if (!parsed.ok) {
     return yield* new LocalError('cli_usage', 'Imported metric JSON does not match its schema.', {
-      path: '<path|->',
+      path: '/source',
       details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
     });
   }

@@ -3,12 +3,13 @@ import * as Schema from 'effect/Schema';
 import { httpRequestTemplateSchema } from './agent-transports.js';
 import { assertionCheckSchema } from '../../metric/protocol.js';
 import {
+  displayNameSchema,
   durationMillisecondsSchema,
   jsonPointerSchema,
   relativePathSchema,
   resourceIdSchema,
   retryPolicySchema,
-  secretReferenceSchema,
+  processEnvironmentSchema,
 } from '../shared.js';
 import { METRIC_RESOURCE_SCHEMA_ID } from '../../schema/identifiers.js';
 
@@ -28,7 +29,7 @@ const executableMetricSchema = Schema.Struct({
   kind: Schema.Literal('exec'),
   argv: Schema.Array(Schema.String).check(Schema.isMinLength(1)),
   cwd: Schema.optional(relativePathSchema),
-  env: Schema.optional(Schema.Record(Schema.String, secretReferenceSchema)),
+  env: Schema.optional(processEnvironmentSchema),
   timeout_ms: Schema.optional(durationMillisecondsSchema),
 });
 
@@ -38,6 +39,7 @@ const metricResultExtractionSchema = Schema.Struct({
   pass_pointer: jsonPointerSchema,
   rationale_pointer: Schema.optional(jsonPointerSchema),
   details_pointer: Schema.optional(jsonPointerSchema),
+  corrections_pointer: Schema.optional(jsonPointerSchema),
 });
 
 const httpMetricSchema = Schema.Struct({
@@ -52,7 +54,7 @@ const httpMetricSchema = Schema.Struct({
 const metricResourceSchema = Schema.Struct({
   schema: Schema.Literal(METRIC_RESOURCE_SCHEMA_ID),
   id: resourceIdSchema,
-  name: Schema.NonEmptyString,
+  name: displayNameSchema,
   definition: Schema.Union([
     assertionMetricSchema,
     judgeMetricSchema,

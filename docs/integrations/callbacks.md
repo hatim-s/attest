@@ -1,17 +1,16 @@
-# Callback integrations
+# Callbacks
 
-Use the callback transport when one agent turn takes longer than an HTTP request should stay open.
-Attest sends the request envelope to your trigger URL, your service answers `202` right away, and
-later it posts an `attest.agent-completion` back to the callback URL attest gave it. The
-completion can carry the output, a trace and the files the agent wrote.
+Use a callback when one answer takes longer than an HTTP request should stay open. Attest sends the case to your
+service, your service answers `202` at once, and later it posts the result to an address that Attest gave it. The
+result can include a trace and the files that the agent wrote.
 
-## Copy-paste example
+If you do not have such a service yet, [`@attest/client`](./attest-client.md) has one you can use.
 
-The agent below is a stand-in: it accepts the trigger, waits one second, and posts a completion
-with one inline file and one file attest must fetch.
+## Example
+
+This service waits one second, and then posts an answer with one file inline and one file that Attest must fetch:
 
 ```sh
-mkdir attest-callback-guide && cd attest-callback-guide
 cat > agent-server.mjs <<'EOF'
 import { createServer } from 'node:http';
 
@@ -77,85 +76,49 @@ cat > agent.json <<'EOF'
 }
 EOF
 
-attest project init . --name callback-guide --non-interactive --output json
-attest agent import ./agent.json --type json --as async-coder --output json
 node agent-server.mjs &
-attest agent test async-coder --input '"write answer.ts"' --output json
-kill %1
+sleep 1
+attest agent import ./agent.json --type json --as async-coder
+attest agent test async-coder --input 'write answer.ts' --output json
+kill $!
 ```
 
-The example reports a failed completion post without stopping the agent server. A cancelled
-or timed-out evaluation may already have closed its callback receiver. For a production agent,
-retry network errors and `5xx` as described below.
+`response.artifacts` in the output has both files. Attest fetched `notes.md` from `/artifacts/notes-1`.
 
-## Author a callback agent from flags
+## Use flags instead of a file
 
-This `agent add` call writes the same resource as `agent.json` above, without the `retry` block:
+This writes the same agent without the `retry` block:
 
 ```sh
-attest agent add async-coder --name "Async coder" \
+attest agent add async-coder-2 \
   --callback-trigger-url http://127.0.0.1:8790/runs \
-  --idempotency-header Idempotency-Key \
   --callback-artifact-url 'http://127.0.0.1:8790/artifacts/{{artifact_id}}' \
-  --timeout 10m --output json
+  --idempotency-header Idempotency-Key --timeout 10m
 ```
 
-`agent add` has no retry flags. Import the JSON when you want attest to retry the trigger.
+| Option                                | Meaning                                                                                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--callback-trigger-method`           | `POST` (the default) or `PUT`.                                                                                                                    |
+| `--header`, `--header-env`, `--query` | Headers and query values of the trigger. Repeatable. Put credentials in `--header-env`.                                                           |
+| `--callback-artifact-url`             | Where to fetch a file that the result only names. Contains `{{artifact_id}}`.                                                                     |
+| `--callback-trace-url`                | Where to fetch a trace that the result only names. Contains `{{trace_ref}}`.                                                                      |
+| `--callback-port`                     | The local port that receives results. The default is a free one.                                                                                  |
+| `--callback-public-url`               | The address your service uses to reach that port. Needed when the service runs on another machine, with a tunnel or a proxy in front of the port. |
+| `--timeout`                           | How long to wait for the result. The default is 60 seconds.                                                                                       |
 
-The trigger uses POST unless you pass `--callback-trigger-method PUT`. `--callback-trace-url` sets
-the `{{trace_ref}}` fetch template, and `--callback-port` and `--callback-public-url` set the
-receiver. `--header NAME=VALUE`, `--header-env NAME=SOURCE_ENV` and `--query NAME=VALUE` add
-trigger headers and query values, and each can repeat. Put credentials in `--header-env`: a literal
-`--header Authorization=...` fails validation.
+There is no flag for retries. Set [`retry`](../cli/agents.md#the-agent-file) in the agent file.
 
-## Prerequisites
+## How it works
 
-- `attest` and Node 22 or later on `PATH`.
-- An agent service that can answer the trigger and make an outbound `POST` to the callback URL.
-- When the agent runs on another machine, a URL it can reach for attest's receiver. Set
-  `receiver.public_url` to it (a tunnel or reverse proxy in front of `receiver.listen_port`).
-
-## Expected files
-
-```text
-attest-callback-guide/
-├── agent-server.mjs
-├── agent.json
-├── attest.project.json
-└── attest/agents/
-    └── async-coder.json
-```
-
-`attest agent test` does not create `.attest/runs.db` unless you pass `--record`.
-
-## Expected stdout
-
-The import emits one `attest.cli-result` with `command: "agent.import"`. The probe emits a result
-whose `transport` is `callback`, whose single attempt has `status: "ok"` and
-`diagnostics.httpStatus: 202`, and whose `response.artifacts` holds both files inline. The
-`notes.md` entry was fetched from `/artifacts/notes-1`, with `media_type` taken from the response's
-`content-type`.
-
-## Cleanup
-
-```sh
-cd ..
-rm -rf ./attest-callback-guide
-```
-
-## Contract
-
-The [agent contract](../specs/agent-contract.md#callback-transport) defines the transport and the
-completion envelope. In short:
+The [agent contract](../specs/agent-contract.md#callback-transport) defines both messages.
 
 1. Attest registers a callback for the case, then sends the request envelope plus
    `callback: { "url", "token" }` to `trigger`. Any `2xx` is accepted. A `3xx` or `4xx` ends the
    case as an `http_status` invocation error. A `5xx`, `408` or `429` is retried within
-   `retry.retries`, but only when `idempotency_header` is set: attest then sends the same
+   `retry.retries`, but only when `idempotency_header` is set: Attest then sends the same
    SHA-256 key of the run and case ids on every try, so your service can drop a duplicate.
-   This permission does not override unknown dispatch or unconfirmed cleanup. A timeout or
-   reset after possible dispatch, or a failed response-body observation, stops trigger retries
-   even with an idempotency header.
+   Attest does not retry when it cannot tell whether your service got the request, for example
+   after a timeout or a dropped connection.
 2. Your service posts the completion to `callback.url` with `Authorization: Bearer <token>` and
    `Content-Type: application/json`. The receiver answers:
 
@@ -187,7 +150,7 @@ Metrics then see the artifacts in the metric request. A command metric reads the
   stops otherwise.
 - The trigger carries the token and the agent sends it back to `receiver.public_url`, so both
   must use HTTPS unless they are loopback. The
-  [network rules](./curl-and-http.md#security-and-redaction) for HTTP transports apply to the
+  [network rules](./curl-and-http.md#network-rules) for HTTP transports apply to the
   trigger and both fetch templates: no private address ranges, no cross-origin redirects, and
   `{{artifact_id}}` or `{{trace_ref}}` only in the path, query or headers.
 - Use `{ "from_env": "NAME" }` references for credentials in any of the three templates.

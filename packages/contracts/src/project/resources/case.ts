@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 
-import { caseFolderSchema, isString, resourceIdSchema } from '../shared.js';
+import { caseFolderSchema, resourceIdSchema } from '../shared.js';
 
 /** Overrides one attached metric for a particular case without copying its definition. */
 const caseMetricOverrideSchema = Schema.Struct({
@@ -9,19 +9,29 @@ const caseMetricOverrideSchema = Schema.Struct({
   threshold: Schema.optional(Schema.Finite.check(Schema.isFinite())),
 });
 
-const storyEditSchema = Schema.Struct({
-  id: Schema.String.check(Schema.isPattern(/\S/u)),
-  input: Schema.NonEmptyString,
-  expected: Schema.Json,
-});
+const nonblank = Schema.String.check(Schema.isPattern(/\S/u));
+
+const turnFields = {
+  id: nonblank,
+  expected: Schema.optional(Schema.Json),
+  metric_overrides: Schema.optional(Schema.Array(caseMetricOverrideSchema)),
+};
+
+const authoredTurnSchema = Schema.Union([
+  Schema.Struct({ ...turnFields, input: Schema.Json }),
+  Schema.Struct({ ...turnFields, generate: nonblank }),
+]);
 
 const storySchema = Schema.Struct({
-  edits: Schema.Array(storyEditSchema).check(Schema.isMinLength(1)),
+  turns: Schema.Array(authoredTurnSchema).check(Schema.isMinLength(1)).annotateKey({
+    messageMissingKey:
+      'Provide story.turns with at least one turn containing id and either input or generate.',
+  }),
 }).check(
   Schema.makeFilter(
-    ({ edits }) =>
-      new Set(['create', ...edits.map(({ id }) => id)]).size === edits.length + 1 ||
-      'edit ids must be unique and cannot use create',
+    ({ turns }) =>
+      new Set(['first', ...turns.map(({ id }) => id)]).size === turns.length + 1 ||
+      'turn ids must be unique and cannot use first',
   ),
 );
 
@@ -36,22 +46,15 @@ const caseFields = {
   metric_overrides: Schema.optional(Schema.Array(caseMetricOverrideSchema)),
 };
 
-const checkCreate = Schema.makeFilter(
-  (value: Schema.Struct.Type<typeof caseFields>) =>
-    value.story === undefined ||
-    (isString(value.input) && value.input.length > 0 && value.expected !== undefined) ||
-    'a story requires a nonempty create prompt and expected value',
-);
-
-const testCaseSchema = Schema.Struct({ id: resourceIdSchema, ...caseFields })
-  .check(checkCreate)
-  .annotate({ identifier: 'TestCase' });
+const testCaseSchema = Schema.Struct({ id: resourceIdSchema, ...caseFields }).annotate({
+  identifier: 'TestCase',
+});
 
 /** Import and authoring can derive an id after validating the same case fields. */
 const authoringTestCaseSchema = Schema.Struct({
   ...caseFields,
   id: Schema.optional(resourceIdSchema),
-}).check(checkCreate);
+});
 
 type CaseMetricOverride = typeof caseMetricOverrideSchema.Type;
 

@@ -58,7 +58,7 @@ The root entry still exports everything. Local imports the root entry with one
 sandbox agent, or starts a sandbox case environment; a failed import fails that
 invocation with `spawn_failed`. A CLI agent's eval never loads the transport adapters.
 
-`@attest/client` is the agent side of the callback transport, hosted by the consumer next to its agent. It accepts a trigger, runs a handler and posts the `attest.agent-completion`. It imports contracts and portable Effect modules directly. It never imports evaluator packages, so hosted agents do not install them. The root entry is a Web-standard `fetch` handler with no Node imports (ESLint enforces this) and runs on Node, Bun and Workers. `/node` adds the `node:http` server and workspace artifact collection; `/pi` drives `pi --mode rpc`.
+`@attest/client` is the agent side of the callback transport, hosted by the consumer next to its agent. It accepts a trigger, runs a handler and posts the `attest.agent-completion`. It imports contracts and portable Effect modules directly. It never imports evaluator packages, so hosted agents do not install them. The root entry is a Web-standard `fetch` handler with no Node imports (ESLint enforces this) and runs on Node, Bun and Workers. `/node` adds `runAgent` for native CLI handlers, `serveAgent` for native HTTP handlers, `serveCallbackRunner` for callbacks, and workspace artifact collection. `/pi` drives `pi --mode rpc`.
 
 `@attest/runtime` evaluates metrics and schedules evaluation cases. It owns eval lifecycle hooks and case environment lifetime, and imports executor for invocation types. An `EvalCaseRunner` awaits stage callbacks between agent work and evaluation. Ordered hook arrays and injected environment factories let applications add behavior without replacing the scheduler. Runtime receives persistence and artifact behavior through the existing evaluation interfaces.
 
@@ -80,7 +80,7 @@ Local exposes focused entry points: `/application`, `/agent`, `/metric`, `/test`
 
 ## Browser and artifacts
 
-`@attest/web` supplies the same dashboard for the live local server and static reports. Web imports its client from `@attest/api/client`, parses bootstrap data through `@attest/api/contract`, and imports domain types from core. Dashboard routes use hash history so file-based reports can link to runs, cases and comparisons without a server rewrite. `/` indexes every project in the catalog, and the remaining routes start with `/projects/$projectKey`. Browser code must not import runtime, local, CLI, or Node modules. The browser-safe
+`@attest/web` supplies the same dashboard for the live local server and static reports. Web imports its client from `@attest/api/client`, parses bootstrap data through `@attest/api/contract`, and imports domain types from core. Dashboard routes use hash history so file-based reports can link to runs, cases and comparisons without a server rewrite. `/` indexes every project in the catalog, or leads on to the only one, and the remaining routes start with `/projects/$projectKey`. Browser code must not import runtime, local, CLI, or Node modules. The browser-safe
 `@attest/core/records` entry point exposes record, summary and comparison schemas
 without importing persistence, hashing or execution code. Servers and browsers
 validate their shared response projections through these owner schemas.
@@ -186,13 +186,20 @@ Local schema v2 freezes case verdicts and run creation order and maintains one
 totals row per run/eval in the case transaction. Identical replay returns before
 updates; conflicts and child insert failures roll back every projection.
 Finalization materializes slice state before terminal immutability takes effect.
-A complete slice needs known positive planned coverage, all planned cases recorded,
-and no errors or skipped rows. A failed multi-eval run can contain complete slices.
+A complete slice needs known positive planned coverage and a result for every planned case.
+An errored case is a result that did not pass; a skipped case has none. A failed run can
+therefore hold complete slices, whether one or several evals ran. A cancelled run holds none.
+Run reads carry the same coverage, added up over the run's slices, as the optional
+`RunRecord.coverage`. Whole-run completeness comes from it, never from the stored config.
 Unknown historical plans remain incomplete with null pass rate and unknown failing state. Zero-selected eval slices are omitted. Only attest.eval-run schema identities enter eval discovery, windows, history and activity; generic run suites and summaries retain probe and legacy evidence.
 Over-recorded plans fail rather than hiding a negative not-run count.
 
+Earlier versions stored a slice with an errored case as `incomplete` and could store one of a
+cancelled run as `complete`, and finished runs are immutable. Reads derive the state from the counts and the run's status again, and eval discovery looks
+for the newest complete slice among the newest 50 rows of each stored state. No migration is needed.
+
 The eval/state/time index makes latest-complete lookup independent of incomplete
-history length. Eval discovery pages a persisted eval catalog and uses indexed correlated latest/state seeks in one statement. Metadata hydration is batched with one JSON parameter. Pages use limit plus one,
+history length; the lookback keeps the change poll at a fixed cost. Eval discovery pages a persisted eval catalog and uses indexed correlated latest/state seeks in one statement. Metadata hydration is batched with one JSON parameter. Pages use limit plus one,
 never exact history counts. Stored case identity pages precede the ten-run outcome
 window, so each page loads at most 1,000 identities and 10,000 cells. An opaque, bounded cursor carries the original ten run identities across pages; all recorded identities remain pageable. Null cells indicate absent evidence, not a selected case. Identities cover
 recorded cases only; authored definitions and never-run cases belong to a separate
@@ -242,6 +249,12 @@ integration is provided by this ownership chunk. Large stores can exceed busy_ti
 real-store migration requires approval and an offline window. The v2 schema here is
 unreleased; earlier disposable v2 fixtures must be recreated rather than reopened.
 
+Migration v2 to v3 removes the list of error codes from `cases.error_code`, because core's record
+schema already owns it. SQLite cannot alter a check, so v3 rebuilds `cases` in one transaction, with
+foreign keys off so that dropping the old table keeps metric results and spans. Readers accept a v2
+store, because only writes met the check. An older Attest rejects a v3 store with SCHEMA_TOO_NEW.
+No user store was migrated while developing v3.
+
 These measurements and JSON batching describe the local SQLite adapter. D1 needs its
 own adapter and execution evidence under its 100-bound-parameter constraint; local
 1,000-element IN queries are not evidence for that host. Dashboard metadata hydration and case-window outcome batches use JSON parameters rather than one parameter per item. Other local IN lists are not D1 execution proof. Project overview lastRunAt is the newest eval slice timestamp, not the newest run across all schemas.
@@ -271,10 +284,10 @@ beside its fixtures and participates in contracts' test cache inputs. Contracts
 owns named schema choices and the default agent request size. The callback client
 can configure its receiver limit to match a larger authored sender limit.
 
-Local project paths have one owner in `project/project-store-path`. Store read
-cleanup lives in `store/internal`, and shared release-cause composition lives in
-`local/internal`. Cancellation reads stored state without importing run execution
-composition. Cloud link and synchronization use the project lock owner, preserving
+Project path validation lives in `project/project-path`, and the canonical store
+location lives in `project/project-store-path`. The command layer repairs interrupted
+runs before reading history. Store read cleanup stays in `store/internal`.
+Cancellation reads stored state without importing run execution composition. Cloud link and synchronization use the project lock owner, preserving
 the primary outcome and every failed release. Device polling and logout recover
 only a single typed failure with confirmed cleanup.
 

@@ -5,7 +5,7 @@ import { recoverOrdinary } from './lifecycle-cause.js';
 import type * as Scope from 'effect/Scope';
 import { resolve } from 'node:path';
 
-import type { AgentRequest, AgentResource } from '@attest/contracts';
+import type { AgentRequest, AgentResource, ContractWarning } from '@attest/contracts';
 import type { invokeVercelSandboxAgent } from '@attest/executor';
 import {
   getInvocationPriorAttempts,
@@ -18,12 +18,14 @@ import {
   WebSocketCleanupError,
   enforceArtifactLimits,
   invokeAgent,
+  type InvocationAttempt,
   type InvocationResult,
 } from '@attest/executor/invoke';
 
 import { loadExecutorAdapters } from '../../../internal/executor-adapters.js';
 import type { ResolvedNativeAgent } from './types.js';
 import { startCallbackSession } from './callback-session.js';
+import { ensureStateDirectoryFor } from '../../../project/state-directory.js';
 
 const DEFAULT_OUTPUT_CAP_BYTES = 10 * 1024 * 1024;
 
@@ -155,6 +157,7 @@ const dispatch = Effect.fn('dispatch')(function* (
 
       const invocation: Parameters<typeof invokeSandbox>[1] = {
         argv: resolved.argv,
+        mapping: resolved.mapping,
         env: resolved.env,
         attemptTimeoutMs: options.attemptTimeoutMs,
         retries,
@@ -166,11 +169,17 @@ const dispatch = Effect.fn('dispatch')(function* (
       };
 
       if (resolved.cwd !== undefined) invocation.cwd = resolved.cwd;
+
+      if (resolved.secrets.length > 0) invocation.secrets = resolved.secrets;
       const execution: Parameters<typeof invokeSandbox>[3] = { projectRoot: options.projectRoot };
 
       if (artifactRoot !== undefined) execution.artifactRoot = artifactRoot;
 
       if (options.signal !== undefined) execution.signal = options.signal;
+
+      // The executor creates the artifact folder and knows nothing about project layout.
+      if (artifactRoot !== undefined)
+        yield* ensureStateDirectoryFor(options.projectRoot, artifactRoot);
 
       return yield* invokeSandbox(resolved.sandbox, invocation, request, execution);
     }
@@ -198,11 +207,29 @@ const dispatch = Effect.fn('dispatch')(function* (
     }
 
     case 'direct': {
+      if (
+        resolved.target.type === 'cli' &&
+        resolved.missingScriptPosition !== undefined &&
+        options.workerDirectory === undefined
+      ) {
+        const script = resolved.target.command[resolved.missingScriptPosition];
+
+        return startupFailure(
+          new AgentInvocationError(
+            'spawn_failed',
+            `The CLI script ${JSON.stringify(script)} could not be found relative to the configured project directory.`,
+            { retryable: false },
+          ),
+          0,
+        );
+      }
+
       const invocation: Parameters<typeof invokeAgent>[2] = {
         env: resolved.env,
         httpHeaders: resolved.headers,
         outputCapBytes: responseBytes,
         retries,
+        secrets: resolved.secrets,
         signal: options.signal,
         timeoutMs: options.attemptTimeoutMs,
       };
@@ -234,14 +261,61 @@ const invokeResolvedAgent = (
 ): Effect.Effect<InvocationResult, Error> =>
   Effect.map(
     recoverOrdinary(dispatch(runtime, request, options), (cause, fullCause) =>
-      cause instanceof CallbackCleanupError ||
-      cause instanceof StreamCleanupError ||
-      cause instanceof WebSocketCleanupError
+      isSessionCleanupError(cause)
         ? Effect.succeed(startupFailure(cause, cause.result.durationMs))
         : Effect.failCause(fullCause),
     ),
     (result) => enforceArtifactLimits(result, options.agent.limits),
   );
+
+/** Restores a completed, valid response when only process confirmation failed. */
+const recoverCompletedProcessInvocation = (error: Error) => {
+  if (!(error instanceof ProcessCleanupError)) return undefined;
+  const completed = error.completed;
+
+  if (completed?.status !== 'ok' || completed.report?.ok !== true) return undefined;
+  const warnings = error.confirmationWarnings();
+
+  if (warnings === undefined) return undefined;
+
+  const attempt = { ...completed, warnings: [...completed.warnings, ...warnings] };
+
+  const result: InvocationResult = {
+    ...attempt,
+    attempts: [
+      ...completed.attempts.slice(0, -1),
+      { ...(completed.attempts.at(-1) ?? completed), warnings: attempt.warnings },
+    ],
+  };
+
+  return { result, warnings };
+};
+
+/** Keeps the agent's own failure as the error, and what remains uncertain after it as a warning. */
+const withCleanupWarning = (
+  completed: Pick<InvocationAttempt, 'status' | 'warnings'>,
+  message: string,
+): ContractWarning[] =>
+  completed.status === 'ok' ||
+  completed.warnings.some(({ code }) => code === 'process_cleanup_unconfirmed')
+    ? completed.warnings
+    : [
+        ...completed.warnings,
+        { code: 'transport_cleanup_unconfirmed', path: '/transport', message },
+      ];
+
+/** Narrows to an error of a session transport that did not confirm its own release. */
+const isSessionCleanupError = (cause: unknown) =>
+  cause instanceof CallbackCleanupError ||
+  cause instanceof StreamCleanupError ||
+  cause instanceof WebSocketCleanupError;
+
+/**
+ * Reports whether an agent that failed to start may have left something behind. After any other
+ * start failure there is nothing to close.
+ */
+const leftSomethingRunning = (cause: Error): boolean =>
+  cause instanceof ProcessCleanupError || isSessionCleanupError(cause);
 
 /** Projects operational startup or completed-attempt cleanup failures into recordable evidence. */
 const startupFailure = (
@@ -276,7 +350,11 @@ const startupFailure = (
     const error = new AgentInvocationError(
       completed.status === 'invocation_error' ? completed.error.code : cause.code,
       completed.status === 'invocation_error' ? completed.error.message : cause.message,
-      { cause, applicationStarted: true },
+      {
+        cause,
+        applicationStarted: true,
+        retryable: completed.status === 'invocation_error' ? completed.error.retryable : undefined,
+      },
     );
 
     const failed = {
@@ -291,11 +369,7 @@ const startupFailure = (
     return { ...failed, attempts: [...completed.attempts.slice(0, -1), failed] };
   }
 
-  if (
-    cause instanceof CallbackCleanupError ||
-    cause instanceof StreamCleanupError ||
-    cause instanceof WebSocketCleanupError
-  ) {
+  if (isSessionCleanupError(cause)) {
     const completed = cause.result;
     const primary = completed.status === 'invocation_error' ? completed.error : undefined;
 
@@ -309,15 +383,18 @@ const startupFailure = (
       error:
         cause instanceof WebSocketCleanupError
           ? cause
-          : new AgentInvocationError(
-              primary?.code ?? 'network',
-              primary === undefined ? message : `${primary.message} ${message}`,
-              { cause, applicationStarted: true },
-            ),
+          : new AgentInvocationError(primary?.code ?? 'network', primary?.message ?? message, {
+              cause,
+              applicationStarted: true,
+            }),
       diagnostics: completed.diagnostics,
       durationMs: completed.durationMs,
       rawExcerpt: completed.rawExcerpt,
-      warnings: completed.warnings,
+      // A WebSocket cleanup error says both in its own message.
+      warnings:
+        cause instanceof WebSocketCleanupError
+          ? completed.warnings
+          : withCleanupWarning(completed, message),
     };
 
     return { ...attempt, attempts: [...completed.attempts.slice(0, -1), attempt] };
@@ -330,15 +407,15 @@ const startupFailure = (
 
     const attempt = {
       status: 'invocation_error' as const,
-      error: new AgentInvocationError(
-        primary?.code ?? 'network',
-        primary === undefined ? message : `${primary.message} ${message}`,
-        { cause, applicationStarted: true },
-      ),
+      error: new AgentInvocationError(primary?.code ?? 'network', primary?.message ?? message, {
+        cause,
+        applicationStarted: true,
+        retryable: primary?.retryable,
+      }),
       diagnostics: completed.diagnostics,
       durationMs: completed.durationMs,
       rawExcerpt: completed.rawExcerpt,
-      warnings: completed.warnings,
+      warnings: withCleanupWarning(completed, message),
     };
 
     return { ...attempt, attempts: [...prior, attempt] };
@@ -378,7 +455,9 @@ const invocationOutcome = (
 export {
   invocationOutcome,
   invokeResolvedAgent,
+  leftSomethingRunning,
   startAgentRuntime,
+  recoverCompletedProcessInvocation,
   startupFailure,
   type AgentRuntime,
 };

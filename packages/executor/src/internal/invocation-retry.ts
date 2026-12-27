@@ -1,8 +1,12 @@
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Exit from 'effect/Exit';
-import { stripStruct } from '@attest/contracts';
-import { parseAgentResponse, type ContractIssue } from '@attest/contracts';
+import {
+  isPermanentInvocationError,
+  parseAgentResponse,
+  stripStruct,
+  type ContractIssue,
+} from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
@@ -52,16 +56,17 @@ const summarizeContractIssues = (issues: ContractIssue[]): string => {
 /** Validates one raw transport result inside the shared invocation retry boundary. */
 const validateResponseEnvelope = (
   attempt: Extract<InvocationAttempt, { status: 'ok' }>,
+  invalidHint = '',
 ): InvocationAttempt => {
   const report = parseAgentResponse(attempt.raw);
 
-  if (report.ok) return { ...attempt, report, warnings: report.warnings };
+  if (report.ok) return { ...attempt, report, warnings: [...attempt.warnings, ...report.warnings] };
 
   return {
     status: 'invocation_error',
     error: new AgentInvocationError(
       'invalid_envelope',
-      `Agent response envelope is invalid: ${summarizeContractIssues(report.errors)}`,
+      `Agent response envelope is invalid: ${summarizeContractIssues(report.errors)}${invalidHint}`,
     ),
     diagnostics: attempt.diagnostics,
     durationMs: attempt.durationMs,
@@ -79,7 +84,9 @@ const isRetryableInvocationError = (
 
   if (error.applicationStarted === true) return false;
 
-  if (error.code === 'cancelled') return false;
+  if (error.retryable === false || error.code === 'cancelled') return false;
+
+  if (isPermanentInvocationError(error.code)) return false;
 
   if (error.code !== 'http_status') return true;
 
@@ -90,6 +97,7 @@ const isRetryableInvocationError = (
 const invokeWithRetries = Effect.fn('invokeWithRetries')(function* <E, R>(
   invokeOnce: InvocationAttemptFactory<E, R>,
   retries: number,
+  invalidHint?: string,
 ): Effect.fn.Return<InvocationResult, E, R> {
   const attempts: InvocationAttempt[] = [];
   let attemptIndex = 0;
@@ -113,8 +121,8 @@ const invokeWithRetries = Effect.fn('invokeWithRetries')(function* <E, R>(
     const transportAttempt = withAttemptEvidence(exit.value);
 
     const attempt =
-      transportAttempt.status === 'ok'
-        ? validateResponseEnvelope(transportAttempt)
+      transportAttempt.status === 'ok' && transportAttempt.report === undefined
+        ? validateResponseEnvelope(transportAttempt, invalidHint)
         : transportAttempt;
 
     attempts.push(attempt);
@@ -136,5 +144,6 @@ export {
   getInvocationPriorAttempts,
   invokeWithRetries,
   retryBudgetSchema,
+  validateResponseEnvelope,
   type InvocationAttemptFactory,
 };

@@ -1,17 +1,28 @@
 import type { AgentResponseCandidate } from '../../internal/agent-response-candidate.js';
 import { isDeepStrictEqual } from 'node:util';
 
-import { readJsonPointer, AGENT_PROTOCOL, isString, type JsonValue } from '@attest/contracts';
+import {
+  readJsonPointer,
+  AGENT_PROTOCOL,
+  isBoolean,
+  isJsonArray,
+  isNumber,
+  isString,
+  type JsonValue,
+} from '@attest/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
 import { extractRemoteError } from '../../internal/remote-error.js';
+import { createFormatExtractor } from './stream-formats.js';
 import type { StreamAgentResource } from './stream-adapter.js';
 
 /** Maps application events to a terminal envelope, or undefined while the stream continues. */
-type TerminalExtractor = (
-  raw: JsonValue,
-  eventName: string | undefined,
-) => AgentResponseCandidate | undefined;
+type TerminalExtractor = {
+  accept: (raw: JsonValue, eventName: string | undefined) => AgentResponseCandidate | undefined;
+  partial: () => string;
+  truncated?: () => boolean;
+  skip?: (source: string) => boolean;
+};
 
 const invalid = (message: string): AgentInvocationError =>
   new AgentInvocationError('invalid_envelope', message);
@@ -22,16 +33,35 @@ const invalid = (message: string): AgentInvocationError =>
  */
 const createTerminalExtractor = (agent: StreamAgentResource): TerminalExtractor => {
   const { transport } = agent;
+
+  if (transport.format !== 'custom')
+    return createFormatExtractor(
+      transport.format,
+      (agent.redaction?.event_pointers?.length ?? 0) === 0,
+    );
   let incrementalText = '';
   const incrementalArray: JsonValue[] = [];
 
   const accumulate = (payload: JsonValue): void => {
-    if (transport.incremental_output_pointer === undefined) return;
-    const chunk = readJsonPointer(payload, transport.incremental_output_pointer);
+    const pointer = transport.incremental_output_pointer;
+
+    if (pointer === undefined) return;
+    const chunk = readJsonPointer(payload, pointer);
 
     if (transport.incremental_output_mode === 'text') {
+      if (chunk === undefined || chunk === null) return;
+
       if (!isString(chunk)) {
-        throw invalid('Streaming text accumulation requires string chunks.');
+        let type = 'object';
+
+        if (isJsonArray(chunk)) type = 'array';
+
+        if (isNumber(chunk)) type = 'number';
+
+        if (isBoolean(chunk)) type = 'boolean';
+        throw invalid(
+          `Streaming text delta pointer ${JSON.stringify(pointer)} selected a value of type ${type}. Expected a string.`,
+        );
       }
 
       incrementalText += chunk;
@@ -53,7 +83,7 @@ const createTerminalExtractor = (agent: StreamAgentResource): TerminalExtractor 
     return transport.incremental_output_mode === 'array' ? incrementalArray : incrementalText;
   };
 
-  return (raw, eventName) => {
+  const accept: TerminalExtractor['accept'] = (raw, eventName) => {
     if (transport.event_name !== undefined && eventName !== transport.event_name) return undefined;
 
     const payload =
@@ -61,7 +91,10 @@ const createTerminalExtractor = (agent: StreamAgentResource): TerminalExtractor 
         ? raw
         : readJsonPointer(raw, transport.event_data_pointer);
 
-    if (payload === undefined) throw invalid('Streaming event data pointer did not resolve.');
+    if (payload === undefined)
+      throw invalid(
+        `Streaming event data pointer ${JSON.stringify(transport.event_data_pointer)} found nothing.`,
+      );
     accumulate(payload);
     const terminal = readJsonPointer(payload, transport.terminal_pointer);
 
@@ -83,10 +116,15 @@ const createTerminalExtractor = (agent: StreamAgentResource): TerminalExtractor 
 
     const output = terminalOutput(payload);
 
-    if (output === undefined) throw invalid('Streaming terminal result is not a JSON value.');
+    if (output === undefined)
+      throw invalid(
+        `Streaming result pointer ${JSON.stringify(transport.result_pointer)} found nothing in the terminal event.`,
+      );
 
     return { protocol: AGENT_PROTOCOL, output, ...traceField };
   };
+
+  return { accept, partial: () => incrementalText };
 };
 
 export { createTerminalExtractor, type TerminalExtractor };

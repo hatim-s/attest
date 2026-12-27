@@ -31,6 +31,7 @@ const toStoredProjection = (record: CaseRecord): StoredCaseExecution => {
     runId: _runId,
     inputHash: _inputHash,
     metrics: _metrics,
+    verdict: _verdict,
     ...projection
   } = record;
 
@@ -38,6 +39,7 @@ const toStoredProjection = (record: CaseRecord): StoredCaseExecution => {
   void _runId;
   void _inputHash;
   void _metrics;
+  void _verdict;
 
   return projection;
 };
@@ -87,7 +89,7 @@ describe('toStoredCaseExecution', () => {
         {
           status: 'ok',
           raw: { protocol: AGENT_PROTOCOL, output: { answer: 'hello' } },
-          diagnostics: { stderrExcerpt: 'retried' },
+          diagnostics: { stderrExcerpt: { text: 'retried', cut: 'end' } },
           durationMs: 8,
           rawExcerpt: { text: '{"output":{"answer":"hello"}}', truncated: false },
           warnings: [],

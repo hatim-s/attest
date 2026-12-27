@@ -1,99 +1,96 @@
+import { reportRunHistory, type RunHistoryNotice } from '../../run/reconcile-interrupted-runs.js';
 import * as Effect from 'effect/Effect';
-import type { JsonValue } from '@attest/contracts';
+import type { CaseFilter, JsonValue } from '@attest/contracts';
 
 import type { LoadedProject } from '../../project/project-loader/index.js';
 import type { CommandResult, ResourceShowResult } from '../shared/command-result.js';
-import { toSafeRunSummary } from '../list/list-command.js';
 import { loadCommandProject } from '../project/load-command-project.js';
-import { missingResource } from '../shared/resource-lookup.js';
-import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
-import { withRunNotFound } from '../run-store/run-not-found.js';
+import { findResource } from '../shared/resource-lookup.js';
+import { findDataset } from '../test/test-resources.js';
 import { redactAgentResource, redactMetricResource } from './redact-resource.js';
+import { showCase, type CaseQuery } from './show-case.js';
+import { discoverProject } from '../../project/discover-project.js';
+import { showRun } from './show-run.js';
 
-type ShowResourceType = 'agent' | 'dataset' | 'metric' | 'run' | 'test';
+type AuthoredResourceType = 'agent' | 'dataset' | 'metric' | 'test';
 
-type ShowCommandOptions = {
-  id: string;
+/** Names what to show. Runs and cases come from the run store, the rest from the project. */
+type ShowTarget =
+  | { resourceType: AuthoredResourceType; id: string }
+  | { resourceType: 'run'; id: string; cases: CaseFilter }
+  | ({ resourceType: 'case' } & CaseQuery);
+
+type ShowResourceType = ShowTarget['resourceType'];
+
+type ShowCommandOptions = ShowTarget & {
+  onRepair?: RunHistoryNotice;
   project?: string;
-  resourceType: ShowResourceType;
   workingDirectory: string;
 };
 
-const showRun = Effect.fn('showRun')(function* (project: LoadedProject, id: string) {
-  const run = yield* withRunNotFound(
-    () =>
-      withReadonlyRunStore(project.root, (store) =>
-        Effect.gen(function* () {
-          const summary = toSafeRunSummary(yield* store.getRun(id));
+const showAuthored = Effect.fn('showAuthored')(function* (
+  project: LoadedProject,
+  type: AuthoredResourceType,
+  id: string,
+) {
+  switch (type) {
+    case 'agent':
+      return redactAgentResource(yield* findResource(type, project.agents, id, '<id>'));
+    case 'metric':
+      return redactMetricResource(yield* findResource(type, project.metrics, id, '<id>'));
+    case 'test':
+      return yield* findResource(type, project.tests, id, '<id>');
+    case 'dataset': {
+      const { cases, metadata } = yield* findDataset(project, id, '<id>');
 
-          // Ordinary runs only need the summary. The story index never includes raw prompts or outputs.
-          if (summary.labels?.stories !== 'true') return summary;
-          const { cases } = yield* store.getRunWithCases(id);
-
-          const stories = cases.flatMap(({ suiteName, caseId, diagnostics }) =>
-            diagnostics.storyTurns === undefined
-              ? []
-              : [{ test_id: suiteName, case_id: caseId, story_turns: diagnostics.storyTurns }],
-          );
-
-          return { ...summary, stories };
-        }),
-      ),
-    () => missingResource('run', id),
-  );
-
-  if (run === undefined) return yield* missingResource('run', id);
-
-  return run;
+      return { metadata, cases } satisfies JsonValue;
+    }
+  }
 });
 
 const showResource = Effect.fn('showResource')(function* (
   project: LoadedProject,
-  type: ShowResourceType,
-  id: string,
+  target: Exclude<ShowTarget, { resourceType: 'run' | 'case' }>,
 ) {
-  if (type === 'run') {
-    return yield* showRun(project, id);
-  }
-
-  if (type === 'agent') {
-    const resource = project.agents.find((candidate) => candidate.id === id);
-
-    if (resource !== undefined) return redactAgentResource(resource);
-  } else if (type === 'test') {
-    const resource = project.tests.find((candidate) => candidate.id === id);
-
-    if (resource !== undefined) return resource;
-  } else if (type === 'metric') {
-    const resource = project.metrics.find((candidate) => candidate.id === id);
-
-    if (resource !== undefined) return redactMetricResource(resource);
-  } else {
-    const resource = project.datasets.find(({ metadata }) => metadata.id === id);
-
-    if (resource !== undefined) {
-      return { metadata: resource.metadata, cases: resource.cases } satisfies JsonValue;
-    }
-  }
-
-  return yield* missingResource(type, id);
+  return {
+    resource_type: target.resourceType,
+    resource: yield* showAuthored(project, target.resourceType, target.id),
+  };
 });
 
 /** Shows one validated canonical resource through the shared output envelope. */
 const runShowCommand = Effect.fn('runShowCommand')(function* (options: ShowCommandOptions) {
+  if (options.resourceType === 'run') {
+    const { root } = yield* discoverProject(options);
+    yield* reportRunHistory(root, options.onRepair);
+
+    return {
+      operation: 'show' as const,
+      result: { resource_type: 'run' as const, resource: yield* showRun(root, options) },
+    } satisfies CommandResult<'show', ResourceShowResult>;
+  }
+
+  if (options.resourceType === 'case') {
+    const { root } = yield* discoverProject(options);
+    yield* reportRunHistory(root, options.onRepair);
+
+    return {
+      operation: 'show' as const,
+      result: { resource_type: 'case' as const, resource: yield* showCase(root, options) },
+    } satisfies CommandResult<'show', ResourceShowResult>;
+  }
+
   const project = yield* loadCommandProject({
     project: options.project,
     workingDirectory: options.workingDirectory,
   });
 
-  const resource = yield* showResource(project, options.resourceType, options.id);
-
   return {
     operation: 'show' as const,
     projectHashBefore: project.projectHash,
     projectHashAfter: project.projectHash,
-    result: { resource_type: options.resourceType, resource },
+    result: yield* showResource(project, options),
   } satisfies CommandResult<'show', ResourceShowResult>;
 });
 
-export { runShowCommand, type ShowCommandOptions, type ShowResourceType };
+export { runShowCommand, type ShowCommandOptions, type ShowResourceType, type ShowTarget };

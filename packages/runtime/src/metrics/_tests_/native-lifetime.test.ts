@@ -413,10 +413,11 @@ describe('native metric resource ownership', () => {
       expect(exit.cause.reasons.map((reason) => reason._tag)).toEqual(
         cause.reasons.map((reason) => reason._tag),
       );
+      // The judge wraps the provider failure in its own error and keeps the original as the cause.
       expect(
         exit.cause.reasons.map((reason) =>
           reason._tag === 'Fail'
-            ? reason.error
+            ? reason.error.cause
             : reason._tag === 'Die'
               ? reason.defect
               : reason.fiberId,

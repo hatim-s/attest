@@ -13,6 +13,7 @@ import {
 } from './agent-prompts.js';
 import { localAgent } from '../shared/local-modules.js';
 import type { PromptContext } from '../shared/required-input.js';
+import { toTerminalLine } from '../shared/terminal-text.js';
 
 type CurlFlags = Omit<CurlImportFields, 'responsePointer'> & { responsePointer?: string };
 
@@ -31,16 +32,26 @@ const promptCredentialBindings = Effect.fn('promptCredentialBindings')(function*
 
   // Reparse after each binding; the captured value is never copied into a prompt.
   for (let asked = 0; asked < MAX_CREDENTIAL_PROMPTS; asked += 1) {
-    const credential = yield* findUnboundCurlCredential(curlSource, { headerEnv, queryEnv });
+    const credential = yield* findUnboundCurlCredential(curlSource, {
+      allowLiteral: fields.allowLiteral,
+      bearerEnv: fields.bearerEnv,
+      headerEnv,
+      queryEnv,
+    });
 
     if (credential === undefined) break;
     const flag = credential.kind === 'header' ? '--header-env' : '--query-env';
     const label = credential.kind === 'header' ? 'Header' : 'Query';
+    const shownName = toTerminalLine(credential.name);
+
+    const keep = credential.literalAllowed
+      ? ` (not a secret? stop and pass --allow-literal ${shownName})`
+      : '';
 
     const environment = yield* promptRequired(
       context,
       flag,
-      `${label} ${credential.name} environment variable`,
+      `${label} ${shownName} environment variable${keep}`,
     );
 
     const binding = `${credential.name}=${environment}`;
@@ -71,7 +82,6 @@ const promptPollingFields = Effect.fn('promptPollingFields')(function* (
       question: 'Status URL source',
       choices: ['pointer', 'template'],
       fallback: 'pointer',
-      path: 'status-url-source',
     });
 
     if (statusSource === 'pointer') {
@@ -130,7 +140,7 @@ const promptCurlImportFields = Effect.fn('promptCurlImportFields')(function* (
   context: PromptContext,
 ): Effect.fn.Return<CurlImportFields, AttestCliError | LocalError> {
   if (!context.interactive) {
-    return { ...fields, responsePointer: fields.responsePointer ?? '/answer' };
+    return fields;
   }
 
   let guided = yield* promptCredentialBindings(fields, curlSource, context);
@@ -138,9 +148,11 @@ const promptCurlImportFields = Effect.fn('promptCurlImportFields')(function* (
   if (fields.mapBody === undefined) {
     guided.mapBody = yield* promptList(
       context,
-      'Body mappings TARGET_POINTER=INPUT_POINTER, comma-separated [none]: ',
+      'Body fields to fill from the case input, such as /question= or /question=/name, comma-separated [none]: ',
     );
   }
+
+  if (fields.streamFormat !== undefined) return guided;
 
   guided.errorPointer = yield* promptOptional(fields.errorPointer, 'Error JSON Pointer', context);
   guided.tracePointer = yield* promptOptional(fields.tracePointer, 'Trace JSON Pointer', context);
@@ -158,7 +170,6 @@ const promptCurlImportFields = Effect.fn('promptCurlImportFields')(function* (
         question: 'Transport',
         choices: ['direct', 'polling'],
         fallback: 'direct',
-        path: 'transport',
       });
 
   if (transport === 'polling') guided = yield* promptPollingFields(guided, context);
@@ -200,7 +211,7 @@ const isCurlMappingError = (
 const promptBodyMappings = Effect.fn('promptBodyMappings')(function* (context: PromptContext) {
   return yield* promptList(
     context,
-    'Body mapping was invalid. Re-enter TARGET_POINTER=INPUT_POINTER values [none]: ',
+    'That did not work. Body fields to fill, such as /question= or /question=/name [none]: ',
   );
 });
 

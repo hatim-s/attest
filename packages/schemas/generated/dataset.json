@@ -15,11 +15,13 @@
           "type": "string"
         },
         "id": {
+          "maxLength": 200,
           "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
           "type": "string"
         },
         "name": {
           "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
           "type": "string"
         },
         "provenance": {

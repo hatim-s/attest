@@ -1,5 +1,7 @@
 import { MetricCleanupError, withRelease } from '../agent/adapter/metric-operation.js';
+import { storyCorrectionSchema, type StoryCorrection } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
+import * as Struct from 'effect/Struct';
 /**
  * The local metric bridge. `attest metric test` and eval both dispatch metrics through it, so
  * every exec metric gets the same cwd containment, secret handling and redaction.
@@ -27,11 +29,16 @@ import {
   type AgentRequest,
   type JsonValue,
   type MetricDefinition,
+  type MetricRequest,
   type MetricResource,
 } from '@attest/contracts';
 import { type CacheStore, type StoredMetricEvaluation } from '@attest/core';
 import type { HttpAgentResource } from '@attest/executor';
-import type { CaseEnvironment } from '@attest/executor/invoke';
+import {
+  AgentInvocationError,
+  redactSecretJson,
+  type CaseEnvironment,
+} from '@attest/executor/invoke';
 import { loadExecutorAdapters } from '../../internal/executor-adapters.js';
 import {
   buildMetricRequest,
@@ -40,23 +47,27 @@ import {
   createEnvironmentMetricTransport,
   createTanstackJudgeClient,
   evaluateMetrics,
+  metricError,
+  skippedNoOutput,
   type JudgeCache,
   judgeOutcomeSchema,
   type MetricContext,
 } from '@attest/runtime';
 import * as Schema from 'effect/Schema';
 
+import { assertSafeEnvironment } from '../shared/process-credentials.js';
 import { LocalError } from '../../errors/index.js';
 import { anchoredCall, openAnchored, type AnchoredEntry } from '../../internal/open-anchored.js';
 import { resolveContainedPath } from '../../project/project-path.js';
-import { redactMetricEvaluation, redactProbeValue } from '../agent/adapter/evidence-redaction.js';
+import { redactJudgeRecord, redactMetricEvaluation } from '../agent/adapter/evidence-redaction.js';
 import { resolveHttpSecrets, resolveProcessEnvironment } from '../agent/adapter/metric-secrets.js';
+import { providerCredentials } from '../agent/adapter/provider-credentials.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 import { evaluateInLanes } from './metric-lanes.js';
 
 /**
  * Adapts the shared SQLite response cache to the judge metric cache contract. The judge prompt
- * quotes the unredacted agent output, so each entry is redacted before it is written.
+ * still quotes values that only have a sensitive name, so each entry is redacted before it is written.
  */
 const createJudgeCache = (cacheStore: CacheStore, secrets: readonly string[]): JudgeCache => ({
   get: (key) =>
@@ -66,22 +77,18 @@ const createJudgeCache = (cacheStore: CacheStore, secrets: readonly string[]): J
       if (entry === undefined) return undefined;
       const parsed = parseWithSchema(judgeOutcomeSchema, entry);
 
-      if (!parsed.ok)
-        return yield* Effect.fail(
-          new LocalError(
-            'metric_infrastructure_failed',
-            'Cached judge outcome did not match its contract.',
-            { cause: parsed.error },
-          ),
-        );
-
-      return parsed.value;
+      // The cache only saves provider calls, so an entry it cannot read costs one more call.
+      return parsed.ok ? parsed.value : undefined;
     }),
   set: (key, entry) =>
     Effect.gen(function* () {
-      return yield* cacheStore.put('judge', key, redactProbeValue(entry, secrets));
+      return yield* cacheStore.put('judge', key, redactJudgeRecord(toJson(entry), secrets));
     }),
 });
+
+/** Copies a value that Attest built itself into JSON, without the fields that are not set. */
+const toJson = (value: MetricRequest | Parameters<JudgeCache['set']>[1]): JsonValue =>
+  parseWithSchemaSync(Schema.Json, JSON.parse(JSON.stringify(value)));
 
 type ExecMetricDefinition = Extract<MetricResource['definition'], { kind: 'exec' }>;
 
@@ -117,7 +124,7 @@ const evaluateOne = (
 
 const unsafeMetricDirectory = (path: string, cause?: unknown): LocalError =>
   new LocalError('project_invalid', 'Metric cwd is not a safe project directory.', {
-    path,
+    file: path,
     hint: 'Use a real project-contained directory without a symlink escape.',
     cause,
   });
@@ -171,18 +178,39 @@ const assertMetricDirectoryIdentity = (
     }
   });
 
-/** Resolves an exec metric's secret environment, reporting a missing secret as a metric failure. */
-const resolveMetricEnvironment = (definition: ExecMetricDefinition, projectRoot: string) =>
-  resolveProcessEnvironment(definition.env, projectRoot).pipe(
-    Effect.mapError(
-      (cause) =>
-        new LocalError(
-          'metric_infrastructure_failed',
-          'A referenced metric secret is unavailable.',
-          { hint: 'Set the referenced secret and retry.', cause },
-        ),
-    ),
-  );
+/**
+ * Reports a metric whose variable or secret file is missing as an error of that metric, the way a
+ * judge without its key is reported. The other metrics of the case still count.
+ */
+const reportMissingCredentials =
+  (name: string) =>
+  <E extends Error>(operation: Effect.Effect<MetricRun, E>): Effect.Effect<MetricRun, E> =>
+    Effect.catchIf(
+      operation,
+      (error) => error instanceof AgentInvocationError && error.code === 'missing_credentials',
+      ({ message }) =>
+        Effect.succeed({
+          evaluation: metricError(
+            { name, type: 'exec' },
+            { code: 'missing_credentials', message },
+            0,
+          ),
+          secrets: [],
+        }),
+    );
+
+/**
+ * Resolves an exec metric's environment. A metric file can be edited after it was added, so a secret
+ * saved as plain text is refused here again.
+ */
+const resolveMetricEnvironment = Effect.fn('resolveMetricEnvironment')(function* (
+  definition: ExecMetricDefinition,
+  projectRoot: string,
+) {
+  yield* assertSafeEnvironment(definition.env, '/metric/definition/env');
+
+  return yield* resolveProcessEnvironment(definition.env, projectRoot);
+});
 
 type EvaluateMetricResourceOptions = {
   context: MetricContext;
@@ -191,6 +219,8 @@ type EvaluateMetricResourceOptions = {
   environment?: CaseEnvironment;
   id: string;
   projectRoot: string;
+  /** Values of the case to hide in stderr, beside the metric's own secrets. */
+  secrets?: readonly string[];
   signal?: AbortSignal;
 };
 
@@ -205,6 +235,7 @@ const evaluateMetricResource = ({
   environment,
   id,
   projectRoot,
+  secrets: caseSecrets = [],
   signal,
 }: EvaluateMetricResourceOptions): Effect.Effect<MetricRun, Error> =>
   Effect.gen(function* () {
@@ -230,6 +261,7 @@ const evaluateMetricResource = ({
           exec: {
             commandTransport: createEnvironmentMetricTransport(environment),
             env: variables,
+            secrets: [...caseSecrets, ...secrets],
             timeoutMs: definition.timeout_ms,
           },
           signal,
@@ -254,7 +286,15 @@ const evaluateMetricResource = ({
               const evaluation = yield* evaluateOne(
                 { name: id, type: 'exec', command: [...definition.argv] },
                 context,
-                { exec: { cwd: directory.path, env, timeoutMs: definition.timeout_ms }, signal },
+                {
+                  exec: {
+                    cwd: directory.path,
+                    env,
+                    secrets: [...caseSecrets, ...secrets],
+                    timeoutMs: definition.timeout_ms,
+                  },
+                  signal,
+                },
               );
 
               return { evaluation, secrets };
@@ -281,7 +321,7 @@ const evaluateMetricResource = ({
         );
       }),
     );
-  });
+  }).pipe(reportMissingCredentials(id));
 
 /**
  * Converts a HTTP metric response mapping into the existing metric result evidence shape.
@@ -296,6 +336,26 @@ const extractHttpMetricResult = (
 ): StoredMetricEvaluation => {
   const read = (pointer: string | undefined) =>
     pointer === undefined ? undefined : readUntrustedJsonPointer(output, pointer);
+
+  const pointer = definition.extraction.corrections_pointer;
+
+  const corrections =
+    pointer === undefined
+      ? undefined
+      : parseWithSchema(Schema.Array(storyCorrectionSchema), read(pointer));
+
+  if (corrections?.ok === false) {
+    return {
+      metricName: metricId,
+      kind: 'exec',
+      status: 'error',
+      error: {
+        kind: 'exec_malformed_output',
+        message: 'HTTP metric corrections_pointer did not select a valid corrections array.',
+      },
+      durationMs,
+    };
+  }
 
   const result = parseWithSchema(httpMetricResultSchema, {
     score: read(definition.extraction.score_pointer),
@@ -317,7 +377,14 @@ const extractHttpMetricResult = (
     };
   }
 
-  return { metricName: metricId, kind: 'exec', status: 'evaluated', durationMs, ...result.value };
+  return {
+    metricName: metricId,
+    kind: 'exec',
+    status: 'evaluated',
+    durationMs,
+    ...result.value,
+    corrections: corrections?.value,
+  };
 };
 
 type EvaluateHttpMetricOptions = {
@@ -339,21 +406,14 @@ const evaluateHttpMetric = ({
   Effect.gen(function* () {
     const { definition } = metric;
 
-    if (context.execution.outcome !== 'completed') {
-      // Runtime exports no skipped-metric builder, so a URL exec definition borrows its skip rule.
-      const evaluation = yield* evaluateOne(
-        { name: metric.id, type: 'exec', url: definition.request.url },
-        context,
-        {},
-      );
+    if (context.execution.outcome !== 'completed')
+      return {
+        evaluation: skippedNoOutput({ name: metric.id, type: 'exec' }, context.execution),
+        secrets: [],
+      };
 
-      return { evaluation, secrets: [] };
-    }
-
-    // The body is the same metric request command metrics get. Trace extensions are open, so the
-    // request is checked as JSON before it becomes the mapped request's input.
-    const metricRequest = parseWithSchemaSync(
-      Schema.Json,
+    // The body is the same metric request command metrics get.
+    const metricRequest = toJson(
       buildMetricRequest({ caseDefinition: context.caseDefinition, execution: context.execution }),
     );
 
@@ -414,7 +474,7 @@ const evaluateHttpMetric = ({
     );
 
     return { evaluation, secrets };
-  });
+  }).pipe(reportMissingCredentials(metric.id));
 
 const applyAttachedThreshold = (
   evaluation: StoredMetricEvaluation,
@@ -428,6 +488,8 @@ const applyAttachedThreshold = (
       };
 
 type EvaluateCaseMetricsOptions = {
+  /** Values bound to anything in the run. They are replaced in what a judge sends to its provider. */
+  boundSecrets: readonly string[];
   /** The case environment exec metrics run in when the run sets `execution.metric_sandbox`. */
   environment?: CaseEnvironment;
   /** The unredacted case execution. It is scored and never returned. */
@@ -435,8 +497,8 @@ type EvaluateCaseMetricsOptions = {
   payload: ResolvedEvalCaseInput;
   runId: string;
   /**
-   * Values the case evidence must not show: agent secrets plus values hidden by field-name
-   * redaction. Metric evidence and judge cache entries are redacted with them and each metric's
+   * Values the case evidence must not show: the secrets of the run plus values hidden by
+   * field-name redaction. Metric evidence and judge cache entries are redacted with them and each metric's
    * own secrets.
    */
   secrets: readonly string[];
@@ -472,19 +534,41 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
   /**
    * Evaluates attached metrics and returns them in authored order, each with its own runtime
    * policy. Judge and HTTP metrics overlap; exec and assertion metrics run one at a time in
-   * authored order (see `evaluateInLanes`). Metrics see the original output, so the returned
-   * evidence is redacted after scoring.
+   * authored order (see `evaluateInLanes`). Assertion, exec and HTTP metrics see the original
+   * output. A judge sees it without the bound values. All returned evidence is redacted.
    */
   const evaluate = ({
+    boundSecrets,
     environment,
     original,
     payload,
     runId,
     secrets: agentSecrets,
     signal,
-  }: EvaluateCaseMetricsOptions): Effect.Effect<StoredMetricEvaluation[], Error> =>
+  }: EvaluateCaseMetricsOptions): Effect.Effect<
+    {
+      metrics: StoredMetricEvaluation[];
+      corrections: StoryCorrection[];
+    },
+    Error
+  > =>
     Effect.gen(function* () {
       const context = caseExecutionToMetricContext(payload.case, original);
+      const execution = context.execution;
+
+      if (execution.outcome !== 'completed')
+        return {
+          metrics: payload.metrics.map(({ metric }) =>
+            skippedNoOutput(
+              {
+                name: metric.id,
+                type: metric.definition.kind === 'http' ? 'exec' : metric.definition.kind,
+              },
+              execution,
+            ),
+          ),
+          corrections: [],
+        };
 
       let request: AgentRequest = {
         protocol: AGENT_PROTOCOL,
@@ -500,7 +584,7 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
       /** Runs one attached metric and redacts its evidence. */
       const evaluateAttached = (
         resolvedMetric: ResolvedEvalCaseInput['metrics'][number],
-      ): Effect.Effect<StoredMetricEvaluation, Error> =>
+      ): Effect.Effect<MetricRun, Error> =>
         Effect.gen(function* () {
           const { metric, threshold } = resolvedMetric;
           const { definition } = metric;
@@ -515,6 +599,8 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
               signal,
             });
           } else if (definition.kind === 'judge') {
+            const credentials = providerCredentials();
+
             const evaluation = yield* evaluateOne(
               {
                 name: metric.id,
@@ -524,10 +610,15 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
                 threshold: threshold ?? definition.threshold,
               },
               context,
-              { cache: judgeCacheFor(agentSecrets), judgeClient: judgeClientFor(), signal },
+              {
+                cache: judgeCacheFor([...agentSecrets, ...credentials]),
+                judgeClient: judgeClientFor(),
+                redactPrompt: (value) => redactSecretJson(value, boundSecrets),
+                signal,
+              },
             );
 
-            run = { evaluation, secrets: [] };
+            run = { evaluation, secrets: credentials };
           } else {
             run = yield* evaluateMetricResource({
               context,
@@ -535,17 +626,30 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
               environment,
               id: metric.id,
               projectRoot,
+              secrets: agentSecrets,
               signal,
             });
           }
 
-          return redactMetricEvaluation(applyAttachedThreshold(run.evaluation, threshold), [
-            ...agentSecrets,
-            ...run.secrets,
-          ]);
+          return { ...run, evaluation: applyAttachedThreshold(run.evaluation, threshold) };
         });
 
-      return yield* evaluateInLanes(payload.metrics, evaluateAttached);
+      const evaluated = yield* evaluateInLanes(payload.metrics, evaluateAttached);
+
+      const secrets = [...new Set([...agentSecrets, ...evaluated.flatMap((run) => run.secrets)])];
+
+      return {
+        metrics: evaluated.map(({ evaluation }) => {
+          const redacted = redactMetricEvaluation(evaluation, secrets);
+
+          return original.request?.story === undefined && redacted.status === 'evaluated'
+            ? Struct.omit(redacted, ['corrections'])
+            : redacted;
+        }),
+        corrections: evaluated.flatMap(({ evaluation }) =>
+          evaluation.status === 'evaluated' ? (evaluation.corrections ?? []) : [],
+        ),
+      };
     });
 
   return { evaluate };

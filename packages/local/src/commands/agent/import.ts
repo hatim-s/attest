@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import type { AgentResource, JsonValue } from '@attest/contracts';
+import type { AgentResource, CliWarning, JsonValue } from '@attest/contracts';
 
 import { discoverProject } from '../../project/discover-project.js';
 import { redactAgentResource } from '../show/redact-resource.js';
@@ -8,14 +8,20 @@ import {
   readCurlDocument,
   readImportedAgentResource,
 } from './authoring/resource-import.js';
-import { insertAgentResource } from './agent-mutation.js';
+import { saveAgentResource } from './agent-mutation.js';
 import type { CurlImportPreview } from './curl-parser.js';
 import type { AgentImportCommandOptions, AgentRequest } from './types.js';
 
 type ImportedCurlPreview = {
   request: CurlImportPreview;
-  extraction: Extract<AgentRequest<'agent.import'>, { source_type: 'curl' }>['extraction'];
-  polling?: Extract<AgentRequest<'agent.import'>, { source_type: 'curl' }>['polling'];
+  extraction?: Extract<AgentRequest<'agent.import'>, { extraction: object }>['extraction'];
+  polling?: Extract<AgentRequest<'agent.import'>, { polling: object }>['polling'];
+};
+
+type ImportedAgent = {
+  agent: AgentResource;
+  preview?: JsonValue;
+  warnings: readonly CliWarning[];
 };
 
 /** Builds the imported agent and the redacted preview shown before confirmation. */
@@ -26,7 +32,7 @@ const importAgentResource = Effect.fn('importAgentResource')(function* (
   if (request.source_type === 'json') {
     const agent = yield* readImportedAgentResource(
       request.source,
-      request.as,
+      request.agent_id,
       request.name,
       options.workingDirectory,
       options.readStdin,
@@ -35,7 +41,8 @@ const importAgentResource = Effect.fn('importAgentResource')(function* (
     return {
       agent,
       preview: agent.transport.kind === 'websocket' ? redactAgentResource(agent) : undefined,
-    } satisfies { agent: AgentResource; preview?: JsonValue };
+      warnings: [],
+    } satisfies ImportedAgent;
   }
 
   const curlSource =
@@ -51,17 +58,19 @@ const importAgentResource = Effect.fn('importAgentResource')(function* (
 
   const preview: ImportedCurlPreview = {
     request: imported.preview,
-    extraction: request.extraction,
   };
 
-  if (request.polling !== undefined) {
+  if ('extraction' in request) preview.extraction = request.extraction;
+
+  if ('polling' in request) {
     preview.polling = request.polling;
   }
 
   return {
     agent: imported.agent,
     preview,
-  } satisfies { agent: AgentResource; preview?: JsonValue };
+    warnings: imported.warnings,
+  } satisfies ImportedAgent;
 });
 
 /** Imports one canonical JSON resource or inert cURL mapping without retaining source contents. */
@@ -69,9 +78,9 @@ const runAgentImportCommand = Effect.fn('runAgentImportCommand')(function* (
   options: AgentImportCommandOptions,
 ) {
   const { request } = options;
-  const { agent, preview } = yield* importAgentResource(request, options);
+  const { agent, preview, warnings } = yield* importAgentResource(request, options);
 
-  return yield* insertAgentResource(options, agent, preview);
+  return yield* saveAgentResource(options, agent, preview, warnings);
 });
 
 export { runAgentImportCommand };

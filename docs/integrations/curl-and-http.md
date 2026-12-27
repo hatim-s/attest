@@ -1,124 +1,118 @@
-# cURL import and mapped HTTP
+# cURL and HTTP
 
-Import a captured cURL request when a JSON HTTP API does not use the native Attest envelope. Import parses the command as data without running it, replaces selected values with case input or secret references, and writes an `attest.agent` resource.
+Use this for a JSON API that does not speak the [native envelope](../cli/agents.md#the-native-envelope). You
+give Attest a cURL command that works, and say where the input goes and where the answer is.
+[Connect your agent](../cli/agents.md#a-curl-command) has a first example that you can run. This page adds
+credentials, errors, retries and limits.
 
-## Copy-paste example
+## Example
 
 ```sh
-mkdir attest-curl-guide && cd attest-curl-guide
 cat > request.curl <<'EOF'
 curl 'https://api.example.com/v1/answer' \
   -H 'Authorization: Bearer replace-me' \
   -H 'Content-Type: application/json' \
   --data-raw '{"prompt":"replace-me"}'
 EOF
-
-attest project init . --name curl-guide --non-interactive --output json
-attest agent import ./request.curl \
-  --type curl \
-  --as support-http \
+attest agent import ./request.curl --type curl --as support-http \
   --map-body /prompt=/question \
   --header-env Authorization=SUPPORT_API_TOKEN \
-  --response-pointer /answer \
-  --error-pointer /error \
-  --connect-timeout 5s \
-  --first-byte-timeout 15s \
-  --body-timeout 15s \
-  --attempt-timeout 30s \
-  --request-cap-bytes 1048576 \
-  --response-cap-bytes 1048576 \
-  --retries 2 \
-  --retry-delay 250ms \
-  --output json
-attest show agent support-http --output json
+  --response-pointer /answer --error-pointer /error \
+  --attempt-timeout 30s --retries 2 --retry-delay 250ms
+attest show agent support-http
 ```
 
-## Prerequisites
-
-- `attest` on `PATH` and an empty working directory.
-- One local UTF-8 cURL file, or `-` to read it from stdin. Remote cURL-source URLs are not supported.
-- A JSON API response and the JSON Pointer that selects its final result.
-
-## Expected files
-
-```text
-attest-curl-guide/
-├── request.curl
-├── attest.project.json
-└── attest/agents/support-http.json
-```
-
-The original cURL bytes and captured bearer value are not copied into the resource.
-
-## Expected stdout
-
-Import emits one `attest.cli-result` document with `ok: true`, `command: "agent.import"`, and a redacted definition preview. `show` emits the persisted resource; its header is a reference:
-
-```json
-"Authorization": { "from_env": "SUPPORT_API_TOKEN" }
-```
-
-The body contains `"prompt": "{{input/question}}"`, and extraction contains `"result_pointer": "/answer"`.
-
-## Cleanup
+Importing reads the file and calls nothing. The agent file holds `{ "from_env": "SUPPORT_API_TOKEN" }`, not
+the captured token. The cURL file may hold any text in place of the token, or no such header at all.
+Set the variable with the full header value, including `Bearer`, and try it:
 
 ```sh
-cd ..
-rm -rf ./attest-curl-guide
+export SUPPORT_API_TOKEN='Bearer your-real-token'
+attest agent test support-http --input '{"question":"What is your refund policy?"}'
 ```
+
+If your variable holds only the token, use `--bearer-env SUPPORT_API_TOKEN` instead of `--header-env`.
 
 ## Map the request
 
-Repeat `--map-body TARGET_JSON_POINTER=INPUT_JSON_POINTER` for every request-body field driven by a test case. A mapping must replace an existing body location; import never guesses or creates a missing path. The request above turns this test input:
+| Option                         | What it does                                                                                                                                                                 |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--map-body /prompt=/question` | Puts the input field `question` into the body field `prompt`. The body field must exist. `/prompt=` sends the whole input, for a case whose input is plain text. Repeatable. |
+| `--header-env NAME=VARIABLE`   | Reads a header from an environment variable, and adds the header if the cURL file does not have it.                                                                          |
+| `--query-env NAME=VARIABLE`    | The same for a query value.                                                                                                                                                  |
+| `--bearer-env VARIABLE`        | Sends `Authorization: Bearer` with the value of the variable.                                                                                                                |
+| `--allow-literal NAME`         | Keeps a captured value that is not a secret although its name looks like one.                                                                                                |
+| `--request-cap-bytes <n>`      | Largest request.                                                                                                                                                             |
 
-```json
-{ "question": "What is your refund policy?" }
-```
+Pointers follow [RFC 6901](https://www.rfc-editor.org/rfc/rfc6901): `/a/0/b` selects nested values, `~1` means
+`/` and `~0` means `~`. In a pointer that reads a value, such as `--response-pointer /messages/-1/content`,
+`-1` is the last entry of a list.
 
-into this foreign body:
+An input field can also be part of the URL path or of a query value. Write the placeholder in the cURL file:
+`curl 'https://api.example.com/v1/orders/{{input/order_id}}'`.
 
-```json
-{ "prompt": "What is your refund policy?" }
-```
+## Captured credentials
 
-JSON Pointers follow RFC 6901 escaping: `~1` means `/` and `~0` means `~`. A pointer of `""` selects the whole input. Use repeatable `--query-env QUERY_NAME=SOURCE_ENV` and `--header-env HEADER_NAME=SOURCE_ENV` to replace captured secret values.
+Attest refuses a captured value whose name looks like a credential. It compares whole parts of the name, so
+`monkey` is not a key.
 
-## Map the response
+| Names with a part such as                                                                   | In a header or query value                  | In a body field                                                         |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------- |
+| `authorization`, `cookie`, `credential`, `passwd`, `password`, `secret`, `token`, `api_key` | Use `--header-env` or `--query-env`         | Delete the field, and send the credential in a header                   |
+| `auth`, `jwt`, `pwd`, `sig`, `signature`, or a last part `key`                              | The same, or keep it with `--allow-literal` | Delete it, fill it with `--map-body`, or keep it with `--allow-literal` |
 
-`--response-pointer` is required in non-interactive use and must select a JSON value. Optional `--error-pointer` selects a string or `{ "message": string, "code"?: string }`; when present and non-null it becomes a native agent `error` envelope. `--trace-pointer` selects optional trace evidence, and `--remote-job-id-pointer` records a bounded provider correlation id.
+A header value that starts with `Bearer` or `Basic` belongs to the first group, whatever its name. A body field
+called only `key` is allowed.
 
-Test only after configuring the referenced environment variable:
+No list of names is complete. The preview shows every value that stays in the file, and `warnings` names them.
+Check them before you commit. Attest cannot tell whether a part of a URL path is secret.
 
-```sh
-export SUPPORT_API_TOKEN='Bearer replace-with-real-token'
-attest agent test support-http \
-  --input '{"question":"What is your refund policy?"}' \
-  --output json
-```
+## Read the reply
 
-## Supported cURL surface
+| Option                        | What it selects                                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------------------------------- |
+| `--response-pointer /answer`  | The answer. `/answer` is the default. Not needed with `--stream-format`.                            |
+| `--error-pointer /error`      | A string, or an object with `message` and an optional `code`. When present, the case fails with it. |
+| `--trace-pointer /trace`      | An Attest trace.                                                                                    |
+| `--remote-job-id-pointer /id` | An id to store with the result, so that you can find the request in the provider's logs.            |
+| `--stream-format openai-chat` | Reads a [chat stream](./polling-and-streams.md#chat-streams) instead of one JSON reply.             |
+| `--response-cap-bytes <n>`    | Largest response body.                                                                              |
 
-Import supports one URL, one method from `GET`, `POST`, `PUT`, `PATCH`, or `DELETE`, repeated unique headers, URL query values, and one literal or project-contained file-backed body. JSON, raw text, and URL-encoded form bodies are supported. Common display/compression flags such as `--silent`, `--show-error`, and `--compressed` are ignored.
+For an API that accepts a job and must be asked for the result, see [polling](./polling-and-streams.md#polling).
 
-Unsupported or unsafe flags are reported together before any project write. This includes redirects, proxies, cookies, netrc, client certificates, uploads, multipart forms, binary data, user/password flags, and shell control or expansion syntax.
+## Timeouts and retries
 
-## Security and redaction
+| Option                                      | Limit                                     |
+| ------------------------------------------- | ----------------------------------------- |
+| `--connect-timeout <duration>`              | DNS, connection and TLS.                  |
+| `--first-byte-timeout <duration>`           | Until the response headers arrive.        |
+| `--body-timeout <duration>`                 | Silence while the body arrives.           |
+| `--attempt-timeout <duration>`              | The whole attempt.                        |
+| `--retries <n>`, `--retry-delay <duration>` | Extra attempts, and the wait before each. |
 
-- Import never executes cURL or a shell. Semicolons, pipes, redirects, backticks, `$()` and `${}` are rejected.
-- Credential-shaped header/query names require an environment binding. Credential-shaped JSON or form fields are rejected because body-secret substitution is not implemented.
-- File-backed bodies must be regular, project-contained files and cannot traverse or escape through symlinks.
-  These network rules apply to every HTTP-based transport, including native HTTP, polling, and streams:
+Attest retries only when it knows that a new request is safe: the first one never left, or the server answered
+with a status that allows it. It does not retry after a timeout or a broken connection, because the agent may
+already be working. An `error` in the reply is a result, so it is not retried.
 
-- Resolved secrets require HTTPS, except on loopback endpoints.
-- Attest resolves DNS once and pins the address. It rejects private and special-use addresses, except loopback.
-- Mapped HTTP follows only bounded, method-preserving, same-origin redirects. Polling status URLs must keep the submission origin.
-- Captured secrets are discarded at import. Probe output, persisted evidence, response excerpts, and errors redact resolved secret values.
+## What the import accepts
 
-## Cancellation, retries, and stable errors
+One URL, one of `GET`, `POST`, `PUT`, `PATCH` or `DELETE`, headers, query values, and one body. The body can be
+JSON, plain text or a URL-encoded form, inline or in a file of the project (`--data @file`, `--data-binary
+@file`). `--json` works. Flags that only change what cURL prints, such as `--silent`, `--compressed` and `-N`,
+are ignored.
 
-Ctrl-C aborts DNS, connect, response, retry waits, and body reads. The CLI returns `cancelled` with exit code `130`. The whole request is also bounded by `--attempt-timeout`.
+Attest reports every flag it cannot support in one error: redirects, proxies, cookie jars, client
+certificates, uploads, multipart forms, user and password flags, and anything a shell would expand. For
+`-b` or `--cookie`, bind the header with `--header-env Cookie=COOKIE_VARIABLE`.
 
-Retries cover known pre-dispatch transport failures and fully observed retryable HTTP responses; agent-reported errors are results and are not retried. A timeout or reset after possible dispatch, failed body observation, or unconfirmed cleanup prevents replay, even when an idempotency header is configured. Use `--retries 0` for a non-idempotent direct endpoint unless the endpoint itself makes duplicate requests safe.
+The source is a file, or `-` for stdin. It is never run.
 
-See [Agent transport failures](../reference/errors.md#agent-transport-failures) for the
-`details.invocation_code` values.
+## Network rules
+
+These hold for every agent that Attest calls over HTTP or WebSocket:
+
+- A request with a secret needs HTTPS or `wss://`, except on loopback.
+- Attest refuses private and special-use addresses, except loopback. It resolves a name once and uses that
+  address.
+- Mapped HTTP follows only a few redirects, on the same origin and with the same method. Native HTTP follows
+  none.

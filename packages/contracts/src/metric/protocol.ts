@@ -2,7 +2,7 @@ import { nonnegativeIntegerSchema } from '../schema/scalars.js';
 import { looseStruct } from '../schema/objects.js';
 import * as Schema from 'effect/Schema';
 
-import { storyTurnSchema } from '../agent/protocol.js';
+import { storyContextSchema, storyCorrectionSchema } from '../agent/protocol.js';
 import { inlineArtifactSchema } from '../agent/artifact.js';
 import { jsonValueSchema } from '../project/shared.js';
 import {
@@ -72,6 +72,11 @@ const thresholdSchema = Schema.Struct({
 
 const pathValueCheckSchema = Schema.Struct({ path: pathSchema, value: jsonValueSchema });
 
+const comparisonCheckSchema = Schema.Union([
+  pathValueCheckSchema,
+  Schema.Struct({ path: pathSchema, value_from: pathSchema }),
+]);
+
 const existsCheckSchema = Schema.Struct({ path: pathSchema });
 
 const toolArgumentMatcherSchema = Schema.Union([
@@ -89,8 +94,8 @@ const spanFilterSchema = Schema.Struct({
 });
 
 const leafAssertionCheckSchema = Schema.Union([
-  Schema.Struct({ equals: pathValueCheckSchema }),
-  Schema.Struct({ contains: pathValueCheckSchema }),
+  Schema.Struct({ equals: comparisonCheckSchema }),
+  Schema.Struct({ contains: comparisonCheckSchema }),
   Schema.Struct({ regex: regexCheckSchema }),
   Schema.Struct({
     json_schema: Schema.Struct({
@@ -154,6 +159,7 @@ const assertionCheckSchema: Schema.Codec<AssertionCheck> = Schema.suspend(() =>
 
 /** Encodes the normalized metric verdict described by docs/specs/metric-contract.md. */
 const metricResultSchema = Schema.Struct({
+  corrections: Schema.optional(Schema.Array(storyCorrectionSchema)),
   score: Schema.Finite.check(Schema.isFinite()),
   pass: Schema.Boolean,
   rationale: Schema.optional(Schema.String),
@@ -167,7 +173,7 @@ const metricCaseSchema = Schema.Struct({
   id: Schema.String,
   input: jsonValueSchema,
   expected: Schema.optional(jsonValueSchema),
-  story: Schema.optional(storyTurnSchema),
+  story: Schema.optional(storyContextSchema),
   params: Schema.optional(Schema.Record(Schema.String, jsonValueSchema)),
 });
 

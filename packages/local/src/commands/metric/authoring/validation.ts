@@ -8,30 +8,13 @@ import {
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
-import { LocalError } from '../../../errors/index.js';
+import { LocalError, type RequestPointer } from '../../../errors/index.js';
 import { isSensitiveFieldName } from '../../../internal/redaction.js';
-
-const AUTHORIZATION_VALUE = /^(?:basic|bearer)\s+\S/iu;
-
-/** Locates only actual credential values, not ordinary filenames or analysis option names. */
-const credentialArgumentPosition = (argv: readonly string[]): number => {
-  for (const [index, argument] of argv.entries()) {
-    if (AUTHORIZATION_VALUE.test(argument)) return index;
-    const assignment = /^(?:--)?([^=]+)=(.+)$/u.exec(argument);
-
-    if (assignment !== null && isSensitiveFieldName(assignment[1] ?? '')) return index;
-
-    if (!argument.startsWith('-') || !isSensitiveFieldName(argument.replace(/^-+/u, ''))) {
-      continue;
-    }
-
-    const next = argv[index + 1];
-
-    if (next !== undefined && !next.startsWith('-')) return index + 1;
-  }
-
-  return -1;
-};
+import {
+  SECRET_REFERENCE_HINT,
+  assertSafeArgv,
+  assertSafeEnvironment,
+} from '../../shared/process-credentials.js';
 
 /** Rejects credential-like literals while preserving secret references for runtime resolution. */
 // BOUNDARY: Authored executable and HTTP metric definitions are checked for embedded credentials before execution.
@@ -39,18 +22,12 @@ const assertSafeMetricResource = Effect.fn('assertSafeMetricResource')(function*
   metric: MetricResource,
 ) {
   if (metric.definition.kind === 'exec') {
-    const sensitivePosition = credentialArgumentPosition(metric.definition.argv);
-
-    if (sensitivePosition >= 0) {
-      return yield* new LocalError(
-        'project_invalid',
-        'Metric argv cannot contain credential-like literals.',
-        {
-          path: `/metric/definition/argv/${sensitivePosition}`,
-          hint: 'Pass credentials through an environment secret reference.',
-        },
-      );
-    }
+    yield* assertSafeArgv({
+      argv: metric.definition.argv,
+      owner: 'Metric',
+      path: '/metric/definition/argv',
+    });
+    yield* assertSafeEnvironment(metric.definition.env, '/metric/definition/env');
 
     return;
   }
@@ -104,14 +81,14 @@ const assertSafeMetricResource = Effect.fn('assertSafeMetricResource')(function*
           'Sensitive HTTP values must use secret references.',
           {
             path: `/metric/definition/request/${section}/${name}`,
-            hint: 'Use `{ "from_env": "NAME" }` instead of a literal value.',
+            hint: SECRET_REFERENCE_HINT,
           },
         );
       }
     }
   }
 
-  const pending: Array<{ path: string; value: JsonValue }> =
+  const pending: Array<{ path: RequestPointer; value: JsonValue }> =
     request.body === undefined
       ? []
       : [{ path: '/metric/definition/request/body', value: request.body }];

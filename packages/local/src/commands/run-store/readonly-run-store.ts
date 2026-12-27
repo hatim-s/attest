@@ -10,6 +10,7 @@ import { LocalError } from '../../errors/index.js';
 import { openReadonlyRunStore, withStoreScope } from '../../store/index.js';
 import { isProjectPath } from '../../project/project-path.js';
 import { withReadCleanup } from '../../store/internal/read-cleanup.js';
+import { storeProblemMessage } from '../../store/internal/store-diagnostics.js';
 import { storeCall } from '../../store/internal/store-effect.js';
 import {
   captureRunStoreSnapshot,
@@ -23,28 +24,23 @@ type ReadonlyRunStoreFileOptions = {
 
 const unsafeStore = (path: string): LocalError =>
   new LocalError('project_read_failed', 'The project run store is not a safe file.', {
-    path,
+    file: path,
   });
 
 const toSafeStoreError = (cause: unknown, path: string): LocalError => {
   if (cause instanceof LocalError) return cause;
   const storeCode = cause instanceof StoreError ? cause.code : 'READ_FAILED';
-  const schemaFailure = storeCode === 'SCHEMA_OUTDATED' || storeCode === 'SCHEMA_TOO_NEW';
 
-  return new LocalError(
-    'project_read_failed',
-    schemaFailure
-      ? 'The project run store schema is not readable by this Attest version.'
-      : 'The project run store could not be read safely.',
-    {
-      path,
-      hint: schemaFailure
-        ? 'Use a compatible Attest writer to migrate the store, or upgrade Attest for a newer schema.'
-        : 'Check the run-store permissions and integrity, then retry.',
-      details: { store_code: storeCode },
-      cause: cause,
-    },
-  );
+  const message =
+    cause instanceof Error
+      ? storeProblemMessage(path, cause)
+      : `Could not read the run store at ${path}, so check its file and directory permissions.`;
+
+  return new LocalError('project_read_failed', message, {
+    file: path,
+    details: { store_code: storeCode },
+    cause,
+  });
 };
 
 /** Opens an anchored snapshot and closes its database before removing copied data. */

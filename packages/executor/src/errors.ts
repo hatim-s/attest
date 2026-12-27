@@ -6,6 +6,8 @@ import {
   type WebSocketErrorClassification,
 } from '@attest/contracts';
 
+import type { CutText } from './internal/cut-text.js';
+
 /** Transport facts a failure carries from the transport up to the attempt that records it. */
 type AgentInvocationErrorDetails = {
   /** Status of the HTTP response that caused the failure. */
@@ -14,6 +16,8 @@ type AgentInvocationErrorDetails = {
   rawExcerpt?: RawExcerpt;
   /** Server-requested delay parsed from Retry-After. */
   retryAfterMs?: number;
+  /** Set when the transport knows another attempt cannot resolve the failure. */
+  retryable?: false;
   /** Replay is unsafe after application evidence or uncertain dispatch/cleanup.
    * This conservative flag does not prove that remote application execution started. */
   applicationStarted?: boolean;
@@ -27,7 +31,7 @@ type AgentInvocationErrorDetails = {
  */
 type AgentInvocationErrorEvidence = {
   /** Process evidence from a managed agent that failed before it became ready. */
-  diagnostics?: { exitCode?: number; stderrExcerpt?: string };
+  diagnostics?: { exitCode?: number; stderrExcerpt?: CutText };
   /** The complete Cause this failure came from, including cleanup annotations. */
   effectCause?: Cause.Cause<unknown>;
   /** The failed sandbox stop that followed this failure. */
@@ -60,9 +64,10 @@ class AgentInvocationError extends AttestError {
   declare readonly httpStatus?: number;
   declare readonly rawExcerpt?: RawExcerpt;
   declare readonly retryAfterMs?: number;
+  declare readonly retryable?: false;
   declare readonly applicationStarted?: boolean;
   declare readonly classification?: WebSocketErrorClassification;
-  declare readonly diagnostics?: { exitCode?: number; stderrExcerpt?: string };
+  declare readonly diagnostics?: { exitCode?: number; stderrExcerpt?: CutText };
   declare readonly effectCause?: Cause.Cause<unknown>;
   declare readonly sandboxCleanupCause?: Cause.Cause<unknown>;
   declare readonly sandboxPostRunError?: AgentInvocationError;
@@ -83,6 +88,8 @@ class AgentInvocationError extends AttestError {
     if (options.httpStatus !== undefined) this.httpStatus = options.httpStatus;
 
     if (options.rawExcerpt !== undefined) this.rawExcerpt = options.rawExcerpt;
+
+    if (options.retryable === false) this.retryable = false;
 
     if (options.retryAfterMs !== undefined) this.retryAfterMs = options.retryAfterMs;
 

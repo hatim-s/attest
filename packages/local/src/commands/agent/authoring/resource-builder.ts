@@ -1,8 +1,18 @@
-import { AGENT_RESOURCE_SCHEMA_ID, type AgentResource } from '@attest/contracts';
+import {
+  AGENT_RESOURCE_SCHEMA_ID,
+  mapsInput,
+  parseWithSchema,
+  resourceIdSchema,
+  type AgentResource,
+  type HttpRequestTemplate,
+  type StreamFormat,
+} from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
+import { parseJsonText } from '../../../internal/source-text.js';
 import { LocalError } from '../../../errors/index.js';
 import type { Mutable } from '../../shared/authored-object.js';
+import { invalidRequest } from '../../shared/invalid-request.js';
 import { parseArgvJson, parseDuration } from '../../shared/authoring-parsing.js';
 import {
   parseJsonValues,
@@ -11,12 +21,17 @@ import {
   parseTcpReadiness,
   tokenizeCommand,
 } from './input-parsers.js';
-import { parseNameValuePairs, parseSecretBindings } from '../../shared/secret-bindings.js';
+import {
+  parseNameValuePairs,
+  parseProcessEnvironment,
+  parseSecretBindings,
+} from '../../shared/secret-bindings.js';
 import { validateAssembledAgent } from './resource-validation.js';
 import type { AgentAddFields } from './types.js';
 import {
   AGENT_ADD_FLAGS,
   COMMON_AUTHORING_FIELDS,
+  FRESH_CWD_CONFLICTS,
   TRANSPORT_AUTHORING_FIELDS,
   TRANSPORT_SELECTORS,
   type TransportSelection,
@@ -25,13 +40,42 @@ import {
 const fieldIsProvided = (value: AgentAddFields[keyof AgentAddFields]): boolean =>
   value !== undefined && (!Array.isArray(value) || value.length > 0);
 
+const flagOf = (field: keyof AgentAddFields): `--${string}` => `--${AGENT_ADD_FLAGS[field]}`;
+
+/** The flags that name a command to start. */
+const COMMAND_SELECTORS = new Set<keyof AgentAddFields>([
+  'argvJson',
+  'nativeCommand',
+  'backgroundCommand',
+  'jsonlCommand',
+]);
+
+/** Says which transport takes a flag that the chosen one does not. */
+const incompatibleFieldHint = (
+  field: keyof AgentAddFields,
+  selected: TransportSelection,
+): string => {
+  const owners = TRANSPORT_SELECTORS.filter(([, transport]) =>
+    TRANSPORT_AUTHORING_FIELDS[transport].has(field),
+  ).map(([selector]) => selector);
+
+  const flags = new Intl.ListFormat('en', { type: 'disjunction' }).format(owners.map(flagOf));
+
+  if (owners.every((owner) => COMMAND_SELECTORS.has(owner)))
+    return `${flagOf(field)} needs an agent that is a command. Add it with ${flags}, or leave ${flagOf(field)} out.`;
+
+  return selected === 'native_http'
+    ? '--native-http takes no mapping. Use attest agent import --type curl.'
+    : `${flagOf(field)} works with ${flags}.`;
+};
+
 /** Rejects every flag that the selected transport would otherwise silently discard. */
 const assertApplicableAuthoringFlags = Effect.fn('assertApplicableAuthoringFlags')(function* (
   fields: AgentAddFields,
   selected: TransportSelection,
 ) {
   const allowed = TRANSPORT_AUTHORING_FIELDS[selected];
-  const incompatibleOptions: string[] = [];
+  const incompatibleFields: (keyof AgentAddFields)[] = [];
 
   // SAFETY: AGENT_ADD_FLAGS lists exactly the authored AgentAddFields keys.
   for (const field of Object.keys(AGENT_ADD_FLAGS) as (keyof AgentAddFields)[]) {
@@ -40,19 +84,25 @@ const assertApplicableAuthoringFlags = Effect.fn('assertApplicableAuthoringFlags
       !COMMON_AUTHORING_FIELDS.has(field) &&
       !allowed.has(field)
     ) {
-      incompatibleOptions.push(`--${AGENT_ADD_FLAGS[field]}`);
+      incompatibleFields.push(field);
     }
   }
 
-  if (incompatibleOptions.length > 0) {
-    incompatibleOptions.sort();
+  if (incompatibleFields.length > 0) {
+    const incompatibleOptions = incompatibleFields.map(flagOf).toSorted();
+
+    const chosen = TRANSPORT_SELECTORS.find(
+      ([field, transport]) => transport === selected && fields[field] !== undefined,
+    )?.[0];
 
     return yield* new LocalError(
       'cli_usage',
-      `Options ${incompatibleOptions.join(', ')} are not valid for this transport.`,
+      `${chosen === undefined ? 'This transport' : flagOf(chosen)} does not take ${incompatibleOptions.join(', ')}.`,
       {
         path: incompatibleOptions[0],
-        hint: 'Remove the incompatible options or select the transport that owns them.',
+        hint: [
+          ...new Set(incompatibleFields.map((field) => incompatibleFieldHint(field, selected))),
+        ].join('\n'),
         details: { incompatible_options: incompatibleOptions },
       },
     );
@@ -74,7 +124,7 @@ const assertApplicableAuthoringFlags = Effect.fn('assertApplicableAuthoringFlags
   }
 });
 
-/** Builds the one readiness probe a background agent was given. */
+/** Builds the one readiness check a background agent was given. */
 const backgroundReadiness = Effect.fn('backgroundReadiness')(function* (
   fields: AgentAddFields,
 ): Effect.fn.Return<
@@ -90,6 +140,175 @@ const backgroundReadiness = Effect.fn('backgroundReadiness')(function* (
   return { kind: 'stderr', pattern: fields.readinessStderr ?? '' };
 });
 
+const STREAM_BODY_EXAMPLES: Record<StreamFormat, string> = {
+  'openai-chat':
+    '{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"{{input}}"}]}',
+  'ai-sdk-ui':
+    '{"messages":[{"id":"attest","role":"user","parts":[{"type":"text","text":"{{input}}"}]}]}',
+  'anthropic-messages':
+    '{"model":"claude-haiku-5-5","stream":true,"max_tokens":512,"messages":[{"role":"user","content":"{{input}}"}]}',
+};
+
+type StreamTransport = Extract<AgentResource['transport'], { kind: 'stream' }>;
+
+/** Builds a custom stream mapping or a named preset with an explicit request body. */
+const buildStreamTransport = Effect.fn('buildStreamTransport')(function* (
+  url: string,
+  fields: AgentAddFields,
+  { headers }: Pick<HttpRequestTemplate, 'headers'>,
+): Effect.fn.Return<StreamTransport, LocalError> {
+  const { streamFormat } = fields;
+
+  const example =
+    streamFormat === undefined
+      ? '{"messages":[{"role":"user","content":"{{input}}"}]}'
+      : STREAM_BODY_EXAMPLES[streamFormat];
+
+  const hint = `Example --body '${example}'`;
+
+  if (streamFormat !== undefined && fields.body === undefined)
+    return yield* new LocalError('cli_usage', `--stream-format ${streamFormat} requires --body.`, {
+      path: '--body',
+      hint,
+    });
+
+  const body =
+    fields.body === undefined
+      ? '{{request}}'
+      : yield* parseJsonText(fields.body, { path: '--body', hint });
+
+  const request = { url, method: 'POST' as const, body, headers };
+  const stream = { kind: 'stream' as const, lifecycle: 'external' as const, request };
+
+  if (streamFormat !== undefined) {
+    if (
+      [
+        fields.streamFraming,
+        fields.eventName,
+        fields.terminalPointer,
+        fields.terminalValues,
+        fields.incrementalOutputPointer,
+        fields.incrementalOutputMode,
+        fields.responsePointer,
+        fields.errorPointer,
+        fields.tracePointer,
+      ].some((option) => option !== undefined)
+    )
+      return yield* new LocalError(
+        'cli_usage',
+        '--stream-format cannot be combined with custom stream mapping flags.',
+      );
+
+    return { ...stream, format: streamFormat };
+  }
+
+  return {
+    ...stream,
+    format: 'custom',
+    framing: fields.streamFraming ?? 'sse',
+    event_name: fields.eventName,
+    terminal_pointer: fields.terminalPointer ?? '/type',
+    terminal_values: yield* parseJsonValues(
+      fields.terminalValues ?? ['"result"'],
+      '--terminal-value',
+    ),
+    result_pointer: fields.responsePointer ?? '/output',
+    error_pointer: fields.errorPointer,
+    trace_pointer: fields.tracePointer,
+    incremental_output_pointer: fields.incrementalOutputPointer,
+    incremental_output_mode:
+      fields.incrementalOutputPointer === undefined
+        ? undefined
+        : (fields.incrementalOutputMode ?? 'text'),
+  };
+});
+
+type CliTransport = Extract<AgentResource['transport'], { kind: 'native_cli' | 'mapped_cli' }>;
+
+/** Applies shared foreground CLI fields and selects one stdout contract. */
+const buildCliTransport = Effect.fn('buildCliTransport')(function* (
+  fields: AgentAddFields,
+  env: CliTransport['env'],
+): Effect.fn.Return<CliTransport, LocalError> {
+  const argv =
+    fields.argvJson === undefined
+      ? yield* tokenizeCommand(fields.nativeCommand ?? '')
+      : yield* parseArgvJson(fields.argvJson);
+
+  const stdout = fields.stdout ?? 'native';
+
+  const conflictingField = fields.freshCwd
+    ? FRESH_CWD_CONFLICTS.find((field) => fields[field] !== undefined)
+    : undefined;
+
+  if (conflictingField !== undefined)
+    return yield* new LocalError(
+      'cli_usage',
+      `--fresh-cwd cannot be combined with --${AGENT_ADD_FLAGS[conflictingField]}.`,
+      { path: '--fresh-cwd' },
+    );
+
+  const sandbox =
+    fields.sandboxJson === undefined ? undefined : yield* parseSandboxJson(fields.sandboxJson);
+
+  const cwd = fields.freshCwd ? { fresh: true as const } : fields.cwd;
+  const common = { argv, env, cwd, sandbox, lifecycle: 'per_case' as const };
+
+  const hasPointers = [fields.responsePointer, fields.errorPointer, fields.tracePointer].some(
+    (field) => field !== undefined,
+  );
+
+  if (stdout !== 'json' && hasPointers)
+    return yield* new LocalError(
+      'cli_usage',
+      'Response, error and trace pointers require --stdout json.',
+    );
+
+  if (stdout === 'native') {
+    if (fields.stdin !== undefined)
+      return yield* new LocalError('cli_usage', '--stdin requires --stdout text or --stdout json.');
+
+    if (argv.some(mapsInput))
+      return yield* new LocalError(
+        'cli_usage',
+        'Native CLI arguments cannot use input placeholders. Use --stdout text or --stdout json.',
+        {
+          path: '--argv-json',
+        },
+      );
+
+    return { ...common, kind: 'native_cli' };
+  }
+
+  const template = fields.stdin;
+
+  const stdin =
+    template === undefined
+      ? undefined
+      : yield* parseJsonText(template, { path: '--stdin' }).pipe(
+          Effect.orElseSucceed(() => template),
+        );
+
+  if (stdin !== undefined && !mapsInput(stdin) && !argv.some(mapsInput))
+    return yield* new LocalError('cli_usage', 'stdin must map case input when argv does not.', {
+      path: '--stdin',
+    });
+
+  const mapped = { ...common, kind: 'mapped_cli' as const, stdin };
+
+  if (stdout === 'text') return { ...mapped, stdout };
+
+  const extraction = hasPointers
+    ? {
+        result_pointer: fields.responsePointer,
+        error_pointer: fields.errorPointer,
+        trace_pointer: fields.tracePointer,
+      }
+    : undefined;
+
+  return { ...mapped, stdout, extraction };
+});
+
 /** Normalizes non-interactive or wizard-populated add fields into one resource. */
 const createAgentResource = Effect.fn('createAgentResource')(function* (fields: AgentAddFields) {
   const selections = TRANSPORT_SELECTORS.flatMap(([field, selection]) =>
@@ -101,8 +320,7 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
       selections.length === 0 ? 'cli_missing_input' : 'cli_usage',
       'Select exactly one agent transport.',
       {
-        path: '--argv-json',
-        hint: 'Pass one of `--argv-json`, `--native-command`, `--native-http`, `--background-command`, `--jsonl-command`, `--stream-url`, `--websocket-url`, or `--callback-trigger-url`.',
+        hint: 'Pass one of `--argv-json`, `--native-command`, `--native-http`, `--background-command`, `--jsonl-command`, `--stream-url`, `--websocket-url`, or `--callback-trigger-url`. For any other JSON API, save a cURL command that calls it in a file and run `attest agent import <file> --as <agent-id>`.',
         details: {
           selected_transports: selections,
         },
@@ -117,15 +335,13 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
 
   const name = fields.name?.trim() || fields.agentId;
 
-  const processEnvironment =
-    fields.env === undefined || fields.env.length === 0
-      ? {}
-      : { env: yield* parseSecretBindings(fields.env, '--env') };
+  const env = yield* parseProcessEnvironment(fields);
+  const processEnvironment = env === undefined ? {} : { env };
 
   const headers =
     fields.headerEnv === undefined || fields.headerEnv.length === 0
       ? {}
-      : { headers: yield* parseSecretBindings(fields.headerEnv, '--header-env') };
+      : { headers: yield* parseSecretBindings(fields.headerEnv, { path: '--header-env' }) };
 
   let transport: AgentResource['transport'];
 
@@ -146,19 +362,17 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
     const listenPort = port === undefined ? undefined : Number(port);
 
     const triggerHeaders = {
-      ...(yield* parseNameValuePairs(
-        fields.header ?? [],
-        '--header',
-        'Use NAME=VALUE for a trigger header.',
-      )),
+      ...(yield* parseNameValuePairs(fields.header ?? [], {
+        path: '--header',
+        expected: 'NAME=VALUE for a trigger header',
+      })),
       ...headers.headers,
     };
 
-    const triggerQuery = yield* parseNameValuePairs(
-      fields.query ?? [],
-      '--query',
-      'Use NAME=VALUE for a trigger query value.',
-    );
+    const triggerQuery = yield* parseNameValuePairs(fields.query ?? [], {
+      path: '--query',
+      expected: 'NAME=VALUE for a trigger query value',
+    });
 
     type CallbackTransport = Extract<AgentResource['transport'], { kind: 'callback' }>;
 
@@ -216,7 +430,7 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
     if (readiness.length !== 1 || fields.invokeUrl === undefined) {
       return yield* new LocalError(
         'cli_missing_input',
-        'Background agents require invoke URL and exactly one readiness probe.',
+        'A background agent needs an invoke URL and exactly one readiness check.',
         {
           path: '--invoke-url',
           hint: 'Pass --invoke-url plus one of --readiness-http, --readiness-tcp, or --readiness-stderr.',
@@ -271,36 +485,7 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
 
     if (fields.cwd !== undefined) transport = { ...transport, cwd: fields.cwd };
   } else if (fields.streamUrl !== undefined) {
-    transport = {
-      kind: 'stream',
-      lifecycle: 'external',
-      framing: fields.streamFraming ?? 'sse',
-      request: {
-        url: fields.streamUrl,
-        method: 'POST',
-        body: '{{request}}',
-        ...headers,
-      },
-      terminal_pointer: fields.terminalPointer ?? '/type',
-      terminal_values: yield* parseJsonValues(
-        fields.terminalValues ?? ['"result"'],
-        '--terminal-value',
-      ),
-      result_pointer: fields.responsePointer ?? '/output',
-    };
-
-    if (fields.eventName !== undefined) transport = { ...transport, event_name: fields.eventName };
-
-    if (fields.errorPointer !== undefined)
-      transport = { ...transport, error_pointer: fields.errorPointer };
-
-    if (fields.tracePointer !== undefined)
-      transport = { ...transport, trace_pointer: fields.tracePointer };
-
-    if (fields.incrementalOutputPointer !== undefined) {
-      transport = { ...transport, incremental_output_pointer: fields.incrementalOutputPointer };
-      transport = { ...transport, incremental_output_mode: fields.incrementalOutputMode ?? 'text' };
-    }
+    transport = yield* buildStreamTransport(fields.streamUrl, fields, headers);
   } else if (fields.webSocketUrl !== undefined) {
     const lifecycle = fields.webSocketLifecycle ?? 'per_run';
     transport = {
@@ -337,20 +522,7 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
     if (fields.tracePointer !== undefined)
       transport = { ...transport, trace_pointer: fields.tracePointer };
   } else {
-    transport = {
-      kind: 'native_cli' as const,
-      lifecycle: 'per_case' as const,
-      argv:
-        fields.argvJson === undefined
-          ? yield* tokenizeCommand(fields.nativeCommand ?? '')
-          : yield* parseArgvJson(fields.argvJson),
-      ...processEnvironment,
-    };
-
-    if (fields.cwd !== undefined) transport = { ...transport, cwd: fields.cwd };
-
-    if (fields.sandboxJson !== undefined)
-      transport = { ...transport, sandbox: yield* parseSandboxJson(fields.sandboxJson) };
+    transport = yield* buildCliTransport(fields, env);
   }
 
   const resource: Mutable<AgentResource> = {
@@ -368,6 +540,14 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
     resource.redaction = {
       headers: fields.headerEnv.map((binding) => binding.slice(0, binding.indexOf('='))),
     };
+  }
+
+  const id = parseWithSchema(resourceIdSchema, resource.id);
+
+  if (!id.ok) {
+    const issues = id.error.issues.map((issue) => ({ ...issue, path: ['id'] }));
+
+    return yield* invalidRequest({ command: 'agent.add', document: resource, issues });
   }
 
   return yield* validateAssembledAgent(resource, 'Agent values do not match the resource schema.');

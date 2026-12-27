@@ -3,6 +3,8 @@ import {
   PROJECT_SCHEMA_ID,
   AGENT_RESOURCE_SCHEMA_ID,
   TEST_RESOURCE_SCHEMA_ID,
+  METRIC_RESOURCE_SCHEMA_ID,
+  type MetricResource,
   COMMAND_REQUEST_SCHEMA_ID,
   type PortableProjectBundle,
 } from '@attest/contracts';
@@ -25,12 +27,19 @@ const bundle = (): PortableProjectBundle => {
     },
   };
 
+  const metric: MetricResource = {
+    schema: METRIC_RESOURCE_SCHEMA_ID,
+    id: 'present',
+    name: 'Present',
+    definition: { kind: 'assertion', assertions: [{ exists: { path: '$.output' } }] },
+  };
+
   const test = {
     schema: TEST_RESOURCE_SCHEMA_ID,
     id: 'test',
     name: 'Test',
     agent_id: 'agent',
-    metrics: [],
+    metrics: [{ metric_id: metric.id }],
     datasets: [],
     cases: [{ id: 'one', input: { prompt: 'hello' } }],
   };
@@ -57,17 +66,25 @@ const bundle = (): PortableProjectBundle => {
         },
       ],
       datasets: [],
-      metrics: [],
+      metrics: [
+        {
+          id: metric.id,
+          schema: metric.schema,
+          path: 'attest/metrics/present.json',
+          content_hash: contentHash(metric),
+        },
+      ],
     },
   };
 
   return {
     schema: 'attest.project-bundle.v1',
-    resources: { project, agents: [agent], tests: [test], datasets: [], metrics: [] },
+    resources: { project, agents: [agent], tests: [test], datasets: [], metrics: [metric] },
     files: {
       'attest.project.json': JSON.stringify(project),
       'attest/agents/agent.json': JSON.stringify(agent),
       'attest/tests/test.json': JSON.stringify(test),
+      'attest/metrics/present.json': JSON.stringify(metric),
     },
   };
 };
@@ -78,7 +95,7 @@ describe('portable project resolution', () => {
 
     const run = resolveEvalRun(
       project,
-      { schema: COMMAND_REQUEST_SCHEMA_ID, command: 'eval.run', all: true, output: 'json' },
+      { schema: COMMAND_REQUEST_SCHEMA_ID, command: 'eval.run', all: true },
       { argv: ['attest', 'cloud', 'run'] },
     );
 

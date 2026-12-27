@@ -99,6 +99,26 @@
             {
               "additionalProperties": false,
               "properties": {
+                "history": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "input": {},
+                      "output": {},
+                      "turn_id": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "turn_id",
+                      "input",
+                      "output"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
                 "turn_id": {
                   "minLength": 1,
                   "type": "string"
@@ -111,7 +131,8 @@
               },
               "required": [
                 "turn_id",
-                "turn_index"
+                "turn_index",
+                "history"
               ],
               "type": "object"
             },

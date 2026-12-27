@@ -12,7 +12,7 @@ if (!heartbeatFile) {
   throw new Error('ORPHAN_HEARTBEAT_FILE is required');
 }
 
-const detachedProgram = `const { appendFileSync } = require('node:fs'); const file = process.argv[1]; setInterval(() => appendFileSync(file, 'beat\\n'), 200);`;
+const detachedProgram = `const { appendFileSync } = require('node:fs'); const file = process.argv[1]; setInterval(() => appendFileSync(file, 'beat\\n'), 200); setTimeout(() => process.exit(0), 60_000);`;
 
 let handled = false;
 
@@ -34,4 +34,7 @@ process.on('SIGTERM', () => {
   setTimeout(() => process.exit(0), 600);
 });
 
-setInterval(() => undefined, 60_000);
+// A test must not stop this agent before the handler above exists.
+appendFileSync(heartbeatFile, 'READY\n');
+
+setTimeout(() => process.exit(0), 60_000);

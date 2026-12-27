@@ -1,17 +1,19 @@
 import type {
   AgentResource,
+  CaseDetail,
+  ChangeResult,
   CliWarning,
   DatasetResource,
   MetricResource,
   ProjectManifest,
+  RunDetail,
+  StoredRun,
   TestCase,
   TestResource,
   JsonValue,
 } from '@attest/contracts';
-import type { RunRecord, TabularImportResult } from '@attest/core';
 
 import type { NativeAgentConnectionResult } from '../agent/adapter/test-native-agent.js';
-import type { SemanticProjectOperation } from '../../project/transaction/index.js';
 
 type CommandResult<Operation extends string, Result> = {
   operation: Operation;
@@ -28,16 +30,8 @@ type ProjectCounts = {
   tests: number;
 };
 
-type ProjectInitResult = {
-  committed: boolean;
-  dry_run: boolean;
-  operations: readonly SemanticProjectOperation[];
-  project: {
-    id: string;
-    name: string;
-    root: string;
-  };
-};
+/** Creating a project is a change that also says where the project is. */
+type ProjectInitResult = ChangeResult & Required<Pick<ChangeResult, 'project'>>;
 
 type ProjectShowResult = {
   project: ProjectManifest;
@@ -51,47 +45,48 @@ type ProjectValidateResult = {
   valid: true;
 };
 
-type AgentListItem = Pick<AgentResource, 'id' | 'name' | 'schema'> & {
+type AgentListItem = Pick<AgentResource, 'id' | 'name'> & {
   transport: AgentResource['transport']['kind'];
 };
 
-type DatasetListItem = Pick<DatasetResource, 'case_count' | 'id' | 'name' | 'schema'>;
+type DatasetListItem = Pick<DatasetResource, 'case_count' | 'id' | 'name'>;
 
-type MetricListItem = Pick<MetricResource, 'id' | 'name' | 'schema'> & {
+type MetricListItem = Pick<MetricResource, 'id' | 'name'> & {
   kind: MetricResource['definition']['kind'];
 };
 
-type RunListItem = Omit<RunRecord, 'configJson'>;
-
-type TestListItem = Pick<TestResource, 'agent_id' | 'id' | 'name' | 'schema'> & {
+type TestListItem = Pick<TestResource, 'agent_id' | 'id' | 'name'> & {
   case_count: number;
   dataset_count: number;
   metric_count: number;
 };
 
 type ResourceListResult =
-  | { items: readonly AgentListItem[]; resource_type: 'agents' }
-  | { items: readonly DatasetListItem[]; resource_type: 'datasets' }
-  | { items: readonly MetricListItem[]; resource_type: 'metrics' }
-  | { items: readonly RunListItem[]; resource_type: 'runs' }
-  | { items: readonly TestListItem[]; resource_type: 'tests' };
+  | { items: readonly AgentListItem[]; resource_type: 'agent' }
+  | { items: readonly DatasetListItem[]; resource_type: 'dataset' }
+  | { items: readonly MetricListItem[]; resource_type: 'metric' }
+  | { items: readonly StoredRun[]; resource_type: 'run' }
+  | { items: readonly TestListItem[]; resource_type: 'test' };
 
-type ResourceShowResult = {
-  resource: JsonValue;
-  resource_type: string;
-};
+type ResourceShowResult =
+  | { resource: JsonValue; resource_type: 'agent' | 'dataset' | 'metric' | 'test' }
+  | { resource: RunDetail; resource_type: 'run' }
+  | { resource: CaseDetail; resource_type: 'case' };
 
 type TestCaseListResult = {
-  items: readonly Pick<TestCase, 'id' | 'tags'>[];
+  items: readonly { folder?: string; id: string; tags?: TestCase['tags'] }[];
+  resource_type: 'case';
   test_id: string;
 };
 
 type TestCaseShowResult = {
-  case: TestCase;
+  resource: TestCase;
+  resource_type: 'case';
   test_id: string;
 };
 
 type AgentTestResult = NativeAgentConnectionResult & {
+  /** Run id of the saved test when the caller passed --record. */
   recorded_run_id?: string;
 };
 
@@ -106,51 +101,20 @@ type MetricTestResult =
   | {
       evaluation: JsonValue;
       executed: true;
+      /** Whether the metric agreed with the fixture. The command exits 1 when it did not. */
+      matched: boolean;
       expected_pass: boolean;
+      actual_pass: boolean;
       fixture_valid: true;
       kind: 'assertion' | 'exec';
       metric_id: string;
     };
 
-type MutationResource = {
-  id: string;
-  type: 'dataset' | 'metric' | 'test' | 'test_case';
-};
-
-type MutationImportResult = Pick<
-  TabularImportResult,
-  'counts' | 'decisions' | 'format' | 'preview'
-> & {
-  source_content_hash: string;
-};
-
-type SharedDatasetPreview = {
-  affected_tests: readonly string[];
-  import: MutationImportResult | null;
-  operations: readonly SemanticProjectOperation[];
-  project_hash_after: string;
-  project_hash_before: string;
-};
-
-type MutationResult = {
-  affected_tests?: readonly string[];
-  committed: boolean;
-  dry_run: boolean;
-  import?: MutationImportResult;
-  imported_case_count?: number;
-  import_preview?: JsonValue;
-  next_command?: string;
-  operations: readonly SemanticProjectOperation[];
-  resource?: MutationResource;
-  shared_dataset_preview?: SharedDatasetPreview;
-  warnings?: readonly string[];
-};
-
 type ApplicationCommandResult =
   | CommandResult<'agent-test', AgentTestResult>
   | CommandResult<'list', ResourceListResult>
   | CommandResult<'metric-test', MetricTestResult>
-  | CommandResult<'mutation', MutationResult>
+  | CommandResult<'mutation', ChangeResult>
   | CommandResult<'project-init', ProjectInitResult>
   | CommandResult<'project-show', ProjectShowResult>
   | CommandResult<'project-validate', ProjectValidateResult>
@@ -163,14 +127,11 @@ export {
   type ApplicationCommandResult,
   type CommandResult,
   type MetricTestResult,
-  type MutationImportResult,
-  type MutationResult,
   type ProjectInitResult,
   type ProjectShowResult,
   type ProjectValidateResult,
   type ResourceListResult,
   type ResourceShowResult,
-  type RunListItem,
   type TestCaseListResult,
   type TestCaseShowResult,
 };

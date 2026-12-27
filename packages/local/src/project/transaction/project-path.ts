@@ -16,7 +16,7 @@ const resolveSafeProjectPath = Effect.fn('resolveSafeProjectPath')(function* (
   path: string,
 ) {
   const problem = (kind: ContainedPathProblem): ProjectTransactionError =>
-    new ProjectTransactionError('project_invalid', PROBLEM_MESSAGES[kind], { path });
+    new ProjectTransactionError('project_invalid', PROBLEM_MESSAGES[kind], { file: path });
 
   if (path !== 'attest.project.json' && !path.startsWith('attest/'))
     return yield* Effect.fail(problem('invalid'));

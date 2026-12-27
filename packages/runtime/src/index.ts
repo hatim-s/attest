@@ -39,3 +39,11 @@ export {
   type ResolvedEvalCase,
   type ResolvedEvalPlan,
 } from './eval/index.js';
+
+export { writeModelTurn } from './eval/model-turn-writer.js';
+
+export { toSelectionResult } from './eval/normalization.js';
+
+export { evaluatePassGates } from './eval/pass-gates.js';
+
+export { metricError, skippedNoOutput } from './metrics/metric-evaluation.js';

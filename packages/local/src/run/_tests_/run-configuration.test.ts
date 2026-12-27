@@ -1,16 +1,22 @@
+import type { EvalTerminalFailureFactory } from '@attest/runtime';
 import * as Deferred from 'effect/Deferred';
 import * as Fiber from 'effect/Fiber';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
-import { EvalApplicationCompletion } from '../../commands/eval/eval-application.js';
+import {
+  EvalApplication,
+  EvalApplicationCompletion,
+} from '../../commands/eval/eval-application.js';
 import { applicationStore } from '../../commands/eval/eval-application-store.js';
 import { evalApplicationFixture, openSharedEvalApplication } from './eval-application-fixture.js';
 import { withEvalApplication } from '../../commands/eval/eval-application.js';
-import { createClient } from '@libsql/client';
 import { valueFromExit } from '../../internal/effect-exit.js';
+import { currentProcessOwner, type ProcessOwner } from '../../internal/process-presence.js';
 import * as Effect from 'effect/Effect';
+import { rmSync } from 'node:fs';
 import {
   access,
+  mkdir,
   mkdtemp,
   readFile,
   readdir,
@@ -19,6 +25,7 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -40,12 +47,13 @@ import {
   type TestCase,
   type TestResource,
 } from '@attest/contracts';
-import { diffRuns } from '@attest/core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { diffRuns, StoreError } from '@attest/core';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { resolveEvalRun } from '../../commands/eval/eval-resolver.js';
 import { candidateFromLoadedProject } from '../../commands/project/load-command-project.js';
 import { runProjectInitCommand } from '../../commands/project/project-init-command.js';
-import { REDACTED } from '../../internal/redaction.js';
+import { REDACTED } from '@attest/executor/invoke';
 import { loadProject } from '../../project/project-loader/index.js';
 import { applyProjectMutation } from '../../project/transaction/transactional-writer.js';
 import { openTestStore as openStore, run as executeB2 } from '../../store/_tests_/b1-fixture.js';
@@ -103,7 +111,7 @@ const testResource = (id: string, metricId: string, cases: TestCase[]): TestReso
 });
 
 /** Builds the failure envelope the CLI would build, from contract schemas only. */
-const terminalFailure = (code: 'cancelled' | 'run_failed', message: string): EvalFinalResultData =>
+const terminalFailure: EvalTerminalFailureFactory = (code, message) =>
   parseWithSchemaSync(evalFinalResultDataSchema, {
     exit_code: code === 'cancelled' ? 130 : 4,
     result: {
@@ -188,12 +196,15 @@ const createEvalProject = async (options: EvalProjectOptions = {}): Promise<stri
 };
 
 /** Builds the eval run operation for one selection; callers choose which application runs it. */
-const evalRun = (root: string, selection: Partial<EvalRunRequest>) =>
+const evalRun = (
+  root: string,
+  selection: Partial<EvalRunRequest>,
+  overrides: Partial<Parameters<typeof runConfiguration>[1]> = {},
+) =>
   runConfiguration(
     parseWithSchemaSync(evalRunRequestSchema, {
       schema: COMMAND_REQUEST_SCHEMA_ID,
       command: 'eval.run',
-      output: 'json',
       ...selection,
     }),
     {
@@ -201,6 +212,7 @@ const evalRun = (root: string, selection: Partial<EvalRunRequest>) =>
       signal: new AbortController().signal,
       terminalFailure,
       workingDirectory: root,
+      ...overrides,
     },
   );
 
@@ -236,6 +248,93 @@ afterEach(async () => {
 });
 
 describe('runConfiguration', () => {
+  it('runs a different agent against the same case without editing the project', async () => {
+    const root = await createEvalProject();
+    await writeFile(join(root, 'alternate.mjs'), ECHO_AGENT.replace('request.input', "'London'"));
+    const loaded = await Effect.runPromiseExit(loadProject({ project: root })).then(valueFromExit);
+    const [original] = loaded.agents;
+
+    if (original === undefined || original.transport.kind !== 'native_cli')
+      throw new Error('Expected a native fixture agent.');
+    const candidate = candidateFromLoadedProject(loaded);
+    await Effect.runPromiseExit(
+      applyProjectMutation({
+        projectRoot: root,
+        candidate: {
+          ...candidate,
+          tests: candidate.tests.map((test) => ({ ...test, turn_writer: { agent_id: 'writer' } })),
+          agents: [
+            ...candidate.agents,
+            { ...original, id: 'writer' },
+            {
+              ...original,
+              id: 'alternate',
+              transport: { ...original.transport, argv: [process.execPath, './alternate.mjs'] },
+            },
+          ],
+        },
+      }),
+    ).then(valueFromExit);
+
+    const authoredPaths = (
+      await readdir(join(root, 'attest'), { recursive: true, withFileTypes: true })
+    )
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name));
+
+    const paths = [join(root, 'attest.project.json'), ...authoredPaths];
+    const before = await Promise.all(paths.map((path) => readFile(path)));
+    const base = await runEval(root, { test_ids: ['smoke'] });
+
+    const override = await runEval(root, {
+      test_ids: ['smoke'],
+      agent_id: 'alternate',
+      baseline_run_id: base.runId,
+    });
+
+    expect(base.final).toMatchObject({
+      exit_code: 0,
+      result: { result: { agent_ids: ['support'] } },
+    });
+    expect(override.final).toMatchObject({
+      exit_code: 1,
+      result: { result: { agent_ids: ['alternate'], baseline_run_id: base.runId } },
+    });
+    expect(await Promise.all(paths.map((path) => readFile(path)))).toEqual(before);
+
+    const store = await openStore(join(root, '.attest', 'runs.db'));
+
+    try {
+      const record = await executeB2(store.runs.getRun(override.runId));
+      const persisted = parseWithSchemaSync(evalRunSchema, JSON.parse(record.configJson));
+      expect(persisted.snapshot.agent_id).toBe('alternate');
+      expect(persisted.snapshot.resource_hashes.agents.map(({ id }) => id)).toEqual([
+        'alternate',
+        'writer',
+      ]);
+      expect(record.labels?.agent_ids).toBe('alternate');
+      const diff = await executeB2(diffRuns(store.runs, base.runId, override.runId));
+      expect(diff.transitions).toMatchObject([
+        { suiteName: 'smoke', caseId: 'capital', kind: 'regressed' },
+      ]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it('rejects an unknown override before creating a run and lists available agents', async () => {
+    const root = await createEvalProject();
+    await expect(
+      startEval(root, { test_ids: ['smoke'], agent_id: 'missing' }),
+    ).rejects.toMatchObject({
+      code: 'resource_not_found',
+      details: { available_ids: ['support'] },
+    });
+    await expect(access(join(root, '.attest', 'runs.db'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+  });
+
   it('treats unselected tests as coverage differences when every case in the selected test runs', async () => {
     const root = await createEvalProject({
       tests: [testResource('other', 'exact', [{ id: 'other-case', input: 'Paris' }])],
@@ -303,7 +402,7 @@ describe('runConfiguration', () => {
 
     if (started?.event !== 'run_started') throw new Error('Expected sampled run start.');
     expect(started.data.selection).toMatchObject({
-      total_cases: 13,
+      available_cases: 13,
       matched_cases: 6,
       selected_cases: 3,
     });
@@ -341,6 +440,65 @@ describe('runConfiguration', () => {
       await store.close();
     }
   }, 30_000);
+
+  it.each(['before_run', 'after_run'] as const)(
+    'persists the failure of a %s hook with its redacted stderr',
+    async (phase) => {
+      const root = await createEvalProject();
+      const secret = 'private-test-hook-credential';
+      const script = 'fail-run-hook.mjs';
+      await writeFile(
+        join(root, script),
+        `process.stderr.write("hook says: cannot reach staging db ${secret}"); process.exit(7);\n`,
+      );
+
+      const project = await Effect.runPromiseExit(loadProject({ project: root })).then(
+        valueFromExit,
+      );
+
+      const candidate = candidateFromLoadedProject(project);
+
+      const configured = {
+        ...candidate,
+        project: {
+          ...candidate.project,
+          defaults: {
+            ...candidate.project.defaults,
+            eval: { hooks: { [phase]: { argv: [process.execPath, `./${script}`] } } },
+          },
+        },
+      };
+
+      await Effect.runPromiseExit(
+        applyProjectMutation({ candidate: configured, projectRoot: root }),
+      ).then(valueFromExit);
+
+      let hooked: Awaited<ReturnType<typeof runEval>>;
+      vi.stubEnv('ATTEST_TEST_HOOK_TOKEN', secret);
+
+      try {
+        hooked = await runEval(root, { test_ids: ['smoke'] });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+
+      const message = `Eval ${phase} hook exited with code 7. Stderr: hook says: cannot reach staging db [REDACTED]`;
+      expect(hooked.final).toMatchObject({
+        exit_code: 4,
+        result: { error: { code: 'run_failed', message } },
+      });
+      const store = await openStore(join(root, '.attest', 'runs.db'));
+
+      try {
+        const run = await executeB2(store.runs.getRun(hooked.runId));
+        expect(run).toMatchObject({ status: 'failed', reason: { code: 'hook_failed', message } });
+        expect(run.summary?.totalCases).toBe(phase === 'before_run' ? 0 : 1);
+      } finally {
+        await store.close();
+      }
+    },
+    30_000,
+  );
 
   it('reports a passing case whose after_case hook failed as an error in the result, stored summary and diff', async () => {
     const root = await createEvalProject();
@@ -396,6 +554,30 @@ describe('runConfiguration', () => {
     }
   }, 30_000);
 
+  it('refuses a hook command that carries a credential before anything runs', async () => {
+    const root = await createEvalProject();
+    const loaded = valueFromExit(await Effect.runPromiseExit(loadProject({ project: root })));
+    const before_run = { argv: ['node', './secret-hooks/a.mjs', '--token', 'FAKE'] };
+
+    const project: typeof loaded = {
+      ...loaded,
+      project: { ...loaded.project, defaults: { eval: { hooks: { before_run } } } },
+    };
+
+    const request = parseWithSchemaSync(evalRunRequestSchema, {
+      schema: COMMAND_REQUEST_SCHEMA_ID,
+      command: 'eval.run',
+      test_ids: ['smoke'],
+    });
+
+    await expect(
+      Effect.runPromiseExit(resolveEvalRun(project, request, { argv: [] })).then(valueFromExit),
+    ).rejects.toMatchObject({
+      message: 'Hook argv cannot contain credential-like literals.',
+      path: '/defaults/eval/hooks/before_run/argv/3',
+    });
+  }, 30_000);
+
   it('runs through resolver, engine, runner, store, baseline, and JUnit', async () => {
     const root = await createEvalProject();
     const junitPath = join(root, 'artifacts', 'first.xml');
@@ -421,8 +603,26 @@ describe('runConfiguration', () => {
     expect(junit).toContain('<testsuite name="smoke" tests="1"');
     expect(junit).not.toMatch(/\n\n$/u);
 
-    const second = await runEval(root, { test_ids: ['smoke'], baseline_run_id: first.runId });
-    expect(second.final.exit_code).toBe(0);
+    const second = await runEval(root, { test_ids: ['smoke'], baseline_run_id: 'latest' });
+    expect(second.final).toMatchObject({
+      exit_code: 0,
+      result: { result: { baseline_run_id: first.runId } },
+    });
+
+    const cancelled = await Effect.runPromiseExit(
+      withEvalApplication(
+        cancelConfiguration(
+          {
+            schema: COMMAND_REQUEST_SCHEMA_ID,
+            command: 'eval.cancel',
+            run_id: 'latest',
+          },
+          { workingDirectory: root },
+        ),
+      ),
+    ).then(valueFromExit);
+
+    expect(cancelled).toMatchObject({ runId: second.runId, status: 'already_terminal' });
 
     const store = await openStore(join(root, '.attest', 'runs.db'));
 
@@ -456,54 +656,237 @@ describe('runConfiguration', () => {
     expect(await readdir(join(root, '.attest', 'eval-runs'))).toEqual([]);
   }, 15_000);
 
-  it('reports store cleanup failure after delivering successful run events', async () => {
+  it('writes a typed JUnit path from the working folder, outside the project too', async () => {
     const root = await createEvalProject();
-    const source = await startEval(root, { test_ids: ['smoke'] });
+    const outside = await temporaryDirectory('attest-junit-outside-');
+
+    const outcome = await collectEval(
+      await evalApplicationFixture(
+        evalRun(
+          root,
+          { test_ids: ['smoke'], junit_path: 'ci/smoke.xml' },
+          { junitPathOrigin: 'flag', project: root, workingDirectory: outside },
+        ),
+      ),
+    );
+
+    expect(outcome.final.exit_code).toBe(0);
+    expect(await readdir(join(outside, 'ci'))).toEqual(['smoke.xml']);
+  });
+
+  it('keeps a JUnit path from a request file inside the project before any agent call', async () => {
+    const outside = await temporaryDirectory('attest-junit-outside-');
+    const markerPath = join(outside, 'agent-invoked');
+    const root = await createEvalProject({ agentSource: markerAgent(markerPath) });
+    await symlink(outside, join(root, 'linked'));
+
+    for (const path of ['../smoke.xml', join(outside, 'smoke.xml')]) {
+      await expect(
+        startEval(root, { test_ids: ['smoke'], junit_path: path }),
+      ).rejects.toMatchObject({
+        code: 'output_path_invalid',
+        message: `The JUnit path ${path} has to be inside the project folder, because it comes from a file.`,
+        hint: 'Write a path such as artifacts/smoke.xml. To write anywhere else, pass --junit <path> on the command line.',
+        path: '/junit_path',
+      });
+    }
+
+    await expect(
+      startEval(root, { test_ids: ['smoke'], junit_path: 'linked/smoke.xml' }),
+    ).rejects.toMatchObject({ code: 'output_path_invalid', path: '/junit_path' });
+    expect(await readdir(outside)).toEqual([]);
+  });
+
+  it.each(['flag', 'file'] as const)(
+    'refuses to write JUnit over a file of the project when a %s names it',
+    async (junitPathOrigin) => {
+      const root = await createEvalProject();
+      const manifest = await readFile(join(root, 'attest.project.json'), 'utf8');
+
+      for (const path of [
+        'attest.project.json',
+        'ATTEST.PROJECT.JSON',
+        'attest/tests/smoke.json',
+        '.attest/runs.db',
+      ]) {
+        await expect(
+          evalApplicationFixture(
+            evalRun(
+              root,
+              { test_ids: ['smoke'], junit_path: path },
+              { junitPathOrigin, project: root, workingDirectory: root },
+            ),
+          ),
+        ).rejects.toMatchObject({
+          code: 'output_path_invalid',
+          hint:
+            'Pass a path outside attest.project.json, attest, .attest, such as artifacts/' +
+            path.split('/').at(-1) +
+            '.',
+        });
+      }
+
+      expect(await readFile(join(root, 'attest.project.json'), 'utf8')).toBe(manifest);
+    },
+  );
+
+  describe('cancelling the newest run', () => {
+    const elsewhere = { hostname: 'another-computer', pid: 4_000_001 };
+
+    /** Stores two running evals, oldest first, each registered to an owner. */
+    const startTwoRuns = async (owners: readonly [ProcessOwner, ProcessOwner]) => {
+      const root = await createEvalProject();
+      const store = await openStore(join(root, '.attest', 'runs.db'));
+      onTestFinished(() => store.close());
+      const registry = join(root, '.attest', 'eval-runs');
+      await mkdir(registry);
+      const ids = ['01ARZ3NDEKTSV4RRFFQ69G5FA1', '01ARZ3NDEKTSV4RRFFQ69G5FA2'] as const;
+
+      for (const [index, id] of ids.entries()) {
+        await executeB2(
+          store.runs.createRun(
+            { schemaId: 'attest.project', configHash: 'hash', configJson: '{}' },
+            { id, createdAt: `2026-12-27T10:00:0${index}.000Z` },
+          ),
+        );
+        await writeFile(
+          join(registry, `${id}.json`),
+          JSON.stringify({ ...owners[index], run_id: id, token: `token-${index}` }),
+        );
+      }
+
+      const statuses = () =>
+        Promise.all(ids.map(async (id) => (await executeB2(store.runs.getRun(id))).status));
+
+      const cancelLatest = (force?: boolean) =>
+        Effect.runPromiseExit(
+          withEvalApplication(
+            cancelConfiguration(
+              {
+                schema: COMMAND_REQUEST_SCHEMA_ID,
+                command: 'eval.cancel',
+                run_id: 'latest',
+                force,
+              },
+              { workingDirectory: root },
+            ),
+          ),
+        ).then(valueFromExit);
+
+      return { cancelLatest, ids, registry, root, statuses };
+    };
+
+    it('marks one run failed with force, because the caller knows one owner', async () => {
+      const { cancelLatest, ids, statuses } = await startTwoRuns([elsewhere, elsewhere]);
+
+      expect(await cancelLatest(true)).toMatchObject({ runId: ids[1], status: 'interrupted' });
+      expect(await statuses()).toEqual(['running', 'failed']);
+    });
+
+    it('leaves the older run alone when the newest one ends by itself', async () => {
+      // Linux also compares the boot and the process namespace, so the owner has to be from here.
+      const ending = { ...(await executeB2(currentProcessOwner())), pid: 4_000_002 };
+
+      const { cancelLatest, ids, registry, root, statuses } = await startTwoRuns([
+        elsewhere,
+        ending,
+      ]);
+
+      const realKill = process.kill.bind(process);
+
+      // Looking for the owner is the first step after the run was chosen, so the run ends there.
+      const kill = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+        if (pid !== ending.pid) return realKill(pid, signal);
+        const driver = new DatabaseSync(join(root, '.attest', 'runs.db'));
+        driver
+          .prepare("UPDATE runs SET status = 'completed', finished_at = created_at WHERE id = ?")
+          .run(ids[1]);
+        driver.close();
+        rmSync(join(registry, `${ids[1]}.json`), { force: true });
+
+        return realKill(pid, signal);
+      });
+
+      onTestFinished(() => kill.mockRestore());
+
+      expect(await cancelLatest()).toMatchObject({ runId: ids[1], status: 'already_terminal' });
+      expect(await statuses()).toEqual(['running', 'completed']);
+    });
+  });
+
+  it('replaces an earlier JUnit file and no other file', async () => {
+    const root = await createEvalProject();
+    const junit = join(root, 'junit.xml');
+    const agent = join(root, 'agent-copy.mjs');
+
+    const start = (path: string) =>
+      evalApplicationFixture(
+        evalRun(
+          root,
+          { test_ids: ['smoke'], junit_path: path },
+          { junitPathOrigin: 'flag', project: root, workingDirectory: root },
+        ),
+      );
+
+    await writeFile(junit, '<!-- old --><testsuite name="old"/>');
+    await writeFile(agent, 'console.log("the code of the agent");');
+    await collectEval(await start('junit.xml'));
+    expect(await readFile(junit, 'utf8')).toContain('<testsuite name="smoke"');
+
+    await expect(start('agent-copy.mjs')).rejects.toMatchObject({
+      code: 'output_path_invalid',
+      message: `The file at ${agent} is not a JUnit file, so Attest does not replace it.`,
+      path: '--junit',
+    });
+    expect(await readFile(agent, 'utf8')).toBe('console.log("the code of the agent");');
+  });
+
+  it('keeps successful run events when releasing the store fails', async () => {
+    const root = await createEvalProject();
+
+    const source = await evalApplicationFixture(
+      Effect.gen(function* () {
+        const { owner } = yield* EvalApplication;
+        yield* owner.register(
+          Effect.fail(new StoreError('WRITE_FAILED', 'Injected store close failure.')),
+        );
+
+        return yield* evalRun(root, { test_ids: ['smoke'] });
+      }),
+    );
+
     const events: EvalEvent[] = [];
 
     const drained = (async () => {
-      for await (const event of source) {
-        events.push(event);
-
-        if (event.event !== 'run_started') continue;
-
-        const alias = (await readdir(root)).find(
-          (name) => name.startsWith('.attest-') && name.endsWith('.opening'),
-        );
-
-        if (alias === undefined) throw new Error('Expected the active store alias.');
-        await rm(join(root, alias));
-        await writeFile(join(root, alias), 'replacement');
-      }
+      for await (const event of source) events.push(event);
     })();
 
-    await expect(drained).rejects.toMatchObject({
-      code: 'run_failed',
-      message: 'The eval store boundary changed during opening.',
-      path: '.attest/runs.db',
-    });
+    await expect(drained).resolves.toBeUndefined();
     expect(events.at(-1)).toMatchObject({
       event: 'result',
       data: { exit_code: 0, result: { ok: true } },
     });
   }, 15_000);
 
-  it('rejects a missing baseline before agent, run-store, or registry side effects', async () => {
-    const root = await temporaryDirectory('attest-run-configuration-marker-');
-    const markerPath = join(root, 'agent-invoked');
-    const project = await createEvalProject({ agentSource: markerAgent(markerPath) });
+  it.each(['01ARZ3NDEKTSV4RRFFQ69G5FAA', 'latest'])(
+    'rejects the missing baseline %s before agent, run-store, or registry side effects',
+    async (baseline) => {
+      const root = await temporaryDirectory('attest-run-configuration-marker-');
+      const markerPath = join(root, 'agent-invoked');
+      const project = await createEvalProject({ agentSource: markerAgent(markerPath) });
 
-    await expect(
-      startEval(project, { test_ids: ['smoke'], baseline_run_id: '01ARZ3NDEKTSV4RRFFQ69G5FAA' }),
-    ).rejects.toMatchObject({ code: 'resource_not_found' });
-    await expect(access(markerPath)).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(access(join(project, '.attest', 'runs.db'))).rejects.toMatchObject({
-      code: 'ENOENT',
-    });
-    await expect(access(join(project, '.attest', 'eval-runs'))).rejects.toMatchObject({
-      code: 'ENOENT',
-    });
-  });
+      await expect(
+        startEval(project, { test_ids: ['smoke'], baseline_run_id: baseline }),
+      ).rejects.toMatchObject({ code: 'resource_not_found' });
+      await expect(access(markerPath)).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(access(join(project, '.attest', 'runs.db'))).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
+      await expect(access(join(project, '.attest', 'eval-runs'))).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
+    },
+  );
 
   it('rejects a symlinked eval storage boundary before agent or outside-project writes', async () => {
     const outside = await temporaryDirectory('attest-eval-storage-outside-');
@@ -514,7 +897,7 @@ describe('runConfiguration', () => {
 
     await expect(startEval(root, { test_ids: ['smoke'] })).rejects.toMatchObject({
       code: 'project_invalid',
-      path: '.attest/project.lock',
+      details: { file: '.attest/project.lock' },
     });
     expect(await readdir(outside)).toEqual([]);
   });
@@ -640,7 +1023,6 @@ describe('runConfiguration', () => {
               schema: COMMAND_REQUEST_SCHEMA_ID,
               command: 'eval.cancel',
               run_id: firstRunId,
-              output: 'json',
             },
             { workingDirectory: project },
           ),
@@ -671,10 +1053,10 @@ describe('runConfiguration', () => {
     const databasePath = join(root, '.attest', 'runs.db');
     const setup = await openStore(databasePath);
     await setup.close();
-    const driver = createClient({ url: `file:${databasePath}` });
+    const driver = new DatabaseSync(databasePath);
 
     try {
-      await driver.execute(
+      driver.exec(
         "CREATE TRIGGER reject_finalization BEFORE UPDATE OF status ON runs BEGIN SELECT RAISE(ABORT, 'finalization fixture'); END",
       );
     } finally {
@@ -710,7 +1092,6 @@ it('keeps an eval alive after its action scope returns and joins it before datab
             parseWithSchemaSync(evalRunRequestSchema, {
               schema: COMMAND_REQUEST_SCHEMA_ID,
               command: 'eval.run',
-              output: 'json',
               all: true,
             }),
             {
@@ -760,7 +1141,6 @@ it('native root interruption cancels as input and joins evidence before propagat
                 parseWithSchemaSync(evalRunRequestSchema, {
                   schema: COMMAND_REQUEST_SCHEMA_ID,
                   command: 'eval.run',
-                  output: 'json',
                   all: true,
                 }),
                 {

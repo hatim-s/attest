@@ -4,11 +4,19 @@ import * as Effect from 'effect/Effect';
 import * as Deferred from 'effect/Deferred';
 import * as Fiber from 'effect/Fiber';
 import * as Exit from 'effect/Exit';
-import { describe, expect, it } from 'vitest';
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { ReleaseFailure } from '../../../_tests_/support/release-failure.js';
 import { LocalError } from '../../../errors/index.js';
 import { CommandCleanup, withCommandCleanup } from '../command-cleanup.js';
 import { readCommandRequest } from '../command-request.js';
+import { resolveProjectOutputPath, resolveTypedOutputPath } from '../output-path.js';
+import { parseDuration } from '../authoring-parsing.js';
+import { parseJsonFlag, plainTextWarnings, readValueFlag } from '../read-value-flag.js';
+import { parseSecretBindings } from '../secret-bindings.js';
+import { valueFromExit } from '../../../internal/effect-exit.js';
 
 /** Extracts the owned typed failure without flattening runtime defects. */
 const failure = <A, E>(exit: Exit.Exit<A, E>) => {
@@ -173,5 +181,124 @@ describe('native command failure and cleanup precedence', () => {
 
     expect(Cause.hasDies(cause)).toBe(false);
     expect(cause.reasons.find(Cause.isFailReason)?.error).toMatchObject({ code: 'cli_usage' });
+  });
+});
+
+const read = <A>(program: Effect.Effect<A, LocalError>): Promise<A> =>
+  Effect.runPromiseExit(program).then((exit) => valueFromExit(exit));
+
+describe('flag values', () => {
+  it('reads a case value as text only when it cannot be meant as JSON', async () => {
+    expect(await read(readValueFlag('hello', '--input'))).toBe('hello');
+    expect(await read(readValueFlag('42', '--input'))).toBe(42);
+    expect(await read(readValueFlag('"42"', '--input'))).toBe('42');
+
+    for (const value of ["{'q': 'hi'}", '[1,', '"open', ' ']) {
+      await expect(read(readValueFlag(value, '--input'))).rejects.toMatchObject({
+        path: '--input',
+      });
+    }
+
+    expect(plainTextWarnings({ '--input': `'tis a "test" [draft]`, '--expected': '42' })).toEqual(
+      [],
+    );
+
+    for (const doubtful of ["'hello'", 'question":"x"}', 'True'])
+      expect(plainTextWarnings({ '--input': doubtful }), doubtful).toHaveLength(1);
+    expect(plainTextWarnings({ '--input': "'a': 1}", '--expected': '42' })).toEqual([
+      {
+        code: 'value_read_as_text',
+        message: '--input looks like JSON but is not valid JSON, so it was read as text.',
+      },
+    ]);
+  });
+
+  it('shows how to write JSON for a flag without repeating what was typed', async () => {
+    const failure = read(parseJsonFlag('review-fake-token', '--value'));
+    await expect(failure).rejects.toHaveProperty('message', '--value is not valid JSON.');
+    await expect(failure).rejects.toHaveProperty(
+      'hint',
+      expect.stringContaining(`--value '"your text"'`),
+    );
+  });
+
+  it('says what is wrong with a duration', async () => {
+    const failure = read(parseDuration('30', '--timeout'));
+    await expect(failure).rejects.toHaveProperty('message', '"30" has no unit.');
+    await expect(failure).rejects.toHaveProperty('hint', expect.stringContaining('--timeout 30s'));
+    await expect(read(parseDuration('0s', '--timeout'))).rejects.toMatchObject({
+      message: '"0s" is not a usable duration.',
+    });
+  });
+
+  it('reads a bare environment name as itself for --env only', async () => {
+    expect(
+      await read(
+        parseSecretBindings(['MODE', 'KEY=OTHER'], { path: '--env', allowBareName: true }),
+      ),
+    ).toEqual({
+      MODE: { from_env: 'MODE' },
+      KEY: { from_env: 'OTHER' },
+    });
+    await expect(
+      read(parseSecretBindings(['not-a-name'], { path: '--env', allowBareName: true })),
+    ).rejects.toThrow();
+    await expect(read(parseSecretBindings(['MODE'], { path: '--header-env' }))).rejects.toThrow();
+  });
+});
+
+describe('output paths', () => {
+  const read = <A, E extends Error>(operation: Effect.Effect<A, E>) =>
+    Effect.runPromiseExit(operation).then(valueFromExit);
+
+  it.each(['.attest/new/junit.xml', 'attest/new/junit.xml', 'results/new/junit.xml'])(
+    'refuses %s without leaving a folder behind',
+    async (path) => {
+      const root = await mkdtemp(join(tmpdir(), 'attest-output-path-'));
+      onTestFinished(() => rm(root, { force: true, recursive: true }));
+      await writeFile(join(root, 'attest.project.json'), '{}');
+      await mkdir(join(root, '.attest'));
+      // A link into the run store must not hide where a path leads.
+      await symlink('.attest', join(root, 'results'));
+      const options = { label: 'JUnit', source: '--junit' } as const;
+
+      for (const resolved of [
+        resolveTypedOutputPath(root, path, options),
+        resolveProjectOutputPath(root, path, { ...options, flag: '--junit' }),
+      ]) {
+        await expect(read(resolved)).rejects.toMatchObject({
+          code: 'output_path_invalid',
+          path: '--junit',
+        });
+      }
+
+      expect((await readdir(root, { recursive: true })).toSorted()).toEqual([
+        '.attest',
+        'attest.project.json',
+        'results',
+      ]);
+    },
+  );
+
+  it('refuses a path that goes through a file, and one that is no regular file', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'attest-output-path-'));
+    onTestFinished(() => rm(root, { force: true, recursive: true }));
+    await writeFile(join(root, 'report.xml'), '');
+
+    for (const path of ['report.xml/junit.xml', '/dev/null']) {
+      await expect(
+        read(resolveTypedOutputPath(root, path, { label: 'JUnit', source: '--junit' })),
+      ).rejects.toMatchObject({ code: 'output_path_invalid', path: '--junit' });
+    }
+  });
+
+  it('reports a folder that cannot be written as a failed write, not as a wrong path', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'attest-output-path-'));
+    onTestFinished(() => rm(root, { force: true, recursive: true }));
+    await mkdir(join(root, 'locked'), { mode: 0o500 });
+
+    await expect(
+      read(resolveTypedOutputPath(root, 'locked/x.xml', { label: 'JUnit', source: '--junit' })),
+    ).rejects.toMatchObject({ code: 'output_write_failed', path: '--junit' });
   });
 });

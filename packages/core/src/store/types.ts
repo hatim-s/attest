@@ -1,4 +1,5 @@
 import type * as Effect from 'effect/Effect';
+import type { RunFailureReason } from '@attest/contracts';
 import type { StoreError } from './store-error.js';
 import type {
   EvalPage,
@@ -24,6 +25,7 @@ import type {
   RunMetadata,
   RunRecord,
   RunSummary,
+  RunCoverage,
   StoredAttempt,
   StoredCaseExecution,
   StoredMetricEvaluation,
@@ -124,10 +126,12 @@ interface RunStore extends RunSource {
     runId: string,
     execution: unknown,
     evaluations: unknown,
+    effectiveInputHash?: string,
   ): Effect.Effect<void, StoreError>;
   finalizeRun(
     runId: string,
     status: Exclude<RunStatus, 'running'>,
+    reason?: RunFailureReason,
   ): Effect.Effect<RunRecord, StoreError>;
 }
 
@@ -153,6 +157,7 @@ export {
   type RunStore,
   type RunStatus,
   type RunSummary,
+  type RunCoverage,
   type StoredCaseExecution,
   type StoredMetricEvaluation,
   type StoredAttempt,

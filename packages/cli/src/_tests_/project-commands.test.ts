@@ -1,15 +1,10 @@
 import { valueFromExit } from '@attest/local';
 import * as Effect from 'effect/Effect';
-import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, readlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { hostname } from 'node:os';
 
-import {
-  parseWithSchemaSync,
-  cliHelpSchema,
-  isJsonObject,
-  isJsonValue,
-  type JsonValue,
-} from '@attest/contracts';
+import { isJsonObject, isJsonValue, type JsonValue } from '@attest/contracts';
 import { DEFAULT_PAGE_LIMIT } from '@attest/core/records';
 import { applyProjectMutation, loadProject } from '@attest/local/project';
 import { openStore, withStoreScope } from '@attest/local/store';
@@ -20,8 +15,9 @@ import {
   runCommand,
   runJson,
   temporaryDirectory,
+  runHelp,
 } from './support/cli-test-support.js';
-import { projectResources } from './support/project-fixture.js';
+import { fixtureAgent, projectResources } from './support/project-fixture.js';
 
 const hasSourceDiagnostics = (
   value: JsonValue | undefined,
@@ -35,6 +31,80 @@ const hasSourceDiagnostics = (
   );
 
 describe('project commands', () => {
+  it('syncs edited, added, and removed resources after a write-free preview', async () => {
+    const root = await createFixtureProject();
+    const manifest = join(root, 'attest.project.json');
+    const before = await readFile(manifest, 'utf8');
+    const agent = fixtureAgent;
+    const edited = JSON.stringify({ ...agent, name: 'Edited outside Attest' });
+
+    await writeFile(join(root, 'attest/agents/support.json'), edited);
+    await writeFile(
+      join(root, 'attest/agents/alternate.json'),
+      JSON.stringify({ ...agent, id: 'alternate' }),
+    );
+    await unlink(join(root, 'attest/tests/refund.json'));
+    const dryRun = await runJson(root, ['project', 'sync', '--dry-run']);
+
+    expect(dryRun.document).toMatchObject({
+      ok: true,
+      result: {
+        operations: [
+          { op: 'add', resource: { type: 'agent', id: 'alternate' } },
+          { op: 'update', resource: { type: 'agent', id: 'support' } },
+          { op: 'remove', resource: { type: 'test', id: 'refund' } },
+        ],
+      },
+    });
+    expect(await readFile(manifest, 'utf8')).toBe(before);
+
+    const committed = await runJson(root, ['project', 'sync', '--from-json', '-'], {
+      stdin: JSON.stringify({
+        schema: 'attest.command-request',
+        command: 'project.sync',
+        yes: true,
+      }),
+    });
+
+    expect(committed.exitCode).toBe(0);
+    expect((await runJson(root, ['project', 'validate'])).exitCode).toBe(0);
+    expect(await readFile(join(root, 'attest/agents/support.json'), 'utf8')).toBe(edited);
+  });
+
+  it('binds sync to the reviewed authored hash and diagnoses a missing dataset half', async () => {
+    const root = await createFixtureProject();
+    const before = await runJson(root, ['project', 'show']);
+    const source = join(root, 'attest/agents/support.json');
+    await writeFile(source, JSON.stringify({ ...fixtureAgent, name: 'First edit' }));
+    const preview = await runJson(root, ['project', 'sync', '--dry-run']);
+
+    expect(preview.document).toMatchObject({
+      ok: true,
+      project_hash_before: before.document.ok ? before.document.project_hash_after : '',
+    });
+
+    if (!preview.document.ok || !preview.document.project_hash_after)
+      throw new Error('Expected a sync preview hash.');
+
+    await writeFile(source, JSON.stringify({ ...fixtureAgent, name: 'Later edit' }));
+
+    const stale = await runJson(root, [
+      'project',
+      'sync',
+      '--yes',
+      '--if-project-hash',
+      preview.document.project_hash_after,
+    ]);
+
+    expect(stale.document).toMatchObject({ error: { code: 'project_changed' } });
+    await unlink(join(root, 'attest/datasets/refunds.jsonl'));
+    const half = await runCommand(root, ['project', 'sync', '--dry-run']);
+    expect(half.exitCode).toBe(2);
+    expect(half.errors.join('\n')).toContain(
+      'attest/datasets/refunds.jsonl: Dataset file is missing.',
+    );
+  });
+
   it('initializes, shows, validates, and lists an empty project', async () => {
     const parent = await temporaryDirectory('attest-project-');
     const init = await runJson(parent, ['project', 'init', 'demo', '--name', 'Demo']);
@@ -123,12 +193,8 @@ describe('project commands', () => {
     expect(alias.exitCode).toBe(0);
     expect(alias.document).toMatchObject({ ok: true, command: 'project.init' });
 
-    const help = await runJson(parent, ['help', 'init']);
-
-    if (!help.document.ok) throw new Error('Expected init help.');
-    expect(parseWithSchemaSync(cliHelpSchema, help.document.result).command.alias_for).toBe(
-      'project.init',
-    );
+    const help = await runHelp(parent, ['init']);
+    expect(help.command.alias_for).toBe('project.init');
   });
 
   it('reports an expected-project-hash conflict without writing', async () => {
@@ -153,7 +219,7 @@ describe('project commands', () => {
     await expect(access(join(parent, 'conflict'))).rejects.toBeDefined();
 
     const missing = await runJson(parent, ['project', 'validate', '--project', 'missing']);
-    expect(missing.exitCode).toBe(1);
+    expect(missing.exitCode).toBe(2);
     expect(missing.document).toMatchObject({
       ok: false,
       command: 'project.validate',
@@ -181,15 +247,15 @@ describe('project commands', () => {
     const cases = [
       {
         argv: ['project', 'init', 'positional', '--project', 'flag-project'],
-        expected: ['directory', 'project'],
+        expected: ['--project', '<directory>'],
       },
       {
         argv: ['project', 'init', 'positional', '--from-json', requestPath],
-        expected: ['directory'],
+        expected: ['<directory>'],
       },
       {
         argv: ['project', 'init', '--from-json', '-', '--name', 'Flag Name', '--dry-run'],
-        expected: ['dry-run', 'name'],
+        expected: ['--dry-run', '--name'],
       },
     ];
 
@@ -203,18 +269,10 @@ describe('project commands', () => {
 
     expect((await readdir(parent)).sort()).toEqual(['request.json']);
 
-    const help = await runJson(parent, ['help', 'project', 'init']);
-
-    if (!help.document.ok) throw new Error('Expected project init help.');
-    const { options } = parseWithSchemaSync(cliHelpSchema, help.document.result).command;
-    expect(options.find(({ name }) => name === 'from-json')?.conflicts).toEqual([
-      'directory',
-      'project',
-      'name',
-      'dry-run',
-      'yes',
-      'if-project-hash',
-    ]);
+    const help = await runHelp(parent, ['project', 'init']);
+    expect(help.command.constraints).toContain(
+      '--from-json replaces every other argument and option except --project, --output, --non-interactive.',
+    );
   });
 
   it('lists and shows canonical resources, then returns aggregate validation diagnostics', async () => {
@@ -229,7 +287,7 @@ describe('project commands', () => {
       result: { resource: { id: 'support', name: 'Support' } },
     });
     const missing = await runJson(root, ['show', 'agent', 'missing']);
-    expect(missing.exitCode).toBe(1);
+    expect(missing.exitCode).toBe(2);
     expect(missing.document).toMatchObject({ error: { code: 'resource_not_found' } });
 
     for (const path of ['attest/agents/support.json', 'attest/metrics/correct.json']) {
@@ -244,7 +302,7 @@ describe('project commands', () => {
     }
 
     const validation = await runJson(root, ['project', 'validate']);
-    expect(validation.exitCode).toBe(1);
+    expect(validation.exitCode).toBe(2);
     expect(validation.output.join('')).not.toContain('must-not-render');
 
     if (validation.document.ok) throw new Error('Expected project validation failure.');
@@ -353,8 +411,111 @@ describe('project commands', () => {
     expect(listed.exitCode).toBe(0);
     expect(listed.document).toMatchObject({
       ok: true,
-      result: { items: [...ids].reverse().map((id) => ({ id })) },
+      result: { resource_type: 'run', items: [...ids].reverse().map((id) => ({ run_id: id })) },
     });
+  });
+
+  it('repairs a run with a dead owner when listing run history', async () => {
+    const root = await createFixtureProject();
+    const registry = join(root, '.attest', 'eval-runs');
+    await mkdir(registry, { recursive: true });
+
+    const run = valueFromExit(
+      await Effect.runPromiseExit(
+        withStoreScope((owner) =>
+          Effect.gen(function* () {
+            const store = yield* openStore(join(root, '.attest', 'runs.db'), owner);
+
+            return yield* store.runs.createRun({
+              schemaId: 'attest.project',
+              configHash: 'hash',
+              configJson: '{}',
+            });
+          }),
+        ),
+      ),
+    );
+
+    const namespace =
+      process.platform === 'linux'
+        ? {
+            boot_id: (await readFile('/proc/sys/kernel/random/boot_id', 'utf8')).trim(),
+            pid_namespace: await readlink('/proc/self/ns/pid'),
+          }
+        : {};
+
+    await writeFile(
+      join(registry, `${run.id}.json`),
+      JSON.stringify({
+        ...namespace,
+        run_id: run.id,
+        token: 'dead-owner-test',
+        hostname: hostname(),
+        pid: 2_147_483_647,
+      }),
+    );
+
+    const result = await runCommand(root, ['list', 'runs', '--output', 'json']);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.errors.join('\n')).toContain(run.id);
+    expect(JSON.parse(result.output[0] ?? '')).toMatchObject({
+      ok: true,
+      result: { items: [{ run_id: run.id, status: 'failed', reason: { code: 'interrupted' } }] },
+    });
+    const shown = await runJson(root, ['show', 'run', run.id]);
+    expect(shown.document).toMatchObject({
+      ok: true,
+      result: { resource: { status: 'failed', reason: { code: 'interrupted' } } },
+    });
+  });
+
+  it('writes JUnit outside the project for an explicit CLI path', async () => {
+    const root = await createFixtureProject();
+    await mkdir(join(root, 'src'));
+    await writeFile(
+      join(root, 'src', 'agent.mjs'),
+      `
+      for await (const chunk of process.stdin) {}
+      process.stdout.write(JSON.stringify({protocol: 'attest.agent-invocation', output: 'expected'}));
+    `,
+    );
+    const external = await temporaryDirectory('attest-junit-output-');
+    const path = join(external, 'report.xml');
+
+    const result = await runCommand(root, ['eval', 'run', 'refund', '--junit', path]);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.output.join('\n')).toContain(`JUnit file: ${path}`);
+    expect(await readFile(path, 'utf8')).toContain('<testsuite');
+  });
+
+  it('says what to do after a run whose cases cannot pass on a second try', async () => {
+    const root = await createFixtureProject({
+      kind: 'mapped_cli',
+      lifecycle: 'per_case',
+      argv: [process.execPath, '-e', '', '{{input/missing}}'],
+      stdout: 'text',
+    });
+
+    const { document, exitCode } = await runJson(root, [
+      'eval',
+      'run',
+      'refund',
+      '--junit',
+      'r.xml',
+    ]);
+
+    expect(exitCode).toBe(4);
+    expect(document).toMatchObject({
+      error: { code: 'run_failed', retryable: false, details: { junit_path: 'r.xml' } },
+    });
+    expect(document).toHaveProperty(
+      'error.hint',
+      expect.stringMatching(
+        /^Another run would fail the same way\. Run `attest show case \S+ --test refund --run \w{26}` /u,
+      ),
+    );
   });
 
   it('inspects runs without creating or changing project-local store files', async () => {

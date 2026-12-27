@@ -19,6 +19,7 @@ import {
 import type { JudgeClient, JudgeRequest } from './judge-client.js';
 import type { JudgeOutcome } from './judge-outcome-schema.js';
 import { resolveThroughJudgeCache, type JudgeCache } from './judge-cache.js';
+import { redactPromptDocument, type RedactPromptValue } from '../../model-call/redact-prompt.js';
 import { summarizeTraceForJudge } from './rubric-prompt.js';
 
 const DEFAULT_JUDGE_TIMEOUT_MS = 60_000;
@@ -31,6 +32,7 @@ type EvaluateJudgeMetricOptions = {
   cache?: JudgeCache;
   timeoutMs?: number;
   signal?: AbortSignal;
+  redact?: RedactPromptValue;
 };
 
 /**
@@ -99,12 +101,17 @@ const evaluateJudgeMetric = (
     const request: JudgeRequest = {
       model: definition.model,
       rubric: definition.rubric,
-      document: {
-        input: document.input,
-        output: document.output,
-        expected: document.expected,
-        traceSummary: summarizeTraceForJudge(document.trace),
-      },
+      // The cache key comes from this copy, so it does not depend on a bound value either.
+      document: redactPromptDocument(
+        {
+          input: document.input,
+          output: document.output,
+          expected: document.expected,
+          history: document.story?.history,
+          traceSummary: summarizeTraceForJudge(document.trace),
+        },
+        options.redact,
+      ),
     };
 
     const scope = {

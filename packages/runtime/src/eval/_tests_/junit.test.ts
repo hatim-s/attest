@@ -19,6 +19,7 @@ const evalCase = (
   verdict,
   started_at: '2026-08-08T10:00:00.000Z',
   duration_ms: 125,
+  metrics: [],
   metric_results: [
     verdict === 'error'
       ? {

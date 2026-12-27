@@ -28,14 +28,15 @@ const conflictDestination = (matchedBy: MatchBasis): string => {
   return '/id';
 };
 
-const upsertIdentityDiagnostics = (rows: readonly NormalizedImportRow[]): ImportDiagnostic[] =>
+/** Without its own id, a case whose content changed looks new, and an update would add it again. */
+const identityDiagnostics = (rows: readonly NormalizedImportRow[]): ImportDiagnostic[] =>
   rows.flatMap((row) =>
     row.identitySource === 'content'
       ? [
           importDiagnostic({
-            code: 'upsert_identity_required',
-            message: 'Upsert requires an explicit mapped id or stable source key.',
-            hint: 'Map id or pass --key so changed content retains its case identity.',
+            code: 'case_identity_required',
+            message: 'An update needs to know which case each record is.',
+            hint: 'Map a column to id with --map id=<source>, or pass --key <source>.',
             sourceField: '<identity>',
             destinationPath: '/id',
             location: row.location,
@@ -45,12 +46,11 @@ const upsertIdentityDiagnostics = (rows: readonly NormalizedImportRow[]): Import
   );
 
 /**
- * Applies sync and conflict policy against the target's existing cases. Matching is by id first,
- * then by content. Existing cases absent from the source are never deleted.
+ * Applies the conflict policy to the target's existing cases. A record matches by its id. One
+ * without an id or key of its own also matches by content. Existing cases absent from the source are never deleted.
  */
 const reconcileRows = (deduped: DedupedRows, request: TabularImportRequest): ReconciledImport => {
-  const sync = request.sync ?? 'append';
-  const conflict = request.onConflict ?? (sync === 'upsert' ? 'update' : 'error');
+  const conflict = request.onConflict ?? 'error';
 
   // Keep each case's fingerprint with its content so an update replaces both together.
   const entries = (request.existingCases ?? []).map((testCase) => {
@@ -65,7 +65,7 @@ const reconcileRows = (deduped: DedupedRows, request: TabularImportRequest): Rec
   let skipped = deduped.skipped;
   let updated = 0;
 
-  if (sync === 'upsert') diagnostics.push(...upsertIdentityDiagnostics(deduped.rows));
+  if (conflict === 'update') diagnostics.push(...identityDiagnostics(deduped.rows));
 
   for (const row of deduped.rows) {
     if (collidesOutsideTarget(row, request)) {
@@ -92,7 +92,10 @@ const reconcileRows = (deduped: DedupedRows, request: TabularImportRequest): Rec
     const idMatch = entries.find(({ testCase }) => testCase.id === row.case.id);
 
     const match =
-      idMatch ?? entries.find(({ fingerprint }) => fingerprint === row.contentFingerprint);
+      idMatch ??
+      (row.identitySource === 'content'
+        ? entries.find(({ fingerprint }) => fingerprint === row.contentFingerprint)
+        : undefined);
 
     if (match === undefined) {
       entries.push({ testCase: row.case, fingerprint: row.contentFingerprint });

@@ -7,13 +7,28 @@ import {
 import { createContentCaseId, type ImportCollisionContext } from '@attest/core';
 import * as Effect from 'effect/Effect';
 
-import { LocalError } from '../../errors/index.js';
+import { LocalError, type CallerPath } from '../../errors/index.js';
 import { missingResource } from '../shared/resource-lookup.js';
 
-const findDataset = Effect.fn('findDataset')(function* (candidate: ProjectResources, id: string) {
+/** Replaces an existing test after a command updates its cases or dataset attachments. */
+const replaceTest = (candidate: ProjectResources, test: ProjectResources['tests'][number]) => ({
+  ...candidate,
+  tests: candidate.tests.map((entry) => (entry.id === test.id ? test : entry)),
+});
+
+const findDataset = Effect.fn('findDataset')(function* (
+  candidate: ProjectResources,
+  id: string,
+  path?: CallerPath,
+) {
   const dataset = candidate.datasets.find(({ metadata }) => metadata.id === id);
 
-  if (dataset === undefined) return yield* missingResource('dataset', id);
+  if (dataset === undefined) {
+    return yield* missingResource('dataset', id, {
+      available: candidate.datasets.map(({ metadata }) => metadata.id),
+      path,
+    });
+  }
 
   return dataset;
 });
@@ -99,7 +114,7 @@ const assertDatasetRemovable = Effect.fn('assertDatasetRemovable')(function* (
   );
 
   return yield* new LocalError('project_invalid', 'Attached datasets cannot be removed.', {
-    path: datasetId,
+    path: '/dataset_id',
     hint: `Run ${detachCommands.map((command) => `\`${command}\``).join(', ')}, then retry.`,
     details: { attached_tests: references, detach_commands: detachCommands },
   });
@@ -112,4 +127,5 @@ export {
   caseWithGeneratedId,
   datasetImportCollisionContexts,
   findDataset,
+  replaceTest,
 };

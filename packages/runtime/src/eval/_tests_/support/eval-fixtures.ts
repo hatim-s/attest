@@ -3,8 +3,8 @@ import { parseWithSchemaSync, isString } from '@attest/contracts';
 import type { CaseExecution } from '../../types.js';
 import { readFileSync } from 'node:fs';
 import { evalRunSchema, type EvalRun } from '@attest/contracts';
-import type { StoredMetricEvaluation } from '@attest/core';
-import { AgentInvocationError } from '@attest/executor';
+import type { RunDiff, StoredMetricEvaluation } from '@attest/core';
+import { AgentInvocationError, type InvocationErrorCode } from '@attest/executor';
 import { vi } from 'vitest';
 import type {
   EvalCaseRunner,
@@ -72,7 +72,7 @@ const createPlan = (
       ...run.effective_command,
       resolved: {
         concurrency,
-        timeout_ms: options.timeoutMs ?? 60000,
+        timeout_ms: options.timeoutMs,
         output: 'jsonl',
         watch: false,
         baseline_run_id: baselineRunId,
@@ -148,8 +148,8 @@ const completedExecution = (
 const failedExecution = (
   resolvedCase: ResolvedEvalCase<string>,
   outcome: 'invocation_error' | 'timeout' | 'cancelled' = 'invocation_error',
+  code: InvocationErrorCode = outcome === 'invocation_error' ? 'network' : outcome,
 ): EvalCaseRunnerResult => {
-  const code = outcome === 'invocation_error' ? 'network' : outcome;
   const invocationError = new AgentInvocationError(code, `${resolvedCase.case_id} ${outcome}`);
 
   return {
@@ -206,6 +206,35 @@ const errorMetric = (name = 'correct'): StoredMetricEvaluation => ({
   durationMs: 1,
 });
 
+/** Compares a run with the baseline, where each named case of the `refund` test passed before. */
+const regressionDiff = (caseIds: readonly string[] = [], testId = 'refund'): RunDiff => ({
+  summary: {
+    baseRunId: BASELINE_RUN_ID,
+    candidateRunId: RUN_ID,
+    baseConfigHash: 'base',
+    candidateConfigHash: 'candidate',
+    counts: {
+      added: 0,
+      removed: 0,
+      fixed: 0,
+      regressed: caseIds.length,
+      still_passing: 0,
+      still_failing: 0,
+    },
+    flakySuspectCount: 0,
+    basePassRate: 1,
+    candidatePassRate: 0,
+  },
+  transitions: caseIds.map((caseId) => ({
+    suiteName: testId,
+    caseId,
+    kind: 'regressed',
+    baseVerdict: 'pass',
+    candidateVerdict: 'fail',
+    metricDeltas: [],
+  })),
+});
+
 /** Captures persistence calls without binding the engine tests to SQLite. */
 const createPersistence = () => {
   const createRun = vi
@@ -251,6 +280,7 @@ export {
   failedExecution,
   failingMetric,
   passingMetric,
+  regressionDiff,
   RUN_ID,
   waitForAbort,
 };

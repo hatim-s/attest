@@ -3,7 +3,7 @@ import type { CommandRequest } from '@attest/contracts';
 import type { Command } from 'commander';
 
 import { AttestCliError, type CliCommandFailure } from '../../errors/cli-error.js';
-import { authoredFieldPresence, promptContext, type MutationCliOptions } from './cli-options.js';
+import { promptContext, requestOverlaps, type MutationCliOptions } from './cli-options.js';
 import type { CommandContext } from './command-context.js';
 import { localAgent } from './local-modules.js';
 import type { PromptContext } from './required-input.js';
@@ -48,23 +48,22 @@ type ReadOrBuildRequestOptions<
  * Rejects flags and arguments next to `--from-json`. A request document is complete, so any
  * flag beside it would be silently ignored.
  */
-const assertNoRequestOverlap = Effect.fn('assertNoRequestOverlap')(function* (
-  fields: Iterable<string>,
-) {
-  const conflicts = [...fields].sort();
+const assertNoRequestOverlap = Effect.fn('assertNoRequestOverlap')(function* (leaf: Command) {
+  const conflicts = requestOverlaps(leaf);
 
   if (conflicts.length === 0) return;
 
-  return yield* new AttestCliError('cli_usage', 'Command request sources overlap.', {
-    path: '--from-json',
-    hint: 'Pass command values through either flags and arguments or --from-json, not both.',
+  return yield* new AttestCliError('cli_usage', '--from-json already holds the whole request.', {
+    path: conflicts[0],
+    hint: `Remove ${conflicts.join(' and ')}, or put ${conflicts.length === 1 ? 'it' : 'them'} in the file.`,
     details: { conflicting_fields: conflicts },
   });
 });
 
-/** True when the request names stdin as its import source or fixture. */
+/** True when the request names stdin as its import source, case file or fixture. */
 const requestReadsStdin = (request: CommandRequest): boolean =>
   ('source' in request && request.source === '-') ||
+  ('case_import' in request && request.case_import?.source === '-') ||
   ('fixture' in request && request.fixture === '-');
 
 /** Reads the `--from-json` request after rejecting authored flags and a doubly used stdin. */
@@ -75,7 +74,7 @@ const readJsonRequest = <TCommand extends CommandRequest['command']>({
   fromJson,
 }: RequestInvocation<TCommand> & { fromJson: string }) =>
   Effect.gen(function* () {
-    yield* assertNoRequestOverlap(authoredFieldPresence(leaf));
+    yield* assertNoRequestOverlap(leaf);
 
     const { readCommandRequest } = yield* localAgent;
 
@@ -142,8 +141,13 @@ const registerMutationAction = <
           build: () => Effect.gen(() => build(leaf.args, options, prompt)),
         });
 
+        if (context.signal.aborted)
+          return yield* new AttestCliError('cancelled', 'Command cancelled.');
+
         yield* Effect.gen(() => execute({ request, options, prompt }));
       }),
+      // Once execution starts, report the transaction's outcome after it settles.
+      { cancellation: 'shutdown' },
     );
   });
 };

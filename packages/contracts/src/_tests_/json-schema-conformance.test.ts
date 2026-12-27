@@ -121,17 +121,9 @@ const validProject = {
 
 const validCliHelpCommand = {
   path: ['help'],
-  name: 'help',
   summary: 'Show command help.',
-  usage: 'attest help [command...] [options]',
-  arguments: [],
-  options: [],
-  subcommands: [],
-  aliases: [],
-  alias_for: null,
-  request_schema: null,
+  usage: 'attest help [options] [command...]',
   examples: ['attest help --output json'],
-  constraints: [],
 };
 
 const webSocketRequest = {
@@ -407,11 +399,11 @@ const fixtures: ConformanceFixture[] = [
     valid: true,
   },
   {
-    name: 'CLI help rejects a missing deprecation field',
+    name: 'CLI help rejects a missing usage',
     fileName: 'cli-help.json',
     candidate: {
       schema: CLI_HELP_SCHEMA_ID,
-      command: { ...validCliHelpCommand, request_schema: undefined },
+      command: { ...validCliHelpCommand, usage: undefined },
     },
     valid: false,
   },

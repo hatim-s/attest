@@ -210,12 +210,12 @@ const request = (fields: Partial<EvalRunRequest> = {}): EvalRunRequest =>
     schema: COMMAND_REQUEST_SCHEMA_ID,
     command: 'eval.run',
     test_ids: ['alpha'],
-    output: 'json',
     ...fields,
   });
 
 const options = {
   argv: ['eval', 'run', 'alpha', '--output', 'json'],
+  output: 'json',
 } as const;
 
 const captureResolutionError = (operation: () => void): EvalResolutionError => {
@@ -259,7 +259,7 @@ describe('eval resolver', () => {
       ),
     };
     expect(() => resolveEvalRun(refreshHashes(project), request(), options)).toThrow(
-      'Eval worker directories require native_cli agents.',
+      'Eval worker directories require foreground CLI agents.',
     );
   });
 
@@ -353,7 +353,6 @@ describe('eval resolver', () => {
       timeout_ms: 90_000,
       baseline_run_id: BASELINE_RUN_ID,
       junit_path: 'artifacts/eval.xml',
-      output: 'human',
       watch: true,
     } as const satisfies EvalRunRequest;
 
@@ -388,8 +387,22 @@ describe('eval resolver', () => {
     const builtIns = resolveEvalRun(project, request(), options);
     expect(builtIns.effectiveCommand.resolved).toMatchObject({
       concurrency: 4,
-      timeout_ms: 60_000,
     });
+    expect(builtIns.effectiveCommand.resolved).not.toHaveProperty('timeout_ms');
+    expect(builtIns.cases[0]?.attempt_timeout_ms).toBe(30_000);
+
+    const withTestLimit = refreshHashes({
+      ...project,
+      tests: project.tests.map((test) =>
+        test.id === 'alpha'
+          ? { ...test, defaults: { ...test.defaults, eval_timeout_ms: 8_000 } }
+          : test,
+      ),
+    });
+
+    const limited = resolveEvalRun(withTestLimit, request(), options);
+    expect(limited.effectiveCommand.resolved.timeout_ms).toBe(8_000);
+    expect(limited.cases[0]?.attempt_timeout_ms).toBe(30_000);
   });
 
   it('keeps generated execution ids stable when a case moves into a dataset', () => {
@@ -495,7 +508,6 @@ describe('eval resolver', () => {
       schema: COMMAND_REQUEST_SCHEMA_ID,
       command: 'eval.run',
       all: true,
-      output: 'json',
     } as const satisfies EvalRunRequest;
 
     expect(
@@ -507,7 +519,8 @@ describe('eval resolver', () => {
     );
 
     expect(tagError.code).toBe('resource_not_found');
-    expect(tagError.message).toContain('No cases matched');
+    expect(tagError.message).toBe('No cases matched the eval selection.');
+    expect(tagError.hint).toContain('Asked for tag nonexistent.');
   });
 
   it('is order-stable across non-semantic loaded collection reordering', () => {
@@ -523,15 +536,15 @@ describe('eval resolver', () => {
     expect(second).toEqual(first);
   });
 
-  it('records create-only in the snapshot and request without changing full-run hashes', () => {
+  it('records first-turn-only in the snapshot and request without changing full-run hashes', () => {
     const project = createProject();
     const full = resolveEvalRun(project, request(), options);
-    const create = resolveEvalRun(project, request({ create_only: true }), options);
+    const create = resolveEvalRun(project, request({ first_turn_only: true }), options);
 
-    expect(create.snapshot.create_only).toBe(true);
-    expect(create.effectiveCommand.request.create_only).toBe(true);
+    expect(create.snapshot.first_turn_only).toBe(true);
+    expect(create.effectiveCommand.request.first_turn_only).toBe(true);
     expect(create.snapshotHash).not.toBe(full.snapshotHash);
-    expect(resolveEvalRun(project, request({ create_only: false }), options).snapshotHash).toBe(
+    expect(resolveEvalRun(project, request({ first_turn_only: false }), options).snapshotHash).toBe(
       full.snapshotHash,
     );
   });
@@ -558,5 +571,58 @@ describe('eval resolver', () => {
       current_hash: changedProject.projectHash,
       expected_hash: firstProject.projectHash,
     });
+  });
+});
+
+it('lets a turn re-enable a case-disabled metric and keeps its inherited threshold in the snapshot', () => {
+  const initial = createProject();
+  const [alpha, beta] = initial.tests;
+
+  const project = refreshHashes({
+    ...initial,
+    tests: [
+      {
+        ...alpha!,
+        cases: [
+          {
+            id: 'story',
+            input: 'hello',
+            metric_overrides: [{ metric_id: 'quality', enabled: false, threshold: 0.92 }],
+            story: {
+              turns: [
+                {
+                  id: 'reply',
+                  input: 'yes',
+                  metric_overrides: [{ metric_id: 'quality', enabled: true }],
+                },
+              ],
+            },
+          },
+        ],
+      },
+      beta!,
+    ],
+  });
+
+  const resolved = resolveEvalRun(project, request({ case_ids: ['story'] }), options);
+  expect(resolved.cases[0]?.metrics).toEqual([]);
+  expect(resolved.cases[0]?.storyMetrics?.[0]).toMatchObject([
+    { metric: { id: 'quality' }, threshold: 0.92 },
+  ]);
+  expect(resolved.snapshot.resource_hashes.metrics.map(({ id }) => id)).toEqual(['quality']);
+});
+
+it('rejects an unknown writer resource during resolution', () => {
+  const initial = createProject();
+  const [alpha, beta] = initial.tests;
+
+  const project = refreshHashes({
+    ...initial,
+    tests: [{ ...alpha!, turn_writer: { agent_id: 'missing' } }, beta!],
+  });
+
+  expect(captureResolutionError(() => resolveEvalRun(project, request(), options))).toMatchObject({
+    code: 'project_invalid',
+    message: 'Test alpha references missing turn writer agent missing.',
   });
 });

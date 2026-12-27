@@ -1,3 +1,7 @@
+import {
+  holdProjectLock,
+  interruptAfterFirstPublish,
+} from '../../_tests_/support/project-transaction.js';
 import { valueFromExit } from '../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
@@ -20,13 +24,13 @@ import {
   type PortableProjectBundle,
 } from '@attest/contracts';
 import { createCloudClient } from '../client.js';
-import { acquireProjectLock, releaseProjectLock } from '../../project/transaction/project-lock.js';
+
 import {
   prepareTransaction,
   writeTransactionJournal,
   recoverProjectTransactions,
 } from '../../project/transaction/transaction-journal.js';
-import { interruptAfterFirstPublish } from '../../_tests_/support/project-transaction.js';
+
 import { publishPreparedTransaction } from '../../project/transaction/transactional-writer.js';
 import { readCloudLink, serializeCloudLink, writeCloudLink, type CloudLink } from '../link.js';
 import { createCloudBundle, planPullChanges, pushCloudProject, pullCloudProject } from '../sync.js';
@@ -531,9 +535,7 @@ describe('cloud pull crash recovery', () => {
       await writeFile(join(root, 'attest.project.json'), 'unchanged manifest');
       await writeFile(join(root, 'attest/code.ts'), 'old code');
 
-      const lock = await Effect.runPromiseExit(acquireProjectLock(root)).then((exit) =>
-        valueFromExit(exit),
-      );
+      const lock = await holdProjectLock(root);
 
       try {
         const transaction = await Effect.runPromiseExit(
@@ -562,7 +564,7 @@ describe('cloud pull crash recovery', () => {
           'unchanged manifest',
         );
       } finally {
-        await Effect.runPromiseExit(releaseProjectLock(lock)).then((exit) => valueFromExit(exit));
+        await lock.release();
       }
     },
   );
@@ -595,9 +597,7 @@ it.each(['changed', 'unchanged'])(
 
     await Effect.runPromiseExit(writeCloudLink(root, before)).then(valueFromExit);
 
-    const lock = await Effect.runPromiseExit(acquireProjectLock(root)).then((exit) =>
-      valueFromExit(exit),
-    );
+    const lock = await holdProjectLock(root);
 
     try {
       let transaction = await Effect.runPromiseExit(
@@ -639,7 +639,7 @@ it.each(['changed', 'unchanged'])(
         ).then(valueFromExit),
       ).toContainEqual({ type: 'write', path: 'attest/code.ts', contents: 'third revision' });
     } finally {
-      await Effect.runPromiseExit(releaseProjectLock(lock)).then((exit) => valueFromExit(exit));
+      await lock.release();
     }
   },
 );

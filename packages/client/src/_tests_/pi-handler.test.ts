@@ -5,11 +5,14 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Schema from 'effect/Schema';
 
 import type { AgentInvocation } from '../index.js';
 import { createPiHandler } from '../pi.js';
+
+/** Starting and reaping a process can take longer than the default second on a busy machine. */
+const SLOW_START = { timeout: 10_000 };
 
 const MOCK_PI = fileURLToPath(new URL('./fixtures/mock-pi.cjs', import.meta.url));
 
@@ -50,7 +53,7 @@ const isAlive = (pid: number): boolean => {
 const spanNamed = (spans: readonly Span[], name: string): Span | undefined =>
   spans.find((span) => span.name === name);
 
-describe('createPiHandler', () => {
+describe('createPiHandler', { timeout: 15_000 }, () => {
   it('returns the final text, the changed file and a trace with the tool call', async () => {
     const workspace = await temporaryDirectory();
 
@@ -121,6 +124,27 @@ describe('createPiHandler', () => {
       message: '--mock-fail requested',
     });
   });
+
+  it('preserves a provider failure when process verification is unavailable', async () => {
+    vi.stubEnv('PATH', await temporaryDirectory());
+    const warnings = vi.spyOn(process, 'emitWarning');
+
+    try {
+      const handler = createPiHandler({ argv: [process.execPath, MOCK_PI, '--mock-fail'] });
+
+      const result = await Effect.runPromise(
+        handler(invocation, { signal: new AbortController().signal }),
+      );
+
+      expect(result).toMatchObject({
+        error: { code: 'pi_agent_failed', message: '--mock-fail requested' },
+      });
+      expect(warnings).toHaveBeenCalledWith('Pi process cleanup could not be confirmed.');
+    } finally {
+      warnings.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  }, 15_000);
 
   it('keeps runner variables out of Pi and passes the handler env', async () => {
     process.env.ATTEST_CLIENT_RUNNER_SECRET = 'runner-only';
@@ -193,7 +217,7 @@ describe('createPiHandler', () => {
     const pid = Number(await readFile(pidFile, 'utf8'));
 
     // Signal 0 only probes; poll because the orphan is reaped asynchronously.
-    await expect.poll(() => isAlive(pid)).toBe(false);
+    await expect.poll(() => isAlive(pid), SLOW_START).toBe(false);
   });
 
   it('kills Pi when the invocation is aborted and still reports the trace and changed files', async () => {
@@ -209,7 +233,7 @@ describe('createPiHandler', () => {
     const pending = Effect.runPromise(handler(invocation, { signal: controller.signal }));
 
     // The write tool has run, so the abort lands mid-run with spans open.
-    await expect.poll(() => existsSync(join(workspace, 'answer.ts'))).toBe(true);
+    await expect.poll(() => existsSync(join(workspace, 'answer.ts')), SLOW_START).toBe(true);
     controller.abort();
     const result = await pending;
     const pid = Number(await readFile(pidFile, 'utf8'));

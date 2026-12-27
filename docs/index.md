@@ -1,96 +1,67 @@
 # Attest documentation
 
-Attest is a local-first CLI for defining agents, test cases, datasets, and metrics, then
-recording reproducible evaluation runs. Start with the journey you need:
+Attest tests AI agents from the command line. You connect an agent, give it cases with expected answers,
+run them, and compare the runs.
 
-- [Connect an agent](./cli/agents.md) — register and probe native, HTTP, process, stream,
-  or WebSocket transports.
-- [Import tests](./cli/tests-and-datasets.md) — add direct cases or import reusable JSON,
-  JSONL, and CSV datasets.
-- [Write a metric](./cli/metrics.md) — create assertions, judge metrics, or executable
-  metrics.
-- [Run an evaluation](./cli/eval-runs.md) — execute tests and consume JSON or JSONL
-  results.
-- [Debug a failure](./reference/errors.md) — identify a stable error code, exit code, and
-  repair command.
+## Start here
 
-For a complete local journey, follow the [five-minute quickstart](./quickstart.md).
-For installation and alpha package setup, start with the [README](../README.md).
+Read these in order. After the first four you have a graded run of your own agent.
 
-## Choose a reading path
+1. [Install](../README.md#install) builds Attest from source.
+2. [Quickstart](./quickstart.md) takes you from an empty folder to a failure, a fix and a comparison.
+3. [Connect your agent](./cli/agents.md) has one working example for each kind of agent.
+4. [Write tests](./cli/tests-and-datasets.md) covers cases, files, datasets and multi-turn stories.
+   [Choose metrics](./cli/metrics.md) covers how answers are graded.
+5. [Run an evaluation](./cli/eval-runs.md) covers which cases to run, limits and the result.
+6. [Read a failure](./cli/read-a-failure.md) tells you why a case failed and what to fix.
+7. [Compare runs](./cli/compare-runs.md) shows what changed between two runs or two agents.
+8. [Run in CI](./cli/ci.md) has a complete GitHub Actions job.
 
-### Human operators
+## For coding agents
 
-1. Run the [quickstart](./quickstart.md).
-2. Learn how authored files relate in the [resource model](./concepts/resource-model.md).
-3. Follow an execution through the [evaluation lifecycle](./concepts/eval-lifecycle.md).
-4. Use the [CLI guide](./cli/index.md) to choose the next command.
+[llms.txt](../llms.txt) says which page answers which question. The installed command describes itself:
 
-### Coding agents
+```sh
+attest help --output json
+attest help agent add --output json
+attest schema print attest.command-request --output json
+attest errors --output json
+```
 
-1. Discover commands with `attest help --output json` or a narrower command such as
-   `attest help agent add --output json`.
-2. Read the request shape with
-   `attest schema print attest.command-request --output json`.
-3. Read machine-repairable failures with `attest errors --output json` and the
-   [error catalog](./reference/errors.md).
-4. Use `--output json` for one `attest.cli-result` document or `--output jsonl` for
-   an `attest.cli-event` stream when a command supports streaming.
-5. Send mutations with `--if-project-hash <sha256>` when another actor may edit the
-   project concurrently.
+[Machine output](./cli/index.md#machine-output) explains the JSON that every command prints.
 
-The compact [llms.txt](../llms.txt) file is the context-limited map of canonical pages,
-schemas, and protocol specifications.
+## More about the CLI
 
-## Core concepts
+- [Command reference](./cli/index.md): every command, shared options, and editing files by hand
+- [Dashboard](./cli/dashboard.md): look at runs in a browser
+- [Cloud commands](./cli/cloud.md): share runs in a hosted dashboard
 
-- [Resource model](./concepts/resource-model.md): the manifest, resource identities,
-  references, canonical files, and generated schemas.
-- [Evaluation lifecycle](./concepts/eval-lifecycle.md): selection, immutable snapshots,
-  agent invocation, metric evaluation, persistence, and output modes.
+## Integrations
 
-## CLI guides
-
-The [CLI index](./cli/index.md) maps every workflow to its canonical guide:
-
-- [Agents](./cli/agents.md)
-- [Tests and datasets](./cli/tests-and-datasets.md)
-- [Metrics](./cli/metrics.md)
-- [Evaluation runs](./cli/eval-runs.md)
-- [Cloud commands](./cli/cloud.md)
-
-## Integration guides
-
-- [Native agents](./integrations/native.md)
-- [TypeScript integration](./integrations/typescript.md)
-- [cURL and HTTP](./integrations/curl-and-http.md)
-- [Managed CLI processes](./integrations/cli-processes.md)
-- [Polling and streams](./integrations/polling-and-streams.md)
-- [Callbacks](./integrations/callbacks.md)
+- [Native agents](./integrations/native.md): Node and Python agents that speak Attest's own format
+- [Command-line programs](./integrations/cli-processes.md): long-lived processes and background services
+- [cURL and HTTP](./integrations/curl-and-http.md): mapping, credentials and network rules
+- [Polling and streams](./integrations/polling-and-streams.md): jobs you ask for later, SSE and NDJSON
+- [Callbacks](./integrations/callbacks.md): agents that post their answer when they are done
 - [WebSockets](./integrations/websockets.md)
-- [Attest client and Pi runner](./integrations/attest-client.md)
+- [Attest client](./integrations/attest-client.md): a callback runner, with a handler for Pi
+- [TypeScript](./integrations/typescript.md): typed agents, and the CLI inside your own program
 
-All transports normalize to the same
-[`attest.agent-invocation`](./specs/agent-contract.md) runner boundary.
+## How it works
+
+- [Resource model](./concepts/resource-model.md): the files of a project and how they refer to each other
+- [Evaluation lifecycle](./concepts/eval-lifecycle.md): what happens during a run, hooks and worker folders
 
 ## Reference
 
-- [Schemas](./reference/schemas.md) — schema ids, generated files, and discovery commands.
-- [Errors](./reference/errors.md) — stable error meanings, retryability, and repairs.
-- [Exit codes](./reference/exit-codes.md) — process-level automation contract.
-- [File layout](./reference/file-layout.md) — canonical authored and runtime paths.
-- [Agent protocol](./specs/agent-contract.md)
-- [Metric protocol](./specs/metric-contract.md)
-- [Run bundle](./specs/run-bundle.md)
-- [Trace protocol](./specs/trace-schema.md)
+- [Errors](./reference/errors.md) and [exit codes](./reference/exit-codes.md)
+- [Schemas](./reference/schemas.md) and [file layout](./reference/file-layout.md)
+- [Environment variables](https://github.com/hatim-s/attest/blob/main/docs/ENV.md)
+- [Agent contract](./specs/agent-contract.md), [metric contract](./specs/metric-contract.md),
+  [trace schema](./specs/trace-schema.md) and [run bundle](./specs/run-bundle.md)
+- [Telemetry](./TELEMETRY.md): Attest sends none
 
-The command tree, generated schemas, and error registry are the executable sources of truth.
+## Contributors
 
-## Project and contributor context
-
-- [Package architecture](./ARCHITECTURE.md)
-
-- [Code taste and conventions](./TASTE.md)
-- [Testing policy](./TESTING.md)
-- [Package scripts](./SCRIPTS.md)
-- [Telemetry policy](./TELEMETRY.md)
+[CONTRIBUTING.md](https://github.com/hatim-s/attest/blob/main/CONTRIBUTING.md) has the setup and links to the
+architecture, testing and release guides.

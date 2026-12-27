@@ -43,8 +43,77 @@ describe('public schema decoding', () => {
 
     if (strict.ok) throw new Error('Expected strict rejection');
     expect(formatContractIssues(strict.error.issues)).toEqual([
-      { path: 'extra', message: 'Expected no excess property' },
-      { path: 'other', message: 'Expected no excess property' },
+      { path: 'extra', message: 'Unknown field. Known fields: name' },
+      { path: 'other', message: 'Unknown field. Known fields: name' },
+    ]);
+  });
+
+  it('says which size a value needs, so that the text reads on from the name of the field', () => {
+    const schema = Schema.Struct({
+      junit_path: Schema.NonEmptyString,
+      name: Schema.NonEmptyString.check(Schema.isMaxLength(3)),
+      tags: Schema.Array(Schema.String).check(Schema.isMinLength(1)),
+      concurrency: Schema.Finite.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(256)),
+      id: Schema.String.check(Schema.isMaxLength(1, { message: 'must be short' })),
+    });
+
+    const messages = (candidate: typeof schema.Encoded) => {
+      const parsed = parseWithSchema(schema, candidate);
+
+      return parsed.ok ? [] : parsed.error.issues.map(({ code, message }) => [code, message]);
+    };
+
+    expect(messages({ junit_path: '', name: '', tags: [], concurrency: 0, id: 'ab' })).toEqual([
+      ['Limit', 'needs a path'],
+      ['Limit', 'needs a value'],
+      ['Limit', 'needs at least 1 item'],
+      ['Limit', 'takes a number above 0'],
+      ['Filter', 'must be short'],
+    ]);
+    expect(
+      messages({ junit_path: 'x', name: 'long', tags: ['a'], concurrency: 257, id: '' }),
+    ).toEqual([
+      ['Limit', 'takes at most 3 characters'],
+      ['Limit', 'takes at most 256'],
+    ]);
+  });
+
+  it('reports an unknown field once, with the fields of every branch that fits as well', () => {
+    const branches = Schema.Union([
+      Schema.Struct({ a: Schema.optional(Schema.String), b: Schema.optional(Schema.String) }),
+      Schema.Struct({ b: Schema.optional(Schema.String), c: Schema.optional(Schema.String) }),
+    ]);
+
+    const parsed = parseWithSchema(Schema.Struct({ item: branches }), { item: { d: 'secret' } });
+
+    if (parsed.ok) throw new Error('Expected strict rejection');
+    expect(formatContractIssues(parsed.error.issues)).toEqual([
+      { path: 'item.d', message: 'Unknown field. Known fields: a, b, c' },
+    ]);
+  });
+
+  it('finds the branch a wrong field belongs to, also in a union inside the union', () => {
+    const checks = Schema.Union([
+      Schema.Union([
+        Schema.Struct({ equals: Schema.Struct({ value: Schema.String }) }),
+        Schema.Struct({ contains: Schema.Struct({ path: Schema.String, value: Schema.String }) }),
+      ]),
+      Schema.Struct({ not: Schema.String }),
+    ]);
+
+    const issues = (value: Schema.Json) => {
+      const parsed = parseWithSchema(checks, value);
+
+      return parsed.ok ? [] : formatContractIssues(parsed.error.issues);
+    };
+
+    expect(issues({ contains: { path: 'x', val: 'y' } })).toEqual([
+      { path: 'contains.val', message: 'Unknown field. Known fields: path, value' },
+      { path: 'contains.value', message: 'Missing key' },
+    ]);
+    // The list already names the fields that could stand there, so none is reported as missing.
+    expect(issues({ contain: 'y' })).toEqual([
+      { path: 'contain', message: 'Unknown field. Known fields: equals, contains, not' },
     ]);
   });
 
@@ -118,6 +187,10 @@ describe('public schema decoding', () => {
   });
 });
 
+const baselineSchema = Schema.String.check(
+  Schema.isPattern(/^[0-9]+$/u, { message: 'must be a run id' }),
+);
+
 describe('native diagnostic invariants', () => {
   it('retains native causes and reports empty unions', () => {
     const failure = parseWithSchema(Schema.Union([]), 'anything');
@@ -125,6 +198,22 @@ describe('native diagnostic invariants', () => {
     if (failure.ok) throw new Error('Expected empty union rejection');
     expect(failure.error.cause).toBeInstanceOf(Schema.SchemaError);
     expect(failure.error.issues).toEqual([expect.objectContaining({ code: 'AnyOf', path: [] })]);
+  });
+  it('reports only the union branch the input was written for', () => {
+    const selection = { test_ids: Schema.Array(Schema.String), baseline_run_id: baselineSchema };
+
+    const schema = Schema.Union([
+      Schema.Struct({ ...selection, output: Schema.optional(Schema.Literal('human')) }),
+      Schema.Struct({ all: Schema.Literal(true), baseline_run_id: baselineSchema }),
+      Schema.Struct({ ...selection, output: Schema.Literal('json') }),
+    ]);
+
+    const failure = parseWithSchema(schema, { test_ids: ['smoke'], baseline_run_id: '' });
+
+    if (failure.ok) throw new Error('Expected union rejection');
+    expect(formatContractIssues(failure.error.issues)).toEqual([
+      { path: 'baseline_run_id', message: 'must be a run id' },
+    ]);
   });
   it('keeps every independent authored refinement path', () => {
     const schema = Schema.Struct({ value: Schema.String }).check(

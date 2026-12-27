@@ -1,3 +1,4 @@
+import type { RunFailureReason } from '@attest/contracts';
 import type * as Effect from 'effect/Effect';
 import type {
   AgentRequest,
@@ -7,14 +8,21 @@ import type {
   EvalEvent,
   EvalFinalResultData,
   EvalRun,
+  EvalRunFailureDetails,
   EvalRunSelectedCase,
   EvalRunSummary,
-  InvocationDiagnostics,
-  JsonValue,
+  InvocationErrorCode,
   TestCase,
   Trace,
+  MetricOutcomes,
 } from '@attest/contracts';
-import type { CaseVerdict, RunStatus, StoredMetricEvaluation } from '@attest/core';
+import type {
+  CaseVerdict,
+  RunDiff,
+  RunStatus,
+  StoredCaseExecution,
+  StoredMetricEvaluation,
+} from '@attest/core';
 import type {
   AgentInvocationError,
   CaseEnvironment,
@@ -34,9 +42,10 @@ type CaseExecutionBase = {
   caseDefinition: TestCase;
   /** Metric names resolved for this case (per-case override, else suite metrics). */
   expectedMetrics: string[];
+  effectiveInputHash?: string;
   /** Every transport attempt including retries, preserved per the agent contract. */
   attempts: InvocationAttempt[];
-  diagnostics: InvocationDiagnostics;
+  diagnostics: StoredCaseExecution['diagnostics'];
   warnings: ContractWarning[];
   startedAt: string;
   durationMs: number;
@@ -47,12 +56,13 @@ type CaseExecutionBase = {
  * executed case, discriminated on `outcome` so completed cases provably carry
  * a response and failed ones provably carry the invocation error.
  */
-type CaseExecution = CaseExecutionBase &
+type CaseExecution = Omit<CaseExecutionBase, 'request'> &
   (
-    | { outcome: 'completed'; response: AgentResponse; trace?: Trace }
+    | { outcome: 'completed'; request: AgentRequest; response: AgentResponse; trace?: Trace }
     | {
         outcome: Exclude<CaseOutcome, 'completed'>;
         invocationError: AgentInvocationError;
+        request: AgentRequest | null;
       }
   );
 
@@ -79,15 +89,28 @@ type NormalizedEvalCaseResult = {
   completion_index: number;
   outcome: CaseExecution['outcome'];
   verdict: CaseVerdict;
+  /** Why the call failed; absent when the agent replied. */
+  error_code?: InvocationErrorCode;
   started_at: string;
   duration_ms: number;
   metric_results: readonly StoredMetricEvaluation[];
+  /** The metric results as events and results print them. */
+  metrics: MetricOutcomes;
+  /** One short line of the stored input; absent when the case never got one. */
+  input_excerpt?: string;
+  /** Says in one line why the case did not pass; absent when it did. */
+  reason?: string;
 };
 
-/** Captures a catastrophic per-case adapter rejection without inventing runner evidence. */
+/**
+ * Captures a catastrophic per-case adapter rejection without inventing runner evidence. The code is
+ * the one the store persists, so a live reason reads like a stored one.
+ */
 type EvalCaseInfrastructureFailure = {
-  code: 'eval_case_runner_failed';
+  code: Extract<InvocationErrorCode, 'cancelled' | 'case_runner_failed'>;
   message: string;
+  /** What events and results may print. A foreign error's own text stays in `message`. */
+  public_message: string;
 };
 
 /** Retains raw runner evidence for store binding alongside the normalized result projection. */
@@ -181,15 +204,13 @@ type EvalPersistenceAdapter<Payload = unknown> = {
     runId: string,
     status: EvalRunStatus,
     summary: EvalRunSummary,
+    reason?: RunFailureReason,
   ): Effect.Effect<void, Error>;
 };
 
 /** Computes a persisted comparison after the candidate cases have been recorded. */
-type EvalBaselineAdapter<BaselineDiff = JsonValue> = {
-  diffRuns(input: {
-    baselineRunId: string;
-    candidateRunId: string;
-  }): Effect.Effect<BaselineDiff, Error>;
+type EvalBaselineAdapter = {
+  diffRuns(input: { baselineRunId: string; candidateRunId: string }): Effect.Effect<RunDiff, Error>;
 };
 
 /** Carries deterministic JUnit bytes and their integrity hash to an atomic writer. */
@@ -204,12 +225,18 @@ type EvalArtifactWriter = {
   writeJUnitAtomically(path: string, payload: EvalJUnitPayload): Effect.Effect<void, Error>;
 };
 
-type EvalTerminalErrorCode = 'cancelled' | 'run_failed';
+type EvalTerminalErrorCode = 'cancelled' | 'output_write_failed' | 'run_failed';
 
-/** Builds a terminal eval failure from the caller's canonical public error catalog. */
+/**
+ * Builds a terminal eval failure from the caller's canonical public error catalog. A failure before
+ * the run was created has no details. `retryable: false` replaces the catalog's answer for a run
+ * that would fail the same way again.
+ */
 type EvalTerminalFailureFactory = (
   code: EvalTerminalErrorCode,
   message: string,
+  details?: EvalRunFailureDetails,
+  options?: { retryable?: false },
 ) => EvalFinalResultData;
 
 /** Builds one case's environment; resolving `undefined` runs that case without one. */
@@ -218,19 +245,19 @@ type EvalCaseIsolation = (
 ) => Effect.Effect<CaseEnvironment | undefined, Error>;
 
 /** Injects deterministic time and optional event delivery without changing stored results. */
-type ExecuteEvalOptions<BaselineDiff = JsonValue, Payload = unknown> = {
+type ExecuteEvalOptions<Payload = unknown> = {
   hooks?: readonly EvalHooks<Payload>[];
   isolation?: EvalCaseIsolation;
   signal?: AbortSignal;
   now?: () => string;
   onEvent?: (event: EvalEvent) => Effect.Effect<void, Error>;
-  baseline?: EvalBaselineAdapter<BaselineDiff>;
+  baseline?: EvalBaselineAdapter;
   artifacts?: EvalArtifactWriter;
   terminalFailure?: EvalTerminalFailureFactory;
 };
 
 /** Returns all auditable outputs needed by the CLI adapter without performing CLI rendering. */
-type EvalExecutionResult<Payload = unknown, BaselineDiff = JsonValue> = {
+type EvalExecutionResult<Payload = unknown> = {
   run: Readonly<EvalRun>;
   status: EvalRunStatus;
   exit_code: EvalFinalResultData['exit_code'];
@@ -240,7 +267,7 @@ type EvalExecutionResult<Payload = unknown, BaselineDiff = JsonValue> = {
   final_result: EvalFinalResultData;
   /** Allows the CLI to remove its live-run registry only after cleanup and durability are confirmed. */
   can_release_cancellation_ownership: boolean;
-  baseline_diff?: BaselineDiff;
+  baseline_diff?: RunDiff;
   junit?: EvalJUnitPayload;
 };
 

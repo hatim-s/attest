@@ -1,3 +1,6 @@
+import type { cliStdoutSchema } from '@attest/contracts';
+import type { StreamFormat } from '@attest/contracts';
+
 type ReadInput = () => Promise<string>;
 
 type AgentAddFields = {
@@ -7,6 +10,7 @@ type AgentAddFields = {
   argvJson?: string;
   attemptTimeout?: string;
   backgroundCommand?: string;
+  body?: string;
   bridgeConcurrency?: 'serial' | 'multiplexed';
   callbackArtifactUrl?: string;
   callbackPort?: string;
@@ -18,7 +22,9 @@ type AgentAddFields = {
   closeTimeout?: string;
   connectionMode?: 'serial' | 'multiplexed';
   cwd?: string;
+  freshCwd?: boolean;
   env?: readonly string[];
+  envLiteral?: readonly string[];
   errorPointer?: string;
   eventName?: string;
   headerEnv?: readonly string[];
@@ -28,6 +34,7 @@ type AgentAddFields = {
   incrementalOutputPointer?: string;
   idleTimeout?: string;
   invokeUrl?: string;
+  stdout?: typeof cliStdoutSchema.Type;
   jsonlCommand?: string;
   name?: string;
   nativeCommand?: string;
@@ -44,6 +51,8 @@ type AgentAddFields = {
   sandboxJson?: string;
   shutdownUrl?: string;
   stopTimeout?: string;
+  stdin?: string;
+  streamFormat?: StreamFormat;
   streamFraming?: 'sse' | 'jsonl';
   streamUrl?: string;
   terminalPointer?: string;

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { abortReasonOf, composeAbortSignal } from '../internal/abort-signal.js';
+import { abortReasonOf, composeAbortSignal } from '../../internal/abort-signal.js';
 
 const execute = promisify(execFile);
 

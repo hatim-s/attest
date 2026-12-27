@@ -1,7 +1,8 @@
 import {
+  cliStdoutSchema,
+  streamFormatSchema,
   jsonlBridgeTransportSchema,
   streamIncrementalOutputModeSchema,
-  streamTransportSchema,
   webSocketConnectionModeSchema,
   webSocketTransportSchema,
 } from '@attest/contracts';
@@ -13,6 +14,7 @@ import { setMutationHelp } from '../../help/command-help.js';
 import {
   addMutationOptions,
   collect,
+  HELP_OPTION,
   mutationRequestFields,
   outputFormat,
   type MutationCliOptions,
@@ -37,12 +39,17 @@ type RenamedAddFields =
 type AddOptions = MutationCliOptions &
   Omit<AgentAddFields, RenamedAddFields> & {
     acknowledgementValue?: string[];
+    replace?: boolean;
     cancelGrace?: string;
     subprotocol?: string;
     terminalValue?: string[];
     websocketLifecycle?: AgentAddFields['webSocketLifecycle'];
     websocketUrl?: string;
   };
+
+/** Most people who pass a bare URL have a JSON API, which only the import can map. */
+const URL_HINT =
+  'For a JSON API, save one request as a cURL file and run `attest agent import request.curl --as <agent-id> --map-body /question=`. For a URL that speaks the Attest agent protocol, pass --native-http.';
 
 /** Help-only hints: these WebSocket and stream flags take effect only with the flag they imply. */
 const ADD_IMPLIES = new Map(
@@ -61,6 +68,10 @@ const ADD_IMPLIES = new Map(
     query: ['callback-trigger-url'],
     'connection-mode': ['websocket-url'],
     'idle-timeout': ['websocket-url'],
+    'stream-format': ['stream-url', 'body'],
+    body: ['stream-url'],
+    stdout: ['argv-json', 'native-command'],
+    stdin: ['stdout'],
     'incremental-output-mode': ['incremental-output-pointer'],
     'open-timeout': ['websocket-url'],
     'ping-interval': ['websocket-url'],
@@ -98,47 +109,91 @@ const agentAddFields = (agentId: string, options: AddOptions) => ({
 
 /** Registers `agent add`; every transport's flags map onto one local agent resource. */
 const registerAgentAddCommand = (agent: Command, context: CommandContext): void => {
-  const add = addMutationOptions(
-    agent
-      .command('add')
-      .description(
-        'Add one native, managed-process, streaming, WebSocket, or callback agent resource.',
-      )
-      .argument('[agent-id]', 'agent id'),
-  )
-    .option('--name <name>', 'agent display name; defaults to the id')
-    .option('--native-command <command>', 'native CLI command tokenized into an argv array')
-    .option('--argv-json <json>', 'unambiguous native CLI argv JSON array')
-    .option('--sandbox-json <json>', 'Vercel sandbox JSON for a native CLI agent')
-    .option('--native-http <url>', 'external native-envelope HTTP endpoint')
-    .option('--background-command <command>', 'run-scoped background service command')
-    .option('--jsonl-command <command>', 'run-scoped correlated JSONL bridge command')
+  const add = agent
+    .command('add')
+    .description(
+      'Connect a text or JSON command, native agent, managed process, stream, WebSocket, or callback.',
+    )
+    .argument('[agent-id]', 'agent id')
+    .optionsGroup('Choose one transport. For any other JSON API, use `attest agent import`:')
+    .option('--argv-json <json>', `command to run, as a JSON array: '["python3","bot.py"]'`)
+    .option(
+      '--native-command <command>',
+      'command to run, as one string that Attest splits into words',
+    )
+    .option(
+      '--native-http <url>',
+      'URL that already speaks the Attest agent protocol; for any other JSON API use `attest agent import`',
+    )
+    .option(
+      '--background-command <command>',
+      'command that starts an HTTP server; Attest starts it once per run and stops it at the end',
+    )
+    .option(
+      '--jsonl-command <command>',
+      'command that stays open for the whole run and takes one JSON request per line',
+    )
     .option('--stream-url <url>', 'external SSE or JSONL stream endpoint')
     .option('--websocket-url <url>', 'plain ws:// or wss:// text-JSON endpoint')
     .option('--callback-trigger-url <url>', 'callback trigger endpoint; selects callback transport')
+    .optionsGroup('Running a command:')
     .addOption(
-      new Option('--callback-trigger-method <method>', 'callback trigger HTTP method').choices([
-        'POST',
-        'PUT',
-      ]),
+      new Option(
+        '--stdout <mode>',
+        'what the command prints: a reply in the Attest agent protocol (native, the default), plain text, or JSON',
+      ).choices(cliStdoutSchema.literals),
     )
-    .option('--callback-artifact-url <template>', 'GET template for {{artifact_id}}')
-    .option('--callback-trace-url <template>', 'GET template for {{trace_ref}}')
-    .option('--callback-public-url <url>', 'public callback receiver base URL')
-    .option('--callback-port <port>', 'callback receiver listen port, or 0 for an ephemeral port')
-    .option('--idempotency-header <name>', 'stable callback trigger idempotency header')
-    .option('--header <name=value>', 'callback trigger header; repeatable', collect)
-    .option('--query <name=value>', 'callback trigger query value; repeatable', collect)
+    .option(
+      '--stdin <template>',
+      'text or JSON to send on stdin (default: the case input, unless --argv-json uses it)',
+    )
+    .option(
+      '--cwd <path>',
+      'project-relative process directory. Defaults to the project root. Eval worker directories take precedence for foreground agents.',
+    )
+    .option('--fresh-cwd', 'start each attempt in a new empty folder')
+    .option('--sandbox-json <json>', 'Vercel sandbox JSON for a native CLI agent')
+    .optionsGroup('Environment and secrets:')
+    .option('--env <name=variable>', 'environment secret reference', collect)
+    .option('--env-literal <name=value>', 'environment setting saved as plain text', collect)
+    .option('--header-env <header=source>', 'HTTP header secret reference', collect)
+    .optionsGroup('Reading the reply:')
+    .option(
+      '--response-pointer <pointer>',
+      'field of the reply that holds the answer (default /output, or the whole reply with --stdout json)',
+    )
+    .option('--error-pointer <pointer>', 'mapped error JSON Pointer')
+    .option('--trace-pointer <pointer>', 'mapped trace JSON Pointer')
+    .option('--trace', 'declare trace support')
+    .optionsGroup('Streams:')
     .addOption(
-      new Option('--stream-framing <framing>', 'stream framing').choices(
-        streamTransportSchema.fields.framing.literals,
+      new Option('--stream-format <format>', 'stream event format').choices(
+        streamFormatSchema.literals,
       ),
     )
+    .option('--body <json>', 'JSON to send; {{input}} is the case input')
+    .addOption(new Option('--stream-framing <framing>', 'stream framing').choices(['sse', 'jsonl']))
+    .option('--event-name <name>', 'SSE application event filter')
+    .option('--terminal-pointer <pointer>', 'stream terminal-state JSON Pointer')
+    .option('--terminal-value <json>', 'stream terminal value as JSON; repeatable', collect)
+    .option('--incremental-output-pointer <pointer>', 'stream incremental output JSON Pointer')
+    .addOption(
+      new Option('--incremental-output-mode <mode>', 'stream accumulation mode').choices(
+        streamIncrementalOutputModeSchema.literals,
+      ),
+    )
+    .optionsGroup('Background and JSONL:')
+    .option('--readiness-http <url>', 'background HTTP readiness endpoint')
+    .option('--readiness-tcp <host:port>', 'background TCP readiness endpoint')
+    .option('--readiness-stderr <regex>', 'background stderr readiness regex')
+    .option('--invoke-url <url>', 'background invocation endpoint')
+    .option('--shutdown-url <url>', 'optional background graceful shutdown endpoint')
     .addOption(
       new Option('--bridge-concurrency <mode>', 'JSONL bridge concurrency').choices(
         jsonlBridgeTransportSchema.fields.concurrency.literals,
       ),
     )
+    .optionsGroup('WebSocket:')
     .addOption(
       new Option('--websocket-lifecycle <lifecycle>', 'WebSocket connection lifecycle').choices(
         webSocketTransportSchema.fields.lifecycle.literals,
@@ -158,35 +213,34 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
       'accepted acknowledgement JSON value; repeatable',
       collect,
     )
-    .option('--cwd <path>', 'project-relative process working directory')
-    .option('--readiness-http <url>', 'background HTTP readiness endpoint')
-    .option('--readiness-tcp <host:port>', 'background TCP readiness endpoint')
-    .option('--readiness-stderr <regex>', 'background stderr readiness regex')
-    .option('--invoke-url <url>', 'background invocation endpoint')
-    .option('--shutdown-url <url>', 'optional background graceful shutdown endpoint')
-    .option('--stop-timeout <duration>', 'background TERM/grace/KILL timeout')
-    .option('--cancel-grace <duration>', 'JSONL in-band cancellation grace')
-    .option('--response-pointer <pointer>', 'mapped terminal result JSON Pointer')
-    .option('--error-pointer <pointer>', 'mapped error JSON Pointer')
-    .option('--trace-pointer <pointer>', 'mapped trace JSON Pointer')
-    .option('--event-name <name>', 'SSE application event filter')
-    .option('--terminal-pointer <pointer>', 'stream terminal-state JSON Pointer')
-    .option('--terminal-value <json>', 'stream terminal value as JSON; repeatable', collect)
-    .option('--incremental-output-pointer <pointer>', 'stream incremental output JSON Pointer')
+    .optionsGroup('Callback:')
     .addOption(
-      new Option('--incremental-output-mode <mode>', 'stream accumulation mode').choices(
-        streamIncrementalOutputModeSchema.literals,
-      ),
+      new Option('--callback-trigger-method <method>', 'callback trigger HTTP method').choices([
+        'POST',
+        'PUT',
+      ]),
     )
-    .option('--env <target=source>', 'environment secret reference', collect)
-    .option('--header-env <header=source>', 'HTTP header secret reference', collect)
+    .option('--callback-artifact-url <template>', 'GET template for {{artifact_id}}')
+    .option('--callback-trace-url <template>', 'GET template for {{trace_ref}}')
+    .option('--callback-public-url <url>', 'public callback receiver base URL')
+    .option('--callback-port <port>', 'callback receiver listen port, or 0 for an ephemeral port')
+    .option('--idempotency-header <name>', 'stable callback trigger idempotency header')
+    .option('--header <name=value>', 'callback trigger header; repeatable', collect)
+    .option('--query <name=value>', 'callback trigger query value; repeatable', collect)
+    .optionsGroup('Timeouts:')
     .option('--timeout <duration>', 'attempt timeout such as 500ms, 60s, or 2m')
     .option('--open-timeout <duration>', 'WebSocket handshake timeout')
     .option('--idle-timeout <duration>', 'WebSocket message idle timeout')
     .option('--attempt-timeout <duration>', 'whole WebSocket attempt timeout')
     .option('--ping-interval <duration>', 'WebSocket ping interval')
     .option('--close-timeout <duration>', 'WebSocket graceful close timeout')
-    .option('--trace', 'declare trace support');
+    .option('--stop-timeout <duration>', 'background TERM/grace/KILL timeout')
+    .option('--cancel-grace <duration>', 'JSONL in-band cancellation grace')
+    .optionsGroup('Saving and output:')
+    .option('--name <name>', 'agent display name; defaults to the id')
+    .option('--replace', 'replace the definition, reset omitted fields, and keep test references');
+
+  addMutationOptions(add).helpOption(...HELP_OPTION);
 
   registerMutationAction(add, context, {
     command: 'agent.add',
@@ -201,6 +255,7 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
 
       return {
         ...mutationRequestFields('agent.add', options),
+        replace: options.replace,
         agent: yield* (yield* localAgent).createAgentResource(guided),
       };
     },
@@ -220,16 +275,16 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
   });
 
   setMutationHelp(add, {
+    constraints: [
+      'In --argv-json, --stdin and --body, {{input}} is the whole case input and {{input/question}} one field of it.',
+    ],
+    urlHint: URL_HINT,
     examples: [
-      'attest agent add support --argv-json \'["node","./src/agent.mjs"]\' --timeout 60s',
-      'attest agent add support --native-command "node ./src/agent.mjs" --sandbox-json \'{"kind":"vercel","files":[]}\'',
-      'attest agent add support --native-http https://localhost:8787/invoke',
-      'attest agent add support --background-command "node ./server.mjs" --readiness-http http://127.0.0.1:8787/ready --invoke-url http://127.0.0.1:8787/invoke',
-      'attest agent add support --jsonl-command "node ./bridge.mjs" --bridge-concurrency multiplexed',
-      'attest agent add support --stream-url https://example.com/events --stream-framing sse --terminal-pointer /type --terminal-value \'"result"\' --response-pointer /output',
-      'attest agent add support --websocket-url wss://example.com/agent --header-env Authorization=AGENT_TOKEN --connection-mode multiplexed --response-pointer /output',
-      'attest agent add async-coder --callback-trigger-url https://example.com/runs --callback-artifact-url https://example.com/artifacts/{{artifact_id}}',
-      'attest agent add --from-json ./agent-add.json --output json',
+      `attest agent add bot --stdout text --argv-json '["python3","support_bot.py","{{input}}"]'`,
+      `attest agent add bot --stdout json --argv-json '["node","bot.mjs"]' --response-pointer /answer`,
+      `attest agent add support --argv-json '["node","agent.mjs"]'`,
+      `attest agent add chat --stream-url "$CHAT_URL" --stream-format openai-chat --header-env Authorization=CHAT_AUTHORIZATION --body '{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"{{input}}"}]}'`,
+      'attest agent import request.curl --type curl --as support --map-body /prompt=/question --response-pointer /answer',
     ],
     options: addOptionHelp(),
   });

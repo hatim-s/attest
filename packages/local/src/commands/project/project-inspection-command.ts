@@ -1,9 +1,12 @@
+import { findMissingProjectTurnWriter } from '../../project/project-loader/project-validation.js';
+import { LocalError } from '../../errors/index.js';
 import * as Effect from 'effect/Effect';
 import type {
   CommandResult,
   ProjectShowResult,
   ProjectValidateResult,
 } from '../shared/command-result.js';
+import { ungradedTestWarnings } from '../test/ungraded-test-warnings.js';
 import { loadCommandProject } from './load-command-project.js';
 
 type ProjectInspectionOptions = {
@@ -41,6 +44,11 @@ const runProjectValidateCommand = Effect.fn('runProjectValidateCommand')(functio
     workingDirectory: options.workingDirectory,
   });
 
+  const missing = findMissingProjectTurnWriter(loaded);
+
+  if (missing !== undefined)
+    return yield* new LocalError('project_invalid', missing.message, missing);
+
   const counts = {
     agents: loaded.agents.length,
     datasets: loaded.datasets.length,
@@ -53,6 +61,7 @@ const runProjectValidateCommand = Effect.fn('runProjectValidateCommand')(functio
     projectHashBefore: loaded.projectHash,
     projectHashAfter: loaded.projectHash,
     result: { valid: true as const, project_hash: loaded.projectHash, counts },
+    warnings: ungradedTestWarnings(loaded),
   } satisfies CommandResult<'project-validate', ProjectValidateResult>;
 });
 

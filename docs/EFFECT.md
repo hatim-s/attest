@@ -90,9 +90,9 @@ Cleanup follows the owner's result policy:
    release, including defects, in an owner-local receipt. They attempt all cleanup
    steps and do not throw or call `orDie`.
 2. A primary typed failure stays primary. Interruption stays interruption. Both
-   retain cleanup Causes internally. After primary success, failed cleanup becomes
-   a typed error retaining the completed value or explicit completion flags. A
-   close failure never authorizes replay of a successful mutation.
+   retain cleanup Causes internally. When invocation cleanup cannot be confirmed,
+   attach a warning and retain the valid reply or the primary error. A close failure
+   never authorizes replay of a successful mutation.
 3. Primary defects stay defects. Public edges select the internal error code and
    retain redacted diagnostics. Capturing cleanup cannot turn a defect into success.
 
@@ -232,8 +232,8 @@ preserving any failure's original error code, including failures after a signal.
 The CLI propagates command failure to the eval application before joining runs.
 Signal listeners cover that join and store release. Terminal eval output waits
 for application release. An earlier command or infrastructure error keeps its
-catalog identity and exit code if release fails. Otherwise release failure replaces
-a successful, failed-verdict or cancelled outcome with a catalogued CLI failure.
+catalog identity and exit code if release fails. A release failure is reported
+as a warning and leaves a successful, failed-verdict or cancelled outcome intact.
 Completed eval upload failure remains advisory.
 
 API owns contracts, fetch routing, typed client and dashboard bootstrap, without

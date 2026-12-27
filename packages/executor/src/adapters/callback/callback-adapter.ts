@@ -16,10 +16,7 @@ import { withHttpSignal, withHttpCleanup } from '../http/http-effects.js';
 import type { AgentResponseCandidate } from '../../internal/agent-response-candidate.js';
 import {
   DEFAULT_ARTIFACT_BYTES,
-  DEFAULT_ATTEMPT_MS,
-  DEFAULT_CONNECT_MS,
-  DEFAULT_FIRST_BYTE_MS,
-  DEFAULT_IDLE_MS,
+  resolveTimeouts,
   DEFAULT_REQUEST_BYTES,
   DEFAULT_RESPONSE_BYTES,
   DEFAULT_TOTAL_ARTIFACT_BYTES,
@@ -46,7 +43,7 @@ import {
   requestWithRetries,
   setIdempotencyHeader,
 } from '../http/mapped-http-execution.js';
-import { redactTransportText } from '../http/redaction.js';
+import { redactTransportText } from '../../internal/redaction.js';
 import {
   assertStaticUrlAuthority,
   materializeHttpRequest,
@@ -56,6 +53,7 @@ import {
   type ResolvedHttpRequestTemplate,
 } from '../http/request-template.js';
 import { parseRetryAfter } from '../http/retry-after.js';
+import { keepCompletedReply } from '../../internal/transport-cleanup-warning.js';
 import { CallbackCleanupError } from './callback-cleanup-error.js';
 import type { CompletionReceiver, CompletionRegistration } from './completion-receiver.js';
 
@@ -117,15 +115,19 @@ const clientPolicy = (
   agent: CallbackAgentResource,
   signal: AbortSignal,
   options: CallbackSignals & { responseCapBytes: number },
-): HttpClientPolicy => ({
-  attemptSignal: signal,
-  callerSignal: options.signal,
-  connectTimeoutMs: agent.timeouts?.connect_ms ?? DEFAULT_CONNECT_MS,
-  firstByteTimeoutMs: agent.timeouts?.first_byte_ms ?? DEFAULT_FIRST_BYTE_MS,
-  responseBodyTimeoutMs: agent.timeouts?.idle_ms ?? DEFAULT_IDLE_MS,
-  responseCapBytes: options.responseCapBytes,
-  secrets: options.secrets ?? [],
-});
+): HttpClientPolicy => {
+  const timeouts = resolveTimeouts(agent.timeouts);
+
+  return {
+    attemptSignal: signal,
+    callerSignal: options.signal,
+    connectTimeoutMs: timeouts.connectMs,
+    firstByteTimeoutMs: timeouts.firstByteMs,
+    responseBodyTimeoutMs: timeouts.idleMs,
+    responseCapBytes: options.responseCapBytes,
+    secrets: options.secrets ?? [],
+  };
+};
 
 /** The trigger only has to be accepted; its body is kept as evidence and never parsed. */
 const discardBody: HttpJsonTransport = Effect.fn('callback.discardBody')(
@@ -156,7 +158,7 @@ const triggerCallbackAgent = Effect.fn('callback.triggerCallbackAgent')(function
   const retryAttempts: InvocationAttempt[] = [];
 
   return yield* withHttpSignal(
-    agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
+    resolveTimeouts(agent.timeouts).attemptMs,
     [options.signal, options.deadlineSignal],
     (signal) =>
       Effect.gen(function* () {
@@ -383,7 +385,7 @@ const completeCallbackAgent = Effect.fn('callback.completeCallbackAgent')(functi
   const duration = startTimer();
 
   return yield* withHttpSignal(
-    agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
+    resolveTimeouts(agent.timeouts).attemptMs,
     [options.signal, options.deadlineSignal],
     (signal) =>
       Effect.gen(function* () {
@@ -443,8 +445,6 @@ const completeCallbackAgent = Effect.fn('callback.completeCallbackAgent')(functi
             ? { protocol: AGENT_PROTOCOL, error: completion.error }
             : { protocol: AGENT_PROTOCOL, output: completion.output };
 
-        if (completion.state !== undefined) envelope.state = completion.state;
-
         if (trace !== undefined) envelope.trace = trace;
 
         if (resolved.length > 0) envelope.artifacts = resolved;
@@ -489,7 +489,7 @@ const invokeCallbackAgent = Effect.fn('callback.invoke')(function* (
   let completedResult: InvocationResult | undefined;
 
   return yield* withHttpSignal(
-    agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
+    resolveTimeouts(agent.timeouts).attemptMs,
     [options.signal],
     (signal) =>
       Effect.uninterruptibleMask((restore) =>
@@ -588,9 +588,18 @@ const invokeCallbackAgent = Effect.fn('callback.invoke')(function* (
         }),
       ),
   ).pipe(
-    Effect.mapError((error) =>
-      completedResult === undefined ? error : new CallbackCleanupError(error, completedResult),
-    ),
+    Effect.catch((error) => {
+      const kept = keepCompletedReply(
+        completedResult,
+        'The callback reply was kept. The registration may still be active.',
+      );
+
+      if (kept !== undefined) return Effect.succeed(kept);
+
+      return Effect.fail(
+        completedResult === undefined ? error : new CallbackCleanupError(error, completedResult),
+      );
+    }),
   );
 });
 

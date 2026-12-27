@@ -1,4 +1,5 @@
-import { parseWithSchema } from '../schema/parse.js';
+import { assertionCheckSchema } from '../metric/protocol.js';
+import { parseMetricResult, parseWithSchema } from '../schema/parse.js';
 import { describe, expect, it } from 'vitest';
 
 import { agentResourceSchema, type AgentResource } from '../project/resources/agent.js';
@@ -362,6 +363,7 @@ describe('agent transport contract', () => {
     {
       kind: 'stream',
       lifecycle: 'external',
+      format: 'custom',
       framing: 'sse',
       request: { url: 'https://example.com/events', method: 'POST' },
       terminal_pointer: '/type',
@@ -403,6 +405,37 @@ describe('agent transport contract', () => {
   it.each(transports)('accepts the $kind transport definition', (transport) => {
     expect(parseWithSchema(agentResourceSchema, { ...agent, transport }).ok).toBe(true);
   });
+
+  it.each([{ kind: 'native_cli' }, { kind: 'mapped_cli', stdout: 'text' }])(
+    'accepts a fresh cwd for $kind and rejects it with a sandbox',
+    (foreground) => {
+      const transport = {
+        ...foreground,
+        lifecycle: 'per_case',
+        argv: ['node', 'agent.mjs'],
+        cwd: { fresh: true },
+      };
+
+      expect(parseWithSchema(agentResourceSchema, { ...agent, transport }).ok).toBe(true);
+
+      const sandbox = { kind: 'vercel', files: [] };
+
+      const result = parseWithSchema(agentResourceSchema, {
+        ...agent,
+        transport: { ...transport, sandbox },
+      });
+
+      expect(result.ok).toBe(false);
+
+      if (result.ok) return;
+      expect(result.error.issues).toContainEqual(
+        expect.objectContaining({
+          path: ['transport', 'cwd'],
+          message: 'A sandbox already starts in its own workspace.',
+        }),
+      );
+    },
+  );
 
   it('accepts a Vercel sandbox without uploads', () => {
     const transport = {
@@ -579,7 +612,7 @@ describe('command request contract', () => {
       command: 'agent.import',
       source: 'request.curl',
       source_type: 'curl',
-      as: agent.id,
+      agent_id: agent.id,
       extraction: { result_pointer: '/answer' },
     },
     { ...base, command: 'test.dataset.attach', test_id: test.id, dataset_id: dataset.id },
@@ -624,7 +657,6 @@ describe('command request contract', () => {
           key: 'external_id',
           dedupe: 'key',
           on_conflict: 'update',
-          sync: 'upsert',
         },
       }).ok,
     ).toBe(true);
@@ -648,7 +680,7 @@ describe('command request contract', () => {
       command: 'agent.import',
       source: 'request.curl',
       source_type: 'curl',
-      as: 'polling-agent',
+      agent_id: 'polling-agent',
       header_env: { Authorization: 'ATTEST_API_TOKEN' },
       placeholders: [{ target_pointer: '/prompt', input_pointer: '/question' }],
       extraction: { result_pointer: '/answer', error_pointer: '/error' },
@@ -716,18 +748,82 @@ describe('command request contract', () => {
   });
 });
 
-it('requires cumulative story expectations and distinct edit identities', () => {
-  const edit = { id: 'paint', input: 'Paint it', expected: null };
-  const create = { id: 'box', input: 'Build it', expected: false, story: { edits: [edit] } };
-  expect(parseWithSchema(testCaseSchema, create).ok).toBe(true);
+it('accepts JSON story inputs and requires exactly one input source per unique turn', () => {
+  const authored = { id: 'paint', input: { color: 'blue' } };
+  const generated = { id: 'retry', generate: 'Ask again', expected: null };
+  const first = { id: 'box', input: null, story: { turns: [authored, generated] } };
+  expect(parseWithSchema(testCaseSchema, first).ok).toBe(true);
 
-  for (const candidate of [
-    { ...create, expected: undefined },
-    { ...create, input: {} },
-    { ...create, story: { edits: [] } },
-    { ...create, story: { edits: [edit, edit] } },
-    { ...create, story: { edits: [{ ...edit, id: 'create' }] } },
-    { ...create, story: { edits: [{ ...edit, expected: undefined }] } },
+  for (const turns of [
+    [],
+    [authored, authored],
+    [{ ...authored, id: 'first' }],
+    [{ ...authored, id: ' ' }],
+    [{ ...authored, generate: 'Ask again' }],
+    [{ id: 'missing' }],
+    [{ ...generated, generate: '  ' }],
+    [{ ...generated, model: 'openai/model' }],
   ])
-    expect(parseWithSchema(testCaseSchema, candidate).ok).toBe(false);
+    expect(parseWithSchema(testCaseSchema, { ...first, story: { turns } }).ok).toBe(false);
+
+  const old = parseWithSchema(testCaseSchema, { ...first, story: { edits: [authored] } });
+  expect(old.ok).toBe(false);
+
+  if (old.ok) throw new Error('Expected the legacy story to fail validation.');
+  expect(old.error.issues.map(({ path }) => path)).toContainEqual(['story', 'edits']);
+});
+
+it('rejects malformed corrections in metric results', () => {
+  expect(
+    parseMetricResult({ score: 0, pass: false, corrections: [{ id: 'eta', instruction: ' ' }] }).ok,
+  ).toBe(false);
+  expect(
+    parseMetricResult({
+      score: 0,
+      pass: false,
+      corrections: [{ id: 'eta', instruction: 'Ask for a date.' }],
+    }).ok,
+  ).toBe(true);
+});
+
+describe('comparison sources', () => {
+  it('requires exactly one source and keeps tool matchers literal-only', () => {
+    for (const operator of ['equals', 'contains']) {
+      expect(
+        parseWithSchema(assertionCheckSchema, {
+          [operator]: { path: '$.output', value_from: '$.expected' },
+        }).ok,
+      ).toBe(true);
+      expect(parseWithSchema(assertionCheckSchema, { [operator]: { path: '$.output' } }).ok).toBe(
+        false,
+      );
+      expect(
+        parseWithSchema(assertionCheckSchema, {
+          [operator]: { path: '$.output', value: null, value_from: '$.expected' },
+        }).ok,
+      ).toBe(false);
+      expect(
+        parseWithSchema(assertionCheckSchema, {
+          tool_calls: { arguments: [{ [operator]: { path: '$.x', value_from: '$.expected' } }] },
+        }).ok,
+      ).toBe(false);
+    }
+  });
+});
+
+it('refuses a control character in every name a terminal can print', () => {
+  const resources = [
+    [agentResourceSchema, agent],
+    [testResourceSchema, test],
+    [metricResourceSchema, metric],
+    [datasetResourceSchema, dataset],
+    [projectManifestSchema, project],
+  ] as const;
+
+  for (const [schema, resource] of resources) {
+    expect(parseWithSchema(schema, { ...resource, name: 'Größe 日本語 🎉' }).ok).toBe(true);
+
+    for (const name of ['a\u001b]0;PWNED\u0007', 'a\nResult: PASS', 'a\u009b2J'])
+      expect(parseWithSchema(schema, { ...resource, name }).ok).toBe(false);
+  }
 });

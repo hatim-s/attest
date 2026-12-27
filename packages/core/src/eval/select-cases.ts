@@ -4,6 +4,9 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import {
   AttestError,
+  looksLikeToken,
+  REDACTED,
+  redactTypedCaseId,
   type CaseSelection,
   type CaseSelectionSummary,
   type EvalRunSelectedCase,
@@ -21,16 +24,68 @@ type CaseSelectionErrorCode = 'invalid_selection' | 'case_not_found' | 'no_match
 class CaseSelectionError extends AttestError {
   declare readonly code: CaseSelectionErrorCode;
   readonly details: { missing_ids?: string[]; resource_type?: 'case' };
+  readonly hint: string | undefined;
 
   constructor(
     code: CaseSelectionErrorCode,
     message: string,
-    details: CaseSelectionError['details'] = {},
+    options: Partial<Pick<CaseSelectionError, 'details' | 'hint'>> = {},
   ) {
     super(code, message);
-    this.details = details;
+    this.details = options.details ?? {};
+    this.hint = options.hint;
   }
 }
+
+/** Most names an error lists. */
+const LISTED_NAME_LIMIT = 10;
+
+const listNames = (names: Iterable<string>): string => {
+  const unique = [...new Set(names)];
+  const omitted = unique.length - LISTED_NAME_LIMIT;
+
+  return `${unique.slice(0, LISTED_NAME_LIMIT).join(', ')}${omitted > 0 ? `, and ${omitted} more` : ''}`;
+};
+
+/** Says what the selection could have asked for, one line per filter that has values to offer. */
+const noMatchingCases = (
+  candidates: readonly SelectableCase[],
+  { dataset_ids: datasetIds, folders, tags }: CaseSelection,
+): CaseSelectionError => {
+  const cases = candidates.map(({ case: testCase }) => testCase);
+
+  const filters = [
+    { label: 'tag', wanted: tags, existing: cases.flatMap((testCase) => testCase.tags ?? []) },
+    {
+      label: 'folder',
+      wanted: folders,
+      existing: cases.flatMap(({ folder }) => (folder === undefined ? [] : [folder])),
+    },
+    {
+      label: 'dataset',
+      wanted: datasetIds,
+      existing: candidates.flatMap(({ source }) =>
+        source.kind === 'dataset' ? [source.dataset_id] : [],
+      ),
+    },
+  ].flatMap(({ wanted, ...filter }) => (wanted === undefined ? [] : [{ ...filter, wanted }]));
+
+  // Tags and folders are free text, so `team=billing` is an ordinary one.
+  const asked = filters.map(
+    ({ label, wanted }) =>
+      `${label} ${wanted.map((text) => (looksLikeToken(text) ? REDACTED : text)).join(', ')}`,
+  );
+
+  const offered = filters.map(({ existing, label }) =>
+    existing.length === 0
+      ? `The selected tests have no ${label}s.`
+      : `Existing ${label}s: ${listNames(existing)}.`,
+  );
+
+  return new CaseSelectionError('no_matching_cases', 'No cases matched the eval selection.', {
+    hint: asked.length === 0 ? undefined : `Asked for ${asked.join(' and ')}. ${offered.join(' ')}`,
+  });
+};
 
 /** One predicate per filter the selection sets; unset filters match everything. */
 const selectionFilters = (
@@ -88,18 +143,22 @@ const selectCases = <T extends SelectableCase>(
   const missing = selection.case_ids?.filter((id) => !availableIds.has(id)) ?? [];
 
   if (missing.length > 0) {
+    const shown = missing.map(redactTypedCaseId);
+
     throw new CaseSelectionError(
       'case_not_found',
-      `Selected case ids do not exist: ${missing.join(', ')}.`,
-      { missing_ids: missing, resource_type: 'case' },
+      `Selected case ids do not exist: ${shown.join(', ')}.`,
+      {
+        details: { missing_ids: shown, resource_type: 'case' },
+        hint: `Cases in the selected tests: ${listNames(availableIds)}.`,
+      },
     );
   }
 
   const filters = selectionFilters(selection);
   const matched = candidates.filter((candidate) => filters.every((matches) => matches(candidate)));
 
-  if (matched.length === 0)
-    throw new CaseSelectionError('no_matching_cases', 'No cases matched the eval selection.');
+  if (matched.length === 0) throw noMatchingCases(candidates, selection);
   let cases = matched;
   let sample: CaseSelectionSummary['sample'];
 

@@ -5,15 +5,32 @@ export { invokeAgent } from './invoke-agent.js';
 export { CliCleanupError } from './cli-invoker.js';
 
 export {
+  controlRunProcessGroups,
   killProcessTree,
   listDescendantProcesses,
+  processCleanupWarnings,
   spawnInProcessGroup,
   type ProcessIdentity,
   type ProcessSnapshot,
   type ProcessCleanup,
 } from './internal/process-tree.js';
 
-export { redactTransportText } from './adapters/http/redaction.js';
+export {
+  REDACTED,
+  boundSecretValues,
+  redactCutText,
+  redactName,
+  redactNames,
+  redactNumber,
+  redactSecretJson,
+  redactTransportText,
+} from './internal/redaction.js';
+
+export { BoundedHead, BoundedTail } from './internal/bounded-text.js';
+
+export { markCut } from './internal/cut-text.js';
+
+export { toStoredDiagnostics } from './internal/stored-diagnostics.js';
 
 export { CallbackCleanupError } from './adapters/callback/callback-cleanup-error.js';
 
@@ -42,3 +59,7 @@ export { type CaseEnvironment, type CaseEnvironmentFactory } from './isolation/t
 export { EnvironmentCleanupError, getEnvironmentCleanupCause } from './isolation/operation.js';
 
 export { getInvocationPriorAttempts } from './internal/invocation-retry.js';
+
+export { resolveTimeouts } from './internal/agent-defaults.js';
+
+export { keepCompletedReply } from './internal/transport-cleanup-warning.js';

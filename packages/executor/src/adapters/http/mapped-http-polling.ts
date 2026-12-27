@@ -8,6 +8,7 @@ import {
   isString,
   tryOwned,
   type AgentRequest,
+  type JsonValue,
 } from '@attest/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
@@ -18,13 +19,14 @@ import type { HttpAgentResource } from './mapped-http-adapter.js';
 import {
   REMOTE_ERROR_FALLBACK,
   extractRemoteJobId,
+  mappingError,
   requestWithRetries,
   setIdempotencyHeader,
   type ExchangeContext,
   type ExchangeOutcome,
 } from './mapped-http-execution.js';
 import { assertStaticUrlAuthority, type MaterializedHttpRequest } from './request-template.js';
-import { redactTransportText } from './redaction.js';
+import { redactTransportText } from '../../internal/redaction.js';
 import { parseRetryAfter } from './retry-after.js';
 import { requireSameOrigin } from './same-origin.js';
 
@@ -40,17 +42,20 @@ const renderStatusUrl = (
 
   if (isString(extracted)) return extracted;
 
-  if (extracted !== undefined) {
-    throw new AgentInvocationError(
-      'invalid_envelope',
-      'Polling status URL extraction must be a string.',
+  if (transport.status_url_pointer !== undefined) {
+    const pointer = JSON.stringify(transport.status_url_pointer);
+    throw mappingError(
+      response,
+      extracted === undefined
+        ? `Polling status URL pointer ${pointer} found nothing.`
+        : `Polling status URL pointer ${pointer} must select a string.`,
     );
   }
 
   const template = transport.status_url_template;
 
   if (template === undefined) {
-    throw new AgentInvocationError('invalid_envelope', 'Polling requires a status URL.');
+    throw mappingError(response, 'Polling requires a status URL.');
   }
 
   return template.replaceAll('{{job_id}}', encodeURIComponent(String(jobId)));
@@ -161,9 +166,18 @@ const runPolling = Effect.fn('http.polling')(function* (
   const jobId = readJsonPointer(submitted.response.raw, transport.job_id_pointer);
 
   if (!isString(jobId) && !isNumber(jobId)) {
-    return yield* Effect.fail(
-      new AgentInvocationError('invalid_envelope', 'Polling job id extraction failed.'),
-    );
+    const pointer = JSON.stringify(transport.job_id_pointer);
+
+    const message =
+      jobId === undefined
+        ? `Polling job id pointer ${pointer} found nothing.`
+        : `Polling job id pointer ${pointer} must select a string or number.`;
+
+    return {
+      ok: false,
+      durationMs: submitted.durationMs,
+      error: mappingError(submitted.response, message),
+    };
   }
 
   const statusUrl = yield* tryOwned(AgentInvocationError, () =>
@@ -184,16 +198,40 @@ const runPolling = Effect.fn('http.polling')(function* (
   };
 
   let interval = transport.minimum_interval_ms;
+  let pending: { response: HttpJsonResponse; status: JsonValue } | undefined;
+
+  const explainPollingTimeout = (error: AgentInvocationError): AgentInvocationError => {
+    if (pending === undefined || error.code !== 'timeout' || !signal.aborted) return error;
+
+    const status = redactTransportText(JSON.stringify(pending.status), policy.secrets).slice(
+      0,
+      200,
+    );
+
+    return new AgentInvocationError(
+      'timeout',
+      `Polling timed out. The last value at ${JSON.stringify(transport.status_pointer)} was ${status}.`,
+      {
+        cause: error,
+        applicationStarted: true,
+        httpStatus: pending.response.status,
+        rawExcerpt: pending.response.rawExcerpt,
+      },
+    );
+  };
 
   for (;;) {
-    yield* httpDelay(interval, signal, policy.callerSignal);
+    yield* httpDelay(interval, signal, policy.callerSignal).pipe(
+      Effect.mapError(explainPollingTimeout),
+    );
 
     const polledOutcome = yield* requestWithRetries(pollRequest, context, {
       allowRetry: true,
       delayFor: pollingDelay,
     });
 
-    if (!polledOutcome.ok) return polledOutcome;
+    if (!polledOutcome.ok)
+      return { ...polledOutcome, error: explainPollingTimeout(polledOutcome.error) };
     const { durationMs: polledDurationMs, response: polled } = polledOutcome;
     const status = readJsonPointer(polled.raw, transport.status_pointer);
 
@@ -204,7 +242,7 @@ const runPolling = Effect.fn('http.polling')(function* (
         response: polled,
         remoteJobId:
           (yield* tryOwned(AgentInvocationError, () =>
-            extractRemoteJobId(polled.raw, transport.extraction.remote_job_id_pointer),
+            extractRemoteJobId(polled, transport.extraction.remote_job_id_pointer),
           )) ?? jobId,
       };
     }
@@ -216,6 +254,19 @@ const runPolling = Effect.fn('http.polling')(function* (
         error: pollingFailure(transport, polled, policy.secrets),
       };
     }
+
+    if (status === undefined) {
+      return {
+        ok: false,
+        durationMs: polledDurationMs,
+        error: mappingError(
+          polled,
+          `Polling status pointer ${JSON.stringify(transport.status_pointer)} found nothing.`,
+        ),
+      };
+    }
+
+    pending = { response: polled, status };
 
     const next = parseRetryAfter(polled.headers['retry-after']) ?? interval * 2;
     interval = clampInterval(transport, next);

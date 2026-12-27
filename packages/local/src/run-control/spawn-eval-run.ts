@@ -305,6 +305,9 @@ const spawnEvalRun = Effect.fn('spawnEvalRun')(function* ({
               '--project',
               projectRoot,
               '--non-interactive',
+              // `awaitRunStarted` reads the run_started event from this stream.
+              '--output',
+              'jsonl',
               '--from-json',
               '-',
             ],

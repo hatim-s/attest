@@ -1,20 +1,25 @@
 import * as Schema from 'effect/Schema';
 
 import { cliFailureResultSchema, cliSuccessResultSchema } from '../cli/protocol.js';
-import { evalRunIdSchema } from './run.js';
+import { evalRunIdSchema, runReferenceSchema } from './run.js';
 import { COMMAND_REQUEST_SCHEMA_ID } from '../schema/identifiers.js';
 
 /** Encodes the only JSON request accepted by `attest eval cancel`. */
 const evalCancelRequestSchema = Schema.Struct({
   schema: Schema.Literal(COMMAND_REQUEST_SCHEMA_ID),
   command: Schema.Literal('eval.cancel'),
-  run_id: evalRunIdSchema,
-  output: Schema.Literals(['human', 'json']),
+  run_id: runReferenceSchema,
+  force: Schema.optional(Schema.Boolean),
 });
 
 const evalCancelResultPayloadSchema = Schema.Struct({
   run_id: evalRunIdSchema,
-  status: Schema.Literals(['cancellation_requested', 'already_cancelled', 'already_terminal']),
+  status: Schema.Literals([
+    'cancellation_requested',
+    'already_cancelled',
+    'already_terminal',
+    'interrupted',
+  ]),
 });
 
 const evalCancelSuccessResultSchema = Schema.Struct({

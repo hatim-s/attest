@@ -79,6 +79,34 @@ type LeafCase = {
 
 const leafCases: LeafCase[] = [
   {
+    name: 'equals resolves expected',
+    check: { equals: { path: '$.output', value_from: '$.expected' } },
+    passed: true,
+    customDocument: { input: null, output: 'yes', expected: 'yes', trace: null },
+  },
+  {
+    name: 'equals fails when expected differs',
+    check: { equals: { path: '$.output.answer', value_from: '$.expected.answer' } },
+    passed: false,
+  },
+  {
+    name: 'contains resolves expected',
+    check: { contains: { path: '$.output.answer', value_from: '$.expected.answer' } },
+    passed: true,
+  },
+  {
+    name: 'missing comparison path fails',
+    check: { equals: { path: '$.output', value_from: '$.expected.missing' } },
+    passed: false,
+    reason: /case has no value at \$\.expected\.missing/,
+  },
+  {
+    name: 'array expected is one array element',
+    check: { contains: { path: '$.output', value_from: '$.expected' } },
+    passed: true,
+    customDocument: { input: null, output: [[1, 2]], expected: [1, 2], trace: null },
+  },
+  {
     name: 'equals deep-compares JSON objects',
     check: { equals: { path: '$.output.metadata', value: { citations: 2 } } },
     passed: true,
@@ -163,7 +191,7 @@ const leafCases: LeafCase[] = [
     name: 'threshold reports a failed comparator',
     check: { threshold: { path: '$.output.confidence', lt: 0.5 } },
     passed: false,
-    reason: /every threshold comparator/,
+    reason: /expected \$\.output\.confidence < 0\.5, got 0\.9/,
   },
   {
     name: 'threshold rejects non-numeric values',
@@ -191,13 +219,13 @@ const leafCases: LeafCase[] = [
     name: 'tool_calls reports a filtered tool that was never called',
     check: { tool_calls: { name: 'write' } },
     passed: false,
-    reason: /tool never called/,
+    reason: /tool never called: write \(called: lookup, search\)/,
   },
   {
     name: 'tool_calls requires every candidate status to match',
     check: { tool_calls: { status: 'ok' } },
     passed: false,
-    reason: /not every.*status ok/,
+    reason: /with status ok; got search \(error\)/,
   },
   {
     name: 'tool_calls applies status after a name filter',
@@ -218,7 +246,7 @@ const leafCases: LeafCase[] = [
     name: 'tool_calls rejects a different order',
     check: { tool_calls: { order: ['search', 'lookup'] } },
     passed: false,
-    reason: /order did not match/,
+    reason: /expected tool order search, lookup; got lookup, search/,
   },
   {
     name: 'tool_calls matches structured argument equality and containment',
@@ -243,7 +271,7 @@ const leafCases: LeafCase[] = [
       },
     },
     passed: false,
-    reason: /arguments satisfied every argument matcher/,
+    reason: /no search call had the expected arguments \(compared 1\)/,
   },
   {
     name: 'spans filters by kind, status, and partial attributes',
@@ -273,7 +301,7 @@ const leafCases: LeafCase[] = [
     check: { tool_calls: { count: 0 } },
     customDocument: { ...document, trace: null },
     passed: false,
-    reason: /no trace emitted/,
+    reason: /no valid trace was recorded/,
   },
 ];
 
@@ -303,14 +331,14 @@ describe('evaluateAssertionCheck', () => {
     expect(evaluateAssertionCheck(check, document)).toEqual({ check, passed: true });
   });
 
-  it('aggregates failed child reasons for combinators', () => {
+  it('keeps failed child evidence for combinators', () => {
     const check: AssertionCheck = {
       all: [{ exists: { path: '$.output.answer' } }, { exists: { path: '$.output.missing' } }],
     };
 
     const outcome = evaluateAssertionCheck(check, document);
     expect(outcome.passed).toBe(false);
-    expect(outcome.reason).toContain('$.output.missing');
+    expect(outcome.children?.[1]?.reason).toContain('$.output.missing');
   });
 });
 
@@ -334,14 +362,14 @@ describe('evaluateAssertionMetric', () => {
     const checks = parseWithSchemaSync(
       stripStruct({
         checks: Schema.Array(
-          stripStruct({ passed: Schema.Boolean, reason: Schema.optional(Schema.String) }),
+          stripStruct({ passed: Schema.Boolean, comparison: Schema.optional(Schema.Json) }),
         ),
       }),
       result.details,
     );
 
     expect(checks.checks.map(({ passed }) => passed)).toEqual([true, false, true]);
-    expect(checks.checks[1]?.reason).toBeTypeOf('string');
+    expect(checks.checks[1]?.comparison).toMatchObject({ operator: 'equals' });
   });
 
   it('fails a permissive JSON Schema when its root path is absent', () => {
@@ -474,4 +502,23 @@ describe('tool-call ordering', () => {
       ),
     ).toMatchObject({ passed: true });
   });
+});
+
+it('allows an assertion to read a prior story output', () => {
+  const check: AssertionCheck = {
+    equals: { path: '$.story.history[0].output', value: 'approved' },
+  };
+
+  expect(
+    evaluateAssertionCheck(check, {
+      input: 'How long?',
+      output: 'A week',
+      trace: null,
+      story: {
+        turn_id: 'eta',
+        turn_index: 1,
+        history: [{ turn_id: 'first', input: 'Refund?', output: 'approved' }],
+      },
+    }).passed,
+  ).toBe(true);
 });

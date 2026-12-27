@@ -7,10 +7,15 @@ import {
   agentResourceSchema,
   agentTimeoutPolicySchema,
 } from '../../project/resources/agent.js';
-import { responseExtractionSchema } from '../../project/resources/agent-transports.js';
 import {
+  responseExtractionSchema,
+  streamFormatSchema,
+} from '../../project/resources/agent-transports.js';
+import {
+  displayNameSchema,
   jsonPointerSchema,
   checkPollingSchedule,
+  environmentNameSchema,
   pollingStatusFields,
   resourceIdSchema,
   retryPolicySchema,
@@ -18,6 +23,7 @@ import {
 
 const agentAddRequestSchema = mutationRequestSchema('agent.add', {
   agent: agentResourceSchema,
+  replace: Schema.optional(Schema.Boolean),
 });
 
 /** Encodes the optional asynchronous polling mapping selected during one cURL import. */
@@ -30,31 +36,40 @@ const curlPollingImportSchema = Schema.Struct({
 const agentImportFields = {
   ...mutationRequestFields('agent.import'),
   source: Schema.NonEmptyString,
-  as: resourceIdSchema,
-  name: Schema.optional(Schema.NonEmptyString),
+  replace: Schema.optional(Schema.Boolean),
+  agent_id: resourceIdSchema,
+  name: Schema.optional(displayNameSchema),
+};
+
+const curlImportFields = {
+  ...agentImportFields,
+  source_type: Schema.Literal('curl'),
+  placeholders: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        target_pointer: jsonPointerSchema,
+        input_pointer: jsonPointerSchema,
+      }),
+    ),
+  ),
+  header_env: Schema.optional(Schema.Record(Schema.String, environmentNameSchema)),
+  bearer_env: Schema.optional(environmentNameSchema),
+  query_env: Schema.optional(Schema.Record(Schema.String, environmentNameSchema)),
+  allow_literals: Schema.optional(Schema.Array(Schema.NonEmptyString)),
+  timeouts: Schema.optional(agentTimeoutPolicySchema),
+  retry: Schema.optional(retryPolicySchema),
+  limits: Schema.optional(agentEvidenceLimitsSchema),
 };
 
 const agentImportRequestSchema = Schema.Union([
   Schema.Struct({ ...agentImportFields, source_type: Schema.Literal('json') }),
+  Schema.Struct({ ...curlImportFields, extraction: responseExtractionSchema }),
   Schema.Struct({
-    ...agentImportFields,
-    source_type: Schema.Literal('curl'),
-    placeholders: Schema.optional(
-      Schema.Array(
-        Schema.Struct({
-          target_pointer: jsonPointerSchema,
-          input_pointer: jsonPointerSchema,
-        }),
-      ),
-    ),
-    header_env: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyString)),
-    query_env: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyString)),
+    ...curlImportFields,
     extraction: responseExtractionSchema,
-    polling: Schema.optional(curlPollingImportSchema),
-    timeouts: Schema.optional(agentTimeoutPolicySchema),
-    retry: Schema.optional(retryPolicySchema),
-    limits: Schema.optional(agentEvidenceLimitsSchema),
+    polling: curlPollingImportSchema,
   }),
+  Schema.Struct({ ...curlImportFields, stream_format: streamFormatSchema }),
 ]);
 
 const agentRenameRequestSchema = mutationRequestSchema('agent.rename', {
@@ -64,7 +79,7 @@ const agentRenameRequestSchema = mutationRequestSchema('agent.rename', {
 
 const agentRemoveRequestSchema = mutationRequestSchema('agent.remove', {
   agent_id: resourceIdSchema,
-  detach: Schema.optional(Schema.Boolean),
+  cascade: Schema.optional(Schema.Boolean),
 });
 
 const agentTestRequestSchema = Schema.Struct({

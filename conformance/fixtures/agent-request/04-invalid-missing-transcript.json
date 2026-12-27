@@ -1,0 +1,18 @@
+{
+  "description": "Requires the transcript when a request includes a story.",
+  "expect": "invalid",
+  "issue_paths": [
+    "story.history"
+  ],
+  "input": {
+    "protocol": "attest.agent-invocation",
+    "run_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "case_id": "greeting-basic",
+    "input": {},
+    "story": {
+      "turn_id": "first",
+      "turn_index": 0,
+      "corrections": []
+    }
+  }
+}

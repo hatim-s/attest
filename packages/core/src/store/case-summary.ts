@@ -1,4 +1,5 @@
 import { isAgentErrorResponse } from '@attest/contracts';
+import { createMetricNamer } from './metric-names.js';
 
 import type {
   CaseRecord,
@@ -26,17 +27,18 @@ type MetricVerdictEvidence =
   | Pick<Extract<StoredMetricEvaluation, { status: 'error' }>, 'metricName' | 'status'>;
 
 /**
- * Separates a failing metric from missing evidence. Infrastructure or lifecycle failure, an agent
- * error envelope, a repeated metric name, or an expected metric that never evaluated makes the
+ * Separates a failing metric from missing evidence. Infrastructure or lifecycle failure, a repeated metric name, or an expected metric that never evaluated makes the
  * case an error; otherwise any failed expected metric fails it.
  */
 const computeCaseVerdict = (
   evidence: CaseVerdictEvidence,
   metrics: readonly MetricVerdictEvidence[],
 ): CaseVerdict => {
-  if (evidence.outcome !== 'completed' || evidence.lifecycleFailed || evidence.agentErrored) {
+  if (evidence.outcome !== 'completed' || evidence.lifecycleFailed) {
     return 'error';
   }
+
+  if (evidence.agentErrored) return 'fail';
 
   const metricsByName = new Map<string, MetricVerdictEvidence>();
 
@@ -57,24 +59,27 @@ const computeCaseVerdict = (
   return failed ? 'fail' : 'pass';
 };
 
-/** Totals verdicts and every metric error row, so runtime results and stored runs count alike. */
+/** Counts failures of metrics that had agent output to evaluate. */
+const isMetricError = (metric: StoredMetricEvaluation): boolean =>
+  metric.status === 'error' && metric.error.kind !== 'skipped_no_output';
+
+/** Totals verdicts and executed metric errors for live and stored runs. */
 const summarizeVerdicts = (
   cases: readonly {
     verdict: CaseVerdict;
-    metrics: readonly Pick<StoredMetricEvaluation, 'status'>[];
+    metrics: readonly StoredMetricEvaluation[];
   }[],
 ): RunSummary => ({
   totalCases: cases.length,
   passedCases: cases.filter(({ verdict }) => verdict === 'pass').length,
   failedCases: cases.filter(({ verdict }) => verdict === 'fail').length,
   errorCases: cases.filter(({ verdict }) => verdict === 'error').length,
-  metricErrorCount: cases
-    .flatMap(({ metrics }) => metrics)
-    .filter(({ status }) => status === 'error').length,
+  metricErrorCount: cases.flatMap(({ metrics }) => metrics).filter(isMetricError).length,
 });
 
 /** Applies the verdict rule to a stored case, which carries its own evidence. */
 const caseRecordVerdict = (record: CaseRecord): CaseVerdict =>
+  record.verdict ??
   computeCaseVerdict(
     {
       outcome: record.outcome,
@@ -85,6 +90,29 @@ const caseRecordVerdict = (record: CaseRecord): CaseVerdict =>
     record.metrics,
   );
 
+/** Resolves each metric against the turns of the case it came from, in stored order. */
+const projectDiffMetrics = (
+  metrics: DiffCase['metrics'],
+  turns: CaseRecord['diagnostics']['storyTurns'],
+): DiffCase['metrics'] => {
+  if (turns === undefined) return metrics;
+  const nameMetric = createMetricNamer(turns);
+
+  // The stored name starts with the turn's position, so turn 10 must not come before turn 2.
+  return metrics
+    .toSorted(
+      (left, right) =>
+        Number.parseInt(left.metricName, 10) - Number.parseInt(right.metricName, 10) ||
+        Number(left.metricName > right.metricName) - Number(left.metricName < right.metricName),
+    )
+    .map((metric) => {
+      const { metric_id, turn_id } = nameMetric(metric.metricName);
+      const named = { ...metric, metricName: metric_id };
+
+      return turn_id === undefined ? named : { ...named, turnId: turn_id };
+    });
+};
+
 /**
  * Projects a full stored case into what a comparison reads. This is the reference for every
  * narrower RunSource.listDiffCases, and the implementation for hosts that already hold records.
@@ -94,15 +122,18 @@ const toDiffCase = (record: CaseRecord): DiffCase => ({
   caseId: record.caseId,
   inputHash: record.inputHash,
   verdict: caseRecordVerdict(record),
-  metrics: record.metrics.map((metric) =>
-    metric.status === 'evaluated'
-      ? {
-          metricName: metric.metricName,
-          status: metric.status,
-          score: metric.score,
-          pass: metric.pass,
-        }
-      : { metricName: metric.metricName, status: metric.status },
+  metrics: projectDiffMetrics(
+    record.metrics.map((metric) =>
+      metric.status === 'evaluated'
+        ? {
+            metricName: metric.metricName,
+            status: metric.status,
+            score: metric.score,
+            pass: metric.pass,
+          }
+        : { metricName: metric.metricName, status: metric.status },
+    ),
+    record.diagnostics.storyTurns,
   ),
 });
 
@@ -131,7 +162,7 @@ const summarizeCaseRecord = (record: CaseRecord): CaseSummary => {
       evaluated: record.metrics.filter(({ status }) => status === 'evaluated').length,
       passed: record.metrics.filter((metric) => metric.status === 'evaluated' && metric.pass)
         .length,
-      errors: record.metrics.filter(({ status }) => status === 'error').length,
+      errors: record.metrics.filter(isMetricError).length,
     },
   };
 
@@ -143,6 +174,8 @@ const summarizeCaseRecord = (record: CaseRecord): CaseSummary => {
 export {
   caseRecordVerdict,
   computeCaseVerdict,
+  isMetricError,
+  projectDiffMetrics,
   summarizeCaseRecord,
   summarizeVerdicts,
   toDiffCase,

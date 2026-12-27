@@ -1,6 +1,9 @@
 export {
+  caseCell,
   emptyRunSummary,
   addSliceToRunSummary,
+  addSliceToRunCoverage,
+  isRunComplete,
   summarizeEvalSlices,
   emptySliceTotals,
   addCaseToTotals,

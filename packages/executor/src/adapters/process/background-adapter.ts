@@ -9,11 +9,15 @@ import * as Option from 'effect/Option';
 import { ProcessCleanupDiagnostics, ProcessCleanupError } from './process-cleanup.js';
 
 import { AgentInvocationError, abortedError } from '../../errors.js';
-import { DEFAULT_REQUEST_BYTES, DEFAULT_STDERR_BYTES } from '../../internal/agent-defaults.js';
+import {
+  DEFAULT_REQUEST_BYTES,
+  DEFAULT_STDERR_BYTES,
+  resolveTimeouts,
+} from '../../internal/agent-defaults.js';
 import type { InvocationDiagnostics, InvocationResult } from '../../types.js';
 import { invokeMappedHttpAgent, type HttpAgentResource } from '../http/mapped-http-adapter.js';
 import { materializeStaticRequest, resolveRequestTemplate } from '../http/request-template.js';
-import { redactTransportText } from '../http/redaction.js';
+import { redactCutText } from '../../internal/redaction.js';
 import { waitForReadiness } from './background-readiness.js';
 import { assertLoopbackUrl, loopbackHost } from './loopback-url.js';
 import { ManagedChild } from './managed-child.js';
@@ -32,8 +36,6 @@ type BackgroundSessionOptions = {
   secrets?: readonly string[];
   signal?: AbortSignal;
 };
-
-const DEFAULT_STARTUP_MS = 10_000;
 
 /** Owns one background service from readiness through graceful shutdown and tree cleanup. */
 class BackgroundAgentSession {
@@ -147,7 +149,7 @@ class BackgroundAgentSession {
     if (this.process.exitCode !== null) diagnostics.exitCode = this.process.exitCode;
 
     if (stderr !== undefined)
-      diagnostics.stderrExcerpt = redactTransportText(stderr, this.options.secrets ?? []);
+      diagnostics.stderrExcerpt = redactCutText(stderr, this.options.secrets ?? []);
 
     return diagnostics;
   }
@@ -158,7 +160,7 @@ class BackgroundAgentSession {
   ) {
     const deadline = new AbortController();
     yield* Effect.forkScoped(
-      Effect.sleep(this.agent.timeouts?.connect_ms ?? DEFAULT_STARTUP_MS).pipe(
+      Effect.sleep(resolveTimeouts(this.agent.timeouts).connectMs).pipe(
         Effect.andThen(Effect.sync(() => deadline.abort())),
       ),
       { startImmediately: true },
@@ -209,7 +211,7 @@ class BackgroundAgentSession {
     const diagnostics = { ...result.diagnostics };
 
     if (stderr !== undefined)
-      diagnostics.stderrExcerpt = redactTransportText(stderr, this.options.secrets ?? []);
+      diagnostics.stderrExcerpt = redactCutText(stderr, this.options.secrets ?? []);
 
     if (this.process.exitCode !== null) diagnostics.exitCode = this.process.exitCode;
 
@@ -339,7 +341,10 @@ class BackgroundAgentSession {
       ),
     );
 
-    const snapshot = yield* Effect.exit(this.process.snapshotDescendants());
+    const snapshot = yield* Effect.exit(
+      this.process.running ? this.process.snapshotDescendants() : Effect.void,
+    );
+
     const shutdown = yield* Effect.exit(this.requestShutdown());
 
     const terminated = yield* Effect.exit(

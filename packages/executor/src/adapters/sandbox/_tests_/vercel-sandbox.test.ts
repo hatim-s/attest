@@ -451,7 +451,7 @@ describe('Vercel sandbox lifecycle', () => {
     },
   );
 
-  it('surfaces stop failure and marks sandbox cleanup as unconfirmed', async () => {
+  it('keeps the valid reply when sandbox stop fails', async () => {
     const projectRoot = await createTemporaryDirectory();
 
     const sdk = {
@@ -477,9 +477,10 @@ describe('Vercel sandbox lifecycle', () => {
     );
 
     expect(result).toMatchObject({
-      status: 'invocation_error',
+      status: 'ok',
       diagnostics: { sandboxCleanupConfirmed: false },
-      attempts: [{ status: 'ok' }, { status: 'invocation_error' }],
+      warnings: [{ code: 'transport_cleanup_unconfirmed' }],
+      attempts: [{ status: 'ok', warnings: [{ code: 'transport_cleanup_unconfirmed' }] }],
     });
   });
 
@@ -552,7 +553,7 @@ describe('Vercel sandbox lifecycle', () => {
       error: { code: 'output_cap_exceeded' },
       diagnostics: {
         sandboxCompletionConfirmed: false,
-        stderrExcerpt: 'remote command diagnostic',
+        stderrExcerpt: { text: 'remote command diagnostic', cut: undefined },
       },
       rawExcerpt: {
         text: 'x'.repeat(256),

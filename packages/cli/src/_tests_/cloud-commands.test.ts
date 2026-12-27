@@ -126,19 +126,19 @@ describe('cloud command translation', () => {
     const result = await executeCommand(root, [
       'cloud',
       'push',
-      '--no-secrets',
+      '--confirm-no-secrets',
       '--output',
       'json',
     ]);
 
-    expect(result.exitCode).toBe(1);
+    expect(result.exitCode).toBe(2);
     expect(parseWithSchemaSync(cliResultSchema, JSON.parse(result.output[0]!))).toMatchObject({
       ok: false,
       error: { code: 'project_invalid', message: 'Metric custom needs a script entrypoint.' },
     });
     expect(fetcher).not.toHaveBeenCalled();
   });
-  it('requires the explicit --no-secrets flag to acknowledge a changed upload', async () => {
+  it('requires the explicit --confirm-no-secrets flag to acknowledge a changed upload', async () => {
     const implicit = await runCommand(process.cwd(), ['cloud', 'push', '--output', 'json']);
     expect(implicit.exitCode).toBe(0);
     expect(cloud.push.mock.calls[0]?.[0]).toMatchObject({ acknowledgeNoSecrets: false });
@@ -146,7 +146,7 @@ describe('cloud command translation', () => {
     const explicit = await runCommand(process.cwd(), [
       'cloud',
       'push',
-      '--no-secrets',
+      '--confirm-no-secrets',
       '--output',
       'json',
     ]);
@@ -190,7 +190,7 @@ describe('cloud command translation', () => {
     expect(parseWithSchemaSync(cliResultSchema, JSON.parse(result.output[0]!))).toMatchObject({
       ok: true,
       command: 'cloud.run',
-      result: { idempotency_key: 'retry-key', run: { id: 'run' } },
+      result: { idempotency_key: 'retry-key', run_id: 'run' },
     });
     expect(result.errors).toEqual(['Cloud submission retry key: retry-key']);
 
@@ -300,7 +300,7 @@ it('creates, lists and revokes tokens for the linked project without saving the 
   expect(listed.exitCode).toBe(0);
   expect(parseWithSchemaSync(cliResultSchema, JSON.parse(listed.output[0]!))).toMatchObject({
     ok: true,
-    result: { tokens: [listedToken] },
+    result: { items: [{ token_id: 't', name: 'ci', revoked_at: listedToken.revoked_at }] },
   });
   const humanList = await executeCommand(root, ['cloud', 'token', 'list']);
   expect(humanList.exitCode).toBe(0);

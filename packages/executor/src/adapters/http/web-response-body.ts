@@ -4,6 +4,7 @@ import { parseJson } from '../../internal/json-value.js';
 import { observeBodyRead, withHttpCleanup } from './http-effects.js';
 import { createResponseBodyCollector } from './response-body-evidence.js';
 import type { HttpClientPolicy } from './http-client.js';
+import { describeNetworkFailure } from '../../internal/network-failure.js';
 
 /** Reads foreign body chunks one at a time, preserving capped evidence before closing the reader. */
 const readWebJson = Effect.fn('http.webJson')(function* (
@@ -22,7 +23,11 @@ const readWebJson = Effect.fn('http.webJson')(function* (
       const next = Effect.tryPromise({
         try: () => reader.read(),
         catch: (cause) =>
-          new AgentInvocationError('network', 'HTTP response body failed.', { cause }),
+          new AgentInvocationError(
+            'network',
+            describeNetworkFailure('HTTP response body failed', cause),
+            { cause },
+          ),
       });
 
       const item = yield* observeBodyRead(next, {

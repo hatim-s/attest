@@ -13,6 +13,7 @@ const AGENT_ADD_FLAGS: Readonly<Record<keyof AgentAddFields, string>> = {
   argvJson: 'argv-json',
   attemptTimeout: 'attempt-timeout',
   backgroundCommand: 'background-command',
+  body: 'body',
   bridgeConcurrency: 'bridge-concurrency',
   callbackArtifactUrl: 'callback-artifact-url',
   callbackPort: 'callback-port',
@@ -25,6 +26,8 @@ const AGENT_ADD_FLAGS: Readonly<Record<keyof AgentAddFields, string>> = {
   connectionMode: 'connection-mode',
   cwd: 'cwd',
   env: 'env',
+  envLiteral: 'env-literal',
+  freshCwd: 'fresh-cwd',
   errorPointer: 'error-pointer',
   eventName: 'event-name',
   headerEnv: 'header-env',
@@ -34,6 +37,7 @@ const AGENT_ADD_FLAGS: Readonly<Record<keyof AgentAddFields, string>> = {
   incrementalOutputPointer: 'incremental-output-pointer',
   idleTimeout: 'idle-timeout',
   invokeUrl: 'invoke-url',
+  stdout: 'stdout',
   jsonlCommand: 'jsonl-command',
   name: 'name',
   nativeCommand: 'native-command',
@@ -50,6 +54,8 @@ const AGENT_ADD_FLAGS: Readonly<Record<keyof AgentAddFields, string>> = {
   sandboxJson: 'sandbox-json',
   shutdownUrl: 'shutdown-url',
   stopTimeout: 'stop-timeout',
+  stdin: 'stdin',
+  streamFormat: 'stream-format',
   streamFraming: 'stream-framing',
   streamUrl: 'stream-url',
   terminalPointer: 'terminal-pointer',
@@ -81,7 +87,21 @@ const TRANSPORT_SELECTORS: readonly (readonly [keyof AgentAddFields, TransportSe
 
 const TRANSPORT_AUTHORING_FIELDS: Readonly<Record<TransportSelection, Set<keyof AgentAddFields>>> =
   {
-    native_cli: new Set(['argvJson', 'nativeCommand', 'cwd', 'env', 'sandboxJson', 'timeout']),
+    native_cli: new Set([
+      'argvJson',
+      'nativeCommand',
+      'cwd',
+      'env',
+      'envLiteral',
+      'freshCwd',
+      'sandboxJson',
+      'timeout',
+      'stdout',
+      'stdin',
+      'responsePointer',
+      'errorPointer',
+      'tracePointer',
+    ]),
     native_http: new Set(['nativeHttp', 'headerEnv', 'timeout']),
     callback: new Set([
       'callbackArtifactUrl',
@@ -100,6 +120,7 @@ const TRANSPORT_AUTHORING_FIELDS: Readonly<Record<TransportSelection, Set<keyof 
       'backgroundCommand',
       'cwd',
       'env',
+      'envLiteral',
       'errorPointer',
       'headerEnv',
       'invokeUrl',
@@ -116,13 +137,16 @@ const TRANSPORT_AUTHORING_FIELDS: Readonly<Record<TransportSelection, Set<keyof 
       'jsonlCommand',
       'cwd',
       'env',
+      'envLiteral',
       'bridgeConcurrency',
       'cancellationGrace',
       'timeout',
     ]),
     stream: new Set([
       'streamUrl',
+      'streamFormat',
       'streamFraming',
+      'body',
       'headerEnv',
       'errorPointer',
       'eventName',
@@ -155,6 +179,8 @@ const TRANSPORT_AUTHORING_FIELDS: Readonly<Record<TransportSelection, Set<keyof 
     ]),
   };
 
+const FRESH_CWD_CONFLICTS = ['cwd', 'sandboxJson'] as const;
+
 /**
  * Lists, per `agent add` flag, the transport-selecting flags it cannot be combined with; a
  * selector also conflicts with the other selectors and with every flag its transport rejects.
@@ -183,6 +209,11 @@ const agentAddFlagConflicts = (): Record<string, string[]> => {
     }
   }
 
+  for (const field of FRESH_CWD_CONFLICTS) {
+    add('freshCwd', field);
+    add(field, 'freshCwd');
+  }
+
   return Object.fromEntries(
     [...conflicts].map(([field, others]) => [
       AGENT_ADD_FLAGS[field],
@@ -194,6 +225,7 @@ const agentAddFlagConflicts = (): Record<string, string[]> => {
 export {
   AGENT_ADD_FLAGS,
   COMMON_AUTHORING_FIELDS,
+  FRESH_CWD_CONFLICTS,
   TRANSPORT_AUTHORING_FIELDS,
   TRANSPORT_SELECTORS,
   agentAddFlagConflicts,

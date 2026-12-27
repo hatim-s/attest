@@ -10,7 +10,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LocalError } from '../../../errors/index.js';
 import { loadProject } from '../../../project/index.js';
+import { agentTestCommand } from '../authoring/case-input-mapping.js';
 import { createAgentResource } from '../authoring/resource-builder.js';
+import { validateNativeAgentResource } from '../authoring/resource-validation.js';
 import { createCurlImportRequest, type CurlImportFields } from '../curl-import-request.js';
 import { runAgentImportCommand } from '../import.js';
 import { createAgentProject, snapshotFiles } from './support/agent-project.js';
@@ -51,7 +53,7 @@ const importJson = (root: string, source: string, as: string) =>
     command: 'agent.import',
     source,
     source_type: 'json',
-    as,
+    agent_id: as,
   });
 
 const websocketAgent = (
@@ -99,6 +101,31 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('rejects unsupported placeholders in authored HTTP bodies', async () => {
+  const failure = await rejection(
+    Effect.runPromiseExit(
+      validateNativeAgentResource({
+        schema: 'attest.agent',
+        id: 'mapped',
+        name: 'Mapped',
+        transport: {
+          kind: 'http',
+          lifecycle: 'external',
+          response_mode: 'mapped',
+          request: {
+            method: 'POST',
+            url: 'https://example.test/invoke',
+            body: { messages: [{ content: '{{case/question}}' }] },
+          },
+          extraction: { result_pointer: '/answer' },
+        },
+      }),
+    ).then(valueFromExit),
+  );
+
+  expect(failure.message).toContain('unsupported placeholder');
+});
+
 describe('agent import', () => {
   it('imports a cURL polling request with env-bound headers and a mapped body', async () => {
     const root = await createAgentProject();
@@ -123,7 +150,7 @@ describe('agent import', () => {
       pollMaximumInterval: '5ms',
     });
 
-    expect(imported.result.import_preview).toMatchObject({
+    expect(imported.result.definition_preview).toMatchObject({
       request: { headers: { Authorization: '[from_env:ATTEST_CURL_POLLING_SECRET]' } },
     });
     expect(JSON.stringify(imported)).not.toContain(secret);
@@ -145,6 +172,112 @@ describe('agent import', () => {
     );
 
     expect(JSON.stringify(written)).not.toContain(secret);
+  });
+
+  it('lists the captured values that stay in the agent file, without repeating them', async () => {
+    const root = await createAgentProject();
+    await writeFile(
+      join(root, 'literal.curl'),
+      "curl 'https://agent.example/run?locale=en&key=theme-fake' -H 'X-Trace: trace-fake' -H 'X-Auth-Key: secret-fake'",
+    );
+
+    const { result, warnings } = await importCurl(root, {
+      agentId: 'literal',
+      source: 'literal.curl',
+      allowLiteral: ['key'],
+      headerEnv: ['X-Auth-Key=CURL_AUTH_KEY'],
+    });
+
+    expect(warnings?.map(({ message }) => message)).toEqual([
+      expect.stringContaining('header values as plain text: "X-Trace".'),
+      expect.stringContaining('query values as plain text: "locale", "key".'),
+      expect.stringMatching(
+        /^Every case would send the same request\. Write `\{\{input\}\}` .* belongs, then run `.* --replace`\.$/u,
+      ),
+    ]);
+    expect(result.definition_preview).toMatchObject({
+      request: {
+        headers: { 'X-Trace': 'trace-fake', 'X-Auth-Key': '[from_env:CURL_AUTH_KEY]' },
+        query: { locale: 'en', key: 'theme-fake' },
+      },
+    });
+    expect(JSON.stringify(warnings)).not.toContain('fake');
+
+    // The saved agent loads again: every later check accepts what the user allowed.
+    const { agents } = valueFromExit(await Effect.runPromiseExit(loadProject({ project: root })));
+    expect(agents.find(({ id }) => id === 'literal')).toBeDefined();
+  });
+
+  it('gives the whole import command when nothing reads the case input', async () => {
+    const root = await createAgentProject();
+    await writeFile(
+      join(root, 'my chat'),
+      `curl https://agent.example/chat -H 'Authorization: Bearer secret-fake' --json '{"lang":"en","chat":{"question":"Hi"}}'`,
+    );
+
+    const fields = {
+      agentId: 'chat',
+      attemptTimeout: '2m',
+      bearerEnv: 'CHAT_TOKEN',
+      responsePointer: '/data/reply',
+      retries: '2',
+      retryDelay: '1s',
+      source: 'my chat',
+    };
+
+    const { result, warnings } = await importCurl(root, fields);
+
+    const command = `attest agent import 'my chat' --type curl --as chat --project ${root} --bearer-env CHAT_TOKEN --map-body /chat/question= --response-pointer /data/reply --attempt-timeout 120000ms --retries 2 --retry-delay 1000ms --replace`;
+
+    expect(result.next_command).toBe(command);
+    expect(warnings?.at(-1)?.message).toBe(
+      `Every case would send the same request. To put the case input in the \`/chat/question\` field, run \`${command}\`.`,
+    );
+    expect(JSON.stringify(warnings)).not.toContain('secret-fake');
+
+    const repaired = await importCurl(root, {
+      ...fields,
+      mapBody: ['/chat/question='],
+      replace: true,
+    });
+
+    expect(repaired.warnings?.map(({ code }) => code)).not.toContain('case_input_not_mapped');
+    expect(repaired.result.next_command).toContain('attest agent test chat');
+  });
+
+  // `--map-body` splits at the first `=`, and the second body has no field that looks like a text.
+  it.each(['{"a=b":{"message":"Hi"}}', '{"zz":"Hi"}'])(
+    'does not offer a command that cannot repair the body %s',
+    async (body) => {
+      const root = await createAgentProject();
+      await writeFile(join(root, 'chat.curl'), `curl https://agent.example/chat --json '${body}'`);
+
+      const { result, warnings } = await importCurl(root, { agentId: 'chat', source: 'chat.curl' });
+      expect(warnings?.at(-1)?.message).toContain('Write `{{input}}` in the request body or URL');
+      // The same import again would change nothing, so a script that follows it would never stop.
+      expect(result.next_command).toContain('attest agent test chat');
+    },
+  );
+
+  it('repairs an import in JSON when no flags can repeat it', async () => {
+    const root = await createAgentProject();
+    await writeFile(
+      join(root, 'chat.curl'),
+      `curl https://agent.example/chat --json '{"question":"Hi"}'`,
+    );
+
+    const { result, warnings } = await importAgent(root, {
+      schema: COMMAND_REQUEST_SCHEMA_ID,
+      command: 'agent.import',
+      source: 'chat.curl',
+      source_type: 'curl',
+      agent_id: 'chat',
+      extraction: { result_pointer: '/answer' },
+      limits: { artifact_count: 2 },
+    });
+
+    expect(warnings?.at(-1)?.message).toContain('to `placeholders` in the request');
+    expect(result.next_command).toContain('attest agent test chat');
   });
 
   it('reads a project-contained cURL body file and rejects outside, symlinked, and oversized ones', async () => {
@@ -300,6 +433,61 @@ describe('agent import', () => {
 });
 
 describe('agent add authoring', () => {
+  it('rejects fixed stdin without an argv mapping and explains native placeholders', async () => {
+    const examples = [
+      { argvJson: '["node","bot.mjs"]', stdout: 'text' as const, stdin: 'fixed text' },
+      { argvJson: '["node","bot.mjs","{{input}}"]' },
+      { argvJson: '["node","bot.mjs"]', stdin: '{{input}}' },
+    ];
+
+    for (const fields of examples) {
+      const result = await Effect.runPromiseExit(
+        Effect.result(createAgentResource({ agentId: 'bot', ...fields })),
+      ).then(valueFromExit);
+
+      expect(result._tag).toBe('Failure');
+
+      if (result._tag === 'Failure')
+        expect(result.failure.message).toMatch(/--stdout|stdin must map case input/u);
+    }
+  });
+
+  it.each(['openai-chat', 'ai-sdk-ui', 'anthropic-messages'] as const)(
+    'requires a request body for %s',
+    async (streamFormat) => {
+      const result = await Effect.runPromiseExit(
+        Effect.result(
+          createAgentResource({
+            agentId: 'chat',
+            streamUrl: 'https://agent.example/chat',
+            streamFormat,
+          }),
+        ),
+      ).then(valueFromExit);
+
+      expect(result._tag).toBe('Failure');
+
+      if (result._tag === 'Failure') expect(result.failure.hint).toContain('--body');
+    },
+  );
+
+  it('rejects cURL extraction flags that a stream preset would ignore', async () => {
+    const result = await Effect.runPromiseExit(
+      Effect.result(
+        createCurlImportRequest({
+          agentId: 'chat',
+          streamFormat: 'openai-chat',
+          source: 'chat.curl',
+          responsePointer: '/ignored',
+        }),
+      ),
+    ).then(valueFromExit);
+
+    expect(result._tag).toBe('Failure');
+
+    if (result._tag === 'Failure') expect(result.failure.message).toContain('--response-pointer');
+  });
+
   it('rejects credential-like WebSocket request-template fields from flags', async () => {
     const exit = await Effect.runPromiseExit(
       createAgentResource({
@@ -326,4 +514,58 @@ describe('agent add authoring', () => {
     });
     expect(error.hint).toContain('--header-env');
   });
+});
+
+it.each([
+  ['?key=url-secret', 'The URL holds a credential after the `?`.', '--query-env'],
+  ['?lang=en', 'The URL has query values after the `?`.', 'attest agent import'],
+  ['#url-secret', 'The URL has a part after the `#`, which is never sent.', 'Delete'],
+])('says what is wrong with the end of the URL in %s', async (end, message, repair) => {
+  const error = await rejection(
+    Effect.runPromiseExit(
+      createAgentResource({ agentId: 'bot', nativeHttp: `https://agent.example/chat${end}` }),
+    ).then(valueFromExit),
+  );
+
+  expect(error).toMatchObject({ message, path: '/agent/transport/request/url' });
+  expect(error.hint).toContain(repair);
+  expect(JSON.stringify([error.message, error.hint])).not.toContain('url-secret');
+});
+
+it('gives the option for a password in a URL', async () => {
+  const error = await rejection(
+    Effect.runPromiseExit(
+      createAgentResource({ agentId: 'bot', nativeHttp: 'https://me:url-secret@agent.example' }),
+    ).then(valueFromExit),
+  );
+
+  expect(error.message).toBe('The URL holds a user name or a password.');
+  expect(error.hint).toContain('--header-env');
+});
+
+it('suggests a test input with every field a WebSocket agent reads', () => {
+  const agent = websocketAgent({
+    request_template: { request_id: '{{request_id}}', body: { text: '{{input/question}}' } },
+  });
+
+  expect(agentTestCommand(agent)).toBe(`attest agent test source --input '{"question":"hello"}'`);
+});
+
+it('suggests a test input with every field a callback trigger reads', () => {
+  const agent: AgentResource = {
+    ...websocketAgent({}),
+    transport: {
+      kind: 'callback',
+      lifecycle: 'external',
+      trigger: {
+        url: 'https://agent.example/{{input/zone}}',
+        method: 'POST',
+        headers: { 'x-order': '{{input/order}}' },
+      },
+    },
+  };
+
+  expect(agentTestCommand(agent)).toBe(
+    `attest agent test source --input '{"zone":"hello","order":"hello"}'`,
+  );
 });

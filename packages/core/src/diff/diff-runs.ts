@@ -1,15 +1,9 @@
+import { readRecordedEvalRun } from '../store/internal/recorded-alpha-runs.js';
 import * as Effect from 'effect/Effect';
-import {
-  parseWithSchemaSync,
-  EVAL_RUN_SCHEMA_ID,
-  evalRunSchema,
-  type EvalRun,
-} from '@attest/contracts';
+import { EVAL_RUN_SCHEMA_ID, type EvalRun } from '@attest/contracts';
 
-import { canonicalStringify } from '../internal/canonical-json.js';
 import { StoreError } from '../store/store-error.js';
 import type { RunRecord, RunSource } from '../store/types.js';
-import type { RunDiff } from './types.js';
 import { classifyRuns } from './classify.js';
 
 /** Selection scope of an eval run, used to decide whether unmatched cases are real changes. */
@@ -33,7 +27,7 @@ const evalScope = (run: RunRecord): EvalScope | undefined => {
   let snapshot: EvalRun['snapshot'];
 
   try {
-    snapshot = parseWithSchemaSync(evalRunSchema, JSON.parse(run.configJson)).snapshot;
+    snapshot = readRecordedEvalRun(run.configJson).snapshot;
   } catch (error) {
     throw new StoreError('CORRUPT_DATA', `Run ${run.id} has an unreadable eval configuration.`, {
       cause: error,
@@ -104,7 +98,4 @@ const diffRuns = Effect.fn('diffRuns')(function* (
   });
 });
 
-/** Serializes a diff with recursively stable object-key ordering for byte-stable CLI output. */
-const diffToJson = (diff: RunDiff): string => canonicalStringify(diff);
-
-export { diffRuns, diffToJson };
+export { diffRuns };

@@ -1,12 +1,7 @@
-import {
-  isJsonObject,
-  isString,
-  WEBSOCKET_REQUEST_PROTOCOL,
-  type AgentRequest,
-  type JsonValue,
-} from '@attest/contracts';
+import { isString, WEBSOCKET_REQUEST_PROTOCOL, type AgentRequest } from '@attest/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
+import { mapRequestBody } from '../../internal/request-template.js';
 import { DEFAULT_REQUEST_BYTES } from '../../internal/agent-defaults.js';
 import type { WebSocketAgentResource } from './websocket-protocol.js';
 
@@ -87,20 +82,11 @@ const materializeRequest = (
   request: AgentRequest,
   requestId: string,
 ): string => {
-  const replace = (value: JsonValue): JsonValue => {
-    if (value === '{{request_id}}') return requestId;
-
-    if (Array.isArray(value)) return value.map(replace);
-
-    if (isJsonObject(value)) {
-      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, replace(item)]));
-    }
-
-    return value;
-  };
-
   const rendered = Object.fromEntries(
-    Object.entries(agent.transport.request_template).map(([key, value]) => [key, replace(value)]),
+    Object.entries(agent.transport.request_template).map(([key, value]) => [
+      key,
+      mapRequestBody(value, request, { requestId }),
+    ]),
   );
 
   const text = JSON.stringify({

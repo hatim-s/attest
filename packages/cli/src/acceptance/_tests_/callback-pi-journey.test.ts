@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { createAgentRunner } from '@attest/client';
-import { serveAgentRunner } from '@attest/client/node';
+import { serveCallbackRunner } from '@attest/client/node';
 import { createPiHandler } from '@attest/client/pi';
 import {
   parseWithSchemaSync,
@@ -153,7 +153,7 @@ const runCallbackJourney = async (mockPiFlags: readonly string[]): Promise<Journ
   );
 
   const served = await Effect.runPromise(
-    Effect.provideService(serveAgentRunner(runner, { port: 0 }), Scope.Scope, owner),
+    Effect.provideService(serveCallbackRunner(runner, { port: 0 }), Scope.Scope, owner),
   );
 
   let stopView: (() => Promise<void>) | undefined;
@@ -188,7 +188,7 @@ const runCallbackJourney = async (mockPiFlags: readonly string[]): Promise<Journ
       ['agent', 'import', './pi-agent.json', '--as', 'pi'],
       ['metric', 'add', 'answer', '--preset', 'command', '--argv-json', '["node","score.mjs"]'],
       ['test', 'add', TEST_ID, '--agent', 'pi', '--metric', 'answer'],
-      ['test', 'case', 'add', TEST_ID, '--id', CASE_ID, '--input', '"Write answer.ts"'],
+      ['test', 'case', 'add', TEST_ID, CASE_ID, '--input', '"Write answer.ts"'],
     ];
 
     for (const argv of commands) await runOk(packed, [...argv, '--output', 'json'], root);
@@ -280,12 +280,23 @@ describe('callback agent through the packed CLI and the @attest/client Pi runner
   it('records an agent error with no artifacts when Pi fails', async () => {
     const { evaluation, record, summary } = await runCallbackJourney(['--mock-fail']);
 
-    // An errored case fails the run as a whole; see docs/reference/exit-codes.md.
     expect(evaluation).toMatchObject({
-      exit_code: 4,
-      result: { ok: false, error: { code: 'run_failed' } },
+      exit_code: 1,
+      result: {
+        ok: true,
+        result: {
+          verdict: 'fail',
+          failing_cases: [
+            {
+              case_id: CASE_ID,
+              verdict: 'fail',
+              reason: 'pi_agent_failed: --mock-fail requested',
+            },
+          ],
+        },
+      },
     });
-    expect(summary).toMatchObject({ caseId: CASE_ID, verdict: 'error' });
+    expect(summary).toMatchObject({ caseId: CASE_ID, verdict: 'fail' });
 
     if (record.outcome !== 'completed') throw new Error(`Case ${record.outcome}, not completed.`);
     expect(record.response.error).toEqual({

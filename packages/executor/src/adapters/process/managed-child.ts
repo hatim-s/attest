@@ -1,10 +1,12 @@
+import { errnoCode } from '../../internal/errno-code.js';
 import * as Effect from 'effect/Effect';
 import * as Deferred from 'effect/Deferred';
 import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
 import * as Option from 'effect/Option';
-import { ProcessCleanupError } from './process-cleanup.js';
+import { ProcessCleanupError, ProcessConfirmationError } from './process-cleanup.js';
 import type { AgentRequest } from '@attest/contracts';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { Readable } from 'node:stream';
 
 import { AgentInvocationError } from '../../errors.js';
@@ -12,8 +14,11 @@ import {
   identityKey,
   killProcessTree,
   listDescendantProcesses,
+  spawnInProcessGroup,
   type ProcessIdentity,
 } from '../../internal/process-tree.js';
+import { BoundedHead } from '../../internal/bounded-text.js';
+import type { CutText } from '../../internal/cut-text.js';
 
 type ManagedChildOptions = {
   argv: readonly [string, ...string[]];
@@ -28,27 +33,18 @@ type ProcessExit = { code: number | null; signal: NodeJS.Signals | null };
 class ManagedChild {
   private readonly child: ChildProcessWithoutNullStreams;
   readonly exit = Deferred.makeUnsafe<ProcessExit>();
-  private readonly stderrChunks: Buffer[] = [];
-  private stderrBytes = 0;
-  private stderrTruncated = false;
+  private readonly stderrHead: BoundedHead;
   private descendants: ProcessIdentity[] = [];
   private observationsAvailable = true;
+  private readonly terminationRequested = Deferred.makeUnsafe<void>();
+  private initialObservation?: Fiber.Fiber<void>;
 
   private constructor(child: ChildProcessWithoutNullStreams, stderrCapBytes: number) {
     this.child = child;
     // A late EPIPE after an interrupted drain wait must not escape as an uncaught event.
     child.stdin.on('error', () => undefined);
-    this.child.stderr.on('data', (chunk: Buffer) => {
-      const remaining = Math.max(0, stderrCapBytes - this.stderrBytes);
-
-      if (remaining > 0) {
-        const retained = chunk.subarray(0, remaining);
-        this.stderrChunks.push(retained);
-        this.stderrBytes += retained.byteLength;
-      }
-
-      if (chunk.byteLength > remaining) this.stderrTruncated = true;
-    });
+    this.stderrHead = new BoundedHead(stderrCapBytes);
+    this.child.stderr.on('data', (chunk: Buffer) => this.stderrHead.append(chunk));
     child.once('close', (code, signal) =>
       Deferred.doneUnsafe(this.exit, Effect.succeed({ code, signal })),
     );
@@ -56,15 +52,7 @@ class ManagedChild {
 
   /** Spawns argv directly, never through a shell, and waits for the OS spawn boundary. */
   static start = Effect.fn('ManagedChild.start')(function* (options: ManagedChildOptions) {
-    const [executable, ...argumentsList] = options.argv;
-
-    const child = spawn(executable, argumentsList, {
-      cwd: options.cwd,
-      detached: true,
-      env: options.env,
-      shell: false,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
+    const child = spawnInProcessGroup(options.argv, { cwd: options.cwd, env: options.env });
 
     const managed = new ManagedChild(child, options.stderrCapBytes);
     yield* Effect.callback<void, AgentInvocationError>((resume) => {
@@ -81,6 +69,7 @@ class ManagedChild {
         reject(
           new AgentInvocationError('spawn_failed', 'Managed agent process failed to spawn.', {
             cause: error,
+            retryable: errnoCode(error) === 'ENOENT' ? false : undefined,
           }),
         );
       };
@@ -90,6 +79,10 @@ class ManagedChild {
     });
     // Later process errors are represented by stream/exit state and must not become uncaught events.
     child.on('error', () => undefined);
+    managed.initialObservation = yield* Effect.forkDetach(
+      managed.observeDescendants(managed.terminationRequested),
+      { uninterruptible: true },
+    );
 
     return managed;
   }, Effect.uninterruptible);
@@ -188,34 +181,53 @@ class ManagedChild {
     });
   });
 
-  /** Captures descendants before a graceful stop so daemonized children remain cleanup targets. */
-  snapshotDescendants = Effect.fn('ManagedChild.snapshotDescendants')(function* (
+  /** Records both identities and the reliability of their observation for the final sweep. */
+  private observeDescendants = Effect.fn('ManagedChild.observeDescendants')(function* (
     this: ManagedChild,
+    terminationRequested?: Deferred.Deferred<void>,
   ) {
     const processId = this.child.pid;
 
     if (processId === undefined) return;
-    const discovered = yield* listDescendantProcesses(processId);
-    const retained = new Map(this.descendants.map((identity) => [identityKey(identity), identity]));
+    const running = this.running;
+    const discovered = yield* listDescendantProcesses(processId, terminationRequested);
+    this.observationsAvailable =
+      this.observationsAvailable && (discovered.available || discovered.stopped === true);
 
-    this.observationsAvailable = this.observationsAvailable && discovered.available;
+    // A reaped PID no longer establishes parentage. The sweep checks the owned group separately.
+    if (!running) return;
+    const retained = new Map(this.descendants.map((identity) => [identityKey(identity), identity]));
 
     for (const identity of discovered.identities) retained.set(identityKey(identity), identity);
     // Graceful shutdown can reparent descendants; never discard the pre-shutdown snapshot.
     this.descendants = [...retained.values()];
   });
 
-  /** Returns bounded stderr text; callers redact runtime secrets before persistence. */
-  stderrExcerpt(): string | undefined {
-    if (this.stderrBytes === 0) return undefined;
-    const suffix = this.stderrTruncated ? '\n[stderr truncated]' : '';
+  /** Joins startup observation early when the child needs to stop. */
+  private joinInitialObservation(stopping: boolean) {
+    if (stopping) Deferred.doneUnsafe(this.terminationRequested, Effect.void);
 
-    return `${Buffer.concat(this.stderrChunks, this.stderrBytes).toString('utf8')}${suffix}`;
+    return this.initialObservation === undefined
+      ? Effect.void
+      : Fiber.join(this.initialObservation);
+  }
+
+  /** Captures recently spawned descendants before a graceful shutdown can reparent them. */
+  snapshotDescendants = Effect.fn('ManagedChild.snapshotDescendants')(function* (
+    this: ManagedChild,
+  ) {
+    yield* this.joinInitialObservation(true);
+    yield* this.observeDescendants();
+  });
+
+  /** Returns the first stderr text; callers redact runtime secrets before persistence. */
+  stderrExcerpt(): CutText | undefined {
+    return this.stderrHead.read();
   }
 
   /** Applies TERM/grace/KILL to the owned group and verifies known descendants. */
   terminate = Effect.fn('ManagedChild.terminate')(function* (this: ManagedChild, graceMs: number) {
-    const snapshot = yield* Effect.exit(this.snapshotDescendants());
+    const snapshot = yield* Effect.exit(this.joinInitialObservation(this.running));
 
     const swept = yield* Effect.exit(
       killProcessTree(this.child, {
@@ -234,13 +246,16 @@ class ManagedChild {
     if (Exit.isFailure(snapshot) || Exit.isFailure(swept) || Exit.isFailure(closed))
       return yield* Effect.fail(new ProcessCleanupError([snapshot, swept, closed]));
 
-    if (!swept.value.cleanupConfirmed || Option.isNone(closed.value))
+    if (Option.isNone(closed.value))
       return yield* Effect.fail(
-        new AgentInvocationError('network', 'Managed process cleanup could not be confirmed.', {
+        new AgentInvocationError('network', 'Managed process did not confirm close.', {
           applicationStarted: true,
           cause: { cleanup: swept.value, closed: closed.value },
         }),
       );
+
+    if (!swept.value.cleanupConfirmed)
+      return yield* Effect.fail(new ProcessConfirmationError(swept.value));
 
     return swept.value.unreapedProcessIds;
   }, Effect.uninterruptible);

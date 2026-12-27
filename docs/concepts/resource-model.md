@@ -1,85 +1,37 @@
 # Resource model
 
-A project stores authored resources as JSON files and run history in a separate SQLite store.
-The manifest indexes four resource types: agents, tests, datasets, and metrics.
+A project has four kinds of resources, and a store of runs. You write the resources. Attest writes the runs.
 
-## Project manifest
+| Resource | File                         | What it holds                                                            |
+| -------- | ---------------------------- | ------------------------------------------------------------------------ |
+| Agent    | `attest/agents/<id>.json`    | How to reach one agent: transport, timeouts and retries.                 |
+| Test     | `attest/tests/<id>.json`     | One agent, its direct cases, attached datasets, metrics and a pass gate. |
+| Metric   | `attest/metrics/<id>.json`   | One way to grade: an assertion, a judge, a command or an HTTP service.   |
+| Dataset  | `attest/datasets/<id>.jsonl` | Cases that several tests share, with a `.meta.json` file next to it.     |
 
-`attest.project.json` is an `attest.project` document. It contains the project id and
-name, optional execution defaults, and four resource lists. Each list entry records a
-stable resource id, canonical project-relative path, schema id, and integrity hash.
-Dataset entries separately hash metadata and JSONL data.
+`attest.project.json` is the manifest. It has the project's id, name and defaults, and the path and hash of
+every resource file.
 
-Initialize a manifest non-interactively with:
+## References
 
-```bash
-attest project init . --name support --non-interactive --output json
-```
+Resources point to each other by id, never by path. A test has one `agent_id`, a list of `metric_id`s and a
+list of `dataset_id`s. Renaming a resource updates every reference in the same change, and removing one that
+is still in use fails.
 
-The command creates no run database. Use `attest project show --output json` to read the
-resolved project and `attest project validate --output json` to check schemas,
-references, hashes, canonical paths, and duplicate ids.
+An id has lower-case letters, digits and `-`, and at most 200 characters. It is unique within its kind.
 
-## Authored resources
+## Changes are all or nothing
 
-| Resource         | Schema           | Purpose                                                                    |
-| ---------------- | ---------------- | -------------------------------------------------------------------------- |
-| Agent            | `attest.agent`   | Transport and invocation policy for one reusable agent                     |
-| Test             | `attest.test`    | Agent reference, direct cases, dataset attachments, metrics, and pass gate |
-| Dataset metadata | `attest.dataset` | Dataset identity, case schema, provenance, and row count                   |
-| Dataset cases    | `attest.case`    | One case document per line                                                 |
-| Metric           | `attest.metric`  | Assertion, judge, executable, or HTTP scoring definition                   |
+A command that changes the project locks it, checks the result and then writes every file, with the manifest
+last. If a check fails, nothing changes. Preview any change with
+[`--dry-run`](../cli/index.md#options-every-command-shares). When two people or agents work on one project,
+`--if-project-hash` stops a change that was based on an old state.
 
-[File layout](../reference/file-layout.md) lists the path of each file.
+## Runs
 
-Ids use lower-case kebab case and are unique within a resource type. References use ids,
-not filesystem paths: a test names one `agent_id`, attaches datasets by `dataset_id`, and
-attaches metrics by `metric_id`. Renames and removals therefore validate or update the
-whole reference graph atomically.
+`.attest/runs.db` holds the runs. Each one stores a snapshot of the resources it used, so old results keep
+their meaning after you edit a file. `attest eval run` creates it, and so does `attest agent test --record`. You
+cannot edit a run.
 
-Use the focused guides for [agents](../cli/agents.md),
-[tests and datasets](../cli/tests-and-datasets.md), and [metrics](../cli/metrics.md).
-
-## Cases and datasets
-
-A test may contain direct cases and attach reusable datasets. Every case has an id and
-JSON-valued `input`; it may also define JSON-valued `expected`, parameters, tags, and
-per-case metric overrides. Direct cases are convenient for small sets. Imports above
-100 direct cases remain valid but warn that a named dataset is easier to reuse.
-
-A dataset separates `attest.dataset` metadata from `attest.case` JSONL rows. Its
-provenance can record source type, field mapping, source hash, key field, import time,
-and read/insert/update/skip counts. Generated case ids exclude dataset identity, so an
-unchanged source row keeps its id when the dataset moves.
-
-## Authored state versus run state
-
-Authored files describe what should run. `.attest/runs.db` stores immutable evaluation
-records describing what did run. The database is created by `attest eval run` or a recorded agent probe, not by
-project or resource authoring. An eval run is not an authored resource and cannot be
-edited through resource commands.
-
-Each run snapshots resolved resource content hashes, selected tests and cases, effective
-settings, attempts, metric results, and command metadata. This preserves historical
-meaning when authored files change later. See the
-[evaluation lifecycle](./eval-lifecycle.md) and [run-bundle specification](../specs/run-bundle.md).
-
-## Safe mutations
-
-Resource commands discover the project, lock it, read and hash current state, build and
-validate a complete candidate, calculate a semantic diff, then either return the dry run
-or atomically publish staged files. The manifest is the commit point.
-
-The [mutation controls](../cli/index.md#mutation-controls) include `--dry-run` and
-`--if-project-hash`.
-
-## Schemas are the shape authority
-
-The [schema reference](../reference/schemas.md) owns the generated artifact map,
-printable aliases, and discovery commands. Runtime validation additionally checks
-reference resolution, canonical paths, hash integrity, and collisions.
-
-## Execution
-
-Attest uses one project manifest plus reusable resource files and runs tests only with
-`attest eval run`. There is no top-level `attest run` alias.
+[Evaluation lifecycle](./eval-lifecycle.md) explains how resources become a run, and
+[file layout](../reference/file-layout.md) lists every file.

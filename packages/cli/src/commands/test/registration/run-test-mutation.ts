@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import type { CliWarning } from '@attest/contracts';
 import type { TestAuthoringCommand } from '@attest/local/test';
 import type { Command } from 'commander';
 
@@ -31,11 +32,15 @@ const runAndRenderTestMutation = (
   request: TestAuthoringCommand,
   options: MutationCliOptions,
   context: CommandContext,
+  flagWarnings: readonly CliWarning[] = [],
 ) =>
   Effect.gen(function* () {
     const result = yield* runTestMutation(request, options, context);
+    const warnings = [...flagWarnings, ...(result.warnings ?? [])];
 
-    context.io.output(renderCommandResult(request.command, outputFormat(options), result));
+    context.io.output(
+      renderCommandResult(request.command, outputFormat(options), { ...result, warnings }),
+    );
   });
 
 /** Attaches a test mutation with the standard result publisher unless it needs a preview. */

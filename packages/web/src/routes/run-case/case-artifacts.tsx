@@ -1,4 +1,5 @@
 import type { InlineArtifact } from '@attest/core/records';
+import { FoldBox } from '../../components/values/value-block.js';
 
 /** Text previews stop here so one large file cannot push the rest of the page away. */
 const PREVIEW_LIMIT_BYTES = 64 * 1024;
@@ -37,7 +38,9 @@ const CaseArtifacts = ({ artifacts }: { artifacts: readonly InlineArtifact[] }) 
             {artifact.encoding === 'utf8' && bytes < PREVIEW_LIMIT_BYTES && (
               <details>
                 <summary>Preview</summary>
-                <pre className="attest-json">{artifact.content}</pre>
+                <FoldBox label={artifact.path}>
+                  <pre className="attest-json">{artifact.content}</pre>
+                </FoldBox>
               </details>
             )}
           </li>

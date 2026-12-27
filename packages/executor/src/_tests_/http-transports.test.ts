@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 // EFFECT-ROOT: owned HTTP fixture execution.
-import { AGENT_PROTOCOL, AGENT_RESOURCE_SCHEMA_ID, type AgentRequest } from '@attest/contracts';
+import {
+  AGENT_PROTOCOL,
+  AGENT_RESOURCE_SCHEMA_ID,
+  isString,
+  type AgentRequest,
+} from '@attest/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -43,6 +48,7 @@ const streaming = (framing: 'sse' | 'jsonl'): StreamAgentResource => ({
   transport: {
     kind: 'stream',
     lifecycle: 'external',
+    format: 'custom',
     framing,
     request: { method: 'POST', url: 'https://agent.example/run', body: '{{request}}' },
     terminal_pointer: '/type',
@@ -197,6 +203,63 @@ describe('host HTTP transports', () => {
     expect(timeout.status === 'invocation_error' && timeout.error.code).toBe('timeout');
     expect(idle.cancelled).toHaveBeenCalledOnce();
     expect(idleFetch).toHaveBeenCalledOnce();
+  });
+
+  it('frames guarded request bodies using their encoded byte length', async () => {
+    const guarded = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(Response.json({ answer: 'ok' })),
+    );
+
+    const configured: HttpAgentResource = {
+      ...mapped,
+      transport: {
+        kind: 'http',
+        lifecycle: 'external',
+        response_mode: 'mapped',
+        extraction: { result_pointer: '/answer' },
+        request: {
+          method: 'POST',
+          url: 'https://agent.example/run',
+          body: 'héllo',
+          headers: { 'Content-Length': '1', 'Transfer-Encoding': 'chunked' },
+        },
+      },
+    };
+
+    const attempt = await Effect.runPromise(
+      invokeMappedHttpAgent(configured, request, createFetchHttpTransports(guarded)),
+    );
+
+    expect(attempt.status).toBe('ok');
+    const init = guarded.mock.calls[0]?.[1];
+    const headers = new Headers(init?.headers);
+    const body = init?.body;
+
+    if (!isString(body)) throw new Error('Expected a serialized request body.');
+    expect(headers.get('content-length')).toBe(String(Buffer.byteLength(body)));
+    expect(headers.has('transfer-encoding')).toBe(false);
+  });
+
+  it('does not replay a POST after a redirected connection fails before dispatch', async () => {
+    const guarded = vi.fn((url: string) =>
+      url.endsWith('/run')
+        ? Promise.resolve(new Response(null, { status: 307, headers: { location: '/finish' } }))
+        : Promise.reject(Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' })),
+    );
+
+    const failure = await Effect.runPromise(
+      invokeMappedHttpAgent(mapped, request, createFetchHttpTransports(guarded)),
+    );
+
+    expect(failure).toMatchObject({
+      status: 'invocation_error',
+      error: { code: 'network', applicationStarted: true },
+    });
+    expect(failure.attempts).toHaveLength(1);
+    expect(guarded.mock.calls.map(([url]) => url)).toEqual([
+      'https://agent.example/run',
+      'https://agent.example/finish',
+    ]);
   });
 
   it('rejects redirects to a different origin before a second guarded fetch', async () => {
@@ -534,16 +597,16 @@ describe('native stream ownership', () => {
       invokeStreamingAgent(streaming('jsonl'), request, createFetchHttpTransports(fetch)),
     );
 
-    expect(result.status).toBe('invocation_error');
+    expect(result).toMatchObject({
+      status: 'ok',
+      raw: { output: 'retained' },
+      warnings: [{ code: 'transport_cleanup_unconfirmed' }],
+    });
     expect(result.diagnostics.httpStatus).toBe(200);
     expect(result.attempts).toHaveLength(1);
     expect(fetch).toHaveBeenCalledOnce();
 
-    if (result.status === 'invocation_error') {
-      expect(result.error.code).toBe('network');
-      expect(result.error.cause).toMatchObject({ success: { response: { output: 'retained' } } });
-      expect(result.rawExcerpt?.text).toContain('retained');
-    }
+    expect(result.rawExcerpt?.text).toContain('retained');
   });
 
   it('bounds unacknowledged cancellation and prohibits replay', async () => {
@@ -568,7 +631,11 @@ describe('native stream ownership', () => {
       invokeStreamingAgent(streaming('jsonl'), request, createFetchHttpTransports(fetch)),
     );
 
-    expect(result.status).toBe('invocation_error');
+    expect(result).toMatchObject({
+      status: 'ok',
+      raw: { output: 'retained' },
+      warnings: [{ code: 'transport_cleanup_unconfirmed' }],
+    });
     expect(result.attempts).toHaveLength(1);
     expect(fetch).toHaveBeenCalledOnce();
     expect(Date.now() - started).toBeLessThan(1000);
@@ -839,20 +906,21 @@ it('retains completed stream evidence when signal cleanup fails', async () => {
   );
 
   try {
-    const exit = await Effect.runPromiseExit(
+    const result = await Effect.runPromise(
       invokeStreamingAgent(streaming('jsonl'), request, {
         ...createFetchHttpTransports(guarded),
         signal: controller.signal,
       }),
     );
 
-    expect(exit._tag).toBe('Failure');
+    const warning = { code: 'transport_cleanup_unconfirmed' };
 
-    if (exit._tag !== 'Failure') throw new Error('Expected cleanup failure.');
-    const reason = exit.cause.reasons.find((value) => value._tag === 'Fail');
-    expect(reason?._tag === 'Fail' && reason.error).toMatchObject({
-      applicationStarted: true,
-      result: { status: 'ok', diagnostics: { httpStatus: 200 }, attempts: [{ status: 'ok' }] },
+    expect(result).toMatchObject({
+      status: 'ok',
+      raw: { output: 'done' },
+      diagnostics: { httpStatus: 200 },
+      warnings: [warning],
+      attempts: [{ status: 'ok', warnings: [warning] }],
     });
     expect(guarded).toHaveBeenCalledOnce();
   } finally {

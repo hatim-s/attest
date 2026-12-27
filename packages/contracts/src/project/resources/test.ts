@@ -2,7 +2,7 @@ import { nonnegativeIntegerSchema } from '../../schema/scalars.js';
 import * as Schema from 'effect/Schema';
 
 import { testCaseSchema } from './case.js';
-import { executionDefaultsSchema, resourceIdSchema } from '../shared.js';
+import { displayNameSchema, executionDefaultsSchema, resourceIdSchema } from '../shared.js';
 import { TEST_RESOURCE_SCHEMA_ID } from '../../schema/identifiers.js';
 
 /** References one reusable dataset and an optional all-tags attachment filter. */
@@ -23,15 +23,31 @@ const testPassGateSchema = Schema.Struct({
     Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)).check(Schema.isLessThanOrEqualTo(1)),
   ),
   maximum_failed_cases: Schema.optional(nonnegativeIntegerSchema),
-  require_all_metrics: Schema.optional(Schema.Boolean),
 });
+
+const writerAgentSchema = Schema.Struct({ agent_id: resourceIdSchema });
+
+/** Selects a writer resource or a provider-qualified model for generated turns. */
+const turnWriterSchema = Schema.Union([
+  writerAgentSchema,
+  Schema.Struct({
+    model: Schema.String.check(
+      Schema.isPattern(/^(?:anthropic|openai)\/\S+$/u, {
+        message: 'use anthropic/<model> or openai/<model>',
+      }),
+    ),
+  }),
+]);
+
+type TurnWriter = typeof turnWriterSchema.Type;
 
 /** Encodes one canonical test resource and its direct case definitions. */
 const testResourceSchema = Schema.Struct({
   schema: Schema.Literal(TEST_RESOURCE_SCHEMA_ID),
   id: resourceIdSchema,
-  name: Schema.NonEmptyString,
+  name: displayNameSchema,
   agent_id: resourceIdSchema,
+  turn_writer: Schema.optional(turnWriterSchema),
   cases: Schema.Array(testCaseSchema),
   datasets: Schema.Array(datasetAttachmentSchema),
   metrics: Schema.Array(testMetricReferenceSchema),
@@ -46,5 +62,7 @@ export {
   testMetricReferenceSchema,
   testPassGateSchema,
   testResourceSchema,
+  turnWriterSchema,
+  type TurnWriter,
   type TestResource,
 };

@@ -1,13 +1,23 @@
 import * as Effect from 'effect/Effect';
-import type { CommandRequest, MetricResource, ProjectResources } from '@attest/contracts';
+import type {
+  ChangeResult,
+  CommandRequest,
+  MetricResource,
+  ProjectResources,
+  SemanticOperation,
+  TestCase,
+} from '@attest/contracts';
 
+import { ungradedTestWarnings } from '../test/ungraded-test-warnings.js';
 import { LocalError } from '../../errors/index.js';
+import { caseMetricReferences } from '../../project/case-metric-references.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
-import type { SemanticProjectOperation } from '../../project/transaction/index.js';
-import type { CommandResult, MutationResult } from '../shared/command-result.js';
+import type { CommandResult } from '../shared/command-result.js';
+import { confirmationRequired } from '../shared/confirmation-required.js';
+import { nextCommand } from '../shared/next-command.js';
 import { executeProjectMutation, loadMutationProject } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
-import { assertNewId, findResource } from '../shared/resource-lookup.js';
+import { assertNewId, findResource, upsertDefinition } from '../shared/resource-lookup.js';
 import { candidateFromLoadedProject } from '../project/load-command-project.js';
 import { redactMetricResource } from '../show/redact-resource.js';
 import { assertSafeMetricResource, readImportedMetricResource } from './authoring/index.js';
@@ -37,30 +47,22 @@ type MutationBuildResult = {
 const metricReferencePaths = (project: ProjectResources, metricId: string): string[] => {
   const paths: string[] = [];
 
+  const collectCaseRefs = (cases: readonly TestCase[], prefix: string) =>
+    cases.forEach((testCase, caseIndex) => {
+      for (const { id, path } of caseMetricReferences(testCase)) {
+        if (id === metricId) paths.push(`${prefix}/cases/${caseIndex}${path}`);
+      }
+    });
+
   for (const test of project.tests) {
     test.metrics.forEach(({ metric_id: id }, index) => {
       if (id === metricId) paths.push(`/tests/${test.id}/metrics/${index}`);
     });
-    test.cases.forEach((testCase, caseIndex) =>
-      testCase.metric_overrides?.forEach(({ metric_id: id }, overrideIndex) => {
-        if (id === metricId) {
-          paths.push(`/tests/${test.id}/cases/${caseIndex}/metric_overrides/${overrideIndex}`);
-        }
-      }),
-    );
+    collectCaseRefs(test.cases, `/tests/${test.id}`);
   }
 
-  for (const dataset of project.datasets) {
-    dataset.cases.forEach((testCase, caseIndex) =>
-      testCase.metric_overrides?.forEach(({ metric_id: id }, overrideIndex) => {
-        if (id === metricId) {
-          paths.push(
-            `/datasets/${dataset.metadata.id}/cases/${caseIndex}/metric_overrides/${overrideIndex}`,
-          );
-        }
-      }),
-    );
-  }
+  for (const dataset of project.datasets)
+    collectCaseRefs(dataset.cases, `/datasets/${dataset.metadata.id}`);
 
   return paths.sort();
 };
@@ -71,20 +73,27 @@ const rewriteMetricReferences = (
   from: string,
   to: string | undefined,
 ): ProjectResources => {
-  const rewriteCases = (cases: ProjectResources['tests'][number]['cases']) =>
-    cases.map((testCase) => {
-      if (testCase.metric_overrides === undefined) return testCase;
+  const rewriteOverrides = (overrides: TestCase['metric_overrides']) =>
+    to === undefined
+      ? overrides?.filter(({ metric_id }) => metric_id !== from)
+      : overrides?.map((override) =>
+          override.metric_id === from ? { ...override, metric_id: to } : override,
+        );
 
-      return {
-        ...testCase,
-        metric_overrides:
-          to === undefined
-            ? testCase.metric_overrides.filter(({ metric_id }) => metric_id !== from)
-            : testCase.metric_overrides.map((override) =>
-                override.metric_id === from ? { ...override, metric_id: to } : override,
-              ),
-      };
-    });
+  const rewriteCases = (cases: readonly TestCase[]) =>
+    cases.map((testCase) => ({
+      ...testCase,
+      metric_overrides: rewriteOverrides(testCase.metric_overrides),
+      story:
+        testCase.story === undefined
+          ? undefined
+          : {
+              turns: testCase.story.turns.map((turn) => ({
+                ...turn,
+                metric_overrides: rewriteOverrides(turn.metric_overrides),
+              })),
+            },
+    }));
 
   return {
     ...project,
@@ -114,24 +123,32 @@ const buildMetricMutation = Effect.fn('buildMetricMutation')(function* (
   let candidate = candidateFromLoadedProject(loaded);
 
   switch (request.command) {
-    case 'metric.add':
+    case 'metric.add': {
       yield* assertSafeMetricResource(request.metric);
-      yield* assertNewId('metric', candidate.metrics, request.metric.id);
-      candidate = { ...candidate, metrics: [...candidate.metrics, request.metric] };
+
+      const metrics = yield* upsertDefinition(
+        'metric',
+        candidate.metrics,
+        request.metric,
+        request.replace,
+      );
+
+      candidate = { ...candidate, metrics };
 
       return { candidate, metric: request.metric } satisfies MutationBuildResult;
-    case 'metric.import': {
-      yield* assertNewId('metric', candidate.metrics, request.as);
+    }
 
+    case 'metric.import': {
       const metric = yield* readImportedMetricResource(
         request.source,
-        request.as,
+        request.metric_id,
         request.name,
         options.workingDirectory,
         options.readStdin,
       );
 
-      candidate = { ...candidate, metrics: [...candidate.metrics, metric] };
+      const metrics = yield* upsertDefinition('metric', candidate.metrics, metric, request.replace);
+      candidate = { ...candidate, metrics };
 
       return { candidate, metric } satisfies MutationBuildResult;
     }
@@ -161,7 +178,7 @@ const buildMetricMutation = Effect.fn('buildMetricMutation')(function* (
 
       if (references.length > 0 && request.detach !== true) {
         return yield* new LocalError('project_invalid', 'Referenced metrics cannot be removed.', {
-          path: request.metric_id,
+          path: '/metric_id',
           hint: 'Detach the metric from every test and case, or pass `--detach` explicitly.',
           details: { reference_paths: references },
         });
@@ -187,7 +204,7 @@ const buildMetricMutation = Effect.fn('buildMetricMutation')(function* (
   }
 });
 
-const renderOperations = (operations: readonly SemanticProjectOperation[]): string =>
+const renderOperations = (operations: readonly SemanticOperation[]): string =>
   operations
     .map((operation) => {
       const previous = operation.previous_id === undefined ? '' : ` from ${operation.previous_id}`;
@@ -229,32 +246,42 @@ const runMetricMutationCommand = Effect.fn('runMetricMutationCommand')(function*
             return yield* new LocalError('cancelled', 'Metric mutation was not confirmed.');
           }
         } else if (destructive) {
-          return yield* new LocalError(
-            'cli_missing_input',
-            'Metric removal requires confirmation.',
-            {
-              path: '--yes',
-              hint: 'Pass --yes, set `yes: true`, or preview with --dry-run.',
-            },
+          return yield* confirmationRequired(
+            `Removing metric ${built.metric.id} needs confirmation.`,
           );
         }
       }),
   });
 
   const dryRun = options.request.dry_run === true;
+  const resource = { id: built.metric.id, type: 'metric' as const };
+
+  let result: ChangeResult = {
+    committed: mutation.committed,
+    dry_run: dryRun,
+    resource,
+    operations: mutation.diff.operations,
+  };
+
+  if (!dryRun) result = { ...result, next_command: nextCommand(built.candidate, resource) };
 
   return {
     operation: 'mutation' as const,
     projectHashBefore: mutation.projectHashBefore,
     projectHashAfter: mutation.projectHashAfter,
-    result: {
-      committed: mutation.committed,
-      dry_run: dryRun,
-      resource: { id: built.metric.id, type: 'metric' as const },
-      operations: mutation.diff.operations,
-    },
-    warnings: built.warnings?.map((message) => ({ code: 'metric_references_detached', message })),
-  } satisfies CommandResult<'mutation', MutationResult>;
+    result,
+    warnings: [
+      ...(built.warnings ?? []).map((message) => ({ code: 'metric_references_detached', message })),
+      ...(options.request.command === 'metric.remove' && options.request.detach === true
+        ? ungradedTestWarnings(
+            built.candidate,
+            loaded.tests
+              .filter((test) => test.metrics.some(({ metric_id }) => metric_id === built.metric.id))
+              .map(({ id }) => id),
+          )
+        : []),
+    ],
+  } satisfies CommandResult<'mutation', ChangeResult>;
 });
 
 export { runMetricMutationCommand, type MetricAuthoringRequest, type MetricMutationCommandOptions };

@@ -1,15 +1,18 @@
 import type * as Effect from 'effect/Effect';
 import type { MetricRequest } from '@attest/contracts';
+import { BoundedHead, markCut, redactCutText } from '@attest/executor/invoke';
 
 import type { MetricErrorInfo } from '../metric-evaluation.js';
 import type { CommandMetricDefinition } from '../metric-definitions.js';
-import type { AbortReason } from './abort-signal.js';
+import type { AbortReason } from '../../internal/abort-signal.js';
 
 /** Limits and cancellation shared by the command and HTTP transports once defaults are applied. */
 type MetricTransportOptions = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   outputCapBytes: number;
+  /** Values to hide in stderr. Only its reader knows where the cap cut it. */
+  secrets?: readonly string[];
   signal?: AbortSignal;
   timeoutMs: number;
 };
@@ -29,15 +32,17 @@ type CommandMetricTransport = (
 
 const MAXIMUM_STDERR_BYTES = 4 * 1024;
 
-/** Appends only the remaining stderr capacity so a single chunk cannot bypass the cap. */
-const appendStderr = (value: string, chunk: Buffer): string => {
-  const remainingBytes = MAXIMUM_STDERR_BYTES - Buffer.byteLength(value);
+/** Collects the first stderr bytes of a metric command. */
+const createStderrHead = (): BoundedHead => new BoundedHead(MAXIMUM_STDERR_BYTES);
 
-  if (remainingBytes <= 0) {
-    return value;
-  }
+/** Builds the stderr evidence of a failed command, or undefined when it wrote none. */
+const stderrDetails = (
+  head: BoundedHead,
+  secrets: readonly string[] = [],
+): { stderr: string } | undefined => {
+  const stderr = head.read();
 
-  return `${value}${chunk.subarray(0, remainingBytes).toString()}`;
+  return stderr === undefined ? undefined : { stderr: markCut(redactCutText(stderr, secrets)) };
 };
 
 /** Drops unset variables because spawners and case environments take a plain string record. */
@@ -54,8 +59,9 @@ const abortedMetricError = (reason: AbortReason, timeoutMs: number): MetricError
 
 export {
   abortedMetricError,
-  appendStderr,
+  createStderrHead,
   definedEnvironment,
+  stderrDetails,
   type MetricTransportOptions,
   type MetricTransportOutcome,
   type CommandMetricTransport,

@@ -21,6 +21,7 @@ export {
   parseAgentCompletion,
   parseAgentRequest,
   parseAgentResponse,
+  droppedOtlpTraceWarning,
   parseMetricRequest,
   parseMetricResult,
   parseTrace,
@@ -55,6 +56,8 @@ export {
   agentCallbackSchema,
   agentErrorSchema,
   agentRequestSchema,
+  storyCorrectionSchema,
+  turnWriterInputSchema,
   isAgentErrorResponse,
 } from './agent/protocol.js';
 
@@ -62,6 +65,8 @@ export type {
   AgentCallback,
   AgentErrorResponse,
   AgentRequest,
+  StoryCorrection,
+  TurnWriterInput,
   AgentResponse,
 } from './agent/protocol.js';
 
@@ -110,8 +115,10 @@ export { metricTestFixtureSchema } from './metric/test-fixture.js';
 export type { MetricTestFixture } from './metric/test-fixture.js';
 
 export {
+  IDENTIFIER_LIMIT,
   caseFolderSchema,
   durationMillisecondsSchema,
+  environmentNameSchema,
   isJsonArray,
   isJsonValue,
   isString,
@@ -119,6 +126,7 @@ export {
   isBoolean,
   isJsonObject,
   rawExcerptSchema,
+  resourceIdSchema,
 } from './project/shared.js';
 
 export type { JsonValue, RawExcerpt, SecretReference } from './project/shared.js';
@@ -133,9 +141,13 @@ export {
   toJsonPointer,
 } from './schema/json-pointer.js';
 
+export { REDACTED, looksLikeToken, redactTyped, redactTypedCaseId } from './project/token-text.js';
+
 export { projectManifestSchema } from './project/manifest.js';
 
 export type { ProjectManifest } from './project/manifest.js';
+
+export { evalAgentCompatibility } from './project/eval-agent-compatibility.js';
 
 export { projectResourcesSchema } from './project/resources-snapshot.js';
 
@@ -150,6 +162,9 @@ export {
   httpRequestTemplateSchema,
   agentTransportSchema,
   jsonlBridgeTransportSchema,
+  streamFormatSchema,
+  cliStdoutSchema,
+  type StreamFormat,
   streamIncrementalOutputModeSchema,
   streamTransportSchema,
   vercelSandboxSchema,
@@ -157,7 +172,9 @@ export {
 
 export type {
   Argv,
+  MappedCliMapping,
   HttpRequestTemplate,
+  HttpHeaderValue,
   VercelSandbox,
 } from './project/resources/agent-transports.js';
 
@@ -165,7 +182,10 @@ export { authoringTestCaseSchema, testCaseSchema } from './project/resources/cas
 
 export type { TestCase } from './project/resources/case.js';
 
-export { datasetResourceSchema } from './project/resources/dataset.js';
+export {
+  datasetImportDestinationSchema,
+  datasetResourceSchema,
+} from './project/resources/dataset.js';
 
 export type { DatasetImportMapping, DatasetResource } from './project/resources/dataset.js';
 
@@ -173,9 +193,9 @@ export { metricResourceSchema } from './project/resources/metric.js';
 
 export type { MetricResource } from './project/resources/metric.js';
 
-export { testResourceSchema } from './project/resources/test.js';
+export { testResourceSchema, turnWriterSchema } from './project/resources/test.js';
 
-export type { TestResource } from './project/resources/test.js';
+export type { TestResource, TurnWriter } from './project/resources/test.js';
 
 export {
   cliFailureResultSchema,
@@ -194,6 +214,7 @@ export type {
   CliErrorDefinition,
   CliEvent,
   CliExitCode,
+  CliFailureExitCode,
   CliFailureResult,
   CliHelp,
   CliResult,
@@ -210,7 +231,7 @@ export {
   importConflictPolicySchema,
   importDedupePolicySchema,
   importFormatSchema,
-  importSyncPolicySchema,
+  testCheckSchema,
 } from './cli/command-request/test.js';
 
 export type {
@@ -218,13 +239,16 @@ export type {
   ImportConflictPolicy,
   ImportDedupePolicy,
   ImportFormat,
-  ImportSyncPolicy,
+  TestCheck,
 } from './cli/command-request/test.js';
 
 export {
   caseOutcomeSchema,
+  caseVerdictSchema,
   invocationDiagnosticsSchema,
+  storyTurnReceiptsSchema,
   invocationErrorCodeSchema,
+  isPermanentInvocationError,
   warningCodeSchema,
 } from './eval/execution.js';
 
@@ -237,11 +261,13 @@ export type {
 
 export { caseSelectionSchema, testIdListSchema } from './eval/selection.js';
 
-export type { CaseSelection, CaseSelectionSummary } from './eval/selection.js';
+export type { CaseSelection, CaseSelectionSummary, SelectionResult } from './eval/selection.js';
 
 export {
+  LATEST_RUN,
   evalOutputModeSchema,
   evalRunEffectiveCommandSchema,
+  evalRunIdSchema,
   evalRunRequestSchema,
   evalRunSchema,
   evalRunSnapshotSchema,
@@ -260,9 +286,60 @@ export { evalCancelRequestSchema, evalCancelResultSchema } from './eval/cancel.j
 
 export type { EvalCancelRequest, EvalCancelResult } from './eval/cancel.js';
 
-export { evalEventSchema, evalFinalResultDataSchema } from './eval/event.js';
+export {
+  evalEventSchema,
+  evalFinalResultDataSchema,
+  evalRunFailureDetailsSchema,
+} from './eval/event.js';
 
-export type { EvalEvent, EvalFinalResultData, EvalRunSummary } from './eval/event.js';
+export type {
+  EvalEvent,
+  EvalPassGateResult,
+  EvalFinalResultData,
+  EvalRunFailureDetails,
+  EvalRunSummary,
+} from './eval/event.js';
+
+export {
+  CASE_REASON_LIMIT,
+  FAILING_CASE_LIMIT,
+  INPUT_EXCERPT_LIMIT,
+  REGRESSED_CASE_LIMIT,
+  TOOL_CALL_LIMIT,
+  caseDetailSchema,
+  caseResultSchema,
+} from './eval/case-result.js';
+
+export type {
+  BaselineComparison,
+  CaseDetail,
+  CaseResult,
+  CaseTurn,
+  FailingCase,
+  FailingCaseList,
+  MetricOutcomes,
+  SampledCaseList,
+  TraceSummary,
+} from './eval/case-result.js';
+
+export { changeResultSchema } from './cli/change-result.js';
+
+export type {
+  ChangeResult,
+  ChangedResource,
+  FieldChange,
+  ImportSummary,
+  ResourceReference,
+  SemanticOperation,
+} from './cli/change-result.js';
+
+export { runComparisonSchema } from './eval/run-comparison.js';
+
+export type { RunComparison } from './eval/run-comparison.js';
+
+export { runDetailSchema, runFailureReasonSchema, storedRunSchema } from './eval/stored-run.js';
+
+export type { CaseFilter, RunDetail, RunFailureReason, StoredRun } from './eval/stored-run.js';
 
 export { evalEventStreamSchema } from './eval/event-stream.js';
 
@@ -286,3 +363,16 @@ export { looseStruct, stripStruct } from './schema/objects.js';
 export type { SchemaDiagnostic } from './internal/issues.js';
 
 export { DEFAULT_REQUEST_BYTES } from './agent/request-limits.js';
+
+export { formatPassGate } from './eval/format-pass-gate.js';
+
+export { MAX_EVAL_CONCURRENCY } from './schema/scalars.js';
+
+export {
+  requestPlaceholders,
+  unsupportedInputPlaceholder,
+  mapsInput,
+  hasUnknownRequestPlaceholder,
+  type RequestPlaceholder,
+  caseInputPointers,
+} from './agent/request-placeholders.js';

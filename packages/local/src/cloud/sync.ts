@@ -12,6 +12,7 @@ import { EvalResolutionError, resolvePortableProject } from '@attest/core';
 import { LocalError } from '../errors/index.js';
 import { schemaIssueDiagnostics } from '../internal/schema-issue-diagnostics.js';
 import { discoverProject } from '../project/discover-project.js';
+import { CLOUD_LINK_PATH } from '../project/state-directory.js';
 import { loadProject, type LoadedProject } from '../project/project-loader/index.js';
 import { withProjectLock } from '../project/transaction/project-lock.js';
 import { resolveSafeProjectPath } from '../project/transaction/project-path.js';
@@ -23,7 +24,6 @@ import {
 } from '../project/transaction/transaction-journal.js';
 import { runPreparedTransaction } from '../project/transaction/transactional-writer.js';
 import {
-  CLOUD_LINK_PATH,
   resolveCloudProjectAtRoot,
   writeCloudLink,
   serializeCloudLink,
@@ -78,7 +78,7 @@ const createCloudBundle = Effect.fn('createCloudBundle')(function* (project: Loa
       try: () => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
       catch: () =>
         new LocalError('project_invalid', 'Cloud revisions support UTF-8 text files only.', {
-          path,
+          file: path,
         }),
     });
 
@@ -86,7 +86,7 @@ const createCloudBundle = Effect.fn('createCloudBundle')(function* (project: Loa
       return yield* new LocalError(
         'project_invalid',
         'Cloud revisions support UTF-8 text files only.',
-        { path },
+        { file: path },
       );
     }
 
@@ -143,7 +143,8 @@ const pushCloudProject = Effect.fn('pushCloudProject')(function* (
             'cli_usage',
             'Cloud push requires confirmation that changed authored files contain no secrets.',
             {
-              hint: 'Inspect project resources, case data, and metric code, then pass --no-secrets.',
+              path: '--confirm-no-secrets',
+              hint: 'Read the resource files, case data and metric code first, then pass --confirm-no-secrets.',
             },
           );
         }
@@ -297,7 +298,7 @@ const pullCloudProject = Effect.fn('pullCloudProject')(function* (
                   return yield* new LocalError(
                     'project_changed',
                     'A local file changed while cloud pull was staging.',
-                    { path: entry.path },
+                    { file: entry.path },
                   );
                 }
               }

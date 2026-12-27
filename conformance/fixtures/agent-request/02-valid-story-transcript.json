@@ -1,0 +1,27 @@
+{
+  "description": "Accepts past inputs and outputs in a story request.",
+  "expect": "valid",
+  "input": {
+    "protocol": "attest.agent-invocation",
+    "run_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "case_id": "follow-up",
+    "input": {
+      "question": "And its population?"
+    },
+    "params": {
+      "locale": "en"
+    },
+    "story": {
+      "turn_id": "population",
+      "turn_index": 1,
+      "corrections": [],
+      "history": [
+        {
+          "turn_id": "first",
+          "input": "What is the capital of France?",
+          "output": "Paris."
+        }
+      ]
+    }
+  }
+}

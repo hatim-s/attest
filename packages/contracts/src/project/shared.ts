@@ -1,9 +1,20 @@
-import { ulidSchema, positiveIntegerSchema, nonnegativeIntegerSchema } from '../schema/scalars.js';
+import {
+  ulidSchema,
+  evalConcurrencySchema,
+  positiveIntegerSchema,
+  nonnegativeIntegerSchema,
+} from '../schema/scalars.js';
 import * as Schema from 'effect/Schema';
 
 import { canonicalJson } from '../internal/canonical-json.js';
+import { TOKEN_PATTERN } from './token-text.js';
 
-const resourceIdSchema = Schema.String.check(
+/** Longest id or sample seed, so one eval event always has room for the ones it names. */
+const IDENTIFIER_LIMIT = 200;
+
+const identifierLengthCheck = Schema.isMaxLength(IDENTIFIER_LIMIT);
+
+const resourceIdSchema = Schema.String.check(identifierLengthCheck).check(
   Schema.isPattern(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u, { message: 'must be a lowercase slug' }),
 );
 
@@ -66,11 +77,38 @@ const rawExcerptSchema = Schema.Struct({
   ),
 );
 
+/**
+ * The name of an environment variable. The pattern refuses a pasted secret such as `sk-secret-123`,
+ * and one that is spelled like a name, such as `ghp_` and 36 letters. Either would otherwise be
+ * saved in a file users commit.
+ */
+const environmentNameSchema = Schema.String.check(
+  Schema.isPattern(new RegExp(`^(?!${TOKEN_PATTERN})[A-Za-z_][A-Za-z0-9_]*$`, 'u'), {
+    message: 'must be the NAME of an environment variable, not its value',
+  }),
+);
+
+/**
+ * The name people read for a project or resource. Control characters are refused, because a
+ * terminal obeys them: a cloned project could change the window title or the clipboard.
+ */
+const displayNameSchema = Schema.NonEmptyString.check(
+  Schema.isPattern(new RegExp(String.raw`^[^\u0000-\u001f\u007f-\u009f]*$`, 'u'), {
+    message: 'must not contain control characters',
+  }),
+);
+
 /** References a host-provided secret without persisting the secret value. */
 const secretReferenceSchema = Schema.Union([
-  Schema.Struct({ from_env: Schema.NonEmptyString }),
+  Schema.Struct({ from_env: environmentNameSchema }),
   Schema.Struct({ from_file: relativePathSchema }),
 ]);
+
+/** One header, query or environment value: plain text, or a reference to a secret. */
+const templateValueSchema = Schema.Union([Schema.String, secretReferenceSchema]);
+
+/** The variables of a child process. Plain text is a setting: it is saved, shown and not redacted. */
+const processEnvironmentSchema = Schema.Record(Schema.String, templateValueSchema);
 
 /** Describes deterministic retry behavior shared by agent and metric transports. */
 const retryPolicySchema = Schema.Struct({
@@ -92,7 +130,8 @@ const retryPolicySchema = Schema.Struct({
 
 /** Names runner defaults that a project or test may override. */
 const executionDefaultsSchema = Schema.Struct({
-  concurrency: Schema.optional(positiveIntegerSchema),
+  eval_timeout_ms: Schema.optional(durationMillisecondsSchema),
+  concurrency: Schema.optional(evalConcurrencySchema),
   timeout_ms: Schema.optional(durationMillisecondsSchema),
   output_cap_bytes: Schema.optional(positiveIntegerSchema),
   retries: Schema.optional(nonnegativeIntegerSchema),
@@ -178,6 +217,9 @@ const isJsonObject = (value: JsonValue | undefined): value is Record<string, Jso
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
 export {
+  displayNameSchema,
+  environmentNameSchema,
+  IDENTIFIER_LIMIT,
   caseFolderSchema,
   checkPollingSchedule,
   durationMillisecondsSchema,
@@ -195,9 +237,12 @@ export {
   pollingStatusFields,
   relativePathSchema,
   requestIdSchema,
+  identifierLengthCheck,
   resourceIdSchema,
   retryPolicySchema,
+  processEnvironmentSchema,
   secretReferenceSchema,
+  templateValueSchema,
   sha256Schema,
   type JsonValue,
   type RawExcerpt,

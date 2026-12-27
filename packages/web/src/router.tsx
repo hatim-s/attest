@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
+import { ApiError } from '@attest/api/client';
 import { stripStruct, SchemaDecodeError } from '@attest/contracts';
 import { parseWithSchemaSync } from '@attest/contracts';
 import {
@@ -15,14 +16,18 @@ import {
   createRoute,
   createRouter,
   redirect,
-  type RouterHistory,
+  Link,
+  useParams,
+  useRouter,
   type ErrorComponentProps,
+  type RouterHistory,
 } from '@tanstack/react-router';
 import * as Schema from 'effect/Schema';
 import { projectOverviewQueryOptions } from './api/queries/projects.js';
 import { runSuitesQueryOptions } from './api/queries/runs.js';
 import type { DashboardSource } from './api/dashboard-source.js';
 import { EmptyState } from './components/empty/empty-state.js';
+import { ReadError } from './components/errors/read-error.js';
 import { DirectoryPage } from './routes/directory/directory-page.js';
 import { EvalRunsPage } from './routes/eval/eval-runs-page.js';
 import { CASE_FILTERS } from './routes/eval-cases/case-standing.js';
@@ -69,6 +74,16 @@ const evalCasesSearchSchema = stripStruct({
     .pipe(Schema.catchDecoding(() => Effect.succeed(Option.some(CASE_FILTERS[0])))),
 });
 
+/** `q` searches the run's case ids; `compare` is the base run of the open comparison. */
+const evalRunSearchSchema = stripStruct({
+  compare: Schema.optional(runParamsSchema.from.schema.fields.runId).pipe(
+    Schema.catchDecoding(() => Effect.succeed(Option.some(undefined))),
+  ),
+  q: Schema.optional(Schema.String.check(Schema.isMinLength(1))).pipe(
+    Schema.catchDecoding(() => Effect.succeed(Option.some(undefined))),
+  ),
+});
+
 const NotFound = () => (
   <EmptyState
     title="This page does not exist"
@@ -81,11 +96,18 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
   notFoundComponent: NotFound,
 });
 
-/** Every project in the catalog; a single-project catalog lists its one row too. */
+/** Every project in the catalog. With one project, or in a report, it leads on to that. */
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   component: DirectoryPage,
+});
+
+/** Someone who shortens an address to `/projects` means the list. */
+const projectsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/projects',
+  beforeLoad: () => redirect({ to: '/', replace: true }),
 });
 
 const projectRoute = createRoute({
@@ -191,6 +213,7 @@ const evalRunRoute = createRoute({
     parse: (params) =>
       parseWithSchemaSync(stripStruct({ runId: runParamsSchema.from.schema.fields.runId }), params),
   },
+  validateSearch: Schema.toStandardSchemaV1(evalRunSearchSchema, strictSearch),
   component: EvalRunPage,
 });
 
@@ -212,6 +235,7 @@ const runCaseRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  projectsRoute,
   projectRoute.addChildren([
     projectIndexRoute,
     projectRunsRoute,
@@ -227,16 +251,44 @@ const routeTree = rootRoute.addChildren([
   ]),
 ]);
 
-/** A bad URL names the parameter that failed; any other error shows its own message. */
-const RouteError = ({ error }: ErrorComponentProps) => {
-  const description =
-    error instanceof Error && error.cause instanceof SchemaDecodeError
-      ? `Invalid dashboard URL. ${error.cause.issues.map((issue) => issue.message).join(' ')}`
-      : error instanceof Error
-        ? error.message
-        : 'Something went wrong.';
+/** The nearest page that exists when an address leads nowhere: the project's runs, or the start. */
+const WayBack = ({ projectKey }: { projectKey: string | undefined }) =>
+  projectKey === undefined ? (
+    <Link to="/">See the projects</Link>
+  ) : (
+    <Link to="/projects/$projectKey/runs" params={{ projectKey }}>
+      See every run of this project
+    </Link>
+  );
 
-  return <EmptyState title="This page could not load" description={description} />;
+/** A bad URL names the parameter that failed; any other error shows its own message. */
+const RouteError = ({ error: thrown }: ErrorComponentProps) => {
+  // A route can throw anything, so a value with no message gets one here.
+  const error = thrown instanceof Error ? thrown : new Error('Something went wrong.');
+  const router = useRouter();
+  const { projectKey } = useParams({ strict: false });
+
+  // Another try cannot fix an address that does not parse.
+  if (error.cause instanceof SchemaDecodeError)
+    return (
+      <EmptyState
+        title="This page could not load"
+        description={`Invalid dashboard URL. ${error.cause.issues.map((issue) => issue.message).join(' ')}`}
+      >
+        <WayBack projectKey={undefined} />
+      </EmptyState>
+    );
+
+  const projectMissing = error instanceof ApiError && error.code === 'PROJECT_NOT_FOUND';
+
+  return (
+    <ReadError
+      title="This page could not load"
+      error={error}
+      onRetry={() => void router.invalidate()}
+      back={<WayBack projectKey={projectMissing ? undefined : projectKey} />}
+    />
+  );
 };
 
 /** Uses hash history in the dashboard and accepts memory history for non-browser callers. */

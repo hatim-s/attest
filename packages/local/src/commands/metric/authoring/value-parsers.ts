@@ -7,15 +7,19 @@ import {
 } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 
-import { LocalError } from '../../../errors/index.js';
+import { LocalError, type CallerPath } from '../../../errors/index.js';
 import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
 import { parseJsonText, readSourceText } from '../../../internal/source-text.js';
+import { parseJsonFlag } from '../../shared/read-value-flag.js';
 import { parseSecretBindings } from '../../shared/secret-bindings.js';
 import type { MetricAddFields } from './types.js';
 
 const attributeValueSchema = Schema.Union([Schema.String, Schema.Number, Schema.Boolean]);
 
-const parseFiniteNumber = Effect.fn('parseFiniteNumber')(function* (value: string, path: string) {
+const parseFiniteNumber = Effect.fn('parseFiniteNumber')(function* (
+  value: string,
+  path: CallerPath,
+) {
   const parsed = Number(value);
 
   if (!Number.isFinite(parsed)) {
@@ -25,11 +29,30 @@ const parseFiniteNumber = Effect.fn('parseFiniteNumber')(function* (value: strin
   return parsed;
 });
 
+/**
+ * Parses the score a judge must reach. Judges score from 0 to 1 unless the rubric says otherwise,
+ * so a percentage would fail every case without a word.
+ */
+const parseJudgeThreshold = Effect.fn('parseJudgeThreshold')(function* (value: string) {
+  const threshold = yield* parseFiniteNumber(value, '--threshold');
+
+  if (threshold < 0 || threshold > 1) {
+    const example = threshold > 1 && threshold <= 100 ? threshold / 100 : 0.8;
+
+    return yield* new LocalError('cli_usage', `--threshold ${value} is not between 0 and 1.`, {
+      path: '--threshold',
+      hint: `Judge scores go from 0 to 1. Write --threshold ${example}. For a rubric with another scale, pass the metric with --from-json.`,
+    });
+  }
+
+  return threshold;
+});
+
 /** Parses a flag limited to fixed values into its literal type, or rejects it as a usage error. */
 const parseChoice = Effect.fn('parseChoice')(function* <const Choice extends string>(
   value: string,
   choices: readonly [Choice, ...Choice[]],
-  path: string,
+  path: CallerPath,
 ) {
   const parsed = parseWithSchema(Schema.Literals(choices), value);
 
@@ -44,7 +67,7 @@ const parseChoice = Effect.fn('parseChoice')(function* <const Choice extends str
 
 const parseNonnegativeInteger = Effect.fn('parseNonnegativeInteger')(function* (
   value: string,
-  path: string,
+  path: CallerPath,
 ) {
   const parsed = Number(value);
 
@@ -55,27 +78,20 @@ const parseNonnegativeInteger = Effect.fn('parseNonnegativeInteger')(function* (
   return parsed;
 });
 
-const parseJsonValue = Effect.fn('parseJsonValue')(function* (value: string, path: string) {
-  return yield* parseJsonText(value, {
-    path,
-    hint: 'Pass one JSON scalar, array, or object.',
-  });
-});
-
 /** Parses secret binding flags, returning undefined when none were passed so the field is omitted. */
 const parseOptionalSecretBindings = Effect.fn('parseOptionalSecretBindings')(function* (
   values: readonly string[] | undefined,
-  path: string,
+  path: CallerPath,
 ) {
   return values === undefined || values.length === 0
     ? undefined
-    : yield* parseSecretBindings(values, path);
+    : yield* parseSecretBindings(values, { path });
 });
 
 const parsePathValueMatchers = Effect.fn('parsePathValueMatchers')(function* (
   values: readonly string[] | undefined,
   operator: 'contains' | 'equals',
-  path: string,
+  path: CallerPath,
 ) {
   const matchers: ToolArgumentMatcher[] = [];
 
@@ -90,7 +106,7 @@ const parsePathValueMatchers = Effect.fn('parsePathValueMatchers')(function* (
       });
     }
 
-    const value = yield* parseJsonValue(entry.slice(separator + 1), path);
+    const value = yield* parseJsonFlag(entry.slice(separator + 1), path, '$.path="your text"');
 
     matchers.push(
       operator === 'equals'
@@ -114,7 +130,9 @@ const parseAttributes = Effect.fn('parseAttributes')(function* (
     const name = entry.slice(0, separator).trim();
 
     const parsed =
-      separator <= 0 ? undefined : yield* parseJsonValue(entry.slice(separator + 1), '--attribute');
+      separator <= 0
+        ? undefined
+        : yield* parseJsonFlag(entry.slice(separator + 1), '--attribute', 'name="your text"');
 
     const attribute =
       parsed === undefined ? undefined : parseWithSchema(attributeValueSchema, parsed);
@@ -148,8 +166,8 @@ const parseAssertionJson = Effect.fn('parseAssertionJson')(function* (values: re
         'cli_usage',
         'An assertion does not match the metric contract.',
         {
-          path: `--assert-json[${index}]`,
-          details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
+          path: '--assert-json',
+          details: { index, diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
         },
       );
     }
@@ -160,7 +178,10 @@ const parseAssertionJson = Effect.fn('parseAssertionJson')(function* (values: re
   return assertions;
 });
 
-const requireValue = Effect.fn('requireValue')(function* (value: string | undefined, path: string) {
+const requireValue = Effect.fn('requireValue')(function* (
+  value: string | undefined,
+  path: CallerPath,
+) {
   if (value?.trim()) return value.trim();
 
   return yield* new LocalError('cli_missing_input', `Required metric input ${path} is missing.`, {
@@ -172,8 +193,8 @@ const requireValue = Effect.fn('requireValue')(function* (value: string | undefi
 const readExclusiveText = Effect.fn('readExclusiveText')(function* (
   literal: string | undefined,
   source: string | undefined,
-  literalPath: string,
-  sourcePath: string,
+  literalPath: CallerPath,
+  sourcePath: CallerPath,
   fields: MetricAddFields,
 ) {
   if (literal !== undefined && source !== undefined) {
@@ -210,7 +231,7 @@ export {
   parseAttributes,
   parseChoice,
   parseFiniteNumber,
-  parseJsonValue,
+  parseJudgeThreshold,
   parseNonnegativeInteger,
   parsePathValueMatchers,
   parseOptionalSecretBindings,

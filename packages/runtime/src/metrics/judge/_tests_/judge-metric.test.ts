@@ -1,6 +1,8 @@
 import { valueFromExit } from '@attest/executor/lifecycle';
 import { foreign } from '../../internal/operation.js';
+import { parseWithSchemaSync } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
 import { describe, expect, it } from 'vitest';
 
 import { deferred } from '../../../_tests_/support/deferred.js';
@@ -11,6 +13,7 @@ import type { JudgeCache } from '../judge-cache.js';
 import type { JudgeClient } from '../judge-client.js';
 import type { JudgeOutcome, JudgeRecord } from '../judge-outcome-schema.js';
 import { evaluateJudgeMetric } from '../judge-metric.js';
+import { buildJudgePrompt } from '../rubric-prompt.js';
 import { TestFailure } from '../../../_tests_/support/test-failure.js';
 
 const definition: JudgeMetricDefinition = {
@@ -125,6 +128,48 @@ describe('evaluateJudgeMetric', () => {
       details: { usage: { inputTokens: 10, outputTokens: 4 } },
       judgeIo: { rawResponse: retryRecord.rawResponse, attempts: retryRecord.attempts },
     });
+  });
+
+  it('hides a value in a prompt field that redaction has no name for', async () => {
+    const secret = 'sk-fake-bound-1111';
+    const prompts: string[] = [];
+
+    const client: JudgeClient = {
+      scoreRubric: (request) => {
+        prompts.push(buildJudgePrompt(request).user);
+
+        return Effect.succeed(verdict(1));
+      },
+    };
+
+    // A field that a later version adds to a story turn, as it would arrive from the runner.
+    const turn = { turn_id: 'first', input: 'hi', output: 'hello', added_later: { note: secret } };
+
+    const evaluation = await Effect.runPromiseExit(
+      evaluateJudgeMetric(
+        definition,
+        {
+          ...context,
+          execution: {
+            ...context.execution,
+            story: { turn_id: 'first', turn_index: 0, history: [turn] },
+          },
+        },
+        {
+          client,
+          redact: (value) =>
+            parseWithSchemaSync(
+              Schema.Json,
+              JSON.parse(JSON.stringify(value).replaceAll(secret, 'HIDDEN')),
+            ),
+        },
+      ),
+    ).then(valueFromExit);
+
+    expect(evaluation).toMatchObject({ status: 'evaluated' });
+    expect(prompts.join('')).toContain('"added_later"');
+    expect(prompts.join('')).toContain('HIDDEN');
+    expect(prompts.join('')).not.toContain(secret);
   });
 
   it('honors an explicit threshold without inventing a passing score', async () => {

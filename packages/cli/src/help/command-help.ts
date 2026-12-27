@@ -2,38 +2,35 @@ import {
   parseWithSchemaSync,
   COMMAND_REQUEST_SCHEMA_ID,
   CLI_HELP_SCHEMA_ID,
-  cliHelpArgumentSchema,
-  cliHelpOptionSchema,
   cliHelpSchema,
   type CliHelp,
-  type JsonValue,
   type MetricPreset,
 } from '@attest/contracts';
-import { type Argument, type Command, type Option } from 'commander';
+import { Help, type Argument, type Command, type Option } from 'commander';
 
-import { authoredFieldNames, collect } from '../commands/shared/cli-options.js';
-import { AttestCliError } from '../errors/cli-error.js';
+import { collect, isSharedOption, requestContextFlags } from '../commands/shared/cli-options.js';
+import { commandLine, getCommandPath, listDescendants } from './command-path.js';
 
 type CliOptionHelpMetadata = {
   conflicts?: readonly string[];
-  default?: JsonValue;
   implies?: readonly string[];
 };
 
 type CliCommandHelpMetadata = {
   aliasFor?: string;
-  examples?: readonly string[];
+  examples: readonly string[];
   constraints?: readonly string[];
   presets?: readonly MetricPreset[];
-  requestSchema?: string;
+  /** Where a caller with a URL should go, for a command that takes none by itself. */
+  urlHint?: string;
+  /** Set for a command with `--from-json`. */
+  readsRequest?: boolean;
   options?: Readonly<Record<string, CliOptionHelpMetadata>>;
 };
 
-/** A help node before `cliHelpSchema` validates the whole tree and copies the frozen presets. */
-type CommandHelpDraft = Omit<CliHelp['command'], 'presets' | 'subcommands'> & {
-  presets?: readonly MetricPreset[];
-  subcommands: CommandHelpDraft[];
-};
+type HelpOption = NonNullable<CliHelp['common_options']>[number];
+
+type HelpArgument = NonNullable<CliHelp['command']['arguments']>[number];
 
 const metadataByCommand = new WeakMap<Command, CliCommandHelpMetadata>();
 
@@ -42,217 +39,163 @@ const setCliCommandHelpMetadata = (command: Command, metadata: CliCommandHelpMet
   metadataByCommand.set(command, metadata);
 };
 
-type MutationHelp = {
-  constraints?: readonly string[];
-  examples: readonly string[];
-  /** Extra metadata for authored options; `from-json` is always added to their conflicts. */
-  options?: Readonly<Record<string, CliOptionHelpMetadata>>;
-  presets?: readonly MetricPreset[];
+/** Reads where a caller with a URL should go, for the errors about one in the wrong place. */
+const urlHint = (command: Command): string | undefined => metadataByCommand.get(command)?.urlHint;
+
+/** Records help for a command that accepts either flags or one complete `--from-json` request. */
+const setMutationHelp = (
+  command: Command,
+  help: Omit<CliCommandHelpMetadata, 'aliasFor' | 'readsRequest'>,
+): void => {
+  setCliCommandHelpMetadata(command, { ...help, readsRequest: true });
 };
 
-/**
- * Records help for a command that accepts either authored flags and arguments or one complete
- * `--from-json` request. The authored fields are read from the registered command, so call this
- * after every option is added.
- */
-const setMutationHelp = (command: Command, help: MutationHelp): void => {
-  const fields = authoredFieldNames(command);
-  setCliCommandHelpMetadata(command, {
-    constraints: help.constraints,
-    examples: help.examples,
-    presets: help.presets,
-    requestSchema: COMMAND_REQUEST_SCHEMA_ID,
-    options: {
-      output: { implies: ['non-interactive'] },
-      'from-json': {
-        conflicts: ['dry-run', 'if-project-hash', 'yes', ...fields],
-        implies: ['non-interactive'],
-      },
-      ...Object.fromEntries(
-        fields.map((field) => {
-          const extra = help.options?.[field];
-
-          return [field, { ...extra, conflicts: ['from-json', ...(extra?.conflicts ?? [])] }];
-        }),
-      ),
-    },
-  });
-};
+/** Keeps a list only when it has something to say. */
+const nonEmpty = <Item>(items: readonly Item[] | undefined): readonly Item[] | undefined =>
+  items === undefined || items.length === 0 ? undefined : items;
 
 const argumentUsage = (argument: Argument): string => {
-  const suffix = argument.variadic ? '...' : '';
+  const name = `${argument.name()}${argument.variadic ? '...' : ''}`;
 
-  return argument.required ? `<${argument.name()}${suffix}>` : `[${argument.name()}${suffix}]`;
+  return argument.required ? `<${name}>` : `[${name}]`;
 };
 
-const toArgumentHelp = (argument: Argument): CliHelp['command']['arguments'][number] => ({
-  name: argument.name(),
+const toArgumentHelp = (argument: Argument): Partial<HelpArgument> => ({
   usage: argumentUsage(argument),
-  description: argument.description,
-  required: argument.required,
-  variadic: argument.variadic,
-  choices: argument.argChoices ?? [],
-  default: parseWithSchemaSync(cliHelpArgumentSchema.fields.default, argument.defaultValue ?? null),
+  description: argument.description || undefined,
+  choices: nonEmpty(argument.argChoices),
+  // SAFETY: Every registered default is JSON, and cliHelpSchema validates the finished document.
+  default: argument.defaultValue as HelpArgument['default'],
 });
 
-const optionValueName = (option: Option): string | null => {
-  if (!option.required && !option.optional) return null;
-  // Commander keeps the value placeholder only in the flags, as the last word: `--output <format>`.
-  const placeholder = option.flags.split(' ').at(-1) ?? '';
+const toOptionHelp = (command: Command, option: Option): Partial<HelpOption> => {
+  const metadata = metadataByCommand.get(command)?.options?.[option.name()];
 
-  return placeholder.slice(1, -1);
-};
+  // Metadata names options without dashes, and arguments, which have no flag, by their name.
+  const toFlag = (name: string): string =>
+    command.options.find((each) => each.name() === name)?.long ?? name;
 
-const toOptionHelp = (
-  option: Option,
-  metadata: CliOptionHelpMetadata | undefined,
-): CliHelp['command']['options'][number] => ({
-  name: option.name(),
-  flags: option.flags,
-  description: option.description,
-  value_name: optionValueName(option),
-  required: option.mandatory,
-  repeatable: option.variadic || option.parseArg === collect,
-  choices: option.argChoices ?? [],
-  default:
-    metadata?.default ??
-    parseWithSchemaSync(cliHelpOptionSchema.fields.default, option.defaultValue ?? null),
-  conflicts: [...(metadata?.conflicts ?? [])],
-  implies: [...(metadata?.implies ?? [])],
-});
-
-const getCommandPath = (command: Command): string[] => {
-  const path: string[] = [];
-  let current: Command | null = command;
-
-  while (current !== null && current.parent !== null) {
-    path.unshift(current.name());
-    current = current.parent;
-  }
-
-  return path;
-};
-
-const findCommand = (program: Command, path: readonly string[]): Command => {
-  let current = program;
-
-  for (const segment of path) {
-    const child = current.commands.find(
-      (candidate) => candidate.name() === segment || candidate.aliases().includes(segment),
-    );
-
-    if (child === undefined) {
-      throw new AttestCliError('cli_usage', `Unknown help path: ${path.join(' ')}.`, {
-        path: path.join('.'),
-        hint: 'Run `attest help --output json` to inspect registered command paths.',
-      });
-    }
-
-    current = child;
-  }
-
-  return current;
-};
-
-const toCommandHelp = (command: Command): CommandHelpDraft => {
-  const metadata = metadataByCommand.get(command);
-  const path = getCommandPath(command);
-  const commandPrefix = ['attest', ...path].join(' ');
-  const usageSuffix = command.usage();
-
-  const help: CommandHelpDraft = {
-    path,
-    name: command.name(),
-    summary: command.description(),
-    usage: `${commandPrefix}${usageSuffix.length === 0 ? '' : ` ${usageSuffix}`}`,
-    arguments: command.registeredArguments.map(toArgumentHelp),
-    options: command.options.map((option) =>
-      toOptionHelp(option, metadata?.options?.[option.name()]),
-    ),
-    subcommands: [...command.commands]
-      .sort((left, right) => left.name().localeCompare(right.name()))
-      .map(toCommandHelp),
-    aliases: command.aliases(),
-    alias_for: metadata?.aliasFor ?? null,
-    request_schema: metadata?.requestSchema ?? null,
-    examples: [...(metadata?.examples ?? [])],
-    constraints: [...(metadata?.constraints ?? [])],
+  return {
+    flags: option.flags,
+    description: option.description,
+    required: option.mandatory || undefined,
+    repeatable: option.variadic || option.parseArg === collect || undefined,
+    choices: nonEmpty(option.argChoices),
+    // SAFETY: Every registered default is JSON, and cliHelpSchema validates the finished document.
+    default: option.defaultValue as HelpOption['default'],
+    conflicts: nonEmpty(metadata?.conflicts)?.map(toFlag),
+    implies: nonEmpty(metadata?.implies)?.map(toFlag),
   };
-
-  if (metadata?.presets !== undefined) help.presets = metadata.presets;
-
-  return help;
 };
+
+/** Lists the command's constraints, ending with the one that every request file shares. */
+const listConstraints = (
+  command: Command,
+  { constraints = [], readsRequest = false }: CliCommandHelpMetadata,
+): string[] => [
+  ...constraints,
+  ...(readsRequest
+    ? [
+        `--from-json replaces every other argument and option except ${requestContextFlags(command).join(', ')}.`,
+      ]
+    : []),
+];
 
 /** Names a command in JSON results by its dotted path; an alias reports the command it runs. */
 const resultCommandName = (command: Command): string =>
   metadataByCommand.get(command)?.aliasFor ?? (getCommandPath(command).join('.') || 'cli');
 
-/** Builds a validated machine-readable tree for the selected registered command path. */
-const createCliHelp = (program: Command, path: readonly string[] = []): CliHelp =>
-  parseWithSchemaSync(cliHelpSchema, {
+const usageLine = (command: Command): string => `${commandLine(command)} ${command.usage()}`.trim();
+
+/** Every option that commands below `command` share, described once. */
+const collectSharedOptions = (command: Command): Partial<HelpOption>[] => {
+  const byFlag = new Map<string, Partial<HelpOption>>();
+
+  for (const each of [command, ...listDescendants(command)]) {
+    for (const option of each.options.filter(isSharedOption)) {
+      if (!byFlag.has(option.name())) byFlag.set(option.name(), toOptionHelp(each, option));
+    }
+  }
+
+  return [...byFlag.values()];
+};
+
+/**
+ * Describes one command for machines. A group gets one line per command below it, because the
+ * full detail of all of them costs an agent about 40,000 tokens.
+ */
+const createCliHelp = (command: Command): CliHelp => {
+  const metadata = metadataByCommand.get(command);
+  const leaves = listDescendants(command).filter(({ commands }) => commands.length === 0);
+
+  const help = {
     schema: CLI_HELP_SCHEMA_ID,
-    command: toCommandHelp(findCommand(program, path)),
-  });
+    command: {
+      path: getCommandPath(command),
+      usage: usageLine(command),
+      summary: command.description(),
+      alias_for: metadata?.aliasFor,
+      arguments: nonEmpty(command.registeredArguments)?.map(toArgumentHelp),
+      options: nonEmpty(command.options.filter((option) => !isSharedOption(option)))?.map(
+        (option) => toOptionHelp(command, option),
+      ),
+      constraints:
+        metadata === undefined ? undefined : nonEmpty(listConstraints(command, metadata)),
+      request_schema: metadata?.readsRequest === true ? COMMAND_REQUEST_SCHEMA_ID : undefined,
+      examples: metadata?.examples,
+      presets: metadata?.presets,
+    },
+    common_options: nonEmpty(collectSharedOptions(command)),
+    commands: nonEmpty(leaves)?.map((leaf) => ({
+      usage: usageLine(leaf),
+      summary: leaf.description(),
+    })),
+  };
 
-/** Renders the same help contract as deterministic human-readable terminal text. */
-const renderCliHelp = (help: CliHelp): string => {
-  const { command } = help;
-  const sections = [command.summary, `Usage: ${command.usage}`];
+  // JSON drops the fields that are undefined, which the schema rejects.
+  return parseWithSchemaSync(cliHelpSchema, JSON.parse(JSON.stringify(help)));
+};
 
-  if (command.arguments.length > 0) {
-    sections.push(
-      `Arguments:\n${command.arguments
-        .map((argument) => `  ${argument.usage.padEnd(20)} ${argument.description}`.trimEnd())
-        .join('\n')}`,
-    );
-  }
+const renderPreset = (preset: MetricPreset, index: number): string => {
+  const list = (names: readonly string[]): string => names.join(', ') || 'none';
 
-  if (command.options.length > 0) {
-    sections.push(
-      `Options:\n${command.options
-        .map((option) => `  ${option.flags.padEnd(24)} ${option.description}`.trimEnd())
-        .join('\n')}`,
-    );
-  }
+  return [
+    `  ${preset.id}${index === 0 ? ' (default)' : ''}`,
+    `    ${preset.description}`,
+    `    required: ${list(preset.required_inputs)}; configurable: ${list(preset.configurable_fields)}`,
+  ].join('\n');
+};
 
-  if (command.subcommands.length > 0) {
-    sections.push(
-      `Commands:\n${command.subcommands
-        .map((subcommand) => `  ${subcommand.name.padEnd(20)} ${subcommand.summary}`.trimEnd())
-        .join('\n')}`,
-    );
-  }
+/** Adds examples, constraints and presets to the terminal help Commander formats. */
+const formatHelp = (command: Command, helper: Help): string => {
+  const metadata = metadataByCommand.get(command);
+  const text = Help.prototype.formatHelp.call(helper, command, helper).trimEnd();
 
-  if (command.examples.length > 0) {
-    sections.push(`Examples:\n${command.examples.map((example) => `  ${example}`).join('\n')}`);
-  }
+  if (metadata === undefined) return `${text}\n`;
 
-  if (command.presets !== undefined) {
-    sections.push(
-      `Presets (${command.presets[0]?.schema ?? 'unknown'}):\n${command.presets
-        .map((preset, index) => {
-          const required =
-            preset.required_inputs.length === 0 ? 'none' : preset.required_inputs.join(', ');
+  const section = (title: string, lines: readonly string[]): string[] =>
+    lines.length === 0 ? [] : [`${title}:\n${lines.join('\n')}`];
 
-          const configurable =
-            preset.configurable_fields.length === 0
-              ? 'none'
-              : preset.configurable_fields.join(', ');
-
-          return `  ${preset.id}${index === 0 ? ' (default)' : ''}\n    ${preset.description}\n    required: ${required}; configurable: ${configurable}`;
-        })
-        .join('\n')}`,
-    );
-  }
-
-  return sections.filter((section) => section.length > 0).join('\n\n');
+  return `${[
+    text,
+    ...section('Presets', metadata.presets?.map(renderPreset) ?? []),
+    ...section(
+      'Notes',
+      listConstraints(command, metadata).map((note) => `  ${note}`),
+    ),
+    ...section(
+      'Examples',
+      metadata.examples.map((example) => `  ${example}`),
+    ),
+  ].join('\n\n')}\n`;
 };
 
 export {
   createCliHelp,
-  renderCliHelp,
+  formatHelp,
   resultCommandName,
   setCliCommandHelpMetadata,
   setMutationHelp,
+  urlHint,
+  type CliCommandHelpMetadata,
 };

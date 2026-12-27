@@ -1,29 +1,51 @@
-import { AttestError, type CliError, type CliExitCode, type JsonValue } from '@attest/contracts';
-import { LocalError, classifyForeignFailure, type LocalInfrastructureFailure } from '@attest/local';
+import {
+  AttestError,
+  isString,
+  parseWithSchema,
+  stripStruct,
+  type CliError,
+  type CliFailureExitCode,
+  type JsonValue,
+} from '@attest/contracts';
+import {
+  LocalError,
+  classifyForeignFailure,
+  type CallerPath,
+  type LocalInfrastructureFailure,
+} from '@attest/local';
 import { StoreError } from '@attest/core';
 import { CommanderError } from 'commander';
 import * as Cause from 'effect/Cause';
 import * as Result from 'effect/Result';
+import * as Schema from 'effect/Schema';
 
 import { getCliErrorDefinition, type CliErrorCode } from './error-catalog.js';
+import {
+  toTerminalBlock,
+  toTerminalLine,
+  toTerminalText,
+} from '../commands/shared/terminal-text.js';
 
 type AttestCliErrorOptions = ErrorOptions & {
-  path?: string;
+  path?: CallerPath;
   hint?: string;
   details?: JsonValue;
+  /** Replaces the catalog's answer when this failure would only repeat. */
+  retryable?: false;
 };
 
 type SerializedCliFailure = {
   error: CliError;
-  exitCode: Exclude<CliExitCode, 0>;
+  exitCode: CliFailureExitCode;
 };
 
 /** A failure the CLI expects, carrying only fields that are safe to print or serialize. */
 class AttestCliError extends AttestError {
   readonly code: CliErrorCode;
-  readonly path: string | undefined;
+  readonly path: CallerPath | undefined;
   readonly hint: string | undefined;
   readonly details: JsonValue | undefined;
+  readonly retryable: false | undefined;
 
   constructor(code: CliErrorCode, message: string, options?: AttestCliErrorOptions) {
     super(code, message, options);
@@ -31,6 +53,7 @@ class AttestCliError extends AttestError {
     this.path = options?.path;
     this.hint = options?.hint;
     this.details = options?.details;
+    this.retryable = options?.retryable;
   }
 }
 
@@ -90,7 +113,7 @@ const serializeCliFailure = (failure: CliFailure): SerializedCliFailure => {
         message: failure.message,
         path: failure.path,
         hint: failure.hint,
-        retryable: definition.retryable,
+        retryable: failure.retryable ?? definition.retryable,
         details: failure.details,
       },
       exitCode: definition.exit_code,
@@ -118,7 +141,6 @@ const serializeCliFailure = (failure: CliFailure): SerializedCliFailure => {
       return unclassifiedFailure(failure.code);
     case 'AnchoredFileFailure':
     case 'AnchoredCleanupFailure':
-    case 'ProcessPresenceFailure':
     case 'ViewServerFailure':
     case 'UnknownError':
       return internalFailure('The command failed with an unknown internal error.');
@@ -142,13 +164,108 @@ const serializeCliCause = (cause: Cause.Cause<CliFailure>): SerializedCliFailure
     : serializeCliError(Cause.squash(cause));
 };
 
-/** Renders an error for stderr as code, message, path, and hint lines, never a stack. */
+/** Formats an already redacted excerpt for human terminals. */
+const excerptLines = (label: string, excerpt: string): string[] => [
+  `${label}:`,
+  ...toTerminalText(excerpt)
+    .trim()
+    .split('\n')
+    .map((line) => `  ${line}`),
+];
+
+const invocationEvidenceSchema = stripStruct({
+  diagnostics: Schema.optional(stripStruct({ stderr_excerpt: Schema.optional(Schema.String) })),
+  raw_excerpt: Schema.optional(stripStruct({ text: Schema.String })),
+});
+
+const diagnosticListSchema = stripStruct({
+  diagnostics: Schema.Array(Schema.Unknown),
+});
+
+const diagnosticSchema = Schema.Union([
+  Schema.String,
+  stripStruct({
+    message: Schema.String,
+    path: Schema.optional(Schema.String),
+    source: Schema.optional(Schema.String),
+    /** The place in an imported file, as `row 3, /input`, or in a flag, as `/input in --turn`. */
+    location: Schema.optional(Schema.String),
+  }),
+]);
+
+const fileDetailsSchema = stripStruct({ file: Schema.String });
+
+const MAXIMUM_DIAGNOSTIC_LINES = 10;
+
+/** Reads optional invocation excerpts and validation diagnostics from CLI error details. */
+const renderDiagnosticLines = ({
+  code,
+  message: summary,
+  path: errorPath,
+  details,
+}: CliError): string[] => {
+  if (code === 'invocation_failed') {
+    const evidence = parseWithSchema(invocationEvidenceSchema, details);
+
+    if (evidence.ok) {
+      const { diagnostics, raw_excerpt: rawExcerpt } = evidence.value;
+      const stderr = diagnostics?.stderr_excerpt;
+      const lines = stderr?.trim() ? excerptLines('Agent stderr', stderr) : [];
+
+      if (rawExcerpt?.text.trim()) lines.push(...excerptLines('Response excerpt', rawExcerpt.text));
+
+      return lines;
+    }
+  }
+
+  const list = parseWithSchema(diagnosticListSchema, details);
+
+  if (!list.ok) return [];
+
+  const lines = new Set(
+    list.value.diagnostics.flatMap((entry) => {
+      const item = parseWithSchema(diagnosticSchema, entry);
+
+      if (!item.ok) return [];
+
+      if (isString(item.value)) return [`  ${toTerminalLine(item.value)}`];
+      const { location, source, path, message } = item.value;
+
+      const isRepeated =
+        path === errorPath &&
+        summary.includes(message) &&
+        (location === undefined || summary.includes(location));
+
+      // A single issue often repeats the summary line above it.
+      if (message === summary || isRepeated) return [];
+      const address = toTerminalLine(location ?? [source, path].filter(Boolean).join(':'));
+      const text = toTerminalLine(message);
+
+      return [address.length === 0 ? `  ${text}` : `  ${address}: ${text}`];
+    }),
+  );
+
+  const omitted = lines.size - MAXIMUM_DIAGNOSTIC_LINES;
+
+  return [
+    ...[...lines].slice(0, MAXIMUM_DIAGNOSTIC_LINES),
+    ...(omitted > 0 ? [`  ${omitted} more diagnostics.`] : []),
+  ];
+};
+
+/** Renders the error message, path, available evidence, and hint for stderr. */
 const renderCliError = (error: CliError): string => {
-  const lines = [`${error.code}: ${error.message}`];
+  const lines = [`${error.code}: ${toTerminalBlock(error.message)}`];
 
-  if (error.path !== undefined) lines.push(`Path: ${error.path}`);
+  if (error.path !== undefined) lines.push(`Path: ${toTerminalLine(error.path)}`);
+  const about = parseWithSchema(fileDetailsSchema, error.details);
 
-  if (error.hint !== undefined) lines.push(`Hint: ${error.hint}`);
+  // Most messages already name their file.
+  if (about.ok && !error.message.includes(about.value.file))
+    lines.push(`File: ${toTerminalLine(about.value.file)}`);
+  lines.push(...renderDiagnosticLines(error));
+
+  if (error.hint !== undefined) lines.push(`Hint: ${toTerminalBlock(error.hint)}`);
 
   return lines.join('\n');
 };

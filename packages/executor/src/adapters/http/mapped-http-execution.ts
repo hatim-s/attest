@@ -10,21 +10,20 @@ import {
   isNumber,
   isString,
   type AgentRequest,
-  type JsonValue,
 } from '@attest/contracts';
 
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import { startTimer } from '../../internal/elapsed.js';
 import { createFailedAttempt } from '../../internal/failed-attempt.js';
-import { parseJson } from '../../internal/json-value.js';
 import { extractRemoteError } from '../../internal/remote-error.js';
 import { retryBackoffDelay } from '../../internal/retry-backoff.js';
 import type { InvocationAttempt } from '../../types.js';
 import type { HttpClientPolicy, HttpJsonResponse, HttpJsonTransport } from './http-client.js';
 import type { MaterializedHttpRequest } from './request-template.js';
-import { redactTransportText } from './redaction.js';
+import { redactSecretJson, redactTransportText } from '../../internal/redaction.js';
 import { parseRetryAfter } from './retry-after.js';
 import type { HttpAgentResource } from './mapped-http-adapter.js';
+import { describeNetworkFailure } from '../../internal/network-failure.js';
 
 /**
  * How a direct or polling exchange ended, with the timing of its last request. A failure carries
@@ -45,23 +44,27 @@ type ExchangeContext = {
 
 const REMOTE_ERROR_FALLBACK = 'The mapped HTTP agent reported an error.';
 
-/** Redacts secret representations from extracted JSON before it becomes persisted evidence. */
-const redactExtractedJson = (value: JsonValue, secrets: readonly string[]): JsonValue =>
-  parseJson(redactTransportText(JSON.stringify(value), secrets));
+/** Keeps the HTTP receipt beside a mapping error once the request reached the agent. */
+const mappingError = (response: HttpJsonResponse, message: string): AgentInvocationError =>
+  new AgentInvocationError('invalid_envelope', message, {
+    httpStatus: response.status,
+    rawExcerpt: response.rawExcerpt,
+    applicationStarted: true,
+  });
 
 /** Extracts an optional provider correlation id without accepting structured secret-bearing data. */
 const extractRemoteJobId = (
-  raw: JsonValue,
+  response: HttpJsonResponse,
   pointer: string | undefined,
 ): string | number | undefined => {
-  const value = readJsonPointer(raw, pointer);
+  const value = readJsonPointer(response.raw, pointer);
 
   if (value === undefined || value === null) return undefined;
 
   if (!isString(value) && !isNumber(value)) {
-    throw new AgentInvocationError(
-      'invalid_envelope',
-      'Mapped HTTP remote job id extraction must produce a string or number.',
+    throw mappingError(
+      response,
+      `Mapped HTTP remote job id pointer ${JSON.stringify(pointer)} must select a string or number.`,
     );
   }
 
@@ -73,47 +76,48 @@ const extractRemoteJobId = (
  * candidate with parseAgentResponse, so extraction only has to place values correctly.
  */
 const extractAgentResponse = (
-  raw: JsonValue,
+  response: HttpJsonResponse,
   extraction: HttpAgentResource['transport']['extraction'],
   secrets: readonly string[],
 ): AgentResponseCandidate => {
+  const { raw } = response;
   const error = readJsonPointer(raw, extraction.error_pointer);
   const trace = readJsonPointer(raw, extraction.trace_pointer);
 
   if (error !== undefined && error !== null) {
     const extractedError = extractRemoteError(error, REMOTE_ERROR_FALLBACK);
 
-    const response: AgentResponseCandidate = {
+    const candidate: AgentResponseCandidate = {
       protocol: AGENT_PROTOCOL,
       error: { message: redactTransportText(extractedError.message, secrets) },
     };
 
-    if (extractedError.code !== undefined && response.error !== undefined) {
-      response.error = {
-        ...response.error,
+    if (extractedError.code !== undefined && candidate.error !== undefined) {
+      candidate.error = {
+        ...candidate.error,
         code: redactTransportText(extractedError.code, secrets),
       };
     }
 
-    if (trace !== undefined) response.trace = redactExtractedJson(trace, secrets);
+    if (trace !== undefined) candidate.trace = redactSecretJson(trace, secrets);
 
-    return response;
+    return candidate;
   }
 
   const result = readJsonPointer(raw, extraction.result_pointer);
 
   if (result === undefined) {
-    throw new AgentInvocationError(
-      'invalid_envelope',
-      'Mapped HTTP result extraction did not produce a JSON value.',
+    throw mappingError(
+      response,
+      `Mapped HTTP result pointer ${JSON.stringify(extraction.result_pointer)} found nothing.`,
     );
   }
 
-  const response: AgentResponseCandidate = { protocol: AGENT_PROTOCOL, output: result };
+  const candidate: AgentResponseCandidate = { protocol: AGENT_PROTOCOL, output: result };
 
-  if (trace !== undefined) response.trace = redactExtractedJson(trace, secrets);
+  if (trace !== undefined) candidate.trace = redactSecretJson(trace, secrets);
 
-  return response;
+  return candidate;
 };
 
 const retryableStatus = (status: number): boolean =>
@@ -144,7 +148,11 @@ const normalizeFailure = (
     return abortedError(context.callerSignal, `${context.transport} invocation`, { cause });
   }
 
-  return new AgentInvocationError('network', `${context.transport} transport failed.`, { cause });
+  return new AgentInvocationError(
+    'network',
+    describeNetworkFailure(`${context.transport} transport failed`, cause),
+    { cause },
+  );
 };
 
 const statusError = (response: HttpJsonResponse): AgentInvocationError =>
@@ -248,6 +256,7 @@ export {
   attemptFromError,
   extractAgentResponse,
   extractRemoteJobId,
+  mappingError,
   normalizeFailure,
   requestWithRetries,
   runDirect,

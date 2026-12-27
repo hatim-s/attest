@@ -6,7 +6,6 @@ import { evalRunRequestSchema } from '../eval/run.js';
 const request = {
   schema: 'attest.command-request',
   command: 'eval.run',
-  output: 'json',
   test_ids: ['smoke'],
 };
 

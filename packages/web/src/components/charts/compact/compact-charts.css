@@ -204,11 +204,10 @@
 }
 .attest-chart-actions,
 .attest-compact-chart > .attest-chart-chooser {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(72px, 0.6fr);
-  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 8px;
-  height: 58px;
   margin-bottom: 8px;
   font-size: 12px;
 }
@@ -217,6 +216,8 @@
   display: grid;
   grid-template-rows: 18px 36px;
   gap: 4px;
+  /* The list takes the row, and the button moves below it where both would cut their text. */
+  flex: 1 1 200px;
   min-width: 0;
 }
 .attest-chart-dense-mark {
@@ -245,13 +246,11 @@
   min-height: 36px;
 }
 .attest-compact-chart .attest-chart-action {
-  display: block;
+  flex: 0 0 160px;
   font-size: 12px;
   line-height: 22px;
   text-align: left;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   text-decoration: underline;
   cursor: pointer;
 }

@@ -33,7 +33,7 @@ const validatePortableMetricSource = (path: string, source: string): void => {
       'project_invalid',
       `Metric source ${path} must be self-contained and use only supported runtime built-ins.`,
       {
-        path,
+        details: { file: path },
         hint: 'Inline project helpers. Cloud alpha does not install package dependencies or upload relative imports.',
       },
     );

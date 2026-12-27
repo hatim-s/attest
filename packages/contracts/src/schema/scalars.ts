@@ -37,7 +37,11 @@ const httpUrlSchema = Schema.String.check(
 );
 
 /** Retains the previously accepted 26-character Crockford identity alphabet. */
-const ulidSchema = Schema.String.check(Schema.isPattern(/^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$/u));
+const ulidSchema = Schema.String.check(
+  Schema.isPattern(/^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$/u, {
+    message: 'must be a 26-character id, such as 01ARZ3NDEKTSV4RRFFQ69G5FAV',
+  }),
+);
 
 /** Keeps integers exactly representable in JavaScript and in generated wire schemas. */
 const safeIntegerSchema = Schema.Finite.check(
@@ -47,9 +51,17 @@ const safeIntegerSchema = Schema.Finite.check(
 
 const positiveIntegerSchema = safeIntegerSchema.check(Schema.isGreaterThan(0));
 
+const MAX_EVAL_CONCURRENCY = 256;
+
+const evalConcurrencySchema = positiveIntegerSchema.check(
+  Schema.isLessThanOrEqualTo(MAX_EVAL_CONCURRENCY),
+);
+
 const nonnegativeIntegerSchema = safeIntegerSchema.check(Schema.isGreaterThanOrEqualTo(0));
 
 export {
+  MAX_EVAL_CONCURRENCY,
+  evalConcurrencySchema,
   timestampSchema,
   httpUrlSchema,
   ulidSchema,

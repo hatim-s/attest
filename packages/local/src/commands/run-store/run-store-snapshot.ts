@@ -2,6 +2,7 @@ import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
 import * as Context from 'effect/Context';
 import * as Option from 'effect/Option';
+import { openBunSqliteHandle } from '../../store/internal/bun-sqlite-handle.js';
 import { StoreCleanup } from '../../store/internal/store-effect.js';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
@@ -201,6 +202,10 @@ const captureAttempt = Effect.fn('captureAttempt')(function* (
             new StoreError('READ_FAILED', 'Could not close WAL descriptor.', { cause }),
         });
       }
+
+      // Bun needs a rollback-journal header when opening a copy without shared WAL state.
+      if (process.versions.bun !== undefined)
+        yield* fileCall(async () => (await openBunSqliteHandle(snapshot.path)).close());
 
       transferred = true;
 

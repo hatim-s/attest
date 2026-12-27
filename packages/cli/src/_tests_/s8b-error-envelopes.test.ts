@@ -1,4 +1,4 @@
-import { realpath, writeFile } from 'node:fs/promises';
+import { mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { StoreError } from '@attest/core';
 import * as Effect from 'effect/Effect';
@@ -7,8 +7,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { createFixtureProject, runJson } from './support/cli-test-support.js';
 
 describe('CLI error envelopes', () => {
-  it('preserves StoreError cause_code and the public message', async () => {
+  it('names the recording store without exposing the driver error', async () => {
     const root = await realpath(await createFixtureProject());
+    const path = join(root, '.attest', 'runs.db');
 
     const open = vi
       .spyOn(store, 'openStore')
@@ -19,31 +20,29 @@ describe('CLI error envelopes', () => {
       expect(result.exitCode).toBe(4);
 
       if (result.document.ok) throw new Error('Expected recording to fail.');
-      expect(result.document.error).toEqual({
-        code: 'internal_error',
-        message: 'The command failed with an unclassified Attest error.',
-        hint: 'Retry with the latest Attest version and report the stable error details.',
-        retryable: false,
-        details: { cause_code: 'WRITE_FAILED' },
+      expect(result.document.error).toMatchObject({
+        code: 'run_failed',
+        message: `Could not open the run store at ${path}, so run attest project validate and retry the command.`,
+        details: { file: path },
       });
+      expect(JSON.stringify(result.document.error)).not.toContain('secret store path');
     } finally {
       open.mockRestore();
     }
   });
 
-  it('B3 redacts the raw filesystem failure when recording cannot create .attest', async () => {
+  it('names the recording store when a directory blocks opening runs.db', async () => {
     const root = await realpath(await createFixtureProject());
-    await writeFile(join(root, '.attest'), 'blocked');
+    const path = join(root, '.attest', 'runs.db');
+    await mkdir(path, { recursive: true });
     const result = await runJson(root, ['agent', 'test', 'support', '--record']);
     expect(result.exitCode).toBe(4);
 
     if (result.document.ok) throw new Error('Expected recording to fail.');
-    expect(result.document.error).toEqual({
-      code: 'internal_error',
-      message: 'The command failed with an unknown internal error.',
-      hint: 'Retry with the latest Attest version and report the stable error details.',
-      retryable: false,
+    expect(result.document.error).toMatchObject({
+      code: 'run_failed',
+      message: `The run store at ${path} needs a regular file inside a non-symlinked .attest directory. Move the entry blocking that path, then retry.`,
+      details: { file: path },
     });
-    expect(JSON.stringify(result.document.error)).not.toContain(root);
   });
 });

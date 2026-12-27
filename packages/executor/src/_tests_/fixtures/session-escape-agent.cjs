@@ -12,7 +12,7 @@ if (!heartbeatFile) {
   throw new Error('ORPHAN_HEARTBEAT_FILE is required');
 }
 
-const grandchildProgram = `const fs = require('node:fs'); const file = process.argv[1]; process.stderr.write('PID ' + process.pid + '\\n'); fs.appendFileSync(file, 'started\\n'); setInterval(() => fs.appendFileSync(file, new Date().toISOString() + '\\n'), 200);`;
+const grandchildProgram = `const fs = require('node:fs'); const file = process.argv[1]; process.stderr.write('PID ' + process.pid + '\\n'); fs.appendFileSync(file, 'started\\n'); setInterval(() => fs.appendFileSync(file, new Date().toISOString() + '\\n'), 200); setTimeout(() => process.exit(0), 60_000);`;
 
 const setsidPath = ['/usr/bin/setsid', '/bin/setsid'].find((candidate) => existsSync(candidate));
 
@@ -31,4 +31,4 @@ const grandchild = spawn(command, argumentsList, {
 
 grandchild.unref();
 
-setInterval(() => undefined, 60_000);
+setTimeout(() => process.exit(0), 60_000);

@@ -18,7 +18,11 @@ test('executes a child with the current host runtime and validates its envelope'
     'process.stdout.write(JSON.stringify({protocol:"attest.agent-invocation",output:"ok"}))';
 
   const result = await Effect.runPromise(
-    invokeAgent({ type: 'cli', command: [process.execPath, '-e', script] }, request, options),
+    invokeAgent(
+      { type: 'cli', command: [process.execPath, '-e', script], cwd: { fresh: true } },
+      request,
+      options,
+    ),
   );
 
   assert.equal(result.status, 'ok');
@@ -53,17 +57,21 @@ test('times out and reaps a child under the current host runtime', async () => {
   const script = 'process.stderr.write(String(process.pid)); setInterval(() => undefined, 1000)';
 
   const result = await Effect.runPromise(
-    invokeAgent({ type: 'cli', command: [process.execPath, '-e', script] }, request, {
-      ...options,
-      timeoutMs: 250,
-      terminationGraceMs: 100,
-    }),
+    invokeAgent(
+      { type: 'cli', command: [process.execPath, '-e', script], cwd: { fresh: true } },
+      request,
+      {
+        ...options,
+        timeoutMs: 250,
+        terminationGraceMs: 100,
+      },
+    ),
   );
 
   assert.equal(result.status, 'invocation_error');
   assert.equal(result.error?.code, 'timeout');
   assert.equal(result.diagnostics.unreapedProcessIds, undefined);
-  const processId = Number(result.diagnostics.stderrExcerpt);
+  const processId = Number(result.diagnostics.stderrExcerpt?.text);
   assert.equal(Number.isSafeInteger(processId), true);
   assert.throws(
     () => process.kill(processId, 0),

@@ -6,11 +6,18 @@ import {
 } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
-import { LocalError } from '../../../errors/index.js';
+import { LocalError, type CallerPath } from '../../../errors/index.js';
 import { isSensitiveFieldName } from '../../../internal/redaction.js';
 import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
 import {
+  SECRET_REFERENCE_HINT,
+  assertSafeArgv,
+  assertSafeEnvironment,
+  containsCredentialValue,
+} from '../../shared/process-credentials.js';
+import {
   assertSafeHttpTemplate,
+  assertSafeHttpUrl,
   findLiteralSensitiveEntry,
   findSensitiveBodyField,
 } from './http-template-validation.js';
@@ -29,6 +36,7 @@ const UNSUPPORTED_TIMEOUTS: Readonly<Record<PolicyKind, readonly TimeoutField[]>
   http_envelope: ['connect_ms', 'first_byte_ms', 'idle_ms', 'run_ms'],
   jsonl_bridge: ['connect_ms'],
   native_cli: ['connect_ms', 'first_byte_ms', 'idle_ms', 'run_ms'],
+  mapped_cli: ['connect_ms', 'first_byte_ms', 'idle_ms', 'run_ms'],
   polling: ['run_ms'],
   stream: ['run_ms'],
   websocket: ['connect_ms', 'first_byte_ms', 'idle_ms', 'attempt_ms', 'run_ms'],
@@ -42,6 +50,7 @@ const UNSUPPORTED_LIMITS: Readonly<Record<PolicyKind, readonly LimitField[]>> = 
   http_envelope: ['request_bytes', 'event_count', 'event_bytes', 'total_evidence_bytes'],
   jsonl_bridge: [],
   native_cli: ['request_bytes', 'event_count', 'event_bytes', 'total_evidence_bytes'],
+  mapped_cli: ['request_bytes', 'event_count', 'event_bytes', 'total_evidence_bytes'],
   polling: ['event_count', 'event_bytes', 'total_evidence_bytes'],
   stream: ['response_bytes'],
   websocket: [],
@@ -110,28 +119,45 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
   }
 
   if (
-    (kind === 'native_cli' && agent.retry !== undefined && agent.retry.backoff.kind !== 'none') ||
+    ((kind === 'native_cli' || kind === 'mapped_cli') &&
+      agent.retry !== undefined &&
+      agent.retry.backoff.kind !== 'none') ||
     (kind === 'jsonl_bridge' && (agent.retry?.retries ?? 0) > 0)
   ) {
     return yield* new LocalError(
       'project_invalid',
-      'This retry policy is unsafe for the adapter.',
+      kind === 'jsonl_bridge'
+        ? 'A JSONL agent cannot retry a request.'
+        : 'A command agent cannot wait between retries.',
       {
         path: '/agent/retry',
         hint:
           kind === 'jsonl_bridge'
-            ? 'Set retries to zero; a sent bridge request is never replayed.'
-            : 'Use deterministic no-backoff retries for native per-case probes.',
+            ? 'Set retries to 0. Attest never sends a request twice to a running process.'
+            : 'Set the kind of the backoff to none.',
       },
     );
   }
 
   if (
     transport.kind === 'native_cli' ||
+    transport.kind === 'mapped_cli' ||
     transport.kind === 'background_cli' ||
     transport.kind === 'jsonl_bridge'
   ) {
     const argv = transport.kind === 'background_cli' ? transport.start_argv : transport.argv;
+
+    if (transport.kind === 'mapped_cli') {
+      const sensitive =
+        transport.stdin === undefined ? undefined : findSensitiveBodyField(transport.stdin);
+
+      if (sensitive !== undefined || containsCredentialValue(transport.stdin))
+        return yield* new LocalError(
+          'project_invalid',
+          'CLI stdin templates cannot contain credential-like fields.',
+          { path: `/agent/transport/stdin${sensitive ?? ''}` },
+        );
+    }
 
     for (const position of agent.redaction?.argv_positions ?? []) {
       if (position >= argv.length) {
@@ -145,22 +171,13 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
       }
     }
 
-    const sensitivePosition = argv.findIndex((argument) => isSensitiveFieldName(argument));
-
-    if (sensitivePosition >= 0) {
-      return yield* new LocalError(
-        'project_invalid',
-        'Native argv cannot contain credential-like literals.',
-        {
-          path: `/agent/transport/argv/${sensitivePosition}`,
-          hint: 'Pass credentials through an environment secret reference.',
-        },
-      );
-    }
+    const argvField = transport.kind === 'background_cli' ? 'start_argv' : 'argv';
+    yield* assertSafeArgv({ argv, owner: 'Agent', path: `/agent/transport/${argvField}` });
+    yield* assertSafeEnvironment(transport.env, '/agent/transport/env');
 
     if (transport.kind === 'jsonl_bridge') return;
 
-    if (transport.kind === 'native_cli') return;
+    if (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') return;
 
     if (transport.readiness.kind === 'stderr') {
       const { pattern } = transport.readiness;
@@ -175,18 +192,15 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
     }
 
     const requests = [
-      { request: transport.invoke, path: '/agent/transport/invoke' },
+      { request: transport.invoke, path: '/agent/transport/invoke' as const },
       ...(transport.shutdown === undefined
         ? []
-        : [{ request: transport.shutdown, path: '/agent/transport/shutdown' }]),
+        : [{ request: transport.shutdown, path: '/agent/transport/shutdown' as const }]),
     ];
 
     const readinessUrl =
       transport.readiness.kind === 'http'
-        ? yield* assertSafeHttpTemplate(
-            { url: transport.readiness.url, method: 'GET' },
-            '/agent/transport/readiness/url',
-          )
+        ? yield* assertSafeHttpUrl(transport.readiness.url, '/agent/transport/readiness/url')
         : undefined;
 
     for (const { request, path } of requests) {
@@ -270,7 +284,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
         'Sensitive WebSocket headers must use references.',
         {
           path: `/agent/transport/headers/${literalHeader}`,
-          hint: 'Use `{ "from_env": "VARIABLE_NAME" }`; literal secrets are never authored.',
+          hint: SECRET_REFERENCE_HINT,
         },
       );
     }
@@ -301,7 +315,14 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
     ).flatMap(([field, request]) => (request === undefined ? [] : [{ field, request }]));
 
     for (const { field, request } of templates) {
-      yield* assertSafeHttpTemplate(request, `/agent/transport/${field}`);
+      const urlSlot =
+        field === 'artifact_fetch'
+          ? '{{artifact_id}}'
+          : field === 'trace_fetch'
+            ? '{{trace_ref}}'
+            : undefined;
+
+      yield* assertSafeHttpTemplate(request, `/agent/transport/${field}`, urlSlot);
     }
 
     const publicUrl = transport.receiver?.public_url;
@@ -309,7 +330,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
     // The agent sends the bearer token to this URL, so it must not cross the network in clear text.
     if (publicUrl !== undefined) {
       const path = '/agent/transport/receiver/public_url';
-      const url = yield* assertSafeHttpTemplate({ url: publicUrl, method: 'POST' }, path);
+      const url = yield* assertSafeHttpUrl(publicUrl, path);
 
       if (
         publicUrl.includes('{{') ||
@@ -332,7 +353,9 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
   }
 
   const request = transport.kind === 'polling' ? transport.submit : transport.request;
-  const requestPath = `/agent/transport/${transport.kind === 'polling' ? 'submit' : 'request'}`;
+
+  const requestPath =
+    transport.kind === 'polling' ? '/agent/transport/submit' : '/agent/transport/request';
 
   if (
     transport.kind === 'http' &&
@@ -358,9 +381,10 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
   const origin = yield* assertSafeHttpTemplate(request, requestPath);
 
   if (transport.kind === 'polling' && transport.status_url_template !== undefined) {
-    const status = yield* assertSafeHttpTemplate(
-      { url: transport.status_url_template.replaceAll('{{job_id}}', 'job'), method: 'GET' },
+    const status = yield* assertSafeHttpUrl(
+      transport.status_url_template,
       '/agent/transport/status_url_template',
+      '{{job_id}}',
     );
 
     if (status.origin !== origin.origin) {
@@ -376,6 +400,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
 
   if (
     transport.kind === 'stream' &&
+    transport.format === 'custom' &&
     transport.incremental_output_pointer !== undefined &&
     transport.incremental_output_mode === undefined
   ) {
@@ -395,7 +420,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
 const validateAssembledAgent = Effect.fn('validateAssembledAgent')(function* (
   resource: AgentResource,
   message: string,
-  path?: string,
+  path?: CallerPath,
 ) {
   const parsed = parseWithSchema(agentResourceSchema, resource);
 

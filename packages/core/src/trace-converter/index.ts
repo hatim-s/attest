@@ -1,1 +1,3 @@
-export { convertOtlpJson, selectConvertedTrace } from './otlp-json.js';
+export { convertOtlpJson, convertOtlpText, selectConvertedTrace } from './otlp-json.js';
+
+export { TraceConversionError } from './trace-conversion-error.js';

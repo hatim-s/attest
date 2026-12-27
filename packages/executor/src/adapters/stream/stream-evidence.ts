@@ -1,12 +1,12 @@
 import type { JsonValue } from '@attest/contracts';
 import { AgentInvocationError } from '../../errors.js';
 import {
+  resolveTimeouts,
   DEFAULT_EVENT_BYTES,
   DEFAULT_EVENT_COUNT,
-  DEFAULT_IDLE_MS,
   DEFAULT_TOTAL_EVIDENCE_BYTES,
 } from '../../internal/agent-defaults.js';
-import { redactEventEvidence, redactTransportText } from '../http/redaction.js';
+import { redactEventEvidence, redactTransportText } from '../../internal/redaction.js';
 import type { StreamAgentResource } from './stream-adapter.js';
 
 /** Resolved stream limits; each bounds one way a peer could grow memory or stall forever. */
@@ -22,7 +22,7 @@ const createStreamCaps = (agent: StreamAgentResource): StreamCaps => ({
   eventBytes: agent.limits?.event_bytes ?? DEFAULT_EVENT_BYTES,
   eventCount: agent.limits?.event_count ?? DEFAULT_EVENT_COUNT,
   totalBytes: agent.limits?.total_evidence_bytes ?? DEFAULT_TOTAL_EVIDENCE_BYTES,
-  idleMs: agent.timeouts?.idle_ms ?? DEFAULT_IDLE_MS,
+  idleMs: resolveTimeouts(agent.timeouts).idleMs,
 });
 
 const capError = (message: string): AgentInvocationError =>

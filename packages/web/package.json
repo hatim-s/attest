@@ -5,7 +5,7 @@
   "exports": {
     "./embedded": {
       "types": "./dist/embedded-dashboard.d.ts",
-      "import": "./dist/embedded-dashboard.js"
+      "default": "./dist/embedded-dashboard.js"
     }
   },
   "scripts": {
@@ -20,6 +20,7 @@
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^6.0.5",
     "vite": "^8.2.1",
+    "diff": "^8.0.4",
     "vite-plugin-singlefile": "^2.3.3",
     "vitest": "^3",
     "@attest/core": "workspace:*",
@@ -52,7 +53,12 @@
     "tag": "alpha"
   },
   "engines": {
-    "node": ">=22.15.0",
+    "node": "^22.15.0 || >=23.4.0",
     "bun": ">=1.4"
-  }
+  },
+  "keywords": [
+    "ai-agents",
+    "agent-evaluation",
+    "dashboard"
+  ]
 }

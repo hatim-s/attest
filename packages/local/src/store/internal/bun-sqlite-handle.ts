@@ -50,7 +50,10 @@ const openBunSqliteHandle = async (
     begin: (mode) =>
       Promise.resolve().then(() => database.exec(mode === 'read' ? 'BEGIN' : 'BEGIN IMMEDIATE')),
     commit: () => Promise.resolve().then(() => database.exec('COMMIT')),
-    rollback: () => Promise.resolve().then(() => database.exec('ROLLBACK')),
+    rollback: () =>
+      Promise.resolve().then(() => {
+        if (database.inTransaction) database.exec('ROLLBACK');
+      }),
     close: () =>
       Promise.resolve().then(() => {
         const failures: unknown[] = [];

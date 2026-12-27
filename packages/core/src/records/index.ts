@@ -4,6 +4,7 @@ export {
   runRecordSchema,
   storedCaseExecutionSchema,
   storedMetricEvaluationSchema,
+  type StoredStoryTurn,
 } from '../store/internal/record-schema.js';
 
 export { caseSummarySchema } from './projection-schemas.js';
@@ -14,6 +15,8 @@ export {
   type CaseTransition,
   type CaseTransitionKind,
 } from '../diff/types.js';
+
+export { changePhrase, countChanges } from '../diff/change-counts.js';
 
 export {
   pageQuerySchema,
@@ -44,6 +47,7 @@ export {
   type RunRecord,
   type RunStatus,
   type RunSummary,
+  type RunCoverage,
   type CaseRecord,
   type CaseSummary,
   type CaseVerdict,
@@ -52,6 +56,18 @@ export {
 } from '../store/types.js';
 
 export { caseRecordVerdict } from '../store/case-summary.js';
+
+export { caseReason, metricReasons, metricStderr } from '../store/case-reason.js';
+
+export { formatScore } from './format-score.js';
+
+export {
+  askedCorrections,
+  correctionRoute,
+  quotedTurn,
+  storyStop,
+  type AskedCorrection,
+} from './story-flow.js';
 
 export type { InlineArtifact } from '@attest/contracts';
 

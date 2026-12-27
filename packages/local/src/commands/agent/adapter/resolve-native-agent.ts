@@ -7,10 +7,12 @@ import * as Effect from 'effect/Effect';
 import { realpath } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 
-import type { AgentResource, Argv } from '@attest/contracts';
+import { isString, type AgentResource, type Argv } from '@attest/contracts';
+import { boundSecretValues } from '@attest/executor/invoke';
 
 import { LocalError } from '../../../errors/index.js';
 import { isProjectPath } from '../../../project/project-path.js';
+import { inspectNativeCommand } from './native-command-paths.js';
 import type { ResolvedNativeAgent } from './types.js';
 
 /** Resolves an authored cwd through realpath and rejects symlink escapes from the project. */
@@ -25,7 +27,7 @@ const resolveProcessCwd = (projectRoot: string, cwd = '.') =>
     },
     catch: (cause) =>
       new LocalError('invocation_failed', 'The managed process cwd is unavailable.', {
-        path: cwd,
+        file: cwd,
         hint: 'Use an existing project-contained directory without symlink traversal.',
         cause,
       }),
@@ -49,13 +51,13 @@ const addRedactedRequestValues = (
   const redactedHeaders = new Set(agent.redaction?.headers?.map((name) => name.toLowerCase()));
 
   for (const [name, value] of Object.entries(resolved.headers)) {
-    if (redactedHeaders.has(name.toLowerCase())) resolved.secrets.push(value);
+    if (redactedHeaders.has(name.toLowerCase())) resolved.secrets.push(...boundSecretValues(value));
   }
 
   for (const name of agent.redaction?.query ?? []) {
     const value = resolved.query[name];
 
-    if (value !== undefined) resolved.secrets.push(value);
+    if (value !== undefined) resolved.secrets.push(...boundSecretValues(value));
   }
 };
 
@@ -73,12 +75,12 @@ const redactedArgvValues = Effect.fn('redactedArgvValues')(function* (
       // Authored argv positions have already been validated before runtime resolution.
       return yield* Effect.die(
         new LocalError('project_invalid', 'An argv redaction position is out of range.', {
-          path: `/agents/${agent.id}/redaction/argv_positions`,
+          details: { agent_id: agent.id, field: '/redaction/argv_positions' },
         }),
       );
     }
 
-    values.push(value);
+    values.push(...boundSecretValues(value));
   }
 
   return values;
@@ -86,7 +88,7 @@ const redactedArgvValues = Effect.fn('redactedArgvValues')(function* (
 
 type ProcessTransport = Extract<
   AgentResource['transport'],
-  { kind: 'background_cli' | 'jsonl_bridge' | 'native_cli' }
+  { kind: 'background_cli' | 'jsonl_bridge' | 'native_cli' | 'mapped_cli' }
 >;
 
 /** Resolves a process-based transport: environment, cwd, argv, and redacted argv values. */
@@ -97,10 +99,16 @@ const resolveProcessAgent = Effect.fn('resolveProcessAgent')(function* (
 ): Effect.fn.Return<ResolvedNativeAgent, Error> {
   const { env, variables, secrets } = yield* resolveProcessEnvironment(transport.env, projectRoot);
 
-  if (transport.kind === 'native_cli' && transport.sandbox !== undefined) {
+  const authoredPath = isString(transport.cwd) ? transport.cwd : undefined;
+
+  if (
+    (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') &&
+    transport.sandbox !== undefined
+  ) {
     return {
       argv: transport.argv,
-      cwd: transport.cwd,
+      mapping: transport.kind === 'mapped_cli' ? transport : undefined,
+      cwd: authoredPath,
       env: variables,
       kind: 'vercel_sandbox',
       sandbox: transport.sandbox,
@@ -108,19 +116,34 @@ const resolveProcessAgent = Effect.fn('resolveProcessAgent')(function* (
     };
   }
 
+  if (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') {
+    const authoredCwd =
+      authoredPath === undefined ? undefined : yield* resolveProcessCwd(projectRoot, authoredPath);
+
+    const { argv, missingScript } = yield* inspectNativeCommand(
+      transport.argv,
+      projectRoot,
+      authoredCwd,
+    );
+
+    return {
+      env: { PATH: env.PATH ?? '', ...variables },
+      kind: 'direct',
+      missingScriptPosition: missingScript === undefined ? undefined : 1,
+      secrets: [...secrets, ...(yield* redactedArgvValues(agent, argv))],
+      target: {
+        type: 'cli',
+        command: argv,
+        cwd: authoredCwd ?? transport.cwd ?? projectRoot,
+        mapping: transport.kind === 'mapped_cli' ? transport : undefined,
+      },
+    };
+  }
+
   const cwd = yield* resolveProcessCwd(projectRoot, transport.cwd);
   const authoredArgv = transport.kind === 'background_cli' ? transport.start_argv : transport.argv;
   const argv = resolveProcessArgv(authoredArgv, cwd);
   const processSecrets = [...secrets, ...(yield* redactedArgvValues(agent, argv))];
-
-  if (transport.kind === 'native_cli') {
-    return {
-      env,
-      kind: 'direct',
-      secrets: processSecrets,
-      target: { type: 'cli', command: argv },
-    };
-  }
 
   if (transport.kind === 'jsonl_bridge') {
     return {
@@ -160,6 +183,7 @@ const resolveNativeAgent = Effect.fn('resolveNativeAgent')(function* (
   const transport = agent.transport;
 
   switch (transport.kind) {
+    case 'mapped_cli':
     case 'native_cli':
     case 'background_cli':
     case 'jsonl_bridge':

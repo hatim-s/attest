@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { stripStruct } from '@attest/contracts';
+import { caseVerdictSchema, stripStruct } from '@attest/contracts';
 
 /** ISO evidence timestamps allow offsets and arbitrary fractional precision without rounding bytes. */
 const indexedTimestampSchema = Schema.String.check(
@@ -99,7 +99,7 @@ const historyCellSchema = stripStruct({
   runId: Schema.String,
   createdAt: Schema.String,
   runStatus: runStatusSchema,
-  cell: Schema.Literals(['pass', 'fail', 'error', 'skipped']),
+  cell: Schema.Literals([...caseVerdictSchema.literals, 'skipped']),
   durationMs: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 

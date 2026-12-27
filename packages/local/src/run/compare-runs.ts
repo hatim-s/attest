@@ -1,44 +1,70 @@
+import type { RunHistoryNotice } from './reconcile-interrupted-runs.js';
 import * as Effect from 'effect/Effect';
-import { resolve } from 'node:path';
 
-import { diffRuns } from '@attest/core';
+import { parseWithSchemaSync, runComparisonSchema, type RunComparison } from '@attest/contracts';
+import { diffRuns, type RunDiff } from '@attest/core';
 
-import { PROJECT_STORE_PATH } from '../project/project-store-path.js';
-import { withReadonlyRunStoreFile } from '../commands/run-store/readonly-run-store.js';
-import { withRunNotFound } from '../commands/run-store/run-not-found.js';
-import { LocalError } from '../errors/index.js';
+import {
+  withProjectRunStore,
+  type RunStoreLocation,
+} from '../commands/run-store/project-run-store.js';
+import { missingRun, resolveRun } from '../commands/run-store/resolve-run.js';
 
-type CompareLocalRunsOptions = {
+type CompareLocalRunsOptions = RunStoreLocation & {
+  onRepair?: RunHistoryNotice;
   baseRunId: string;
   candidateRunId: string;
-  storePath?: string;
-  workingDirectory: string;
 };
 
-/** Compares a consistent store snapshot without creating or migrating the source database. */
+/** Projects the store's comparison onto the field names every command uses. */
+const toRunComparison = ({ summary, transitions }: RunDiff): RunComparison => ({
+  baseline_run_id: summary.baseRunId,
+  candidate_run_id: summary.candidateRunId,
+  baseline_snapshot_hash: summary.baseConfigHash,
+  candidate_snapshot_hash: summary.candidateConfigHash,
+  baseline_pass_rate: summary.basePassRate,
+  candidate_pass_rate: summary.candidatePassRate,
+  counts: summary.counts,
+  flaky_suspect_count: summary.flakySuspectCount,
+  coverage: summary.coverage && {
+    shared_cases: summary.coverage.sharedCases,
+    baseline_only_cases: summary.coverage.baseOnlyCases,
+    candidate_only_cases: summary.coverage.candidateOnlyCases,
+  },
+  cases: transitions.map((transition) => ({
+    test_id: transition.suiteName,
+    case_id: transition.caseId,
+    kind: transition.kind,
+    flakiness: transition.flakiness,
+    baseline_verdict: transition.baseVerdict,
+    candidate_verdict: transition.candidateVerdict,
+    metrics: transition.metricDeltas.map((metric) => ({
+      metric_id: metric.metricName,
+      turn_id: metric.turnId,
+      baseline_score: metric.baseScore,
+      candidate_score: metric.candidateScore,
+      delta: metric.delta,
+      pass_transition: metric.passTransition,
+    })),
+  })),
+});
+
+/** Compares a consistent store snapshot after repairing interrupted run ownership. */
 const compareLocalRuns = Effect.fn('compareLocalRuns')(function* (
   options: CompareLocalRunsOptions,
 ) {
-  const configuredStorePath = options.storePath ?? PROJECT_STORE_PATH;
-  const storePath = resolve(options.workingDirectory, configuredStorePath);
+  const diff = yield* withProjectRunStore(options, (store) =>
+    Effect.gen(function* () {
+      const base = yield* resolveRun(store, options.baseRunId, '<baseline-run-id>');
+      const candidate = yield* resolveRun(store, options.candidateRunId, '<candidate-run-id>');
 
-  const diff = yield* withRunNotFound(
-    () =>
-      withReadonlyRunStoreFile(storePath, (store) =>
-        diffRuns(store, options.baseRunId, options.candidateRunId),
-      ),
-    (error) => new LocalError('resource_not_found', error.message, { cause: error }),
+      return toRunComparison(yield* diffRuns(store, base.id, candidate.id));
+    }),
   );
 
-  if (diff === undefined) {
-    return yield* Effect.fail(
-      new LocalError('resource_not_found', 'The run store does not exist.', {
-        path: storePath,
-      }),
-    );
-  }
+  if (diff === undefined) return yield* missingRun(options.baseRunId, '<baseline-run-id>');
 
-  return diff;
+  return parseWithSchemaSync(runComparisonSchema, diff);
 });
 
 export { compareLocalRuns, type CompareLocalRunsOptions };

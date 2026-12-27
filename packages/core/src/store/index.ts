@@ -10,12 +10,37 @@ export {
 
 export {
   computeCaseVerdict,
+  isMetricError,
+  projectDiffMetrics,
   summarizeCaseRecord,
   summarizeVerdicts,
   toDiffCase,
   type CaseVerdictEvidence,
   type MetricVerdictEvidence,
 } from './case-summary.js';
+
+export {
+  caseReason,
+  failedCheckReasons,
+  metricStderr,
+  type CaseReasonEvidence,
+} from './case-reason.js';
+
+export { formatScore } from '../records/format-score.js';
+
+export { caseInputExcerpt } from './case-input.js';
+
+export { createMetricNamer, type MetricName } from './metric-names.js';
+
+export {
+  askedCorrections,
+  correctionRoute,
+  quotedTurn,
+  storyStop,
+  type AskedCorrection,
+} from '../records/story-flow.js';
+
+export { toFailingCaseList, toMetricOutcomes, toSampledCaseList } from './case-lists.js';
 
 export { type CacheKind, type CacheStore } from './cache.js';
 
@@ -41,6 +66,7 @@ export {
   type RunRecord,
   type RunStatus,
   type RunSummary,
+  type RunCoverage,
   type RunSource,
   type RunStore,
   type StoredCaseExecution,
@@ -51,9 +77,12 @@ export {
 export {
   caseRecordSchema,
   diffCaseSchema,
+  recordedCaseDiagnosticsSchema,
   runRecordSchema,
   storedCaseExecutionSchema,
+  storedStoryTurnSchema,
   storedMetricEvaluationSchema,
+  type StoredStoryTurn,
 } from './internal/record-schema.js';
 
 export {
@@ -88,3 +117,9 @@ export {
   type EvalCaseWindow,
   type Activity,
 } from '../records/dashboard-schemas.js';
+
+export {
+  readRecordedEvalRun,
+  readStoryTurnReceipts,
+  rememberAlphaStoryReceipts,
+} from './internal/recorded-alpha-runs.js';

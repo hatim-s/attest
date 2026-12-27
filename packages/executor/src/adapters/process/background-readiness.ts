@@ -115,7 +115,7 @@ const stderrReady = (source: string, process: ManagedChild, wait: ReadinessWait)
         }),
     });
 
-    let retained = process.stderrExcerpt() ?? '';
+    let retained = process.stderrExcerpt()?.text ?? '';
 
     if (pattern.test(retained)) return;
     const observed = yield* Deferred.make<void>();
@@ -130,7 +130,7 @@ const stderrReady = (source: string, process: ManagedChild, wait: ReadinessWait)
       Effect.sync(() => {
         process.stderr.on('data', data);
         // Output may arrive between the initial excerpt check and listener acquisition.
-        retained = process.stderrExcerpt() ?? retained;
+        retained = process.stderrExcerpt()?.text ?? retained;
 
         if (pattern.test(retained)) Deferred.doneUnsafe(observed, Effect.void);
       }),

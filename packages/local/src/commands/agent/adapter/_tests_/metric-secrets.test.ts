@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { expect, it, vi } from 'vitest';
-import { REDACTED } from '../../../../internal/redaction.js';
+import { valueFromExit } from '../../../../internal/effect-exit.js';
+import { REDACTED } from '@attest/executor/invoke';
 import { evaluateMetricResource } from '../../../eval/eval-metric-runner.js';
 import { resolveProcessEnvironment } from '../metric-secrets.js';
 import { MetricCleanupDiagnostics, MetricCleanupError, withRelease } from '../metric-operation.js';
@@ -41,12 +42,23 @@ it('retains secret descriptor cleanup evidence without retaining the read secret
     if (Exit.isSuccess(exit)) throw new Error('Expected descriptor cleanup failure.');
     expect(inspect(exit, { depth: null })).not.toContain(secret);
     const error = exit.cause.reasons.find(Cause.isFailReason)?.error;
-    expect(error).toMatchObject({ code: 'invocation_failed' });
+    expect(error).toMatchObject({ code: 'missing_credentials' });
+    expect(error?.message).toContain('The secret file token could not be read.');
     expect(inspect(error, { depth: null })).toContain(closeFailure.message);
   } finally {
     spy.mockRestore();
     await rm(root, { recursive: true, force: true });
   }
+});
+
+it('passes a setting to the process without treating it as a secret', async () => {
+  const resolved = await Effect.runPromiseExit(
+    resolveProcessEnvironment({ LOG_LEVEL: 'debug', HOST_PATH: { from_env: 'PATH' } }, '/project'),
+  ).then(valueFromExit);
+
+  expect(resolved.variables).toEqual({ LOG_LEVEL: 'debug', HOST_PATH: process.env.PATH });
+  expect(resolved.env.LOG_LEVEL).toBe('debug');
+  expect(resolved.secrets).toEqual([process.env.PATH]);
 });
 
 it('retains nested local cleanup Causes while preserving the primary failure', async () => {

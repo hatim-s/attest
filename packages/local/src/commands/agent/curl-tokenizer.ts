@@ -1,15 +1,43 @@
 import { ShellWordsError, splitShellWords } from './shell-words.js';
 
+/** A captured header or query value that needs an environment binding. It never holds the value. */
+type UnboundCurlCredential = {
+  kind: 'header' | 'query';
+  /** The name as the cURL command spells it, because its case decides how it is read. */
+  name: string;
+  /** False when `--allow-literal` cannot keep the value. */
+  literalAllowed: boolean;
+};
+
 /** A cURL import failure with machine-readable diagnostic codes for the CLI. */
 class CurlImportError extends Error {
   readonly diagnostics: string[];
+  /** Names the flag that fixes this failure. It never holds a captured value. */
+  readonly hint: string | undefined;
+  readonly credential: UnboundCurlCredential | undefined;
 
-  constructor(message: string, diagnostics: readonly string[]) {
+  constructor(
+    message: string,
+    diagnostics: readonly string[],
+    options: { hint?: string; credential?: UnboundCurlCredential } = {},
+  ) {
     super(message);
     this.name = 'CurlImportError';
     this.diagnostics = [...diagnostics];
+    this.hint = options.hint;
+    this.credential = options.credential;
   }
 }
+
+/** Parser diagnostics a user can fix by re-entering `--map-body` values. */
+const CURL_MAPPING_DIAGNOSTICS: ReadonlySet<string> = new Set([
+  'invalid_form_target',
+  'invalid_input_pointer',
+  'invalid_target_pointer',
+  'missing_body',
+  'missing_target_pointer',
+  'raw_body_mapping',
+]);
 
 const SHELL_WORDS_MESSAGES = {
   shell_control: 'The cURL input contains shell control syntax.',
@@ -40,4 +68,10 @@ const optionValue = (tokens: readonly string[], index: number, flag: string): st
   return value;
 };
 
-export { CurlImportError, optionValue, tokenizeCurl };
+export {
+  CURL_MAPPING_DIAGNOSTICS,
+  CurlImportError,
+  optionValue,
+  tokenizeCurl,
+  type UnboundCurlCredential,
+};

@@ -1,27 +1,41 @@
+import {
+  reportRunHistory,
+  reportRunStoreHistory,
+  type RunHistoryNotice,
+} from '../run/reconcile-interrupted-runs.js';
 import { tryPromiseClassify } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
-import { mkdir, stat } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { stat } from 'node:fs/promises';
+import { dirname } from 'node:path';
 
 import { createSingleProjectCatalog, type RunControl, type ProjectCatalog } from '@attest/core';
 import { dashboardHtml } from '@attest/web/embedded';
 
-import { PROJECT_STORE_PATH, projectStorePath } from '../project/project-store-path.js';
+import {
+  locateRunStore,
+  missingStore,
+  type RunStoreLocation,
+} from '../commands/run-store/project-run-store.js';
+import { projectStorePath } from '../project/project-store-path.js';
 import { describeStoreProject } from '../project/describe-store-project.js';
 import { createRegistryCatalog, readRegistry } from '../registry/index.js';
 import { createRunLauncher, type CliCommand } from '../run-control/index.js';
 import { openStore, type StoreScope } from '../store/index.js';
 import { withStoreScope } from '../store/index.js';
-import { anchoredCall } from '../internal/open-anchored.js';
+import { createStoreDirectory } from '../project/state-directory.js';
 import { finishOperation } from '../internal/operation-cleanup.js';
 import { CancellationRegistry } from '../commands/eval/eval-cancellation-registry.js';
 import { classifyForeignFailure } from '../errors/index.js';
 import { startViewServer, type ViewServerHandle } from '../view-server/index.js';
 
 /** What the dashboard serves: one project's store, or every project in the registry. */
-type ViewScope = { kind: 'store'; storePath?: string } | { kind: 'registry'; registryPath: string };
+type ViewScope =
+  | ({ kind: 'store' } & Omit<RunStoreLocation, 'workingDirectory'>)
+  | { kind: 'registry'; registryPath: string };
 
 type RunViewCommandOptions = {
+  onRepair?: RunHistoryNotice;
+  allowPortFallback?: boolean;
   onReady?: (server: ViewServerHandle) => void | Promise<void>;
   port?: number;
   scope: ViewScope;
@@ -32,9 +46,16 @@ type RunViewCommandOptions = {
 /** The served catalog, and the run control for it when dashboard runs land in what it serves. */
 type ViewCatalog = { catalog: ProjectCatalog; control: RunControl | undefined };
 
+/** Reports whether a path is a file; one that cannot be inspected is not. */
+const isFile = (path: string) =>
+  Effect.tryPromise({ try: () => stat(path), catch: () => false as const }).pipe(
+    Effect.map((entry) => entry.isFile()),
+    Effect.catch(() => Effect.succeed(false)),
+  );
+
 /**
- * Opens the catalog for one view scope. A store scope creates the store when it is missing, as
- * the dashboard always has. A registry scope creates nothing and opens stores on first read; it
+ * Opens the catalog for one view scope. A project without a store gets one, because the dashboard
+ * can start its first run; an explicit store must exist. A registry scope creates nothing and opens stores on first read; it
  * reads the registry once here so an unreadable file fails in the terminal before the server
  * starts, not later as a generic API error in the browser.
  */
@@ -43,19 +64,26 @@ const openViewCatalog = Effect.fn('openViewCatalog')(function* (
   workingDirectory: string,
   command: CliCommand,
   owner: StoreScope,
+  onRepair?: RunHistoryNotice,
 ) {
   if (scope.kind === 'registry') {
-    yield* readRegistry(scope.registryPath);
+    const registry = yield* readRegistry(scope.registryPath);
+    yield* Effect.forEach(registry.projects, ({ root }) => reportRunHistory(root, onRepair), {
+      discard: true,
+    });
     const catalog = createRegistryCatalog({ registryPath: scope.registryPath }, owner);
 
     return { catalog, control: yield* createRunLauncher({ catalog, command }) };
   }
 
-  const storePath = resolve(workingDirectory, scope.storePath ?? PROJECT_STORE_PATH);
+  const storePath = yield* locateRunStore({ ...scope, workingDirectory });
+
+  if (scope.storePath !== undefined && !(yield* isFile(storePath)))
+    return yield* missingStore(scope.storePath);
+
+  yield* reportRunStoreHistory(storePath, onRepair);
   const project = yield* describeStoreProject(storePath);
-  yield* anchoredCall('mkdir', dirname(storePath), () =>
-    mkdir(dirname(storePath), { recursive: true }),
-  );
+  yield* createStoreDirectory(dirname(storePath));
   const store = yield* openStore(storePath, owner);
   const catalog = createSingleProjectCatalog(project, store.runs);
 
@@ -77,14 +105,7 @@ const openViewCatalog = Effect.fn('openViewCatalog')(function* (
 const resolveCliCommand = Effect.fn('resolveCliCommand')(function* () {
   const script = process.argv[1];
 
-  const isFile =
-    script !== undefined &&
-    (yield* Effect.tryPromise({ try: () => stat(script), catch: () => false as const }).pipe(
-      Effect.map((entry) => entry.isFile()),
-      Effect.catch(() => Effect.succeed(false)),
-    ));
-
-  return isFile
+  return script !== undefined && (yield* isFile(script))
     ? { command: process.execPath, args: [...process.execArgv, script] }
     : { command: 'attest', args: [] };
 });
@@ -102,15 +123,27 @@ const runViewCommand = Effect.fn('runViewCommand')(function* (options: RunViewCo
             options.workingDirectory,
             command,
             owner,
+            options.onRepair,
           );
 
-          const server = yield* startViewServer({
-            indexHtml: dashboardHtml,
-            port: options.port,
-            catalog,
-            control,
-            close: () => Effect.void,
-          });
+          const listen = (port?: number) =>
+            startViewServer({
+              indexHtml: dashboardHtml,
+              port,
+              catalog,
+              control,
+              close: () => Effect.void,
+            });
+
+          const server = yield* listen(options.port).pipe(
+            Effect.catchIf(
+              (error) =>
+                options.allowPortFallback === true &&
+                options.port !== 0 &&
+                error.code === 'EADDRINUSE',
+              () => listen(0),
+            ),
+          );
 
           const primary = yield* Effect.exit(
             restore(

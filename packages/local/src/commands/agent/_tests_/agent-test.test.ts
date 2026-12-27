@@ -13,13 +13,15 @@ import * as Cause from 'effect/Cause';
 import { startupFailure } from '../adapter/invoke-resolved-agent.js';
 import { redactInvocation } from '../adapter/evidence-redaction.js';
 import { mkdtemp, readFile, writeFile, rm, realpath } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { StoredCaseExecution } from '@attest/core';
 import { testNativeAgentConnection } from '../adapter/test-native-agent.js';
-import { COMMAND_REQUEST_SCHEMA_ID, type AgentResource } from '@attest/contracts';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { COMMAND_REQUEST_SCHEMA_ID, isString, type AgentResource } from '@attest/contracts';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { LocalError } from '../../../errors/index.js';
 import { runAgentTestCommand } from '../test.js';
 import { addAgent, createAgentProject, snapshotFiles } from './support/agent-project.js';
 
@@ -92,7 +94,16 @@ describe('agent test command', () => {
     const root = await createAgentProject();
     process.env.ATTEST_SOURCE_SECRET = 'literal-super-secret';
     const argvSecret = 's3cr3t-value';
-    const echo = `process.stdin.resume(); process.stdin.on('end', () => process.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output: { value: process.env.ATTEST_ECHO_VALUE, argv: process.argv.slice(1) } })));`;
+
+    const echo = `
+      process.stdin.resume();
+      process.stdin.on('end', () => process.stdout.write(JSON.stringify({
+        protocol: 'attest.agent-invocation',
+        output: { value: process.env.ATTEST_ECHO_VALUE, argv: process.argv.slice(1) },
+        trace: { schema: 'attest.trace', trace_id: process.env.ATTEST_ECHO_VALUE, spans: [] },
+      })));
+    `;
+
     let success = nativeAgent('success', echo, { redaction: { argv_positions: [3] } });
 
     if (success.transport.kind !== 'native_cli') throw new Error('Expected a native agent.');
@@ -110,7 +121,10 @@ describe('agent test command', () => {
     );
 
     const probed = await probe(root, 'success');
-    expect(probed.result.response).toMatchObject({ output: { value: REDACTED, argv: [REDACTED] } });
+    expect(probed.result.response).toMatchObject({
+      output: { value: REDACTED, argv: [REDACTED] },
+      trace: { trace_id: REDACTED },
+    });
     expect(JSON.stringify(probed)).not.toContain('literal-super-secret');
     expect(JSON.stringify(probed)).not.toContain(argvSecret);
 
@@ -120,6 +134,39 @@ describe('agent test command', () => {
       details: { invocation_code: 'invalid_envelope' },
     });
     expect(JSON.stringify(failed)).not.toContain('literal-super-secret');
+  });
+
+  it.each([
+    ['{"data":{"id":"x1","reply":"Hi"}}', 'Import it again with `--response-pointer /data/reply'],
+    ['{"note":"Hi"}', 'Import it again with `--response-pointer /note'],
+    // Without a reply to read, no field can be suggested.
+    ['no JSON', 'Check what the agent replies.'],
+  ])('names the flag that reads the answer from %s', async (reply, hint) => {
+    const root = await createAgentProject();
+    const server = createServer((_request, response) => response.end(reply));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    onTestFinished(() => void server.close());
+    const address = server.address();
+
+    if (address === null || isString(address)) throw new Error('Expected a TCP port.');
+    await addAgent(root, {
+      schema: 'attest.agent',
+      id: 'chat',
+      name: 'Chat',
+      transport: {
+        kind: 'http',
+        lifecycle: 'external',
+        response_mode: 'mapped',
+        request: { url: `http://127.0.0.1:${address.port}/`, method: 'POST', body: '{{input}}' },
+        extraction: { result_pointer: '/answer' },
+      },
+    });
+
+    const failure = await probe(root, 'chat').catch((cause: unknown) => cause);
+
+    if (!(failure instanceof LocalError)) throw new Error('Expected a LocalError.');
+    expect(failure.code).toBe('invocation_failed');
+    expect(failure.hint).toContain(hint);
   });
 
   it('sends resolved HTTP header references and redacts them, declared headers, and retries from evidence', async () => {
@@ -205,7 +252,7 @@ describe('agent test command', () => {
   });
 });
 
-it('records CLI cleanup failure with completed attempt evidence', async () => {
+it('records completed CLI evidence and a warning when cleanup is unconfirmed', async () => {
   const root = await realpath(await createAgentProject());
   const directory = await mkdtemp(join(tmpdir(), 'attest-recorded-cleanup-'));
   const pidFile = join(directory, 'owned-pids');
@@ -242,19 +289,18 @@ it('records CLI cleanup failure with completed attempt evidence', async () => {
             }),
         }),
       ).then(valueFromExit),
-    ).rejects.toMatchObject({
-      code: 'invocation_failed',
-      message: 'Agent connection test failed: CLI cleanup could not be confirmed.',
+    ).resolves.toMatchObject({
+      response: { output: 'completed' },
+      warnings: [{ code: 'process_cleanup_unconfirmed' }],
     });
     expect(recorded).toHaveLength(1);
     expect(recorded[0]).toMatchObject({
-      outcome: 'invocation_error',
-      errorCode: 'network',
-      errorMessage: 'CLI cleanup could not be confirmed.',
+      outcome: 'completed',
+      warnings: [{ code: 'process_cleanup_unconfirmed' }],
       diagnostics: { exitCode: 0 },
       attempts: [
         {
-          status: 'invocation_error',
+          status: 'ok',
           diagnostics: { exitCode: 0 },
         },
       ],
@@ -274,7 +320,7 @@ it('records CLI cleanup failure with completed attempt evidence', async () => {
 
     await rm(directory, { recursive: true, force: true });
   }
-});
+}, 15_000);
 
 it.each(['ok', 'invocation_error'] as const)(
   'preserves survivor evidence when projecting %s CLI cleanup failure',
@@ -304,8 +350,17 @@ it.each(['ok', 'invocation_error'] as const)(
       attempts: [{ diagnostics: evidence.diagnostics, rawExcerpt: evidence.rawExcerpt }],
     });
 
-    if (result.status === 'invocation_error')
-      expect(result.error.message).toContain('CLI cleanup could not be confirmed.');
+    const doubt = 'CLI cleanup could not be confirmed.';
+
+    // The agent's own failure stays readable, and what is uncertain after it is a warning.
+    expect(result).toMatchObject(
+      status === 'ok'
+        ? { error: { message: doubt }, warnings: [] }
+        : {
+            error: { message: 'CLI timed out.' },
+            warnings: [{ code: 'transport_cleanup_unconfirmed', message: doubt }],
+          },
+    );
   },
 );
 

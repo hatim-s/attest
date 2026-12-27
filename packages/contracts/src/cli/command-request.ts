@@ -14,7 +14,7 @@ import {
   metricRenameRequestSchema,
   metricTestRequestSchema,
 } from './command-request/metric.js';
-import { projectInitRequestSchema, projectUnlockRequestSchema } from './command-request/project.js';
+import { projectInitRequestSchema, projectSyncRequestSchema } from './command-request/project.js';
 import {
   testAddRequestSchema,
   testCaseAddRequestSchema,
@@ -27,9 +27,8 @@ import {
   testDatasetImportRequestSchema,
   testDatasetRemoveRequestSchema,
   testDatasetRenameRequestSchema,
-  testMetricAttachRequestSchema,
-  testMetricDetachRequestSchema,
   testRemoveRequestSchema,
+  testEditRequestSchema,
   testRenameRequestSchema,
 } from './command-request/test.js';
 import { evalCancelRequestSchema } from '../eval/cancel.js';
@@ -38,7 +37,7 @@ import { evalRunRequestSchema } from '../eval/run.js';
 /** Encodes every normalized project-authoring request accepted through --from-json. */
 const commandRequestSchema = Schema.Union([
   projectInitRequestSchema,
-  projectUnlockRequestSchema,
+  projectSyncRequestSchema,
   agentAddRequestSchema,
   agentImportRequestSchema,
   agentRenameRequestSchema,
@@ -55,8 +54,7 @@ const commandRequestSchema = Schema.Union([
   testDatasetDetachRequestSchema,
   testDatasetRenameRequestSchema,
   testDatasetRemoveRequestSchema,
-  testMetricAttachRequestSchema,
-  testMetricDetachRequestSchema,
+  testEditRequestSchema,
   testRenameRequestSchema,
   testRemoveRequestSchema,
   metricAddRequestSchema,

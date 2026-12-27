@@ -1,5 +1,6 @@
 import * as Schema from 'effect/Schema';
 
+import { evalAgentCompatibility } from './eval-agent-compatibility.js';
 import { projectManifestSchema, collectManifestIssues } from './manifest.js';
 import { agentResourceSchema } from './resources/agent.js';
 import { testCaseSchema, type CaseMetricOverride } from './resources/case.js';
@@ -96,6 +97,21 @@ const reportMetricOverrides = (check: MetricOverrideCheck): void => {
   });
 };
 
+/** Applies metric reference checks to the case and to each independent turn override list. */
+const reportCaseOverrides = (
+  testCase: typeof testCaseSchema.Type,
+  check: Omit<MetricOverrideCheck, 'overrides'>,
+) => {
+  reportMetricOverrides({ ...check, overrides: testCase.metric_overrides ?? [] });
+  testCase.story?.turns.forEach((turn, index) =>
+    reportMetricOverrides({
+      ...check,
+      overrides: turn.metric_overrides ?? [],
+      path: [...check.path, 'story', 'turns', index],
+    }),
+  );
+};
+
 const reportDatasetRows = (
   dataset: LoadedDataset,
   datasetIndex: number,
@@ -116,8 +132,7 @@ const reportDatasetRows = (
     context,
   });
   dataset.cases.forEach((testCase, caseIndex) => {
-    reportMetricOverrides({
-      overrides: testCase.metric_overrides ?? [],
+    reportCaseOverrides(testCase, {
       path: ['datasets', datasetIndex, 'cases', caseIndex],
       context,
       metricIds,
@@ -174,8 +189,7 @@ const reportResolvedCases = (check: TestReferenceCheck): void => {
     context,
   });
   test.cases.forEach((testCase, caseIndex) => {
-    reportMetricOverrides({
-      overrides: testCase.metric_overrides ?? [],
+    reportCaseOverrides(testCase, {
       path: ['tests', testIndex, 'cases', caseIndex],
       context,
       metricIds,
@@ -218,8 +232,7 @@ const reportResolvedCases = (check: TestReferenceCheck): void => {
       }
 
       resolvedCaseIds.add(testCase.id);
-      reportMetricOverrides({
-        overrides: testCase.metric_overrides ?? [],
+      reportCaseOverrides(testCase, {
         path: ['datasets', attached.index, 'cases', caseIndex],
         context,
         metricIds,
@@ -237,6 +250,15 @@ const reportTestReferences = (check: TestReferenceCheck): void => {
     context.push({
       path: ['tests', testIndex, 'agent_id'],
       issue: `agent is not defined: ${test.agent_id}`,
+    });
+  }
+
+  const writer = test.turn_writer;
+
+  if (writer && 'agent_id' in writer && !agentIds.has(writer.agent_id)) {
+    context.push({
+      path: ['tests', testIndex, 'turn_writer', 'agent_id'],
+      issue: `agent is not defined: ${writer.agent_id}`,
     });
   }
 
@@ -300,6 +322,17 @@ const projectResourcesSchema = Schema.Struct({
 
     resources.tests.forEach((test, testIndex) => {
       reportTestReferences({ test, testIndex, agentIds, metricIds, datasetsById, context });
+    });
+
+    const testedAgentIds = new Set(resources.tests.map(({ agent_id }) => agent_id));
+    const workerCount = resources.project.defaults?.eval?.workers?.count;
+
+    resources.agents.forEach((agent, index) => {
+      if (!testedAgentIds.has(agent.id)) return;
+      const issue = evalAgentCompatibility(agent, workerCount);
+
+      if (issue !== undefined)
+        context.push({ path: ['agents', index, ...issue.fields], issue: issue.message });
     });
 
     return context;

@@ -127,6 +127,7 @@ const resolveMetrics = (
   test: TestResource,
   testCase: TestCase,
   metricsById: ReadonlyMap<string, MetricResource>,
+  turnOverrides?: TestCase['metric_overrides'],
 ): ResolvedEvalMetric[] => {
   const resolved = new Map(
     test.metrics.map(({ metric_id, threshold }) => [
@@ -147,7 +148,16 @@ const resolveMetrics = (
     }
   }
 
-  testCase.metric_overrides?.forEach((override) => {
+  const overrides = new Map(
+    testCase.metric_overrides?.map((override) => [override.metric_id, override]),
+  );
+
+  for (const override of turnOverrides ?? []) {
+    const base = overrides.get(override.metric_id);
+    overrides.set(override.metric_id, { ...base, ...override });
+  }
+
+  overrides.forEach((override) => {
     const current = resolved.get(override.metric_id);
 
     if (current === undefined || current.metric === undefined) {
@@ -179,6 +189,51 @@ const resolveMetrics = (
   });
 };
 
+/** Resolves the metrics for the initial prompt and each follow-up that will run. */
+const resolveGradingMetrics = (
+  test: TestResource,
+  testCase: TestCase,
+  metricsById: ReadonlyMap<string, MetricResource>,
+  firstTurnOnly?: boolean,
+) => ({
+  metrics: resolveMetrics(test, testCase, metricsById),
+  storyMetrics: firstTurnOnly
+    ? undefined
+    : testCase.story?.turns.map((turn) =>
+        resolveMetrics(test, testCase, metricsById, turn.metric_overrides),
+      ),
+});
+
+/** A story can be graded by metrics from any executed turn. */
+const hasGradingMetrics = ({
+  metrics,
+  storyMetrics,
+}: ReturnType<typeof resolveGradingMetrics>): boolean =>
+  metrics.length > 0 || storyMetrics?.some((group) => group.length > 0) === true;
+
+/** Distinguishes a missing test metric from overrides that disable grading for one case. */
+const ungradedTestDiagnostic = (test: TestResource, testCase?: TestCase) => {
+  const attachHint = `Attach a grading metric with attest test edit ${test.id} --add-metric <id>.`;
+
+  if (test.metrics.length === 0 || testCase === undefined)
+    return {
+      message: `Test ${test.id} has no metrics, so nothing would be checked.`,
+      hint: `Attach one with attest test edit ${test.id} --add-metric <id>.`,
+    };
+
+  const overrides = [
+    ...(testCase.metric_overrides ?? []),
+    ...(testCase.story?.turns.flatMap(({ metric_overrides }) => metric_overrides ?? []) ?? []),
+  ];
+
+  return overrides.some(({ enabled }) => enabled === false)
+    ? {
+        message: `Case ${test.id}/${testCase.id} has no grading metric after applying metric_overrides.`,
+        hint: `Run \`attest show test ${test.id}\` to review the attached metrics, then enable one in the case or turn overrides.`,
+      }
+    : { message: `Case ${test.id}/${testCase.id} has no grading metric.`, hint: attachHint };
+};
+
 /** Generates a move-stable logical execution id from project, test, and authored case identity. */
 const createExecutionId = (projectId: string, testId: string, caseId: string): string =>
   contentHash({ case_id: caseId, project_id: projectId, test_id: testId });
@@ -187,6 +242,9 @@ export {
   assertSnapshotHashes,
   createExecutionId,
   expandTestCases,
+  hasGradingMetrics,
+  resolveGradingMetrics,
   resolveMetrics,
+  ungradedTestDiagnostic,
   type ResolvedEvalMetric,
 };

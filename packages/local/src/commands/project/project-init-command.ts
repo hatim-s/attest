@@ -7,12 +7,15 @@ import { PROJECT_SCHEMA_ID, type ProjectResources } from '@attest/contracts';
 import { hashCanonicalContent } from '@attest/core';
 import { ulid } from 'ulid';
 import { anchoredCall } from '../../internal/open-anchored.js';
+import { shellWord } from '../shared/shell-word.js';
 import { LocalError } from '../../errors/index.js';
 import { loadProject } from '../../project/project-loader/index.js';
+import { STATE_DIRECTORY } from '../../project/state-directory.js';
 import { prepareProjectCandidate } from '../../project/transaction/index.js';
 import { registerProject } from '../../registry/index.js';
 import { readCommandRequest } from '../shared/command-request.js';
 import type { ProjectInitResult } from '../shared/command-result.js';
+import { nextCommand } from '../shared/next-command.js';
 import type { Prompt } from '../shared/prompt.js';
 import { publishProjectManifest, rollbackPublishedManifest } from './manifest-publish.js';
 
@@ -32,40 +35,25 @@ type ProjectInitCommandOptions = {
   yes?: boolean;
 };
 
-/** Rejects overlapping request sources before reading stdin or applying precedence. */
-const assertUnambiguousInitSources = Effect.fn('projectInit.assertUnambiguousSources')(function* (
-  options: ProjectInitCommandOptions,
+/** Picks the folder to initialize, which only one of the argument, flag and request may name. */
+const requestedDirectory = Effect.fn('projectInit.requestedDirectory')(function* (
+  { directory, projectDirectory }: ProjectInitCommandOptions,
+  request: { directory?: string | undefined } | undefined,
 ) {
-  const conflicts: string[] = [];
+  const other =
+    directory === undefined
+      ? { path: '/directory', value: request?.directory }
+      : { path: '<directory>', value: directory };
 
-  if (options.directory !== undefined && options.projectDirectory !== undefined) {
-    conflicts.push('directory', 'project');
+  if (projectDirectory !== undefined && other.value !== undefined) {
+    return yield* new LocalError('cli_usage', 'The folder to initialize was given twice.', {
+      path: '--project',
+      hint: 'Pass the directory or --project, not both.',
+      details: { conflicting_fields: ['--project', other.path] },
+    });
   }
 
-  if (options.fromJson !== undefined) {
-    const flagFields = [
-      ['directory', options.directory],
-      ['project', options.projectDirectory],
-      ['name', options.name],
-      ['dry-run', options.dryRun],
-      ['if-project-hash', options.expectedProjectHash],
-      ['yes', options.yes],
-    ] as const;
-
-    conflicts.push(...flagFields.flatMap(([field, value]) => (value === undefined ? [] : [field])));
-  }
-
-  if (conflicts.length === 0) return;
-  const conflictingFields = [...new Set(conflicts)].sort();
-
-  return yield* new LocalError('cli_usage', 'Project initialization inputs overlap.', {
-    path: options.fromJson === undefined ? 'directory' : '--from-json',
-    hint:
-      options.fromJson === undefined
-        ? 'Pass either the positional directory or `--project`, not both.'
-        : 'Pass project values in either the command request or CLI flags, not both.',
-    details: { conflicting_fields: conflictingFields },
-  });
+  return projectDirectory ?? other.value ?? '.';
 });
 
 /** Resolves an existing safe target or anchors a missing target to its real parent. */
@@ -80,7 +68,7 @@ const inspectTargetDirectory = Effect.fn('projectInit.inspectTargetDirectory')(f
         'init_conflict',
         'The initialization target is not a safe directory.',
         {
-          path: targetDirectory,
+          file: targetDirectory,
           hint: 'Choose a real directory rather than a file or symbolic link.',
         },
       );
@@ -98,7 +86,7 @@ const inspectTargetDirectory = Effect.fn('projectInit.inspectTargetDirectory')(f
 
   if (cause.code !== 'ENOENT') {
     return yield* new LocalError('init_failed', 'Could not inspect the initialization target.', {
-      path: targetDirectory,
+      file: targetDirectory,
       cause: cause.cause,
     });
   }
@@ -108,7 +96,7 @@ const inspectTargetDirectory = Effect.fn('projectInit.inspectTargetDirectory')(f
     try: () => realpath(dirname(targetDirectory)),
     catch: (parentError) =>
       new LocalError('init_failed', 'The initialization parent directory is unavailable.', {
-        path: dirname(targetDirectory),
+        file: dirname(targetDirectory),
         hint: 'Create the parent directory and verify its permissions before retrying.',
         cause: parentError,
       }),
@@ -127,7 +115,7 @@ const pathExists = Effect.fn('projectInit.pathExists')(function* (path: string) 
   );
 });
 
-/** Rejects a target that already contains an Attest manifest. */
+/** Rejects a target that already contains an Attest manifest or a file where its folders must go. */
 const assertUninitialized = Effect.fn('projectInit.assertUninitialized')(function* (root: string) {
   const manifestPath = join(root, 'attest.project.json');
 
@@ -136,10 +124,29 @@ const assertUninitialized = Effect.fn('projectInit.assertUninitialized')(functio
       'init_conflict',
       'An Attest project already exists at the target.',
       {
-        path: manifestPath,
+        file: manifestPath,
         hint: 'Use `attest project show` to inspect the existing project.',
       },
     );
+  }
+
+  // Init creates neither folder, so without this check the first authoring command fails instead.
+  for (const name of ['attest', STATE_DIRECTORY]) {
+    const path = join(root, name);
+
+    const occupied = yield* anchoredCall('lstat', path, () => lstat(path)).pipe(
+      Effect.map((metadata) => !metadata.isDirectory()),
+      Effect.catch((failure) =>
+        failure.code === 'ENOENT' ? Effect.succeed(false) : Effect.fail(failure),
+      ),
+    );
+
+    if (occupied) {
+      return yield* new LocalError('init_conflict', `Attest needs a folder at ${name}/.`, {
+        file: path,
+        hint: `Move or rename the existing \`${name}\` file, or initialize another directory.`,
+      });
+    }
   }
 });
 
@@ -160,8 +167,6 @@ const emptyProject = (projectId: string, name: string): ProjectResources => ({
 const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
   options: ProjectInitCommandOptions,
 ) {
-  yield* assertUnambiguousInitSources(options);
-
   const request =
     options.fromJson === undefined
       ? undefined
@@ -170,11 +175,8 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
           workingDirectory: options.workingDirectory,
         });
 
-  const requestedDirectory =
-    options.directory ?? options.projectDirectory ?? request?.directory ?? '.';
-
   const inspected = yield* inspectTargetDirectory(
-    resolve(options.workingDirectory, requestedDirectory),
+    resolve(options.workingDirectory, yield* requestedDirectory(options, request)),
   );
 
   const defaultName = basename(inspected.root);
@@ -230,10 +232,11 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
     committed: !dryRun,
     dry_run: dryRun,
     project: {
-      id: prepared.project.project.project_id,
+      project_id: prepared.project.project.project_id,
       name: prepared.project.project.name,
       root: inspected.root,
     },
+    resource: { type: 'project', id: prepared.project.project.project_id },
     operations: [
       {
         op: 'add',
@@ -259,7 +262,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
     cause instanceof LocalError
       ? cause
       : new LocalError('init_failed', 'Could not initialize the Attest project.', {
-          path: inspected.root,
+          file: inspected.root,
           hint: 'Check the target permissions and retry in an uninitialized directory.',
           cause,
           details: { staged_content_hash: hashCanonicalContent(manifest.contents) },
@@ -270,7 +273,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
       let createdDirectory = false;
       let published = false;
       // Set once the published manifest is verified. From then on the manifest stays, even if
-      // registration fails, and the error tells the user to run `attest projects add`.
+      // registration fails, and the error tells the user to run `attest project register`.
       let verified = false;
 
       // Only expected failures map to init codes. A defect keeps its Die so the CLI reports
@@ -316,8 +319,8 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
                   'registry_write_failed',
                   'The project was initialized but not registered.',
                   {
-                    path: options.registryPath,
-                    hint: `Run \`attest projects add ${inspected.root}\` to register it.`,
+                    file: options.registryPath,
+                    hint: `Run \`attest project register ${shellWord(inspected.root)}\` to register it.`,
                     cause,
                   },
                 ),
@@ -337,7 +340,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
         Effect.catchCause((release: Cause.Cause<unknown>) =>
           Effect.fail(
             new LocalError('project_recovery_required', message, {
-              path,
+              file: path,
               hint,
               cause: Cause.combine(primary.cause, release),
             }),
@@ -391,7 +394,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
     operation: 'project-init' as const,
     projectHashBefore: null,
     projectHashAfter: prepared.projectHash,
-    result,
+    result: { ...result, next_command: nextCommand(prepared.project, result.resource) },
   };
 });
 

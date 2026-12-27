@@ -1,8 +1,11 @@
 import {
+  LATEST_RUN,
   parseWithSchemaSync,
   evalRunEffectiveCommandSchema,
+  evalAgentCompatibility,
   evalRunSnapshotSchema,
   type AgentResource,
+  type EvalOutputMode,
   type EvalRunEffectiveCommand,
   type EvalRunRequest,
   type EvalRunSelectedCase,
@@ -12,6 +15,7 @@ import {
   type TestResource,
 } from '@attest/contracts';
 
+import { missingTurnWriter } from './turn-writer.js';
 import { selectCases, CaseSelectionError } from './select-cases.js';
 import { contentHash } from '../internal/canonical-json.js';
 
@@ -21,19 +25,22 @@ import {
   assertSnapshotHashes,
   createExecutionId,
   expandTestCases,
-  resolveMetrics,
+  hasGradingMetrics,
+  resolveGradingMetrics,
+  ungradedTestDiagnostic,
   type ResolvedEvalMetric,
 } from './eval-case-expansion.js';
 
 const DEFAULT_EVAL_CONCURRENCY = 4;
 
-const DEFAULT_EVAL_TIMEOUT_MS = 60_000;
+const DEFAULT_ATTEMPT_TIMEOUT_MS = 60_000;
 
 type EvalResolverOptions = {
   argv: readonly string[];
   defaultConcurrency?: number;
-  defaultTimeoutMs?: number;
   expectedProjectHash?: string;
+  /** The output format of the call, recorded with the run. Defaults to human, as the CLI does. */
+  output?: EvalOutputMode;
 };
 
 type ResolvedEvalCaseInput = {
@@ -45,6 +52,8 @@ type ResolvedEvalCaseInput = {
   configured_index: number;
   execution_id: string;
   metrics: ResolvedEvalMetric[];
+  storyMetrics?: readonly ResolvedEvalMetric[][];
+  turnWriter?: { agent: AgentResource } | { model: string };
   source: EvalRunSelectedCase['source'];
   test: TestResource;
   test_id: string;
@@ -54,6 +63,7 @@ type ResolvedEvalTestInput = {
   agent: AgentResource;
   concurrency: number;
   test: TestResource;
+  turnWriter?: ResolvedEvalCaseInput['turnWriter'];
 };
 
 type EvalCaseCandidate = Pick<ResolvedEvalCaseInput, 'case' | 'source' | 'test_id'> &
@@ -117,6 +127,7 @@ const resolveEvalRun = (
       'resource_not_found',
       'No tests are defined for `--all` selection.',
       {
+        hint: 'Add one with `attest test add`.',
         details: { resource_type: 'test' },
       },
     );
@@ -127,7 +138,7 @@ const resolveEvalRun = (
   if (missingTestIds.length > 0) {
     throw new EvalResolutionError(
       'resource_not_found',
-      'One or more selected test ids do not exist.',
+      `Selected test ids do not exist: ${missingTestIds.join(', ')}.`,
       {
         details: { missing_ids: missingTestIds, resource_type: 'test' },
       },
@@ -154,13 +165,28 @@ const resolveEvalRun = (
 
   const concurrency = workerCount ?? request.concurrency ?? projectConcurrency;
 
-  const timeoutMs =
-    request.timeout_ms ??
-    project.project.defaults?.eval_timeout_ms ??
-    options.defaultTimeoutMs ??
-    DEFAULT_EVAL_TIMEOUT_MS;
-
   const agentsById = new Map(project.agents.map((agent) => [agent.id, agent]));
+
+  const overrideAgent =
+    request.agent_id === undefined ? undefined : agentsById.get(request.agent_id);
+
+  if (request.agent_id !== undefined && overrideAgent === undefined) {
+    const availableIds = [...agentsById.keys()].sort();
+
+    throw new EvalResolutionError(
+      'resource_not_found',
+      `Agent ${request.agent_id} was not found.`,
+      {
+        path: '/agent_id',
+        hint:
+          availableIds.length === 0
+            ? 'Add an agent first.'
+            : `Choose an agent from ${availableIds.join(', ')}.`,
+        details: { agent_id: request.agent_id, available_ids: availableIds },
+      },
+    );
+  }
+
   const datasetsById = new Map(project.datasets.map((dataset) => [dataset.metadata.id, dataset]));
   const metricsById = new Map(project.metrics.map((metric) => [metric.id, metric]));
   const selectedTests: ResolvedEvalTestInput[] = [];
@@ -168,7 +194,7 @@ const resolveEvalRun = (
 
   selectedTestIds.forEach((testId) => {
     const test = testsById.get(testId)!;
-    const agent = agentsById.get(test.agent_id);
+    const agent = overrideAgent ?? agentsById.get(test.agent_id);
 
     if (agent === undefined) {
       throw new EvalResolutionError(
@@ -178,44 +204,54 @@ const resolveEvalRun = (
       );
     }
 
-    if (workerCount !== undefined && agent.transport.kind !== 'native_cli') {
-      throw new EvalResolutionError(
-        'project_invalid',
-        'Eval worker directories require native_cli agents.',
-        {
-          path: `/agents/${agent.id}/transport/kind`,
-          hint: 'Use a native_cli agent, or omit workers to use lifecycle hooks with this transport.',
-        },
-      );
-    }
+    const incompatibility = evalAgentCompatibility(agent, workerCount);
 
-    if (
-      agent.transport.kind === 'native_cli' &&
-      agent.transport.sandbox !== undefined &&
-      (agent.transport.sandbox.artifacts?.length ?? 0) > 0 &&
-      workerCount === undefined &&
-      agent.transport.sandbox.artifact_directory === undefined
-    ) {
-      throw new EvalResolutionError(
-        'project_invalid',
-        'Sandbox artifacts require eval workers or artifact_directory.',
-        {
-          path: `/agents/${agent.id}/transport/sandbox/artifact_directory`,
-          hint: 'Configure eval workers or a project-relative artifact directory.',
-        },
-      );
-    }
+    if (incompatibility !== undefined)
+      throw new EvalResolutionError('project_invalid', incompatibility.message, {
+        hint: incompatibility.hint,
+        details: { agent_id: agent.id, field: `/${incompatibility.fields.join('/')}` },
+      });
 
     const testConcurrency =
       workerCount ?? request.concurrency ?? test.defaults?.concurrency ?? projectConcurrency;
 
-    const selectedTest = { agent, concurrency: testConcurrency, test };
+    let turnWriter: ResolvedEvalCaseInput['turnWriter'];
+
+    if (test.turn_writer && 'agent_id' in test.turn_writer) {
+      const writer = agentsById.get(test.turn_writer.agent_id);
+
+      if (writer === undefined)
+        throw new EvalResolutionError(
+          'project_invalid',
+          `Test ${test.id} references missing turn writer agent ${test.turn_writer.agent_id}.`,
+        );
+      turnWriter = { agent: writer };
+    } else {
+      turnWriter = test.turn_writer;
+    }
+
+    const selectedTest = { agent, concurrency: testConcurrency, test, turnWriter };
     selectedTests.push(selectedTest);
 
     for (const expanded of expandTestCases(test, datasetsById)) {
       candidates.push({ ...selectedTest, ...expanded, test_id: test.id });
     }
   });
+
+  if (candidates.length === 0) {
+    const [testId = '<test-id>'] = selectedTestIds;
+
+    throw new EvalResolutionError(
+      'resource_not_found',
+      selectedTestIds.length === 1
+        ? `Test ${testId} has no cases.`
+        : 'None of the selected tests has a case.',
+      {
+        path: 'test_ids' in request ? '/test_ids' : '/all',
+        hint: `Add one with \`attest test case add ${testId} --input <json>\`, or import a file with \`attest test case import ${testId} <file>\`.`,
+      },
+    );
+  }
 
   let selection: ReturnType<typeof selectCases<EvalCaseCandidate>>;
 
@@ -226,35 +262,62 @@ const resolveEvalRun = (
     throw new EvalResolutionError(
       error.code === 'invalid_selection' ? 'cli_usage' : 'resource_not_found',
       error.message,
-      { details: error.details },
+      { details: error.details, hint: error.hint },
     );
   }
 
   // Assign execution metadata only after filtering and sampling fix the configured order.
   const cases = selection.cases.map(
-    ({ agent, case: testCase, concurrency, source, test, test_id }, configured_index) => ({
-      agent,
-      attempt_timeout_ms: test.defaults?.timeout_ms ?? agent.timeouts?.attempt_ms ?? timeoutMs,
-      case: testCase,
-      case_id: testCase.id,
-      concurrency,
+    (
+      { agent, case: testCase, concurrency, source, test, test_id, turnWriter },
       configured_index,
-      execution_id: createExecutionId(project.project.project_id, test_id, testCase.id),
-      metrics: resolveMetrics(test, testCase, metricsById),
-      source,
-      test,
-      test_id,
-    }),
+    ) => {
+      const missing = request.first_turn_only ? undefined : missingTurnWriter(test, testCase);
+
+      if (missing) throw new EvalResolutionError('project_invalid', missing.message, missing);
+
+      const grading = resolveGradingMetrics(test, testCase, metricsById, request.first_turn_only);
+
+      if (!hasGradingMetrics(grading)) {
+        const { message, hint } = ungradedTestDiagnostic(test, testCase);
+        throw new EvalResolutionError('project_invalid', message, {
+          hint,
+          details: { test_id, case_id: testCase.id },
+        });
+      }
+
+      return {
+        agent,
+        attempt_timeout_ms:
+          test.defaults?.timeout_ms ?? agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_TIMEOUT_MS,
+        case: testCase,
+        case_id: testCase.id,
+        concurrency,
+        configured_index,
+        execution_id: createExecutionId(project.project.project_id, test_id, testCase.id),
+        ...grading,
+        turnWriter,
+        source,
+        test,
+        test_id,
+      };
+    },
   );
 
-  const selectedAgentIds = new Set(selectedTests.map(({ agent }) => agent.id));
+  const selectedAgentIds = new Set(
+    selectedTests.flatMap(({ agent, turnWriter }) =>
+      turnWriter && 'agent' in turnWriter ? [agent.id, turnWriter.agent.id] : [agent.id],
+    ),
+  );
 
   const selectedDatasetIds = new Set(
     cases.flatMap(({ source }) => (source.kind === 'dataset' ? [source.dataset_id] : [])),
   );
 
   const selectedMetricIds = new Set(
-    cases.flatMap(({ metrics: selectedMetrics }) => selectedMetrics.map(({ metric }) => metric.id)),
+    cases.flatMap(({ metrics, storyMetrics }) =>
+      [metrics, ...(storyMetrics ?? [])].flatMap((group) => group.map(({ metric }) => metric.id)),
+    ),
   );
 
   const byId = <T extends { id: string }>(left: T, right: T): number =>
@@ -269,7 +332,15 @@ const resolveEvalRun = (
 
   const selectedMetrics = project.metrics.filter(({ id }) => selectedMetricIds.has(id)).sort(byId);
 
-  const snapshotFields = {
+  let snapshotMode: Pick<EvalRunSnapshot, 'agent_id' | 'first_turn_only'> = {};
+
+  if (overrideAgent !== undefined) snapshotMode = { agent_id: overrideAgent.id };
+
+  // Omit the default mode so existing full-run snapshot hashes stay stable.
+  if (request.first_turn_only) snapshotMode = { ...snapshotMode, first_turn_only: true };
+
+  const snapshot = parseWithSchemaSync(evalRunSnapshotSchema, {
+    ...snapshotMode,
     project_id: project.project.project_id,
     project_hash: project.projectHash,
     resource_hashes: {
@@ -299,24 +370,38 @@ const resolveEvalRun = (
       case_id,
       source,
     })),
-  };
+  });
 
-  // Omit the default mode so existing full-run snapshot hashes stay stable.
-  const snapshot = parseWithSchemaSync(
-    evalRunSnapshotSchema,
-    request.create_only ? { ...snapshotFields, create_only: true } : snapshotFields,
-  );
+  // The shortest applicable limit governs a run containing cases from multiple tests.
+  let timeoutMs = request.timeout_ms;
+
+  if (timeoutMs === undefined) {
+    for (const { test } of cases) {
+      const limit = test.defaults?.eval_timeout_ms ?? project.project.defaults?.eval_timeout_ms;
+
+      if (limit !== undefined) timeoutMs = Math.min(timeoutMs ?? limit, limit);
+    }
+  }
 
   let resolved: EvalRunEffectiveCommand['resolved'] = {
+    agent_ids: [...new Set(selectedTests.map(({ agent }) => agent.id))].sort(),
     concurrency,
-    timeout_ms: timeoutMs,
-    output: request.output,
-    watch: 'watch' in request ? (request.watch ?? false) : false,
+    output: options.output ?? 'human',
+    watch: request.watch ?? false,
   };
+
+  if (timeoutMs !== undefined) resolved = { ...resolved, timeout_ms: timeoutMs };
+
+  const passGates = selectedTests.flatMap(({ test }) =>
+    test.pass_gate === undefined ? [] : [{ test_id: test.id, gate: test.pass_gate }],
+  );
+
+  if (passGates.length > 0) resolved = { ...resolved, pass_gates: passGates };
 
   if (execution !== undefined) resolved = { ...resolved, execution };
 
-  if (request.baseline_run_id !== undefined)
+  // The host turns `latest` into an id, because only it can read the stored runs.
+  if (request.baseline_run_id !== undefined && request.baseline_run_id !== LATEST_RUN)
     resolved = { ...resolved, baseline_run_id: request.baseline_run_id };
 
   if (request.junit_path !== undefined) resolved = { ...resolved, junit_path: request.junit_path };

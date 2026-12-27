@@ -1,3 +1,4 @@
+import { formatPassGate, type EvalPassGateResult } from '@attest/contracts';
 import { createHash } from 'node:crypto';
 
 import type { EvalJUnitPayload, NormalizedEvalCaseResult } from './types.js';
@@ -28,27 +29,7 @@ const escapeXml = (value: string): string =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&apos;');
 
-/** Produces the actionable failure/error message for one normalized case. */
-const caseMessage = (evalCase: NormalizedEvalCaseResult): string => {
-  if (evalCase.verdict === 'fail') {
-    const failedMetrics = evalCase.metric_results
-      .filter((metric) => metric.status === 'evaluated' && !metric.pass)
-      .map((metric) => metric.metricName)
-      .sort();
-
-    return `failing metrics: ${failedMetrics.join(', ')}`;
-  }
-
-  const metricErrors = evalCase.metric_results
-    .flatMap((metric) =>
-      metric.status === 'error' ? [`${metric.metricName}: ${metric.error.message}`] : [],
-    )
-    .sort();
-
-  return metricErrors.length > 0 ? metricErrors.join('; ') : `case ended with ${evalCase.outcome}`;
-};
-
-/** Serializes one case without exposing raw invocation evidence. */
+/** Serializes one case. Its reason is already bounded, redacted and free of raw errors. */
 const serializeCase = (evalCase: NormalizedEvalCaseResult): string => {
   const attributes =
     `name="${escapeXml(evalCase.case_id)}" classname="${escapeXml(evalCase.test_id)}" ` +
@@ -56,7 +37,7 @@ const serializeCase = (evalCase: NormalizedEvalCaseResult): string => {
 
   if (evalCase.verdict === 'pass') return `    <testcase ${attributes}/>`;
   const tag = evalCase.verdict === 'fail' ? 'failure' : 'error';
-  const message = caseMessage(evalCase);
+  const message = evalCase.reason ?? `case ended with ${evalCase.outcome}`;
 
   return `    <testcase ${attributes}><${tag} message="${escapeXml(message)}">${escapeXml(message)}</${tag}></testcase>`;
 };
@@ -68,12 +49,18 @@ const serializeCase = (evalCase: NormalizedEvalCaseResult): string => {
 const createEvalJUnitPayload = (
   runId: string,
   cases: readonly NormalizedEvalCaseResult[],
+  passGates: readonly EvalPassGateResult[] = [],
 ): EvalJUnitPayload => {
   const configuredCases = [...cases].sort(
     (left, right) => left.configured_index - right.configured_index,
   );
 
-  const testIds = [...new Set(configuredCases.map((evalCase) => evalCase.test_id))].sort();
+  const testIds = [
+    ...new Set([
+      ...configuredCases.map((evalCase) => evalCase.test_id),
+      ...passGates.map(({ test_id }) => test_id),
+    ]),
+  ].sort();
 
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -84,11 +71,18 @@ const createEvalJUnitPayload = (
     const testCases = configuredCases.filter((evalCase) => evalCase.test_id === testId);
     const failures = testCases.filter(({ verdict }) => verdict === 'fail').length;
     const errors = testCases.filter(({ verdict }) => verdict === 'error').length;
+    const gate = passGates.find(({ test_id }) => test_id === testId);
+
     lines.push(
       `  <testsuite name="${escapeXml(testId)}" tests="${String(testCases.length)}" failures="${String(failures)}" errors="${String(errors)}">`,
-      ...testCases.map(serializeCase),
-      '  </testsuite>',
     );
+
+    if (gate !== undefined)
+      lines.push(
+        `    <properties><property name="attest.pass_gate" value="${escapeXml(formatPassGate(gate))}"/></properties>`,
+      );
+
+    lines.push(...testCases.map(serializeCase), '  </testsuite>');
   }
 
   lines.push('</testsuites>');

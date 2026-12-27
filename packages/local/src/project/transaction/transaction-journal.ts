@@ -1,7 +1,7 @@
 import { anchoredCall, type AnchoredFileFailure } from '../../internal/open-anchored.js';
 import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
-import { annotateProjectCleanup, inspectProjectLock } from './project-lock.js';
+import { annotateProjectCleanup, confirmLockOwner } from './project-lock.js';
 import * as Effect from 'effect/Effect';
 import { stripStruct } from '@attest/contracts';
 import { utcTimestampSchema } from '../../internal/utc-timestamp.js';
@@ -22,13 +22,14 @@ import {
 import { basename, dirname, join, relative } from 'node:path';
 import * as Schema from 'effect/Schema';
 import { resolveContainedPath } from '../project-path.js';
+import { CLOUD_LINK_PATH, STATE_DIRECTORY } from '../state-directory.js';
 import { errnoCode } from '../../internal/errno-code.js';
 import { syncPath } from '../../internal/sync-path.js';
 import type { ProjectLockHandle } from './project-lock.js';
 import { resolveSafeProjectPath } from './project-path.js';
 import { ProjectTransactionError } from './project-transaction-error.js';
 
-const TRANSACTIONS_DIRECTORY = '.attest/transactions';
+const TRANSACTIONS_DIRECTORY = `${STATE_DIRECTORY}/transactions`;
 
 const TRANSACTION_JOURNAL_SCHEMA = 'attest.project-transaction';
 
@@ -92,7 +93,7 @@ const transactionJournalEntrySchema = Schema.Union(
 const transactionJournalSchema = stripStruct({
   completion: Schema.optional(
     stripStruct({
-      path: Schema.Literal('.attest/cloud.json'),
+      path: Schema.Literal(CLOUD_LINK_PATH),
       original_hash: Schema.NullOr(hashSchema),
       next_hash: hashSchema,
     }),
@@ -212,7 +213,7 @@ const missingParentDirectories = Effect.fn('missingParentDirectories')(function*
               new ProjectTransactionError(
                 'project_invalid',
                 'Transaction directory path is unsafe.',
-                { path: current },
+                { file: current },
               ),
             );
           }
@@ -238,7 +239,7 @@ const prepareTransaction = Effect.fn('prepareTransaction')(function* (
   changes: readonly TransactionFileChange[],
   options: {
     completion?: {
-      path: '.attest/cloud.json';
+      path: typeof CLOUD_LINK_PATH;
       contents: string;
     };
   } = {},
@@ -390,7 +391,7 @@ const parseTransactionJournal = (raw: string, directory: string): TransactionJou
     throw new ProjectTransactionError(
       'project_recovery_required',
       'Transaction journal is malformed or has an unsupported shape.',
-      { path, cause },
+      { file: path, cause },
     );
   }
 };
@@ -414,7 +415,7 @@ const readPreparedTransaction = Effect.fn('readPreparedTransaction')(function* (
           new ProjectTransactionError(
             'project_recovery_required',
             'Transaction directory is missing a readable journal.',
-            { path: journalPath, cause: error },
+            { file: journalPath, cause: error },
           ),
         );
       }),
@@ -437,7 +438,7 @@ const readPreparedTransaction = Effect.fn('readPreparedTransaction')(function* (
         expect: 'file',
         problem: () =>
           new ProjectTransactionError('project_recovery_required', 'Unsafe recovery artifact.', {
-            path,
+            file: path,
           }),
       });
     }
@@ -473,7 +474,7 @@ const ensureExpectedState = Effect.fn('ensureExpectedState')(function* (
           'project_recovery_required',
           'Project path diverged from the recovery journal.',
           {
-            path: entry.path,
+            file: entry.path,
             details: {
               expected_state: expected,
               transaction_id: prepared.journal.transaction_id,
@@ -499,7 +500,7 @@ const removeCreatedDirectories = Effect.fn('removeCreatedDirectories')(function*
           expect: 'directory',
           problem: () =>
             new ProjectTransactionError('project_recovery_required', 'Unsafe recovery directory.', {
-              path,
+              file: path,
             }),
         });
 
@@ -542,7 +543,7 @@ const rollbackPreparedTransaction = Effect.fn('rollbackPreparedTransaction')(fun
           'project_recovery_required',
           'Rollback refused to overwrite externally authored data.',
           {
-            path: entry.path,
+            file: entry.path,
             details: { transaction_id: prepared.journal.transaction_id },
           },
         ),
@@ -559,7 +560,7 @@ const rollbackPreparedTransaction = Effect.fn('rollbackPreparedTransaction')(fun
           new ProjectTransactionError(
             'project_recovery_required',
             'Rollback backup does not match its journal hash.',
-            { path: entry.path },
+            { file: entry.path },
           ),
         );
       }
@@ -622,7 +623,7 @@ const completePreparedTransaction = Effect.fn('completePreparedTransaction')(fun
       new ProjectTransactionError(
         'project_recovery_required',
         'Transaction completion state diverged from its journal.',
-        { path: completion.path },
+        { file: completion.path },
       ),
     );
   }
@@ -663,25 +664,7 @@ const recoverProjectTransactions = Effect.fn('recoverProjectTransactions')(funct
     );
   }
 
-  const owner = yield* inspectProjectLock(root);
-
-  if (
-    owner.state === 'absent' ||
-    owner.state === 'invalid' ||
-    owner.metadata.owner_token !== lock.metadata.owner_token
-  )
-    return yield* Effect.fail(
-      new ProjectTransactionError('project_locked', 'Recovery lock ownership changed.'),
-    );
-
-  const identity = yield* anchoredCall('lstat', lock.path, () =>
-    lstat(lock.path, { bigint: true }),
-  );
-
-  if (identity.dev !== lock.identity.dev || identity.ino !== lock.identity.ino)
-    return yield* Effect.fail(
-      new ProjectTransactionError('project_locked', 'Recovery lock inode changed.'),
-    );
+  yield* confirmLockOwner(lock);
 
   const transactionsRoot = yield* resolveContainedPath(root, TRANSACTIONS_DIRECTORY, {
     expect: 'directory',
@@ -719,7 +702,7 @@ const recoverProjectTransactions = Effect.fn('recoverProjectTransactions')(funct
         new ProjectTransactionError(
           'project_recovery_required',
           'Unexpected recovery artifact is not a transaction directory.',
-          { path: `${TRANSACTIONS_DIRECTORY}/${name}` },
+          { file: `${TRANSACTIONS_DIRECTORY}/${name}` },
         ),
       );
     }
@@ -761,7 +744,7 @@ const recoverProjectTransactions = Effect.fn('recoverProjectTransactions')(funct
           'project_recovery_required',
           'Manifest no longer matches either transaction state.',
           {
-            path: manifest.path,
+            file: manifest.path,
             details: { transaction_id: prepared.journal.transaction_id },
           },
         ),

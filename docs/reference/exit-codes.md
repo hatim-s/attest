@@ -1,24 +1,26 @@
 # Exit codes
 
-Attest exits with `0`, `1`, `2`, `3`, `4`, or `130`. The exit code is a broad class. The error code
-or eval verdict says exactly what happened.
+The exit code is a broad class. The error code or the verdict says exactly what happened.
 
-| Exit | Class                                  | Examples                                                                                                                 | Retry rule                                                                 |
-| ---: | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-|    0 | Success                                | Mutation/read completed; eval verdict is `pass`; cancellation request accepted.                                          | No retry needed.                                                           |
-|    1 | User/project data or evaluated failure | Invalid project, missing resource, output collision, fixture mismatch, trace conversion failure, or eval verdict `fail`. | Repair data or accept the evaluated failure; do not retry unchanged.       |
-|    2 | CLI input or cloud authentication      | `cli_usage`, `cli_missing_input`, expired/revoked cloud authentication.                                                  | Repair the invocation/request or log in again.                             |
-|    3 | Local concurrency/recovery             | Project changed, locked, stale-locked, or needs recovery.                                                                | Reload/wait or follow the explicit recovery path; never steal a live lock. |
-|    4 | Infrastructure/internal                | Filesystem write, invocation, metric provider, run store, transaction, initialization, or internal failure.              | Verify side effects and repair the boundary before retrying.               |
-|  130 | Cancellation                           | SIGINT, SIGTERM, or a requested active-run cancellation.                                                                 | Retry only if cancellation is no longer desired.                           |
+| Exit | Class                         | Examples                                                                                                                                                        | Try again?                                                          |
+| ---: | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+|    0 | Success                       | The command worked. An evaluation passed.                                                                                                                       | Not needed.                                                         |
+|    1 | Graded, and did not pass      | An evaluation failed, or `metric test` did not match its fixture.                                                                                               | Not before you change something.                                    |
+|    2 | Wrong input, or not signed in | An unknown option, an invalid project, a test that does not exist, an output file that exists, an output path that is not allowed, or an expired cloud session. | Fix the command or the file, or sign in.                            |
+|    3 | The project is busy           | Another command changed or locked the project, or an interrupted change needs repair.                                                                           | Reload the project, or follow the repair. Never delete a live lock. |
+|    4 | Something could not be done   | A case could not be graded, an agent or a judge failed, a file could not be written, or the cloud refused the request.                                          | After you fix the cause. Check first what was already done.         |
+|  130 | Cancelled                     | Ctrl+C, SIGTERM, SIGHUP, `attest eval cancel`, or an output pipe that closed during a run.                                                                      | If you still need the result.                                       |
 
-`project_saved_cleanup_failed` exits with `4` and is not retryable. The change
-was saved. Run `attest project validate` in that project to finish cleanup, without repeating
-the mutation.
+Several error codes share an exit code. This lists them:
 
-## Eval exception at exit 1
+```sh
+attest errors --output json | jq '.result.errors[] | {code, exit_code, retryable}'
+```
 
-A normal evaluated failure is a successful protocol result with a failing verdict:
+## An evaluation that failed exits 1
+
+Exit 1 always comes with `ok: true`: Attest did the work, and the answer is no. For an evaluation,
+`result.verdict` is `fail`:
 
 ```json
 {
@@ -26,8 +28,9 @@ A normal evaluated failure is a successful protocol result with a failing verdic
   "ok": true,
   "command": "eval.run",
   "project_hash_before": "<sha256>",
-  "project_hash_after": "<same-sha256>",
+  "project_hash_after": "<sha256>",
   "result": {
+    "agent_ids": ["bot"],
     "run_id": "<ulid>",
     "snapshot_hash": "<sha256>",
     "status": "completed",
@@ -38,86 +41,117 @@ A normal evaluated failure is a successful protocol result with a failing verdic
       "error_cases": 0,
       "metric_error_count": 0
     },
+    "selection": { "available_cases": 1, "matched_cases": 1, "selected_cases": 1 },
+    "failing_cases": [
+      {
+        "test_id": "smoke",
+        "case_id": "refund",
+        "verdict": "fail",
+        "input_excerpt": "How long does a refund take?",
+        "metrics": [
+          { "metric_id": "output-equals", "status": "evaluated", "score": 0, "pass": false }
+        ],
+        "reason": "output-equals failed: expected \"5 days\", got \"3 days\""
+      }
+    ],
+    "omitted_failing_cases": 0,
     "verdict": "fail"
   },
   "warnings": []
 }
 ```
 
-That document exits 1. Other exit-1 conditions may be `ok: false`, such as `project_invalid`.
-Therefore automation must inspect both `ok` and, for successful eval results, `result.verdict`.
+`attest metric test` exits 1 in the same way, with `result.matched: false`. See
+[try a metric](../cli/metrics.md#try-a-metric-without-an-agent).
 
-## JSON and JSONL
+## Wrong input exits 2
 
-`--output json` prints one [`attest.cli-result`](./schemas.md#attestcli-result).
-
-Eval `--output jsonl` ends with one `attest.cli-event` result line whose data is:
+Nothing ran. The error names what to fix:
 
 ```json
 {
-  "exit_code": 1,
-  "result": {
-    "schema": "attest.cli-result",
-    "ok": true,
-    "command": "eval.run",
-    "project_hash_before": "<sha256>",
-    "project_hash_after": "<same-sha256>",
-    "result": { "verdict": "fail" },
-    "warnings": []
+  "schema": "attest.cli-result",
+  "ok": false,
+  "command": "eval.run",
+  "error": {
+    "code": "resource_not_found",
+    "message": "Test nope was not found.",
+    "path": "<test-id>",
+    "hint": "Existing tests: faq.",
+    "retryable": false,
+    "details": { "missing_ids": ["nope"], "suggestions": [] }
   }
 }
 ```
 
-The actual nested eval result includes the full run identity and summary. The final event's
-`data.exit_code` equals the process exit. Result consistency is strict:
+## An evaluation with errors exits 4
 
-- exit 0 requires `ok: true` and verdict `pass`;
-- exit 1 allows `ok: true` with verdict `fail` or an exit-1 failure envelope;
-- exits 2, 3, 4, and 130 require a failure envelope;
-- a result-only JSONL stream represents a failure before orchestration and cannot be exit 0 or a
-  successful evaluated failure.
+At least one case could not be graded. `error.details` has the run and the cases that did not pass:
 
-## Shell handling
-
-Capture output and exit independently; do not let `set -e` erase the response before inspection:
-
-```sh
-result_file=$(mktemp)
-if attest eval run smoke --output json >"$result_file"; then
-  status=0
-else
-  status=$?
-fi
-
-jq . "$result_file"
-printf 'attest exit: %s\n' "$status"
-rm -f "$result_file"
+```json
+{
+  "schema": "attest.cli-result",
+  "ok": false,
+  "command": "eval.run",
+  "error": {
+    "code": "run_failed",
+    "message": "1 of 3 cases errored.",
+    "retryable": true,
+    "details": {
+      "run_id": "<ulid>",
+      "status": "failed",
+      "summary": {
+        "total_cases": 3,
+        "passed_cases": 2,
+        "failed_cases": 0,
+        "error_cases": 1,
+        "metric_error_count": 0
+      },
+      "failing_cases": [
+        {
+          "test_id": "smoke",
+          "case_id": "refund",
+          "verdict": "error",
+          "reason": "nonzero_exit: CLI agent exited with code 1 (stderr: KeyError: 'boom')",
+          "input_excerpt": "How long does a refund take?",
+          "metrics": [
+            { "metric_id": "output-equals", "status": "error", "kind": "skipped_no_output" }
+          ]
+        }
+      ],
+      "omitted_failing_cases": 0
+    }
+  }
+}
 ```
 
-For JSONL, validate every line and retain the last event:
+`metric_error_count` counts metrics that ran and failed to grade. It leaves out metrics that were skipped
+because the agent gave no output.
+
+Without a `run_id` in `error.details`, the run did not start. If the run store is damaged, full, read-only
+or from a newer version, the message names the file and says what to do.
+
+A command also exits 4 when the reader of its output stops before the end, such as `head`. It prints
+nothing about it, and saved work stays saved. A command that already has another exit code keeps it.
+
+## Events
+
+The last line of `--output jsonl` is a `result` event. Its `data.exit_code` is the exit code of the process,
+and `data.result` is the document above. Exit 0 always comes with `ok: true` and the verdict `pass`,
+and exit 1 with `ok: true` and the verdict `fail`. Exits 2, 3, 4 and 130 always come with `ok: false`.
+
+## In a shell script
+
+Save the output before `set -e` can end the script:
 
 ```sh
-attest eval run smoke --output jsonl | tee eval.jsonl
-jq -c . eval.jsonl >/dev/null
-tail -n 1 eval.jsonl | jq '{event, exit: .data.exit_code, result: .data.result}'
+result_file="$(mktemp)"
+status=0
+attest eval run smoke --output json > "$result_file" || status=$?
+jq '.result.verdict // .error.code' "$result_file"
+echo "attest exit code: $status"
 ```
 
-In Bash or Zsh, run `set -o pipefail` so a successful consumer does not hide an Attest failure.
-If several pipeline commands fail, the pipeline returns the rightmost failure. Capture Attest's
-status separately when you need its exact exit code.
-
-## Stable identity within each exit
-
-Multiple error codes intentionally share an exit. Query the installed catalog:
-
-```sh
-attest errors --output json | jq '.result.errors[] | {code, exit_code, retryable}'
-```
-
-Never build a repair from the exit alone. Exit 3 can mean reload a changed project, wait for a live
-lock, or stop for a human to recover a stale lock or interrupted transaction.
-
-See [Errors](./errors.md) for every stable identity and repair, and [Schemas](./schemas.md) for the
-machine envelopes.
-
-Exit `4` also covers cloud rejection, unavailability, and credential persistence failures.
+A pipe returns the exit code of its last command, so `attest eval run smoke --output jsonl | tee run.jsonl`
+exits 0 even when the run failed. In Bash and Zsh, run `set -o pipefail` first, or read `data.exit_code`
+from the last line.

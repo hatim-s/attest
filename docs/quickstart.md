@@ -1,94 +1,122 @@
-# Five-minute native-agent quickstart
+# Quickstart
 
-## Copy-paste example
+You connect a small bot, run two cases, see one fail, fix the bot and compare the runs. It takes
+about five minutes and needs no API key and no network.
 
-First [build the CLI or install an alpha archive](../README.md#try-it-from-source).
-The source setup defines `attest` as a shell function in your current terminal.
-Create an isolated directory with the source setup, then run the example:
+First [install Attest](../README.md#install). Then use the same terminal and paste the blocks in
+order.
 
-```bash
-ATTEST_EXAMPLE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/attest-quickstart.XXXXXX")"
-cd "$ATTEST_EXAMPLE_DIR"
-```
-
-If you installed the archives locally, stay in that installation directory and use
-`npx attest` in place of `attest` below.
+## 1. Create a bot and two cases
 
 ```bash
-cat > agent.mjs <<'EOF'
-let input = '';
-process.stdin.setEncoding('utf8');
-for await (const chunk of process.stdin) input += chunk;
-const request = JSON.parse(input);
-// Echo the normalized request input through the native agent response protocol.
-process.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output: request.input }));
+ATTEST_DEMO="$(mktemp -d "${TMPDIR:-/tmp}/attest-quickstart.XXXXXX")"
+cd "$ATTEST_DEMO"
+
+cat > bot.mjs <<'EOF'
+const question = process.argv[2].toLowerCase();
+
+if (question.includes('refund')) console.log('Refunds take 5 days.');
+else console.log('Sorry, I do not know.');
 EOF
-printf '%s\n' '{"id":"refund-basic","input":"refund policy","expected":"refund policy"}' > cases.jsonl
 
-attest project init . --name support --non-interactive --output json
-attest agent add support --argv-json '["node","./agent.mjs"]' --timeout 5s --output json
-attest agent test support --input '"ping"' --output json
-attest metric add exact --preset output-equals --value '"refund policy"' --output json
-attest test add smoke --agent support --metric exact --output json
-attest test case import smoke ./cases.jsonl --output json
-attest eval run smoke --output json
+cat > cases.jsonl <<'EOF'
+{"id":"refund","input":"How long does a refund take?","expected":"5 days"}
+{"id":"shipping","input":"Where do you ship?","expected":"Europe"}
+EOF
 ```
 
-## Prerequisites
+The bot takes the question as an argument and prints the answer. Each line of `cases.jsonl` is one
+case. If your own file is a CSV or uses other names than `input` and `expected`, see
+[import CSV and other shapes](./cli/tests-and-datasets.md#import-csv-and-other-shapes).
 
-- Node.js 22.15 or newer.
-- The built or installed CLI from the [setup instructions](../README.md#try-it-from-source).
-- An empty writable directory. Do not run the example inside an existing Attest project.
-- No credentials or network access are required for the evaluation.
+## 2. Connect the bot
 
-## Expected files
+```bash
+attest init . --name quickstart
+attest agent add bot --stdout text --argv-json '["node","bot.mjs","{{input}}"]'
+attest agent test bot --input 'How long does a refund take?'
+```
 
-After initialization and authoring, the directory contains `attest.project.json`,
-`attest/agents/support.json`, `attest/metrics/exact.json`, and
-`attest/tests/smoke.json`. `agent.mjs` and `cases.jsonl` are the two input fixtures.
+`{{input}}` is replaced with the input of each case. `agent test` calls the bot once and grades
+nothing. It should print `Refunds take 5 days.`
 
-`.attest/runs.db` does not exist until `attest eval run smoke --output json` creates it.
+## 3. Add a test and run it
 
-## Expected stdout
+```bash
+attest test add faq --agent bot --cases cases.jsonl --check output-contains
+attest eval run faq
+```
 
-Each command prints one [`attest.cli-result`](./reference/schemas.md#attestcli-result) and nothing
-else on stdout. In order, the `command` values are `project.init`, `agent.add`, `agent.test`,
-`metric.add`, `test.add`, `test.case.import`, and `eval.run`.
+`--check output-contains` passes a case when the answer contains its `expected` text. The second
+case fails, so the command exits 1:
 
-The full envelope is defined in [schema reference](./reference/schemas.md). If a command
-fails, inspect `error.code` and use the [error catalog](./reference/errors.md); do not
-parse `error.message` as an API.
+```text
+Failing cases:
+  FAIL   faq/shipping  [output-contains 0]  output-contains failed: "Sorry, I do not know." does not contain "Europe"
+         input: Where do you ship?
+...
+Result: FAIL (exit 1)
+```
 
-The evaluation should exit `0`, with `result.verdict: "pass"` and a
-`result.run_id`. A completed evaluation with a failing score exits `1` even though
-the envelope has `ok: true`.
+## 4. Read the failure
 
-## Cleanup
+```bash
+attest show case shipping
+```
 
-Leave the directory, then remove the example directory you created. Cleanup removes the
-authored resources and local run database; Attest does not create remote state in this
-journey.
+This prints the input, the output, the expected value and the reason. The bot answered
+`Sorry, I do not know.` and the case expects `Europe`.
 
-## What the commands created
+## 5. Fix the bot and compare
 
-`attest.project.json` is the `attest.project` manifest. It indexes canonical resource
-files and their content hashes. The `support` agent uses the native
-`attest.agent-invocation` stdin/stdout protocol. The `exact` metric compares output with
-the literal expected value. The `smoke` test binds the agent and metric, and the JSONL
-import adds the `refund-basic` case.
+```bash
+cat > bot.mjs <<'EOF'
+const question = process.argv[2].toLowerCase();
 
-The final command resolves those authored resources into an immutable evaluation
-snapshot and persists its results. Read the [resource model](./concepts/resource-model.md)
-and [evaluation lifecycle](./concepts/eval-lifecycle.md) for those boundaries.
+if (question.includes('refund')) console.log('Refunds take 5 days.');
+else if (question.includes('ship')) console.log('We ship to all of Europe.');
+else console.log('Sorry, I do not know.');
+EOF
 
-## Next steps
+attest eval run faq --baseline latest
+```
 
-- Run `attest list runs --output json` and inspect a returned id with
-  `attest show run <run-id> --output json`.
-- Open the local dashboard with `attest web --no-open`, then open its printed URL
-  in your browser. Stop the server with Ctrl+C.
-- [Connect other agent transports](./cli/agents.md).
-- [Import CSV, JSON, or JSONL tests and datasets](./cli/tests-and-datasets.md).
-- [Create assertion, judge, and executable metrics](./cli/metrics.md).
-- [Select, stream, cancel, diff, and report runs](./cli/eval-runs.md).
-- [Discover installed CLI contracts](./cli/index.md#discover-commands-without-prose).
+`--baseline latest` compares the new run with the one before it:
+
+```text
+Compared with 01ARZ3NDEKTSV4RRFFQ69G5FAV: 0 regressed, 1 fixed
+Result: PASS (exit 0)
+```
+
+## 6. Look at the results
+
+```bash
+attest list runs
+attest show run latest --cases all
+attest web
+```
+
+`attest web` opens a local dashboard with both runs. Stop it with Ctrl+C.
+
+## What you have now
+
+```text
+attest.project.json                the project and a hash of each file below
+attest/agents/bot.json             how to call the bot
+attest/metrics/output-contains.json  the check
+attest/tests/faq.json              the test and its two cases
+.attest/runs.db                    the runs, ignored by git
+```
+
+In a real project, commit the first four. To clean up this one, run
+`attest project unregister "$ATTEST_DEMO"` and delete the folder.
+
+## For scripts and coding agents
+
+Every command takes `--output json` and then prints one JSON document and never asks a question.
+Check `error.code` when `ok` is `false`. A run that finishes with failing cases has `ok: true`,
+`result.verdict: "fail"` and exit code 1. See the
+[machine output contract](./cli/index.md#machine-output).
+
+Next: [connect your own agent](./cli/agents.md). With many cases, you can
+[run only some of them](./cli/eval-runs.md#choose-cases).

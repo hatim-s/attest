@@ -1,7 +1,19 @@
-import type { LeafAssertionCheck } from '@attest/contracts';
+import type { JsonValue, LeafAssertionCheck } from '@attest/contracts';
 
 /** One leaf check's verdict; the reason explains a failure. */
-type CheckEvaluation = { passed: boolean; reason?: string };
+type CheckEvaluation = {
+  passed: boolean;
+  reason?: string;
+  comparison?: {
+    operator: 'equals' | 'contains';
+    path: string;
+    actual: JsonValue;
+    expected: JsonValue;
+  };
+};
+
+/** A check on tools or spans cannot pass without evidence, whatever the agent did. */
+const NO_TRACE_REASON = 'no valid trace was recorded';
 
 /** Selects one leaf check's payload by its key, for example `LeafCheck<'regex'>`. */
 type LeafCheck<Key extends string> = LeafAssertionCheck extends infer Check
@@ -10,4 +22,4 @@ type LeafCheck<Key extends string> = LeafAssertionCheck extends infer Check
     : never
   : never;
 
-export { type CheckEvaluation, type LeafCheck };
+export { NO_TRACE_REASON, type CheckEvaluation, type LeafCheck };

@@ -1,31 +1,26 @@
-import { isJsonArray, parseJsonPointer, isJsonObject, type JsonValue } from '@attest/contracts';
+import {
+  escapeJsonPointerSegment,
+  isJsonArray,
+  parseJsonPointer,
+  isJsonObject,
+  type JsonValue,
+} from '@attest/contracts';
 
-import { isSensitiveFieldName } from '../../internal/redaction.js';
+import { assertBodyFieldAllowed, type AllowedLiterals } from './curl-credentials.js';
 import { CurlImportError } from './curl-tokenizer.js';
 
 type CurlPlaceholderMapping = { inputPointer: string; targetPointer: string };
 
-/** Rejects credential-shaped JSON fields because body secret resolution is intentionally unsupported. */
-// BOUNDARY: Imported curl JSON bodies are checked recursively for sensitive field names before they become project resources.
-const assertNoSensitiveBodyFields = (value: JsonValue): void => {
-  if (isJsonArray(value)) {
-    for (const entry of value) assertNoSensitiveBodyFields(entry);
+/** Most body fields a hint names. */
+const LISTED_FIELD_LIMIT = 10;
 
-    return;
-  }
-
-  if (value === null || typeof value !== 'object') return;
-
-  for (const [name, entry] of Object.entries(value)) {
-    if (isSensitiveFieldName(name)) {
-      throw new CurlImportError('The cURL body contains an unsafe credential field.', [
-        `unsafe_body_field:${name.toLowerCase()}`,
-      ]);
-    }
-
-    assertNoSensitiveBodyFields(entry);
-  }
-};
+const listBodyFields = (names: readonly string[]): string =>
+  names.length === 0
+    ? 'The body in the cURL file has no named fields.'
+    : `Its fields are ${names
+        .slice(0, LISTED_FIELD_LIMIT)
+        .map((name) => `/${escapeJsonPointerSegment(name)}`)
+        .join(', ')}${names.length > LISTED_FIELD_LIMIT ? ' and others' : ''}.`;
 
 /** Replaces one existing JSON target with a typed input placeholder and never creates guessed paths. */
 // BOUNDARY: CLI placeholder mappings address imported curl JSON; validate pointer syntax and own-container paths before writing.
@@ -56,45 +51,53 @@ const applyPlaceholder = (body: JsonValue, mapping: CurlPlaceholderMapping): Jso
       return { ...value, [token]: replace(value[token]!, depth + 1) };
     }
 
-    throw new CurlImportError('A cURL body mapping target does not exist.', [
-      'missing_target_pointer',
-    ]);
+    throw new CurlImportError(
+      `The request body has no field ${mapping.targetPointer}.`,
+      ['missing_target_pointer'],
+      { hint: listBodyFields(Object.keys(isJsonObject(body) ? body : {})) },
+    );
   };
 
   return replace(body, 0);
 };
 
 /** Applies pointer-shaped mappings to unique form fields while preserving form wire encoding. */
-const mapFormBody = (body: string, mappings: readonly CurlPlaceholderMapping[]): string => {
+const mapFormBody = (
+  body: string,
+  mappings: readonly CurlPlaceholderMapping[],
+  allowed: AllowedLiterals,
+): string => {
   const form = new URLSearchParams(body);
-
-  for (const name of form.keys()) {
-    if (isSensitiveFieldName(name)) {
-      throw new CurlImportError('The cURL form body contains an unsafe credential field.', [
-        `unsafe_body_field:${name.toLowerCase()}`,
-      ]);
-    }
-  }
-
-  if (mappings.length === 0) return body;
 
   for (const mapping of mappings) {
     const tokens = parseJsonPointer(mapping.targetPointer) ?? [];
 
     if (tokens.length !== 1 || !form.has(tokens[0]!) || form.getAll(tokens[0]!).length !== 1) {
-      throw new CurlImportError('A form body mapping target is missing or ambiguous.', [
-        'invalid_form_target',
-      ]);
+      throw new CurlImportError(
+        `The form body does not have the field ${mapping.targetPointer} exactly once.`,
+        ['invalid_form_target'],
+        { hint: listBodyFields([...new Set(form.keys())]) },
+      );
     }
 
     form.set(tokens[0]!, `{{input${mapping.inputPointer}}}`);
   }
 
+  for (const [name, value] of form) {
+    const pointer = `/${escapeJsonPointerSegment(name)}`;
+    assertBodyFieldAllowed({ name, value, pointer, encoding: 'form' }, allowed);
+  }
+
+  if (mappings.length === 0) return body;
+
   return mappings.reduce((serialized, mapping) => {
     const placeholder = `{{input${mapping.inputPointer}}}`;
 
-    return serialized.replaceAll(encodeURIComponent(placeholder), placeholder);
+    // Form encoding escapes more than encodeURIComponent, such as the `~` of a JSON Pointer.
+    const encoded = new URLSearchParams([['', placeholder]]).toString().slice(1);
+
+    return serialized.replaceAll(encoded, placeholder);
   }, form.toString());
 };
 
-export { applyPlaceholder, assertNoSensitiveBodyFields, mapFormBody, type CurlPlaceholderMapping };
+export { applyPlaceholder, mapFormBody, type CurlPlaceholderMapping };

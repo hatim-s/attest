@@ -12,11 +12,7 @@ import {
 } from '../../internal/open-anchored.js';
 import { discoverProject } from '../../project/discover-project.js';
 import { loadProject, type LoadedProject } from '../../project/project-loader/index.js';
-import {
-  inspectProjectLock,
-  withProjectLock,
-  throwForExistingLock,
-} from '../../project/transaction/project-lock.js';
+import { withProjectLock, waitUntilUnlocked } from '../../project/transaction/project-lock.js';
 import {
   ProjectTransactionError,
   recoverProjectTransactions,
@@ -39,7 +35,7 @@ const hasRecoveryArtifacts = Effect.fn('hasRecoveryArtifacts')(function* (root: 
         new ProjectTransactionError(
           'project_recovery_required',
           'The project transaction directory is not safe to inspect.',
-          { path: TRANSACTIONS_DIRECTORY },
+          { file: TRANSACTIONS_DIRECTORY },
         ),
       );
 
@@ -49,19 +45,28 @@ const hasRecoveryArtifacts = Effect.fn('hasRecoveryArtifacts')(function* (root: 
   );
 });
 
-/** Converts the existing synchronous lock classifier into its typed operational failure. */
-const rejectLock = (
-  inspection: Exclude<Effect.Success<ReturnType<typeof inspectProjectLock>>, { state: 'absent' }>,
-) =>
-  Effect.try({
-    try: () => throwForExistingLock(inspection),
-    catch: (cause) =>
-      cause instanceof ProjectTransactionError
-        ? cause
-        : new ProjectTransactionError('project_locked', 'Could not classify project lock.', {
-            cause,
-          }),
-  });
+/** Recovers an interrupted mutation before a command reads a writable project. */
+const recoverProjectForCommand = Effect.fn('recoverProjectForCommand')(function* (
+  root: string,
+  recover: boolean,
+) {
+  yield* waitUntilUnlocked(root, { reclaim: recover });
+
+  if (yield* hasRecoveryArtifacts(root)) {
+    if (!recover)
+      return yield* Effect.fail(
+        new ProjectTransactionError(
+          'project_recovery_required',
+          'The project has an interrupted transaction that requires recovery.',
+          {
+            file: TRANSACTIONS_DIRECTORY,
+            hint: 'Run a non-dry-run project command to recover before previewing changes.',
+          },
+        ),
+      );
+    yield* withProjectLock(root, (lock) => recoverProjectTransactions(root, lock));
+  }
+});
 
 /** Loads a verified snapshot; retries reads only, never recovery or mutation. */
 const loadCommandProject = Effect.fn('loadCommandProject')(function* (
@@ -69,27 +74,8 @@ const loadCommandProject = Effect.fn('loadCommandProject')(function* (
 ) {
   const discovered = yield* discoverProject(options);
 
-  if (yield* hasRecoveryArtifacts(discovered.root)) {
-    if (options.recover === false)
-      return yield* Effect.fail(
-        new ProjectTransactionError(
-          'project_recovery_required',
-          'The project has an interrupted transaction that requires recovery.',
-          {
-            path: TRANSACTIONS_DIRECTORY,
-            hint: 'Run a non-dry-run project command to recover before previewing changes.',
-          },
-        ),
-      );
-    yield* withProjectLock(discovered.root, (lock) =>
-      recoverProjectTransactions(discovered.root, lock),
-    );
-  }
-
   for (let attempt = 1; ; attempt += 1) {
-    const before = yield* inspectProjectLock(discovered.root);
-
-    if (before.state !== 'absent') return yield* rejectLock(before);
+    yield* recoverProjectForCommand(discovered.root, options.recover !== false);
 
     const loaded = yield* Effect.exit(
       loadProject({ project: discovered.root, workingDirectory: discovered.root }),
@@ -112,9 +98,22 @@ const loadCommandProject = Effect.fn('loadCommandProject')(function* (
         return yield* Effect.failCause(loaded.cause);
     }
 
-    const after = yield* inspectProjectLock(discovered.root);
+    const waited = yield* waitUntilUnlocked(discovered.root, {
+      reclaim: options.recover !== false,
+    });
 
-    if (after.state !== 'absent') return yield* rejectLock(after);
+    if (waited) {
+      // A transaction can finish while the read is in flight. Take a fresh snapshot afterward.
+      if (attempt < MAX_READ_ATTEMPTS) continue;
+
+      return yield* Effect.fail(
+        new ProjectTransactionError(
+          'project_changed',
+          'The project kept changing while it was read.',
+          { hint: 'Wait for the current project edit to finish, then retry the command.' },
+        ),
+      );
+    }
 
     if (Exit.isSuccess(loaded)) return loaded.value;
 
@@ -135,4 +134,4 @@ const candidateFromLoadedProject = (loaded: LoadedProject): ProjectResources =>
     tests: loaded.tests,
   });
 
-export { candidateFromLoadedProject, loadCommandProject };
+export { candidateFromLoadedProject, loadCommandProject, recoverProjectForCommand };

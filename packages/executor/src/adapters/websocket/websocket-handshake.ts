@@ -7,6 +7,7 @@ import type { Duplex } from 'node:stream';
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import { openPinnedRequest } from '../http/pinned-request.js';
 import { resolveSafeHttpUrl } from '../http/url-security.js';
+import { describeNetworkFailure } from '../../internal/network-failure.js';
 
 /** HTTP upgrade headers required by RFC 6455, plus caller-authored request fields. */
 type UpgradeHeaders = Record<string, string> & {
@@ -109,10 +110,14 @@ const openWebSocketHandshake = Effect.fn('openWebSocketHandshake')(function* (
           classification: 'open_timeout',
         }),
       failed: (cause) =>
-        new AgentInvocationError('network', 'WebSocket connection failed.', {
-          cause,
-          classification: 'connection_failed',
-        }),
+        new AgentInvocationError(
+          'network',
+          describeNetworkFailure('WebSocket connection failed', cause, resolved.url.host),
+          {
+            cause,
+            classification: 'connection_failed',
+          },
+        ),
     },
   });
 

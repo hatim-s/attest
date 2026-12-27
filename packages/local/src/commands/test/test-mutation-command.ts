@@ -1,8 +1,13 @@
 import * as Effect from 'effect/Effect';
-import type { CommandResult, MutationResult } from '../shared/command-result.js';
+import type { ChangeResult } from '@attest/contracts';
+
+import type { CommandResult } from '../shared/command-result.js';
+import { nextCommand } from '../shared/next-command.js';
 import { executeProjectMutation, loadMutationProject } from '../shared/project-mutation.js';
 
-import { buildMutation, type TestMutationCommandOptions } from './test-mutation-build.js';
+import { ungradedTestWarnings } from './ungraded-test-warnings.js';
+import { buildMutation } from './test-mutation-build.js';
+import type { MutationBuildResult, TestMutationCommandOptions } from './test-mutation-types.js';
 
 /** Executes one normalized authoring request through the shared hash-guarded transaction writer. */
 const runTestMutationCommand = Effect.fn('runTestMutationCommand')(function* (
@@ -10,7 +15,7 @@ const runTestMutationCommand = Effect.fn('runTestMutationCommand')(function* (
 ) {
   const loaded = yield* loadMutationProject(options);
 
-  const built = yield* buildMutation(loaded, options.request, options);
+  const built: MutationBuildResult = yield* buildMutation(loaded, options.request, options);
 
   const mutation = yield* executeProjectMutation({
     loaded,
@@ -24,39 +29,39 @@ const runTestMutationCommand = Effect.fn('runTestMutationCommand')(function* (
 
   const dryRun = options.request.dry_run === true;
 
-  const result: MutationResult = {
+  let result: ChangeResult = {
     committed: mutation.committed,
     dry_run: dryRun,
     resource: built.resource,
     operations: mutation.diff.operations,
   };
 
-  if (built.affectedTests !== undefined) {
-    result.affected_tests = built.affectedTests;
-  }
+  if (!dryRun) result = { ...result, next_command: nextCommand(built.candidate, built.resource) };
 
-  if (built.importedCaseCount !== undefined) {
-    result.imported_case_count = built.importedCaseCount;
-  }
+  if (built.affectedTests !== undefined)
+    result = { ...result, affected_test_ids: built.affectedTests };
 
   if (built.importResult !== undefined) {
-    result.import = {
-      format: built.importResult.format,
-      counts: built.importResult.counts,
-      decisions: built.importResult.decisions,
-      preview: built.importResult.preview,
-      source_content_hash: built.importResult.sourceHash,
+    const { counts, decisions, format, preview, sourceHash } = built.importResult;
+
+    result = {
+      ...result,
+      import: { format, counts, decisions, preview, source_content_hash: sourceHash },
     };
   }
+
+  const warnings =
+    options.request.command === 'test.add' || options.request.command === 'test.edit'
+      ? [...(built.warnings ?? []), ...ungradedTestWarnings(built.candidate, [built.resource.id])]
+      : built.warnings;
 
   return {
     operation: 'mutation' as const,
     projectHashBefore: mutation.projectHashBefore,
     projectHashAfter: mutation.projectHashAfter,
     result,
-
-    warnings: built.warnings,
-  } satisfies CommandResult<'mutation', MutationResult>;
+    warnings,
+  } satisfies CommandResult<'mutation', ChangeResult>;
 });
 
 export { runTestMutationCommand };

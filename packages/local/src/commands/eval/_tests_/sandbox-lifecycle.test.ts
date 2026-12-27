@@ -178,7 +178,7 @@ describe('sandbox eval lifecycle integration', () => {
     sandboxInvoke.mockImplementation(publishArtifact);
 
     const runner = await acquireNative(
-      createEvalCaseRunner(root, cache, run, { invokeSandbox: sandboxInvoke }),
+      createEvalCaseRunner(root, cache, run, { cases: [], invokeSandbox: sandboxInvoke }),
     );
 
     const result = await runNative(
@@ -229,7 +229,7 @@ describe('sandbox eval lifecycle integration', () => {
       sandboxInvoke.mockImplementation(publishArtifact);
 
       const runner = await acquireNative(
-        createEvalCaseRunner(root, cache, run, { invokeSandbox: sandboxInvoke }),
+        createEvalCaseRunner(root, cache, run, { cases: [], invokeSandbox: sandboxInvoke }),
       );
 
       const failure = await runNative(
@@ -273,7 +273,7 @@ describe('sandbox eval lifecycle integration', () => {
     sandboxInvoke.mockReturnValue(Effect.succeed({ ...attempt, attempts: [attempt] }));
 
     const runner = await acquireNative(
-      createEvalCaseRunner(root, cache, run, { invokeSandbox: sandboxInvoke }),
+      createEvalCaseRunner(root, cache, run, { cases: [], invokeSandbox: sandboxInvoke }),
     );
 
     const failure = await runNative(
@@ -335,7 +335,7 @@ describe('sandbox eval lifecycle integration', () => {
     sandboxInvoke.mockImplementation(publishArtifact);
 
     const runner = await acquireNative(
-      createEvalCaseRunner(root, cache, run, { invokeSandbox: sandboxInvoke }),
+      createEvalCaseRunner(root, cache, run, { cases: [], invokeSandbox: sandboxInvoke }),
     );
 
     const signal = new AbortController().signal;
@@ -364,7 +364,7 @@ describe('sandbox eval lifecycle integration', () => {
     sandboxInvoke.mockImplementation(publishArtifact);
 
     const runner = await acquireNative(
-      createEvalCaseRunner(root, cache, run, { invokeSandbox: sandboxInvoke }),
+      createEvalCaseRunner(root, cache, run, { cases: [], invokeSandbox: sandboxInvoke }),
     );
 
     const results = await Promise.all(
@@ -408,7 +408,7 @@ describe('sandbox eval lifecycle integration', () => {
     sandboxInvoke.mockReturnValue(Effect.succeed({ ...attempt, attempts: [attempt] }));
 
     const runner = await acquireNative(
-      createEvalCaseRunner(root, cache, run, { invokeSandbox: sandboxInvoke }),
+      createEvalCaseRunner(root, cache, run, { cases: [], invokeSandbox: sandboxInvoke }),
     );
 
     const result = await runNative(
@@ -468,7 +468,7 @@ test('keeps a mixed after-agent Cause native and joins after-case cleanup', asyn
   sandboxInvoke.mockReturnValue(Effect.succeed({ ...attempt, attempts: [attempt] }));
 
   const runner = await acquireNative(
-    createEvalCaseRunner(root, cache, run, { invokeSandbox: sandboxInvoke }),
+    createEvalCaseRunner(root, cache, run, { cases: [], invokeSandbox: sandboxInvoke }),
   );
 
   const defect = new Error('stage defect');
@@ -523,7 +523,7 @@ test('projects private sandbox cleanup evidence without serializing the original
   sandboxInvoke.mockReturnValue(Effect.fail(error));
 
   const runner = await acquireNative(
-    createEvalCaseRunner(root, cache, run, { invokeSandbox: sandboxInvoke }),
+    createEvalCaseRunner(root, cache, run, { cases: [], invokeSandbox: sandboxInvoke }),
   );
 
   const result = await runNative(
@@ -608,7 +608,7 @@ test('retains the earlier retry through private terminal cleanup projection and 
   };
 
   const runner = await acquireNative(
-    createEvalCaseRunner(root, cache, run, { invokeSandbox: sandboxInvoke }),
+    createEvalCaseRunner(root, cache, run, { cases: [], invokeSandbox: sandboxInvoke }),
   );
 
   const result = await runNative(

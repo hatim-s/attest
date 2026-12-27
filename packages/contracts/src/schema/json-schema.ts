@@ -20,11 +20,14 @@ import {
   cliHelpSchema,
   cliResultSchema,
 } from '../cli/protocol.js';
+import { changeResultSchema } from '../cli/change-result.js';
 import { commandRequestSchema } from '../cli/command-request.js';
 import { datasetResourceSchema } from '../project/resources/dataset.js';
 import { evalCancelRequestSchema, evalCancelResultSchema } from '../eval/cancel.js';
 import { evalEventSchema } from '../eval/event.js';
 import { evalRunRequestSchema, evalRunSchema } from '../eval/run.js';
+import { runComparisonSchema } from '../eval/run-comparison.js';
+import { runDetailSchema } from '../eval/stored-run.js';
 import { metricRequestSchema, metricResultSchema } from '../metric/protocol.js';
 import { jsonlBridgeInputSchema, jsonlBridgeOutputSchema } from '../agent/jsonl-bridge.js';
 import { metricResourceSchema } from '../project/resources/metric.js';
@@ -38,10 +41,19 @@ import {
   webSocketInvocationRequestSchema,
 } from '../agent/websocket-contract.js';
 import { webSocketAttemptEvidenceSchema } from '../agent/websocket-evidence.js';
+import {
+  AGENT_PROTOCOL,
+  CLI_EVENT_SCHEMA_ID,
+  CLI_RESULT_SCHEMA_ID,
+  COMMAND_REQUEST_SCHEMA_ID,
+  METRIC_PROTOCOL,
+} from './identifiers.js';
 
 type JsonSchemaFragment = JsonSchema.JsonSchema;
 
 type ContractJsonSchemaDefinition = {
+  /** The id its documents carry, when that differs from `attest.` and the file name. */
+  documentId?: string;
   schema: Schema.ConstraintDecoder<unknown>;
   /** Keywords overlaid on the generated schema, including a $comment for runtime-only rules. */
   invariants?: JsonSchemaFragment;
@@ -56,9 +68,6 @@ const traceRules = 'span end_time must not precede start_time, and span ids must
 const assertionRules =
   'regex checks must compile, and threshold checks need at least one comparison';
 
-const agentRequestRules =
-  'messages, turn_index, and conversation_id must appear together in the agent request';
-
 /** Gives each published schema its own mutable branch definitions. */
 const agentOutcomeBranches = () => [
   { required: ['output'], not: { required: ['error'] } },
@@ -67,7 +76,8 @@ const agentOutcomeBranches = () => [
 
 const agentResponseRules = 'the agent response carries exactly one of output or error';
 
-const selectionRules = 'selection counts satisfy selected_cases <= matched_cases <= total_cases';
+const selectionRules = (whole: 'available_cases' | 'total_cases') =>
+  `selection counts satisfy selected_cases <= matched_cases <= ${whole}`;
 
 const agentResourceRules = [
   'polling needs exactly one status URL source, ordered intervals, and disjoint terminal values',
@@ -82,6 +92,7 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
   [
     'project-bundle.json',
     {
+      documentId: 'attest.project-bundle.v1',
       schema: portableProjectBundleSchema,
       invariants: {
         ...runtimeOnly(
@@ -94,22 +105,11 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
   ],
   ['cloud-run-request.json', { schema: cloudRunRequestSchema }],
   ['cloud-queue-message.json', { schema: cloudQueueMessageSchema }],
-  [
-    'agent-request.json',
-    {
-      schema: agentRequestSchema,
-      invariants: {
-        dependentRequired: {
-          messages: ['turn_index', 'conversation_id'],
-          turn_index: ['messages', 'conversation_id'],
-          conversation_id: ['messages', 'turn_index'],
-        },
-      },
-    },
-  ],
+  ['agent-request.json', { documentId: AGENT_PROTOCOL, schema: agentRequestSchema }],
   [
     'agent-response.json',
     {
+      documentId: AGENT_PROTOCOL,
       schema: agentResponseSchema,
       invariants: {
         additionalProperties: true,
@@ -128,7 +128,14 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
     },
   ],
   ['trace.json', { schema: traceSchema, invariants: runtimeOnly(traceRules) }],
-  ['metric-request.json', { schema: metricRequestSchema, invariants: runtimeOnly(traceRules) }],
+  [
+    'metric-request.json',
+    {
+      documentId: METRIC_PROTOCOL,
+      schema: metricRequestSchema,
+      invariants: runtimeOnly(traceRules),
+    },
+  ],
   ['metric-result.json', { schema: metricResultSchema }],
   [
     'project.json',
@@ -174,43 +181,47 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
       invariants: runtimeOnly(`${agentResourceRules}; ${assertionRules}`),
     },
   ],
-  ['eval-run-request.json', { schema: evalRunRequestSchema }],
+  [
+    'eval-run-request.json',
+    { documentId: COMMAND_REQUEST_SCHEMA_ID, schema: evalRunRequestSchema },
+  ],
   [
     'eval-run.json',
     {
       schema: evalRunSchema,
       invariants: runtimeOnly(
-        `${selectionRules}, and selection.selected_cases equals the selected case count`,
+        `${selectionRules('total_cases')}, and selection.selected_cases equals the selected case count`,
       ),
     },
   ],
   [
     'eval-event.json',
     {
+      documentId: CLI_EVENT_SCHEMA_ID,
       schema: evalEventSchema,
       invariants: runtimeOnly(
-        `${selectionRules}; sequencing across a stream is checked by the stream parser`,
+        `${selectionRules('available_cases')}; sequencing across a stream is checked by the stream parser`,
       ),
     },
   ],
-  ['eval-cancel-request.json', { schema: evalCancelRequestSchema }],
-  ['eval-cancel-result.json', { schema: evalCancelResultSchema }],
+  [
+    'eval-cancel-request.json',
+    { documentId: COMMAND_REQUEST_SCHEMA_ID, schema: evalCancelRequestSchema },
+  ],
+  ['eval-cancel-result.json', { documentId: CLI_RESULT_SCHEMA_ID, schema: evalCancelResultSchema }],
+  ['run-detail.json', { schema: runDetailSchema }],
+  ['run-comparison.json', { schema: runComparisonSchema }],
+  ['change-result.json', { schema: changeResultSchema }],
   ['cli-result.json', { schema: cliResultSchema }],
   ['cli-event.json', { schema: cliEventSchema }],
   ['cli-help.json', { schema: cliHelpSchema, invariants: runtimeOnly(assertionRules) }],
   ['cli-errors.json', { schema: cliErrorCatalogSchema }],
-  [
-    'jsonl-bridge-input.json',
-    { schema: jsonlBridgeInputSchema, invariants: runtimeOnly(agentRequestRules) },
-  ],
+  ['jsonl-bridge-input.json', { schema: jsonlBridgeInputSchema }],
   [
     'jsonl-bridge-output.json',
     { schema: jsonlBridgeOutputSchema, invariants: runtimeOnly(agentResponseRules) },
   ],
-  [
-    'websocket-request.json',
-    { schema: webSocketInvocationRequestSchema, invariants: runtimeOnly(agentRequestRules) },
-  ],
+  ['websocket-request.json', { schema: webSocketInvocationRequestSchema }],
   ['websocket-message.json', { schema: webSocketCorrelatedMessageSchema }],
   [
     'websocket-evidence.json',

@@ -1,5 +1,4 @@
 {
-  "$comment": "Runtime-only invariants: messages, turn_index, and conversation_id must appear together in the agent request.",
   "$defs": {},
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "anyOf": [
@@ -42,47 +41,7 @@
             "case_id": {
               "type": "string"
             },
-            "conversation_id": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "not": {}
-                }
-              ]
-            },
             "input": {},
-            "messages": {
-              "anyOf": [
-                {
-                  "items": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "content": {
-                        "type": "string"
-                      },
-                      "role": {
-                        "enum": [
-                          "user",
-                          "assistant"
-                        ],
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "role",
-                      "content"
-                    ],
-                    "type": "object"
-                  },
-                  "type": "array"
-                },
-                {
-                  "not": {}
-                }
-              ]
-            },
             "params": {
               "anyOf": [
                 {
@@ -103,26 +62,51 @@
               "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
               "type": "string"
             },
-            "state": {
-              "anyOf": [
-                {},
-                {
-                  "not": {}
-                }
-              ]
-            },
             "story": {
               "anyOf": [
                 {
                   "additionalProperties": false,
                   "properties": {
-                    "previous_output": {
-                      "anyOf": [
-                        {},
-                        {
-                          "not": {}
-                        }
-                      ]
+                    "corrections": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "instruction": {
+                            "pattern": "\\S",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "instruction"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "history": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "input": {},
+                          "output": {},
+                          "turn_id": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "turn_id",
+                          "input",
+                          "output"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
                     },
                     "turn_id": {
                       "minLength": 1,
@@ -136,21 +120,11 @@
                   },
                   "required": [
                     "turn_id",
-                    "turn_index"
+                    "turn_index",
+                    "history",
+                    "corrections"
                   ],
                   "type": "object"
-                },
-                {
-                  "not": {}
-                }
-              ]
-            },
-            "turn_index": {
-              "anyOf": [
-                {
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
                 },
                 {
                   "not": {}

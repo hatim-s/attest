@@ -1,6 +1,6 @@
 # File layout
 
-An Attest project separates inspectable authored resources from local runtime state:
+A project has files you write and commit, and local files that Attest keeps in `.attest/`:
 
 ```text
 project/
@@ -16,9 +16,11 @@ project/
 │       ├── <dataset-id>.jsonl
 │       └── <dataset-id>.meta.json
 └── .attest/
+    ├── .gitignore
     ├── cloud.json
     ├── runs.db
-    ├── project.lock
+    ├── project.lock/
+    │   └── <owner-token>.json
     ├── transactions/
     │   └── <transaction-id>/
     │       └── journal.json
@@ -27,127 +29,69 @@ project/
         └── <run-id>.cancel.json
 ```
 
-Only paths needed by current activity exist. `project init` initially writes only
-`attest.project.json`; authoring creates resource directories as needed, and the first recorded
-probe or evaluation creates `.attest/runs.db`.
+Attest creates a file or folder when it first needs it.
 
-## `attest.project.json`
+## Files you commit
 
-This generated `attest.project` manifest is the project discovery root and content-addressed
-index. It contains the project id/name/defaults and deterministic lists of agents, tests, datasets,
-and metrics. Non-dataset entries contain id, schema, canonical path, and content hash. Dataset
-entries separately bind JSONL data and metadata paths/hashes.
+| File                             | Holds                                                                                      |
+| -------------------------------- | ------------------------------------------------------------------------------------------ |
+| `attest.project.json`            | The project's id, name and defaults, and the path and hash of every file below. Generated. |
+| `attest/agents/<id>.json`        | One agent. Secrets appear only as names of environment variables.                          |
+| `attest/tests/<id>.json`         | One test: its agent, its metrics with thresholds, its own cases and its datasets.          |
+| `attest/metrics/<id>.json`       | One metric.                                                                                |
+| `attest/datasets/<id>.jsonl`     | The cases of a dataset, one per line.                                                      |
+| `attest/datasets/<id>.meta.json` | The dataset's name, case count, and where its cases were imported from.                    |
 
-The canonical paths are fixed:
+The names are fixed. After you edit one of these files, run
+[`attest project sync`](../cli/index.md#edit-files-by-hand).
 
-- `attest/agents/<id>.json`
-- `attest/tests/<id>.json`
-- `attest/metrics/<id>.json`
-- `attest/datasets/<id>.jsonl`
-- `attest/datasets/<id>.meta.json`
+Attest looks for `attest.project.json` in the current folder and its parents. `--project <dir>` names the
+folder instead.
 
-Project discovery walks parent directories only within its allowed filesystem boundary. Pass
-`--project <dir>` to choose an explicit root.
+A generated case id comes from the content of the case. It stays the same when you move the case to a
+dataset, change its `folder` or rename the dataset.
 
-## Authored resource files
+## Local files in `.attest/`
 
-### Agents
+Do not commit this folder. Runs hold what your agents answered. When Attest creates it, it adds a
+`.gitignore` with `*`, and never replaces one that you wrote. If git already tracks files in it, run
+`git rm -r --cached .attest`.
 
-`attest/agents/<id>.json` is one strict `attest.agent` resource. It describes exactly one
-transport, lifecycle, capabilities, retry/time/limit policies, extraction, redaction, and
-environment-variable references. Secret values are not an authored format.
+| Path                             | Holds                                                                              |
+| -------------------------------- | ---------------------------------------------------------------------------------- |
+| `runs.db`                        | Every run, in SQLite. `runs.db-wal` and `runs.db-shm` appear while it is open.     |
+| `cloud.json`                     | The link to a [cloud project](../cli/cloud.md) and the state of the last sync.     |
+| `project.lock/`                  | The command that is changing the project now: its host, process id and a token.    |
+| `transactions/<id>/journal.json` | A change in progress, with backups. The next command finishes it or takes it back. |
+| `eval-runs/<run-id>.json`        | A run in progress. `attest eval cancel` writes `<run-id>.cancel.json` beside it.   |
 
-### Tests and direct cases
+- Commands that read runs take `--store <path>` to read another `runs.db`.
+- A command waits about two seconds for the lock. It removes a lock only when it can prove that the owner is
+  gone. A lock from another host stays until you check it.
+- Never delete a live lock, the SQLite side files of an open store, or a file in `eval-runs/` of a run that is
+  still going.
+- After `project_recovery_required`, keep the whole transaction folder and compare each reported path by hand.
+- `--dry-run` writes nothing here.
 
-`attest/tests/<id>.json` is one strict `attest.test` resource. It contains its agent reference,
-metric references, direct `attest.case` objects, and dataset attachments. Direct cases remain in
-this JSON resource; they are not separate files.
+## Files in your home folder
 
-### Metrics
-
-`attest/metrics/<id>.json` is one strict `attest.metric` assertion, judge, executable, or HTTP
-definition. Test-specific metric thresholds are references in the test resource.
-
-### Datasets
-
-`attest/datasets/<id>.jsonl` stores one canonical `attest.case` object per line in deterministic
-order. `attest/datasets/<id>.meta.json` stores the `attest.dataset` identity, case count, case
-schema, name, and import provenance: source type/content hash, mappings, optional key field, real
-import timestamp, and read/insert/update/skip counts.
-
-Generated case ids exclude dataset identity, so the same logical case remains stable across direct
-case/dataset moves, folder changes, and dataset renames. An optional `folder` field provides
-logical case organization without changing these canonical file paths. The project reproducibility hash ignores only the volatile
-dataset `imported_at` value; the persisted metadata integrity hash still protects the exact metadata
-file, including that timestamp.
-
-## Local runtime state
-
-`.attest/` is local operational state, not an authored resource tree.
-
-### Run store
-
-`.attest/runs.db` is the SQLite store for recorded agent probes and evaluation runs. SQLite may
-create `runs.db-wal` and `runs.db-shm` while open. Eval persistence records immutable run metadata,
-case attempts, raw normalized evidence, metric evaluations, lifecycle state, and summary.
-
-`attest eval run`, `attest agent test --record`, `attest diff`, `attest report`, and `attest web`
-use this store. The read surfaces accept `--store <path>`; the eval writer is project-local and
-validates that `.attest` and the database are not unsafe symlink escapes.
-
-### Mutation lock
-
-`.attest/project.lock` is an exclusive `attest.project-lock` record containing hostname, pid,
-process-start identity, creation time, and an unguessable owner token. Writers never steal an
-existing lock. A live lock means wait. A lock whose owner cannot be proven dead, or a malformed lock,
-is not safe to delete. When the CLI reports `project_lock_stale`, automated repair stops and a human
-decides.
-
-Dry runs do not create `.attest`, acquire this lock, recover journals, or write files.
-
-### Transaction journals
-
-`.attest/transactions/<transaction-id>/journal.json` is a durable
-`attest.project-transaction` recovery record. Its directory may also contain exact backups and
-staged next bytes. Resource files publish before the manifest, so the manifest is the commit point.
-A later mutation/read that permits recovery either completes a manifest-committed transaction or
-rolls back a pre-manifest transaction when ownership can be proven.
-
-Do not delete or edit a journal after `project_recovery_required`. Preserve the entire transaction
-directory and reconcile the source-addressed paths with a human.
-
-### Eval cancellation registry
-
-While a run is active, `.attest/eval-runs/<run-id>.json` records its pid, run id, and private token.
-A separate `attest eval cancel` process atomically publishes
-`<run-id>.cancel.json` containing that authenticated token. The runner polls only its own request,
-cancels adapters, and removes owned registry files at termination. Stale/unowned uncertainty is
-reported; unrelated processes are never signalled.
-
-## Cloud state
-
-`.attest/cloud.json` stores the project link and synchronized hashes. Private user
-credentials live outside the project at `~/.attest/cloud/credentials.json`. Neither
-file belongs in version control. See [cloud commands](../cli/cloud.md) for sync behavior.
-
-## Global user state
-
-`~/.attest` holds everything Attest keeps per user instead of per project. Set
-`ATTEST_HOME` to use another directory; see [environment variables](../ENV.md#attest-home-directory).
+`~/.attest` holds what Attest keeps for you and not for one project. Set
+[`ATTEST_HOME`](https://github.com/hatim-s/attest/blob/main/docs/ENV.md#attest-home-directory) to use
+another folder. `cloud/credentials.json` holds your cloud session.
 
 ### Project registry
 
-`~/.attest/projects.json` lists every local project that uses Attest. It is one strict
-`attest.projects.v1` document:
+`projects.json` lists the projects that the [dashboard](../cli/dashboard.md#every-project-in-one-dashboard)
+can show:
 
 ```json
 {
   "schema": "attest.projects.v1",
   "projects": [
     {
-      "key": "workflow-code",
-      "name": "Workflow Code",
-      "root": "/Users/hatim/Projects/workflow-code",
+      "key": "support-bot",
+      "name": "Support bot",
+      "root": "/home/me/support-bot",
       "projectId": "01M2QK3J8V9WZ0F4T6XNB7H2KD",
       "registeredAt": "2026-10-18T12:00:00.000Z"
     }
@@ -155,55 +99,20 @@ file belongs in version control. See [cloud commands](../cli/cloud.md) for sync 
 }
 ```
 
-`root` is the realpath of the project directory and is unique across entries. `key` is the slug of
-`name`, lowercased with every run of non-alphanumeric characters replaced by `-` and trimmed to 64
-characters, and deduped with `-2` and `-3` against keys already stored. A stored key never changes.
-`projectId` is copied from `attest.project.json` when the project has a manifest, and `registeredAt`
-records when the entry was registered.
+`root` is the real path of the project and appears only once. `key` comes from the name, in lower case with
+`-` for other characters. A second project with the same name gets `-2`. A key never changes.
 
-The registry file is written atomically with mode `0600` inside a directory created with mode
-`0700`. A registry path with a symlinked ancestor directory is rejected. A missing file reads as an
-empty registry; a malformed one fails with the `registry_invalid` error code.
-A registry that other users can read or write also fails with `registry_invalid`. Updates take a
-short-lived `projects.json.lock` beside the file, so two `attest init` or `attest projects add`
-calls that overlap both land.
+Only you can read the file. Attest refuses it with `registry_invalid` when it is malformed, when other users
+can read or write it, or when a folder in its path is a symbolic link. If the file is missing, the registry
+is empty.
 
-See [CLI guide](../cli/index.md#project-registry-and-dashboard) for the commands that maintain it.
+## Files you ask for
 
-## Output artifacts
+| Option                                        | Writes                                                     |
+| --------------------------------------------- | ---------------------------------------------------------- |
+| `attest eval run --junit <path>`              | A JUnit file. Replaces an existing one.                    |
+| `attest report <run-id> --output-file <path>` | An HTML report. Needs `--force` to replace a file.         |
+| `attest trace convert --output-file <path>`   | An `attest.trace` file. Needs `--force` to replace a file. |
 
-Artifacts selected by a caller are outside the fixed authored tree:
-
-- `attest eval run --junit <path>` writes JUnit XML atomically.
-- `attest report <run-id> --output <path>` writes a self-contained HTML report and refuses to
-  replace it without `--force`.
-- `attest trace convert <input> --output <path>` writes normalized `attest.trace` JSON and
-  also refuses replacement without `--force`.
-- `attest web` serves a read snapshot; it does not author project resources.
-
-These paths are not added to `attest.project.json` and do not affect the project hash.
-
-## Integrity and mutation rules
-
-1. Use CLI authoring commands as the documented write path. Hand-editing requires updating exact
-   generated hashes and can make the entire project invalid.
-2. Treat `attest.project.json` as generated. Resource ids and paths must agree with its entries.
-3. A mutation is atomic across every affected resource and the manifest. On validation, hash, or
-   publication failure, no partial candidate becomes the new project.
-4. Use `--dry-run` to inspect semantic operations and `--if-project-hash <sha256>` to bind a later
-   write to the state that was reviewed.
-5. Never delete a live lock, a transaction journal that needs human recovery, SQLite sidecars while
-   the store is open, or an active eval registry file.
-
-Inspect safely with:
-
-```sh
-attest project show --output json
-attest project validate --output json
-attest list agents --output json
-attest list tests --output json
-attest list datasets --output json
-attest list metrics --output json
-```
-
-See [Schemas](./schemas.md), [Errors](./errors.md), and [Exit codes](./exit-codes.md).
+A path in an option can point anywhere and starts from the current folder. A path inside a request file, such
+as `junit_path`, must stay in the project. Attest refuses a path whose last part is a symbolic link.

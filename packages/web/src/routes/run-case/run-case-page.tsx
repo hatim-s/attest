@@ -1,114 +1,113 @@
+import { isJsonValue } from '@attest/contracts';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { CaseRecord, CaseSummary } from '@attest/core/records';
-import { caseRecordVerdict } from '@attest/core/records';
+import { caseRecordVerdict, quotedTurn } from '@attest/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { useLiveProjectOverview } from '../../api/live-updates.js';
 import {
   caseRecordQueryOptions,
   caseSummariesQueryOptions,
   runQueryOptions,
+  runSuitesQueryOptions,
 } from '../../api/queries/runs.js';
-import { EmptyState } from '../../components/empty/empty-state.js';
+import { useRemainingPages } from '../../api/queries/remaining-pages.js';
+import { ReadError } from '../../components/errors/read-error.js';
 import { RunLifecycle } from '../../components/marks/run-lifecycle.js';
 import { StatusMark } from '../../components/marks/status-mark.js';
-import { JsonBlock } from '../../components/values/json-block.js';
+import { ValueBlock } from '../../components/values/value-block.js';
 import { formatDuration, shortRunId } from '../../lib/format.js';
-import { VERDICT_WORDS } from '../eval-run/run-case-list.js';
+import { didNotPass, VERDICT_TONES, VERDICT_WORDS } from '../../components/marks/verdict-words.js';
+import { caseCell } from '@attest/core/analytics';
 import { CaseArtifacts } from './case-artifacts.js';
-import { CaseChecks } from './case-checks.js';
+import { CaseExchange } from './case-exchange.js';
+import { failedChecks } from './case-checks.js';
+import { agentFailure, CaseFailure } from './case-failure.js';
 import { CaseSteps } from './case-steps.js';
 import { caseWalk } from './case-walk.js';
+import { caseExchange } from './exchange.js';
+import { storyTurns } from './story.js';
+import { StoryTurns } from './story-turns.js';
 import { useWalkKeys } from './use-walk-keys.js';
 import '../../styles/compact/pages.css';
 import '../../styles/compact/runs.css';
+import '../../styles/compact/story.css';
 
 const route = getRouteApi('/projects/$projectKey/evals/$suiteName/runs/$runId/cases/$caseId');
 
-const OUTCOME_WORDS = {
-  invocation_error: 'Invocation error',
-  timeout: 'Timed out',
-  cancelled: 'Cancelled',
-} as const satisfies Record<Exclude<CaseRecord['outcome'], 'completed'>, string>;
+/** Response fields that have their own place on the page, so they are not listed as extras. */
+const SHOWN_FIELDS = new Set(['protocol', 'output', 'error', 'artifacts', 'trace']);
 
-/** The agent's response without its artifacts, which have their own section. */
-const outputText = (record: CaseRecord) => {
-  if (record.outcome !== 'completed') return undefined;
-
-  return JSON.stringify(
-    Object.fromEntries(Object.entries(record.response).filter(([key]) => key !== 'artifacts')),
-    null,
-    2,
-  );
-};
-
-/** Why a case has no output, or what the agent reported instead of one. */
-const StateNote = ({ record }: { record: CaseRecord }) => {
-  if (record.outcome !== 'completed')
-    return (
-      <p className="attest-note" data-tone="error">
-        <b>{OUTCOME_WORDS[record.outcome]}</b> <code>{record.errorCode}</code> {record.errorMessage}
-      </p>
-    );
-
-  if (record.response.error !== undefined)
-    return (
-      <p className="attest-note" data-tone="error">
-        <b>The agent returned an error.</b>{' '}
-        {record.response.error.code !== undefined && <code>{record.response.error.code}</code>}{' '}
-        {record.response.error.message}
-      </p>
-    );
-
-  return null;
-};
-
-/** One recorded case: input and output, the checks and their reasons, then steps and artifacts. */
+/**
+ * One recorded case, in the order somebody asks about it: why it did not pass, what went in and
+ * what came out, then how the agent got there. A story shows its turns in place of the one exchange.
+ */
 const CaseEvidence = ({ record }: { record: CaseRecord }) => {
-  const output = outputText(record);
+  const extras =
+    record.outcome === 'completed'
+      ? Object.entries(record.response).flatMap(([key, value]) =>
+          SHOWN_FIELDS.has(key) || !isJsonValue(value) ? [] : [[key, value] as const],
+        )
+      : [];
+
+  const turns = storyTurns(record);
+  const exchange = caseExchange(record);
+  const { failing, missing } = failedChecks(exchange);
+
+  const trace = record.outcome === 'completed' ? record.trace : undefined;
+
+  // The record keeps the trace, stderr and response of the turn that ran last.
+  const lastTurn = turns?.at(-1);
+
+  const ofLastTurn = lastTurn !== undefined && (
+    <span className="attest-dim">from turn {quotedTurn(lastTurn)}, the last to run</span>
+  );
+
+  // A failed agent's stderr is the evidence, so it is open at the top. Otherwise it is a detail.
+  const stderr = agentFailure(record) === undefined ? record.diagnostics.stderrExcerpt : undefined;
 
   return (
     <>
-      <StateNote record={record} />
-      <div className="attest-io">
-        <section aria-label="Input">
-          <h3>Input</h3>
-          <JsonBlock label="Input" text={JSON.stringify(record.request.input, null, 2)} />
-        </section>
-        <section aria-label="Output">
-          <h3>Output</h3>
-          {output === undefined ? (
-            <p className="attest-dim">No output. The agent call did not complete.</p>
-          ) : (
-            <JsonBlock label="Output" text={output} />
-          )}
-        </section>
-      </div>
-      <section className="attest-ev-sec" aria-labelledby="attest-checks-h">
-        <h3 id="attest-checks-h">
-          Checks{' '}
-          {record.metrics.length > 0 && (
-            <span className="attest-dim">
-              {
-                record.metrics.filter((metric) => metric.status === 'evaluated' && metric.pass)
-                  .length
-              }{' '}
-              of {record.metrics.length} passed
-            </span>
-          )}
-        </h3>
-        <CaseChecks record={record} />
-      </section>
+      <CaseFailure
+        record={record}
+        checksListed={turns === undefined && failing.length + missing.length > 0}
+        errorInTurn={lastTurn !== undefined && lastTurn.ended_by !== 'output'}
+      />
+      {turns === undefined ? (
+        <CaseExchange {...exchange} />
+      ) : (
+        <StoryTurns record={record} turns={turns} />
+      )}
       <section className="attest-ev-sec" aria-labelledby="attest-steps-h">
-        <h3 id="attest-steps-h">Steps</h3>
-        {record.outcome === 'completed' && record.trace !== undefined ? (
-          <CaseSteps trace={record.trace} />
+        <h3 id="attest-steps-h">Steps {ofLastTurn}</h3>
+        {trace !== undefined ? (
+          <CaseSteps trace={trace} />
         ) : (
           <p className="attest-dim">No steps recorded.</p>
         )}
       </section>
-      {record.outcome === 'completed' && (record.response.artifacts?.length ?? 0) > 0 && (
-        <CaseArtifacts artifacts={record.response.artifacts ?? []} />
+      {turns === undefined &&
+        record.outcome === 'completed' &&
+        (record.response.artifacts?.length ?? 0) > 0 && (
+          <CaseArtifacts artifacts={record.response.artifacts ?? []} />
+        )}
+      {extras.length > 0 && (
+        <details className="attest-disc">
+          <summary>
+            Other response fields <span className="attest-dim">{extras.length}</span> {ofLastTurn}
+          </summary>
+          <div className="attest-disc-b">
+            <ValueBlock title="Fields" value={Object.fromEntries(extras)} />
+          </div>
+        </details>
+      )}
+      {stderr !== undefined && stderr.trim() !== '' && (
+        <details className="attest-disc">
+          <summary>Agent stderr {ofLastTurn}</summary>
+          <div className="attest-disc-b">
+            <ValueBlock title="What the agent printed" value={stderr} format="log" />
+          </div>
+        </details>
       )}
       {record.warnings.length > 0 && (
         <details className="attest-disc">
@@ -151,6 +150,15 @@ const RunCasePage = () => {
   const rows = cases.data?.pages.flatMap((page) => page.items) ?? [];
   const walk = caseWalk(rows, caseId);
   const position = rows.findIndex((summary) => summary.caseId === caseId) + 1;
+  const suites = useQuery(runSuitesQueryOptions(source, projectKey, runId, running));
+
+  const total = suites.data?.suites.find((slice) => slice.suiteName === suiteName)?.counts.recorded;
+
+  // Next and Next failure can lie on a page that is not loaded yet, and so can this case.
+  useRemainingPages(
+    cases,
+    position === 0 || !rows.slice(position).some((summary) => didNotPass(caseCell(summary))),
+  );
 
   const open = (summary: CaseSummary | undefined) => {
     if (summary !== undefined)
@@ -179,7 +187,29 @@ const RunCasePage = () => {
       </Link>
     );
 
-  const verdict = record.data === undefined ? undefined : caseRecordVerdict(record.data);
+  // A missing case leads back to its run, unless the run is what is missing.
+  const back =
+    run.data === undefined ? (
+      <Link
+        to="/projects/$projectKey/evals/$suiteName/runs"
+        params={{ projectKey, suiteName }}
+        search={{ x: 'run' }}
+      >
+        See the runs of {suiteName}
+      </Link>
+    ) : (
+      <Link
+        to="/projects/$projectKey/evals/$suiteName/runs/$runId"
+        params={{ projectKey, suiteName, runId }}
+      >
+        See the cases of run {shortRunId(runId)}
+      </Link>
+    );
+
+  const verdict =
+    record.data === undefined
+      ? undefined
+      : caseCell({ outcome: record.data.outcome, verdict: caseRecordVerdict(record.data) });
 
   return (
     <>
@@ -188,18 +218,16 @@ const RunCasePage = () => {
           <h1 className="attest-mono-title">{caseId}</h1>
           <p className="attest-sub attest-meta">
             {verdict !== undefined && (
-              <span
-                className="attest-status"
-                data-tone={verdict === 'pass' ? 'passing' : 'failing'}
-              >
-                <StatusMark tone={verdict === 'pass' ? 'passing' : 'failing'} />
+              <span className="attest-status" data-tone={VERDICT_TONES[verdict]}>
+                <StatusMark tone={VERDICT_TONES[verdict]} />
                 {VERDICT_WORDS[verdict]}
               </span>
             )}
             {record.data !== undefined && <span>{formatDuration(record.data.durationMs)}</span>}
             {position > 0 && (
               <span>
-                Case {position} of {rows.length}
+                Case {position}
+                {total !== undefined && ` of ${total}`}
               </span>
             )}
             <span>
@@ -213,7 +241,15 @@ const RunCasePage = () => {
                 {shortRunId(runId)}
               </Link>
             </span>
-            {run.data !== undefined && <RunLifecycle status={run.data.status} />}
+            {record.error === null && (
+              <Link
+                to="/projects/$projectKey/evals/$suiteName/cases/$caseId"
+                params={{ projectKey, suiteName, caseId }}
+              >
+                History of this case
+              </Link>
+            )}
+            {running && <RunLifecycle status="running" />}
           </p>
         </div>
         <nav className="attest-page-end attest-pager" aria-label="Cases in this run">
@@ -228,10 +264,15 @@ const RunCasePage = () => {
             Loading case {caseId}...
           </p>
         ) : (
-          <EmptyState title="Could not load this case" description={record.error.message} />
+          <ReadError
+            title="Could not load this case"
+            error={record.error}
+            onRetry={() => void record.refetch()}
+            back={back}
+          />
         )
       ) : (
-        <CaseEvidence record={record.data} />
+        <CaseEvidence key={caseId} record={record.data} />
       )}
     </>
   );

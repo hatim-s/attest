@@ -2,16 +2,19 @@ import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
 import { finishWithRelease } from '../../internal/lifecycle-cause.js';
-import { mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
 
 import type { JsonValue } from '@attest/contracts';
+import { StoreError } from '@attest/core';
 
 import { projectStorePath } from '../../project/project-store-path.js';
 import { LocalError, classifyForeignFailure } from '../../errors/index.js';
-import { anchoredCall } from '../../internal/open-anchored.js';
+import { readValueFlag } from '../shared/read-value-flag.js';
 import { parseJsonText, readSourceText } from '../../internal/source-text.js';
-import { openStore, withStoreScope } from '../../store/index.js';
+import { withStoreScope } from '../../store/index.js';
+import { createRunIdentity } from '../../store/run-store.js';
+import { openEvalProjectStore } from '../eval/eval-project-path.js';
+import { detachEvalRun, registerEvalRun, unregisterEvalRun } from '../eval/eval-cancellation.js';
+import { runStoreError } from '../../store/internal/store-diagnostics.js';
 import { loadCommandProject } from '../project/load-command-project.js';
 import type { ReadInput } from './authoring/types.js';
 import { testNativeAgentConnection } from './adapter/test-native-agent.js';
@@ -25,7 +28,7 @@ type AgentTestInputOptions = {
   workingDirectory: string;
 };
 
-/** Reads the probe input from `--input` or `--input-file`; with neither, the input is `{}`. */
+/** Reads the test input from `--input` or `--input-file`; with neither, the input is `{}`. */
 const readAgentTestInput = Effect.fn('readAgentTestInput')(function* (
   options: AgentTestInputOptions,
 ): Effect.fn.Return<JsonValue, LocalError> {
@@ -36,8 +39,6 @@ const readAgentTestInput = Effect.fn('readAgentTestInput')(function* (
     });
   }
 
-  const hint = 'Pass any valid JSON scalar, array, or object.';
-
   if (options.inputFile !== undefined) {
     const text = yield* readSourceText(options.inputFile, {
       path: '--input-file',
@@ -45,15 +46,13 @@ const readAgentTestInput = Effect.fn('readAgentTestInput')(function* (
       workingDirectory: options.workingDirectory,
     });
 
-    return yield* parseJsonText(text, { path: '--input-file', hint });
+    return yield* parseJsonText(text, { path: '--input-file' });
   }
 
-  return options.input === undefined
-    ? {}
-    : yield* parseJsonText(options.input, { path: '--input', hint });
+  return options.input === undefined ? {} : yield* readValueFlag(options.input, '--input');
 });
 
-/** Probes one adapter, finalizing recorded evidence before the store owner closes. */
+/** Tests one agent, finalizing recorded evidence before the store owner closes. */
 const runAgentTestCommand = Effect.fn('runAgentTestCommand')(function* (
   options: AgentTestCommandOptions,
 ) {
@@ -68,6 +67,7 @@ const runAgentTestCommand = Effect.fn('runAgentTestCommand')(function* (
 
   const probe = (recording?: {
     runId: string;
+    signal: AbortSignal;
     record: NonNullable<Parameters<typeof testNativeAgentConnection>[0]['onExecution']>;
   }) =>
     testNativeAgentConnection({
@@ -77,64 +77,102 @@ const runAgentTestCommand = Effect.fn('runAgentTestCommand')(function* (
       onProgress: options.watch === true ? options.onProgress : undefined,
       projectRoot: loaded.root,
       runId: recording?.runId,
-      signal: options.signal,
+      signal: recording?.signal ?? options.signal,
     }).pipe(Effect.mapError(classifyForeignFailure));
+
+  const storePath = projectStorePath(loaded.root);
 
   const result =
     request.record !== true
       ? yield* probe()
       : yield* withStoreScope((owner) =>
           Effect.gen(function* () {
-            const storePath = projectStorePath(loaded.root);
-            yield* anchoredCall('mkdir', dirname(storePath), () =>
-              mkdir(dirname(storePath), { recursive: true }),
-            );
-            const store = yield* openStore(storePath, owner);
+            const store = yield* openEvalProjectStore(loaded.root, owner);
 
-            return yield* Effect.uninterruptibleMask((restore) =>
-              Effect.gen(function* () {
-                const run = yield* store.runs.createRun({
-                  schemaId: 'attest.agent-test',
-                  configHash: loaded.projectHash,
-                  configJson: JSON.stringify({
-                    agent_id: agent.id,
-                    project_hash: loaded.projectHash,
-                  }),
-                  labels: { agent_id: agent.id, kind: 'agent-probe' },
-                });
+            return yield* Effect.scoped(
+              Effect.uninterruptibleMask((restore) =>
+                Effect.gen(function* () {
+                  const identity = createRunIdentity();
+                  const registration = yield* registerEvalRun(loaded.root, identity.id);
 
-                const primary = yield* Effect.exit(
-                  restore(
-                    probe({
-                      runId: run.id,
-                      record: (execution) => store.runs.recordCase(run.id, execution, []),
-                    }),
-                  ),
-                );
+                  const created = yield* Effect.exit(
+                    store.runs.createRun(
+                      {
+                        schemaId: 'attest.agent-test',
+                        configHash: loaded.projectHash,
+                        configJson: JSON.stringify({
+                          agent_id: agent.id,
+                          project_hash: loaded.projectHash,
+                        }),
+                        labels: { agent_id: agent.id, kind: 'agent-probe' },
+                      },
+                      identity,
+                    ),
+                  );
 
-                const cancelled =
-                  Exit.isFailure(primary) &&
-                  (Cause.hasInterrupts(primary.cause) ||
-                    primary.cause.reasons.some(
-                      (reason) =>
-                        Cause.isFailReason(reason) &&
-                        reason.error instanceof LocalError &&
-                        reason.error.code === 'cancelled',
-                    ));
+                  if (Exit.isFailure(created)) {
+                    yield* detachEvalRun(registration);
 
-                const release = yield* Effect.exit(
-                  store.runs.finalizeRun(
-                    run.id,
-                    Exit.isSuccess(primary) ? 'completed' : cancelled ? 'cancelled' : 'failed',
-                  ),
-                );
+                    return yield* Effect.failCause(created.cause);
+                  }
 
-                const value = yield* finishWithRelease(primary, [release]);
+                  const run = created.value;
 
-                return { ...value, recorded_run_id: run.id };
-              }),
+                  const signal =
+                    options.signal === undefined
+                      ? registration.signal
+                      : AbortSignal.any([options.signal, registration.signal]);
+
+                  const primary = yield* Effect.exit(
+                    restore(
+                      probe({
+                        runId: run.id,
+                        signal,
+                        record: (execution) => store.runs.recordCase(run.id, execution, []),
+                      }),
+                    ),
+                  );
+
+                  const cancelled =
+                    signal.aborted ||
+                    (Exit.isFailure(primary) &&
+                      (Cause.hasInterrupts(primary.cause) ||
+                        primary.cause.reasons.some(
+                          (reason) =>
+                            Cause.isFailReason(reason) &&
+                            reason.error instanceof LocalError &&
+                            reason.error.code === 'cancelled',
+                        )));
+
+                  const release = yield* Effect.exit(
+                    store.runs.finalizeRun(
+                      run.id,
+                      cancelled ? 'cancelled' : Exit.isSuccess(primary) ? 'completed' : 'failed',
+                    ),
+                  );
+
+                  const unregistered = yield* Effect.exit(
+                    Exit.isSuccess(release)
+                      ? unregisterEvalRun(registration)
+                      : detachEvalRun(registration),
+                  );
+
+                  const releases: readonly Exit.Exit<unknown, LocalError | StoreError>[] = [
+                    release,
+                    unregistered,
+                  ];
+
+                  const value = yield* finishWithRelease(primary, releases);
+
+                  return { ...value, recorded_run_id: run.id };
+                }),
+              ),
             );
           }),
+        ).pipe(
+          Effect.mapError((error) =>
+            error instanceof StoreError ? runStoreError(storePath, error) : error,
+          ),
         );
 
   return {

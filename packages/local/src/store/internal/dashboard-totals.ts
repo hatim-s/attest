@@ -4,11 +4,18 @@ import { sql, type Kysely } from 'kysely';
 import {
   emptyRunSummary,
   addSliceToRunSummary,
+  addSliceToRunCoverage,
   addCaseToTotals,
   emptySliceTotals,
   toEvalSlice,
 } from '@attest/core/analytics';
-import { StoreError, type RunRecord, type CaseSummary, type RunSummary } from '@attest/core';
+import {
+  StoreError,
+  type RunRecord,
+  type CaseSummary,
+  type RunCoverage,
+  type RunSummary,
+} from '@attest/core';
 import type { Database } from '../schema.js';
 
 /** Seeds participating evals; empty selections do not create slices. */
@@ -162,23 +169,38 @@ const finalizeSuiteTotals = async (db: Kysely<Database>, run: RunRecord): Promis
   }
 };
 
+type RunTotals = { summary: RunSummary; coverage: RunCoverage | undefined };
+
 /** Sums tiny per-eval records, never case or metric evidence. */
 const summarizeRuns = async (
   db: Kysely<Database>,
   ids: readonly string[],
-): Promise<(id: string) => RunSummary> => {
+): Promise<(id: string) => RunTotals> => {
   const rows =
     ids.length === 0
       ? []
       : await db.selectFrom('run_suite_totals').selectAll().where('run_id', 'in', ids).execute();
 
-  const sums = new Map<string, RunSummary>();
+  const sums = new Map<string, RunTotals>();
+
+  const totalsOf = (id: string): RunTotals =>
+    sums.get(id) ?? { summary: emptyRunSummary(), coverage: undefined };
 
   for (const row of rows) {
-    sums.set(row.run_id, addSliceToRunSummary(sums.get(row.run_id) ?? emptyRunSummary(), row));
+    const { summary, coverage } = totalsOf(row.run_id);
+    sums.set(row.run_id, {
+      summary: addSliceToRunSummary(summary, row),
+      coverage: addSliceToRunCoverage(coverage, row),
+    });
   }
 
-  return (id) => sums.get(id) ?? emptyRunSummary();
+  return totalsOf;
 };
 
-export { seedSuiteTotals, incrementSuiteTotals, finalizeSuiteTotals, summarizeRuns };
+export {
+  seedSuiteTotals,
+  incrementSuiteTotals,
+  finalizeSuiteTotals,
+  summarizeRuns,
+  type RunTotals,
+};

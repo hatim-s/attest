@@ -12,7 +12,7 @@ import {
   type EvalEvent,
   type EvalEventStream,
 } from '@attest/contracts';
-import { classifyForeignFailure } from '@attest/local';
+import { classifyForeignFailure, schemaIssueDiagnostics } from '@attest/local';
 
 import {
   AttestCliError,
@@ -21,7 +21,8 @@ import {
 } from '../../errors/cli-error.js';
 import { createCliFailureResult } from '../../output/cli-protocol.js';
 import type { CliIo } from '../shared/command-context.js';
-import { issueDiagnostics } from './eval-request.js';
+import { toTerminalLine } from '../shared/terminal-text.js';
+import { withRunDetails } from './executed-run.js';
 
 type EvalEventSource = AsyncIterable<EvalEvent> | Iterable<EvalEvent>;
 
@@ -32,6 +33,8 @@ type CollectEvalEventsOptions = {
   deferTerminal?: (publish: (failure?: SerializedCliFailure) => void) => void;
   io: CliIo;
   now: Clock;
+  onRunStarted?: (runId: string) => void;
+  progressWrittenByProducer?: boolean;
   /** Print each event as a JSONL line as soon as it arrives. */
   streamJsonl: boolean;
   /** Print human progress lines as events arrive. */
@@ -63,14 +66,16 @@ const renderHumanProgress = (event: EvalEvent): string | undefined => {
     case 'case_started':
       return `[${event.data.configured_index + 1}] ${event.data.test_id}/${event.data.case_id} started.`;
     case 'case_completed': {
-      const { configured_index, test_id, case_id, verdict, story_turns } = event.data;
+      const { configured_index, test_id, case_id, verdict, turn_receipts } = event.data;
       const summary = `[${configured_index + 1}] ${test_id}/${case_id} ${verdict}.`;
 
-      if (story_turns === undefined) return summary;
+      if (turn_receipts === undefined) return summary;
 
       return [
         summary,
-        ...story_turns.map((turn) => `  Turn ${turn.turn_index} ${turn.verdict}  ${turn.path}`),
+        ...turn_receipts.map(
+          (turn) => `  Turn ${turn.turn_index} ${turn.verdict}  ${toTerminalLine(turn.path)}`,
+        ),
       ].join('\n');
     }
 
@@ -124,6 +129,8 @@ const recoverFailedJsonlStream = (
       openCases.set(`${event.data.test_id}\u0000${event.data.case_id}`, event.data);
     } else if (event.event === 'case_completed') {
       openCases.delete(`${event.data.test_id}\u0000${event.data.case_id}`);
+
+      if (event.data.recorded === false) continue;
       summary.total_cases += 1;
 
       if (event.data.verdict === 'pass') summary.passed_cases += 1;
@@ -132,12 +139,15 @@ const recoverFailedJsonlStream = (
     }
   }
 
+  let completionIndex = recovered.filter((event) => event.event === 'case_completed').length;
+
   for (const openCase of openCases.values()) {
     const data = {
       ...openCase,
-      completion_index: summary.total_cases,
+      completion_index: completionIndex++,
       outcome: 'invocation_error',
       verdict: 'error',
+      reason: 'run_failed: The eval stopped before this case finished.',
     };
 
     recovered.push(evalEvent(recovered.length, 'case_completed', data, now));
@@ -153,10 +163,13 @@ const recoverFailedJsonlStream = (
 
   recovered.push(evalEvent(recovered.length, 'run_completed', completion, now));
 
-  const failure = serializeCliError(
-    new AttestCliError('run_failed', 'Eval event source failed after orchestration started.', {
-      cause: cause,
-    }),
+  const failure = withRunDetails(
+    serializeCliError(
+      new AttestCliError('run_failed', 'Eval event source failed after orchestration started.', {
+        cause: cause,
+      }),
+    ),
+    recovered,
   );
 
   const result = parseWithSchemaSync(evalFinalResultDataSchema, {
@@ -230,7 +243,7 @@ const collectEvalEvents = (source: EvalEventSource, options: CollectEvalEventsOp
             if (event.sequence !== events.length) {
               return yield* Effect.fail(
                 new AttestCliError('run_failed', 'Eval event sequence is not deterministic.', {
-                  path: `/events/${events.length}/sequence`,
+                  details: { sequence: event.sequence },
                   hint: `Expected sequence ${events.length}; the dispatcher must emit contiguous zero-based events.`,
                 }),
               );
@@ -238,10 +251,23 @@ const collectEvalEvents = (source: EvalEventSource, options: CollectEvalEventsOp
 
             events.push(event);
 
-            if (options.streamJsonl && event.event !== 'run_completed' && event.event !== 'result')
-              print(event);
+            if (event.event === 'run_started') options.onRunStarted?.(event.data.run_id);
 
-            if (options.watch && event.event !== 'run_completed' && event.event !== 'result') {
+            if (
+              options.streamJsonl &&
+              event.event !== 'run_completed' &&
+              event.event !== 'result'
+            ) {
+              if (options.progressWrittenByProducer) printed += 1;
+              else print(event);
+            }
+
+            if (
+              options.watch &&
+              !options.progressWrittenByProducer &&
+              event.event !== 'run_completed' &&
+              event.event !== 'result'
+            ) {
               const rendered = renderHumanProgress(event);
 
               if (rendered !== undefined) options.io.output(rendered);
@@ -255,7 +281,7 @@ const collectEvalEvents = (source: EvalEventSource, options: CollectEvalEventsOp
           return yield* Effect.fail(
             new AttestCliError('run_failed', 'Eval event stream is out of order or incomplete.', {
               hint: 'Repair dispatcher event ordering and terminal result metadata.',
-              details: { diagnostics: issueDiagnostics(parsed.error.issues) },
+              details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
             }),
           );
         }
@@ -289,4 +315,4 @@ const collectEvalEvents = (source: EvalEventSource, options: CollectEvalEventsOp
     return recovered;
   });
 
-export { collectEvalEvents, evalEvent, serializeEvalEvent };
+export { collectEvalEvents, evalEvent, renderHumanProgress, serializeEvalEvent };

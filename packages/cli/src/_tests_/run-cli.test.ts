@@ -1,23 +1,34 @@
 import { valueFromExit } from '@attest/local';
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
-import * as Exit from 'effect/Exit';
-import { mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  link,
+  mkdir,
+  readFile,
+  readdir,
+  realpath,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
   parseWithSchemaSync,
   cliErrorCatalogSchema,
-  cliHelpSchema,
   cliResultSchema,
   evalEventSchema,
   evalEventStreamSchema,
   type EvalFinalResultData,
+  type JsonValue,
 } from '@attest/contracts';
+import { StoreError } from '@attest/core';
 import { LocalError } from '@attest/local';
+import { EvalApplication } from '@attest/local/application';
 import { openStore, withStoreScope } from '@attest/local/store';
 import { runConfiguration } from '@attest/local/eval';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { runCli } from '../run-cli.js';
 import {
@@ -30,18 +41,27 @@ import {
   createFixtureProject,
   nonInteractive,
   runCommand,
+  runHelp,
   runJson,
   temporaryDirectory,
   type CliRun,
 } from './support/cli-test-support.js';
 
-/** Forces a real store release failure without changing its database or the native owner. */
-const replaceOpeningAlias = async (root: string): Promise<void> => {
-  const alias = (await readdir(root)).find((name) => name.endsWith('.opening'));
-  expect(alias).toBeDefined();
-  await rm(join(root, alias!));
-  await writeFile(join(root, alias!), 'replacement');
-};
+/** Fails a release on the CLI's shared store owner and records when it ran. */
+const failStoreRelease = (onRelease: () => void = () => {}) =>
+  Effect.gen(function* () {
+    const { owner } = yield* EvalApplication;
+    yield* owner.register(
+      Effect.sync(onRelease).pipe(
+        Effect.andThen(
+          Effect.fail(new StoreError('WRITE_FAILED', 'Injected store close failure.')),
+        ),
+      ),
+    );
+  });
+
+/** One output call can print several lines. */
+const humanLines = (output: readonly string[]): string[] => output.join('\n').split('\n');
 
 /** Checks primary error identity across the three public output modes after a double failure. */
 const expectPrimaryFailure = (
@@ -50,14 +70,15 @@ const expectPrimaryFailure = (
   failure: SerializedCliFailure,
 ): void => {
   expect(run.exitCode).toBe(failure.exitCode);
+  const errors = run.errors.filter((line) => !line.startsWith('Warning:'));
 
   if (output === 'human') {
-    expect(run.errors).toEqual([renderCliError(failure.error)]);
-    expect(run.output.filter((line) => line.startsWith('Result:'))).toEqual([
+    expect(errors).toEqual([renderCliError(failure.error)]);
+    expect(humanLines(run.output).filter((line) => line.startsWith('Result:'))).toEqual([
       `Result: ERROR (exit ${failure.exitCode})`,
     ]);
   } else {
-    expect(run.errors).toEqual([]);
+    expect(errors).toEqual([]);
 
     const result =
       output === 'json'
@@ -75,7 +96,23 @@ const expectPrimaryFailure = (
   }
 };
 
+/** Has the shape of a real key, and is put together here so that no scanner takes it for one. */
+const SECRET = `sk-proj-${'Secret12'.repeat(4)}`;
+
 describe('runCli', () => {
+  it('reports a mutation cancelled while reading its request from stdin', async () => {
+    const root = await createFixtureProject();
+
+    const result = await runJson(root, ['agent', 'add', '--from-json', '-'], {
+      interaction: {
+        readStdin: () => Promise.reject(new DOMException('Input cancelled.', 'AbortError')),
+      },
+    });
+
+    expect(result.exitCode).toBe(130);
+    expect(result.document).toMatchObject({ ok: false, error: { code: 'cancelled' } });
+  });
+
   it.each(['json', 'human', 'jsonl'] as const)(
     'keeps the admission failure when the shared store also fails to close in %s mode',
     async (output) => {
@@ -88,14 +125,13 @@ describe('runCli', () => {
         services: {
           eval: {
             runConfiguration: (request, options) =>
-              runConfiguration(request, options).pipe(
-                Effect.onExit((exit) => {
-                  expect(Exit.isFailure(exit)).toBe(true);
-
-                  if (Exit.isFailure(exit)) primary = serializeCliError(Cause.squash(exit.cause));
-
-                  return Effect.promise(() => replaceOpeningAlias(root));
-                }),
+              failStoreRelease().pipe(
+                Effect.andThen(runConfiguration(request, options)),
+                Effect.tapCause((cause) =>
+                  Effect.sync(() => {
+                    primary = serializeCliError(Cause.squash(cause));
+                  }),
+                ),
               ),
           },
         },
@@ -116,15 +152,14 @@ describe('runCli', () => {
         services: {
           eval: {
             runConfiguration: (request, options) =>
-              runConfiguration(request, options).pipe(
+              failStoreRelease().pipe(
+                Effect.andThen(runConfiguration(request, options)),
                 Effect.map((source) =>
                   (async function* () {
                     for await (const event of source) {
                       if (event.event === 'result') primary = event.data;
                       yield event;
                     }
-
-                    await replaceOpeningAlias(root);
                   })(),
                 ),
               ),
@@ -147,7 +182,7 @@ describe('runCli', () => {
       const error =
         kind === 'typed'
           ? new LocalError('project_invalid', 'Original project validation failure.', {
-              path: 'original.json',
+              file: 'original.json',
             })
           : new TypeError('Original command defect.');
 
@@ -155,11 +190,11 @@ describe('runCli', () => {
         services: {
           eval: {
             runConfiguration: (request, options) =>
-              runConfiguration(request, options).pipe(
+              failStoreRelease().pipe(
+                Effect.andThen(runConfiguration(request, options)),
                 Effect.flatMap(() =>
                   error instanceof LocalError ? Effect.fail(error) : Effect.die(error),
                 ),
-                Effect.onExit(() => Effect.promise(() => replaceOpeningAlias(root))),
               ),
           },
         },
@@ -175,21 +210,43 @@ describe('runCli', () => {
     ['human', true],
     ['jsonl', false],
   ] as const)(
-    'reports a shared store close failure once in %s mode with watch=%s',
+    'warns without replacing the run result in %s mode with watch=%s',
     async (output, watch) => {
-      const root = await createFixtureProject();
-      await mkdir(join(root, 'src'));
-      await writeFile(
-        join(root, 'src', 'agent.mjs'),
-        "for await (const chunk of process.stdin) {}\nprocess.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output: 'expected' }));\n",
-      );
-      let replaced = false;
+      const root = await createFixtureProject({
+        kind: 'http',
+        lifecycle: 'external',
+        response_mode: 'attest_envelope',
+        request: { url: 'https://agent.example/invoke', method: 'POST' },
+        extraction: { result_pointer: '' },
+      });
+
+      const fetch = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(
+          Response.json({ protocol: 'attest.agent-invocation', output: 'expected' }),
+        );
+
+      onTestFinished(() => {
+        fetch.mockRestore();
+      });
+
+      let released = false;
+      let completed = false;
 
       const lines: string[] = [];
       const errors: string[] = [];
 
       const exitCode = await runCli(
-        ['eval', 'run', 'refund', '--output', output, ...(watch ? ['--watch'] : [])],
+        [
+          'eval',
+          'run',
+          'refund',
+          '--sample',
+          '1',
+          '--output',
+          output,
+          ...(watch ? ['--watch'] : []),
+        ],
         {
           workingDirectory: root,
           interaction: nonInteractive(),
@@ -197,7 +254,10 @@ describe('runCli', () => {
           services: {
             eval: {
               runConfiguration: (request, options) =>
-                runConfiguration(request, options).pipe(
+                failStoreRelease(() => {
+                  released = true;
+                }).pipe(
+                  Effect.andThen(runConfiguration(request, options)),
                   Effect.map((source) =>
                     (async function* () {
                       for await (const event of source) {
@@ -207,14 +267,8 @@ describe('runCli', () => {
                           // Progress reaches the caller before shared-store release begins.
                           if (watch || output === 'jsonl') expect(lines.length).toBeGreaterThan(0);
 
-                          const alias = (await readdir(root)).find((name) =>
-                            name.endsWith('.opening'),
-                          );
-
-                          expect(alias).toBeDefined();
-                          await rm(join(root, alias!));
-                          await writeFile(join(root, alias!), 'replacement');
-                          replaced = true;
+                          expect(released).toBe(false);
+                          completed = true;
                         }
 
                         yield event;
@@ -229,19 +283,23 @@ describe('runCli', () => {
 
       const result = { exitCode, output: lines, errors };
 
-      expect(replaced).toBe(true);
-      expect(result.exitCode).toBe(4);
+      expect(completed).toBe(true);
+      expect(released).toBe(true);
+      expect(result.exitCode).toBe(0);
       expect([...result.output, ...result.errors].join('\n')).not.toContain('LocalError:');
 
       if (output === 'human') {
-        expect(result.output.at(-1)).toBe('Result: ERROR (exit 4)');
-        expect(result.output.filter((line) => line.startsWith('Result:'))).toHaveLength(1);
+        const printed = humanLines(result.output);
+        expect(printed.at(-1)).toBe('Result: PASS (exit 0)');
+        expect(printed.filter((line) => line.startsWith('Result:'))).toHaveLength(1);
 
         if (!watch) expect(result.output).toHaveLength(1);
         expect(result.errors).toHaveLength(1);
-        expect(result.errors[0]).toContain('run_failed');
+        expect(result.errors[0]).toContain('Warning:');
       } else {
-        expect(result.errors).toEqual([]);
+        expect(result.errors).toEqual([
+          'Warning: Attest could not confirm that the run store closed cleanly.',
+        ]);
 
         const documents = result.output.map((line) =>
           output === 'json'
@@ -251,13 +309,16 @@ describe('runCli', () => {
 
         if (output === 'json') {
           expect(documents).toHaveLength(1);
-          expect(documents[0]).toMatchObject({ ok: false, error: { code: 'run_failed' } });
+          expect(documents[0]).toMatchObject({
+            ok: true,
+            result: { sampled_cases: [{ test_id: 'refund' }] },
+          });
         } else {
           const events = parseWithSchemaSync(evalEventStreamSchema, documents);
           expect(events.filter((event) => event.event === 'result')).toHaveLength(1);
           expect(events.at(-1)).toMatchObject({
             event: 'result',
-            data: { exit_code: 4, result: { ok: false, error: { code: 'run_failed' } } },
+            data: { exit_code: 0, result: { ok: true } },
           });
         }
       }
@@ -275,8 +336,11 @@ describe('runCli', () => {
 
       expect(result.exitCode).toBe(4);
 
+      expect(result.errors[0]).toContain('Warning: Could not repair run history');
+      const diagnostics = result.errors.slice(1);
+
       if (output === 'json') {
-        expect(result.errors).toEqual([]);
+        expect(diagnostics).toEqual([]);
         expect(result.output).toHaveLength(1);
         expect(JSON.parse(result.output[0]!)).toMatchObject({
           ok: false,
@@ -284,8 +348,8 @@ describe('runCli', () => {
         });
       } else {
         expect(result.output).toEqual(['Result: ERROR (exit 4)']);
-        expect(result.errors).toHaveLength(1);
-        expect(result.errors[0]).toContain('run_failed');
+        expect(diagnostics).toHaveLength(1);
+        expect(diagnostics[0]).toContain('run_failed');
       }
     },
   );
@@ -299,51 +363,94 @@ describe('runCli', () => {
     expect(text).not.toContain('\n  run [options]');
   });
 
-  it('emits one complete deterministic JSON help document', async () => {
+  it('describes one command and says nothing about what it lacks', async () => {
     const help = await runJson(process.cwd(), ['help', 'trace', 'convert']);
-    const repeated = await runJson(process.cwd(), ['help', 'trace', 'convert']);
-
+    const flag = await runJson(process.cwd(), ['trace', 'convert', '--help']);
     expect(help.exitCode).toBe(0);
-    expect(repeated.output).toEqual(help.output);
-    expect(help.document).toMatchObject({ ok: true, command: 'help', warnings: [] });
+    expect(flag.output).toEqual(help.output);
 
-    if (!help.document.ok) throw new Error('Expected help success.');
-    const { command } = parseWithSchemaSync(cliHelpSchema, help.document.result);
+    const { command, common_options } = await runHelp(process.cwd(), ['trace', 'convert']);
 
-    expect(command).toMatchObject({
+    expect(command).toEqual({
       path: ['trace', 'convert'],
       usage: 'attest trace convert [options] <input>',
-      arguments: [{ name: 'input', required: true, variadic: false }],
-      alias_for: null,
+      summary: 'Convert OTLP JSON or JSONL exports to attest.trace JSON.',
+      arguments: [{ usage: '<input>', description: 'OTLP JSON or JSONL input path' }],
+      options: [
+        {
+          flags: '--trace-id <trace-id>',
+          description: 'trace id to select from a multi-trace export',
+        },
+        {
+          flags: '--output-file <path>',
+          description: 'trace file to write; without it the trace goes to stdout',
+        },
+        { flags: '--force', description: 'replace an existing output file' },
+      ],
+      examples: ['attest trace convert export.json --output-file trace.json'],
     });
-    expect(
-      command.options.map(({ name, value_name, required, repeatable }) => ({
-        name,
-        value_name,
-        required,
-        repeatable,
-      })),
-    ).toEqual([
-      { name: 'trace-id', value_name: 'trace-id', required: false, repeatable: false },
-      { name: 'output', value_name: 'path', required: false, repeatable: false },
-      { name: 'force', value_name: null, required: false, repeatable: false },
+    // It reads no project and asks nothing.
+    expect(common_options?.map(({ flags }) => flags)).toEqual(['--output <format>']);
+
+    const refused = await runJson(process.cwd(), ['--project', '.', 'trace', 'convert', 'x.json']);
+    expect(refused.exitCode).toBe(2);
+    expect(refused.document).toMatchObject({ error: { code: 'cli_usage', path: '--project' } });
+  });
+
+  it('lists every command within 10 KB, and gives each one an example', async () => {
+    const index = await runJson(process.cwd(), ['help']);
+    const { command, commands = [], options } = await runHelp(process.cwd(), []);
+
+    expect(Buffer.byteLength(index.output.join(''))).toBeLessThan(10_000);
+    expect(command.path).toEqual([]);
+    expect([...options.keys()]).toEqual(expect.arrayContaining(['output', 'project', 'dry-run']));
+    expect(commands.map(({ usage }) => usage)).toContain('attest eval run [options] [test-id...]');
+
+    expect([...new Set(commands.map(({ usage }) => usage.split(' ')[1]))]).toEqual([
+      ...['project', 'init', 'agent', 'metric', 'test', 'eval'],
+      ...['list', 'show', 'diff', 'report', 'web'],
+      ...['trace', 'cloud', 'schema', 'help', 'errors'],
     ]);
+
+    for (const { usage } of commands) {
+      const path = usage.split(' ').slice(1);
+      const end = path.findIndex((word) => /^[[<]/u.test(word));
+      const help = await runHelp(process.cwd(), end === -1 ? path : path.slice(0, end));
+      expect(help.command.examples?.length, usage).toBeGreaterThan(0);
+    }
+  });
+
+  it('answers --version in the JSON envelope', async () => {
+    const version = await runJson(process.cwd(), ['--version']);
+    expect(version.document).toMatchObject({ ok: true, command: 'version' });
+  });
+
+  it.each([
+    [['list', 'agents'], ['list']],
+    [['show', 'case', 'refund'], ['show']],
+    [['test add'], ['test', 'add']],
+    [
+      ['test', 'case', 'import', 'smoke', 'cases.csv'],
+      ['test', 'case', 'import'],
+    ],
+  ])('finds the command in `attest help` with %j', async (words, path) => {
+    expect((await runHelp(process.cwd(), words)).command.path).toEqual(path);
   });
 
   it('returns one structured usage failure for an unknown JSON help path', async () => {
     const help = await runJson(process.cwd(), ['help', 'unknown']);
 
     expect(help.exitCode).toBe(2);
-    expect(help.document).toEqual({
-      schema: 'attest.cli-result',
+    expect(help.document).toHaveProperty('error.hint', expect.stringContaining('`attest help`'));
+    expect(help.document).toMatchObject({
       ok: false,
       command: 'help',
       error: {
         code: 'cli_usage',
-        message: 'Unknown help path: unknown.',
-        path: 'unknown',
-        hint: 'Run `attest help --output json` to inspect registered command paths.',
+        message: 'There is no command `attest unknown`.',
+        path: '<command>',
         retryable: false,
+        details: { unknown: 'unknown', suggestions: [] },
       },
     });
   });
@@ -379,12 +486,92 @@ describe('runCli', () => {
   });
 
   it.each([
+    [['test', 'run', 'smoke'], 'Did you mean `attest eval run`'],
+    [['list', 'cases'], '`attest test case list`'],
+    [['help', 'list', 'cases'], '`attest test case list`'],
+    [['list', 'projects'], '`attest project list`'],
+    [['agent', 'list'], '`attest list agents`'],
+    [['test', 'show', 'smoke'], '`attest show test smoke`'],
+    [['help', 'test', 'show', 'it is'], "`attest show test 'it is'`"],
+    [['dataset', 'list'], '`attest list datasets`'],
+    [['run', 'show', 'latest', '--cases', 'all'], '`attest show run latest`'],
+    [['eval', 'run', '--out', 'json'], '`--output <format>`'],
+    [['report', 'latest', '--html', 'x.html'], '`--output-file <path>`'],
+    [['report', 'latest', '--output', 'x.html'], '`--output-file <path>`'],
+    [
+      ['test', 'case', 'import', 'smoke', 'x.csv', '--map', 'Question=input'],
+      'Write --map input=Question.',
+    ],
+  ])('names the command or value meant by %j', async (argv, hint) => {
+    const result = await runCommand(process.cwd(), argv);
+
+    expect(result.exitCode).toBe(2);
+    expect(result.errors.join('')).toContain(hint);
+  });
+
+  it('says in a few words how to repair the schema or command of a request', async () => {
+    const root = await createFixtureProject();
+    const request = { schema: 'attest.command-request', command: 'eval.rnu', test_ids: ['refund'] };
+
+    const reject = async (document: JsonValue) => {
+      const result = await runCommand(
+        root,
+        ['eval', 'run', '--from-json', '-', '--output', 'json'],
+        { stdin: JSON.stringify(document) },
+      );
+
+      expect(result.exitCode).toBe(2);
+      // The schema is a union of 28 requests, and none of them may leak into the answer.
+      expect(result.output.join('').length).toBeLessThan(600);
+
+      return parseWithSchemaSync(cliResultSchema, JSON.parse(result.output.join('')));
+    };
+
+    expect(await reject(request)).toMatchObject({
+      error: {
+        message: '`command` in the command request is "eval.rnu".',
+        path: '/command',
+        hint: 'Set `command` to `eval.run`. `attest help` lists every command, and each one reads its own request.',
+      },
+    });
+    // The name of another real command needs the same repair.
+    expect(await reject({ ...request, command: 'test.add' })).toMatchObject({
+      error: { path: '/command' },
+    });
+    expect(await reject({ command: 'eval.run' })).toMatchObject({
+      error: {
+        message: '`schema` in the command request is missing.',
+        path: '/schema',
+        hint: 'Set `schema` to `attest.command-request`.',
+      },
+    });
+    expect(await reject([request])).toMatchObject({
+      error: { message: 'The command request must be one JSON object.', path: '--from-json' },
+    });
+  });
+
+  it.each([
     ['unknown-command', '--output', 'json'],
     ['project', 'unknown-command', '--output', 'json'],
     ['agent', 'unknown-command', '--output=json'],
     ['agent', 'unknown-command', '--output', 'jsonl'],
     ['--output', 'json', 'schema', 'unknown-command'],
-  ])('keeps unknown command failures machine-readable for %j', async (...args) => {
+    ['unknown-command', '--project', '--output=json'],
+    ['list', 'runs', '--output', 'json', '--project'],
+    ['show', 'cases', 'x', '--output', 'json'],
+    ['show', 'case', 'x', '--run', '--output', 'json'],
+    ['test', 'case', '--output', 'json'],
+    ['--output', 'json', 'test', 'case'],
+    ['--output=json', 'list', 'runs', '--output=human'],
+    ['list', 'runs', '--output', 'human', '--output', 'json'],
+    ['list', 'runs', '--output', 'json', '--output', 'yaml'],
+    ['web', '--output', 'json', '--port', 'x'],
+    ['eval', 'run', 'smoke', '--output', 'json', '--output', 'jsonl'],
+    ['eval', 'run', 'smoke', '--output', 'jsonl', '--output', 'json'],
+    ['--output=jsonl', 'eval', 'run', 'smoke', '--output', 'json'],
+    ['--output', 'jsonl', 'list', 'runs'],
+    ['--output', 'json'],
+  ])('answers the usage error of %j with one JSON envelope', async (...args) => {
     const output: string[] = [];
     const errors: string[] = [];
 
@@ -402,17 +589,97 @@ describe('runCli', () => {
   });
 
   it.each([
-    ['unknown-command', '--project', '--output=json'],
-    ['--project', '--output=json', 'schema', 'list', '--bad'],
+    ['--project=--output=json', 'schema', 'list', '--bad'],
     ['unknown-command', '--', '--output', 'json'],
-  ])('respects option values and the terminator during output recovery for %j', async (...argv) => {
-    const result = await runCommand(process.cwd(), argv);
+  ])(
+    'reads no output mode from an attached value or after the terminator for %j',
+    async (...argv) => {
+      const result = await runCommand(process.cwd(), argv);
 
-    expect(result.exitCode).toBe(2);
-    expect(result.output).toEqual([]);
-    expect(result.errors.join('')).toContain(
-      argv.includes('--bad') ? "unknown option '--bad'" : "unknown command 'unknown-command'",
+      expect(result.exitCode).toBe(2);
+      expect(result.output).toEqual([]);
+      expect(result.errors.join('')).toContain(
+        argv.includes('--bad') ? "unknown option '--bad'" : "unknown command 'unknown-command'",
+      );
+    },
+  );
+
+  it.each([
+    [['report', 'latest', '--html', 'x.html'], '--html'],
+    [['list', 'agents', '--output', 'yaml'], '--output'],
+    [['show', 'agnt', 'x'], '<resource>'],
+    [['eval', 'rnu'], '<command>'],
+  ])('points at the wrong word of %j', async (argv, path) => {
+    const { document } = await runJson(process.cwd(), argv);
+
+    expect(document).toMatchObject({ error: { code: 'cli_usage', path } });
+  });
+
+  it('counts the extra arguments and says what the command takes', async () => {
+    const run = (...argv: string[]) => runJson(process.cwd(), argv);
+
+    expect((await run('agent', 'add', 'bot', 'one', 'two')).document).toMatchObject({
+      error: {
+        code: 'cli_usage',
+        message: '`attest agent add` takes 1 argument, <agent-id>. There are 2 extra arguments.',
+      },
+    });
+    expect((await run('schema', 'list', 'one')).document).toMatchObject({
+      error: { message: '`attest schema list` takes no arguments. There is 1 extra argument.' },
+    });
+  });
+
+  // A key or a URL with one is easy to paste in the wrong place, and CI keeps the error.
+  it.each([
+    ['agent', 'add', 'bot', SECRET],
+    ['agent', 'add', 'bot', `--api-key=${SECRET}`],
+    ['agent', 'add', 'bot', `--key=it's ${SECRET}`],
+    ['agent', 'add', 'bot', `-p${SECRET}`],
+    ['agent', 'test', 'bot', '--input', `--key=${SECRET}`],
+    ['list', 'agents', '--output', SECRET],
+    ['show', `it's=${SECRET}`],
+    ['show', 'agent', SECRET],
+    ['agent', 'show', SECRET],
+    ['agent', `https://example.com/?key=${SECRET}`],
+    ['help', SECRET],
+    ['schema', 'show', SECRET],
+    ['eval', 'run', 'faq', '--concurrency', SECRET],
+  ])('repeats no secret from %j', async (...argv) => {
+    const directory = await temporaryDirectory('attest-cli-command-');
+    const json = await runJson(directory, argv);
+    const human = await runCommand(directory, argv);
+
+    expect(json.exitCode).toBe(2);
+    // An id suggestion would be in lowercase.
+    expect(JSON.stringify(json.document).toLowerCase()).not.toContain(SECRET.toLowerCase());
+    expect(human.errors.join('').toLowerCase()).not.toContain(SECRET.toLowerCase());
+  });
+
+  it('takes no value that starts with two dashes unless it is attached', async () => {
+    const directory = await temporaryDirectory('attest-cli-command-');
+    const run = (input: string[]) => runJson(directory, ['agent', 'test', 'support', ...input]);
+    const separate = await run(['--input', '--bogus']);
+
+    expect(separate.document).toMatchObject({ error: { code: 'cli_usage', path: '--input' } });
+    expect(separate.document).toHaveProperty(
+      'error.hint',
+      expect.stringContaining('write `--input=--bogus`'),
     );
+    expect((await run(['--input=--bogus'])).document).toMatchObject({
+      error: { code: 'project_not_found' },
+    });
+  });
+
+  it('reads --output jsonl before the command too', async () => {
+    const root = await createFixtureProject();
+    const argv = ['--output', 'jsonl', 'eval', 'run', 'missing-test'];
+    const result = await runCommand(root, argv);
+
+    expect(result.output).toHaveLength(1);
+    expect(parseWithSchemaSync(evalEventSchema, JSON.parse(result.output[0]!))).toMatchObject({
+      event: 'result',
+      data: { result: { error: { code: 'resource_not_found' } } },
+    });
   });
 
   it('wraps JSONL parser failures in one terminal event', async () => {
@@ -443,11 +710,76 @@ describe('runCli', () => {
     const directory = await temporaryDirectory('attest-cli-command-');
     const run = await runCommand(directory, ['eval', 'run', 'smoke']);
 
-    expect(run.exitCode).toBe(1);
+    expect(run.exitCode).toBe(2);
     expect(run.errors.join('\n')).toContain('project_not_found');
   });
 
-  it('keeps trace, report, and diff output flags off the root --output', async () => {
+  it('refuses to publish a report over a portable store or any of its file aliases', async () => {
+    const root = await createFixtureProject();
+    await mkdir(join(root, 'src'));
+    await writeFile(
+      join(root, 'src/agent.mjs'),
+      'console.log(JSON.stringify({ protocol: "attest.agent-invocation", output: "expected" }));',
+    );
+    expect((await runJson(root, ['eval', 'run', 'refund'])).exitCode).toBe(0);
+
+    const directory = await temporaryDirectory('attest-cli-portable-store-');
+    const portable = join(directory, 'portable.db');
+    await copyFile(join(root, '.attest/runs.db'), portable);
+    const original = await readFile(portable);
+    await link(portable, join(directory, 'hard.db'));
+    await symlink(portable, join(directory, 'link.db'));
+    await symlink(directory, join(directory, 'alias'));
+
+    const upper = await stat(join(directory, 'PORTABLE.DB')).then(
+      () => ['PORTABLE.DB', 'PORTABLE.DB-WAL', 'PORTABLE.DB-SHM'],
+      () => [],
+    );
+
+    for (const path of [
+      './portable.db',
+      'hard.db',
+      'link.db',
+      'alias/portable.db',
+      'portable.db-wal',
+      'portable.db-shm',
+      ...upper,
+    ]) {
+      const result = await runJson(directory, [
+        'report',
+        'latest',
+        '--store',
+        'portable.db',
+        '--output-file',
+        path,
+        '--force',
+      ]);
+
+      expect(result.document, path).toMatchObject({
+        ok: false,
+        error: { code: 'output_path_invalid', path: '--output-file' },
+      });
+    }
+
+    const junit = join(directory, 'junit.xml');
+    await link(join(root, '.attest/runs.db'), junit);
+    // Nothing ran, so this is wrong input and not a failed run.
+    expect(await runJson(root, ['eval', 'run', 'refund', '--junit', junit])).toMatchObject({
+      exitCode: 2,
+      document: { ok: false, error: { code: 'output_path_invalid', path: '--junit' } },
+    });
+
+    expect(await readFile(portable)).toEqual(original);
+    expect((await readdir(directory)).toSorted()).toEqual([
+      'alias',
+      'hard.db',
+      'junit.xml',
+      'link.db',
+      'portable.db',
+    ]);
+  });
+
+  it('reads the format from --output and the file from --output-file in trace, report, and diff', async () => {
     const directory = await temporaryDirectory('attest-cli-output-');
     const traceId = '00112233445566778899aabbccddeeff';
     await writeFile(
@@ -466,6 +798,7 @@ describe('runCli', () => {
                     startTimeUnixNano: '1786059000000000000',
                     endTimeUnixNano: '1786059001000000000',
                     status: { code: 1 },
+                    droppedAttributesCount: 2,
                   },
                 ],
               },
@@ -484,7 +817,32 @@ describe('runCli', () => {
     ]);
 
     expect(rootOutput.exitCode).toBe(0);
-    expect(JSON.parse(rootOutput.output.at(-1) ?? '')).toMatchObject({ trace_id: traceId });
+    expect(JSON.parse(rootOutput.output.join(''))).toMatchObject({
+      command: 'trace.convert',
+      result: { trace_id: traceId, span_count: 1, trace: { trace_id: traceId } },
+      warnings: [
+        {
+          code: 'trace_attributes_skipped',
+          message: 'Span 0011223344556677: exporter dropped 2 attributes.',
+        },
+      ],
+    });
+    expect(rootOutput.errors).toEqual([]);
+
+    const sameTrace = await runJson(directory, [
+      'trace',
+      'convert',
+      'trace.json',
+      '--output-file',
+      'trace.json',
+      '--force',
+    ]);
+
+    expect(sameTrace.document).toMatchObject({
+      ok: false,
+      error: { code: 'output_path_invalid', path: '--output-file' },
+    });
+
     await expect(readFile(join(directory, 'json'), 'utf8')).rejects.toMatchObject({
       code: 'ENOENT',
     });
@@ -493,12 +851,13 @@ describe('runCli', () => {
       'trace',
       'convert',
       'trace.json',
-      '--output',
+      '--output-file',
       'converted.json',
     ]);
 
     expect(fileOutput.exitCode).toBe(0);
     expect(fileOutput.output.join('')).toContain('converted.json');
+    expect(fileOutput.errors.join('')).toContain('Warning: Span 0011223344556677: exporter');
     expect(JSON.parse(await readFile(join(directory, 'converted.json'), 'utf8'))).toMatchObject({
       trace_id: traceId,
     });
@@ -544,6 +903,10 @@ describe('runCli', () => {
     ]);
 
     expect(rootReport.exitCode).toBe(0);
+    expect(JSON.parse(rootReport.output.join(''))).toMatchObject({
+      command: 'report',
+      result: { run_id: first.id, total_cases: 0, omitted_cases: 0 },
+    });
     expect(rootReport.output.join('')).toContain(`${first.id}.html`);
     await expect(readFile(join(directory, 'json'), 'utf8')).rejects.toMatchObject({
       code: 'ENOENT',
@@ -557,7 +920,7 @@ describe('runCli', () => {
       first.id,
       '--store',
       storePath,
-      '--output',
+      '--output-file',
       absoluteReportPath,
     ]);
 
@@ -568,18 +931,89 @@ describe('runCli', () => {
     const diff = await runCommand(directory, [
       'diff',
       first.id,
-      second.id,
+      'latest',
       '--store',
       storePath,
-      '--format',
+      '--output',
       'json',
     ]);
 
     expect(diff.exitCode).toBe(0);
     expect(JSON.parse(diff.output[0] ?? '')).toMatchObject({
-      summary: { baseRunId: first.id, candidateRunId: second.id },
+      command: 'diff',
+      result: { baseline_run_id: first.id, candidate_run_id: second.id, cases: [] },
     });
   });
+
+  it.each([
+    { argv: ['show', 'run', 'latest'], path: '<id>' },
+    { argv: ['report', 'latest'], path: '<run-id>' },
+    { argv: ['diff', 'latest', 'latest'], path: '<baseline-run-id>' },
+    { argv: ['eval', 'cancel', 'latest'], path: '<run-id>' },
+  ])('finds the project from a subfolder and says how to get a first run: $argv', async (call) => {
+    const root = await createFixtureProject();
+    const subfolder = join(root, 'src');
+    await mkdir(subfolder);
+    const run = await runJson(subfolder, call.argv);
+
+    expect(run.document).toMatchObject({
+      error: { code: 'resource_not_found', path: call.path },
+    });
+    expect(run.output.join('')).toContain('attest eval run --all');
+    expect(await readdir(subfolder)).toEqual([]);
+  });
+
+  it.each(['01ARZ3NDEKTSV4RRFFQ69G5FAA', '01ARZ3'])(
+    'reports the missing run %s the same way in every command',
+    async (runId) => {
+      const root = await createFixtureProject();
+
+      const calls = [
+        { argv: ['show', 'run', runId], path: '<id>' },
+        { argv: ['show', 'case', 'greets', '--run', runId], path: '--run' },
+        { argv: ['report', runId], path: '<run-id>' },
+        { argv: ['diff', 'latest', runId], path: '<candidate-run-id>' },
+        { argv: ['eval', 'cancel', runId], path: '<run-id>' },
+        { argv: ['eval', 'run', 'refund', '--baseline', runId], path: '--baseline' },
+      ];
+
+      await mkdir(join(root, '.attest'));
+
+      valueFromExit(
+        await Effect.runPromiseExit(
+          withStoreScope((owner) =>
+            Effect.gen(function* () {
+              const { runs } = yield* openStore(join(root, '.attest', 'runs.db'), owner);
+
+              const run = yield* runs.createRun({
+                schemaId: 'attest.project',
+                configHash: 'only',
+                configJson: '{}',
+              });
+
+              yield* runs.finalizeRun(run.id, 'completed');
+            }),
+          ),
+        ),
+      );
+
+      for (const { argv, path } of calls) {
+        const run = await runJson(root, argv);
+        expect(run.exitCode).toBe(2);
+        expect(run.document).toMatchObject({
+          error: {
+            code: 'resource_not_found',
+            message: `Run ${runId} was not found.`,
+            path,
+          },
+        });
+        expect(run.document).toHaveProperty(
+          'error.hint',
+          expect.stringContaining('`attest list runs`'),
+        );
+      }
+    },
+  );
 
   it('retrieves the schema id advertised by JSON help from the generated registry', async () => {
     const listed = await runJson(process.cwd(), ['schema', 'list']);
@@ -604,32 +1038,25 @@ describe('runCli', () => {
         schema: { $schema: 'https://json-schema.org/draft/2020-12/schema' },
       },
     });
+
+    for (const name of ['attest.agent', 'agent.json', 'agent']) {
+      const agent = await runJson(process.cwd(), ['schema', 'print', name]);
+      expect(agent.document).toMatchObject({ result: { file: 'agent.json', id: 'attest.agent' } });
+    }
+
+    const shared = await runJson(process.cwd(), ['schema', 'print', 'attest.agent-invocation']);
+    expect(shared.document).toMatchObject({
+      error: {
+        code: 'cli_usage',
+        details: { schema_ids: ['attest.agent-request', 'attest.agent-response'] },
+      },
+    });
+
     const missing = await runJson(process.cwd(), ['schema', 'print', 'missing']);
-    expect(missing.exitCode).toBe(1);
+    expect(missing.exitCode).toBe(2);
     expect(missing.document).toMatchObject({
       command: 'schema.print',
       error: { code: 'resource_not_found' },
     });
-  });
-
-  it('advertises positional common options without changing command-specific semantics', async () => {
-    const help = await runJson(process.cwd(), ['help']);
-
-    if (!help.document.ok) throw new Error('Expected help success.');
-    const { command } = parseWithSchemaSync(cliHelpSchema, help.document.result);
-
-    expect(command.options.map(({ name }) => name)).toEqual(
-      expect.arrayContaining(['output', 'project', 'non-interactive']),
-    );
-
-    const subcommands = new Map(
-      command.subcommands.map((subcommand) => [subcommand.name, subcommand]),
-    );
-
-    expect(subcommands.has('run')).toBe(false);
-    expect(subcommands.has('eval')).toBe(true);
-    expect(subcommands.get('diff')?.options.map(({ name }) => name)).toContain('format');
-    expect(subcommands.get('report')?.options.map(({ name }) => name)).toContain('output');
-    expect(subcommands.get('trace')?.options.map(({ name }) => name)).not.toContain('output');
   });
 });

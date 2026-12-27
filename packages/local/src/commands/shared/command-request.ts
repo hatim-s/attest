@@ -1,14 +1,17 @@
 import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
 import {
   parseWithSchema,
   COMMAND_REQUEST_SCHEMA_ID,
   commandRequestSchema,
+  IDENTIFIER_LIMIT,
+  isString,
   type CommandRequest,
 } from '@attest/contracts';
 
-import { LocalError } from '../../errors/index.js';
-import { schemaIssueDiagnostics } from '../../internal/schema-issue-diagnostics.js';
+import { LocalError, type CallerPath } from '../../errors/index.js';
 import { parseJsonText, readSourceText } from '../../internal/source-text.js';
+import { invalidRequest } from './invalid-request.js';
 
 type CommandRequestFor<TCommand extends CommandRequest['command']> = Extract<
   CommandRequest,
@@ -25,32 +28,72 @@ type ReadRequestDocumentOptions = ReadCommandRequestOptions & {
   hint: string;
 };
 
+/** Quotes what a document holds in a field, or says that it holds nothing fit to repeat. */
+// BOUNDARY: The field comes from an untrusted document and is only described.
+const describeHeaderValue = (value: unknown): string => {
+  if (value === undefined) return 'is missing';
+
+  return isString(value) && value.length <= IDENTIFIER_LIMIT
+    ? `is ${JSON.stringify(value)}`
+    : 'is not a name';
+};
+
+/**
+ * Checks the two fields that say which request a document is. The full schema is a union of every
+ * request, so a wrong name there fails with a list of all of them.
+ */
+// BOUNDARY: The document is untrusted JSON; the full schema validates it after this check.
+const assertRequestHeader = (command: string, value: unknown, source: CallerPath | undefined) => {
+  const fields = parseWithSchema(Schema.Record(Schema.String, Schema.Unknown), value);
+
+  if (!fields.ok) {
+    return Effect.fail(
+      new LocalError('cli_usage', 'The command request must be one JSON object.', {
+        path: source,
+        hint: `Start with \`{"schema": "${COMMAND_REQUEST_SCHEMA_ID}", "command": "${command}"}\`.`,
+      }),
+    );
+  }
+
+  const wrong = [
+    { field: 'schema', expected: COMMAND_REQUEST_SCHEMA_ID, elsewhere: '' },
+    {
+      field: 'command',
+      expected: command,
+      elsewhere: ' `attest help` lists every command, and each one reads its own request.',
+    },
+  ].find(({ expected, field }) => fields.value[field] !== expected);
+
+  if (wrong === undefined) return Effect.void;
+  const { elsewhere, expected, field } = wrong;
+
+  return Effect.fail(
+    new LocalError(
+      'cli_usage',
+      `\`${field}\` in the command request ${describeHeaderValue(fields.value[field])}.`,
+      { path: `/${field}`, hint: `Set \`${field}\` to \`${expected}\`.${elsewhere}` },
+    ),
+  );
+};
+
 /** Validates one command request document or flag draft and checks it targets `command`. */
 const parseCommandRequest = Effect.fn('parseCommandRequest')(
   // BOUNDARY: CLI command documents are untrusted JSON; commandRequestSchema validates the complete document and expected command discriminant.
   function* <TCommand extends CommandRequest['command']>(
     command: TCommand,
     value: unknown,
-    path: string | undefined,
+    source: CallerPath | undefined,
   ) {
+    yield* assertRequestHeader(command, value, source);
     const parsed = parseWithSchema(commandRequestSchema, value);
 
     if (!parsed.ok) {
-      return yield* new LocalError('cli_usage', 'The command request does not match its schema.', {
-        path,
-        hint: `Run \`attest help ${command.replaceAll('.', ' ')} --output json\` and repair the input.`,
-        details: { diagnostics: schemaIssueDiagnostics(parsed.error.issues) },
-      });
+      const { issues } = parsed.error;
+
+      return yield* invalidRequest({ command, document: value, issues, source });
     }
 
-    if (parsed.value.command !== command) {
-      return yield* new LocalError('cli_usage', 'The command request targets another command.', {
-        path: '/command',
-        hint: `Set \`command\` to \`${command}\`.`,
-      });
-    }
-
-    // SAFETY: The complete request schema passed and its command discriminant equals the generic command argument above.
+    // SAFETY: The complete request schema passed, and assertRequestHeader compared its command with the generic argument.
     return parsed.value as CommandRequestFor<TCommand>;
   },
 );

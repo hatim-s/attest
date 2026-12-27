@@ -1,6 +1,6 @@
 import { createLock } from './internal/promise-lock.js';
 import { canonicalTime } from '@attest/core/records';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchemaSync, type RunFailureReason } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -22,6 +22,7 @@ import {
   canonicalStringify,
   plannedCaseSelection,
   parsePageLimit,
+  isMetricError,
   type PageQuery,
   StoreError,
   type AttestStore,
@@ -282,7 +283,13 @@ class SqliteRunStore implements RunStore {
   // BOUNDARY: Untrusted execution and metric submissions are decoded with store owner schemas before persistence.
   recordCase = Effect.fn('SqliteRunStore.recordCase')(
     // BOUNDARY: Store submissions are decoded before opening the write transaction.
-    function* (this: SqliteRunStore, runId: string, execution: unknown, evaluations: unknown) {
+    function* (
+      this: SqliteRunStore,
+      runId: string,
+      execution: unknown,
+      evaluations: unknown,
+      effectiveInputHash?: string,
+    ) {
       const parsed = yield* storeDecode('Invalid case record.', () =>
         validateCaseRecordInput(execution, evaluations),
       );
@@ -291,7 +298,13 @@ class SqliteRunStore implements RunStore {
         this.#database
           .transaction()
           .execute((database) =>
-            recordCaseTransaction(database, runId, parsed.execution, parsed.evaluations),
+            recordCaseTransaction(
+              database,
+              runId,
+              parsed.execution,
+              parsed.evaluations,
+              effectiveInputHash,
+            ),
           ),
       ).pipe(Effect.uninterruptible);
     }.bind(this),
@@ -299,26 +312,30 @@ class SqliteRunStore implements RunStore {
 
   /** Finalizes once; same-status calls return the stored record for retry-safe acknowledgement. */
   finalizeRun = Effect.fn('SqliteRunStore.finalizeRun')(
-    function* (this: SqliteRunStore, runId: string, status: Exclude<RunStatus, 'running'>) {
-      yield* storeCall('WRITE_FAILED', 'Could not finalize the run.', async () =>
+    function* (
+      this: SqliteRunStore,
+      runId: string,
+      status: Exclude<RunStatus, 'running'>,
+      reason?: RunFailureReason,
+    ) {
+      return yield* storeCall('WRITE_FAILED', 'Could not finalize the run.', async () =>
         this.#database.transaction().execute(async (database) => {
-          const run = await database
-            .selectFrom('runs')
-            .select('status')
-            .where('id', '=', runId)
-            .executeTakeFirst();
+          const row = await selectRunRow(database, runId).executeTakeFirst();
 
-          if (!run) throw new StoreError('RUN_NOT_FOUND', `Run ${runId} was not found.`);
+          if (!row) throw new StoreError('RUN_NOT_FOUND', `Run ${runId} was not found.`);
 
-          if (run.status !== 'running') {
-            if (run.status === status) return;
+          if (row.status !== 'running') {
+            if (row.status === status) {
+              const summaryOf = await summarizeRuns(database, [runId]);
+
+              return toRunRecord(row, summaryOf(runId));
+            }
+
             throw new StoreError(
               'RUN_FINALIZED',
-              `Run ${runId} is already finalized as ${run.status}.`,
+              `Run ${runId} is already finalized as ${row.status}.`,
             );
           }
-
-          const row = await selectRunRow(database, runId).executeTakeFirstOrThrow();
 
           const finishedAt = new Date().toISOString();
           await finalizeSuiteTotals(database, {
@@ -326,21 +343,23 @@ class SqliteRunStore implements RunStore {
             status,
             finishedAt,
           });
-          const summaryOf = await summarizeRuns(database, [runId]);
+          const totalsOf = await summarizeRuns(database, [runId]);
+          const totals = totalsOf(runId);
+          const stored = reason === undefined ? totals.summary : { ...totals.summary, reason };
 
-          await database
-            .updateTable('runs')
-            .set({
-              status,
-              finished_at: finishedAt,
-              summary_json: canonicalStringify(summaryOf(runId)),
-            })
-            .where('id', '=', runId)
-            .execute();
+          const finalized = {
+            status,
+            finished_at: finishedAt,
+            summary_json: canonicalStringify(stored),
+          };
+
+          // Decode inside the transaction, so a committed finalization needs no extra read-back.
+          const record = toRunRecord({ ...row, ...finalized }, totals);
+          await database.updateTable('runs').set(finalized).where('id', '=', runId).execute();
+
+          return record;
         }),
       ).pipe(Effect.uninterruptible);
-
-      return yield* this.getRun(runId);
     }.bind(this),
   );
 
@@ -363,7 +382,7 @@ class SqliteRunStore implements RunStore {
     function* (this: SqliteRunStore, rows: RunsTable[]) {
       const terminal = rows.filter((row) => row.status !== 'running');
 
-      const summaryOf = yield* readStore(() =>
+      const totalsOf = yield* readStore(() =>
         summarizeRuns(
           this.#database,
           terminal.map((row) => row.id),
@@ -371,7 +390,7 @@ class SqliteRunStore implements RunStore {
       );
 
       return (row: RunsTable) =>
-        toRunRecord(row, row.status === 'running' ? undefined : summaryOf(row.id));
+        toRunRecord(row, row.status === 'running' ? undefined : totalsOf(row.id));
     }.bind(this),
   );
 
@@ -469,7 +488,7 @@ class SqliteRunStore implements RunStore {
   );
 
   /**
-   * Reads what a comparison needs in one statement, never touching the request, response or trace.
+   * Reads verdicts and metric scores without loading the case request, response or trace.
    * `verdict` sits after those blobs in a case row, so it must come from idx_cases_window.
    */
   listDiffCases = Effect.fn('SqliteRunStore.listDiffCases')(
@@ -500,7 +519,27 @@ class SqliteRunStore implements RunStore {
           .execute(),
       );
 
-      return yield* storeDecode('Could not decode comparison cases.', () => toDiffCases(rows));
+      // Fetch turn evidence once per story, rather than repeating it for each metric row.
+      const storyIds = new Set(
+        rows.flatMap(({ id, metric_name }) => (/^\d+:/u.test(metric_name ?? '') ? [id] : [])),
+      );
+
+      const stories =
+        storyIds.size === 0
+          ? []
+          : yield* readStore(() =>
+              this.#database
+                .selectFrom('cases')
+                .select(['id', 'diagnostics_json'])
+                .where(
+                  sql<boolean>`id IN (SELECT value FROM json_each(${JSON.stringify([...storyIds])}))`,
+                )
+                .execute(),
+            );
+
+      return yield* storeDecode('Could not decode comparison cases.', () =>
+        toDiffCases(rows, stories),
+      );
     }.bind(this),
   );
 
@@ -618,7 +657,8 @@ class SqliteRunStore implements RunStore {
               passed: caseMetrics.filter(
                 (metric) => metric.status === 'evaluated' && metric.pass === 1,
               ).length,
-              errors: caseMetrics.filter((metric) => metric.status === 'error').length,
+              errors: caseMetrics.filter((metric) => isMetricError(toMetricEvaluation(metric)))
+                .length,
             },
           };
 

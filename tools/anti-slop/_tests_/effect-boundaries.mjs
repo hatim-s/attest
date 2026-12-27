@@ -179,7 +179,7 @@ assert.deepEqual(
 );
 const files = new Set();
 for (const entry of effectRoots) {
-  assert.match(entry.file, /^(packages|tools)\/.+\.[cm]?[jt]sx?$/);
+  assert.match(entry.file, /^(packages|scripts|tools)\/.+\.[cm]?[jt]sx?$/);
   assert.doesNotMatch(entry.file, /[*?{}!]/);
   assert.ok(!files.has(entry.file), 'One ownership entry per file');
   files.add(entry.file);

@@ -132,7 +132,7 @@ const publishPreparedTransaction = Effect.fn('publishPreparedTransaction')(funct
           'project_recovery_required',
           'Transaction refused to overwrite a path changed after staging.',
           {
-            path: entry.path,
+            file: entry.path,
             details: { transaction_id: prepared.journal.transaction_id },
           },
         ),

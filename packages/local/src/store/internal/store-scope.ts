@@ -103,6 +103,7 @@ class StoreScope {
   static use<A, E, R>(
     this: void,
     use: (owner: StoreScope) => Effect.Effect<A, E, R>,
+    onCleanupWarning?: (cause: Cause.Cause<StoreError>) => void,
   ): Effect.Effect<A, E | StoreError, R> {
     return Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
@@ -114,6 +115,12 @@ class StoreScope {
         yield* Scope.close(owner.#scope, primary);
         owner.#state = 'closed';
         owner.#stores.clear();
+
+        if (Exit.isFailure(owner.#cleanup) && onCleanupWarning !== undefined) {
+          onCleanupWarning(owner.#cleanup.cause);
+
+          if (Exit.isSuccess(primary)) return primary.value;
+        }
 
         if (Exit.isSuccess(primary) && Exit.isFailure(owner.#cleanup)) {
           return yield* Effect.fail(

@@ -1,4 +1,6 @@
 import * as Effect from 'effect/Effect';
+import { ensureStateDirectoryFor } from './state-directory.js';
+import { LocalError, type LocalErrorCode } from '../errors/index.js';
 import { anchoredCall } from '../internal/open-anchored.js';
 import { lstat, mkdir, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
@@ -27,7 +29,31 @@ const isProjectPath = (root: string, candidate: string): boolean => {
   );
 };
 
-/** Maps an absolute path through its nearest existing ancestor without resolving the final entry. */
+/**
+ * Resolves the links in the folders of an absolute path. Its missing folders and its final entry
+ * keep the names they were given. `folder` is the nearest folder that exists.
+ */
+const resolveExistingFolders = Effect.fn('resolveExistingFolders')(function* (path: string) {
+  const missing = [basename(path)];
+  let folder = dirname(path);
+
+  while (true) {
+    const found = yield* Effect.result(anchoredCall('realpath', folder, () => realpath(folder)));
+
+    if (found._tag === 'Success')
+      return { folder: found.success, path: resolve(found.success, ...missing) };
+
+    const parent = dirname(folder);
+
+    if (found.failure.code !== 'ENOENT' || parent === folder)
+      return yield* Effect.fail(found.failure);
+
+    missing.unshift(basename(folder));
+    folder = parent;
+  }
+});
+
+/** Maps an absolute path to one relative to the root, without resolving the final entry. */
 const relativeFromAbsolute = Effect.fn('relativeFromAbsolute')(function* <E extends Error>(
   resolvedRoot: string,
   path: string,
@@ -37,27 +63,7 @@ const relativeFromAbsolute = Effect.fn('relativeFromAbsolute')(function* <E exte
     return yield* Effect.fail(options.problem('invalid'));
   }
 
-  const suffix = [basename(path)];
-  let ancestor = dirname(path);
-  let resolvedAncestor: string | undefined;
-
-  while (resolvedAncestor === undefined) {
-    const result = yield* Effect.result(
-      anchoredCall('realpath', ancestor, () => realpath(ancestor)),
-    );
-
-    if (result._tag === 'Success') resolvedAncestor = result.success;
-    else {
-      if (result.failure.code !== 'ENOENT') return yield* Effect.fail(result.failure);
-      const parent = dirname(ancestor);
-
-      if (parent === ancestor) return yield* Effect.fail(options.problem('outside'));
-      suffix.unshift(basename(ancestor));
-      ancestor = parent;
-    }
-  }
-
-  const candidate = resolve(resolvedAncestor, ...suffix);
+  const { path: candidate } = yield* resolveExistingFolders(path);
 
   if (!isProjectPath(resolvedRoot, candidate))
     return yield* Effect.fail(options.problem('outside'));
@@ -137,4 +143,54 @@ const resolveContainedPath = Effect.fn('resolveContainedPath')(function* <E exte
   return candidate;
 });
 
-export { isProjectPath, resolveContainedPath, type ContainedPathProblem };
+type PrepareProjectFileOptions = {
+  allowAbsolute?: boolean;
+  createDirectories?: boolean;
+  errorCode: LocalErrorCode;
+  message: string;
+};
+
+/**
+ * Resolves one project-controlled file for eval state or output, creating missing parent
+ * directories when asked. Every failure, including filesystem errors, becomes the caller's
+ * error so no path detail beyond the configured value reaches the user.
+ */
+const prepareProjectFile = Effect.fn('prepareProjectFile')(function* (
+  projectRoot: string,
+  configuredPath: string,
+  options: PrepareProjectFileOptions,
+) {
+  const unsafe = (): LocalError =>
+    new LocalError(options.errorCode, options.message, { file: configuredPath });
+
+  const prepare = options.createDirectories
+    ? ensureStateDirectoryFor(projectRoot, configuredPath)
+    : Effect.void;
+
+  return yield* prepare.pipe(
+    Effect.andThen(
+      resolveContainedPath(projectRoot, configuredPath, {
+        allowAbsolute: options.allowAbsolute,
+        createDirectories: options.createDirectories,
+        expect: 'file',
+        problem: unsafe,
+      }),
+    ),
+    Effect.mapError((error) =>
+      error instanceof LocalError
+        ? error
+        : new LocalError(options.errorCode, options.message, {
+            file: configuredPath,
+            cause: error,
+          }),
+    ),
+  );
+});
+
+export {
+  isProjectPath,
+  prepareProjectFile,
+  resolveContainedPath,
+  resolveExistingFolders,
+  type ContainedPathProblem,
+};

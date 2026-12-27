@@ -1,3 +1,4 @@
+import { streamFormatSchema } from '@attest/contracts';
 import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
@@ -5,10 +6,14 @@ import type { CommandRequest } from '@attest/contracts';
 import type { CurlImportFields } from '@attest/local/agent';
 import { Option, type Command } from 'commander';
 
+import { AttestCliError } from '../../errors/cli-error.js';
+import { optionFlag } from '../../errors/caller-path.js';
 import { setMutationHelp } from '../../help/command-help.js';
 import {
   addMutationOptions,
   collect,
+  HELP_OPTION,
+  isSharedOption,
   mutationRequestFields,
   outputFormat,
   type MutationCliOptions,
@@ -29,28 +34,55 @@ import {
 type ImportOptions = MutationCliOptions &
   Omit<CurlFlags, 'agentId' | 'dryRun' | 'expectedProjectHash' | 'source' | 'yes'> & {
     as?: string;
+    replace?: boolean;
     type?: 'curl' | 'json';
   };
+
+/** What a JSON import reads besides the options every command has. */
+const JSON_IMPORT_OPTIONS: ReadonlySet<string> = new Set(['type', 'as', 'name', 'replace']);
+
+/** Refuses the options that describe a cURL request, which a JSON agent file would ignore. */
+const assertJsonImportOptions = Effect.fn('assertJsonImportOptions')(function* (command: Command) {
+  const flags = command.options
+    .filter(
+      (option) =>
+        command.getOptionValueSource(option.attributeName()) === 'cli' &&
+        !isSharedOption(option) &&
+        !JSON_IMPORT_OPTIONS.has(option.name()),
+    )
+    .map(optionFlag);
+
+  if (flags.length === 0) return;
+
+  return yield* new AttestCliError(
+    'cli_usage',
+    `This source is read as JSON, which does not take ${flags.join(', ')}.`,
+    {
+      path: flags[0],
+      hint: 'Pass --type curl if the source holds a cURL command. A JSON agent file holds these settings itself.',
+    },
+  );
+});
 
 /** Guided imports re-ask for body mappings this many times before failing. */
 const MAX_IMPORT_ATTEMPTS = 3;
 
 /** Registers `agent import` for a canonical JSON resource or a mapped cURL request. */
 const registerAgentImportCommand = (agent: Command, context: CommandContext): void => {
-  const importCommand = addMutationOptions(
-    agent
-      .command('import')
-      .description('Import one canonical JSON resource or safely mapped cURL request.')
-      .argument('[path|url|-]', 'JSON resource, local cURL file, URL, or stdin'),
-  )
-    .option('--as <agent-id>', 'imported agent id')
-    .addOption(new Option('--type <type>', 'import type').choices(['json', 'curl']))
-    .option('--name <name>', 'override the imported display name')
-    .option(
-      '--map-body <target=input>',
-      'replace one JSON body pointer with an input pointer',
-      collect,
+  const importCommand = agent
+    .command('import')
+    .description('Import one canonical JSON resource or safely mapped cURL request.')
+    .argument('[source]', 'agent JSON file or URL, cURL file, or - for stdin')
+    .optionsGroup('What to import:')
+    .addOption(
+      new Option(
+        '--type <type>',
+        'what the source holds; without it, a .curl file is curl and anything else is json',
+      ).choices(['json', 'curl']),
     )
+    .option('--as <agent-id>', 'imported agent id')
+    .optionsGroup('Secrets in a cURL request:')
+    .option('--bearer-env <source>', 'read the bearer token from an environment variable')
     .option(
       '--header-env <header=source>',
       'replace a captured header with an env reference',
@@ -61,10 +93,30 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
       'replace a captured query value with an env reference',
       collect,
     )
-    .option('--response-pointer <pointer>', 'foreign response result JSON Pointer')
-    .option('--error-pointer <pointer>', 'foreign response error JSON Pointer')
-    .option('--trace-pointer <pointer>', 'foreign response trace JSON Pointer')
+    .option(
+      '--allow-literal <name>',
+      'keep a captured value that is not a secret although its name looks like one; repeatable',
+      collect,
+    )
+    .optionsGroup('Mapping the request and reply:')
+    .option(
+      '--map-body <target=input>',
+      'body field to fill from the case input: /question= sends the whole input, /question=/name one field of it; repeatable',
+      collect,
+    )
+    .addOption(
+      new Option('--stream-format <format>', 'import a streaming endpoint').choices(
+        streamFormatSchema.literals,
+      ),
+    )
+    .option(
+      '--response-pointer <pointer>',
+      'field of the reply that holds the answer (default /answer)',
+    )
+    .option('--error-pointer <pointer>', 'field of the reply that holds an error')
+    .option('--trace-pointer <pointer>', 'field of the reply that holds a trace')
     .option('--remote-job-id-pointer <pointer>', 'foreign response job-id evidence pointer')
+    .optionsGroup('Polling:')
     .option('--poll-job-id-pointer <pointer>', 'submission job-id JSON Pointer')
     .option('--poll-status-url-pointer <pointer>', 'submission status-URL JSON Pointer')
     .option('--poll-status-url-template <url>', 'same-origin status URL with {{job_id}}')
@@ -74,14 +126,21 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
     .option('--poll-minimum-interval <duration>', 'minimum polling interval')
     .option('--poll-maximum-interval <duration>', 'maximum polling interval')
     .option('--idempotency-header <name>', 'stable submission idempotency header')
+    .optionsGroup('Timeouts, retries and limits:')
     .option('--connect-timeout <duration>', 'DNS/connect timeout')
     .option('--first-byte-timeout <duration>', 'response-header timeout')
     .option('--body-timeout <duration>', 'response body idle timeout')
     .option('--attempt-timeout <duration>', 'whole direct or polling attempt timeout')
-    .option('--request-cap-bytes <bytes>', 'maximum materialized request bytes')
-    .option('--response-cap-bytes <bytes>', 'maximum response body bytes')
     .option('--retries <count>', 'safe transport retry count')
     .option('--retry-delay <duration>', 'fixed transport retry delay')
+    .option('--request-cap-bytes <bytes>', 'maximum materialized request bytes')
+    .option('--response-cap-bytes <bytes>', 'maximum response body bytes')
+    .optionsGroup('Saving and output:')
+    .option('--name <name>', 'override the imported display name')
+    .option('--replace', 'replace the definition, reset omitted fields, and keep test references');
+
+  addMutationOptions(importCommand)
+    .helpOption(...HELP_OPTION)
     .action((source: string | undefined, options: ImportOptions, command: Command) =>
       context.submit(
         Effect.gen(function* () {
@@ -129,7 +188,7 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
 
           const importSource = yield* requiredInput(
             source,
-            { path: '<path|url|->', question: 'Agent import source: ' },
+            { path: '<source>', question: 'Agent import source: ' },
             prompt,
           );
 
@@ -140,11 +199,14 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
           );
 
           if ((options.type ?? (/\.curl$/iu.test(importSource) ? 'curl' : 'json')) === 'json') {
+            yield* assertJsonImportOptions(command);
+
             let request: Extract<CommandRequest, { command: 'agent.import' }> = {
               ...mutationRequestFields('agent.import', options),
+              replace: options.replace,
               source: importSource,
               source_type: 'json',
-              as: importId,
+              agent_id: importId,
             };
 
             if (options.name !== undefined) request = { ...request, name: options.name };
@@ -198,9 +260,13 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
     );
 
   setMutationHelp(importCommand, {
+    constraints: [
+      'Fields are JSON pointers such as /question here. Only `attest agent add` takes {{input/question}}.',
+    ],
     examples: [
       'attest agent import ./agent.json --type json --as support',
-      'attest agent import request.curl --type curl --as support --map-body /prompt=/question --response-pointer /answer',
+      'attest agent import request.curl --as support --map-body /question=',
+      'attest agent import request.curl --as support --map-body /prompt=/question --response-pointer /reply/text',
       'attest agent import --from-json ./agent-import.json --output json',
     ],
     options: {

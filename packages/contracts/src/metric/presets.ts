@@ -37,12 +37,13 @@ const METRIC_PRESETS = [
     schema: METRIC_PRESET_SCHEMA_ID,
     id: 'output-equals',
     name: 'Output equals',
-    description: 'Require one output or expected-data path to equal a JSON value.',
-    required_inputs: ['value'],
-    configurable_fields: ['path'],
+    description:
+      'Compare output with the case expected value by default, or a chosen value or path.',
+    required_inputs: [],
+    configurable_fields: ['path', 'value', 'value_from'],
     definition: {
       kind: 'assertion',
-      assertions: [{ equals: { path: '$.output', value: null } }],
+      assertions: [{ equals: { path: '$.output', value_from: '$.expected' } }],
     },
   },
   {
@@ -50,12 +51,12 @@ const METRIC_PRESETS = [
     id: 'output-contains',
     name: 'Output contains',
     description:
-      'Require one output path to contain a string substring or deep-equal array member.',
-    required_inputs: ['value'],
-    configurable_fields: ['path'],
+      'Require output to contain the case expected value by default, or a chosen value or path.',
+    required_inputs: [],
+    configurable_fields: ['path', 'value', 'value_from'],
     definition: {
       kind: 'assertion',
-      assertions: [{ contains: { path: '$.output', value: '' } }],
+      assertions: [{ contains: { path: '$.output', value_from: '$.expected' } }],
     },
   },
   {
@@ -164,8 +165,20 @@ const METRIC_PRESETS = [
   },
 ] satisfies MetricPreset[];
 
+/** True for a preset that works as it is, because it compares the output with the expected value. */
+const comparesWithExpected = ({ definition, required_inputs: inputs }: MetricPreset): boolean =>
+  inputs.length === 0 &&
+  definition.kind === 'assertion' &&
+  definition.assertions.some((check) => {
+    if (!('equals' in check) && !('contains' in check)) return false;
+    const operand = 'equals' in check ? check.equals : check.contains;
+
+    return 'value_from' in operand && operand.value_from === '$.expected';
+  });
+
 export {
   METRIC_PRESETS,
+  comparesWithExpected,
   metricPresetIdSchema,
   metricPresetSchema,
   type MetricPreset,

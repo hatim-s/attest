@@ -78,6 +78,19 @@ describe('runTabularImportAdapter', () => {
     expect(json.details).toMatchObject({ diagnostics: [{ row: 1 }, { row: 2 }] });
   });
 
+  it('names each problem with its place once, and each repair once in the hint', async () => {
+    const source = await writeSource('cases.csv', 'id,input\na,yes\nb\nc,no,x\n');
+    const error = await importFailure({ source });
+
+    expect(error.details).toMatchObject({
+      diagnostics: [
+        { location: 'row 3', message: 'CSV row has 1 fields but the header has 2.' },
+        { location: 'row 4', message: 'CSV row has 3 fields but the header has 2.' },
+      ],
+    });
+    expect(error.hint).toBe('Add or remove delimiters so every row matches the header width.');
+  });
+
   it('rejects malformed UTF-8 and oversized stdin without reading past the limit', async () => {
     const invalid = await importFailure({
       importOptions: { format: 'jsonl' },
@@ -107,6 +120,23 @@ describe('runTabularImportAdapter', () => {
     expect(oversized.details).toMatchObject({ diagnostics: [{ code: 'import_size_limit' }] });
     expect(consumedPastLimit).toBe(false);
   });
+});
+
+describe('format options', () => {
+  it.each([
+    ['cases.jsonl', { parse_json: ['/tags'] }, '/import/parse_json'],
+    ['cases.json', { parse_json: ['/tags'] }, '/import/parse_json'],
+    ['cases.csv', { records_pointer: '/cases' }, '/import/records_pointer'],
+  ])(
+    'refuses an option that %s cannot use before it opens the file',
+    async (source, importOptions, path) => {
+      // The file does not exist, so reading it first would report that instead.
+      expect(await importFailure({ importOptions, source })).toMatchObject({
+        code: 'cli_usage',
+        path,
+      });
+    },
+  );
 });
 
 describe('collectBoundedImportSource', () => {

@@ -65,7 +65,7 @@ describe('agent mutation confirmation', () => {
           schema: COMMAND_REQUEST_SCHEMA_ID,
           command: 'agent.remove',
           agent_id: 'support',
-          detach: true,
+          cascade: true,
         },
         workingDirectory: root,
       }),
@@ -94,6 +94,7 @@ describe('agent mutation confirmation', () => {
 
     const commit = Effect.runPromiseExit(
       mutationResult({
+        agentId: 'agent',
         candidate,
         confirmation: { interactive: false, requireExplicit: false },
         loaded,

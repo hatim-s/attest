@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { tryPromiseClassify } from '@attest/contracts';
-import { LocalError } from '@attest/local';
+import { LocalError, type CallerPath } from '@attest/local';
 import { AttestCliError } from '../../errors/cli-error.js';
 import type { CliPrompt } from './cli-interaction.js';
 
@@ -13,7 +13,7 @@ type PromptContext = {
 
 type RequiredInput = {
   /** Flag or argument named in the missing-input error, such as `--agent` or `<test-id>`. */
-  path: string;
+  path: CallerPath;
   question: string;
 };
 
