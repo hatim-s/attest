@@ -131,7 +131,9 @@ describe('createPiHandler', () => {
       const result = await Effect.runPromise(
         handler(invocation, { signal: new AbortController().signal }),
       );
-      expect(result.error).toEqual({ code: 'pi_agent_failed', message: '--mock-fail requested' });
+      expect(result).toMatchObject({
+        error: { code: 'pi_agent_failed', message: '--mock-fail requested' },
+      });
       expect(warnings).toHaveBeenCalledWith('Pi process cleanup could not be confirmed.');
     } finally {
       warnings.mockRestore();
