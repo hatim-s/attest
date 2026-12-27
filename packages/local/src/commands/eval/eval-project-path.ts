@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
-import { lstat, readdir } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, lstat, readdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
 import { StoreError } from '@attest/core';
@@ -7,6 +8,7 @@ import { StoreError } from '@attest/core';
 import { PROJECT_STORE_PATH } from '../../project/project-store-path.js';
 import { LocalError, type LocalErrorCode } from '../../errors/index.js';
 import { errnoCode } from '../../internal/errno-code.js';
+import { runStoreError } from '../../store/internal/store-diagnostics.js';
 import { openStore, type StoreScope } from '../../store/index.js';
 import { resolveContainedPath } from '../../project/project-path.js';
 
@@ -35,14 +37,24 @@ const prepareEvalProjectFile = Effect.fn('prepareEvalProjectFile')(function* (
     createDirectories: options.createDirectories,
     expect: 'file',
     problem: unsafe,
-  }).pipe(Effect.mapError((error) => (error instanceof LocalError ? error : unsafe())));
+  }).pipe(
+    Effect.mapError((error) =>
+      error instanceof LocalError
+        ? error
+        : new LocalError(options.errorCode, options.message, {
+            path: configuredPath,
+            cause: error,
+          }),
+    ),
+  );
 });
 
 /** Keeps filesystem failures in the store's typed error channel. */
 const boundaryCall = <A>(operation: () => Promise<A>) =>
   Effect.tryPromise({
     try: operation,
-    catch: (cause) => new StoreError('WRITE_FAILED', 'Eval store boundary operation failed.', { cause }),
+    catch: (cause) =>
+      new StoreError('WRITE_FAILED', 'Eval store boundary operation failed.', { cause }),
   });
 
 /** Inspects an optional entry without following symlinks. */
@@ -64,7 +76,10 @@ const checkStrandedStore = Effect.fn('checkStrandedStore')(function* (projectRoo
 
   for (const entry of entries) {
     if (!entry.isDirectory() || !legacyDirectoryName.test(entry.name)) continue;
-    const oldStore = yield* statIfPresent(join(projectRoot, entry.name, basename(PROJECT_STORE_PATH)));
+
+    const oldStore = yield* statIfPresent(
+      join(projectRoot, entry.name, basename(PROJECT_STORE_PATH)),
+    );
 
     if (oldStore?.isFile()) {
       return yield* Effect.fail(
@@ -79,35 +94,49 @@ const checkStrandedStore = Effect.fn('checkStrandedStore')(function* (projectRoo
 });
 
 /** Opens the canonical store in place and verifies that its parent directory stayed put. */
-const openEvalProjectStore = Effect.fn('openEvalProjectStore')(function* (
-  projectRoot: string,
-  owner: StoreScope,
-) {
-  yield* checkStrandedStore(projectRoot);
+const openEvalProjectStore = Effect.fn('openEvalProjectStore')(
+  function* (projectRoot: string, owner: StoreScope) {
+    yield* checkStrandedStore(projectRoot);
 
-  const storePath = yield* prepareEvalProjectFile(projectRoot, PROJECT_STORE_PATH, {
-    createDirectories: true,
-    errorCode: 'run_failed',
-    message: 'The eval run store is not a safe project file.',
-  });
+    const storePath = yield* prepareEvalProjectFile(projectRoot, PROJECT_STORE_PATH, {
+      createDirectories: true,
+      errorCode: 'run_failed',
+      message: 'The eval run store is not a safe project file.',
+    }).pipe(
+      Effect.mapError((error) =>
+        error.cause === undefined
+          ? error
+          : runStoreError(join(projectRoot, PROJECT_STORE_PATH), error),
+      ),
+    );
 
-  const directory = dirname(storePath);
+    const directory = dirname(storePath);
 
-  const changed = () =>
-    new LocalError('run_failed', 'The eval store directory changed during opening.', {
-      path: storePath,
-    });
+    const changed = () =>
+      new LocalError('run_failed', 'The eval store directory changed during opening.', {
+        path: storePath,
+      });
 
-  const before = yield* boundaryCall(() => lstat(directory, { bigint: true }));
+    const before = yield* boundaryCall(() => lstat(directory, { bigint: true }));
 
-  if (!before.isDirectory()) return yield* Effect.fail(changed());
-  const store = yield* openStore(storePath, owner);
-  const after = yield* boundaryCall(() => lstat(directory, { bigint: true }));
+    if (!before.isDirectory()) return yield* Effect.fail(changed());
+    yield* boundaryCall(() => access(directory, constants.W_OK));
+    const store = yield* openStore(storePath, owner);
+    const after = yield* boundaryCall(() => lstat(directory, { bigint: true }));
 
-  if (!after.isDirectory() || before.dev !== after.dev || before.ino !== after.ino)
-    return yield* Effect.fail(changed());
+    if (!after.isDirectory() || before.dev !== after.dev || before.ino !== after.ino)
+      return yield* Effect.fail(changed());
 
-  return store;
-});
+    return store;
+  },
+  (effect, projectRoot) =>
+    effect.pipe(
+      Effect.mapError((error) =>
+        error instanceof StoreError
+          ? runStoreError(join(projectRoot, PROJECT_STORE_PATH), error)
+          : error,
+      ),
+    ),
+);
 
 export { openEvalProjectStore, prepareEvalProjectFile };

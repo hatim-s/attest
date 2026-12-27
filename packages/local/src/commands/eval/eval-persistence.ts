@@ -4,7 +4,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { open, rename, unlink } from 'node:fs/promises';
 
 import { AGENT_PROTOCOL, EVAL_RUN_SCHEMA_ID, type AgentRequest } from '@attest/contracts';
-import { diffRuns, type AttestStore, type RunDiff, type StoredCaseExecution } from '@attest/core';
+import {
+  diffRuns,
+  StoreError,
+  type AttestStore,
+  type RunDiff,
+  type StoredCaseExecution,
+} from '@attest/core';
 import {
   toStoredCaseExecution,
   type EvalArtifactWriter,
@@ -14,6 +20,8 @@ import {
 } from '@attest/runtime';
 
 import { LocalError } from '../../errors/index.js';
+import { PROJECT_STORE_PATH } from '../../project/project-store-path.js';
+import { storeProblemMessage } from '../../store/internal/store-diagnostics.js';
 import { prepareOutputFile } from '../../internal/output-path.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 
@@ -21,86 +29,94 @@ import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 const createEvalPersistenceAdapter = (
   store: AttestStore,
   cases: readonly ResolvedEvalCaseInput[] = [],
-): EvalPersistenceAdapter<ResolvedEvalCaseInput> => ({
-  createRun: (run) =>
-    Effect.gen(function* () {
-      let labels: NonNullable<Parameters<AttestStore['runs']['createRun']>[0]['labels']> = {
-        kind: 'eval',
-        snapshot_hash: run.snapshot_hash,
-      };
+  storePath = PROJECT_STORE_PATH,
+): EvalPersistenceAdapter<ResolvedEvalCaseInput> => {
+  const describeFailure = (error: StoreError) =>
+    new StoreError('WRITE_FAILED', storeProblemMessage(storePath, error), { cause: error });
 
-      if (cases.some((entry) => entry.case.story !== undefined))
-        labels = { ...labels, stories: 'true' };
+  return {
+    createRun: (run) =>
+      Effect.gen(function* () {
+        let labels: NonNullable<Parameters<AttestStore['runs']['createRun']>[0]['labels']> = {
+          kind: 'eval',
+          snapshot_hash: run.snapshot_hash,
+        };
 
-      if (run.snapshot.first_turn_only) labels = { ...labels, first_turn_only: 'true' };
+        if (cases.some((entry) => entry.case.story !== undefined))
+          labels = { ...labels, stories: 'true' };
 
-      if (run.snapshot.selection !== undefined) {
-        labels = { ...labels, selection_total: String(run.snapshot.selection.total_cases) };
-        labels = { ...labels, selection_selected: String(run.snapshot.selection.selected_cases) };
-      }
+        if (run.snapshot.first_turn_only) labels = { ...labels, first_turn_only: 'true' };
 
-      let createdRun: Parameters<AttestStore['runs']['createRun']>[0] = {
-        schemaId: EVAL_RUN_SCHEMA_ID,
-        configHash: run.snapshot_hash,
-        configJson: JSON.stringify(run),
-        labels,
-      };
+        if (run.snapshot.selection !== undefined) {
+          labels = { ...labels, selection_total: String(run.snapshot.selection.total_cases) };
+          labels = { ...labels, selection_selected: String(run.snapshot.selection.selected_cases) };
+        }
 
-      if (run.git?.commit !== undefined) {
-        createdRun = { ...createdRun, gitSha: run.git.commit };
-      }
+        let createdRun: Parameters<AttestStore['runs']['createRun']>[0] = {
+          schemaId: EVAL_RUN_SCHEMA_ID,
+          configHash: run.snapshot_hash,
+          configJson: JSON.stringify(run),
+          labels,
+        };
 
-      if (run.git?.branch !== undefined) {
-        createdRun = { ...createdRun, gitBranch: run.git.branch };
-      }
+        if (run.git?.commit !== undefined) {
+          createdRun = { ...createdRun, gitSha: run.git.commit };
+        }
 
-      yield* store.runs.createRun(createdRun, { id: run.run_id, createdAt: run.created_at });
-    }),
-  recordCase: (runId, record) =>
-    Effect.gen(function* () {
-      if (record.kind === 'executed') {
-        yield* store.runs.recordCase(runId, toStoredCaseExecution(record.execution), [
-          ...record.metrics,
-        ]);
+        if (run.git?.branch !== undefined) {
+          createdRun = { ...createdRun, gitBranch: run.git.branch };
+        }
 
-        return;
-      }
+        yield* store.runs
+          .createRun(createdRun, { id: run.run_id, createdAt: run.created_at })
+          .pipe(Effect.mapError(describeFailure));
+      }),
+    recordCase: (runId, record) =>
+      Effect.gen(function* () {
+        if (record.kind === 'executed') {
+          yield* store.runs.recordCase(runId, toStoredCaseExecution(record.execution), [
+            ...record.metrics,
+          ]);
 
-      const payload = record.resolved_case.payload;
+          return;
+        }
 
-      let request: AgentRequest = {
-        protocol: AGENT_PROTOCOL,
-        run_id: runId,
-        case_id: payload.case_id,
-        input: payload.case.input,
-      };
+        const payload = record.resolved_case.payload;
 
-      if (payload.case.params !== undefined) {
-        request = { ...request, params: payload.case.params };
-      }
+        let request: AgentRequest = {
+          protocol: AGENT_PROTOCOL,
+          run_id: runId,
+          case_id: payload.case_id,
+          input: payload.case.input,
+        };
 
-      const skippedExecution: StoredCaseExecution = {
-        attempts: [],
-        caseId: payload.case_id,
-        diagnostics: {},
-        durationMs: record.normalized.duration_ms,
-        errorCode: record.error.code,
-        errorMessage: record.error.message,
-        expectedMetrics: payload.metrics.map(({ metric }) => metric.id),
-        outcome: record.normalized.outcome === 'cancelled' ? 'cancelled' : 'invocation_error',
-        request,
-        startedAt: record.normalized.started_at,
-        suiteName: payload.test_id,
-        warnings: [],
-      };
+        if (payload.case.params !== undefined) {
+          request = { ...request, params: payload.case.params };
+        }
 
-      yield* store.runs.recordCase(runId, skippedExecution, []);
-    }),
-  finalizeRun: (runId, status) =>
-    Effect.gen(function* () {
-      yield* store.runs.finalizeRun(runId, status);
-    }),
-});
+        const skippedExecution: StoredCaseExecution = {
+          attempts: [],
+          caseId: payload.case_id,
+          diagnostics: {},
+          durationMs: record.normalized.duration_ms,
+          errorCode: record.error.code,
+          errorMessage: record.error.message,
+          expectedMetrics: payload.metrics.map(({ metric }) => metric.id),
+          outcome: record.normalized.outcome === 'cancelled' ? 'cancelled' : 'invocation_error',
+          request,
+          startedAt: record.normalized.started_at,
+          suiteName: payload.test_id,
+          warnings: [],
+        };
+
+        yield* store.runs.recordCase(runId, skippedExecution, []);
+      }).pipe(Effect.mapError(describeFailure)),
+    finalizeRun: (runId, status) =>
+      Effect.gen(function* () {
+        yield* store.runs.finalizeRun(runId, status).pipe(Effect.mapError(describeFailure));
+      }),
+  };
+};
 
 /** Uses the existing run-store diff engine after the candidate run has been fully recorded. */
 const createEvalBaselineAdapter = (store: AttestStore): EvalBaselineAdapter<RunDiff> => ({

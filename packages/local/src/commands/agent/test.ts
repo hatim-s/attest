@@ -6,12 +6,14 @@ import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import type { JsonValue } from '@attest/contracts';
+import { StoreError } from '@attest/core';
 
 import { projectStorePath } from '../../project/project-store-path.js';
 import { LocalError, classifyForeignFailure } from '../../errors/index.js';
 import { anchoredCall } from '../../internal/open-anchored.js';
 import { parseJsonText, readSourceText } from '../../internal/source-text.js';
 import { openStore, withStoreScope } from '../../store/index.js';
+import { runStoreError } from '../../store/internal/store-diagnostics.js';
 import { loadCommandProject } from '../project/load-command-project.js';
 import type { ReadInput } from './authoring/types.js';
 import { testNativeAgentConnection } from './adapter/test-native-agent.js';
@@ -80,15 +82,16 @@ const runAgentTestCommand = Effect.fn('runAgentTestCommand')(function* (
       signal: options.signal,
     }).pipe(Effect.mapError(classifyForeignFailure));
 
+  const storePath = projectStorePath(loaded.root);
+
   const result =
     request.record !== true
       ? yield* probe()
       : yield* withStoreScope((owner) =>
           Effect.gen(function* () {
-            const storePath = projectStorePath(loaded.root);
             yield* anchoredCall('mkdir', dirname(storePath), () =>
               mkdir(dirname(storePath), { recursive: true }),
-            );
+            ).pipe(Effect.mapError((error) => runStoreError(storePath, error)));
             const store = yield* openStore(storePath, owner);
 
             return yield* Effect.uninterruptibleMask((restore) =>
@@ -135,6 +138,10 @@ const runAgentTestCommand = Effect.fn('runAgentTestCommand')(function* (
               }),
             );
           }),
+        ).pipe(
+          Effect.mapError((error) =>
+            error instanceof StoreError ? runStoreError(storePath, error) : error,
+          ),
         );
 
   return {

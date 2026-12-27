@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { withStoreScope } from '../../../store/index.js';
-import { lstat, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -91,6 +91,19 @@ describe('openEvalProjectStore', () => {
       await reopened.close();
     }
   });
+  it('names the damaged store and a repair in the run error', async () => {
+    const root = await realpath(await createTemporaryDirectory('attest-damaged-store-'));
+    const path = join(root, '.attest', 'runs.db');
+    await mkdir(join(root, '.attest'));
+    await writeFile(path, 'This file is not a SQLite database.');
+
+    await expect(withEvalStore(root, async () => {})).rejects.toMatchObject({
+      code: 'run_failed',
+      path,
+      message: `The run store at ${path} is damaged, so restore it from a backup or move it aside.`,
+    });
+  });
+
   it('leaves a stranded store in place and tells the user how to restore it', async () => {
     const root = await createTemporaryDirectory('attest-stranded-store-');
     const stranded = '.attest-a5af8135-0886-46d0-a503-e97bf89738c8.opening';

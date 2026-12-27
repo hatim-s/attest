@@ -4,6 +4,7 @@ import * as Exit from 'effect/Exit';
 import { withCancellationOwner } from '@attest/executor/lifecycle';
 import { observe, ordinaryError, withEvidence } from '../lifecycle.js';
 import { AttestError, type EvalEvent } from '@attest/contracts';
+import { StoreError } from '@attest/core';
 
 import { EvalEngineError, isCleanupUncertain, safeErrorMessage } from '../errors.js';
 import { withEvalHooks } from '../hooks.js';
@@ -130,7 +131,8 @@ const executeOwned = <Payload, BaselineDiff>(
 
         if (Exit.isFailure(exit)) {
           causes.push(exit.cause);
-          stepFailures.push(failure);
+          const error = ordinaryError(exit.cause);
+          stepFailures.push(error instanceof StoreError ? error.message : failure);
         }
 
         return exit;

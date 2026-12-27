@@ -4,7 +4,7 @@ import * as Exit from 'effect/Exit';
 import * as Queue from 'effect/Queue';
 import { observe, ordinaryError, retainedCauses } from '../lifecycle.js';
 import { AttestError, type EvalRun } from '@attest/contracts';
-import { toMetricOutcomes } from '@attest/core';
+import { StoreError, toMetricOutcomes } from '@attest/core';
 
 import { EvalEngineError, safeErrorMessage } from '../errors.js';
 import { normalizeCaseResult, normalizeInfrastructureFailure } from '../normalization.js';
@@ -140,7 +140,10 @@ const recordSettledCase = <Payload>(
     if (Exit.isFailure(stored)) {
       state.persistenceConfirmed = false;
       state.causes.push(stored.cause);
-      state.stepFailures.push('Eval case persistence failed.');
+      const error = ordinaryError(stored.cause);
+      state.stepFailures.push(
+        error instanceof StoreError ? error.message : 'Eval case persistence failed.',
+      );
     }
 
     const emitted = yield* observe(() =>
