@@ -3,6 +3,7 @@ import type { CaseHistoryPage } from '@attest/core/records';
 import { StatusMark, type StatusTone } from '../../components/marks/status-mark.js';
 import { formatStarted, shortRunId } from '../../lib/format.js';
 import { CELL_WORDS, type CaseCell } from '../eval-cases/case-standing.js';
+import { ROW_LINK, rowLinkProps } from '../../lib/row-link.js';
 
 const CELL_TONES = {
   pass: 'passing',
@@ -32,9 +33,10 @@ const CaseOutcomes = ({ projectKey, suiteName, caseId, outcomes }: CaseOutcomesP
     </thead>
     <tbody>
       {outcomes.map((outcome) => (
-        <tr key={outcome.runId}>
+        <tr key={outcome.runId} {...rowLinkProps}>
           <td className="attest-nw">
             <Link
+              {...ROW_LINK}
               className="attest-rowlink attest-mono"
               to="/projects/$projectKey/evals/$suiteName/runs/$runId/cases/$caseId"
               params={{ projectKey, suiteName, runId: outcome.runId, caseId }}

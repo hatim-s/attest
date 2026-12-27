@@ -102,6 +102,9 @@
 .attest-compact .attest-table tbody tr:hover > td {
   background: var(--hover);
 }
+.attest-compact [data-row] {
+  cursor: pointer;
+}
 .attest-compact .attest-table .attest-num {
   text-align: right;
   white-space: nowrap;

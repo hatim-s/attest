@@ -3,6 +3,7 @@ import type { EvalSlice } from '@attest/core/records';
 import { RunLifecycle } from '../../components/marks/run-lifecycle.js';
 import { ProportionMeter } from '../../components/meters/proportion-meter.js';
 import { formatStarted, shortRunId } from '../../lib/format.js';
+import { ROW_LINK, rowLinkProps } from '../../lib/row-link.js';
 
 type EvalRunsTableProps = {
   projectKey: string;
@@ -31,19 +32,27 @@ const EvalRunsTable = ({ projectKey, suiteName, runs, onInspect }: EvalRunsTable
         </th>
       </tr>
     </thead>
-    <tbody onMouseLeave={() => onInspect(undefined)}>
+    <tbody onPointerLeave={() => onInspect(undefined)}>
       {runs.map((slice) => {
         const failed = slice.counts.failed + slice.counts.errored;
 
         return (
           <tr
             key={slice.runId}
-            onMouseEnter={() => onInspect(slice.runId)}
-            onFocus={() => onInspect(slice.runId)}
+            {...rowLinkProps}
+            // A tap also sends mouse and focus events. Reacting to those would redraw the chart
+            // under the finger, so only a real pointer or the keyboard previews a run.
+            onPointerEnter={(event) => {
+              if (event.pointerType === 'mouse') onInspect(slice.runId);
+            }}
+            onFocus={(event) => {
+              if (event.target.matches(':focus-visible')) onInspect(slice.runId);
+            }}
             onBlur={() => onInspect(undefined)}
           >
             <td className="attest-nw">
               <Link
+                {...ROW_LINK}
                 className="attest-rowlink attest-mono"
                 to="/projects/$projectKey/evals/$suiteName/runs/$runId"
                 params={{ projectKey, suiteName, runId: slice.runId }}

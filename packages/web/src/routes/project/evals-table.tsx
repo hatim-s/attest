@@ -3,6 +3,7 @@ import type { EvalPage, EvalSlice } from '@attest/core/records';
 import { StatusMark, type StatusTone } from '../../components/marks/status-mark.js';
 import { formatPercent, formatStarted, shortRunId } from '../../lib/format.js';
 import { runCounts } from '../eval-run/run-verdict.js';
+import { ROW_LINK, rowLinkProps } from '../../lib/row-link.js';
 
 type LatestPhrase = { text: string; tone: StatusTone | 'none' };
 
@@ -53,9 +54,10 @@ const EvalsTable = ({ projectKey, evals }: { projectKey: string; evals: EvalPage
           const phrase = latestPhrase(latest);
 
           return (
-            <tr key={suiteName}>
+            <tr key={suiteName} {...rowLinkProps}>
               <td>
                 <Link
+                  {...ROW_LINK}
                   className="attest-rowlink"
                   to="/projects/$projectKey/evals/$suiteName/runs"
                   params={{ projectKey, suiteName }}

@@ -5,6 +5,7 @@ import { useRemainingPages } from '../../api/queries/remaining-pages.js';
 import { StatusMark } from '../../components/marks/status-mark.js';
 import { FailureReasonCell } from './failure-reason-cell.js';
 import type { RunCaseRead } from './run-case-read.js';
+import { ROW_LINK, rowLinkProps } from '../../lib/row-link.js';
 
 /** Failed cases listed before "Show all". Each row reads its own record for the reason. */
 const FIRST_FAILED = 20;
@@ -41,9 +42,10 @@ const FailedCases = ({ projectKey, slice, read, rows, positions }: FailedCasesPr
       </h2>
       <ul className="attest-alist">
         {failed.slice(0, all ? undefined : limit).map((summary) => (
-          <li key={summary.caseId}>
+          <li key={summary.caseId} {...rowLinkProps}>
             <span className="attest-pos">#{positions.get(summary.caseId)}</span>
             <Link
+              {...ROW_LINK}
               className="attest-an"
               to="/projects/$projectKey/evals/$suiteName/runs/$runId/cases/$caseId"
               params={{

@@ -105,6 +105,9 @@
 .attest-compact .attest-disc .attest-alist li {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 120px;
 }
+.attest-compact .attest-alist li[data-row]:hover {
+  background: var(--hover);
+}
 .attest-compact .attest-alist li:last-child {
   border-bottom: 0;
 }
