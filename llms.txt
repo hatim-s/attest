@@ -49,6 +49,7 @@ The shortest path from nothing to a graded run:
 - docs/specs/metric-contract.md: exact request and result of a metric script
 - docs/specs/trace-schema.md: spans, tool calls, and converting OpenTelemetry data
 - docs/specs/run-bundle.md: one run as NDJSON
+- docs/TELEMETRY.md: Attest sends no telemetry
 - docs/ENV.md: environment variables. In the source repository only.
 
 ## Ask the installed command
