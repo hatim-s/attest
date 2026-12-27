@@ -14,7 +14,12 @@ const evalCancelRequestSchema = Schema.Struct({
 
 const evalCancelResultPayloadSchema = Schema.Struct({
   run_id: evalRunIdSchema,
-  status: Schema.Literals(['cancellation_requested', 'already_cancelled', 'already_terminal']),
+  status: Schema.Literals([
+    'cancellation_requested',
+    'already_cancelled',
+    'already_terminal',
+    'interrupted',
+  ]),
 });
 
 const evalCancelSuccessResultSchema = Schema.Struct({

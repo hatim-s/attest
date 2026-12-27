@@ -50,7 +50,8 @@
               "enum": [
                 "cancellation_requested",
                 "already_cancelled",
-                "already_terminal"
+                "already_terminal",
+                "interrupted"
               ],
               "type": "string"
             }

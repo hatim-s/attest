@@ -228,7 +228,11 @@ attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json
 ```
 
 The successful result status is `cancellation_requested`, `already_cancelled`, or
-`already_terminal`. Cross-process cancellation writes an authenticated, run-scoped request under
+`already_terminal`. If the owner exited while a run was active, `eval cancel` marks
+the run failed with reason `interrupted` and returns status `interrupted`. The
+next `eval run`, `list runs`, or `show run` also finalizes runs whose owners
+are proven gone. Completed cases stay readable. Cross-process cancellation
+writes an authenticated, run-scoped request under
 `.attest/eval-runs`; it does not send a process-wide signal. The active runner converts the request
 to adapter cancellation, records terminal case/run state, and cleans its registry ownership.
 

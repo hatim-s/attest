@@ -128,6 +128,7 @@ interface RunStore extends RunSource {
   finalizeRun(
     runId: string,
     status: Exclude<RunStatus, 'running'>,
+    reason?: string,
   ): Effect.Effect<RunRecord, StoreError>;
 }
 

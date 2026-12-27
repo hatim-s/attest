@@ -299,7 +299,12 @@ class SqliteRunStore implements RunStore {
 
   /** Finalizes once; same-status calls return the stored record for retry-safe acknowledgement. */
   finalizeRun = Effect.fn('SqliteRunStore.finalizeRun')(
-    function* (this: SqliteRunStore, runId: string, status: Exclude<RunStatus, 'running'>) {
+    function* (
+      this: SqliteRunStore,
+      runId: string,
+      status: Exclude<RunStatus, 'running'>,
+      reason?: string,
+    ) {
       yield* storeCall('WRITE_FAILED', 'Could not finalize the run.', async () =>
         this.#database.transaction().execute(async (database) => {
           const run = await database
@@ -327,13 +332,15 @@ class SqliteRunStore implements RunStore {
             finishedAt,
           });
           const summaryOf = await summarizeRuns(database, [runId]);
+          const summary = summaryOf(runId);
+          const stored = reason === undefined ? summary : { ...summary, reason };
 
           await database
             .updateTable('runs')
             .set({
               status,
               finished_at: finishedAt,
-              summary_json: canonicalStringify(summaryOf(runId)),
+              summary_json: canonicalStringify(stored),
             })
             .where('id', '=', runId)
             .execute();

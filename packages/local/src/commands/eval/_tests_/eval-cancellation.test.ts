@@ -4,10 +4,15 @@ import * as Cause from 'effect/Cause';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { run } from '../../../store/_tests_/b1-fixture.js';
 import * as projectPath from '../eval-project-path.js';
 import { expect, test, vi } from 'vitest';
 import { CancellationRegistry } from '../eval-cancellation-registry.js';
-import { registerEvalRun, unregisterEvalRun } from '../eval-cancellation.js';
+import {
+  registerEvalRun,
+  signalRegisteredEvalRun,
+  unregisterEvalRun,
+} from '../eval-cancellation.js';
 
 /** Exercises real request files while keeping all PID and token identities owned by this test. */
 test('fences stale cancellation requests and unregister against the replacement generation', async () => {
@@ -77,6 +82,31 @@ test('registry publication keeps the base message and relative path', async () =
     });
   } finally {
     vi.restoreAllMocks();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('distinguishes a dead registered owner from missing ownership', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'attest-cancel-dead-owner-'));
+
+  try {
+    const directory = join(root, '.attest', 'eval-runs');
+    const runId = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    await mkdir(directory, { recursive: true });
+    await writeFile(
+      join(directory, `${runId}.json`),
+      JSON.stringify({ run_id: runId, pid: 2_147_483_647, token: 'dead-owner' }),
+    );
+
+    const status = await run(
+      signalRegisteredEvalRun(root, runId).pipe(
+        Effect.provideService(CancellationRegistry, new Map()),
+      ),
+    );
+
+    expect(status).toBe('owner_gone');
+    expect(await readFile(join(directory, `${runId}.json`), 'utf8')).toContain('dead-owner');
+  } finally {
     await rm(root, { recursive: true, force: true });
   }
 });

@@ -193,6 +193,7 @@ const runRecordSchema = Schema.Union([
     ...runRecordBaseSchema.from.schema.fields,
     status: Schema.Literals(['completed', 'failed', 'cancelled']),
     finishedAt: isoTimestampSchema,
+    reason: Schema.optional(Schema.String),
   }),
 ]);
 

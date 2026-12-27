@@ -380,7 +380,12 @@ const registerEvalCommands = (context: CommandContext): void => {
             return;
           }
 
-          context.io.output(`Run ${result.runId}: ${result.status.replaceAll('_', ' ')}.`);
+          const status =
+            result.status === 'interrupted'
+              ? 'the owner exited. Marked the run failed (interrupted).'
+              : `${result.status.replaceAll('_', ' ')}.`;
+
+          context.io.output(`Run ${result.runId}: ${status}`);
         }),
       ),
     );

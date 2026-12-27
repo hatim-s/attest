@@ -1,4 +1,4 @@
-import { parseWithSchema, parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchema, parseWithSchemaSync, stripStruct } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import type { JsonValue } from '@attest/contracts';
 import {
@@ -68,9 +68,16 @@ const parseRequiredJson = (serialized: string, field: string): JsonValue => {
   return value;
 };
 
+const storedFailureSchema = stripStruct({ reason: Schema.optional(Schema.String) });
+
 /** Restores a public run record from its row and the totals its caller computed. */
-const toRunRecord = (row: RunsTable, summary: RunSummary | undefined): RunRecord =>
-  parseStored(runRecordSchema, {
+const toRunRecord = (row: RunsTable, summary: RunSummary | undefined): RunRecord => {
+  const { reason } =
+    row.status === 'failed' && row.summary_json !== null
+      ? parseStored(storedFailureSchema, parseJson(row.summary_json))
+      : {};
+
+  return parseStored(runRecordSchema, {
     id: row.id,
     createdAt: row.created_at,
     finishedAt: row.finished_at ?? undefined,
@@ -82,7 +89,9 @@ const toRunRecord = (row: RunsTable, summary: RunSummary | undefined): RunRecord
     gitBranch: row.git_branch ?? undefined,
     labels: parseJson(row.labels_json),
     summary,
+    reason,
   });
+};
 
 /** Restores a metric evaluation while enforcing its persisted status discriminant. */
 type MetricResultRow = Omit<MetricResultsTable, 'status'> & { status: string };

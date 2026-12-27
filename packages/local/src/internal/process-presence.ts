@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
@@ -30,4 +32,19 @@ const isProcessPresent = Effect.fn('isProcessPresent')(function* (pid: number) {
   );
 });
 
-export { isProcessPresent, ProcessPresenceFailure };
+const execFileAsync = promisify(execFile);
+
+/** Reads a start identity with a fixed locale and timezone for comparisons across CLI invocations. */
+const processStartIdentity = (pid: number) =>
+  Effect.tryPromise(() =>
+    execFileAsync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], {
+      encoding: 'utf8',
+      env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' },
+      timeout: 2_000,
+    }),
+  ).pipe(
+    Effect.map(({ stdout }) => stdout.trim() || undefined),
+    Effect.orElseSucceed(() => undefined),
+  );
+
+export { isProcessPresent, processStartIdentity, ProcessPresenceFailure };

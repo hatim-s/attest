@@ -4,6 +4,7 @@ import type { RunRecord } from '@attest/core';
 import type { LoadedProject } from '../../project/project-loader/index.js';
 import type { CommandResult, ResourceListResult, RunListItem } from '../shared/command-result.js';
 import { loadCommandProject } from '../project/load-command-project.js';
+import { reconcileInterruptedRuns } from '../../run/reconcile-interrupted-runs.js';
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
 
 type ListResourceType = 'agents' | 'datasets' | 'metrics' | 'runs' | 'tests';
@@ -26,6 +27,8 @@ const toSafeRunSummary = (run: RunRecord): RunListItem => {
 
   if (run.status !== 'running') {
     assembledFields = { ...assembledFields, finishedAt: run.finishedAt };
+
+    if (run.reason !== undefined) assembledFields = { ...assembledFields, reason: run.reason };
   }
 
   if (run.gitSha !== undefined) {
@@ -56,7 +59,10 @@ const toSafeRunSummary = (run: RunRecord): RunListItem => {
   return assembledFields;
 };
 
+/** Reconciles interrupted runs before listing the project's history. */
 const listRuns = Effect.fn('listRuns')(function* (project: LoadedProject) {
+  yield* reconcileInterruptedRuns(project.root);
+
   return (
     (yield* withReadonlyRunStore(project.root, (store) =>
       Effect.gen(function* () {
