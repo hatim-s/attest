@@ -127,7 +127,7 @@ const pathExists = Effect.fn('projectInit.pathExists')(function* (path: string) 
   );
 });
 
-/** Rejects a target that already contains an Attest manifest. */
+/** Rejects a target that already contains an Attest manifest or a file where its folders must go. */
 const assertUninitialized = Effect.fn('projectInit.assertUninitialized')(function* (root: string) {
   const manifestPath = join(root, 'attest.project.json');
 
@@ -140,6 +140,25 @@ const assertUninitialized = Effect.fn('projectInit.assertUninitialized')(functio
         hint: 'Use `attest project show` to inspect the existing project.',
       },
     );
+  }
+
+  // Init creates neither folder, so without this check the first authoring command fails instead.
+  for (const name of ['attest', '.attest']) {
+    const path = join(root, name);
+
+    const occupied = yield* anchoredCall('lstat', path, () => lstat(path)).pipe(
+      Effect.map((metadata) => !metadata.isDirectory()),
+      Effect.catch((failure) =>
+        failure.code === 'ENOENT' ? Effect.succeed(false) : Effect.fail(failure),
+      ),
+    );
+
+    if (occupied) {
+      return yield* new LocalError('init_conflict', `Attest needs a folder at ${name}/.`, {
+        path,
+        hint: `Move or rename the existing \`${name}\` file, or initialize another directory.`,
+      });
+    }
   }
 });
 

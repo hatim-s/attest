@@ -17,7 +17,7 @@ describe('native command cancellation', () => {
       const errors: string[] = [];
 
       try {
-        const exitCode = await runCli(['web', '--no-open'], {
+        const exitCode = await runCli(['web', '--no-open', '--port', '0'], {
           workingDirectory: directory,
           interaction: nonInteractive(),
           io: {

@@ -10,9 +10,14 @@ import {
   type TurnWriterInput,
 } from '@attest/contracts';
 import type { StoredStoryTurn } from '@attest/core';
-import { AgentInvocationError, redactTransportText } from '@attest/executor/invoke';
+import {
+  AgentInvocationError,
+  redactTransportText,
+  type InvocationResult,
+} from '@attest/executor/invoke';
 import { writeModelTurn } from '@attest/runtime';
 
+import { redactInvocation } from '../agent/adapter/evidence-redaction.js';
 import type { createEvalAgentInvocation } from './eval-agent-invocation.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 
@@ -21,7 +26,10 @@ type GeneratedTurn = NonNullable<StoredStoryTurn['generated']>;
 type WriterResult = {
   generated: GeneratedTurn;
   secrets: readonly string[];
-} & ({ output: JsonValue } | { error: AgentInvocationError });
+} & (
+  | { output: JsonValue }
+  | { error: AgentInvocationError; evidence: Pick<InvocationResult, 'attempts' | 'diagnostics'> }
+);
 
 type WriterOptions = {
   writer: NonNullable<ResolvedEvalCaseInput['turnWriter']>;
@@ -55,14 +63,29 @@ const generateTurn = Effect.fn('generateTurn')(function* (
     usage,
   });
 
-  const failure = (code: InvocationErrorCode, message: string): WriterResult => ({
-    generated: evidence('failed'),
-    secrets,
-    error: new AgentInvocationError(
-      code,
-      redactTransportText(`Turn writer ${identity} failed for turn ${turnId}: ${message}`, secrets),
-    ),
-  });
+  // A failed writer leaves no agent invocation behind, so its own stderr and attempts explain the turn.
+  const failure = (
+    code: InvocationErrorCode,
+    message: string,
+    invocation?: InvocationResult,
+  ): WriterResult => {
+    const { attempts, diagnostics } = invocation
+      ? redactInvocation(invocation, secrets)
+      : { attempts: [], diagnostics: {} };
+
+    return {
+      generated: evidence('failed'),
+      secrets,
+      evidence: { attempts, diagnostics },
+      error: new AgentInvocationError(
+        code,
+        redactTransportText(
+          `Turn writer ${identity} failed for turn ${turnId}: ${message}`,
+          secrets,
+        ),
+      ),
+    };
+  };
 
   let output: JsonValue;
 
@@ -96,14 +119,15 @@ const generateTurn = Effect.fn('generateTurn')(function* (
       return failure(
         invocation.error.code,
         result.startupError?.message ?? invocation.error.message,
+        invocation,
       );
     const report = invocation.report;
 
     if (report?.ok !== true)
-      return failure('invalid_envelope', 'Writer returned an invalid response.');
+      return failure('invalid_envelope', 'Writer returned an invalid response.', invocation);
 
     if (isAgentErrorResponse(report.value))
-      return failure('invalid_envelope', report.value.error.message);
+      return failure('invalid_envelope', report.value.error.message, invocation);
     output = report.value.output;
   }
 
