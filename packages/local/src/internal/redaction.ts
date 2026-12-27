@@ -2,7 +2,10 @@
 const REDACTED = '[REDACTED]';
 
 const SENSITIVE_FIELD_NAME =
-  /(?:^|[-_])(?:authorization|cookie|password|secret|token|api[-_]?key)(?:$|[-_])/iu;
+  /(?:^|[-_])(?:authorization|cookie|credentials?|passwd|password|secret|token|api[-_]?key)(?:$|[-_])/iu;
+
+/** Names that usually hold a credential in a captured request but are ordinary words in evidence. */
+const IMPORT_CREDENTIAL_NAME = /(?:^|-)(?:auth|signature)(?:$|-)|key$/u;
 
 /** Normalizes camelCase, snake_case, and Unicode variants to one kebab-case form. */
 const canonicalFieldName = (name: string): string =>
@@ -43,4 +46,12 @@ const isSensitiveFieldName = (name: string): boolean => {
   return sensitive;
 };
 
-export { REDACTED, isSensitiveFieldName };
+/**
+ * Decides whether a captured request must not keep this value as a literal. It is stricter than
+ * `isSensitiveFieldName`: importing writes a file people commit, so asking about a harmless `key`
+ * is cheap, while hiding every `key` in an agent's answer would damage normal evidence.
+ */
+const isImportCredentialName = (name: string): boolean =>
+  isSensitiveFieldName(name) || IMPORT_CREDENTIAL_NAME.test(canonicalFieldName(name));
+
+export { REDACTED, isImportCredentialName, isSensitiveFieldName };

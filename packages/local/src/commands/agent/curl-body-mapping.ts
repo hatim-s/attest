@@ -1,6 +1,7 @@
 import { isJsonArray, parseJsonPointer, isJsonObject, type JsonValue } from '@attest/contracts';
 
 import { isSensitiveFieldName } from '../../internal/redaction.js';
+import { assertBodyFieldAllowed, type AllowedLiterals } from './curl-credentials.js';
 import { CurlImportError } from './curl-tokenizer.js';
 
 type CurlPlaceholderMapping = { inputPointer: string; targetPointer: string };
@@ -65,7 +66,11 @@ const applyPlaceholder = (body: JsonValue, mapping: CurlPlaceholderMapping): Jso
 };
 
 /** Applies pointer-shaped mappings to unique form fields while preserving form wire encoding. */
-const mapFormBody = (body: string, mappings: readonly CurlPlaceholderMapping[]): string => {
+const mapFormBody = (
+  body: string,
+  mappings: readonly CurlPlaceholderMapping[],
+  allowed: AllowedLiterals,
+): string => {
   const form = new URLSearchParams(body);
 
   for (const name of form.keys()) {
@@ -75,8 +80,6 @@ const mapFormBody = (body: string, mappings: readonly CurlPlaceholderMapping[]):
       ]);
     }
   }
-
-  if (mappings.length === 0) return body;
 
   for (const mapping of mappings) {
     const tokens = parseJsonPointer(mapping.targetPointer) ?? [];
@@ -89,6 +92,10 @@ const mapFormBody = (body: string, mappings: readonly CurlPlaceholderMapping[]):
 
     form.set(tokens[0]!, `{{input${mapping.inputPointer}}}`);
   }
+
+  for (const [name, value] of form) assertBodyFieldAllowed(name, value, `/${name}`, allowed);
+
+  if (mappings.length === 0) return body;
 
   return mappings.reduce((serialized, mapping) => {
     const placeholder = `{{input${mapping.inputPointer}}}`;

@@ -147,6 +147,37 @@ describe('agent import', () => {
     expect(JSON.stringify(written)).not.toContain(secret);
   });
 
+  it('lists the captured values that stay in the agent file, without repeating them', async () => {
+    const root = await createAgentProject();
+    await writeFile(
+      join(root, 'literal.curl'),
+      "curl 'https://agent.example/run?locale=en&key=theme-fake' -H 'X-Trace: trace-fake' -H 'X-Auth-Key: secret-fake'",
+    );
+
+    const { result } = await importCurl(root, {
+      agentId: 'literal',
+      source: 'literal.curl',
+      allowLiteral: ['key'],
+      headerEnv: ['X-Auth-Key=CURL_AUTH_KEY'],
+    });
+
+    expect(result.warnings).toEqual([
+      expect.stringContaining('header values as plain text: X-Trace.'),
+      expect.stringContaining('query values as plain text: locale, key.'),
+    ]);
+    expect(result.import_preview).toMatchObject({
+      request: {
+        headers: { 'X-Trace': 'trace-fake', 'X-Auth-Key': '[from_env:CURL_AUTH_KEY]' },
+        query: { locale: 'en', key: 'theme-fake' },
+      },
+    });
+    expect(result.warnings?.join()).not.toContain('fake');
+
+    // The saved agent loads again: every later check accepts what the user allowed.
+    const { agents } = valueFromExit(await Effect.runPromiseExit(loadProject({ project: root })));
+    expect(agents.find(({ id }) => id === 'literal')).toBeDefined();
+  });
+
   it('reads a project-contained cURL body file and rejects outside, symlinked, and oversized ones', async () => {
     const root = await createAgentProject();
     await writeFile(join(root, 'request.json'), '{"prompt":"hello"}');

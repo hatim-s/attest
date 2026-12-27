@@ -3,11 +3,14 @@ import { ShellWordsError, splitShellWords } from './shell-words.js';
 /** A cURL import failure with machine-readable diagnostic codes for the CLI. */
 class CurlImportError extends Error {
   readonly diagnostics: string[];
+  /** Names the flag that fixes this failure. It never holds a captured value. */
+  readonly hint: string | undefined;
 
-  constructor(message: string, diagnostics: readonly string[]) {
+  constructor(message: string, diagnostics: readonly string[], hint?: string) {
     super(message);
     this.name = 'CurlImportError';
     this.diagnostics = [...diagnostics];
+    this.hint = hint;
   }
 }
 

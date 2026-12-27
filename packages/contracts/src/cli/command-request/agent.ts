@@ -49,6 +49,8 @@ const agentImportRequestSchema = Schema.Union([
     ),
     header_env: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyString)),
     query_env: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyString)),
+    /** Header, query and body names the user keeps as literals although they look like secrets. */
+    allow_literals: Schema.optional(Schema.Array(Schema.NonEmptyString)),
     extraction: responseExtractionSchema,
     polling: Schema.optional(curlPollingImportSchema),
     timeouts: Schema.optional(agentTimeoutPolicySchema),

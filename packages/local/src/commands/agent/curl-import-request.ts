@@ -2,6 +2,7 @@ import { parseWithSchema, commandRequestSchema, tryOwned } from '@attest/contrac
 import * as Effect from 'effect/Effect';
 
 import { LocalError } from '../../errors/index.js';
+import { isSensitiveFieldName } from '../../internal/redaction.js';
 import { schemaIssueDiagnostics } from '../../internal/schema-issue-diagnostics.js';
 import { parseSecretBindings } from '../shared/secret-bindings.js';
 import { parseDuration } from '../shared/authoring-parsing.js';
@@ -20,6 +21,7 @@ type CurlImportCandidate = Omit<CurlImportRequest, 'polling'> & {
 /** cURL import flags, before they become one validated agent.import request. */
 type CurlImportFields = {
   agentId: string;
+  allowLiteral?: readonly string[];
   attemptTimeout?: string;
   bodyTimeout?: string;
   connectTimeout?: string;
@@ -194,6 +196,9 @@ const createCurlImportRequest = Effect.fn('createCurlImportRequest')(function* (
       query_env: yield* parseEnvironmentBindings(options.queryEnv, '--query-env'),
     };
 
+  if (options.allowLiteral !== undefined)
+    candidate = { ...candidate, allow_literals: options.allowLiteral };
+
   if (options.errorPointer !== undefined)
     candidate = {
       ...candidate,
@@ -333,15 +338,16 @@ const createCurlImportRequest = Effect.fn('createCurlImportRequest')(function* (
 /** Reads the first `unsafe_header:NAME` or `unsafe_query:NAME` parser diagnostic. */
 const firstUnboundCredential = (
   diagnostics: readonly string[],
-): { kind: 'header' | 'query'; name: string } | undefined => {
+): { kind: 'header' | 'query'; name: string; literalAllowed: boolean } | undefined => {
   for (const diagnostic of diagnostics) {
     const [kind, name] = diagnostic.split(':');
 
     if (name === undefined) continue;
+    const literalAllowed = !isSensitiveFieldName(name);
 
-    if (kind === 'unsafe_header') return { kind: 'header', name };
+    if (kind === 'unsafe_header') return { kind: 'header', name, literalAllowed };
 
-    if (kind === 'unsafe_query') return { kind: 'query', name };
+    if (kind === 'unsafe_query') return { kind: 'query', name, literalAllowed };
   }
 
   return undefined;
@@ -349,19 +355,23 @@ const firstUnboundCredential = (
 
 /**
  * Finds the first sensitive header or query value in a cURL source that has no environment
- * binding yet, so a guided import can ask for one. Returns the name only; the captured value
- * never leaves the parser.
+ * binding yet, so a guided import can ask for one. Returns the name and whether `--allow-literal`
+ * could keep the value; the captured value never leaves the parser.
  */
 const findUnboundCurlCredential = Effect.fn('findUnboundCurlCredential')(function* (
   source: string,
-  bindings: Pick<CurlImportFields, 'headerEnv' | 'queryEnv'>,
+  bindings: Pick<CurlImportFields, 'allowLiteral' | 'headerEnv' | 'queryEnv'>,
 ) {
   const headerSecrets = yield* parseEnvironmentBindings(bindings.headerEnv, '--header-env');
   const querySecrets = yield* parseEnvironmentBindings(bindings.queryEnv, '--query-env');
 
   // The parser throws its own class; only its diagnostics name an unbound credential.
   return yield* tryOwned(CurlImportError, () => {
-    parseCurlCommand(source, { headerSecrets, querySecrets });
+    parseCurlCommand(source, {
+      allowLiterals: bindings.allowLiteral,
+      headerSecrets,
+      querySecrets,
+    });
   }).pipe(
     Effect.as(undefined),
     Effect.catch((error) => Effect.succeed(firstUnboundCredential(error.diagnostics))),

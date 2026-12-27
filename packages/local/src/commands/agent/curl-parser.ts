@@ -11,9 +11,18 @@ import {
   mapFormBody,
   type CurlPlaceholderMapping,
 } from './curl-body-mapping.js';
+import {
+  allowedLiterals,
+  assertBodyFieldAllowed,
+  assertLiteralAllowed,
+  assertNoLiteralBodyCredentials,
+  type AllowedLiterals,
+} from './curl-credentials.js';
 import { CurlImportError, optionValue, tokenizeCurl } from './curl-tokenizer.js';
 
 type CurlParserOptions = {
+  /** Names the user keeps as literals although they look like credentials. */
+  allowLiterals?: readonly string[];
   bodyFile?: { path: string; text: string };
   headerSecrets?: Readonly<Record<string, string>>;
   placeholders?: readonly CurlPlaceholderMapping[];
@@ -107,6 +116,7 @@ const parseHeader = (
   raw: string,
   headers: Record<string, string | SecretReference>,
   secretHeaders: Map<string, string>,
+  allowed: AllowedLiterals,
 ): void => {
   const separator = raw.indexOf(':');
   const name = raw.slice(0, separator).trim();
@@ -125,11 +135,7 @@ const parseHeader = (
 
   const environment = secretHeaders.get(normalized);
 
-  if (isSensitiveFieldName(name) && environment === undefined) {
-    throw new CurlImportError('A sensitive cURL header needs an environment reference.', [
-      `unsafe_header:${normalized}`,
-    ]);
-  }
+  if (environment === undefined) assertLiteralAllowed('header', name, allowed);
 
   headers[name] = environment === undefined ? value : secretReference(environment);
 };
@@ -181,6 +187,7 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
   const unsupported: string[] = [];
   const headers: Record<string, string | SecretReference> = {};
   const secretHeaders = normalizedSecretMap(options.headerSecrets);
+  const allowed = allowedLiterals(options.allowLiterals);
   let method: HttpRequestTemplate['method'] | undefined;
   let rawBody: string | undefined;
   let bodyFilePath: string | undefined;
@@ -213,7 +220,7 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
     }
 
     if (['-H', '--header'].includes(token)) {
-      parseHeader(optionValue(tokens, index, token), headers, secretHeaders);
+      parseHeader(optionValue(tokens, index, token), headers, secretHeaders, allowed);
       index += 1;
       continue;
     }
@@ -288,11 +295,7 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
 
     const environment = secretQuery.get(name.toLowerCase());
 
-    if (isSensitiveFieldName(name) && environment === undefined) {
-      throw new CurlImportError('A sensitive cURL query needs an environment reference.', [
-        `unsafe_query:${name}`,
-      ]);
-    }
+    if (environment === undefined) assertLiteralAllowed('query', name, allowed);
 
     query[name] = environment === undefined ? value : secretReference(environment);
   }
@@ -323,9 +326,10 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
       assertNoSensitiveBodyFields(body);
 
       for (const mapping of options.placeholders ?? []) body = applyPlaceholder(body, mapping);
+      assertNoLiteralBodyCredentials(body, allowed);
       bodyEncoding = 'json';
     } else if (formEncoded) {
-      body = mapFormBody(rawBody, options.placeholders ?? []);
+      body = mapFormBody(rawBody, options.placeholders ?? [], allowed);
       bodyEncoding = 'raw';
     } else {
       if ((options.placeholders?.length ?? 0) > 0) {
@@ -338,6 +342,12 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
         throw new CurlImportError('The raw cURL body may contain an unsafe credential.', [
           'unsafe_raw_body',
         ]);
+      }
+
+      // cURL sends `-d 'key=value'` as a form even when the command names no content type.
+      if (mediaType.length === 0) {
+        for (const [name, value] of new URLSearchParams(rawBody))
+          assertBodyFieldAllowed(name, value, undefined, allowed);
       }
 
       body = rawBody;

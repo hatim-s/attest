@@ -124,6 +124,7 @@ const insertAgentResource = Effect.fn('insertAgentResource')(function* (
   options: AgentMutationCommandOptions<AgentRequest<'agent.add' | 'agent.import'>>,
   agent: AgentResource,
   definitionPreview: JsonValue | undefined,
+  warnings?: readonly string[],
 ) {
   const { request } = options;
 
@@ -140,6 +141,7 @@ const insertAgentResource = Effect.fn('insertAgentResource')(function* (
     loaded,
     candidate: { ...candidate, agents: [...candidate.agents, agent] },
     request,
+    warnings,
     confirmation: {
       definitionPreview,
       interactive: options.interactive,

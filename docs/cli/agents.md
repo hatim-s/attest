@@ -147,8 +147,26 @@ The interactive cURL flow discovers header and query credential names without ec
 values, asks for environment bindings, body mappings, response/error/trace pointers, and either a
 direct or polling transport. Polling requires a job-id pointer, exactly one status-URL pointer or
 same-origin `{{job_id}}` template, a status pointer, terminal success/failure values, and bounded
-intervals. Unsupported cURL flags, embedded URL credentials, redirects, unsafe file bodies, and
-unmapped secret literals fail before any project write.
+intervals. Unsupported cURL flags, embedded URL credentials, redirects and unsafe file bodies fail
+before any project write.
+
+Import also refuses a captured value whose name looks like a credential, in headers, query values and
+body fields. These names contain a word such as `authorization`, `auth`, `cookie`, `credential`,
+`password`, `passwd`, `secret`, `signature` or `token`, or they end in `key`. The error shows the
+exact `--header-env` or `--query-env` flag. A body field cannot read an environment variable, so send
+that credential in a header, or fill the field from the case input with `--map-body`.
+
+If a name ends in `key` or contains `auth` or `signature` but the value is not a secret, keep it with
+`--allow-literal`. The flag is repeatable and ignores case. It does not work for the other names,
+because every later run refuses them too:
+
+```sh
+attest agent import ./request.curl --type curl --as support-http --allow-literal sort_key --dry-run
+```
+
+No list of names is complete. The preview shows every header and query value that stays in the agent
+file, and `warnings` lists their names. Check them before you commit the file. Attest cannot tell
+whether part of a URL path is a secret.
 
 Useful cURL entry points are:
 
@@ -158,8 +176,8 @@ attest agent import ./request.curl --type curl --as support-http --dry-run
 attest agent import ./request.curl --type curl --as support-http --yes --output json
 ```
 
-Review the redacted dry run before the final command. A JSON result can expose normalized mapping
-metadata, never the captured secret value or raw request source.
+Review the dry run before the final command. Its preview never contains a value you mapped to an
+environment variable or the raw request source.
 
 ## Test and record
 

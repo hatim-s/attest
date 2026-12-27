@@ -31,16 +31,24 @@ const promptCredentialBindings = Effect.fn('promptCredentialBindings')(function*
 
   // Reparse after each binding; the captured value is never copied into a prompt.
   for (let asked = 0; asked < MAX_CREDENTIAL_PROMPTS; asked += 1) {
-    const credential = yield* findUnboundCurlCredential(curlSource, { headerEnv, queryEnv });
+    const credential = yield* findUnboundCurlCredential(curlSource, {
+      allowLiteral: fields.allowLiteral,
+      headerEnv,
+      queryEnv,
+    });
 
     if (credential === undefined) break;
     const flag = credential.kind === 'header' ? '--header-env' : '--query-env';
     const label = credential.kind === 'header' ? 'Header' : 'Query';
 
+    const keep = credential.literalAllowed
+      ? ` (not a secret? stop and pass --allow-literal ${credential.name})`
+      : '';
+
     const environment = yield* promptRequired(
       context,
       flag,
-      `${label} ${credential.name} environment variable`,
+      `${label} ${credential.name} environment variable${keep}`,
     );
 
     const binding = `${credential.name}=${environment}`;
