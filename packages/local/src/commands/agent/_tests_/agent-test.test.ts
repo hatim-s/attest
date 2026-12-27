@@ -13,13 +13,15 @@ import * as Cause from 'effect/Cause';
 import { startupFailure } from '../adapter/invoke-resolved-agent.js';
 import { redactInvocation } from '../adapter/evidence-redaction.js';
 import { mkdtemp, readFile, writeFile, rm, realpath } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { StoredCaseExecution } from '@attest/core';
 import { testNativeAgentConnection } from '../adapter/test-native-agent.js';
-import { COMMAND_REQUEST_SCHEMA_ID, type AgentResource } from '@attest/contracts';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { COMMAND_REQUEST_SCHEMA_ID, isString, type AgentResource } from '@attest/contracts';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { LocalError } from '../../../errors/index.js';
 import { runAgentTestCommand } from '../test.js';
 import { addAgent, createAgentProject, snapshotFiles } from './support/agent-project.js';
 
@@ -132,6 +134,39 @@ describe('agent test command', () => {
       details: { invocation_code: 'invalid_envelope' },
     });
     expect(JSON.stringify(failed)).not.toContain('literal-super-secret');
+  });
+
+  it.each([
+    ['{"data":{"id":"x1","reply":"Hi"}}', 'Import it again with `--response-pointer /data/reply'],
+    ['{"note":"Hi"}', 'Import it again with `--response-pointer /note'],
+    // Without a reply to read, no field can be suggested.
+    ['no JSON', 'Check what the agent replies.'],
+  ])('names the flag that reads the answer from %s', async (reply, hint) => {
+    const root = await createAgentProject();
+    const server = createServer((_request, response) => response.end(reply));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    onTestFinished(() => void server.close());
+    const address = server.address();
+
+    if (address === null || isString(address)) throw new Error('Expected a TCP port.');
+    await addAgent(root, {
+      schema: 'attest.agent',
+      id: 'chat',
+      name: 'Chat',
+      transport: {
+        kind: 'http',
+        lifecycle: 'external',
+        response_mode: 'mapped',
+        request: { url: `http://127.0.0.1:${address.port}/`, method: 'POST', body: '{{input}}' },
+        extraction: { result_pointer: '/answer' },
+      },
+    });
+
+    const failure = await probe(root, 'chat').catch((cause: unknown) => cause);
+
+    if (!(failure instanceof LocalError)) throw new Error('Expected a LocalError.');
+    expect(failure.code).toBe('invocation_failed');
+    expect(failure.hint).toContain(hint);
   });
 
   it('sends resolved HTTP header references and redacts them, declared headers, and retries from evidence', async () => {

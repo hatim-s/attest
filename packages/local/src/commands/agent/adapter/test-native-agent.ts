@@ -1,18 +1,24 @@
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
 import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import { isDeepStrictEqual } from 'node:util';
 import { finishWithRelease } from '../../../internal/lifecycle-cause.js';
 import {
   AGENT_PROTOCOL,
   isJsonObject,
   isPermanentInvocationError,
   isString,
+  parseWithSchemaSync,
+  resolveJsonPointer,
+  toJsonPointer,
   type AgentRequest,
   type AgentResponse,
   type ContractWarning,
   type AgentResource,
   type InvocationErrorCode,
   type JsonValue,
+  type RawExcerpt,
 } from '@attest/contracts';
 import {
   AgentInvocationError,
@@ -27,9 +33,11 @@ import { LocalError } from '../../../errors/index.js';
 import {
   agentTestCommand,
   caseInputMappingWarning,
+  findTextField,
   missingInputField,
 } from '../authoring/case-input-mapping.js';
 import { validateNativeAgentResource } from '../authoring/resource-validation.js';
+import { shellWord } from '../../shared/shell-word.js';
 import {
   redactAgentRequest,
   redactInvocation,
@@ -152,11 +160,89 @@ const startFolderHint = ({ cwd }: ForegroundTransport): string => {
     : 'The agent started in a new empty folder. If it reads project files, add it again without --fresh-cwd.';
 };
 
+/** Field names that agents give to their answer. */
+const REPLY_FIELD = /^(?:answer|content|message|output|reply|response|result|text)$/iu;
+
+/** Reads the reply from its excerpt. A long reply is cut there and is no JSON any more. */
+const readReply = (excerpt: RawExcerpt | undefined): JsonValue | undefined => {
+  if (excerpt === undefined || excerpt.truncated) return undefined;
+
+  try {
+    return parseWithSchemaSync(Schema.Json, JSON.parse(excerpt.text));
+  } catch {
+    return undefined;
+  }
+};
+
+/** The pointer that `--response-pointer` sets, and how a person passes that flag again. */
+const responsePointer = (
+  transport: AgentResource['transport'],
+): { pointer: string | undefined; again: 'Add' | 'Import' } | undefined => {
+  switch (transport.kind) {
+    case 'http':
+      return transport.response_mode === 'attest_envelope'
+        ? undefined
+        : { pointer: transport.extraction.result_pointer, again: 'Import' };
+    case 'polling':
+      return { pointer: transport.extraction.result_pointer, again: 'Import' };
+    case 'mapped_cli':
+      return transport.stdout === 'json'
+        ? { pointer: transport.extraction?.result_pointer, again: 'Add' }
+        : undefined;
+    case 'background_cli':
+      return { pointer: transport.extraction.result_pointer, again: 'Add' };
+    case 'websocket':
+      return { pointer: transport.result_pointer, again: 'Add' };
+    case 'stream':
+      return transport.format === 'custom'
+        ? { pointer: transport.result_pointer, again: 'Add' }
+        : undefined;
+    default:
+      return undefined;
+  }
+};
+
+/** Whether this is the reply that holds the answer. A polling agent sends others before it. */
+const isFinalReply = (transport: AgentResource['transport'], reply: JsonValue): boolean => {
+  if (transport.kind !== 'polling') return true;
+  const status = resolveJsonPointer(reply, transport.status_pointer);
+
+  return (
+    status.found && transport.success_values.some((value) => isDeepStrictEqual(value, status.value))
+  );
+};
+
+/** Names the flag that reads another field of the reply, with a field that the reply has. */
+const replyHint = (
+  transport: AgentResource['transport'],
+  excerpt: RawExcerpt | undefined,
+): string => {
+  const read = responsePointer(transport);
+
+  if (read === undefined)
+    return 'Compare the reply with what the agent definition reads from it, and replace the definition with `--replace`.';
+
+  const { again, pointer = '' } = read;
+  const reply = readReply(excerpt);
+
+  if (
+    reply !== undefined &&
+    isFinalReply(transport, reply) &&
+    !resolveJsonPointer(reply, pointer).found
+  ) {
+    const field = findTextField(reply, REPLY_FIELD) ?? findTextField(reply, /^/u) ?? [];
+
+    return `${again} it again with \`--response-pointer ${shellWord(toJsonPointer(field))} --replace\`.`;
+  }
+
+  return `Check what the agent replies. To read the answer from another field, ${again.toLowerCase()} it again with \`--response-pointer <field> --replace\`, such as \`--response-pointer /data/reply --replace\`.`;
+};
+
 /** Names the next step after a failed test: the field to send, or the part of the agent to repair. */
 const testFailureHint = (
   agent: AgentResource,
   input: JsonValue,
-  code: InvocationErrorCode,
+  { code, rawExcerpt }: { code: InvocationErrorCode; rawExcerpt: RawExcerpt | undefined },
 ): string => {
   const { transport } = agent;
   const field = missingInputField(agent, input);
@@ -183,7 +269,7 @@ const testFailureHint = (
     case 'invalid_envelope':
       return transport.kind === 'http' && transport.response_mode === 'attest_envelope'
         ? 'Reply in the Attest agent protocol, or use `attest agent import` for an API with a reply of its own.'
-        : 'Compare the reply with what the agent definition reads from it, and replace the definition with `--replace`.';
+        : replyHint(transport, rawExcerpt);
     default:
       return `Repair the agent, then run \`${command}\`.`;
   }
@@ -336,7 +422,10 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
         localCode === 'cancelled'
           ? 'Retry when cancellation is no longer required.'
           : redactTransportText(
-              testFailureHint(options.agent, options.input, code),
+              testFailureHint(options.agent, options.input, {
+                code,
+                rawExcerpt: invocation.rawExcerpt,
+              }),
               resolved.secrets,
             ),
       retryable: isPermanentInvocationError(invocation.error.code)
