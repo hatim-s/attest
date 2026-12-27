@@ -43,6 +43,10 @@
   color: var(--ink);
   margin: 40px 0 12px;
 }
+/* The page head already leaves room below itself. */
+.attest-compact .attest-page-head + .attest-sec-h {
+  margin-top: 0;
+}
 /* A section heading with its search box at the other end. */
 .attest-compact .attest-sec-row {
   display: flex;
@@ -158,6 +162,10 @@
 .attest-compact .attest-status[data-tone='failing'] {
   color: var(--fail-text);
   font-weight: 500;
+}
+.attest-compact .attest-table .attest-latest .attest-status {
+  margin-left: 0;
+  white-space: normal;
 }
 .attest-compact .attest-status[data-tone='none'] {
   color: var(--muted);

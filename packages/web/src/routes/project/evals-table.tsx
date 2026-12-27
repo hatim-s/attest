@@ -98,7 +98,7 @@ const EvalsTable = ({ projectKey, evals }: { projectKey: string; evals: EvalPage
             <td className="attest-num">
               {latestComplete?.state === 'complete' && (
                 <>
-                  {latestComplete.runId !== latest.runId && (
+                  {latestComplete.runId !== (latestTerminal ?? latest).runId && (
                     <span className="attest-dim">in {shortRunId(latestComplete.runId)} </span>
                   )}
                   {formatPercent(latestComplete.passRate)}
