@@ -4,6 +4,7 @@ import type { ProjectOverviewEntry } from '@attest/api/contract';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import type { DashboardSource } from '../../api/dashboard-source.js';
 import { overviewsQueryOptions } from '../../api/queries/projects.js';
+import { overviewPolicy } from '../../api/queries/refresh.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
 import { formatCount } from '../../lib/format.js';
 import { DirectoryRow } from './directory-row.js';
@@ -36,7 +37,7 @@ const matches = (entry: ProjectOverviewEntry, query: string) =>
 /** All projects: find one and open it. Each row reads only the precomputed overview. */
 const DirectoryPage = () => {
   const source = useDashboardSource();
-  const overviews = useQuery(overviewsQueryOptions(source));
+  const overviews = useQuery({ ...overviewsQueryOptions(source), ...overviewPolicy(source) });
   const [filter, setFilter] = useState('');
   const filterId = useId();
 
