@@ -32,11 +32,13 @@ bun run release:check
 ```
 
 `release:check` builds the packages, regenerates JSON Schemas, and creates ten
-archives and their `SHA256SUMS` file in `dist/release/`. It installs those archives into a temporary npm
-project outside the workspace, then checks the installed executable, project
-initialization, a native-agent evaluation, its persisted HTML report, public imports,
-SQLite persistence, JSON Schemas, and the embedded
-dashboard HTTP response. It removes the temporary project when finished. The
+archives and their `SHA256SUMS` file in `dist/release/`. It serves the archives from a
+temporary loopback registry and installs `@attest/cli@alpha` with npm and pnpm in separate
+projects. It checks for dependency install scripts, runs the installed CLI's quickstart
+and evaluation, and verifies its persisted HTML report. A second npm install adds the
+standalone SDK and schemas for checks of public declarations, CommonJS, SQLite,
+JSON Schemas, and the dashboard HTTP response. Have npm and pnpm on PATH. The check
+stops the registry and removes both projects when finished. The
 archives remain available for inspection and distribution.
 
 `release:pack` performs only the build, schema generation, and packaging. Packaging
