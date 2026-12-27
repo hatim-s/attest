@@ -11,6 +11,7 @@ import { applicationStore } from '../../commands/eval/eval-application-store.js'
 import { evalApplicationFixture, openSharedEvalApplication } from './eval-application-fixture.js';
 import { withEvalApplication } from '../../commands/eval/eval-application.js';
 import { valueFromExit } from '../../internal/effect-exit.js';
+import { currentProcessOwner, type ProcessOwner } from '../../internal/process-presence.js';
 import * as Effect from 'effect/Effect';
 import { rmSync } from 'node:fs';
 import {
@@ -25,7 +26,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import { hostname, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
@@ -733,7 +734,7 @@ describe('runConfiguration', () => {
     const elsewhere = { hostname: 'another-computer', pid: 4_000_001 };
 
     /** Stores two running evals, oldest first, each registered to an owner. */
-    const startTwoRuns = async (owners: readonly [typeof elsewhere, typeof elsewhere]) => {
+    const startTwoRuns = async (owners: readonly [ProcessOwner, ProcessOwner]) => {
       const root = await createEvalProject();
       const store = await openStore(join(root, '.attest', 'runs.db'));
       onTestFinished(() => store.close());
@@ -783,7 +784,8 @@ describe('runConfiguration', () => {
     });
 
     it('leaves the older run alone when the newest one ends by itself', async () => {
-      const ending = { hostname: hostname(), pid: 4_000_002 };
+      // Linux also compares the boot and the process namespace, so the owner has to be from here.
+      const ending = { ...(await executeB2(currentProcessOwner())), pid: 4_000_002 };
 
       const { cancelLatest, ids, registry, root, statuses } = await startTwoRuns([
         elsewhere,
