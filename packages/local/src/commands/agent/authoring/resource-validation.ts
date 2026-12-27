@@ -137,12 +137,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
     transport.kind === 'background_cli' ||
     transport.kind === 'jsonl_bridge'
   ) {
-    const argv =
-      transport.kind === 'background_cli'
-        ? transport.start_argv
-        : transport.kind === 'mapped_cli'
-          ? transport.command
-          : transport.argv;
+    const argv = transport.kind === 'background_cli' ? transport.start_argv : transport.argv;
 
     if (transport.kind === 'mapped_cli') {
       const unsupported = unsupportedInputPlaceholder([...argv, transport.stdin ?? null]);

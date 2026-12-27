@@ -128,13 +128,17 @@ const vercelSandboxSchema = Schema.Struct({
   }),
 );
 
-const nativeForegroundTransportSchema = Schema.Struct({
-  kind: Schema.Literal('native_cli'),
+const foregroundProcessFields = {
   lifecycle: Schema.Literal('per_case'),
   argv: argvSchema,
   cwd: Schema.optional(relativePathSchema),
   env: Schema.optional(processEnvironmentSchema),
   sandbox: Schema.optional(vercelSandboxSchema),
+};
+
+const nativeForegroundTransportSchema = Schema.Struct({
+  kind: Schema.Literal('native_cli'),
+  ...foregroundProcessFields,
 });
 
 const mappedCliOutputSchema = Schema.Union([
@@ -144,10 +148,7 @@ const mappedCliOutputSchema = Schema.Union([
 
 const mappedCliTransportSchema = Schema.Struct({
   kind: Schema.Literal('mapped_cli'),
-  command: argvSchema,
-  cwd: Schema.optional(relativePathSchema),
-  env: Schema.optional(processEnvironmentSchema),
-  sandbox: Schema.optional(vercelSandboxSchema),
+  ...foregroundProcessFields,
   stdin: Schema.optional(Schema.Json),
   output: mappedCliOutputSchema,
   error_pointer: Schema.optional(jsonPointerSchema),

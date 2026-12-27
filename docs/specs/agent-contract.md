@@ -8,8 +8,9 @@ The runner invokes your agent once per ordinary case or once per turn in a [stor
 
 ## Mapped CLI
 
-`mapped_cli` runs one command per case using `command` (an argv array) and
-optional `cwd`, `env`, `sandbox`, and `stdin` fields. Use `output: { mode: text }`
+`mapped_cli` runs a command for each case or story turn. Its project definition
+sets `lifecycle: per_case` and lists the command and arguments in `argv`.
+The `cwd`, `env`, `sandbox`, and `stdin` fields are optional. Use `output: { mode: text }`
 for trimmed stdout or `output: { mode: json }` for a complete JSON document or
 the last valid JSON line. JSON mode can select values with `output.pointer`,
 `error_pointer`, and `trace_pointer`. Empty stdout is an invocation error.

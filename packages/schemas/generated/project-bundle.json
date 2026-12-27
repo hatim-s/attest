@@ -630,7 +630,7 @@
             {
               "additionalProperties": false,
               "properties": {
-                "command": {
+                "argv": {
                   "items": {
                     "type": "string"
                   },
@@ -713,6 +713,12 @@
                 "kind": {
                   "enum": [
                     "mapped_cli"
+                  ],
+                  "type": "string"
+                },
+                "lifecycle": {
+                  "enum": [
+                    "per_case"
                   ],
                   "type": "string"
                 },
@@ -929,7 +935,8 @@
               },
               "required": [
                 "kind",
-                "command",
+                "lifecycle",
+                "argv",
                 "output"
               ],
               "type": "object"

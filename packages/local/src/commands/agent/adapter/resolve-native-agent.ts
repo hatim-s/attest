@@ -102,26 +102,27 @@ const resolveProcessAgent = Effect.fn('resolveProcessAgent')(function* (
     (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') &&
     transport.sandbox !== undefined
   ) {
-    const command = transport.kind === 'mapped_cli' ? transport.command : transport.argv;
-
     return {
-      argv: command,
+      argv: transport.argv,
       mapping: transport.kind === 'mapped_cli' ? transport : undefined,
       cwd: transport.cwd,
       env: variables,
       kind: 'vercel_sandbox',
       sandbox: transport.sandbox,
-      secrets: [...secrets, ...(yield* redactedArgvValues(agent, command))],
+      secrets: [...secrets, ...(yield* redactedArgvValues(agent, transport.argv))],
     };
   }
 
   const cwd = yield* resolveProcessCwd(projectRoot, transport.cwd);
 
   if (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') {
-    const command = transport.kind === 'mapped_cli' ? transport.command : transport.argv;
     const authoredCwd = transport.cwd === undefined ? undefined : cwd;
 
-    const { argv, missingScript } = yield* inspectNativeCommand(command, projectRoot, authoredCwd);
+    const { argv, missingScript } = yield* inspectNativeCommand(
+      transport.argv,
+      projectRoot,
+      authoredCwd,
+    );
 
     return {
       env: { PATH: env.PATH ?? '', ...variables },

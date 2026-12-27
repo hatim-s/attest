@@ -407,7 +407,8 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
 
       transport = {
         kind: 'mapped_cli',
-        command,
+        lifecycle: 'per_case',
+        argv: command,
         ...execution,
         stdin,
         output:

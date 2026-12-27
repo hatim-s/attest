@@ -135,8 +135,7 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
   redactedPositions: readonly number[] = [],
 ) {
   const cwd = transport.cwd === undefined ? undefined : resolve(projectRoot, transport.cwd);
-  const command = transport.kind === 'mapped_cli' ? transport.command : transport.argv;
-  const { argv, missingScript } = yield* inspectNativeCommand(command, projectRoot, cwd);
+  const { argv, missingScript } = yield* inspectNativeCommand(transport.argv, projectRoot, cwd);
 
   const notes =
     transport.cwd === undefined
@@ -160,7 +159,7 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
 
   if (missingScript !== undefined) {
     const redacted = redactedPositions.includes(1);
-    const script = redacted ? '[REDACTED]' : command[1];
+    const script = redacted ? '[REDACTED]' : transport.argv[1];
     const directory = redacted ? (cwd ?? projectRoot) : dirname(missingScript);
 
     warnings.push(
@@ -199,7 +198,7 @@ const saveAgentResource = Effect.fn('saveAgentResource')(function* (
 
   if (
     transport.kind === 'mapped_cli' &&
-    !transport.command.some(mapsCliInput) &&
+    !transport.argv.some(mapsCliInput) &&
     !mapsCliInput(transport.stdin)
   )
     notes.push('Case input goes to stdin as text for strings and as JSON for other values.');
