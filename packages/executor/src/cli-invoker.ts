@@ -629,11 +629,27 @@ const invokeCliAgent = Effect.fn('cli.invokeAgent')(function* (
               resolveCliEnvironment(request, directory, options),
             );
 
+            let cwd = options.workingDirectory ?? target.cwd;
+
+            if (cwd === undefined) {
+              // Keep HOME and TMPDIR next to the fresh workspace so it starts empty.
+              const workspace = join(directory, 'workspace');
+
+              yield* Effect.uninterruptible(
+                Effect.tryPromise({
+                  try: () => mkdir(workspace),
+                  catch: (cause) =>
+                    new CliInfrastructureError({ operation: 'create_directory', cause }),
+                }),
+              );
+              cwd = workspace;
+            }
+
             return yield* runCliChild(
               { ...target, command: materialized.success.command },
               materialized.success.stdin,
               options,
-              options.workingDirectory ?? target.cwd ?? directory,
+              cwd,
               environment,
               duration,
             );

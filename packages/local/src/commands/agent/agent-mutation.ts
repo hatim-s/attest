@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { mapsInput, parseWithSchemaSync } from '@attest/contracts';
+import { isString, mapsInput, parseWithSchemaSync } from '@attest/contracts';
 import type { AgentResource, JsonValue, ProjectResources } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import { REDACTED } from '@attest/executor/invoke';
@@ -135,13 +135,13 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
   projectRoot: string,
   redactedPositions: readonly number[] = [],
 ) {
-  const cwd = transport.cwd === undefined ? undefined : resolve(projectRoot, transport.cwd);
+  const cwd = isString(transport.cwd) ? resolve(projectRoot, transport.cwd) : undefined;
   const { argv, missingScript } = yield* inspectNativeCommand(transport.argv, projectRoot, cwd);
 
   const notes =
     transport.cwd === undefined
       ? [
-          'Script paths such as ./agent.mjs resolve from the project root. The agent itself starts in an empty temporary folder; add --cwd . only if it reads other files by relative path.',
+          'The agent starts in the project folder. Cases running at the same time share it. Use --fresh-cwd if the agent writes files.',
         ]
       : [];
 

@@ -204,7 +204,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
         const target = createInlineTarget(`
           const fs = require('node:fs');
           const path = require('node:path');
-          const blocked = path.join(process.cwd(), 'blocked');
+          const blocked = path.join(process.env.TMPDIR, '..', 'blocked');
           fs.mkdirSync(blocked);
           fs.writeFileSync(path.join(blocked, 'file'), 'owned fixture');
           fs.writeFileSync(${JSON.stringify(marker)}, blocked);

@@ -410,6 +410,21 @@
                       "type": "string"
                     },
                     {
+                      "additionalProperties": false,
+                      "properties": {
+                        "fresh": {
+                          "enum": [
+                            true
+                          ],
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "fresh"
+                      ],
+                      "type": "object"
+                    },
+                    {
                       "not": {}
                     }
                   ]
@@ -652,6 +667,21 @@
                       "minLength": 1,
                       "pattern": "^(?![A-Za-z]:)",
                       "type": "string"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "fresh": {
+                          "enum": [
+                            true
+                          ],
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "fresh"
+                      ],
+                      "type": "object"
                     },
                     {
                       "not": {}
@@ -911,6 +941,21 @@
                       "minLength": 1,
                       "pattern": "^(?![A-Za-z]:)",
                       "type": "string"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "fresh": {
+                          "enum": [
+                            true
+                          ],
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "fresh"
+                      ],
+                      "type": "object"
                     },
                     {
                       "not": {}

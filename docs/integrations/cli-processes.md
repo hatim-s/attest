@@ -2,15 +2,16 @@
 
 A foreground native CLI starts one process per case. A JSONL bridge keeps one process for the whole eval run and correlates requests by id. A background CLI starts a local HTTP service once per run and sends each case to it.
 
-| Transport      | Default working directory                | Relative argv paths                                                                                                                                |
-| -------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Native CLI     | A fresh temporary directory per attempt. | Attest resolves `./` and `../` against the project root. With no `--cwd`, it also resolves existing project files named with a slash or extension. |
-| JSONL bridge   | The project root.                        | Explicit relative paths such as `./bridge.mjs` resolve against the working directory.                                                              |
-| Background CLI | The project root.                        | Explicit relative paths such as `./server.mjs` resolve against the working directory.                                                              |
+| Transport             | Default working directory | Relative argv paths                                                                                                                                                      |
+| --------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Native and mapped CLI | The project root.         | Attest resolves `./` and `../` against the project root. With the default cwd or `--fresh-cwd`, it also resolves existing project files named with a slash or extension. |
+| JSONL bridge          | The project root.         | Explicit relative paths such as `./bridge.mjs` resolve against the working directory.                                                                                    |
+| Background CLI        | The project root.         | Explicit relative paths such as `./server.mjs` resolve against the working directory.                                                                                    |
 
-Set `--cwd .` to start in the project root or `--cwd <path>` to start in a project subdirectory.
-Eval worker directories take precedence for foreground invocations. For a native CLI attempt,
-the default `HOME` and `TMPDIR` stay in the temporary attempt directory.
+Use `--cwd <path>` to start in a directory inside the project. For native and mapped CLI agents
+without a sandbox, `--fresh-cwd` starts each attempt in a new empty folder. Eval worker
+directories take precedence for foreground invocations. The default `HOME` and `TMPDIR` stay
+in the temporary attempt directory.
 
 ## Copy-paste example
 

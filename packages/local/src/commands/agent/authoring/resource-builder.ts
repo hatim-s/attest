@@ -28,6 +28,7 @@ import type { AgentAddFields } from './types.js';
 import {
   AGENT_ADD_FLAGS,
   COMMON_AUTHORING_FIELDS,
+  FRESH_CWD_CONFLICTS,
   TRANSPORT_AUTHORING_FIELDS,
   TRANSPORT_SELECTORS,
   type TransportSelection,
@@ -201,10 +202,22 @@ const buildCliTransport = Effect.fn('buildCliTransport')(function* (
 
   const stdout = fields.stdout ?? 'native';
 
+  const conflictingField = fields.freshCwd
+    ? FRESH_CWD_CONFLICTS.find((field) => fields[field] !== undefined)
+    : undefined;
+
+  if (conflictingField !== undefined)
+    return yield* new LocalError(
+      'cli_usage',
+      `--fresh-cwd cannot be combined with --${AGENT_ADD_FLAGS[conflictingField]}.`,
+      { path: '--fresh-cwd' },
+    );
+
   const sandbox =
     fields.sandboxJson === undefined ? undefined : yield* parseSandboxJson(fields.sandboxJson);
 
-  const common = { argv, env, cwd: fields.cwd, sandbox, lifecycle: 'per_case' as const };
+  const cwd = fields.freshCwd ? { fresh: true as const } : fields.cwd;
+  const common = { argv, env, cwd, sandbox, lifecycle: 'per_case' as const };
 
   const hasPointers = [fields.responsePointer, fields.errorPointer, fields.tracePointer].some(
     (field) => field !== undefined,

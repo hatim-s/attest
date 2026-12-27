@@ -27,6 +27,7 @@ const AGENT_ADD_FLAGS: Readonly<Record<keyof AgentAddFields, string>> = {
   cwd: 'cwd',
   env: 'env',
   envLiteral: 'env-literal',
+  freshCwd: 'fresh-cwd',
   errorPointer: 'error-pointer',
   eventName: 'event-name',
   headerEnv: 'header-env',
@@ -92,6 +93,7 @@ const TRANSPORT_AUTHORING_FIELDS: Readonly<Record<TransportSelection, Set<keyof 
       'cwd',
       'env',
       'envLiteral',
+      'freshCwd',
       'sandboxJson',
       'timeout',
       'stdout',
@@ -177,6 +179,8 @@ const TRANSPORT_AUTHORING_FIELDS: Readonly<Record<TransportSelection, Set<keyof 
     ]),
   };
 
+const FRESH_CWD_CONFLICTS = ['cwd', 'sandboxJson'] as const;
+
 /**
  * Lists, per `agent add` flag, the transport-selecting flags it cannot be combined with; a
  * selector also conflicts with the other selectors and with every flag its transport rejects.
@@ -205,6 +209,11 @@ const agentAddFlagConflicts = (): Record<string, string[]> => {
     }
   }
 
+  for (const field of FRESH_CWD_CONFLICTS) {
+    add('freshCwd', field);
+    add(field, 'freshCwd');
+  }
+
   return Object.fromEntries(
     [...conflicts].map(([field, others]) => [
       AGENT_ADD_FLAGS[field],
@@ -216,6 +225,7 @@ const agentAddFlagConflicts = (): Record<string, string[]> => {
 export {
   AGENT_ADD_FLAGS,
   COMMON_AUTHORING_FIELDS,
+  FRESH_CWD_CONFLICTS,
   TRANSPORT_AUTHORING_FIELDS,
   TRANSPORT_SELECTORS,
   agentAddFlagConflicts,

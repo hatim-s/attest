@@ -22,6 +22,7 @@ type AgentAddFields = {
   closeTimeout?: string;
   connectionMode?: 'serial' | 'multiplexed';
   cwd?: string;
+  freshCwd?: boolean;
   env?: readonly string[];
   envLiteral?: readonly string[];
   errorPointer?: string;
