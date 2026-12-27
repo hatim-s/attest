@@ -22,6 +22,7 @@ import { CaseArtifacts } from './case-artifacts.js';
 import { CaseExchange, type Exchange } from './case-exchange.js';
 import { CaseFailure } from './case-failure.js';
 import { CaseSteps } from './case-steps.js';
+import { caseOutput } from './case-output.js';
 import { caseWalk } from './case-walk.js';
 import { useWalkKeys } from './use-walk-keys.js';
 import '../../styles/compact/pages.css';
@@ -32,16 +33,10 @@ const route = getRouteApi('/projects/$projectKey/evals/$suiteName/runs/$runId/ca
 /** Response fields that have their own place on the page, so they are not listed as extras. */
 const SHOWN_FIELDS = new Set(['protocol', 'output', 'error', 'artifacts', 'trace']);
 
-/** The case's input, answer and checks. The answer is `response.output` and nothing around it. */
+/** The case's input, answer and checks. */
 const caseExchange = (record: CaseRecord): Exchange => {
   const { metrics, expectedMetrics } = record;
-
-  const output: Exchange['output'] =
-    record.outcome !== 'completed'
-      ? { kind: 'none', why: 'No output. The agent call did not complete.' }
-      : isJsonValue(record.response.output)
-        ? { kind: 'value', value: record.response.output }
-        : { kind: 'none', why: 'No output. The agent returned an error.' };
+  const output = caseOutput(record);
 
   // Checks run on an output, so a case without one has none that could have run.
   return {

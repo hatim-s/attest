@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import type { CaseTransition, EvalSlice } from '@attest/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { diffQueryOptions } from '../../api/queries/runs.js';
+import { EmptyState } from '../../components/empty/empty-state.js';
 import { formatCount, formatStarted, shortRunId } from '../../lib/format.js';
+import { ChangedCase, LISTED, type ListedKind } from './changed-case.js';
 import { runResult } from './run-verdict.js';
 
 type CompareRunsProps = {
@@ -15,22 +16,12 @@ type CompareRunsProps = {
   earlier: readonly EvalSlice[];
 };
 
-/** The transitions worth a row, worst first. Unchanged cases only count. */
-const LISTED = ['regressed', 'fixed', 'added', 'removed'] as const;
-
-const KIND_WORDS = {
-  regressed: 'Regressed',
-  fixed: 'Fixed',
-  added: 'New in this run',
-  removed: 'Not in this run',
-} as const satisfies Record<(typeof LISTED)[number], string>;
-
 const COUNT_WORDS = {
   regressed: 'regressed',
   fixed: 'fixed',
   added: 'new',
   removed: 'dropped',
-} as const satisfies Record<(typeof LISTED)[number], string>;
+} as const satisfies Record<ListedKind, string>;
 
 /** The comparison against one base run, filtered to this eval. Read only while the disclosure is open. */
 const Comparison = ({
@@ -43,10 +34,16 @@ const Comparison = ({
   const diff = useQuery(diffQueryOptions(source, projectKey, baseRunId, runId));
 
   if (diff.data === undefined)
-    return (
+    return diff.error === null ? (
       <p className="attest-loading" role="status">
-        {diff.error?.message ?? `Comparing with ${shortRunId(baseRunId)}...`}
+        Comparing with {shortRunId(baseRunId)}...
       </p>
+    ) : (
+      <EmptyState
+        title="Could not compare the runs"
+        description={diff.error.message}
+        action={{ label: 'Try again', onAction: () => void diff.refetch() }}
+      />
     );
 
   const transitions = diff.data.transitions.filter(
@@ -76,25 +73,15 @@ const Comparison = ({
       {listed.length > 0 && (
         <ul className="attest-alist">
           {listed.map(({ kind, transition }) => (
-            <li key={transition.caseId}>
-              {kind === 'removed' ? (
-                <span className="attest-an">{transition.caseId}</span>
-              ) : (
-                <Link
-                  className="attest-an"
-                  to="/projects/$projectKey/evals/$suiteName/runs/$runId/cases/$caseId"
-                  params={{ projectKey, suiteName, runId, caseId: transition.caseId }}
-                >
-                  {transition.caseId}
-                </Link>
-              )}
-              <span className="attest-why">
-                {transition.flakiness === 'suspected' ? 'Scores barely moved; may be flaky.' : ''}
-              </span>
-              <span className={kind === 'regressed' ? 'attest-hot' : 'attest-dim'}>
-                {KIND_WORDS[kind]}
-              </span>
-            </li>
+            <ChangedCase
+              key={transition.caseId}
+              projectKey={projectKey}
+              suiteName={suiteName}
+              runId={runId}
+              baseRunId={baseRunId}
+              kind={kind}
+              transition={transition}
+            />
           ))}
         </ul>
       )}

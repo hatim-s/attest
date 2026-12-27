@@ -233,7 +233,7 @@ the right page. Dashboard routes:
 - `/projects/<key>/evals/<eval>/cases`: the Test cases tab. `q` searches case ids and
   `filter=all|failing|flaky` picks a chip.
 - `/projects/<key>/evals/<eval>/cases/<case-id>`: one case across the eval's runs.
-- `/projects/<key>/evals/<eval>/runs/<run-id>`: one run of the eval.
+- `/projects/<key>/evals/<eval>/runs/<run-id>`: one run of the eval. `q` searches its case ids.
 - `/projects/<key>/evals/<eval>/runs/<run-id>/cases/<case-id>`: one case in one run.
 
 The read API mirrors them under `/api/projects` and `/api/projects/<key>/runs`. An unknown key

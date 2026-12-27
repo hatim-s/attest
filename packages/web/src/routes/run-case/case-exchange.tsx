@@ -1,5 +1,7 @@
 import type { JsonValue } from '@attest/contracts';
 import { ValueBlock } from '../../components/values/value-block.js';
+import type { CaseOutput } from './case-output.js';
+import { OutputBlock } from './output-block.js';
 import { FailedChecks, PassedChecks, type CheckEvidence } from './case-checks.js';
 
 /**
@@ -8,7 +10,7 @@ import { FailedChecks, PassedChecks, type CheckEvidence } from './case-checks.js
  */
 type Exchange = CheckEvidence & {
   input: JsonValue;
-  output: { kind: 'value'; value: JsonValue } | { kind: 'none'; why: string };
+  output: CaseOutput;
 };
 
 /** One exchange, with whatever failed above the input and output it explains. */
@@ -19,16 +21,7 @@ const CaseExchange = ({ input, output, metrics, expectedMetrics }: Exchange) => 
       <ValueBlock title="Input" value={input} />
       {/* The expected value goes here, as another ValueBlock, once a run saves it. The grid
           gives each block an equal column, so it needs no new styles. */}
-      {output.kind === 'value' ? (
-        <ValueBlock title="Output" value={output.value} />
-      ) : (
-        <section className="attest-value" aria-label="Output">
-          <div className="attest-value-h">
-            <h3>Output</h3>
-          </div>
-          <p className="attest-dim">{output.why}</p>
-        </section>
-      )}
+      <OutputBlock title="Output" output={output} />
     </div>
     <PassedChecks metrics={metrics} expectedMetrics={expectedMetrics} />
   </>

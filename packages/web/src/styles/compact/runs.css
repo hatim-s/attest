@@ -140,6 +140,27 @@
   white-space: nowrap;
 }
 
+.attest-compact .attest-disc .attest-alist li.attest-answers-row {
+  display: block;
+  padding: 12px 0 16px;
+}
+.attest-compact .attest-alist li.attest-answers-row > .attest-answers {
+  justify-self: stretch;
+  white-space: normal;
+  font-size: 13px;
+}
+.attest-compact .attest-io.attest-answers {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.attest-compact .attest-answer {
+  min-width: 0;
+}
+.attest-compact .attest-answer > .attest-hot {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
 /* Closed-by-default disclosures: Compare with another run, Artifacts, Warnings, passed checks. */
 .attest-compact .attest-disc {
   margin-top: 28px;
