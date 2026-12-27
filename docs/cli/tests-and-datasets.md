@@ -174,10 +174,11 @@ messages as written and redacts the stored evidence. Graders see the current exp
 the earlier inputs and outputs. The agent and writer see the history of actual messages.
 
 The story above fails on `deadline` and `final`, so the run exits 1 even though `repair` passes.
-A writer, agent, or required metric error stops its story and the run exits 4. Other cases
+A writer, agent, hook, or required metric error stops its story and the run exits 4. Other cases
 continue. Use `--first-turn-only` to grade just `first`.
 
-`show case` reports the stored input, expectation, output or error, and metrics for each turn.
+`show case` reports the stored input, output or error, expectation, and metrics for each turn. It
+says where each turn's corrections went, and at which turn the story stopped and why.
 Older runs without a stored definition display a warning. The JSONL event
 `case_completed.data.turn_receipts` and `show run --output json` list verdicts and receipt paths.
 Attest writes each receipt before dispatching the next turn. The database keeps full evidence

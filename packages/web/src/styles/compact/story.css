@@ -15,11 +15,15 @@
 .attest-compact .attest-fold mark {
   border-radius: 2px;
   background: var(--fail-bg);
-  box-shadow: inset 0 -2px 0 var(--fail-soft);
+  box-shadow: inset 0 -2px 0 var(--fail-text);
   color: inherit;
 }
 .attest-compact .attest-error-value {
   min-width: 0;
+}
+/* The error of a hook that failed after the agent answered, above the answer. */
+.attest-compact .attest-error-value.attest-io-row {
+  grid-column: 1 / -1;
 }
 .attest-compact .attest-error-value .attest-fold {
   border-color: var(--fail-line);
@@ -103,6 +107,9 @@
 }
 .attest-compact .attest-turn-b {
   padding: 0 16px;
+  /* Leaves a turn off the screen out of the layout, so a story with long values opens at once. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
 }
 .attest-compact .attest-turn-b > .attest-io {
   padding-top: 18px;

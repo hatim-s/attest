@@ -167,3 +167,7 @@ string uses `invalid_envelope`. Model writers report `missing_credentials`, `inv
 `provider_error`, `timeout`, or `cancelled` as appropriate.
 Look at the turn's `ended_by: "writer_error"` to identify a writer failure. Other stories continue
 and the run exits 4.
+
+A story turn that a case hook broke has `ended_by: "hook_error"` and the code `case_runner_failed`,
+or `cancelled` when the run was ending. Its message names the hook. After `before_case`, the turn has
+no output. After `after_agent` or `after_evaluation`, it keeps the output and any finished metrics.

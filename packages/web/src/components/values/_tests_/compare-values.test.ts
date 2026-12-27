@@ -9,9 +9,9 @@ const written = ({ pieces }: MarkedValue) =>
 const compared = (left: JsonValue, right: JsonValue) => {
   const comparison = compareValues(left, right);
 
-  return comparison === undefined || comparison.kind === 'same'
-    ? comparison
-    : [comparison.kind, written(comparison.left), written(comparison.right)];
+  return comparison !== undefined && 'left' in comparison
+    ? [comparison.kind, written(comparison.left), written(comparison.right)]
+    : comparison;
 };
 
 it('marks the words that differ between two texts', () => {
@@ -19,6 +19,42 @@ it('marks the words that differ between two texts', () => {
     'differs',
     'We refund you within [30 days].',
     'We refund you within [two weeks].',
+  ]);
+});
+
+it('marks only the two words that were edited far apart in a long text', () => {
+  const text = (first: string, second: string) =>
+    Array.from({ length: 1_200 }, (_, index) =>
+      index === 100 ? first : index === 1_100 ? second : `word${index}`,
+    ).join(' ');
+
+  const comparison = compareValues(text('red', 'cold'), text('blue', 'warm'));
+
+  if (comparison?.kind !== 'differs') throw new Error('Expected marked values.');
+
+  const marks = ({ pieces }: MarkedValue) =>
+    pieces.flatMap((piece) => (piece.differs ? [piece.text] : []));
+
+  expect(marks(comparison.left)).toEqual(['red', 'cold']);
+  expect(marks(comparison.right)).toEqual(['blue', 'warm']);
+});
+
+it('marks nothing once two long values have too little in common to compare', () => {
+  const text = (word: string) =>
+    Array.from({ length: 20_000 }, (_, index) => `${word}${index}`).join(' ');
+
+  expect(compared(text('left'), text('right'))).toEqual({ kind: 'unlike' });
+});
+
+it('never calls values alike once a secret was redacted from one of them', () => {
+  const redacted = { kind: 'redacted' };
+
+  expect(compared({ token: '[REDACTED]' }, { token: '[REDACTED]' })).toEqual(redacted);
+  expect(compared('Key [REDACTED]\n', 'Key [REDACTED]')).toEqual(redacted);
+  expect(compared('Key [REDACTED] is on', 'Key [REDACTED] is off')).toEqual([
+    'differs',
+    'Key [REDACTED] is [on]',
+    'Key [REDACTED] is [off]',
   ]);
 });
 
