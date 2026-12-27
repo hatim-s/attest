@@ -222,7 +222,13 @@
   color: var(--fail-text);
 }
 
-/* Project page: period switch, two chart panels side by side, then the evals table. */
+/* Project page: the evals table, then a period switch over two chart panels side by side. */
+.attest-compact .attest-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
 .attest-compact .attest-seg {
   display: inline-flex;
   gap: 2px;
