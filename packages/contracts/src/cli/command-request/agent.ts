@@ -9,6 +9,7 @@ import {
 } from '../../project/resources/agent.js';
 import { responseExtractionSchema } from '../../project/resources/agent-transports.js';
 import {
+  displayNameSchema,
   jsonPointerSchema,
   checkPollingSchedule,
   environmentNameSchema,
@@ -32,7 +33,7 @@ const agentImportFields = {
   ...mutationRequestFields('agent.import'),
   source: Schema.NonEmptyString,
   as: resourceIdSchema,
-  name: Schema.optional(Schema.NonEmptyString),
+  name: Schema.optional(displayNameSchema),
 };
 
 const agentImportRequestSchema = Schema.Union([

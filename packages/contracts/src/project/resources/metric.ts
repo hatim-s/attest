@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 import { httpRequestTemplateSchema } from './agent-transports.js';
 import { assertionCheckSchema } from '../../metric/protocol.js';
 import {
+  displayNameSchema,
   durationMillisecondsSchema,
   jsonPointerSchema,
   relativePathSchema,
@@ -52,7 +53,7 @@ const httpMetricSchema = Schema.Struct({
 const metricResourceSchema = Schema.Struct({
   schema: Schema.Literal(METRIC_RESOURCE_SCHEMA_ID),
   id: resourceIdSchema,
-  name: Schema.NonEmptyString,
+  name: displayNameSchema,
   definition: Schema.Union([
     assertionMetricSchema,
     judgeMetricSchema,

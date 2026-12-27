@@ -76,6 +76,16 @@ const environmentNameSchema = Schema.String.check(
   }),
 );
 
+/**
+ * The name people read for a project or resource. Control characters are refused, because a
+ * terminal obeys them: a cloned project could change the window title or the clipboard.
+ */
+const displayNameSchema = Schema.NonEmptyString.check(
+  Schema.isPattern(new RegExp(String.raw`^[^\u0000-\u001f\u007f-\u009f]*$`, 'u'), {
+    message: 'must not contain control characters',
+  }),
+);
+
 /** References a host-provided secret without persisting the secret value. */
 const secretReferenceSchema = Schema.Union([
   Schema.Struct({ from_env: environmentNameSchema }),
@@ -188,6 +198,7 @@ const isJsonObject = (value: JsonValue | undefined): value is Record<string, Jso
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
 export {
+  displayNameSchema,
   environmentNameSchema,
   caseFolderSchema,
   checkPollingSchedule,

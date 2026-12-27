@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 
 import { agentTransportSchema } from './agent-transports.js';
 import {
+  displayNameSchema,
   durationMillisecondsSchema,
   jsonPointerSchema,
   resourceIdSchema,
@@ -43,7 +44,7 @@ const redactionPolicySchema = Schema.Struct({
 const agentResourceSchema = Schema.Struct({
   schema: Schema.Literal(AGENT_RESOURCE_SCHEMA_ID),
   id: resourceIdSchema,
-  name: Schema.NonEmptyString,
+  name: displayNameSchema,
   transport: agentTransportSchema,
   timeouts: Schema.optional(agentTimeoutPolicySchema),
   retry: Schema.optional(retryPolicySchema),

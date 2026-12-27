@@ -2,7 +2,7 @@ import * as Schema from 'effect/Schema';
 
 import { mutationRequestSchema, requestSchemaField } from './envelope.js';
 import { metricResourceSchema } from '../../project/resources/metric.js';
-import { resourceIdSchema } from '../../project/shared.js';
+import { displayNameSchema, resourceIdSchema } from '../../project/shared.js';
 
 const metricAddRequestSchema = mutationRequestSchema('metric.add', {
   metric: metricResourceSchema,
@@ -12,7 +12,7 @@ const metricImportRequestSchema = mutationRequestSchema('metric.import', {
   source: Schema.NonEmptyString,
   source_type: Schema.Literal('json'),
   as: resourceIdSchema,
-  name: Schema.optional(Schema.NonEmptyString),
+  name: Schema.optional(displayNameSchema),
 });
 
 const metricTestRequestSchema = Schema.Struct({

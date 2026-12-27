@@ -138,6 +138,7 @@
         },
         "name": {
           "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
           "type": "string"
         },
         "redaction": {
@@ -1333,6 +1334,7 @@
         },
         "name": {
           "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
           "type": "string"
         },
         "provenance": {
@@ -1938,6 +1940,7 @@
         },
         "name": {
           "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
           "type": "string"
         },
         "schema": {
@@ -2865,6 +2868,7 @@
         },
         "name": {
           "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
           "type": "string"
         },
         "pass_gate": {
@@ -3631,6 +3635,7 @@
             },
             "name": {
               "minLength": 1,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
               "type": "string"
             },
             "project_id": {

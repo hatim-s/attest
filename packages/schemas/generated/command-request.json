@@ -138,6 +138,7 @@
         },
         "name": {
           "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
           "type": "string"
         },
         "redaction": {
@@ -1783,6 +1784,7 @@
         },
         "name": {
           "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
           "type": "string"
         },
         "schema": {
@@ -2710,6 +2712,7 @@
         },
         "name": {
           "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
           "type": "string"
         },
         "pass_gate": {
@@ -3099,6 +3102,7 @@
           "anyOf": [
             {
               "minLength": 1,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
               "type": "string"
             },
             {
@@ -3284,6 +3288,7 @@
           "anyOf": [
             {
               "minLength": 1,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
               "type": "string"
             },
             {
@@ -3505,6 +3510,7 @@
           "anyOf": [
             {
               "minLength": 1,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
               "type": "string"
             },
             {
@@ -4740,6 +4746,7 @@
             },
             "name": {
               "minLength": 1,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
               "type": "string"
             },
             "schema": {
@@ -4974,6 +4981,7 @@
           "anyOf": [
             {
               "minLength": 1,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
               "type": "string"
             },
             {
@@ -5718,6 +5726,7 @@
           "anyOf": [
             {
               "minLength": 1,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
               "type": "string"
             },
             {

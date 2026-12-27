@@ -6,6 +6,7 @@ import type {
 } from '@attest/local';
 
 import { createCliSuccessResult, serializeCliResult } from '../../output/cli-protocol.js';
+import { toTerminalBlock, toTerminalLine } from './terminal-text.js';
 
 type SemanticOperation = MutationResult['operations'][number];
 
@@ -57,7 +58,7 @@ const renderMutation = (
 
   const lines = [
     mutationHeader(command, result),
-    ...(result.warnings ?? []).map((warning) => `Warning: ${warning}`),
+    ...(result.warnings ?? []).map((warning) => `Warning: ${toTerminalBlock(warning)}`),
     ...(result.affected_tests === undefined
       ? []
       : [`Affected consumer tests: ${result.affected_tests.join(', ')}.`]),
@@ -116,7 +117,7 @@ const renderResourceList = (result: ResourceListResult): string => {
     case 'datasets':
     case 'metrics':
     case 'tests':
-      return result.items.map(({ id, name }) => `  ${id}  ${name}`).join('\n');
+      return result.items.map(({ id, name }) => `  ${id}  ${toTerminalLine(name)}`).join('\n');
     case 'runs':
       return result.items.map(({ id }) => `  ${id}`).join('\n');
     default: {
@@ -134,16 +135,16 @@ const renderHumanCommandResult = (
     case 'project-init': {
       const { dry_run: dryRun, project } = commandResult.result;
 
-      return `${dryRun ? 'Dry run: would initialize' : 'Initialized'} Attest project "${project.name}" in ${project.root}.\nProject hash: ${commandResult.projectHashAfter ?? ''}`;
+      return `${dryRun ? 'Dry run: would initialize' : 'Initialized'} Attest project "${toTerminalLine(project.name)}" in ${toTerminalLine(project.root)}.\nProject hash: ${commandResult.projectHashAfter ?? ''}`;
     }
 
     case 'project-show': {
       const { project, project_hash: projectHash, root } = commandResult.result;
 
       return [
-        `Project ${project.name}`,
+        `Project ${toTerminalLine(project.name)}`,
         `  id: ${project.project_id}`,
-        `  root: ${root}`,
+        `  root: ${toTerminalLine(root)}`,
         `  hash: ${projectHash}`,
         `  agents: ${project.resources.agents.length}`,
         `  tests: ${project.resources.tests.length}`,

@@ -36,6 +36,7 @@ import {
   type CommandProgram,
   type CliServices,
 } from './commands/shared/command-context.js';
+import { toTerminalText } from './commands/shared/terminal-text.js';
 import { registerTestCommands } from './commands/test/registration/register-test-commands.js';
 import {
   AttestCliError,
@@ -66,6 +67,12 @@ const defaultIo: CliIo = {
   error: (message) => console.error(message),
   output: (message) => console.log(message),
 };
+
+/** Every line of human output passes here, so no command can print a raw escape sequence. */
+const terminalSafeIo = (io: CliIo): CliIo => ({
+  error: (message) => io.error(toTerminalText(message)),
+  output: (message) => io.output(toTerminalText(message)),
+});
 
 type CliProgram = { failingCommand: () => Command; program: Command };
 
@@ -132,7 +139,8 @@ const createProgram = (
 const runCli = async (argv: string[], options: RunCliOptions = {}): Promise<number> => {
   const completion: CliCompletion = {
     publish: (failure) => {
-      if (failure !== undefined) (options.io ?? defaultIo).error(renderCliError(failure.error));
+      if (failure !== undefined)
+        terminalSafeIo(options.io ?? defaultIo).error(renderCliError(failure.error));
 
       return failure?.exitCode ?? 0;
     },
@@ -176,9 +184,12 @@ const runCliApplication = (
     const interaction = { ...createDefaultCliInteraction(signal), ...options.interaction };
 
     const prompt: CliInteraction['prompt'] = (question, options) =>
-      interaction.prompt(question, { ...options, signal: options?.signal ?? signal });
+      interaction.prompt(toTerminalText(question), {
+        ...options,
+        signal: options?.signal ?? signal,
+      });
 
-    const io = options.io ?? defaultIo;
+    const io = terminalSafeIo(options.io ?? defaultIo);
     const workingDirectory = options.workingDirectory ?? process.cwd();
     // Commander's own usage errors wait until the failing command's output mode is known.
     const commanderErrors: string[] = [];

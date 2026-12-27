@@ -6,6 +6,7 @@ import * as Cause from 'effect/Cause';
 import * as Result from 'effect/Result';
 
 import { getCliErrorDefinition, type CliErrorCode } from './error-catalog.js';
+import { toTerminalBlock, toTerminalLine } from '../commands/shared/terminal-text.js';
 
 type AttestCliErrorOptions = ErrorOptions & {
   path?: string;
@@ -144,11 +145,11 @@ const serializeCliCause = (cause: Cause.Cause<CliFailure>): SerializedCliFailure
 
 /** Renders an error for stderr as code, message, path, and hint lines, never a stack. */
 const renderCliError = (error: CliError): string => {
-  const lines = [`${error.code}: ${error.message}`];
+  const lines = [`${error.code}: ${toTerminalBlock(error.message)}`];
 
-  if (error.path !== undefined) lines.push(`Path: ${error.path}`);
+  if (error.path !== undefined) lines.push(`Path: ${toTerminalLine(error.path)}`);
 
-  if (error.hint !== undefined) lines.push(`Hint: ${error.hint}`);
+  if (error.hint !== undefined) lines.push(`Hint: ${toTerminalBlock(error.hint)}`);
 
   return lines.join('\n');
 };

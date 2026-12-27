@@ -6,6 +6,7 @@ import type { CommonCliOptions } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
 import { renderResult } from '../shared/command-result.js';
 import { localRegistry } from '../shared/local-modules.js';
+import { toTerminalLine } from '../shared/terminal-text.js';
 
 type ProjectsAddOptions = CommonCliOptions & {
   name?: string;
@@ -15,7 +16,9 @@ type ProjectsAddOptions = CommonCliOptions & {
 const renderProjectList = (entries: readonly RegistryEntry[]): string =>
   entries.length === 0
     ? 'No registered projects. Run `attest projects add <dir>` to register one.'
-    : entries.map(({ key, name, root }) => `  ${key}  ${name}  ${root}`).join('\n');
+    : entries
+        .map(({ key, name, root }) => `  ${key}  ${toTerminalLine(name)}  ${toTerminalLine(root)}`)
+        .join('\n');
 
 /** Registers `attest projects list|add|remove` over the global project registry. */
 const registerProjectsCommands = ({
@@ -68,7 +71,8 @@ const registerProjectsCommands = ({
               'projects.add',
               outputFormat(options),
               entry,
-              ({ key, name, root }) => `Registered ${name} as ${key} (${root}).`,
+              ({ key, name, root }) =>
+                `Registered ${toTerminalLine(name)} as ${key} (${toTerminalLine(root)}).`,
             ),
           );
         }),
@@ -90,7 +94,7 @@ const registerProjectsCommands = ({
               'projects.remove',
               outputFormat(options),
               entry,
-              ({ key, root }) => `Removed ${key} (${root}).`,
+              ({ key, root }) => `Removed ${key} (${toTerminalLine(root)}).`,
             ),
           );
         }),

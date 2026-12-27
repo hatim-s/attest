@@ -768,3 +768,20 @@ describe('comparison sources', () => {
     }
   });
 });
+
+it('refuses a control character in every name a terminal can print', () => {
+  const resources = [
+    [agentResourceSchema, agent],
+    [testResourceSchema, test],
+    [metricResourceSchema, metric],
+    [datasetResourceSchema, dataset],
+    [projectManifestSchema, project],
+  ] as const;
+
+  for (const [schema, resource] of resources) {
+    expect(parseWithSchema(schema, { ...resource, name: 'Größe 日本語 🎉' }).ok).toBe(true);
+
+    for (const name of ['a\u001b]0;PWNED\u0007', 'a\nResult: PASS', 'a\u009b2J'])
+      expect(parseWithSchema(schema, { ...resource, name }).ok).toBe(false);
+  }
+});

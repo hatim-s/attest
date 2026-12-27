@@ -61,6 +61,10 @@ without a path, `trace convert` prints the raw trace document. `web` prints its 
 URL and stays running. The root `--output json` flag does not change these commands.
 `--help` and `--version` retain terminal text; use `attest help --output json` for discovery.
 
+Attest never sends a control character from a project, an agent or an error message to the
+terminal. It prints the character as `\u001b` instead. Resource and project names cannot
+contain control characters at all.
+
 ## Prompts and non-interactive runs
 
 Prompts require human output, both input and output TTYs, no `--from-json`, no
