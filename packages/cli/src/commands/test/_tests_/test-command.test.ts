@@ -73,6 +73,65 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
     for (const argv of renames) expect((await runJson(root, argv)).exitCode).toBe(0);
   });
 
+  it('adds a test with its cases and its check in one transaction', async () => {
+    const root = await createFixtureProject();
+    await writeFile(join(root, 'faq.csv'), 'id,input,expected,note\nq1,hi,hi,x\nq2,yo,yo,y\n');
+    await writeFile(join(root, 'odd.csv'), 'Question,Answer\nhi,hi\n');
+    const addFaq = ['test', 'add', 'faq', '--agent', 'support', '--check', 'output-equals'];
+    const before = await snapshotTree(root);
+
+    const unmapped = await runJson(root, [...addFaq, '--cases', 'odd.csv']);
+
+    expect(unmapped.document).toMatchObject({
+      error: { path: 'odd.csv', details: { diagnostics: [{ code: 'mapping_required' }] } },
+    });
+    expect(JSON.stringify(unmapped.document)).toContain(
+      '--map input=Question --map expected=Answer',
+    );
+    expect(await snapshotTree(root)).toEqual(before);
+
+    expect((await runJson(root, [...addFaq, '--cases', 'faq.csv'])).document).toMatchObject({
+      result: {
+        imported_case_count: 2,
+        next_command: 'attest eval run faq',
+        resource: { id: 'faq', type: 'test' },
+      },
+      warnings: [{ code: 'columns_ignored' }],
+    });
+
+    // The metric exists now, so a second test shares it.
+    const shared = await runJson(root, ['test', 'add', 'faq-2', ...addFaq.slice(3)]);
+
+    expect(shared.document).toMatchObject({
+      result: { next_command: 'attest test case import faq-2 <file>' },
+    });
+
+    const { metrics, tests } = valueFromExit(
+      await Effect.runPromiseExit(loadProject({ project: root })),
+    );
+
+    expect(metrics.filter(({ id }) => id === 'output-equals')).toHaveLength(1);
+    expect(
+      tests.flatMap(({ id, metrics: attached }) => (id.startsWith('faq') ? attached : [])),
+    ).toEqual([{ metric_id: 'output-equals' }, { metric_id: 'output-equals' }]);
+  });
+
+  it('refuses a check whose metric id is taken by another comparison', async () => {
+    const root = await createFixtureProject();
+    const metric = ['metric', 'add', 'output-equals', '--preset', 'output-equals'];
+    await runJson(root, [...metric, '--value', '"hi"']);
+
+    const refused = await runJson(root, [
+      ...['test', 'add', 'faq', '--agent', 'support'],
+      ...['--check', 'output-equals'],
+    ]);
+
+    expect(refused.document).toMatchObject({
+      ok: false,
+      error: { code: 'project_invalid', path: '--check' },
+    });
+  });
+
   it('reports non-TTY missing input and rejects overlapping request sources', async () => {
     const root = await createFixtureProject();
     expect((await runJson(root, ['test', 'add', 'missing-agent'])).document).toMatchObject({
@@ -294,7 +353,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
   it('shows redacted aggregate import diagnostics in human mode', async () => {
     const root = await createFixtureProject();
     const source = join(root, 'invalid-private.csv');
-    await writeFile(source, 'parameters,secret\nnot-an-array,private-prompt\n');
+    await writeFile(source, 'topic,secret\nbilling/../x,private-prompt\n');
 
     const imported = await runCommand(root, [
       'test',
@@ -303,14 +362,13 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       'refund',
       source,
       '--map',
-      'tags=parameters',
+      'folder=topic',
     ]);
 
     expect(imported.exitCode).toBe(1);
     const rendered = imported.errors.join('\n');
-    expect(rendered).toContain('row 2, source parameters, destination /tags');
-    expect(rendered).toContain('MissingKey');
-    expect(rendered).toContain('AnyOf');
+    expect(rendered).toContain('row 2, topic to /folder: ');
+    expect(rendered).toContain('row 2, /input: Missing key.');
     expect(rendered).not.toContain('private-prompt');
   });
 

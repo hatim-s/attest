@@ -1,11 +1,12 @@
 import { withCommandCleanup } from '../../shared/command-cleanup.js';
 import * as Effect from 'effect/Effect';
 import { createReadStream } from 'node:fs';
-import { extname, resolve } from 'node:path';
+import { basename, extname, resolve } from 'node:path';
 
 import {
   tryOwned,
   type CaseImportOptions,
+  type DatasetImportMapping,
   type ImportFormat,
   type TestCase,
 } from '@attest/contracts';
@@ -13,10 +14,14 @@ import {
   DEFAULT_IMPORT_LIMITS,
   discoverCsvHeaders,
   importTabularCases,
+  matchCsvHeaders,
+  suggestCsvMappings,
   TabularImportError,
+  type ImportDiagnostic,
 } from '@attest/core';
 
 import { LocalError } from '../../../errors/index.js';
+import { errnoCode } from '../../../internal/errno-code.js';
 
 type ImportCommandAdapterOptions = {
   collisionContexts?: Parameters<typeof importTabularCases>[0]['collisionContexts'];
@@ -47,7 +52,7 @@ const collectBoundedImportSource = Effect.fn('collectBoundedImportSource')(funct
         const next = yield* Effect.tryPromise({
           try: () => iterator.next(),
           catch: (cause) =>
-            new LocalError('cli_usage', 'Could not read the requested import source.', {
+            new LocalError('cli_usage', 'Could not read the case file.', {
               path: '<source>',
               cause,
             }),
@@ -87,7 +92,7 @@ const collectBoundedImportSource = Effect.fn('collectBoundedImportSource')(funct
       Effect.tryPromise({
         try: () => Promise.resolve(iterator.return?.()),
         catch: (cause) =>
-          new LocalError('cli_usage', 'Could not read the requested import source.', {
+          new LocalError('cli_usage', 'Could not read the case file.', {
             path: '<source>',
             cause,
           }),
@@ -135,6 +140,59 @@ const inferImportFormat = Effect.fn('inferImportFormat')(function* (
   });
 });
 
+/** Names a source by its file name: errors never carry the folders above it. */
+const sourceLabel = (source: string): string => (source === '-' ? 'stdin' : basename(source));
+
+const unreadableSource = (source: string, cause: LocalError): LocalError => {
+  const label = sourceLabel(source);
+  const missing = errnoCode(cause.cause) === 'ENOENT';
+
+  return new LocalError(
+    'cli_usage',
+    missing ? `The file ${label} does not exist.` : `Could not read ${label}.`,
+    {
+      path: label,
+      hint: missing
+        ? 'Paths start from the current folder. Pass a CSV, JSON or JSONL file, or `-` for stdin.'
+        : 'Pass a readable UTF-8 CSV, JSON or JSONL file, or `-` for stdin.',
+      cause,
+    },
+  );
+};
+
+/** Shows where a value comes from and, when it differs, the case field it was meant for. */
+const fieldLabel = ({ destination_path: target, source_field: source }: ImportDiagnostic) =>
+  target === '' || target === source ? source : `${source} to ${target}`;
+
+/** Lists every problem with its place, so one read of the error is enough to repair the file. */
+const toCliImportError =
+  (source: string) =>
+  (error: TabularImportError): LocalError => {
+    const problems = error.diagnostics.map((entry) => {
+      const line = entry.line === undefined ? entry.row : entry.line;
+      const unit = entry.line === undefined ? 'row' : 'line';
+
+      const place = [
+        ...(line === undefined ? [] : [`${unit} ${line}`]),
+        // Placeholders such as `<record>` name no field the author wrote.
+        ...(entry.source_field.startsWith('<') ? [] : [fieldLabel(entry)]),
+      ].join(', ');
+
+      return `${place === '' ? '' : `${place}: `}${entry.message.replace(/\.?$/u, '.')} ${entry.hint}`;
+    });
+
+    return new LocalError(
+      'project_invalid',
+      `Could not import ${sourceLabel(source)}. Nothing was written.`,
+      {
+        path: sourceLabel(source),
+        hint: `Fix ${problems.length === 1 ? 'this' : 'these'} and run the import again.\n${problems.join('\n')}`,
+        details: { diagnostics: error.diagnostics.map((entry) => ({ ...entry })) },
+        cause: error,
+      },
+    );
+  };
+
 /** Reads import bytes without retaining or reporting an absolute private source path. */
 const readImportSource = Effect.fn('readImportSource')(function* (
   source: string,
@@ -147,34 +205,18 @@ const readImportSource = Effect.fn('readImportSource')(function* (
   return yield* collectBoundedImportSource(chunks).pipe(
     Effect.mapError((cause) =>
       cause instanceof TabularImportError
-        ? cause
-        : new LocalError('cli_usage', 'Could not read the requested import source.', {
-            path: '<source>',
-            hint: 'Pass a readable UTF-8 CSV, JSON, or JSONL file, or `-` for stdin.',
-            cause,
-          }),
+        ? toCliImportError(source)(cause)
+        : unreadableSource(source, cause),
     ),
   );
 });
 
-type PreparedImportSource = { csvHeaders: string[]; format: ImportFormat; source: Uint8Array };
-
-/** Converts aggregate engine diagnostics into parity-safe human and structured CLI details. */
-const toCliImportError = (error: TabularImportError): LocalError => {
-  const humanDiagnostics = error.diagnostics
-    .map((entry) => {
-      const location = entry.line === undefined ? `row ${entry.row ?? '?'}` : `line ${entry.line}`;
-
-      return `${location}, source ${entry.source_field}, destination ${entry.destination_path || '<record>'}: ${entry.code}: ${entry.message} ${entry.hint}`;
-    })
-    .join('\n');
-
-  return new LocalError('project_invalid', error.message, {
-    path: '<source>',
-    hint: `Repair every listed diagnostic, then retry the all-or-nothing import.\n${humanDiagnostics}`,
-    details: { diagnostics: error.diagnostics.map((entry) => ({ ...entry })) },
-    cause: error,
-  });
+type PreparedImportSource = {
+  csvHeaders: string[];
+  format: ImportFormat;
+  source: Uint8Array;
+  /** Mappings worth asking about: empty when the headers already match or resemble nothing. */
+  suggestedMappings: DatasetImportMapping[];
 };
 
 /** Reads one bounded source once so a guided preview and its confirmed write use identical bytes. */
@@ -186,18 +228,14 @@ const prepareImportSource = Effect.fn('prepareImportSource')(function* (
 ) {
   const format = yield* inferImportFormat(source, explicitFormat);
 
-  const boundedSource = yield* readImportSource(source, workingDirectory, readImportStdin).pipe(
-    Effect.mapError((error) =>
-      error instanceof TabularImportError ? toCliImportError(error) : error,
-    ),
-  );
+  const boundedSource = yield* readImportSource(source, workingDirectory, readImportStdin);
 
   const csvHeaders =
     format === 'csv'
       ? yield* tryOwned(
           TabularImportError,
           () => discoverCsvHeaders(boundedSource),
-          toCliImportError,
+          toCliImportError(source),
         )
       : [];
 
@@ -205,6 +243,7 @@ const prepareImportSource = Effect.fn('prepareImportSource')(function* (
     csvHeaders,
     format,
     source: boundedSource,
+    suggestedMappings: matchCsvHeaders(csvHeaders).length > 0 ? [] : suggestCsvMappings(csvHeaders),
   } satisfies PreparedImportSource;
 });
 
@@ -216,15 +255,7 @@ const runTabularImportAdapter = Effect.fn('runTabularImportAdapter')(function* (
 
   const source =
     options.preparedSource ??
-    (yield* readImportSource(
-      options.source,
-      options.workingDirectory,
-      options.readImportStdin,
-    ).pipe(
-      Effect.mapError((error) =>
-        error instanceof TabularImportError ? toCliImportError(error) : error,
-      ),
-    ));
+    (yield* readImportSource(options.source, options.workingDirectory, options.readImportStdin));
 
   return yield* tryOwned(
     TabularImportError,
@@ -242,7 +273,7 @@ const runTabularImportAdapter = Effect.fn('runTabularImportAdapter')(function* (
         source,
         sync: options.importOptions.sync,
       }),
-    toCliImportError,
+    toCliImportError(options.source),
   );
 });
 

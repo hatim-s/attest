@@ -52,17 +52,6 @@ const validateMappingDestinations = (
 ): ImportDiagnostic[] => {
   const diagnostics: ImportDiagnostic[] = [];
 
-  if (format === 'csv' && mappings.length === 0) {
-    diagnostics.push(
-      importDiagnostic({
-        code: 'mapping_required',
-        message: 'CSV imports require at least one explicit field mapping.',
-        hint: 'Pass --map input=<header> and any other required mappings.',
-        sourceField: '<mapping>',
-      }),
-    );
-  }
-
   const destinations = mappings.map(({ destination }) => splitDestination(destination));
 
   for (const [index, { source }] of mappings.entries()) {

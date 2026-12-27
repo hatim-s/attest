@@ -26,13 +26,14 @@ type ImportCliOptions = MutationCliOptions & {
 
 /** Import rules shown in both case and dataset command help. */
 const IMPORT_CONSTRAINTS = [
+  'A CSV with an `input` column needs no --map; `id`, `expected`, `folder` and `tags` columns map too.',
   'CSV mapping sources are exact header names; JSON and JSONL mapping sources are RFC 6901 pointers.',
   'upsert requires an explicit mapped id or --key source.',
 ];
 
-/** Adds the mutation options plus the CSV, JSON, and JSONL import policy flags. */
-const addImportOptions = (command: Command): Command =>
-  addMutationOptions(command)
+/** Adds the flags that say how to read a CSV, JSON or JSONL source. */
+const addImportSourceOptions = (command: Command): Command =>
+  command
     .addOption(
       new Option('--format <format>', 'format of the source (default: its file extension)').choices(
         importFormatSchema.literals,
@@ -44,7 +45,11 @@ const addImportOptions = (command: Command): Command =>
       collect,
     )
     .option('--parse-json <source>', 'CSV column that holds JSON; repeatable', collect)
-    .option('--records-pointer <pointer>', 'RFC 6901 pointer to a JSON records array')
+    .option('--records-pointer <pointer>', 'RFC 6901 pointer to a JSON records array');
+
+/** Adds the mutation options, the source flags and the policy for cases that already exist. */
+const addImportOptions = (command: Command): Command =>
+  addImportSourceOptions(addMutationOptions(command))
     .option('--key <source>', 'stable source key for incremental imports')
     .addOption(
       new Option('--dedupe <basis>', 'within-import dedupe basis').choices(
@@ -102,4 +107,10 @@ const importRequestFields = (options: ImportCliOptions): ImportPolicy => {
   return policy;
 };
 
-export { IMPORT_CONSTRAINTS, addImportOptions, importRequestFields, type ImportCliOptions };
+export {
+  IMPORT_CONSTRAINTS,
+  addImportOptions,
+  addImportSourceOptions,
+  importRequestFields,
+  type ImportCliOptions,
+};

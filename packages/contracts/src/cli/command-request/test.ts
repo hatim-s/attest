@@ -30,8 +30,16 @@ const caseImportOptionsSchema = Schema.Struct({
   sync: Schema.optional(importSyncPolicySchema),
 });
 
+/** The metric presets that need nothing but the expected value of each case. */
+const testCheckSchema = Schema.Literals(['output-equals', 'output-contains']);
+
+/** Adds a test and, in the same transaction, the cases and the metric that it needs to run. */
 const testAddRequestSchema = mutationRequestSchema('test.add', {
   test: testResourceSchema,
+  case_import: Schema.optional(
+    Schema.Struct({ source: Schema.NonEmptyString, import: caseImportOptionsSchema }),
+  ),
+  check: Schema.optional(testCheckSchema),
 });
 
 const testCaseAddRequestSchema = mutationRequestSchema('test.case.add', {
@@ -122,6 +130,8 @@ const testRemoveRequestSchema = mutationRequestSchema('test.remove', {
 
 type CaseImportOptions = typeof caseImportOptionsSchema.Type;
 
+type TestCheck = typeof testCheckSchema.Type;
+
 type ImportFormat = typeof importFormatSchema.Type;
 
 type ImportDedupePolicy = typeof importDedupePolicySchema.Type;
@@ -138,6 +148,7 @@ export {
   importSyncPolicySchema,
   testAddRequestSchema,
   testCaseAddRequestSchema,
+  testCheckSchema,
   testCaseImportRequestSchema,
   testCaseRemoveRequestSchema,
   testCaseRenameRequestSchema,
@@ -153,6 +164,7 @@ export {
   testRemoveRequestSchema,
   testRenameRequestSchema,
   type CaseImportOptions,
+  type TestCheck,
   type ImportConflictPolicy,
   type ImportDedupePolicy,
   type ImportFormat,

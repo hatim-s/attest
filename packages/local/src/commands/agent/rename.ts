@@ -48,7 +48,6 @@ const runAgentRenameCommand = Effect.fn('runAgentRenameCommand')(function* (
     renames: [{ from: request.agent_id, to: request.new_id, type: 'agent' as const }],
     confirmation: {
       interactive: options.interactive,
-      nextCommand: `attest agent test ${request.new_id}`,
       prompt: options.prompt,
       requireExplicit: false,
     },

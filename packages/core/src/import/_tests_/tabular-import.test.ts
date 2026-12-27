@@ -202,16 +202,56 @@ describe('tabular import validation and identity', () => {
     const diagnostics = diagnosticsFrom(() =>
       importTabularCases({
         format: 'csv',
-        mappings: [{ destination: 'tags', source: 'parameters' }],
-        source: 'parameters,secret\nnot-an-array,private-prompt\n',
+        mappings: [{ destination: 'params', source: 'parameters' }],
+        source: 'parameters,secret\nnot-an-object,private-prompt\n',
       }),
     );
 
     expect(diagnostics).toContainEqual(
-      expect.objectContaining({ destination_path: '/tags', row: 2, source_field: 'parameters' }),
+      expect.objectContaining({ destination_path: '/params', row: 2, source_field: 'parameters' }),
     );
     expect(JSON.stringify(diagnostics)).not.toContain('private-prompt');
     expect(diagnostics.every((entry) => !Object.hasOwn(entry, 'value'))).toBe(true);
+  });
+});
+
+describe('CSV columns and empty sources', () => {
+  const csv = (source: string, mappings?: { destination: string; source: string }[]) =>
+    importTabularCases({ format: 'csv', mappings, source });
+
+  it('maps the columns named like case fields and names the ones it ignores', () => {
+    const result = csv(
+      'id,input,expected,tags,folder,note\nfirst,hi,HI,"a, b",greet,x\n,yo,YO,,,\n',
+    );
+
+    expect(result.cases).toMatchObject([
+      { id: 'first', input: 'hi', expected: 'HI', tags: ['a', 'b'], folder: 'greet' },
+      { input: 'yo', expected: 'YO' },
+    ]);
+    expect(result.cases[1]).not.toHaveProperty('tags');
+    expect(result.ignoredColumns).toEqual(['note']);
+  });
+
+  it.each([
+    ['Question,Answer\na,b\n', undefined, 'Pass --map input=Question --map expected=Answer.'],
+    ['text\na\n', undefined, 'Pass --map input=<column>.'],
+    ['Question\na\nb\n', [{ destination: 'input', source: 'question' }], 'Did you mean Question?'],
+    ['Question\na\n', [{ destination: 'Question', source: 'input' }], '--map input=Question.'],
+  ])('says once which --map flags fit the header of %j', (source, mappings, hint) => {
+    const diagnostics = diagnosticsFrom(() => csv(source, mappings));
+
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.hint).toContain(hint);
+  });
+
+  it.each([
+    ['csv', 'input\n'],
+    ['json', '[]'],
+    ['jsonl', '\n'],
+  ] as const)('rejects a %s source without cases', (format, source) => {
+    expect(diagnosticsFrom(() => importTabularCases({ format, source }))).toMatchObject([
+      { code: 'no_records' },
+    ]);
   });
 });
 

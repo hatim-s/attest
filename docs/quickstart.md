@@ -28,9 +28,7 @@ printf '%s\n' '{"id":"refund-basic","input":"refund policy","expected":"refund p
 attest project init . --name support --non-interactive --output json
 attest agent add support --argv-json '["node","./agent.mjs"]' --timeout 5s --output json
 attest agent test support --input '"ping"' --output json
-attest metric add exact --preset output-equals --output json
-attest test add smoke --agent support --metric exact --output json
-attest test case import smoke ./cases.jsonl --output json
+attest test add smoke --agent support --cases ./cases.jsonl --check output-equals --output json
 attest eval run smoke --output json
 ```
 
@@ -44,7 +42,7 @@ attest eval run smoke --output json
 ## Expected files
 
 After initialization and authoring, the directory contains `attest.project.json`,
-`attest/agents/support.json`, `attest/metrics/exact.json`, and
+`attest/agents/support.json`, `attest/metrics/output-equals.json`, and
 `attest/tests/smoke.json`. `agent.mjs` and `cases.jsonl` are the two input fixtures.
 
 `.attest/runs.db` does not exist until `attest eval run smoke --output json` creates it.
@@ -53,7 +51,8 @@ After initialization and authoring, the directory contains `attest.project.json`
 
 Each command prints one [`attest.cli-result`](./reference/schemas.md#attestcli-result) and nothing
 else on stdout. In order, the `command` values are `project.init`, `agent.add`, `agent.test`,
-`metric.add`, `test.add`, `test.case.import`, and `eval.run`.
+`test.add`, and `eval.run`. Every command that changes the project returns the next one to run in
+`result.next_command`, and prints it as `Next:` in human output.
 
 The full envelope is defined in [schema reference](./reference/schemas.md). If a command
 fails, inspect `error.code` and use the [error catalog](./reference/errors.md); do not
@@ -73,9 +72,9 @@ journey.
 
 `attest.project.json` is the `attest.project` manifest. It indexes canonical resource
 files and their content hashes. The `support` agent uses the native
-`attest.agent-invocation` stdin/stdout protocol. The `exact` metric compares output with
-each case's expected value. The `smoke` test binds the agent and metric, and the JSONL
-import adds the `refund-basic` case.
+`attest.agent-invocation` stdin/stdout protocol. `test add` writes the `smoke` test, its
+`refund-basic` case from the JSONL file and the `output-equals` metric in one step. The metric
+compares the output with each case's expected value, and other tests can share it.
 
 The final command resolves those authored resources into an immutable evaluation
 snapshot and persists its results. Read the [resource model](./concepts/resource-model.md)

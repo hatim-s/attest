@@ -7,6 +7,7 @@ import type { LoadedProject } from '../../project/project-loader/index.js';
 import type { SemanticProjectOperation } from '../../project/transaction/index.js';
 import type { CommandResult, MutationResult } from '../shared/command-result.js';
 import { confirmationRequired } from '../shared/confirmation-required.js';
+import { nextCommand } from '../shared/next-command.js';
 import { executeProjectMutation, loadMutationProject } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
 import { assertNewId, findResource } from '../shared/resource-lookup.js';
@@ -238,17 +239,22 @@ const runMetricMutationCommand = Effect.fn('runMetricMutationCommand')(function*
   });
 
   const dryRun = options.request.dry_run === true;
+  const resource = { id: built.metric.id, type: 'metric' as const };
+
+  const result: MutationResult = {
+    committed: mutation.committed,
+    dry_run: dryRun,
+    resource,
+    operations: mutation.diff.operations,
+  };
+
+  if (!dryRun) result.next_command = nextCommand(built.candidate, resource);
 
   return {
     operation: 'mutation' as const,
     projectHashBefore: mutation.projectHashBefore,
     projectHashAfter: mutation.projectHashAfter,
-    result: {
-      committed: mutation.committed,
-      dry_run: dryRun,
-      resource: { id: built.metric.id, type: 'metric' as const },
-      operations: mutation.diff.operations,
-    },
+    result,
     warnings: built.warnings?.map((message) => ({ code: 'metric_references_detached', message })),
   } satisfies CommandResult<'mutation', MutationResult>;
 });

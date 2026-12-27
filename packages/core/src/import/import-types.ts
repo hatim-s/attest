@@ -35,6 +35,7 @@ type ImportDiagnosticCode =
   | 'mapping_destination_conflict'
   | 'mapping_destination_unsafe'
   | 'mapping_required'
+  | 'no_records'
   | 'parse_json_format'
   | 'record_not_object'
   | 'records_not_array'
@@ -104,6 +105,8 @@ type SourceRecord = ImportLocation & { value: { [field: string]: JsonValue } };
 /** Parsed records plus how many the source held, which may exceed the records kept. */
 interface ParsedRecords {
   diagnostics: ImportDiagnostic[];
+  /** The CSV header row; JSON sources have none. */
+  headers?: readonly string[];
   records: SourceRecord[];
   rowsSeen: number;
 }
@@ -136,6 +139,10 @@ type RedactedValue = null | string | RedactedValue[] | { [key: string]: Redacted
 
 type TabularImportResult = ReconciledImport & {
   format: ImportFormat;
+  /** Columns that no mapping read, when the header chose the mappings. */
+  ignoredColumns: string[];
+  /** The mappings applied, including the ones the CSV header chose. */
+  mappings: readonly DatasetImportMapping[];
   preview: Array<Record<string, RedactedValue>>;
   sourceHash: string;
 };

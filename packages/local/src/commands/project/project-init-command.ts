@@ -13,6 +13,7 @@ import { prepareProjectCandidate } from '../../project/transaction/index.js';
 import { registerProject } from '../../registry/index.js';
 import { readCommandRequest } from '../shared/command-request.js';
 import type { ProjectInitResult } from '../shared/command-result.js';
+import { nextCommand } from '../shared/next-command.js';
 import type { Prompt } from '../shared/prompt.js';
 import { publishProjectManifest, rollbackPublishedManifest } from './manifest-publish.js';
 
@@ -411,7 +412,7 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
     operation: 'project-init' as const,
     projectHashBefore: null,
     projectHashAfter: prepared.projectHash,
-    result,
+    result: { ...result, next_command: nextCommand(prepared.project, result.resource) },
   };
 });
 

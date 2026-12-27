@@ -165,9 +165,9 @@ const renderHumanCommandResult = (
 ): string => {
   switch (commandResult.operation) {
     case 'project-init': {
-      const { dry_run: dryRun, project } = commandResult.result;
+      const { dry_run: dryRun, next_command: next, project } = commandResult.result;
 
-      return `${dryRun ? 'Dry run: would initialize' : 'Initialized'} Attest project "${project.name}" in ${project.root}.\nProject hash: ${commandResult.projectHashAfter ?? ''}`;
+      return `${dryRun ? 'Dry run: would initialize' : 'Initialized'} Attest project "${project.name}" in ${project.root}.\nProject hash: ${commandResult.projectHashAfter ?? ''}${next === undefined ? '' : `\nNext: ${next}`}`;
     }
 
     case 'project-show': {

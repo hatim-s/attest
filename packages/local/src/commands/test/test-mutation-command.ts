@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import type { CommandResult, MutationResult } from '../shared/command-result.js';
+import { nextCommand } from '../shared/next-command.js';
 import { executeProjectMutation, loadMutationProject } from '../shared/project-mutation.js';
 
 import { buildMutation, type TestMutationCommandOptions } from './test-mutation-build.js';
@@ -31,6 +32,8 @@ const runTestMutationCommand = Effect.fn('runTestMutationCommand')(function* (
     operations: mutation.diff.operations,
   };
 
+  if (!dryRun) result.next_command = nextCommand(built.candidate, built.resource);
+
   if (built.affectedTests !== undefined) {
     result.affected_test_ids = built.affectedTests;
   }
@@ -54,7 +57,6 @@ const runTestMutationCommand = Effect.fn('runTestMutationCommand')(function* (
     projectHashBefore: mutation.projectHashBefore,
     projectHashAfter: mutation.projectHashAfter,
     result,
-
     warnings: built.warnings,
   } satisfies CommandResult<'mutation', MutationResult>;
 });

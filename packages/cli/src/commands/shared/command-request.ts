@@ -62,9 +62,10 @@ const assertNoRequestOverlap = Effect.fn('assertNoRequestOverlap')(function* (
   });
 });
 
-/** True when the request names stdin as its import source or fixture. */
+/** True when the request names stdin as its import source, case file or fixture. */
 const requestReadsStdin = (request: CommandRequest): boolean =>
   ('source' in request && request.source === '-') ||
+  ('case_import' in request && request.case_import?.source === '-') ||
   ('fixture' in request && request.fixture === '-');
 
 /** Reads the `--from-json` request after rejecting authored flags and a doubly used stdin. */

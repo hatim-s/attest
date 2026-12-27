@@ -177,7 +177,7 @@ const parseCsvSource = (text: string, maxRows: number): ParsedRecords => {
     });
   }
 
-  return { diagnostics, records, rowsSeen: dataRecords.length };
+  return { diagnostics, headers, records, rowsSeen: dataRecords.length };
 };
 
 /**

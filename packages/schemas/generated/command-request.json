@@ -3993,6 +3993,169 @@
     {
       "additionalProperties": false,
       "properties": {
+        "case_import": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "import": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "dedupe": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "id",
+                            "key",
+                            "content"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    },
+                    "format": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "csv",
+                            "json",
+                            "jsonl"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    },
+                    "key": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    },
+                    "mapping": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "destination": {
+                                "pattern": "^(?:id|input(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)*|expected(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)*|params(?:\\.(?:[A-Za-z0-9_-]|\\\\[.\\\\])+)+|story|tags|folder|metric_overrides)$",
+                                "type": "string"
+                              },
+                              "source": {
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "destination",
+                              "source"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    },
+                    "on_conflict": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "error",
+                            "skip",
+                            "update"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    },
+                    "parse_json": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    },
+                    "records_pointer": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    },
+                    "sync": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "append",
+                            "upsert"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "not": {}
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "source": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source",
+                "import"
+              ],
+              "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "check": {
+          "anyOf": [
+            {
+              "enum": [
+                "output-equals",
+                "output-contains"
+              ],
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "command": {
           "enum": [
             "test.add"

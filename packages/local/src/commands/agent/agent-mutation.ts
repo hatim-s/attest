@@ -8,6 +8,7 @@ import type { LoadedProject } from '../../project/project-loader/index.js';
 import { candidateFromLoadedProject, loadCommandProject } from '../project/load-command-project.js';
 import type { CommandResult, MutationResult } from '../shared/command-result.js';
 import { confirmationRequired } from '../shared/confirmation-required.js';
+import { nextCommand } from '../shared/next-command.js';
 import { executeProjectMutation } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
 import { assertNewId } from '../shared/resource-lookup.js';
@@ -20,7 +21,6 @@ type AgentMutationOptions = {
   confirmation: {
     definitionPreview?: JsonValue;
     interactive: boolean;
-    nextCommand?: string;
     prompt?: Prompt;
     requireExplicit: boolean;
   };
@@ -104,8 +104,8 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
     mutationPayload.import_preview = confirmation.definitionPreview;
   }
 
-  if (!(request.dry_run === true || confirmation.nextCommand === undefined)) {
-    mutationPayload.next_command = confirmation.nextCommand;
+  if (request.dry_run !== true) {
+    mutationPayload.next_command = nextCommand(candidate, mutationPayload.resource);
   }
 
   return {
@@ -142,7 +142,6 @@ const insertAgentResource = Effect.fn('insertAgentResource')(function* (
     confirmation: {
       definitionPreview,
       interactive: options.interactive,
-      nextCommand: `attest agent test ${agent.id}`,
       prompt: options.prompt,
       requireExplicit: false,
     },

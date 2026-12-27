@@ -34,6 +34,7 @@ type ProjectCounts = {
 type ProjectInitResult = {
   committed: boolean;
   dry_run: boolean;
+  next_command?: string;
   operations: readonly SemanticProjectOperation[];
   project: {
     project_id: string;

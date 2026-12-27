@@ -15,6 +15,7 @@ import { candidateFromLoadedProject } from '../project/load-command-project.js';
 import { confirmationRequired } from '../shared/confirmation-required.js';
 import type { MutationResource } from '../shared/command-result.js';
 import { assertNewId, findResource, missingResource } from '../shared/resource-lookup.js';
+import { attachCheck } from './attach-check.js';
 import { runTabularImportAdapter } from './import/tabular-import-adapter.js';
 import {
   assertDatasetRemovable,
@@ -65,6 +66,29 @@ type MutationBuildResult = {
   warnings?: CliWarning[];
 };
 
+/** Warns about columns the CSV headers did not map, and about a test that should use a dataset. */
+const importWarnings = (
+  { counts, ignoredColumns }: TabularImportResult,
+  target: 'dataset' | 'test',
+): CliWarning[] => [
+  ...(ignoredColumns.length === 0
+    ? []
+    : [
+        {
+          code: 'columns_ignored',
+          message: `Left out these CSV columns: ${ignoredColumns.join(', ')}. Pass --map for every column to import.`,
+        },
+      ]),
+  ...(target === 'test' && counts.read > 100
+    ? [
+        {
+          code: 'direct_case_count_high',
+          message: 'More than 100 direct cases were imported; prefer an attached dataset.',
+        },
+      ]
+    : []),
+];
+
 /** Replaces an existing test after a command updates its cases or dataset attachments. */
 const replaceTest = (candidate: ProjectResources, test: ProjectResources['tests'][number]) => ({
   ...candidate,
@@ -82,11 +106,40 @@ const buildMutation = Effect.fn('buildMutation')(function* (
   switch (request.command) {
     case 'test.add': {
       yield* assertNewId('test', candidate.tests, request.test.id);
-      candidate = { ...candidate, tests: [...candidate.tests, request.test] };
+
+      const { case_import: caseImport, check } = request;
+      const resource = { id: request.test.id, type: 'test' as const };
+
+      const { metrics, test } =
+        check === undefined
+          ? { metrics: candidate.metrics, test: request.test }
+          : yield* attachCheck(candidate.metrics, request.test, check);
+
+      if (caseImport === undefined) {
+        return {
+          candidate: { ...candidate, metrics, tests: [...candidate.tests, test] },
+          resource,
+        } satisfies MutationBuildResult;
+      }
+
+      const imported = yield* runTabularImportAdapter({
+        existingCases: test.cases,
+        importOptions: caseImport.import,
+        readImportStdin: options.readImportStdin,
+        source: caseImport.source,
+        workingDirectory: options.workingDirectory,
+      });
 
       return {
-        candidate,
-        resource: { id: request.test.id, type: 'test' as const },
+        candidate: {
+          ...candidate,
+          metrics,
+          tests: [...candidate.tests, { ...test, cases: imported.cases }],
+        },
+        importedCaseCount: imported.counts.inserted + imported.counts.updated,
+        importResult: imported,
+        resource,
+        warnings: importWarnings(imported, 'test'),
       } satisfies MutationBuildResult;
     }
 
@@ -158,22 +211,12 @@ const buildMutation = Effect.fn('buildMutation')(function* (
       test = { ...test, cases: imported.cases };
       candidate = replaceTest(candidate, test);
 
-      const warnings: CliWarning[] =
-        imported.counts.read > 100
-          ? [
-              {
-                code: 'direct_case_count_high',
-                message: 'More than 100 direct cases were imported; prefer an attached dataset.',
-              },
-            ]
-          : [];
-
       return {
         candidate,
         importedCaseCount: imported.counts.inserted + imported.counts.updated,
         importResult: imported,
         resource: { id: request.test_id, type: 'test' as const },
-        warnings,
+        warnings: importWarnings(imported, 'test'),
       } satisfies MutationBuildResult;
     }
 
@@ -280,7 +323,7 @@ const buildMutation = Effect.fn('buildMutation')(function* (
       let provenance: NonNullable<ProjectResources['datasets'][number]['metadata']['provenance']> =
         {
           source_type: imported.format,
-          mapping: request.import.mapping ?? [],
+          mapping: imported.mappings,
           imported_at: new Date().toISOString(),
           source_content_hash: imported.sourceHash,
           counts: imported.counts,
@@ -324,6 +367,7 @@ const buildMutation = Effect.fn('buildMutation')(function* (
         importedCaseCount: imported.counts.inserted + imported.counts.updated,
         importResult: imported,
         resource: { id: request.as, type: 'dataset' as const },
+        warnings: importWarnings(imported, 'dataset'),
       } satisfies MutationBuildResult;
     }
 

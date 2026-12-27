@@ -53,19 +53,6 @@ const parseStructuredCsvFields = (
   const value = { ...record.value };
 
   for (const source of sources) {
-    if (!Object.hasOwn(value, source)) {
-      diagnostics.push(
-        importDiagnostic({
-          code: 'source_field_missing',
-          message: 'A --parse-json source column is missing.',
-          hint: 'Use an exact CSV header name.',
-          sourceField: source,
-          location: record,
-        }),
-      );
-      continue;
-    }
-
     const cell = value[source];
 
     // CSV cells are strings; a non-string cell was already decoded by a repeated --parse-json.
@@ -144,6 +131,21 @@ const schemaDiagnostics = (
   });
 };
 
+/**
+ * A CSV has no way to leave a field out, so an empty cell means that for the optional fields where
+ * an empty string is not valid. Tags are a list, written `a,b` or `a;b` unless the cell is JSON.
+ */
+const readCsvCell = (destination: string, cell: JsonValue): JsonValue | undefined => {
+  if (cell === '' && ['id', 'folder', 'tags'].includes(destination)) return undefined;
+
+  if (destination !== 'tags' || !isString(cell)) return cell;
+
+  return cell
+    .split(/[,;]/u)
+    .map((tag) => tag.trim())
+    .filter((tag) => tag.length > 0);
+};
+
 const mapRecord = (
   value: JsonObject,
   record: SourceRecord,
@@ -159,18 +161,20 @@ const mapRecord = (
     const resolved = sourceValue(value, mapping.source, request.format);
 
     if (resolved.found) {
-      assignDestination(candidate, mapping.destination, resolved.value);
+      const field =
+        request.format === 'csv'
+          ? readCsvCell(mapping.destination, resolved.value)
+          : resolved.value;
+
+      if (field !== undefined) assignDestination(candidate, mapping.destination, field);
       continue;
     }
 
     diagnostics.push(
       importDiagnostic({
         code: 'source_field_missing',
-        message: 'A mapped source field is missing.',
-        hint:
-          request.format === 'csv'
-            ? 'Use an exact CSV header name.'
-            : 'Use an RFC 6901 pointer that resolves in every record.',
+        message: `This record has no field at ${mapping.source}.`,
+        hint: 'Add the field, or map a field that every record has.',
         sourceField: mapping.source,
         destinationPath: destinationPointer(mapping.destination),
         location: record,

@@ -3,6 +3,7 @@ import {
   isNumber,
   isBoolean,
   isJsonObject,
+  type DatasetImportMapping,
   type JsonValue,
   type TestCase,
 } from '@attest/contracts';
@@ -18,6 +19,7 @@ import {
 } from './import-types.js';
 import { normalizeRecord } from './map-import-record.js';
 import { parseImportSource } from './parse-import-source.js';
+import { matchCsvHeaders, missingCsvMapping, validateCsvColumns } from './match-csv-headers.js';
 import { reconcileRows } from './reconcile-import.js';
 import { validateMappingDestinations } from './validate-import-mappings.js';
 
@@ -83,6 +85,18 @@ const requestDiagnostics = (request: TabularImportRequest): ImportDiagnostic[] =
   return diagnostics;
 };
 
+const csvDiagnostics = (
+  headers: readonly string[],
+  mappings: readonly DatasetImportMapping[],
+  { keySource, parseJsonSources = [] }: TabularImportRequest,
+): ImportDiagnostic[] =>
+  mappings.length === 0
+    ? [missingCsvMapping(headers)]
+    : validateCsvColumns(headers, mappings, [
+        ...parseJsonSources,
+        ...(keySource === undefined ? [] : [keySource]),
+      ]);
+
 const failValidation = (diagnostics: readonly ImportDiagnostic[]): never => {
   throw new TabularImportError(
     'Imported case validation failed.',
@@ -101,7 +115,19 @@ const importTabularCases = (request: TabularImportRequest): TabularImportResult 
     recordsPointer: request.recordsPointer,
   });
 
-  const diagnostics = [...parsed.diagnostics, ...requestDiagnostics(request)];
+  const { headers } = parsed;
+  const authoredMappings = request.mappings ?? [];
+
+  const mappings =
+    headers !== undefined && authoredMappings.length === 0
+      ? matchCsvHeaders(headers)
+      : authoredMappings;
+
+  const diagnostics = [
+    ...parsed.diagnostics,
+    ...requestDiagnostics(request),
+    ...(headers === undefined ? [] : csvDiagnostics(headers, mappings, request)),
+  ];
 
   // Invalid mappings would misplace every record, so row-level checks would only add noise.
   if (diagnostics.length > parsed.diagnostics.length) failValidation(diagnostics);
@@ -109,7 +135,7 @@ const importTabularCases = (request: TabularImportRequest): TabularImportResult 
   const rows: NormalizedImportRow[] = [];
 
   for (const record of parsed.records) {
-    const normalized = normalizeRecord(record, request);
+    const normalized = normalizeRecord(record, { ...request, mappings });
     diagnostics.push(...normalized.diagnostics);
 
     if (normalized.row !== undefined) rows.push(normalized.row);
@@ -123,6 +149,11 @@ const importTabularCases = (request: TabularImportRequest): TabularImportResult 
   return {
     ...reconcileRows(deduped, request),
     format: request.format,
+    ignoredColumns:
+      headers === undefined || authoredMappings.length > 0
+        ? []
+        : headers.filter((header) => !mappings.some(({ source }) => source === header)),
+    mappings,
     preview: createImportPreview(deduped.rows),
     sourceHash: parsed.sourceHash,
   };
