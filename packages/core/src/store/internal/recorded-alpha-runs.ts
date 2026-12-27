@@ -9,9 +9,11 @@ import {
   parseWithSchema,
   looseStruct,
   storyCorrectionSchema,
+  storyTurnReceiptsSchema,
   parseWithSchemaSync,
   type AgentRequest,
 } from '@attest/contracts';
+import type { CaseRecord } from './record-schema.js';
 
 // Read side only. Remove this module once pre-release story databases have been retired.
 // The first alpha format stored a previous output instead of a full history.
@@ -82,41 +84,79 @@ const readRecordedEvalRun = (configJson: string) => {
   return parseWithSchemaSync(evalRunSchema, config);
 };
 
-/** Remove once pre-release story databases have been retired. */
+const alphaReceipts = new WeakMap<CaseRecord, typeof storyTurnReceiptsSchema.Type>();
+
+/** Keeps old receipt-only evidence available for local reads without changing the record. */
+const rememberAlphaStoryReceipts = (record: CaseRecord, diagnostics: unknown): void => {
+  if (record.diagnostics.storyTurns !== undefined) return;
+  const json = parseWithSchema(Schema.Json, diagnostics);
+
+  if (!json.ok || !isJsonObject(json.value)) return;
+  const receipts = parseWithSchema(storyTurnReceiptsSchema, json.value.storyTurns);
+
+  if (receipts.ok) alphaReceipts.set(record, receipts.value);
+};
+
+/** Returns a minimal receipt for each turn that left crash evidence. */
+const readStoryTurnReceipts = (
+  record: CaseRecord,
+): typeof storyTurnReceiptsSchema.Type | undefined =>
+  record.diagnostics.storyTurns?.map(({ turn_id, turn_index, verdict, path }) => ({
+    turn_id,
+    turn_index,
+    verdict,
+    path,
+  })) ?? alphaReceipts.get(record);
+
+const endedBy = (outcome: unknown) =>
+  outcome === 'writer_failed'
+    ? 'writer_error'
+    : outcome === 'agent_failed'
+      ? 'agent_error'
+      : 'output';
+
+/** Converts pre-release evidence before decoding current case diagnostics. */
 const normalizeAlphaStoryDiagnostics = (value: JsonValue): JsonValue => {
   if (!isJsonObject(value)) return value;
 
   const { storyEvidence, storyTurns, ...fields } = value;
 
-  if (isJsonArray(storyEvidence)) {
-    const receipts = isJsonArray(storyTurns) ? storyTurns : [];
-
+  if (
+    isJsonArray(storyTurns) &&
+    storyTurns.some((turn) => isJsonObject(turn) && ('ended_by' in turn || 'outcome' in turn))
+  ) {
     return {
       ...fields,
-      storyTurns: storyEvidence.map((entry, index) => {
-        if (!isJsonObject(entry)) return entry;
-        const { generated, ...turn } = entry;
-        const receipt = receipts[index];
-        const path = isJsonObject(receipt) ? (receipt.path ?? null) : null;
-        const generation = isJsonObject(generated) ? generated : undefined;
-        const { status, ...writer } = generation ?? {};
-
-        const normalized = {
-          ...turn,
-          path,
-          outcome:
-            status === 'failed' ? 'writer_failed' : 'error' in turn ? 'agent_failed' : 'completed',
-        };
-
-        return generation === undefined ? normalized : { ...normalized, generated: writer };
+      storyTurns: storyTurns.map((entry) => {
+        if (!isJsonObject(entry) || 'ended_by' in entry) return entry;
+        const { outcome, ...turn } = entry;
+        return { ...turn, ended_by: endedBy(outcome) };
       }),
     };
   }
 
-  return isJsonArray(storyTurns) &&
-    storyTurns.some((turn) => isJsonObject(turn) && !('outcome' in turn))
-    ? { ...fields, alphaStoryReceipts: storyTurns }
-    : value;
+  if (!isJsonArray(storyEvidence)) return fields;
+  const receipts = isJsonArray(storyTurns) ? storyTurns : [];
+
+  return {
+    ...fields,
+    storyTurns: storyEvidence.map((entry, index) => {
+      if (!isJsonObject(entry)) return entry;
+      const { generated, ...turn } = entry;
+      const receipt = receipts[index];
+      const path = isJsonObject(receipt) ? (receipt.path ?? null) : null;
+      const generation = isJsonObject(generated) ? generated : undefined;
+      const { status, ...writer } = generation ?? {};
+
+      const normalized = {
+        ...turn,
+        path,
+        ended_by: status === 'failed' ? 'writer_error' : 'error' in turn ? 'agent_error' : 'output',
+      };
+
+      return generation === undefined ? normalized : { ...normalized, generated: writer };
+    }),
+  };
 };
 
 /** Normalizes JSON rows before decoding them with the current diagnostics schema. */
@@ -126,4 +166,10 @@ const recordedStoryDiagnostics = SchemaGetter.transform((value) => {
   return json.ok ? normalizeAlphaStoryDiagnostics(json.value) : value;
 });
 
-export { recordedStoryDiagnostics, recordedAgentRequestSchema, readRecordedEvalRun };
+export {
+  recordedStoryDiagnostics,
+  recordedAgentRequestSchema,
+  readRecordedEvalRun,
+  readStoryTurnReceipts,
+  rememberAlphaStoryReceipts,
+};

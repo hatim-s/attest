@@ -158,7 +158,7 @@ it('reads a legacy story receipt and request without admitting that request on w
     ok: true,
     value: {
       request: { story: { turn_id: 'keep', turn_index: 1, history: [], corrections: [] } },
-      diagnostics: { alphaStoryReceipts: [receipt] },
+      diagnostics: {},
     },
   });
   expect(parseRecord(storedCaseExecutionSchema, historical, 'execution').ok).toBe(false);
@@ -198,7 +198,7 @@ it('converts alpha writer failure evidence and its receipt into one recorded tur
     ok: true,
     value: {
       diagnostics: {
-        storyTurns: [{ ...identity, path, outcome: 'writer_failed', error, generated: { writer } }],
+        storyTurns: [{ ...identity, path, ended_by: 'writer_error', error, generated: { writer } }],
       },
     },
   });

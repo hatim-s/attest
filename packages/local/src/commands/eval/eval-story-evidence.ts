@@ -54,21 +54,21 @@ const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
     evidence = {
       ...fields,
       input: undefined,
-      outcome: 'writer_failed',
+      ended_by: 'writer_error',
       error: { code, message },
       generated: generated.generated,
     };
   } else if (execution.outcome !== 'completed') {
     const { code, message } = execution.invocationError;
-    evidence = { ...fields, outcome: 'agent_failed', error: { code, message } };
+    evidence = { ...fields, ended_by: 'agent_error', error: { code, message } };
   } else if (isAgentErrorResponse(execution.response)) {
-    evidence = { ...fields, outcome: 'agent_failed', error: execution.response.error };
+    evidence = { ...fields, ended_by: 'agent_error', error: execution.response.error };
   } else {
-    evidence = { ...fields, outcome: 'completed', output: execution.response.output };
+    evidence = { ...fields, ended_by: 'output', output: execution.response.output };
   }
 
   const receipt =
-    evidence.outcome === 'writer_failed'
+    evidence.ended_by === 'writer_error'
       ? {
           ...evidence,
           warnings: execution.warnings,

@@ -158,7 +158,7 @@ describe('caseReason of a story', () => {
   const passedTurn = {
     ...turn(0, 'first'),
     verdict: 'pass',
-    outcome: 'completed',
+    ended_by: 'output',
     output: 'a',
     metrics: [],
   } as const;
@@ -174,7 +174,7 @@ describe('caseReason of a story', () => {
             {
               ...turn(1, 'reason'),
               verdict: 'fail',
-              outcome: 'completed',
+              ended_by: 'output',
               output: 'b',
               metrics: [failed],
             },
@@ -199,7 +199,7 @@ describe('caseReason of a story', () => {
             {
               ...turn(1, 'reason'),
               verdict: 'error',
-              outcome: 'agent_failed',
+              ended_by: 'agent_error',
               error: { code: 'nonzero_exit', message: 'exited with code 1' },
               metrics: [],
             },

@@ -27,12 +27,6 @@ const testPassGateSchema = Schema.Struct({
 
 const writerAgentSchema = Schema.Struct({ agent_id: resourceIdSchema });
 
-/** Describes a writer identity in evidence, including an alpha run's unsupported provider. */
-const turnWriterReferenceSchema = Schema.Union([
-  writerAgentSchema,
-  Schema.Struct({ model: Schema.NonEmptyString }),
-]);
-
 /** Selects a writer resource or a provider-qualified model for generated turns. */
 const turnWriterSchema = Schema.Union([
   writerAgentSchema,
@@ -69,7 +63,6 @@ export {
   testPassGateSchema,
   testResourceSchema,
   turnWriterSchema,
-  turnWriterReferenceSchema,
   type TurnWriter,
   type TestResource,
 };

@@ -41,14 +41,12 @@ const warningCodeSchema = Schema.Literals([
   'process_observer_missing',
 ]);
 
-const storyTurnsSchema = Schema.optional(
-  Schema.Array(
-    Schema.Struct({
-      ...storyTurnIdentitySchema.fields,
-      verdict: Schema.Literals(['pass', 'fail', 'error']),
-      path: Schema.NonEmptyString,
-    }),
-  ),
+const storyTurnReceiptsSchema = Schema.Array(
+  Schema.Struct({
+    ...storyTurnIdentitySchema.fields,
+    verdict: Schema.Literals(['pass', 'fail', 'error']),
+    path: Schema.NonEmptyString,
+  }),
 );
 
 /**
@@ -78,7 +76,7 @@ type InvocationErrorCode = typeof invocationErrorCodeSchema.Type;
 type WarningCode = typeof warningCodeSchema.Type;
 
 export {
-  storyTurnsSchema,
+  storyTurnReceiptsSchema,
   caseOutcomeSchema,
   invocationDiagnosticsSchema,
   invocationErrorCodeSchema,

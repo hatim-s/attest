@@ -4,6 +4,7 @@ import { evaluatePassGates } from '@attest/runtime';
 import {
   caseReason,
   MAX_PAGE_LIMIT,
+  readStoryTurnReceipts,
   summarizeCaseRecord,
   toMetricOutcomes,
   type CaseRecord,
@@ -39,23 +40,12 @@ const toCaseResult = (record: CaseRecord): CaseResult => {
 
 /** Lists the turns of the stories among the listed cases. It never includes prompts or outputs. */
 const toStories = (records: readonly CaseRecord[]): NonNullable<RunShowResource['stories']> =>
-  records.flatMap(({ suiteName, caseId, diagnostics }) => {
-    const turns = diagnostics.storyTurns ?? diagnostics.alphaStoryReceipts;
+  records.flatMap((record) => {
+    const turnReceipts = readStoryTurnReceipts(record);
 
-    if (turns === undefined) return [];
+    if (turnReceipts === undefined) return [];
 
-    return [
-      {
-        test_id: suiteName,
-        case_id: caseId,
-        story_turns: turns.map(({ turn_id, turn_index, verdict, path }) => ({
-          turn_id,
-          turn_index,
-          verdict,
-          path,
-        })),
-      },
-    ];
+    return [{ test_id: record.suiteName, case_id: record.caseId, turn_receipts: turnReceipts }];
   });
 
 const caseKey = (testId: string, caseId: string): string => JSON.stringify([testId, caseId]);

@@ -99,4 +99,8 @@ export {
   type Activity,
 } from '../records/dashboard-schemas.js';
 
-export { readRecordedEvalRun } from './internal/recorded-alpha-runs.js';
+export {
+  readRecordedEvalRun,
+  readStoryTurnReceipts,
+  rememberAlphaStoryReceipts,
+} from './internal/recorded-alpha-runs.js';

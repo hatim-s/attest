@@ -1,7 +1,6 @@
 import * as Schema from 'effect/Schema';
 
 import { storyCorrectionSchema } from '../agent/protocol.js';
-import { turnWriterReferenceSchema } from '../project/resources/test.js';
 import { jsonValueSchema, resourceIdSchema } from '../project/shared.js';
 import { nonnegativeIntegerSchema, timestampSchema } from '../schema/scalars.js';
 import { caseOutcomeSchema } from './execution.js';
@@ -122,22 +121,40 @@ const caseErrorSchema = Schema.Struct({
   message: Schema.String,
 });
 
-/** One turn of a story. `generated_by` names the writer of a turn that no author wrote. */
-const caseTurnSchema = Schema.Struct({
-  outcome: Schema.Literals(['completed', 'agent_failed', 'writer_failed']),
+const generatedTurnSchema = Schema.Struct({
+  writer: Schema.Union([
+    Schema.Struct({ agent_id: resourceIdSchema }),
+    Schema.Struct({ model: Schema.NonEmptyString }),
+  ]),
+  instructions: Schema.String,
+});
+
+const caseTurnFields = {
   turn_id: Schema.NonEmptyString,
   turn_index: nonnegativeIntegerSchema,
   verdict: caseResultVerdictSchema,
   duration_ms: durationSchema,
-  generated_by: Schema.optional(
-    Schema.Struct({ writer: turnWriterReferenceSchema, instructions: Schema.String }),
-  ),
+  generated_by: Schema.optional(generatedTurnSchema),
   input: Schema.optional(jsonValueSchema),
   expected: Schema.optional(jsonValueSchema),
-  output: Schema.optional(jsonValueSchema),
-  error: Schema.optional(caseErrorSchema),
   metrics: Schema.Array(caseMetricDetailSchema),
-});
+};
+
+/** One turn of a story, including how it ended. */
+const caseTurnSchema = Schema.Union([
+  Schema.Struct({ ...caseTurnFields, ended_by: Schema.Literal('output'), output: jsonValueSchema }),
+  Schema.Struct({
+    ...caseTurnFields,
+    ended_by: Schema.Literal('agent_error'),
+    error: caseErrorSchema,
+  }),
+  Schema.Struct({
+    ...caseTurnFields,
+    ended_by: Schema.Literal('writer_error'),
+    generated_by: generatedTurnSchema,
+    error: caseErrorSchema,
+  }),
+]);
 
 /** Sizes a trace without repeating its payloads. */
 const traceSummarySchema = Schema.Struct({

@@ -181,11 +181,7 @@ export { metricResourceSchema } from './project/resources/metric.js';
 
 export type { MetricResource } from './project/resources/metric.js';
 
-export {
-  testResourceSchema,
-  turnWriterSchema,
-  turnWriterReferenceSchema,
-} from './project/resources/test.js';
+export { testResourceSchema, turnWriterSchema } from './project/resources/test.js';
 
 export type { TestResource, TurnWriter } from './project/resources/test.js';
 
@@ -236,7 +232,7 @@ export type {
 export {
   caseOutcomeSchema,
   invocationDiagnosticsSchema,
-  storyTurnsSchema,
+  storyTurnReceiptsSchema,
   invocationErrorCodeSchema,
   warningCodeSchema,
 } from './eval/execution.js';

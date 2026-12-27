@@ -3,13 +3,11 @@ import {
   agentErrorSchema,
   agentRequestSchema,
   storyCorrectionSchema,
-  storyTurnsSchema,
   invocationDiagnosticsSchema,
   invocationErrorCodeSchema,
   inlineArtifactSchema,
   rawExcerptSchema,
   traceSchema,
-  turnWriterReferenceSchema,
   warningCodeSchema,
   type RawExcerpt,
 } from '@attest/contracts';
@@ -90,6 +88,21 @@ const storedMetricEvaluationSchema = Schema.Union([
   }),
 ]);
 
+const generatedTurnSchema = Schema.Struct({
+  writer: Schema.Union([
+    Schema.Struct({ agent_id: nonemptyStringSchema }),
+    Schema.Struct({ model: Schema.NonEmptyString }),
+  ]),
+  instructions: Schema.String,
+  durationMs: durationSchema,
+  usage: Schema.optional(
+    Schema.Struct({
+      inputTokens: Schema.optional(Schema.Finite),
+      outputTokens: Schema.optional(Schema.Finite),
+    }),
+  ),
+});
+
 const storedStoryTurnFields = {
   turn_id: nonemptyStringSchema,
   turn_index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -101,38 +114,26 @@ const storedStoryTurnFields = {
   metrics: Schema.Array(storedMetricEvaluationSchema),
   startedAt: isoTimestampSchema,
   durationMs: durationSchema,
-  generated: Schema.optional(
-    Schema.Struct({
-      writer: turnWriterReferenceSchema,
-      instructions: Schema.String,
-      durationMs: durationSchema,
-      usage: Schema.optional(
-        Schema.Struct({
-          inputTokens: Schema.optional(Schema.Finite),
-          outputTokens: Schema.optional(Schema.Finite),
-        }),
-      ),
-    }),
-  ),
+  generated: Schema.optional(generatedTurnSchema),
 };
 
 /** Resolved turn evidence stored in the case diagnostics JSON and exported with the case. */
 const storedStoryTurnSchema = Schema.Union([
   Schema.Struct({
     ...storedStoryTurnFields,
-    outcome: Schema.Literal('completed'),
+    ended_by: Schema.Literal('output'),
     output: Schema.Json,
   }),
   Schema.Struct({
     ...storedStoryTurnFields,
-    outcome: Schema.Literal('agent_failed'),
+    ended_by: Schema.Literal('agent_error'),
     error: agentErrorSchema,
   }),
   Schema.Struct({
     ...storedStoryTurnFields,
-    outcome: Schema.Literal('writer_failed'),
+    ended_by: Schema.Literal('writer_error'),
     error: agentErrorSchema,
-    generated: storedStoryTurnFields.generated.schema,
+    generated: generatedTurnSchema,
   }),
 ]);
 
@@ -148,17 +149,12 @@ const caseDiagnosticsSchema = stripStruct({
   ),
 });
 
-const caseDiagnosticsWithAlphaReceiptsSchema = stripStruct({
-  ...caseDiagnosticsSchema.from.schema.fields,
-  alphaStoryReceipts: storyTurnsSchema,
-});
-
 const recordedCaseDiagnosticsSchema = Schema.Unknown.pipe(
   Schema.decodeTo(Schema.Unknown, {
     decode: recordedStoryDiagnostics,
     encode: SchemaGetter.passthrough(),
   }),
-  Schema.decodeTo(caseDiagnosticsWithAlphaReceiptsSchema),
+  Schema.decodeTo(caseDiagnosticsSchema),
 );
 
 const executionBase = {

@@ -147,21 +147,37 @@ const toMetricDetail = (metric: StoredMetricEvaluation): CaseDetail['metrics'][n
       };
 };
 
-const toTurn = (turn: StoredStoryTurn): CaseTurn => ({
-  turn_id: turn.turn_id,
-  turn_index: turn.turn_index,
-  verdict: turn.verdict,
-  outcome: turn.outcome,
-  duration_ms: turn.durationMs,
-  generated_by:
-    turn.generated === undefined
+/** Projects one durable story turn onto the case detail contract. */
+const toTurn = (turn: StoredStoryTurn): CaseTurn => {
+  const shared = {
+    turn_id: turn.turn_id,
+    turn_index: turn.turn_index,
+    verdict: turn.verdict,
+    duration_ms: turn.durationMs,
+    input: turn.input,
+    expected: turn.expected,
+    metrics: turn.metrics.map(toMetricDetail),
+  };
+  const generated = turn.generated;
+  const generatedBy =
+    generated === undefined
       ? undefined
-      : { writer: turn.generated.writer, instructions: turn.generated.instructions },
-  input: turn.input,
-  expected: turn.expected,
-  ...('error' in turn ? { error: turn.error } : { output: turn.output }),
-  metrics: turn.metrics.map(toMetricDetail),
-});
+      : { writer: generated.writer, instructions: generated.instructions };
+
+  switch (turn.ended_by) {
+    case 'output':
+      return { ...shared, ended_by: turn.ended_by, output: turn.output, generated_by: generatedBy };
+    case 'agent_error':
+      return { ...shared, ended_by: turn.ended_by, error: turn.error, generated_by: generatedBy };
+    case 'writer_error':
+      return {
+        ...shared,
+        ended_by: turn.ended_by,
+        error: turn.error,
+        generated_by: { writer: turn.generated.writer, instructions: turn.generated.instructions },
+      };
+  }
+};
 
 /** Reads the agent's output or its error, whichever the case ended in. */
 const toOutcome = (record: CaseRecord): Pick<CaseDetail, 'error' | 'output' | 'trace'> => {

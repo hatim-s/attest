@@ -179,7 +179,7 @@ continue. Use `--first-turn-only` to grade just `first`.
 
 `show case` reports the stored input, expectation, output or error, and metrics for each turn.
 Older runs without a stored definition display a warning. The JSONL event
-`case_completed.data.story_turns` and `show run --output json` list verdicts and receipt paths.
+`case_completed.data.turn_receipts` and `show run --output json` list verdicts and receipt paths.
 Attest writes each receipt before dispatching the next turn. The database keeps full evidence
 under `diagnostics.storyTurns`.
 

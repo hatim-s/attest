@@ -35,9 +35,9 @@ const renderRun = (run: RunShowResource): string => {
       ? []
       : [
           'Stories:',
-          ...stories.flatMap(({ test_id, case_id, story_turns }) => [
+          ...stories.flatMap(({ test_id, case_id, turn_receipts }) => [
             `  ${test_id}/${case_id}`,
-            ...story_turns.map(
+            ...turn_receipts.map(
               (turn) => `    Turn ${turn.turn_index} ${turn.verdict}  ${turn.path}`,
             ),
           ]),
