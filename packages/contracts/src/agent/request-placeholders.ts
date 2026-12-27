@@ -1,3 +1,4 @@
+import { splitJsonPointer, toJsonPointer } from '../schema/json-pointer.js';
 import { isJsonObject, isJsonArray, isString, type JsonValue } from '../project/shared.js';
 
 /** Request placeholders accept an optional RFC 6901 pointer after the document name. */
@@ -18,13 +19,6 @@ const requestPlaceholders = (template: string): RequestPlaceholder[] => {
 
   return slots;
 };
-
-/** Checks whether supported request placeholders can insert case input. */
-const hasCaseInputPlaceholder = (template: string): boolean =>
-  requestPlaceholders(template).some(
-    ({ root, pointer }) =>
-      root === 'input' || pointer === '' || pointer === '/input' || pointer.startsWith('/input/'),
-  );
 
 /** Recognizes unsupported or incomplete placeholders without exposing their text. */
 const hasUnknownRequestPlaceholder = (template: string): boolean =>
@@ -53,17 +47,29 @@ const unsupportedInputPlaceholder = (value: JsonValue | undefined): string | und
   }
 };
 
-/** Checks whether any template value carries case input. */
-const mapsInput = (value: JsonValue | undefined): boolean => {
-  if (isString(value)) return hasCaseInputPlaceholder(value);
+/**
+ * Lists the pointers into the case input that a template value reads. The empty pointer is the
+ * whole input. `{{request}}` carries the whole input too, and `{{request/input/id}}` one field.
+ */
+const caseInputPointers = (value: JsonValue | undefined): string[] => {
+  if (isString(value))
+    return requestPlaceholders(value).flatMap(({ root, pointer }) => {
+      if (root === 'input') return [pointer];
+      const [field, ...rest] = splitJsonPointer(pointer);
 
-  if (isJsonArray(value)) return value.some(mapsInput);
+      return field === undefined || field === 'input' ? [toJsonPointer(rest)] : [];
+    });
 
-  return isJsonObject(value) && Object.values(value).some(mapsInput);
+  if (isJsonArray(value)) return value.flatMap(caseInputPointers);
+
+  return isJsonObject(value) ? Object.values(value).flatMap(caseInputPointers) : [];
 };
 
+/** Checks whether any template value carries case input. */
+const mapsInput = (value: JsonValue | undefined): boolean => caseInputPointers(value).length > 0;
+
 export {
-  hasCaseInputPlaceholder,
+  caseInputPointers,
   requestPlaceholders,
   hasUnknownRequestPlaceholder,
   type RequestPlaceholder,

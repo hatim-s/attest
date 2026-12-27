@@ -1,4 +1,6 @@
 import { cp, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -12,7 +14,7 @@ import {
   parseWithSchemaSync,
   type JsonValue,
 } from '@attest/contracts';
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 
 import { createEmptyProject, runJson, temporaryDirectory } from './support/cli-test-support.js';
 
@@ -20,6 +22,13 @@ const AGENT = `
 import { readFileSync } from 'node:fs';
 const { input, protocol } = JSON.parse(readFileSync(0, 'utf8'));
 console.log(JSON.stringify({ protocol, output: input }));`;
+
+/** Replies only when the mapped fields arrive, as an API that checks its request does. */
+const MAPPED_AGENT = `
+import { readFileSync } from 'node:fs';
+const { question, first } = JSON.parse(readFileSync(0, 'utf8'));
+if (!question || !first) process.exit(1);
+console.log(question);`;
 
 const OTLP = {
   resourceSpans: [
@@ -43,6 +52,7 @@ const OTLP = {
 
 const FILES = new Map([
   ['agent.mjs', AGENT],
+  ['mapped.mjs', MAPPED_AGENT],
   ['cases.json', JSON.stringify([{ id: 'greeting', input: 'yes', expected: 'yes' }])],
   ['more.json', JSON.stringify([{ id: 'refusal', input: 'no', expected: 'yes' }])],
   ['otlp.json', JSON.stringify(OTLP)],
@@ -66,13 +76,21 @@ const fillIn = (suggestion: string): string =>
     .replace('<test-id>', 'smoke')
     .replace('<file>', 'more.json');
 
-const words = (text: string): string[] => text.split(' ');
+/** Splits a command as a shell does, where single quotes keep a word together. */
+const words = (text: string): string[] =>
+  [...text.matchAll(/(?:'[^']*'|[^\s'])+/gu)].map(([word]) => word.replaceAll("'", ''));
 
 /** One command of every kind, in an order that leaves each the resources it needs. */
 const COMMANDS: readonly (readonly string[])[] = [
   words('metric add exact --preset output-equals --value "yes"'),
   ['agent', 'add', 'support', '--argv-json', JSON.stringify([process.execPath, './agent.mjs'])],
   words('agent test support --input hello --record'),
+  [
+    ...words('agent add wrapped --stdout text --argv-json'),
+    JSON.stringify([process.execPath, './mapped.mjs']),
+    ...words(`--stdin '{"question":"{{input/question}}","first":"{{input/history/0/text}}"}'`),
+  ],
+  words('agent import request.curl --as web-api --map-body /question=/question'),
   words('metric add tone --preset output-contains --value "yes"'),
   words('metric test exact --fixture fixture.json'),
   words('test add smoke --agent support --metric exact --cases cases.json'),
@@ -131,7 +149,6 @@ const NOT_COVERED = new Map([
   ['init', 'an alias'],
   ['project.init', 'every test starts with it'],
   ['eval.cancel', 'its result has its own schema and needs a run in progress'],
-  ['agent.import', 'returns the same change result as agent add'],
   ['metric.import', 'returns the same change result as metric add'],
 ]);
 
@@ -223,10 +240,30 @@ const contractProblems = (command: string, result: JsonValue): string[] => {
   return parsed.ok ? [] : [`not a change result: ${JSON.stringify(parsed.error.issues)}`];
 };
 
+/** Serves a JSON API that answers under `/answer`, and closes it when the test ends. */
+const startApi = async (): Promise<number> => {
+  const server = createServer((_request, response) => {
+    response.setHeader('content-type', 'application/json');
+    response.end('{"answer":"yes"}');
+  }).listen(0, '127.0.0.1');
+
+  onTestFinished(() => void server.close());
+  await once(server, 'listening');
+  const address = server.address();
+
+  if (address === null || isString(address)) throw new Error('Expected a TCP port.');
+
+  return address.port;
+};
+
 const createProject = async (): Promise<string> => {
   const root = await createEmptyProject();
 
   for (const [name, text] of FILES) await writeFile(join(root, name), text);
+  await writeFile(
+    join(root, 'request.curl'),
+    `curl http://127.0.0.1:${await startApi()}/ask --json '{"question":"old"}'`,
+  );
 
   return root;
 };
@@ -281,6 +318,8 @@ it('names every result field by the rules, and suggests only commands that run',
     expect.arrayContaining([
       'attest agent add --help',
       'attest agent test support --input hello',
+      `attest agent test wrapped --input '{"question":"hello","history":[{"text":"hello"}]}'`,
+      `attest agent test web-api --input '{"question":"hello"}'`,
       'attest eval run smoke',
       'attest list agents',
       'attest list datasets',

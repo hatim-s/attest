@@ -1,29 +1,76 @@
-import { isString, mapsInput, type AgentResource } from '@attest/contracts';
+import {
+  caseInputPointers,
+  isString,
+  splitJsonPointer,
+  type AgentResource,
+  type JsonValue,
+} from '@attest/contracts';
 
-/** Warns when a mapped request sends the same input-independent data for every case. */
-const caseInputMappingWarning = (transport: AgentResource['transport']): string | undefined => {
-  if (transport.kind === 'http' && transport.response_mode === 'attest_envelope') return undefined;
+import { shellWord } from '../../shared/shell-word.js';
 
-  const template =
-    transport.kind === 'polling'
-      ? transport.submit
-      : transport.kind === 'background_cli'
-        ? transport.invoke
-        : transport.kind === 'http' || transport.kind === 'stream'
-          ? transport.request
-          : undefined;
+type Transport = AgentResource['transport'];
 
-  if (template === undefined) return undefined;
-
-  if (
-    mapsInput(template.url) ||
-    mapsInput(template.body) ||
-    Object.values(template.headers ?? {}).some((value) => isString(value) && mapsInput(value)) ||
-    Object.values(template.query ?? {}).some((value) => isString(value) && mapsInput(value))
-  )
-    return undefined;
-
-  return 'No request field is mapped to the case input. Check the body, headers, query, or URL template.';
+/** The request a mapped transport sends for each case. Absent when Attest sends its own envelope. */
+const mappedRequest = (transport: Transport) => {
+  switch (transport.kind) {
+    case 'polling':
+      return transport.submit;
+    case 'background_cli':
+      return transport.invoke;
+    case 'stream':
+      return transport.request;
+    case 'http':
+      return transport.response_mode === 'attest_envelope' ? undefined : transport.request;
+    default:
+      return undefined;
+  }
 };
 
-export { caseInputMappingWarning };
+/** Lists the pointers into the case input that an agent's command or request reads. */
+const mappedInputPointers = (transport: Transport): string[] => {
+  if (transport.kind === 'mapped_cli')
+    return caseInputPointers([...transport.argv, transport.stdin ?? null]);
+
+  const request = mappedRequest(transport);
+
+  if (request === undefined) return [];
+
+  // A header or query value that is not text names an environment variable.
+  const texts = [request.headers, request.query].flatMap((values) =>
+    Object.values(values ?? {}).filter(isString),
+  );
+
+  return caseInputPointers([request.url, request.body ?? null, ...texts]);
+};
+
+/** Builds the smallest input in which each path leads to a value. */
+const exampleAt = (paths: readonly (readonly string[])[]): JsonValue => {
+  const byField = new Map<string, (readonly string[])[]>();
+
+  for (const [field, ...rest] of paths) {
+    if (field !== undefined) byField.set(field, [...(byField.get(field) ?? []), rest]);
+  }
+
+  if (byField.size === 0) return 'hello';
+  const fields = new Map([...byField].map(([field, rest]) => [field, exampleAt(rest)]));
+
+  const items = Array.from(fields, (_, index) => fields.get(String(index)));
+
+  // Fields named 0, 1 and so on are the items of a list.
+  return items.every((item) => item !== undefined) ? items : Object.fromEntries(fields);
+};
+
+/** Writes the `agent test` command that sends every field the agent reads. */
+const agentTestCommand = ({ id, transport }: AgentResource): string => {
+  const input = exampleAt(mappedInputPointers(transport).map(splitJsonPointer));
+
+  return `attest agent test ${id} --input ${shellWord(isString(input) ? input : JSON.stringify(input))}`;
+};
+
+/** Warns when a mapped request sends the same input-independent data for every case. */
+const caseInputMappingWarning = (transport: Transport): string | undefined =>
+  mappedRequest(transport) === undefined || mappedInputPointers(transport).length > 0
+    ? undefined
+    : 'No request field is mapped to the case input. Check the body, headers, query, or URL template.';
+
+export { agentTestCommand, caseInputMappingWarning };

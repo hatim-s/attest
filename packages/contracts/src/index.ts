@@ -372,5 +372,5 @@ export {
   mapsInput,
   hasUnknownRequestPlaceholder,
   type RequestPlaceholder,
-  hasCaseInputPlaceholder,
+  caseInputPointers,
 } from './agent/request-placeholders.js';
