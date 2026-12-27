@@ -140,7 +140,7 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
   const notes =
     transport.cwd === undefined
       ? [
-          'The native agent starts in a fresh temporary directory. Use --cwd . to run in the project root.',
+          'Script paths such as ./agent.mjs resolve from the project root. The agent itself starts in an empty temporary folder; add --cwd . only if it reads other files by relative path.',
         ]
       : [];
 

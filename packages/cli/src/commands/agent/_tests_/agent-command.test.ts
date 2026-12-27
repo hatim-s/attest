@@ -151,7 +151,7 @@ describe('agent commands', () => {
 
     expect(isolated.exitCode).toBe(0);
     expect(isolated.output.join(' ')).toContain(
-      'Note: The native agent starts in a fresh temporary directory',
+      'Note: Script paths such as ./agent.mjs resolve from the project root.',
     );
     expect(isolated.output.join(' ')).not.toContain('Warning:');
     expect(isolated.output.join(' ')).toContain('--cwd .');
