@@ -591,12 +591,16 @@ const processCleanupWarnings = (cleanup: ProcessCleanup, label: string): Contrac
 
   if (!cleanup.observerMissing || cleanup.unreapedProcessIds.length > 0) {
     const pids = cleanup.unreapedProcessIds;
-    const suffix = pids.length > 0 ? ` Unreaped or unverified PIDs: ${pids.join(', ')}.` : '';
+
+    const doubt =
+      pids.length > 0
+        ? `${label} may have left processes running: ${pids.join(', ')}.`
+        : `${label} may have left a process running. Attest could not list the processes to check, which happens on a busy machine.`;
 
     warnings.push({
       code: 'process_cleanup_unconfirmed',
       path: '/transport',
-      message: `${label} process cleanup could not be confirmed. Any answer Attest received was kept and is unchanged. A process may still be running.${suffix}`,
+      message: `${doubt} Any answer Attest received was kept and is unchanged.`,
     });
   }
 

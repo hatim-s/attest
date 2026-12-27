@@ -315,8 +315,17 @@ it.each(['ok', 'invocation_error'] as const)(
       attempts: [{ diagnostics: evidence.diagnostics, rawExcerpt: evidence.rawExcerpt }],
     });
 
-    if (result.status === 'invocation_error')
-      expect(result.error.message).toContain('CLI cleanup could not be confirmed.');
+    const doubt = 'CLI cleanup could not be confirmed.';
+
+    // The agent's own failure stays readable, and what is uncertain after it is a warning.
+    expect(result).toMatchObject(
+      status === 'ok'
+        ? { error: { message: doubt }, warnings: [] }
+        : {
+            error: { message: 'CLI timed out.' },
+            warnings: [{ code: 'transport_cleanup_unconfirmed', message: doubt }],
+          },
+    );
   },
 );
 

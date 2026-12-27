@@ -376,7 +376,7 @@ it('retains verified survivors without confirming cleanup', async () => {
       ({ code }) => code === 'process_cleanup_unconfirmed',
     );
 
-    expect(warning?.message).toContain(`Unreaped or unverified PIDs: ${identity.processId}.`);
+    expect(warning?.message).toContain(`left processes running: ${identity.processId}.`);
     expect(() => send(child.pid!, 0)).not.toThrow();
   } finally {
     restoreSignals?.();

@@ -5,7 +5,7 @@ import { recoverOrdinary } from './lifecycle-cause.js';
 import type * as Scope from 'effect/Scope';
 import { resolve } from 'node:path';
 
-import type { AgentRequest, AgentResource } from '@attest/contracts';
+import type { AgentRequest, AgentResource, ContractWarning } from '@attest/contracts';
 import type { invokeVercelSandboxAgent } from '@attest/executor';
 import {
   getInvocationPriorAttempts,
@@ -18,6 +18,7 @@ import {
   WebSocketCleanupError,
   enforceArtifactLimits,
   invokeAgent,
+  type InvocationAttempt,
   type InvocationResult,
 } from '@attest/executor/invoke';
 
@@ -292,6 +293,19 @@ const recoverCompletedProcessInvocation = (error: Error) => {
   return { result, warnings };
 };
 
+/** Keeps the agent's own failure as the error, and what remains uncertain after it as a warning. */
+const withCleanupWarning = (
+  completed: Pick<InvocationAttempt, 'status' | 'warnings'>,
+  message: string,
+): ContractWarning[] =>
+  completed.status === 'ok' ||
+  completed.warnings.some(({ code }) => code === 'process_cleanup_unconfirmed')
+    ? completed.warnings
+    : [
+        ...completed.warnings,
+        { code: 'transport_cleanup_unconfirmed', path: '/transport', message },
+      ];
+
 /** Projects operational startup or completed-attempt cleanup failures into recordable evidence. */
 const startupFailure = (
   cause: unknown,
@@ -362,15 +376,18 @@ const startupFailure = (
       error:
         cause instanceof WebSocketCleanupError
           ? cause
-          : new AgentInvocationError(
-              primary?.code ?? 'network',
-              primary === undefined ? message : `${primary.message} ${message}`,
-              { cause, applicationStarted: true },
-            ),
+          : new AgentInvocationError(primary?.code ?? 'network', primary?.message ?? message, {
+              cause,
+              applicationStarted: true,
+            }),
       diagnostics: completed.diagnostics,
       durationMs: completed.durationMs,
       rawExcerpt: completed.rawExcerpt,
-      warnings: completed.warnings,
+      // A WebSocket cleanup error says both in its own message.
+      warnings:
+        cause instanceof WebSocketCleanupError
+          ? completed.warnings
+          : withCleanupWarning(completed, message),
     };
 
     return { ...attempt, attempts: [...completed.attempts.slice(0, -1), attempt] };
@@ -383,19 +400,15 @@ const startupFailure = (
 
     const attempt = {
       status: 'invocation_error' as const,
-      error: new AgentInvocationError(
-        primary?.code ?? 'network',
-        primary === undefined ? message : `${primary.message} ${message}`,
-        {
-          cause,
-          applicationStarted: true,
-          retryable: primary?.retryable,
-        },
-      ),
+      error: new AgentInvocationError(primary?.code ?? 'network', primary?.message ?? message, {
+        cause,
+        applicationStarted: true,
+        retryable: primary?.retryable,
+      }),
       diagnostics: completed.diagnostics,
       durationMs: completed.durationMs,
       rawExcerpt: completed.rawExcerpt,
-      warnings: completed.warnings,
+      warnings: withCleanupWarning(completed, message),
     };
 
     return { ...attempt, attempts: [...prior, attempt] };

@@ -525,9 +525,17 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
         );
       }
 
-      if (causes.length > 0) return yield* Effect.fail(new CliCleanupError({ causes, attempt }));
+      if (causes.length === 0) return attempt;
 
-      return attempt;
+      const warnings =
+        Exit.isSuccess(swept) && processUnconfirmed
+          ? processCleanupWarnings(swept.value, 'CLI agent')
+          : [];
+
+      return yield* new CliCleanupError({
+        causes,
+        attempt: { ...attempt, warnings: [...attempt.warnings, ...warnings] },
+      });
     }),
   );
 });
