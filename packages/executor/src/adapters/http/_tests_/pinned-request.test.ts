@@ -361,6 +361,46 @@ it('keeps the connect deadline active during a stalled TLS handshake', async () 
   }
 });
 
+it.each<{ body: string; headers: Record<string, string> }>([
+  { body: '{"answer":"café ☕"}', headers: { 'Content-Length': '2' } },
+  { body: '', headers: { 'Transfer-Encoding': 'chunked' } },
+  { body: 'café', headers: {} },
+])('sends the byte length of the body $body', async ({ body, headers }) => {
+  const fixture = await startLoopbackServer((request, response) => {
+    response.setHeader('observed-length', request.headers['content-length'] ?? 'missing');
+    response.setHeader('observed-transfer', request.headers['transfer-encoding'] ?? 'missing');
+    request.on('error', () => response.destroy());
+    request.on('end', () => response.end());
+    request.resume();
+  });
+
+  try {
+    const opened = await Effect.runPromise(
+      openPinnedRequest(
+        { url: new URL(fixture.url), address: '127.0.0.1', family: 4, loopback: true },
+        {
+          method: 'POST',
+          headers,
+          body,
+          signal: new AbortController().signal,
+          firstByteTimeoutMs: 1_000,
+          errors: {
+            aborted: () => new AgentInvocationError('cancelled', 'aborted'),
+            firstByteTimeout: () => new AgentInvocationError('timeout', 'headers expired'),
+            failed: (cause) => new AgentInvocationError('network', 'failed', { cause }),
+          },
+        },
+      ),
+    );
+
+    opened.response.resume();
+    expect(opened.response.headers['observed-length']).toBe(String(Buffer.byteLength(body)));
+    expect(opened.response.headers['observed-transfer']).toBe('missing');
+  } finally {
+    await fixture.close();
+  }
+});
+
 it('closes the pinned socket when native header observation expires after dispatch', async () => {
   let closed: Promise<void> | undefined;
 

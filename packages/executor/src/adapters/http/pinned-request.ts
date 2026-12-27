@@ -40,6 +40,16 @@ const MAX_NATIVE_TIMEOUT_MS = 2_147_483_647;
 // A keep-alive socket handed straight to a queued request may lack the reusedSocket flag.
 const handshakenSockets = new WeakSet<Socket>();
 
+/** Frames the bytes actually sent, even if an imported header described the original body. */
+const bodyHeaders = (headers: Record<string, string>, body: string) => ({
+  ...Object.fromEntries(
+    Object.entries(headers).filter(
+      ([name]) => !['content-length', 'transfer-encoding'].includes(name.toLowerCase()),
+    ),
+  ),
+  'content-length': String(Buffer.byteLength(body)),
+});
+
 /**
  * Sends a request to the address `resolveSafeHttpUrl` already validated, so a second DNS answer
  * can never redirect the connection. Resolves when the first response or upgrade arrives; the
@@ -91,7 +101,8 @@ const openPinnedRequest = (
 
       const request = transport(resolved.url, {
         method: options.method,
-        headers: options.headers,
+        headers:
+          options.body === undefined ? options.headers : bodyHeaders(options.headers, options.body),
         lookup: (_hostname, _lookupOptions, callback) =>
           callback(null, resolved.address, resolved.family),
       });
