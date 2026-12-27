@@ -19,6 +19,7 @@ import {
   Link,
   useParams,
   useRouter,
+  type ErrorComponentProps,
   type RouterHistory,
 } from '@tanstack/react-router';
 import * as Schema from 'effect/Schema';
@@ -261,7 +262,9 @@ const WayBack = ({ projectKey }: { projectKey: string | undefined }) =>
   );
 
 /** A bad URL names the parameter that failed; any other error shows its own message. */
-const RouteError = ({ error }: { error: Error }) => {
+const RouteError = ({ error: thrown }: ErrorComponentProps) => {
+  // A route can throw anything, so a value with no message gets one here.
+  const error = thrown instanceof Error ? thrown : new Error('Something went wrong.');
   const router = useRouter();
   const { projectKey } = useParams({ strict: false });
 
