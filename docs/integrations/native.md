@@ -206,3 +206,41 @@ attest agent test local-echo --input-file ./probe-input.json --output json
 
 See [Agent transport failures](../reference/errors.md#agent-transport-failures) for the
 `details.invocation_code` values.
+
+## Connect a Promise handler
+
+Install `@attest/client` in the agent's Node project. A command owns stdout for its reply, so
+`runAgent` sends handler logs and other stdout writes to stderr.
+
+`agent.mjs`
+
+```js
+import { runAgent } from '@attest/client/node';
+
+await runAgent(async (input) => {
+  console.log('Received a case');
+  return { output: input };
+});
+```
+
+```sh
+attest agent add echo --argv-json '["node","agent.mjs"]'
+attest agent test echo --input '"hello"'
+```
+
+For an HTTP agent, `serveAgent` resolves with its URL and an async `close()` method. The server
+defaults to loopback. A thrown handler error becomes an agent error response.
+
+`server.mjs`
+
+```js
+import { serveAgent } from '@attest/client/node';
+
+const server = await serveAgent({
+  port: 0,
+  handler: async (input) => ({ output: input }),
+});
+console.log(server.url);
+```
+
+Run `node server.mjs`. Pass the printed URL to `attest agent add echo-http --native-http <url>`.

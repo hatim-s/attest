@@ -15,3 +15,11 @@ export type {
   ServeAgentRunnerOptions,
   ServedAgentRunner,
 } from './node/serve-agent-runner.js';
+
+export {
+  runAgent,
+  serveAgent,
+  type Handler,
+  type ServeAgentOptions,
+  type ServedAgent,
+} from './node/native-agent.js';
