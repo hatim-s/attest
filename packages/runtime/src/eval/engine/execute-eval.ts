@@ -243,41 +243,47 @@ const executeOwned = <Payload, BaselineDiff>(
     let baselineDiff: BaselineDiff | undefined;
     let junit: EvalJUnitPayload | undefined;
 
-    if (classifyRunStatus(statusInputs()) === 'completed') {
-      const baselineRunId = run.effective_command.resolved.baseline_run_id;
+    const { baseline_run_id: baselineRunId, junit_path: junitPath } =
+      run.effective_command.resolved;
+
+    // The diff reads the stored run, so it needs every case on disk. A cancelled run ends without it.
+    if (
+      baselineRunId !== undefined &&
+      casePersistenceConfirmed &&
+      normalized.length > 0 &&
+      classifyRunStatus(statusInputs()) !== 'cancelled'
+    ) {
       const baseline = options.baseline;
 
-      if (baselineRunId !== undefined) {
-        if (!baseline) stepFailures.push('Baseline adapter is not configured.');
-        else {
-          const diff = yield* attempt(
-            () => baseline.diffRuns({ baselineRunId, candidateRunId: run.run_id }),
-            'Baseline diff failed.',
-          );
+      if (!baseline) stepFailures.push('Baseline adapter is not configured.');
+      else {
+        const diff = yield* attempt(
+          () => baseline.diffRuns({ baselineRunId, candidateRunId: run.run_id }),
+          'Baseline diff failed.',
+        );
 
-          if (Exit.isSuccess(diff)) baselineDiff = diff.value;
-        }
+        if (Exit.isSuccess(diff)) baselineDiff = diff.value;
       }
+    }
 
-      const path = run.effective_command.resolved.junit_path;
+    // CI reads this file most when a run went wrong, and skipping it would leave an older report.
+    if (junitPath !== undefined && normalized.length > 0) {
       const artifacts = options.artifacts;
 
-      if (path !== undefined && stepFailures.length === 0) {
-        if (!artifacts) stepFailures.push('JUnit artifact writer is not configured.');
-        else {
-          const published = yield* attempt(
-            () =>
-              Effect.gen(function* () {
-                const payload = createEvalJUnitPayload(run.run_id, normalized);
-                yield* artifacts.writeJUnitAtomically(path, payload);
+      if (!artifacts) stepFailures.push('JUnit artifact writer is not configured.');
+      else {
+        const published = yield* attempt(
+          () =>
+            Effect.gen(function* () {
+              const payload = createEvalJUnitPayload(run.run_id, normalized);
+              yield* artifacts.writeJUnitAtomically(junitPath, payload);
 
-                return payload;
-              }),
-            'JUnit publication failed.',
-          );
+              return payload;
+            }),
+          'JUnit publication failed.',
+        );
 
-          if (Exit.isSuccess(published)) junit = published.value;
-        }
+        if (Exit.isSuccess(published)) junit = published.value;
       }
     }
 

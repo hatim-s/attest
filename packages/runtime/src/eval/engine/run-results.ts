@@ -92,21 +92,30 @@ const completedResult = ({ run, summary, failingCases }: RunResultFacts): EvalFi
       };
 };
 
-/** Says what failed from counts and fixed step text, so no raw error message reaches the output. */
-const failureMessage = (summary: EvalRunSummary, stepFailures: readonly string[]): string => {
-  const errored =
-    summary.error_cases === 0
-      ? []
-      : [`${summary.error_cases} of ${summary.total_cases} cases errored.`];
+type RunOutcome = { status: EvalRunStatus; timedOut: boolean; stepFailures: readonly string[] };
 
-  return [...errored, ...new Set(stepFailures)].join(' ') || 'Eval run failed.';
+/**
+ * Says what failed from counts and fixed step text, so no raw error message reaches the output. The
+ * run's own failure comes first, so a later one, such as the JUnit file, cannot hide it.
+ */
+const failureMessage = (
+  { error_cases, total_cases }: EvalRunSummary,
+  { status, timedOut, stepFailures }: RunOutcome,
+): string => {
+  const errored = error_cases === 0 ? [] : [`${error_cases} of ${total_cases} cases errored.`];
+
+  const own =
+    status === 'cancelled'
+      ? ['Eval run was cancelled.']
+      : timedOut
+        ? ['Eval run deadline exceeded.']
+        : errored;
+
+  return [...own, ...new Set(stepFailures)].join(' ') || 'Eval run failed.';
 };
 
 /** Picks the terminal result envelope for a finished run. */
-const terminalResultFor = (
-  facts: RunResultFacts,
-  outcome: { status: EvalRunStatus; timedOut: boolean; stepFailures: readonly string[] },
-): EvalFinalResultData => {
+const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFinalResultData => {
   const { status } = outcome;
 
   if (status === 'completed') return completedResult(facts);
@@ -114,14 +123,9 @@ const terminalResultFor = (
   const { run, summary, failingCases, terminalFailure } = facts;
   const details = { run_id: run.run_id, status, summary, ...sampledCasesOf(run), ...failingCases };
 
-  if (status === 'cancelled')
-    return terminalFailure('cancelled', 'Eval run was cancelled.', details);
-
   return terminalFailure(
-    'run_failed',
-    outcome.timedOut
-      ? 'Eval run deadline exceeded.'
-      : failureMessage(summary, outcome.stepFailures),
+    status === 'cancelled' ? 'cancelled' : 'run_failed',
+    failureMessage(summary, outcome),
     details,
   );
 };

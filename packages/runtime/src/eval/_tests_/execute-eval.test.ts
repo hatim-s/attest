@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { deferred } from '../../_tests_/support/deferred.js';
 import { createEventCollector } from '../engine/event-collector.js';
 import { executeResolvedEvalPlan } from '../engine/execute-eval.js';
-import type { EvalCaseRunner } from '../types.js';
+import type { EvalArtifactWriter, EvalCaseRunner } from '../types.js';
 import {
   BASELINE_RUN_ID,
   completedExecution,
@@ -495,4 +495,72 @@ describe('executeResolvedEvalPlan', () => {
     expect(persistence.finalizeRun).toHaveBeenCalledWith(RUN_ID, 'failed', result.summary);
     expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
   });
+  it('writes JUnit and the baseline diff when a case crashed, with the reason of each case', async () => {
+    const writeJUnitAtomically = vi.fn(() => Effect.void);
+
+    const result = await Effect.runPromise(
+      executeResolvedEvalPlan(
+        createPlan(['crashes', 'fails'], { baseline: true, junit: true }),
+        {
+          executeCase: (_runId, resolvedCase) =>
+            Effect.succeed(
+              resolvedCase.case_id === 'crashes'
+                ? failedExecution(resolvedCase)
+                : completedExecution(resolvedCase, [failingMetric()]),
+            ),
+        },
+        createPersistence().adapter,
+        {
+          now: createClock(),
+          baseline: { diffRuns: () => Effect.succeed({ stable: true }) },
+          artifacts: { writeJUnitAtomically },
+        },
+      ),
+    );
+
+    expect(result).toMatchObject({ exit_code: 4, baseline_diff: { stable: true } });
+    expect(writeJUnitAtomically).toHaveBeenCalledWith('artifacts/results.xml', result.junit);
+    expect(result.junit?.contents).toContain('<error message="network: crashes invocation_error">');
+    expect(result.junit?.contents).toContain(
+      '<failure message="correct failed: expected mismatch">',
+    );
+  });
+  it.each([
+    { ending: 'timed out', cancel: false, message: 'Eval run deadline exceeded.' },
+    { ending: 'cancelled', cancel: true, message: 'Eval run was cancelled.' },
+  ])(
+    'reports every case of a $ending run in JUnit and puts a failed write after that error',
+    async ({ cancel, message }) => {
+      const controller = new AbortController();
+
+      const writeJUnitAtomically = vi.fn<EvalArtifactWriter['writeJUnitAtomically']>(() =>
+        Effect.fail(new TestFailure({ message: 'rename failed' })),
+      );
+
+      const result = await Effect.runPromise(
+        executeResolvedEvalPlan(
+          createPlan(['active', 'queued'], {
+            junit: true,
+            concurrency: 1,
+            timeoutMs: cancel ? 60_000 : 1,
+          }),
+          {
+            executeCase: (...input) => {
+              if (cancel) controller.abort();
+
+              return waitForAbort(...input);
+            },
+          },
+          createPersistence().adapter,
+          { now: createClock(), signal: controller.signal, artifacts: { writeJUnitAtomically } },
+        ),
+      );
+
+      expect(writeJUnitAtomically.mock.calls[0]?.[1].contents).toContain('tests="2"');
+      expect(result.junit).toBeUndefined();
+      expect(result.final_result.result).toMatchObject({
+        error: { message: `${message} JUnit publication failed.` },
+      });
+    },
+  );
 });
