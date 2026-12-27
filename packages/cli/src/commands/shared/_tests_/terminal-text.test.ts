@@ -17,6 +17,12 @@ describe('terminal text', () => {
     expect(toTerminalBlock('failed\nResult: PASS')).toBe('failed\n  Result: PASS');
   });
 
+  it('drops colours without leaving their codes in the text', () => {
+    expect(toTerminalText('\u001b[1;31mError\u001b[0m: boom\r\nat x')).toBe('Error: boom\nat x');
+    expect(toTerminalLine('\u001b[31mred\u001b[m')).toBe('red');
+    expect(toTerminalText('\u001b[2J')).toBe(String.raw`\u001b[2J`);
+  });
+
   it('leaves JSON output with the same meaning', () => {
     const value = { text: `${TITLE}\u007f\u009b` };
     expect(JSON.parse(toTerminalText(JSON.stringify(value, undefined, 2)))).toEqual(value);
