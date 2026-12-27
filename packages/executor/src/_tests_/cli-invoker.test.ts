@@ -366,6 +366,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
     withEmptyProcessTable(async () => {
       await withHeartbeatFile(async (heartbeatFile) => {
         const terminationGraceMs = 500;
+        const controller = new AbortController();
         const signals: { pid: number; kind: NodeJS.Signals; at: number }[] = [];
         const send = process.kill.bind(process);
 
@@ -378,19 +379,27 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
         });
 
         try {
-          const attempt = requireInvocationError(
-            await runCliAgent(
-              createPrivateFixtureTarget('ignore-sigterm-agent.cjs'),
-              request,
-              createOptions({
-                timeoutMs: 500,
-                terminationGraceMs,
-                env: createEnvironment({ ORPHAN_HEARTBEAT_FILE: heartbeatFile }),
-              }),
-            ),
+          const running = runCliAgent(
+            createPrivateFixtureTarget('ignore-sigterm-agent.cjs'),
+            request,
+            createOptions({
+              timeoutMs: FIXTURE_READINESS_TIMEOUT_MS,
+              terminationGraceMs,
+              signal: controller.signal,
+              env: createEnvironment({ ORPHAN_HEARTBEAT_FILE: heartbeatFile }),
+            }),
           );
 
-          expect(attempt.error.code).toBe('timeout');
+          const ready = await Promise.race([
+            readHeartbeat(heartbeatFile).then(() => true),
+            running.then(() => false),
+          ]);
+
+          expect(ready).toBe(true);
+          controller.abort();
+          const attempt = requireInvocationError(await running);
+
+          expect(attempt.error.code).toBe('cancelled');
           expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
           const processId = parseStderrProcessId(attempt.diagnostics.stderrExcerpt);
           const term = signals.find(({ pid, kind }) => pid === -processId && kind === 'SIGTERM');
@@ -402,6 +411,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
           expect(kill.at - term.at).toBeGreaterThanOrEqual(terminationGraceMs - 75);
           expect(await waitForMissingProcessError(processId)).toMatchObject({ code: 'ESRCH' });
         } finally {
+          controller.abort();
           observe.mockRestore();
         }
       });
