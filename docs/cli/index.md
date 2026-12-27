@@ -13,9 +13,12 @@ attest schema print attest.command-request --output json
 attest errors --output json
 ```
 
-Structured help puts an `attest.cli-help` document in the `attest.cli-result` envelope's
-`result` field. It describes arguments, options, defaults, conflicts, implied flags,
-request schema ids, examples, and aliases. `schema print` puts the generated JSON Schema
+`attest help --output json` returns an index: the usage and summary of every command, in under
+10 KB. `attest help <command> --output json` describes one command: its arguments, options,
+defaults, conflicts, implied flags, request schema id and examples. `common_options` lists the flags
+that many commands share. Both are `attest.cli-help` documents in the `result` field of the
+`attest.cli-result` envelope, and both leave out every field that is empty or false.
+`attest <command> --help --output json` returns the same document. `schema print` puts the generated JSON Schema
 in `result.schema`; `errors` puts the `attest.cli-errors` registry in `result`. These read-only commands do not create a project or a
 run database.
 
@@ -61,7 +64,7 @@ Every command finds the project from a subfolder and accepts `--project`, `--out
 that flag prints the trace, and with `--output json` it returns the trace in `result.trace`.
 `web --output json` prints one document with the dashboard `url`, then stays running.
 
-`--help` and `--version` retain terminal text; use `attest help --output json` for discovery.
+`--help` and `--version` print text, or one envelope with `--output json`.
 
 A usage error exits 2. For an unknown option, command or value it names the closest matches, such
 as `--native-http` for `attest agent add x --url`, and the help command to run. JSON output lists

@@ -44,13 +44,8 @@ const REQUEST_CONTROL_OPTIONS: ReadonlySet<string> = new Set([
   'yes',
 ]);
 
-/** Names the arguments and options a user authors a request with, in registration order. */
-const authoredFieldNames = (command: Command): string[] => [
-  ...command.registeredArguments.map((argument) => argument.name()),
-  ...command.options
-    .map((option) => option.name())
-    .filter((name) => !REQUEST_CONTROL_OPTIONS.has(name)),
-];
+/** Reports the options that many commands share, which help describes apart from a command's own. */
+const isSharedOption = (option: Option): boolean => REQUEST_CONTROL_OPTIONS.has(option.name());
 
 /** Commander retains authored arguments, including empty strings, separately from defaults. */
 const authoredFieldPresence = (
@@ -86,7 +81,7 @@ const projectOption = (): Option =>
 
 /** Builds an `--output` format option; eval run adds `jsonl` to the default choices. */
 const outputOption = (
-  description = 'output format',
+  description = 'output format; json never prompts',
   choices: readonly string[] = ['human', 'json'],
 ): Option => new Option('--output <format>', description).choices(choices);
 
@@ -180,11 +175,11 @@ const mutationRequestFields = <TCommand extends string>(
 export {
   addCommonOptions,
   addMutationOptions,
-  authoredFieldNames,
   authoredFieldPresence,
   collect,
   commonOption,
   inheritCommonOptions,
+  isSharedOption,
   mutationRequestFields,
   nonInteractiveOption,
   outputFormat,

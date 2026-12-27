@@ -3,13 +3,7 @@ import * as Effect from 'effect/Effect';
 import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import {
-  parseWithSchemaSync,
-  cliHelpSchema,
-  isJsonObject,
-  isJsonValue,
-  type JsonValue,
-} from '@attest/contracts';
+import { isJsonObject, isJsonValue, type JsonValue } from '@attest/contracts';
 import { DEFAULT_PAGE_LIMIT } from '@attest/core/records';
 import { applyProjectMutation, loadProject } from '@attest/local/project';
 import { openStore, withStoreScope } from '@attest/local/store';
@@ -20,6 +14,7 @@ import {
   runCommand,
   runJson,
   temporaryDirectory,
+  runHelp,
 } from './support/cli-test-support.js';
 import { projectResources } from './support/project-fixture.js';
 
@@ -123,12 +118,8 @@ describe('project commands', () => {
     expect(alias.exitCode).toBe(0);
     expect(alias.document).toMatchObject({ ok: true, command: 'project.init' });
 
-    const help = await runJson(parent, ['help', 'init']);
-
-    if (!help.document.ok) throw new Error('Expected init help.');
-    expect(parseWithSchemaSync(cliHelpSchema, help.document.result).command.alias_for).toBe(
-      'project.init',
-    );
+    const help = await runHelp(parent, ['init']);
+    expect(help.command.alias_for).toBe('project.init');
   });
 
   it('reports an expected-project-hash conflict without writing', async () => {
@@ -203,18 +194,10 @@ describe('project commands', () => {
 
     expect((await readdir(parent)).sort()).toEqual(['request.json']);
 
-    const help = await runJson(parent, ['help', 'project', 'init']);
-
-    if (!help.document.ok) throw new Error('Expected project init help.');
-    const { options } = parseWithSchemaSync(cliHelpSchema, help.document.result).command;
-    expect(options.find(({ name }) => name === 'from-json')?.conflicts).toEqual([
-      'directory',
-      'project',
-      'name',
-      'dry-run',
-      'yes',
-      'if-project-hash',
-    ]);
+    const help = await runHelp(parent, ['project', 'init']);
+    expect(help.command.constraints).toContain(
+      '--from-json replaces every other argument and option except --output, --non-interactive.',
+    );
   });
 
   it('lists and shows canonical resources, then returns aggregate validation diagnostics', async () => {

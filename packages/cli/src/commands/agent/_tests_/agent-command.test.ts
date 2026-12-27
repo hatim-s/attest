@@ -5,10 +5,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  parseWithSchemaSync,
   AGENT_PROTOCOL,
   isJsonObject,
-  cliHelpSchema,
   type AgentResource,
   type JsonValue,
 } from '@attest/contracts';
@@ -22,6 +20,7 @@ import {
   runCommand,
   runJson,
   snapshotTree,
+  runHelp,
 } from '../../../_tests_/support/cli-test-support.js';
 import type { CliInteraction } from '../../shared/cli-interaction.js';
 
@@ -689,43 +688,36 @@ describe('agent commands', () => {
       env: { TOKEN: { from_env: 'BRIDGE_TOKEN' } },
     });
 
-    const helpOptions = async (command: string) => {
-      const help = await runJson(root, ['help', 'agent', command]);
-
-      if (!help.document.ok) throw new Error(`Expected agent ${command} help.`);
-      const { options } = parseWithSchemaSync(cliHelpSchema, help.document.result).command;
-
-      return new Map(options.map((option) => [option.name, option]));
-    };
+    const helpOptions = async (command: string) =>
+      (await runHelp(root, ['agent', command])).options;
 
     const add = await helpOptions('add');
-    expect(add.get('env')?.conflicts).toContain('stream-url');
-    expect(add.get('header-env')?.conflicts).toContain('jsonl-command');
-    expect(add.get('incremental-output-mode')?.implies).toContain('incremental-output-pointer');
+    expect(add.get('env')?.conflicts).toContain('--stream-url');
+    expect(add.get('header-env')?.conflicts).toContain('--jsonl-command');
+    expect(add.get('incremental-output-mode')?.implies).toContain('--incremental-output-pointer');
     expect(add.get('sandbox-json')?.conflicts).toEqual([
-      'from-json',
-      'native-http',
-      'background-command',
-      'jsonl-command',
-      'stream-url',
-      'websocket-url',
-      'callback-trigger-url',
+      '--native-http',
+      '--background-command',
+      '--jsonl-command',
+      '--stream-url',
+      '--websocket-url',
+      '--callback-trigger-url',
     ]);
-    expect(add.get('native-http')?.conflicts).toContain('sandbox-json');
+    expect(add.get('native-http')?.conflicts).toContain('--sandbox-json');
     expect(add.get('websocket-url')?.conflicts).toEqual(
       expect.arrayContaining([
-        'argv-json',
-        'native-command',
-        'native-http',
-        'background-command',
-        'jsonl-command',
-        'stream-url',
+        '--argv-json',
+        '--native-command',
+        '--native-http',
+        '--background-command',
+        '--jsonl-command',
+        '--stream-url',
       ]),
     );
     expect(add.get('connection-mode')?.choices).toEqual(['serial', 'multiplexed']);
-    expect(add.get('connection-mode')?.implies).toContain('websocket-url');
+    expect(add.get('connection-mode')?.implies).toContain('--websocket-url');
     expect(add.get('acknowledgement-value')?.repeatable).toBe(true);
-    expect(add.get('attempt-timeout')?.implies).toContain('websocket-url');
+    expect(add.get('attempt-timeout')?.implies).toContain('--websocket-url');
 
     const importOptions = await helpOptions('import');
 

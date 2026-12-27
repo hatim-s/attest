@@ -3,7 +3,7 @@ import { TEST_RESOURCE_SCHEMA_ID } from '@attest/contracts';
 import { Option, type Command } from 'commander';
 
 import { AttestCliError } from '../../../errors/cli-error.js';
-import { setMutationHelp } from '../../../help/command-help.js';
+import { setCliCommandHelpMetadata, setMutationHelp } from '../../../help/command-help.js';
 import {
   addCommonOptions,
   addMutationOptions,
@@ -125,7 +125,7 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
 
   setMutationHelp(edit, { examples: ['attest test edit smoke --turn-writer-agent customer'] });
 
-  addCommonOptions(test.command('list').description('List tests.')).action(
+  const list = addCommonOptions(test.command('list').description('List tests.')).action(
     (options: CommonCliOptions) =>
       context.submit(
         Effect.gen(function* () {
@@ -141,7 +141,9 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
       ),
   );
 
-  addCommonOptions(test.command('show').description('Show one test.'))
+  setCliCommandHelpMetadata(list, { examples: ['attest test list --output json'] });
+
+  const show = addCommonOptions(test.command('show').description('Show one test.'))
     .argument('[test-id]', 'test id')
     .action((testId: string | undefined, options: CommonCliOptions) =>
       context.submit(
@@ -164,6 +166,8 @@ const registerTestResourceCommands = (test: Command, context: CommandContext): v
         }),
       ),
     );
+
+  setCliCommandHelpMetadata(show, { examples: ['attest test show smoke --output json'] });
 
   const rename = addMutationOptions(test.command('rename').description('Rename one test.'))
     .argument('[test-id]', 'current test id')

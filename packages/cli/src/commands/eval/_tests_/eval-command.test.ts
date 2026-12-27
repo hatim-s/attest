@@ -14,7 +14,6 @@ import {
   isString,
   isNumber,
   isBoolean,
-  cliHelpSchema,
   cliResultSchema,
   evalCancelResultSchema,
   evalEventSchema,
@@ -36,6 +35,7 @@ import {
   runCommand as executeCommand,
   temporaryDirectory,
   type CliRun,
+  runHelp,
 } from '../../../_tests_/support/cli-test-support.js';
 import { getCliErrorDefinition } from '../../../errors/error-catalog.js';
 import { runCli as executeCli } from '../../../run-cli.js';
@@ -729,33 +729,21 @@ const parsePtyEvidence = (text: string) => {
 
 describe('eval command grammar and terminal behavior', () => {
   it('publishes structured help metadata without registering a top-level run alias', async () => {
-    const root = await parse(['help', '--output', 'json']);
-    const rootHelp = parseWithSchemaSync(cliResultSchema, JSON.parse(root.output[0]!));
+    const root = await runHelp(process.cwd(), []);
+    const usages = root.commands?.map(({ usage }) => usage) ?? [];
+    expect(usages.some((usage) => usage.startsWith('attest eval run '))).toBe(true);
+    expect(usages.some((usage) => usage.startsWith('attest run '))).toBe(false);
 
-    if (!rootHelp.ok) throw new Error('Expected root help.');
-    const subcommands = parseWithSchemaSync(cliHelpSchema, rootHelp.result).command.subcommands;
-    expect(subcommands.some(({ name }) => name === 'eval')).toBe(true);
-    expect(subcommands.some(({ name }) => name === 'run')).toBe(false);
-    const harness = await parse(['help', 'eval', 'run', '--output', 'json']);
-    const document = parseWithSchemaSync(cliResultSchema, JSON.parse(harness.output[0]!));
-
-    if (!document.ok) throw new Error('Expected eval run help.');
-    const help = parseWithSchemaSync(cliHelpSchema, document.result);
-    expect(help.command).toMatchObject({
+    const { command, options } = await runHelp(process.cwd(), ['eval', 'run']);
+    expect(command).toMatchObject({
       path: ['eval', 'run'],
       request_schema: COMMAND_REQUEST_SCHEMA_ID,
-      arguments: [{ name: 'test-id', variadic: true, required: false }],
+      arguments: [{ usage: '[test-id...]' }],
     });
-    expect(help.command.options.find(({ name }) => name === 'case')).toMatchObject({
-      repeatable: true,
-      conflicts: ['from-json'],
-    });
-    expect(help.command.options.find(({ name }) => name === 'watch')?.conflicts).toEqual([
-      'from-json',
-      'output=json',
-      'output=jsonl',
-    ]);
-    expect(help.command.constraints).toContain('--watch is available only with human output.');
+    expect(options.get('case')).toMatchObject({ repeatable: true });
+    expect(options.get('watch')?.conflicts).toEqual(['--output json', '--output jsonl']);
+    expect(options.get('output')?.choices).toEqual(['human', 'json', 'jsonl']);
+    expect(command.constraints).toContain('--watch is available only with human output.');
   });
   it('returns 130 and restores terminal modes after SIGINT in the real wizard PTY', async () => {
     const root = await createFixtureProject();

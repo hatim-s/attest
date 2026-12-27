@@ -2,7 +2,6 @@ import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
 import {
-  COMMAND_REQUEST_SCHEMA_ID,
   evalCancelRequestSchema,
   evalOutputModeSchema,
   type EvalEvent,
@@ -290,7 +289,7 @@ const registerEvalCommands = (context: CommandContext): void => {
     );
 
   setCliCommandHelpMetadata(run, {
-    requestSchema: COMMAND_REQUEST_SCHEMA_ID,
+    request: { combinesWith: ['--project', '--non-interactive'] },
     examples: [
       'attest eval run refund --case refund-basic --output human',
       'attest eval run shipping --case shipping-label --first-turn-only --output jsonl',
@@ -305,42 +304,9 @@ const registerEvalCommands = (context: CommandContext): void => {
       'JSONL ends with exactly one result event and uses contiguous zero-based sequences.',
     ],
     options: {
-      upload: { conflicts: ['from-json'] },
-      all: { conflicts: ['test-id', 'from-json'] },
-      case: { conflicts: ['from-json'] },
-      'first-turn-only': { conflicts: ['from-json'] },
-      tag: { conflicts: ['from-json'] },
-      folder: { conflicts: ['from-json'] },
-      dataset: { conflicts: ['from-json'] },
-      sample: { conflicts: ['from-json'] },
-      seed: { conflicts: ['from-json'], implies: ['sample'] },
-      concurrency: { conflicts: ['from-json'] },
-      timeout: { conflicts: ['from-json'] },
-      baseline: { conflicts: ['from-json'] },
-      junit: { conflicts: ['from-json'] },
-      watch: { conflicts: ['from-json', 'output=json', 'output=jsonl'] },
-      output: { conflicts: ['from-json'], implies: ['non-interactive'] },
-      'from-json': {
-        conflicts: [
-          'test-id',
-          'all',
-          'case',
-          'first-turn-only',
-          'tag',
-          'folder',
-          'dataset',
-          'sample',
-          'seed',
-          'concurrency',
-          'timeout',
-          'baseline',
-          'junit',
-          'watch',
-          'upload',
-          'output',
-        ],
-        implies: ['non-interactive'],
-      },
+      all: { conflicts: ['test-id'] },
+      seed: { implies: ['sample'] },
+      watch: { conflicts: ['--output json', '--output jsonl'] },
     },
   });
 
@@ -385,16 +351,12 @@ const registerEvalCommands = (context: CommandContext): void => {
     );
 
   setCliCommandHelpMetadata(cancel, {
-    requestSchema: COMMAND_REQUEST_SCHEMA_ID,
+    request: { combinesWith: ['--project', '--non-interactive'] },
     examples: [
       'attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json',
       'attest eval cancel --from-json ./eval-cancel.json',
     ],
     constraints: ['Provide one run id argument or one complete --from-json request.'],
-    options: {
-      output: { conflicts: ['from-json'], implies: ['non-interactive'] },
-      'from-json': { conflicts: ['run-id', 'output'], implies: ['non-interactive'] },
-    },
   });
 };
 

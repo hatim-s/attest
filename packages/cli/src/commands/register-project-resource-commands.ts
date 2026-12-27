@@ -1,5 +1,4 @@
 import * as Effect from 'effect/Effect';
-import { COMMAND_REQUEST_SCHEMA_ID } from '@attest/contracts';
 import type { ProjectInitCommandOptions, ListResourceType } from '@attest/local/project';
 import { Argument, type Command } from 'commander';
 
@@ -68,19 +67,8 @@ const registerProjectInit = (
       'attest project init --from-json ./request.json --output json',
       'attest project init --dry-run --non-interactive --output json',
     ],
-    requestSchema: COMMAND_REQUEST_SCHEMA_ID,
-    options: {
-      output: { implies: ['non-interactive'] },
-      project: { conflicts: ['directory', 'from-json'] },
-      name: { conflicts: ['from-json'] },
-      'dry-run': { conflicts: ['from-json'] },
-      yes: { conflicts: ['from-json'] },
-      'if-project-hash': { conflicts: ['from-json'] },
-      'from-json': {
-        conflicts: ['directory', 'project', 'name', 'dry-run', 'yes', 'if-project-hash'],
-        implies: ['non-interactive'],
-      },
-    },
+    request: { combinesWith: ['--output', '--non-interactive'] },
+    options: { project: { conflicts: ['directory'] } },
   });
 };
 
@@ -116,7 +104,7 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
   ] as const;
 
   for (const { description, name, operation } of inspections) {
-    addCommonOptions(project.command(name).description(description)).action(
+    const inspection = addCommonOptions(project.command(name).description(description)).action(
       (options: CommonCliOptions) =>
         context.submit(
           Effect.gen(function* () {
@@ -133,13 +121,22 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
           }),
         ),
     );
+
+    setCliCommandHelpMetadata(inspection, {
+      examples: [
+        `attest project ${name}`,
+        `attest --project ./evals project ${name} --output json`,
+      ],
+    });
   }
 
   setCliCommandHelpMetadata(project, {
     examples: ['attest project init', 'attest project show --output json'],
   });
 
-  addCommonOptions(context.program.command('list').description('List project resources.'))
+  const list = addCommonOptions(
+    context.program.command('list').description('List project resources.'),
+  )
     .addArgument(
       new Argument('<resource>', 'resource collection').choices([
         'agents',
@@ -165,13 +162,17 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
       ),
     );
 
+  setCliCommandHelpMetadata(list, {
+    examples: ['attest list tests', 'attest list runs --output json'],
+  });
+
   registerShowCommand(context);
 
   const schema = context.program
     .command('schema')
     .description('List or print generated contract JSON Schemas.');
 
-  schema
+  const schemaList = schema
     .command('list')
     .description('List registered contract schema ids.')
     .addOption(commonOption(outputOption()))
@@ -185,7 +186,10 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
         ),
       );
     });
-  schema
+
+  setCliCommandHelpMetadata(schemaList, { examples: ['attest schema list --output json'] });
+
+  const schemaPrint = schema
     .command('print')
     .description('Print one registered contract JSON Schema.')
     .argument('<schema-id>', 'schema id such as attest.agent, or its short name agent')
@@ -200,6 +204,10 @@ const registerProjectResourceCommands = (context: CommandContext): void => {
         ),
       );
     });
+
+  setCliCommandHelpMetadata(schemaPrint, {
+    examples: ['attest schema print attest.agent', 'attest schema print attest.case --output json'],
+  });
   setCliCommandHelpMetadata(schema, {
     examples: ['attest schema list', 'attest schema print attest.agent --output json'],
   });

@@ -9,7 +9,8 @@ import type {
 
 import { AttestCliError } from '../errors/cli-error.js';
 import { createCliErrorCatalog, renderCliErrorCatalog } from '../errors/error-catalog.js';
-import { createCliHelp, renderCliHelp, setCliCommandHelpMetadata } from '../help/command-help.js';
+import { createCliHelp, setCliCommandHelpMetadata } from '../help/command-help.js';
+import { findCommand } from '../help/command-path.js';
 import { renderDiffSummary } from '../output/render-output.js';
 import { openBrowser } from '../view/open-browser.js';
 import {
@@ -182,7 +183,6 @@ const registerRootCommands = ({
 
   setCliCommandHelpMetadata(report, {
     examples: ['attest report latest --output-file artifacts/run.html --output json'],
-    options: { output: { implies: ['non-interactive'] } },
   });
 
   const trace = program.command('trace').description('Convert and inspect trace data.');
@@ -227,6 +227,9 @@ const registerRootCommands = ({
       ),
     );
 
+  setCliCommandHelpMetadata(trace, {
+    examples: ['attest trace convert export.json --output-file trace.json'],
+  });
   setCliCommandHelpMetadata(traceConvert, {
     examples: ['attest trace convert export.json --output-file trace.json'],
   });
@@ -256,7 +259,6 @@ const registerRootCommands = ({
 
   setCliCommandHelpMetadata(diffCommand, {
     examples: ['attest diff <base-run-id> latest --output json'],
-    options: { output: { implies: ['non-interactive'] } },
   });
 
   const help = program
@@ -266,12 +268,11 @@ const registerRootCommands = ({
     .action((commandPath: string[], options: ProtocolCommandOptions) =>
       submit(
         Effect.sync(() => {
+          const command = findCommand(program, commandPath);
+
           io.output(
-            renderResult(
-              'help',
-              options.output,
-              createCliHelp(program, commandPath),
-              renderCliHelp,
+            renderResult('help', options.output, createCliHelp(command), () =>
+              command.helpInformation().trimEnd(),
             ),
           );
         }),
@@ -279,8 +280,7 @@ const registerRootCommands = ({
     );
 
   setCliCommandHelpMetadata(help, {
-    examples: ['attest help test case import --output json'],
-    options: { output: { implies: ['non-interactive'] } },
+    examples: ['attest help --output json', 'attest help test case import --output json'],
   });
 
   const errors = program
@@ -299,7 +299,6 @@ const registerRootCommands = ({
 
   setCliCommandHelpMetadata(errors, {
     examples: ['attest errors --output json'],
-    options: { output: { implies: ['non-interactive'] } },
   });
 };
 

@@ -5,7 +5,7 @@ import { CommanderError } from 'commander';
 import * as Cause from 'effect/Cause';
 import { createServer, type AddressInfo } from 'node:net';
 
-import { runCommand, temporaryDirectory } from '../../_tests_/support/cli-test-support.js';
+import { createFixtureProject, runCommand } from '../../_tests_/support/cli-test-support.js';
 import { AttestCliError, renderCliError, serializeCliError } from '../cli-error.js';
 
 describe('CLI error contracts', () => {
@@ -132,7 +132,7 @@ it.each([
 // run-cli renders a command's typed failure by type, so a local infrastructure failure reaches
 // its own switch arm instead of being re-wrapped as Cause.UnknownError.
 it('renders a web server bind failure from the typed command Cause', async () => {
-  const root = await temporaryDirectory('attest-cli-typed-failure-');
+  const root = await createFixtureProject();
   const blocker = createServer();
   await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));
   onTestFinished(() => new Promise<void>((resolve) => blocker.close(() => resolve())));

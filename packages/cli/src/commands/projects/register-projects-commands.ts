@@ -29,7 +29,7 @@ const registerProjectsCommands = ({
     .command('projects')
     .description('List, register and remove projects in the global registry.');
 
-  projects
+  const list = projects
     .command('list')
     .description('List registered projects.')
     .addOption(commonOption(outputOption()))
@@ -45,7 +45,8 @@ const registerProjectsCommands = ({
         }),
       ),
     );
-  projects
+
+  const add = projects
     .command('add')
     .description('Register a project directory so `attest web --all` serves it.')
     .argument('[directory]', 'project directory', '.')
@@ -74,7 +75,8 @@ const registerProjectsCommands = ({
         }),
       ),
     );
-  projects
+
+  const remove = projects
     .command('remove')
     .description('Remove a project from the registry; its files stay untouched.')
     .argument('<key-or-dir>', 'registered key or project directory')
@@ -96,6 +98,12 @@ const registerProjectsCommands = ({
         }),
       ),
     );
+
+  setCliCommandHelpMetadata(list, { examples: ['attest projects list --output json'] });
+  setCliCommandHelpMetadata(add, {
+    examples: ['attest projects add', 'attest projects add ../support --name Support'],
+  });
+  setCliCommandHelpMetadata(remove, { examples: ['attest projects remove support'] });
   setCliCommandHelpMetadata(projects, {
     examples: ['attest projects add .', 'attest projects list --output json', 'attest web --all'],
   });

@@ -16,40 +16,12 @@ import {
 
 const helpCommand = {
   path: ['test', 'case', 'import'],
-  name: 'import',
+  usage: 'attest test case import [options] <test-id> <path|->',
   summary: 'Import direct cases into a test.',
-  usage: 'attest test case import <test-id> <path|-> [options]',
-  arguments: [
-    {
-      name: 'test-id',
-      usage: '<test-id>',
-      description: 'test receiving the imported cases',
-      required: true,
-      variadic: false,
-      choices: [],
-      default: null,
-    },
-  ],
-  options: [
-    {
-      name: 'output',
-      flags: '--output <format>',
-      description: 'output format',
-      value_name: 'format',
-      required: false,
-      repeatable: false,
-      choices: ['human', 'json'],
-      default: 'human',
-      conflicts: [],
-      implies: ['non-interactive'],
-    },
-  ],
-  subcommands: [],
-  aliases: [],
-  alias_for: null,
-  request_schema: 'attest.command-request#test.case.import',
+  arguments: [{ usage: '<test-id>', description: 'test receiving the imported cases' }],
+  options: [{ flags: '--map <destination=source>', description: 'mapping', repeatable: true }],
+  request_schema: 'attest.command-request',
   examples: ['attest test case import smoke ./cases.jsonl --output json'],
-  constraints: [],
 };
 
 describe('CLI protocol contracts', () => {
@@ -96,25 +68,20 @@ describe('CLI protocol contracts', () => {
     expect(parseWithSchema(cliEventSchema, { ...event, event: 'CaseStarted' }).ok).toBe(false);
   });
 
-  it('requires every machine-help required field', () => {
+  it('rejects a help field that only says something is absent', () => {
     const help = { schema: CLI_HELP_SCHEMA_ID, command: helpCommand };
+    const [option] = helpCommand.options;
+
+    const withOption = (extra: { description?: string; required?: boolean }) =>
+      parseWithSchema(cliHelpSchema, {
+        ...help,
+        command: { ...helpCommand, options: [{ ...option, ...extra }] },
+      }).ok;
 
     expect(parseWithSchema(cliHelpSchema, help).ok).toBe(true);
-    expect(
-      parseWithSchema(cliHelpSchema, {
-        ...help,
-        command: { ...helpCommand, request_schema: undefined },
-      }).ok,
-    ).toBe(false);
-    expect(
-      parseWithSchema(cliHelpSchema, {
-        ...help,
-        command: {
-          ...helpCommand,
-          options: [{ ...helpCommand.options[0], conflicts: undefined }],
-        },
-      }).ok,
-    ).toBe(false);
+    expect(withOption({ required: true })).toBe(true);
+    expect(withOption({ required: false })).toBe(false);
+    expect(withOption({ description: '' })).toBe(false);
   });
 
   it('requires stable failure exit codes and repair guidance in the error catalog', () => {

@@ -4,12 +4,10 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
-  parseWithSchemaSync,
   COMMAND_REQUEST_SCHEMA_ID,
   METRIC_PRESETS,
   METRIC_RESOURCE_SCHEMA_ID,
   METRIC_TEST_FIXTURE_SCHEMA_ID,
-  cliHelpSchema,
   type MetricResource,
   type MetricTestFixture,
 } from '@attest/contracts';
@@ -21,6 +19,7 @@ import {
   runCommand,
   runJson,
   snapshotTree,
+  runHelp,
 } from '../../../_tests_/support/cli-test-support.js';
 import type { CliInteraction } from '../../shared/cli-interaction.js';
 
@@ -58,10 +57,6 @@ const guidedTerminal = (
 });
 
 /** Options every mutation leaf registers besides its own fields. */
-const COMMON_OPTIONS = ['project', 'output', 'non-interactive', 'from-json'];
-
-const MUTATION_OPTIONS = ['dry-run', 'if-project-hash', 'yes'];
-
 describe('metric commands', { timeout: 30_000 }, () => {
   it('authors a preset metric and a complete assertion JSON metric', async () => {
     const root = await createEmptyProject();
@@ -396,20 +391,13 @@ describe('metric commands', { timeout: 30_000 }, () => {
     expect(rejected.output.join('\n')).not.toContain(secret);
   });
 
-  it('derives repeatable flags and from-json conflicts in metric add help', async () => {
+  it('describes metric add with its presets and repeatable flags', async () => {
     const root = await createEmptyProject();
-    const help = await runJson(root, ['help', 'metric', 'add']);
-
-    if (!help.document.ok) throw new Error('Expected metric help success.');
-    const { command } = parseWithSchemaSync(cliHelpSchema, help.document.result);
-    expect(command.path).toEqual(['metric', 'add']);
+    const { command, options } = await runHelp(root, ['metric', 'add']);
     expect(command.request_schema).toBe(COMMAND_REQUEST_SCHEMA_ID);
     expect(command.presets).toEqual(METRIC_PRESETS);
     expect(
-      command.options
-        .filter(({ repeatable }) => repeatable)
-        .map(({ name }) => name)
-        .sort(),
+      [...options].flatMap(([name, { repeatable }]) => (repeatable ? [name] : [])).sort(),
     ).toEqual([
       'arg-contains',
       'arg-equals',
@@ -421,27 +409,5 @@ describe('metric commands', { timeout: 30_000 }, () => {
       'order',
       'query-env',
     ]);
-
-    const fieldOptions = command.options
-      .map(({ name }) => name)
-      .filter((name) => !COMMON_OPTIONS.includes(name) && !MUTATION_OPTIONS.includes(name));
-
-    const fromJson = command.options.find(({ name }) => name === 'from-json');
-    expect([...(fromJson?.conflicts ?? [])].sort()).toEqual(
-      [...MUTATION_OPTIONS, 'metric-id', ...fieldOptions].sort(),
-    );
-
-    for (const option of command.options.filter(({ name }) => fieldOptions.includes(name))) {
-      expect(option.conflicts).toContain('from-json');
-    }
-
-    const metricHelp = await runJson(root, ['help', 'metric']);
-
-    if (!metricHelp.document.ok) throw new Error('Expected metric help success.');
-    expect(
-      parseWithSchemaSync(cliHelpSchema, metricHelp.document.result).command.subcommands.map(
-        ({ name }) => name,
-      ),
-    ).toEqual(['add', 'import', 'remove', 'rename', 'test']);
   });
 });

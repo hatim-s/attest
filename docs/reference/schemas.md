@@ -110,9 +110,7 @@ attest help metric add --output json
 attest help eval run --output json
 ```
 
-The help command object exposes arguments, options, defaults, choices, conflicts, implied flags,
-repeatability, request schema id, examples, aliases, constraints, and metric
-presets where applicable.
+Each document describes one command. A field that is empty, false or a default is absent.
 
 ## Agent and metric execution protocols
 

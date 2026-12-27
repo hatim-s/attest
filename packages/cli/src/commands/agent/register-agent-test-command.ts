@@ -4,7 +4,7 @@ import { COMMAND_REQUEST_SCHEMA_ID } from '@attest/contracts';
 import type { Command } from 'commander';
 
 import { AttestCliError } from '../../errors/cli-error.js';
-import { setCliCommandHelpMetadata } from '../../help/command-help.js';
+import { setMutationHelp } from '../../help/command-help.js';
 import {
   addCommonOptions,
   outputFormat,
@@ -104,23 +104,16 @@ const registerAgentTestCommand = (agent: Command, context: CommandContext): void
       ),
     );
 
-  setCliCommandHelpMetadata(test, {
+  setMutationHelp(test, {
     examples: [
       'attest agent test support --input \'{"question":"ping"}\' --output json',
       'attest agent test support --watch',
       'attest agent test support --record --output json',
       'attest agent test --from-json ./agent-test.json --output json',
     ],
-    requestSchema: COMMAND_REQUEST_SCHEMA_ID,
     options: {
-      output: { implies: ['non-interactive'] },
-      input: { conflicts: ['input-file', 'from-json'] },
-      'input-file': { conflicts: ['input', 'from-json'] },
-      'from-json': {
-        conflicts: ['agent-id', 'input', 'input-file', 'record'],
-        implies: ['non-interactive'],
-      },
-      record: { conflicts: ['from-json'] },
+      input: { conflicts: ['input-file'] },
+      'input-file': { conflicts: ['input'] },
       watch: { conflicts: ['output', 'non-interactive'] },
     },
   });

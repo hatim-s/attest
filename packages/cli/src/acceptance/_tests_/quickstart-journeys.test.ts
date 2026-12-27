@@ -197,7 +197,7 @@ const assertCommand = async (
         const { command } = parseWithSchemaSync(cliHelpSchema, document.result);
         expect(command.usage, label).toBe(expectation.help_usage);
         expect(
-          command.arguments.map(({ name }) => name),
+          command.arguments?.map(({ usage }) => usage),
           label,
         ).toEqual(expectation.help_arguments);
       }

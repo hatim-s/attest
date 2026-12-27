@@ -2,7 +2,13 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { parseWithSchemaSync, cliResultSchema, type CliResult } from '@attest/contracts';
+import {
+  parseWithSchemaSync,
+  cliHelpSchema,
+  cliResultSchema,
+  type CliHelp,
+  type CliResult,
+} from '@attest/contracts';
 import { expect, onTestFinished } from 'vitest';
 
 import type { CliInteraction } from '../../commands/shared/cli-interaction.js';
@@ -94,6 +100,25 @@ const runJson = async (
   };
 };
 
+type HelpOption = NonNullable<CliHelp['common_options']>[number];
+
+/** Reads help for one command and indexes its options, the common ones included, by long name. */
+const runHelp = async (root: string, path: readonly string[]) => {
+  const { document } = await runJson(root, ['help', ...path]);
+
+  if (!document.ok) throw new Error(`Expected help for ${path.join(' ')}.`);
+  const help = parseWithSchemaSync(cliHelpSchema, document.result);
+
+  const options = new Map<string, HelpOption>(
+    [...(help.common_options ?? []), ...(help.command.options ?? [])].map((option) => [
+      /--([a-z0-9-]+)/u.exec(option.flags)?.[1] ?? option.flags,
+      option,
+    ]),
+  );
+
+  return { ...help, options };
+};
+
 /** Reads every file below `root` as base64, keyed by sorted `/`-separated relative paths. */
 const snapshotTree = async (root: string): Promise<Record<string, string>> => {
   const snapshot: Record<string, string> = {};
@@ -138,6 +163,7 @@ export {
   createFixtureProject,
   nonInteractive,
   runCommand,
+  runHelp,
   runJson,
   snapshotTree,
   temporaryDirectory,

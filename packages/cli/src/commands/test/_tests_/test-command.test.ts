@@ -7,7 +7,6 @@ import {
   parseWithSchemaSync,
   COMMAND_REQUEST_SCHEMA_ID,
   TEST_RESOURCE_SCHEMA_ID,
-  cliHelpSchema,
   cliResultSchema,
   type CommandRequest,
 } from '@attest/contracts';
@@ -19,6 +18,7 @@ import {
   runCommand,
   runJson,
   snapshotTree,
+  runHelp,
 } from '../../../_tests_/support/cli-test-support.js';
 import { fixtureAgent } from '../../../_tests_/support/project-fixture.js';
 
@@ -105,23 +105,11 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
 
   it('publishes machine help for the tabular import surface', async () => {
     const root = await createFixtureProject();
-    const help = await runJson(root, ['help', 'test', 'case', 'import']);
-
-    if (!help.document.ok) throw new Error('Expected structured import help.');
-    const { command } = parseWithSchemaSync(cliHelpSchema, help.document.result);
-    expect(command.path).toEqual(['test', 'case', 'import']);
+    const { command, options } = await runHelp(root, ['test', 'case', 'import']);
     expect(command.request_schema).toBe(COMMAND_REQUEST_SCHEMA_ID);
-
-    const option = (name: string) => command.options.find((entry) => entry.name === name);
-    expect(option('map')).toMatchObject({ repeatable: true });
-    expect(option('parse-json')).toMatchObject({ repeatable: true });
-    expect(option('sync')).toMatchObject({ default: 'append' });
-    expect(option('on-conflict')).toMatchObject({ default: 'error' });
-    expect(option('records-pointer')).toBeDefined();
-    expect(option('format')).toMatchObject({ choices: ['csv', 'json', 'jsonl'] });
-    expect(command.examples.some((example) => example.includes('attest.command-request'))).toBe(
-      true,
-    );
+    expect(options.get('map')).toMatchObject({ repeatable: true });
+    expect(options.get('parse-json')).toMatchObject({ repeatable: true });
+    expect(options.get('format')).toMatchObject({ choices: ['csv', 'json', 'jsonl'] });
     expect(command.constraints).toContain('upsert requires an explicit mapped id or --key source.');
   });
 

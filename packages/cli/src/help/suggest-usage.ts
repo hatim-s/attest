@@ -3,7 +3,7 @@ import type { CliError } from '@attest/contracts';
 
 import { didYouMean, findTypos, SUGGESTION_LIMIT } from '@attest/local';
 
-import { getCommandPath } from './command-help.js';
+import { closestCommands, commandLine } from './command-path.js';
 
 /** The words an option answers to: its name's parts and its value, as `url` in `--http <url>`. */
 const optionWords = (option: Option): string[] =>
@@ -24,20 +24,6 @@ const closestOptions = (flag: string, command: Command): string[] => {
   );
 
   return (typos.length > 0 ? typos : related).map(({ flags }) => flags);
-};
-
-const listDescendants = (command: Command): Command[] =>
-  command.commands.flatMap((child) => [child, ...listDescendants(child)]);
-
-const commandLine = (command: Command): string => ['attest', ...getCommandPath(command)].join(' ');
-
-/** Suggests typo fixes among the subcommands, or a deeper command with exactly that name. */
-const closestCommands = (name: string, parent: Command): string[] => {
-  const typos = findTypos(name, parent.commands, (command) => command.name());
-
-  const nested = listDescendants(parent).filter((command) => command.name() === name);
-
-  return (typos.length > 0 ? typos : nested).map(commandLine);
 };
 
 type UsageExplanation = Pick<CliError, 'details' | 'message'> & { hint: string };

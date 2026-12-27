@@ -27,26 +27,23 @@ type ImportCliOptions = MutationCliOptions & {
 /** Import rules shown in both case and dataset command help. */
 const IMPORT_CONSTRAINTS = [
   'CSV mapping sources are exact header names; JSON and JSONL mapping sources are RFC 6901 pointers.',
-  'sync defaults to append and on-conflict defaults to error.',
   'upsert requires an explicit mapped id or --key source.',
 ];
-
-/** Help defaults local applies when the import policy leaves them out. */
-const IMPORT_OPTION_HELP = {
-  'on-conflict': { default: 'error' },
-  sync: { default: 'append' },
-};
 
 /** Adds the mutation options plus the CSV, JSON, and JSONL import policy flags. */
 const addImportOptions = (command: Command): Command =>
   addMutationOptions(command)
     .addOption(
-      new Option('--format <format>', 'stdin or explicit import format').choices(
+      new Option('--format <format>', 'format of the source (default: its file extension)').choices(
         importFormatSchema.literals,
       ),
     )
-    .option('--map <destination=source>', 'explicit field mapping; repeatable', collect)
-    .option('--parse-json <source>', 'parse one structured CSV column as JSON; repeatable', collect)
+    .option(
+      '--map <destination=source>',
+      'case field to fill from a source field; repeatable',
+      collect,
+    )
+    .option('--parse-json <source>', 'CSV column that holds JSON; repeatable', collect)
     .option('--records-pointer <pointer>', 'RFC 6901 pointer to a JSON records array')
     .option('--key <source>', 'stable source key for incremental imports')
     .addOption(
@@ -55,14 +52,16 @@ const addImportOptions = (command: Command): Command =>
       ),
     )
     .addOption(
-      new Option('--on-conflict <policy>', 'existing-case conflict policy').choices(
-        importConflictPolicySchema.literals,
-      ),
+      new Option(
+        '--on-conflict <policy>',
+        'what to do when a case id exists (default: error)',
+      ).choices(importConflictPolicySchema.literals),
     )
     .addOption(
-      new Option('--sync <policy>', 'incremental import policy').choices(
-        importSyncPolicySchema.literals,
-      ),
+      new Option(
+        '--sync <policy>',
+        'which cases an import may add or change (default: append)',
+      ).choices(importSyncPolicySchema.literals),
     );
 
 /** Splits one `destination=source` mapping at its first equals sign. */
@@ -103,10 +102,4 @@ const importRequestFields = (options: ImportCliOptions): ImportPolicy => {
   return policy;
 };
 
-export {
-  IMPORT_CONSTRAINTS,
-  IMPORT_OPTION_HELP,
-  addImportOptions,
-  importRequestFields,
-  type ImportCliOptions,
-};
+export { IMPORT_CONSTRAINTS, addImportOptions, importRequestFields, type ImportCliOptions };

@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import type { JsonValue } from '@attest/contracts';
 import type { Command } from 'commander';
 
-import { setMutationHelp } from '../../../help/command-help.js';
+import { setCliCommandHelpMetadata, setMutationHelp } from '../../../help/command-help.js';
 import {
   addCommonOptions,
   addMutationOptions,
@@ -21,7 +21,6 @@ import { confirmRemoval } from './confirm-removal.js';
 import { runGuidedImport } from './dataset-import-flow.js';
 import {
   IMPORT_CONSTRAINTS,
-  IMPORT_OPTION_HELP,
   addImportOptions,
   importRequestFields,
   type ImportCliOptions,
@@ -141,13 +140,12 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
       'attest test case import smoke ./cases.jsonl',
       'attest test case import smoke ./cases.csv --map input.question=prompt --key external_id',
       'attest test case import smoke - --format jsonl --output json',
-      'printf \'%s\\n\' \'{"schema":"attest.command-request","command":"test.case.import","test_id":"smoke","source":"./cases.csv","import":{"format":"csv","mapping":[{"destination":"input","source":"prompt"}],"sync":"append","on_conflict":"error"}}\' | attest test case import --from-json - --output json',
+      'attest test case import --from-json ./import.json --output json',
     ],
     constraints: IMPORT_CONSTRAINTS,
-    options: IMPORT_OPTION_HELP,
   });
 
-  addCommonOptions(testCase.command('list').description('List direct cases.'))
+  const list = addCommonOptions(testCase.command('list').description('List direct cases.'))
     .argument('[test-id]', 'test id')
     .action((testId: string | undefined, options: CommonCliOptions) =>
       context.submit(
@@ -171,7 +169,9 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
       ),
     );
 
-  addCommonOptions(testCase.command('show').description('Show one direct case.'))
+  setCliCommandHelpMetadata(list, { examples: ['attest test case list smoke'] });
+
+  const show = addCommonOptions(testCase.command('show').description('Show one direct case.'))
     .argument('[test-id]', 'test id')
     .argument('[case-id]', 'direct case id')
     .action((testId: string | undefined, caseId: string | undefined, options: CommonCliOptions) =>
@@ -204,6 +204,8 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
         }),
       ),
     );
+
+  setCliCommandHelpMetadata(show, { examples: ['attest test case show smoke refund-basic'] });
 
   const caseRename = addMutationOptions(
     testCase.command('rename').description('Rename a direct case.'),

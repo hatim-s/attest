@@ -160,7 +160,7 @@ const quickstartJourneys: Journeys = {
           command: 'help',
           result_schema: 'attest.cli-help',
           help_usage: 'attest diff [options] <base-run-id> <candidate-run-id>',
-          help_arguments: ['base-run-id', 'candidate-run-id'],
+          help_arguments: ['<base-run-id>', '<candidate-run-id>'],
           no_write: true,
         },
         {
