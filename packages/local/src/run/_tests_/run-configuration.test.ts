@@ -598,15 +598,48 @@ describe('runConfiguration', () => {
         code: 'output_write_failed',
         message: `The JUnit path ${path} has to be inside the project folder, because it comes from a file.`,
         hint: 'Write a path such as artifacts/smoke.xml. To write anywhere else, pass --junit <path> on the command line.',
-        path,
+        path: '/junit_path',
       });
     }
 
     await expect(
       startEval(root, { test_ids: ['smoke'], junit_path: 'linked/smoke.xml' }),
-    ).rejects.toMatchObject({ code: 'output_write_failed', path: 'linked/smoke.xml' });
+    ).rejects.toMatchObject({ code: 'output_write_failed', path: '/junit_path' });
     expect(await readdir(outside)).toEqual([]);
   });
+
+  it.each(['flag', 'file'] as const)(
+    'refuses to write JUnit over a file of the project when a %s names it',
+    async (junitPathOrigin) => {
+      const root = await createEvalProject();
+      const manifest = await readFile(join(root, 'attest.project.json'), 'utf8');
+
+      for (const path of [
+        'attest.project.json',
+        'ATTEST.PROJECT.JSON',
+        'attest/tests/smoke.json',
+        '.attest/runs.db',
+      ]) {
+        await expect(
+          evalApplicationFixture(
+            evalRun(
+              root,
+              { test_ids: ['smoke'], junit_path: path },
+              { junitPathOrigin, project: root, workingDirectory: root },
+            ),
+          ),
+        ).rejects.toMatchObject({
+          code: 'output_write_failed',
+          hint:
+            'Pass a path outside attest.project.json, attest, .attest, such as artifacts/' +
+            path.split('/').at(-1) +
+            '.',
+        });
+      }
+
+      expect(await readFile(join(root, 'attest.project.json'), 'utf8')).toBe(manifest);
+    },
+  );
 
   it('reports store cleanup failure after delivering successful run events', async () => {
     const root = await createEvalProject();

@@ -124,4 +124,25 @@ describe('runReportCommand', () => {
 
     expect(await readFile(target, 'utf8')).toBe('keep');
   });
+
+  it('refuses to replace a file of a project, also of another one', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'attest-report-command-'));
+    const other = await mkdtemp(join(tmpdir(), 'attest-report-other-'));
+    directories.push(directory, other);
+    const runId = await createRunFixture(directory);
+    const manifest = join(other, 'attest.project.json');
+    await writeFile(manifest, 'keep');
+
+    await expect(
+      executeB1(
+        runReportCommand({
+          force: true,
+          outputPath: manifest,
+          runId,
+          workingDirectory: directory,
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'output_write_failed', path: '--output-file' });
+    expect(await readFile(manifest, 'utf8')).toBe('keep');
+  });
 });

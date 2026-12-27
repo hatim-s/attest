@@ -5,6 +5,7 @@ import type { ReportSnapshot } from '@attest/api/contract';
 import { summarizeCaseRecord } from '@attest/core';
 import { dashboardHtml } from '@attest/web/embedded';
 
+import { resolveTypedOutputPath } from '../commands/shared/output-path.js';
 import { publishOutputFile } from '../commands/shared/publish-output-file.js';
 import {
   locateRunStore,
@@ -57,12 +58,17 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
     truncated: truncated,
   };
 
-  const outputPath = yield* publishOutputFile({
+  const outputPath = yield* resolveTypedOutputPath(
+    options.workingDirectory,
+    options.outputPath ?? `attest-report-${runWithCases.run.id}.html`,
+    { label: 'report', source: '--output-file' },
+  );
+
+  yield* publishOutputFile({
     contents: createDashboardHtml(dashboardHtml, { kind: 'snapshot', snapshot }),
     force: options.force,
     label: 'report',
-    path: options.outputPath ?? `attest-report-${runWithCases.run.id}.html`,
-    workingDirectory: options.workingDirectory,
+    outputPath,
   });
 
   return {

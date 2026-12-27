@@ -200,19 +200,10 @@ describe('flag values', () => {
     ]);
   });
 
-  it.each([
-    ['the key', {}, `For text, write --value '"the key"'.`],
-    ["it's", {}, String.raw`For text, write --value '"it'\''s"'.`],
-    ['ok', { prefix: 'status=' }, `For text, write --value 'status="ok"'.`],
-    [
-      '[1,',
-      {},
-      `Text needs double quotes, such as --value '"some text"'. An object looks like --value '{"key":"value"}'.`,
-    ],
-  ])('shows how to write %j as JSON for a flag', async (value, options, hint) => {
-    await expect(read(parseJsonFlag(value, '--value', options))).rejects.toMatchObject({
+  it('shows how to write JSON for a flag without repeating what was typed', async () => {
+    await expect(read(parseJsonFlag('review-fake-token', '--value'))).rejects.toMatchObject({
       message: '--value is not valid JSON.',
-      hint,
+      hint: `Text needs double quotes inside the single quotes, such as --value '"your text"'.`,
     });
   });
 

@@ -26,10 +26,12 @@ attest eval run smoke --timeout 60s --output jsonl
 The first evaluation creates `.attest/runs.db` and may use SQLite `-wal` and `-shm` sidecars. The
 run stores its immutable snapshot, effective command, case attempts, metric results, and summary.
 `--junit artifacts/smoke.xml` atomically writes that JUnit file for every run that recorded a case,
-including one that errored, timed out or was cancelled. The path may be outside the project, and a
-relative one starts from the current folder. A `junit_path` in a `--from-json` request starts from
-the project folder and must stay inside it, because people share such files. Active runs temporarily register under
-`.attest/eval-runs/`; owned registry files are removed after termination.
+including one that errored, timed out or was cancelled. It replaces an existing file without asking.
+The path may be outside the project, and a relative one starts from the current folder. A
+`junit_path` in a `--from-json` request starts from the project folder and must stay inside it,
+because people share such files. Neither may name `attest.project.json` or anything in `attest/` or
+`.attest/`. Active runs temporarily register under `.attest/eval-runs/`; owned registry files are
+removed after termination.
 
 ## Expected stdout
 
@@ -338,9 +340,9 @@ attest web --no-open --port 0
 `diff`, `report`, and `web` read the run store of the project, from any of its subfolders. Pass
 `--store <path>` to read another store file, which must exist. `web` creates the store of a project
 that has none, and nothing outside a project. `report` writes `attest-report-<run-id>.html` into the
-current folder unless `--output-file` names another path, and refuses
-to replace an existing file unless `--force` is explicit. JUnit is written through a verified,
-atomically renamed temporary file.
+current folder unless `--output-file` names another path, and refuses to replace an existing file
+unless `--force` is explicit. JUnit replaces an existing file. Both are written to a temporary file
+first and then renamed, so a reader never sees half a file.
 
 JUnit marks a failed case with `<failure>` and an errored case with `<error>`, and uses the case
 reason as the message. If the file cannot be written, the run exits 4 and the error names the run's

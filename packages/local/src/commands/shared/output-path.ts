@@ -1,32 +1,74 @@
 import * as Effect from 'effect/Effect';
-import { access, constants, lstat, mkdir } from 'node:fs/promises';
-import { basename, dirname, normalize, resolve } from 'node:path';
+import { access, constants, lstat, mkdir, realpath } from 'node:fs/promises';
+import { basename, dirname, normalize, relative, resolve, sep } from 'node:path';
 
 import { LocalError } from '../../errors/index.js';
 import { errnoCode } from '../../internal/errno-code.js';
+import { PROJECT_MANIFEST_FILE, discoverProject } from '../../project/discover-project.js';
 import { resolveContainedPath, type ContainedPathProblem } from '../../project/project-path.js';
 
 type OutputPathOptions = {
   /** What the file is, as the error names it: `JUnit` or `report`. */
   label: string;
+  /** What named the path: a flag, or the JSON Pointer of a request field. */
+  source: string;
 };
 
-const outputPathError = (message: string, path: string, hint?: string, cause?: unknown) =>
-  new LocalError('output_write_failed', message, { path, hint, cause });
+const outputPathError = (
+  { source }: OutputPathOptions,
+  message: string,
+  hint?: string,
+  cause?: unknown,
+) => new LocalError('output_write_failed', message, { path: source, hint, cause });
 
-const symlinkError = (label: string, path: string) =>
+const symlinkError = (options: OutputPathOptions, path: string) =>
   outputPathError(
-    `The ${label} path ${path} is or goes through a symbolic link.`,
-    path,
+    options,
+    `The ${options.label} path ${path} is or goes through a symbolic link.`,
     'Pass the path of the real file.',
   );
 
-const notFileError = (label: string, path: string) =>
+const notFileError = (options: OutputPathOptions, path: string) =>
   outputPathError(
-    `The ${label} path ${path} is not a regular file.`,
-    path,
+    options,
+    `The ${options.label} path ${path} is not a regular file.`,
     'Add a file name to the path.',
   );
+
+/** What Attest keeps in a project: the manifest, the authored resources and the run store. */
+const PROJECT_FILES = [PROJECT_MANIFEST_FILE, 'attest', '.attest'];
+
+/** Suggests the same file name in a folder of the project. */
+const containedExample = (path: string): string => {
+  const name = basename(path.replaceAll('\\', '/'));
+
+  return `artifacts/${name === '' || name === '..' || name === '.' ? 'output' : name}`;
+};
+
+/**
+ * Refuses an output path that belongs to Attest, whoever named it: a result written over the
+ * manifest, a resource or the run store would destroy the project. The project is the one that
+ * holds the file, which need not be the one the command works on.
+ */
+const assertNotProjectFile = Effect.fn('assertNotProjectFile')(function* (
+  outputPath: string,
+  path: string,
+  options: OutputPathOptions,
+) {
+  const project = yield* Effect.result(discoverProject({ workingDirectory: dirname(outputPath) }));
+
+  if (project._tag === 'Failure') return;
+  const [first = ''] = relative(project.success.root, outputPath).split(sep);
+
+  // The default file systems of macOS and Windows ignore case.
+  if (!PROJECT_FILES.includes(first.toLowerCase())) return;
+
+  return yield* outputPathError(
+    options,
+    `The ${options.label} path ${path} belongs to the Attest project, so nothing may be written there.`,
+    `Pass a path outside ${PROJECT_FILES.join(', ')}, such as ${containedExample(path)}.`,
+  );
+});
 
 /**
  * Resolves an output path that a person typed as a flag. It may point anywhere they can write, and
@@ -37,70 +79,66 @@ const notFileError = (label: string, path: string) =>
 const resolveTypedOutputPath = Effect.fn('resolveTypedOutputPath')(function* (
   workingDirectory: string,
   path: string,
-  { label }: OutputPathOptions,
+  options: OutputPathOptions,
 ) {
-  const outputPath = resolve(workingDirectory, path);
+  const requested = resolve(workingDirectory, path);
 
   const call = <A>(operation: () => Promise<A>) =>
     Effect.tryPromise({
       try: operation,
       catch: (cause) =>
         outputPathError(
-          `Could not write the ${label} file to ${outputPath}.`,
-          path,
+          options,
+          `Could not write the ${options.label} file to ${requested}.`,
           'Pass a path in a folder that you can write to.',
           cause,
         ),
     });
 
-  yield* call(async () => {
-    await mkdir(dirname(outputPath), { recursive: true });
-    await access(dirname(outputPath), constants.W_OK);
+  const folder = yield* call(async () => {
+    await mkdir(dirname(requested), { recursive: true });
+    await access(dirname(requested), constants.W_OK);
+
+    return realpath(dirname(requested));
   });
 
-  const existing = yield* call(() => lstat(outputPath)).pipe(
+  const existing = yield* call(() => lstat(requested)).pipe(
     Effect.catch((error) =>
       errnoCode(error.cause) === 'ENOENT' ? Effect.succeed(undefined) : Effect.fail(error),
     ),
   );
 
-  if (existing?.isSymbolicLink() === true) return yield* symlinkError(label, path);
+  if (existing?.isSymbolicLink() === true) return yield* symlinkError(options, path);
 
-  if (existing !== undefined && !existing.isFile()) return yield* notFileError(label, path);
+  if (existing !== undefined && !existing.isFile()) return yield* notFileError(options, path);
+  yield* assertNotProjectFile(resolve(folder, basename(requested)), path, options);
 
-  return outputPath;
+  return requested;
 });
 
-/** Suggests the same file name in a folder of the project. */
-const containedExample = (path: string): string => {
-  const name = basename(path.replaceAll('\\', '/'));
-
-  return `artifacts/${name === '' || name === '..' || name === '.' ? 'output' : name}`;
-};
-
 /**
- * Resolves an output path that a file named. People share project files, so such a path must stay
+ * Resolves an output path that a request file named. People share such files, so the path must stay
  * inside the project and may not pass through a symlink. Missing folders are created.
  */
 const resolveProjectOutputPath = Effect.fn('resolveProjectOutputPath')(function* (
   projectRoot: string,
   path: string,
-  { flag, label }: OutputPathOptions & { flag: string },
+  { flag, ...options }: OutputPathOptions & { flag: string },
 ) {
   const problem = (kind: ContainedPathProblem): LocalError => {
-    if (kind === 'symlink') return symlinkError(label, path);
+    if (kind === 'symlink') return symlinkError(options, path);
 
     if (kind === 'ancestor_not_directory' || kind === 'wrong_destination_type')
-      return notFileError(label, path);
+      return notFileError(options, path);
 
     return outputPathError(
-      `The ${label} path ${path} has to be inside the project folder, because it comes from a file.`,
-      path,
+      options,
+      `The ${options.label} path ${path} has to be inside the project folder, because it comes from a file.`,
       `Write a path such as ${containedExample(path)}. To write anywhere else, pass ${flag} <path> on the command line.`,
     );
   };
 
-  return yield* resolveContainedPath(projectRoot, normalize(path), {
+  const outputPath = yield* resolveContainedPath(projectRoot, normalize(path), {
     allowAbsolute: true,
     createDirectories: true,
     expect: 'file',
@@ -109,9 +147,18 @@ const resolveProjectOutputPath = Effect.fn('resolveProjectOutputPath')(function*
     Effect.mapError((error) =>
       error instanceof LocalError
         ? error
-        : outputPathError(`Could not write the ${label} file to ${path}.`, path, undefined, error),
+        : outputPathError(
+            options,
+            `Could not write the ${options.label} file to ${path}.`,
+            undefined,
+            error,
+          ),
     ),
   );
+
+  yield* assertNotProjectFile(outputPath, path, options);
+
+  return outputPath;
 });
 
 export { resolveProjectOutputPath, resolveTypedOutputPath };

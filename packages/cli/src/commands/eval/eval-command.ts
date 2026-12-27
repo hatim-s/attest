@@ -254,7 +254,10 @@ const registerEvalCommands = (context: CommandContext): void => {
       '--baseline <run-id>',
       'compare with a prior run; `latest` is the newest completed run of the same tests',
     )
-    .option('--junit <path>', 'JUnit XML file to write, inside or outside the project')
+    .option(
+      '--junit <path>',
+      'JUnit XML file to write, inside or outside the project; replaces an existing file',
+    )
     .option('--upload', 'upload the finished run to Attest Cloud')
     .option('--watch', 'render live human progress')
     .option('--from-json <path|->', 'read one eval run request from a file or stdin')

@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 
 import { convertOtlpJson, selectConvertedTrace } from '@attest/core';
 
+import { resolveTypedOutputPath } from '../commands/shared/output-path.js';
 import { publishOutputFile } from '../commands/shared/publish-output-file.js';
 import { LocalError } from '../errors/index.js';
 
@@ -70,12 +71,16 @@ const runTraceConvertCommand = Effect.fn('runTraceConvertCommand')(function* (
 
   if (options.outputPath === undefined) return { json, trace };
 
-  const outputPath = yield* publishOutputFile({
+  const outputPath = yield* resolveTypedOutputPath(options.workingDirectory, options.outputPath, {
+    label: 'trace',
+    source: '--output-file',
+  });
+
+  yield* publishOutputFile({
     contents: json,
     force: options.force,
     label: 'trace',
-    path: options.outputPath,
-    workingDirectory: options.workingDirectory,
+    outputPath,
   });
 
   return { json, outputPath, trace };

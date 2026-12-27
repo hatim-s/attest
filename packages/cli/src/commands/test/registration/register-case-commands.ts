@@ -81,9 +81,11 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
         authoredCase.expected = yield* readValueFlag(options.expected, '--expected');
 
       if (options.params !== undefined)
-        authoredCase.params = yield* parseJsonFlag(options.params, '--params', {
-          fromText: (text) => ({ name: text }),
-        });
+        authoredCase.params = yield* parseJsonFlag(
+          options.params,
+          '--params',
+          '{"name":"your text"}',
+        );
 
       if (options.tag !== undefined) authoredCase.tags = options.tag;
 
@@ -91,8 +93,9 @@ const registerTestCaseCommands = (test: Command, context: CommandContext): void 
 
       if (options.turn !== undefined) {
         authoredCase.story = {
-          turns: yield* Effect.forEach(options.turn, (turn) =>
-            parseJsonFlag(turn, '--turn', { fromText: (input) => ({ id: 'follow-up', input }) }),
+          // Turn ids are unique in a story, so each example has the number of its flag.
+          turns: yield* Effect.forEach(options.turn, (turn, index) =>
+            parseJsonFlag(turn, '--turn', `{"id":"follow-up-${index + 1}","input":"your text"}`),
           ),
         };
       }

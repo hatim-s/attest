@@ -103,9 +103,7 @@ const parsePathValueMatchers = Effect.fn('parsePathValueMatchers')(function* (
       });
     }
 
-    const value = yield* parseJsonFlag(entry.slice(separator + 1), path, {
-      prefix: `${matcherPath}=`,
-    });
+    const value = yield* parseJsonFlag(entry.slice(separator + 1), path, '$.path="your text"');
 
     matchers.push(
       operator === 'equals'
@@ -131,7 +129,7 @@ const parseAttributes = Effect.fn('parseAttributes')(function* (
     const parsed =
       separator <= 0
         ? undefined
-        : yield* parseJsonFlag(entry.slice(separator + 1), '--attribute', { prefix: `${name}=` });
+        : yield* parseJsonFlag(entry.slice(separator + 1), '--attribute', 'name="your text"');
 
     const attribute =
       parsed === undefined ? undefined : parseWithSchema(attributeValueSchema, parsed);

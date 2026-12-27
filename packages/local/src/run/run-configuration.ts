@@ -103,10 +103,12 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
     options.junitPathOrigin === 'flag'
       ? resolveTypedOutputPath(options.workingDirectory, path, {
           label: 'JUnit',
+          source: '--junit',
         })
       : resolveProjectOutputPath(project.root, path, {
           flag: '--junit',
           label: 'JUnit',
+          source: '/junit_path',
         });
 
   // The file is written after the last case, so a wrong path must fail before any case is paid for.

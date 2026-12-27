@@ -4,35 +4,28 @@ import { link, open, rename, unlink } from 'node:fs/promises';
 
 import { LocalError } from '../../errors/index.js';
 import { errnoCode } from '../../internal/errno-code.js';
-import { withReadCleanup } from '../../store/internal/read-cleanup.js';
-import { resolveTypedOutputPath } from './output-path.js';
+import { finishWithRelease } from '../../internal/lifecycle-cause.js';
 
 type PublishOutputFileOptions = {
   contents: string;
   /** Replaces an existing file; without it an existing file is an error. */
   force?: boolean;
-  /** What the file is, as the error names it: `report` or `trace`. */
+  /** What the file is, as the error names it: `report` or `JUnit`. */
   label: string;
-  /** Path the person typed, or the default name of the command. */
-  path: string;
-  workingDirectory: string;
+  /** Checked by one of the resolvers in `output-path.ts`. */
+  outputPath: string;
 };
 
 /**
- * Writes one file a person asked for and returns its absolute path. The bytes go to a temporary
- * sibling first, so a failed write never leaves half a file and never follows a symlink.
+ * Writes one file that a command was asked for. The bytes go to a temporary sibling first, so a
+ * failed write never leaves half a file and never follows a symlink.
  */
 const publishOutputFile = Effect.fn('publishOutputFile')(function* ({
   contents,
   force,
   label,
-  path,
-  workingDirectory,
+  outputPath,
 }: PublishOutputFileOptions) {
-  const outputPath = yield* resolveTypedOutputPath(workingDirectory, path, {
-    label,
-  });
-
   const temporaryPath = `${outputPath}.${randomUUID()}.tmp`;
   let handle: Awaited<ReturnType<typeof open>> | undefined;
 
@@ -52,7 +45,7 @@ const publishOutputFile = Effect.fn('publishOutputFile')(function* ({
   const call = <A>(operation: () => Promise<A>) =>
     Effect.tryPromise({ try: operation, catch: outputError });
 
-  yield* withReadCleanup(
+  const primary = yield* Effect.exit(
     Effect.gen(function* () {
       const opened = yield* call(() => open(temporaryPath, 'wx', 0o600));
       handle = opened;
@@ -65,17 +58,21 @@ const publishOutputFile = Effect.fn('publishOutputFile')(function* ({
       if (force === true) yield* call(() => rename(temporaryPath, outputPath));
       else yield* call(() => link(temporaryPath, outputPath));
     }),
-    () => [
-      ...(handle === undefined ? [] : [call(() => handle!.close())]),
-      call(() => unlink(temporaryPath)).pipe(
-        Effect.catch((error) =>
-          errnoCode(error.cause) === 'ENOENT' ? Effect.void : Effect.fail(error),
-        ),
-      ),
-    ],
   );
 
-  return outputPath;
-});
+  const closed = yield* Effect.exit(
+    handle === undefined ? Effect.void : call(() => handle!.close()),
+  );
+
+  const removed = yield* Effect.exit(
+    call(() => unlink(temporaryPath)).pipe(
+      Effect.catch((error) =>
+        errnoCode(error.cause) === 'ENOENT' ? Effect.void : Effect.fail(error),
+      ),
+    ),
+  );
+
+  return yield* finishWithRelease(primary, [closed, removed]);
+}, Effect.uninterruptible);
 
 export { publishOutputFile };
