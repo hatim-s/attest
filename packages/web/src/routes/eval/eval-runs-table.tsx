@@ -25,7 +25,7 @@ const EvalRunsTable = ({ projectKey, suiteName, runs, onInspect }: EvalRunsTable
         <th scope="col">Run</th>
         <th scope="col">Cases</th>
         <th scope="col" className="attest-num">
-          Failed
+          Did not pass
         </th>
         <th scope="col" className="attest-hide-narrow">
           Started

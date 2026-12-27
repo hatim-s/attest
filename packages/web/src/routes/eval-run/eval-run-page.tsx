@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { RunRecord } from '@attest/core/records';
@@ -16,6 +17,7 @@ import { CompareRuns } from './compare-runs.js';
 import { FailedCases } from './failed-cases.js';
 import { RunCases } from './run-cases.js';
 import { RunSummary } from './run-summary.js';
+import { runChange } from './run-verdict.js';
 import '../../styles/compact/pages.css';
 import '../../styles/compact/runs.css';
 
@@ -53,7 +55,8 @@ const RunMeta = ({ run }: { run: RunRecord }) => {
  */
 const EvalRunPage = () => {
   const { projectKey, suiteName, runId } = route.useParams();
-  const { q } = route.useSearch();
+  const { q, compare } = route.useSearch();
+  const comparison = useRef<HTMLDetailsElement>(null);
   const navigate = route.useNavigate();
   const source = useDashboardSource();
 
@@ -79,6 +82,32 @@ const EvalRunPage = () => {
 
   const slice = suites.data?.suites.find((item) => item.suiteName === suiteName);
   const rows = cases.data?.pages.flatMap((page) => page.items) ?? [];
+  const finished = earlier.data?.items.filter((item) => item.state !== 'running') ?? [];
+
+  const change =
+    slice === undefined || earlier.data === undefined ? null : runChange(slice, earlier.data);
+
+  const previousRunId = change?.kind === 'compared' ? change.previousRunId : undefined;
+
+  const defaultBase =
+    previousRunId ?? (finished.find((item) => item.state === 'complete') ?? finished[0])?.runId;
+
+  // A run is never its own base, whatever the address says.
+  const base = compare === runId ? undefined : compare;
+
+  const setBase = (next: string | undefined) =>
+    navigate({
+      search: (previous) => ({ ...previous, compare: next }),
+      replace: true,
+      resetScroll: false,
+    });
+
+  const showComparison = async (baseRunId: string) => {
+    await setBase(baseRunId);
+    comparison.current?.querySelector('summary')?.focus({ preventScroll: true });
+    comparison.current?.scrollIntoView({ block: 'start' });
+  };
+
   const positions = new Map(rows.map((summary, index) => [summary.caseId, index + 1]));
 
   return (
@@ -114,7 +143,13 @@ const EvalRunPage = () => {
       )}
       {slice !== undefined && (
         <>
-          <RunSummary projectKey={projectKey} slice={slice} earlier={earlier.data} cases={rows} />
+          <RunSummary
+            projectKey={projectKey}
+            slice={slice}
+            change={change}
+            cases={rows}
+            onCompare={(baseRunId) => void showComparison(baseRunId)}
+          />
           <FailedCases
             key={`failed:${runId}`}
             projectKey={projectKey}
@@ -122,13 +157,20 @@ const EvalRunPage = () => {
             read={cases}
             rows={rows}
             positions={positions}
+            baseRunId={previousRunId}
           />
-          <CompareRuns
-            projectKey={projectKey}
-            suiteName={suiteName}
-            runId={runId}
-            earlier={earlier.data?.items.filter((item) => item.state !== 'running') ?? []}
-          />
+          {defaultBase !== undefined && (
+            <CompareRuns
+              projectKey={projectKey}
+              suiteName={suiteName}
+              runId={runId}
+              earlier={finished}
+              base={base}
+              defaultBase={defaultBase}
+              onBase={(next) => void setBase(next)}
+              panel={comparison}
+            />
+          )}
           <RunCases
             key={`cases:${runId}`}
             projectKey={projectKey}
@@ -137,7 +179,9 @@ const EvalRunPage = () => {
             rows={rows}
             positions={positions}
             search={q}
-            onSearch={(next) => void navigate({ search: { q: next }, replace: true })}
+            onSearch={(next) =>
+              void navigate({ search: (previous) => ({ ...previous, q: next }), replace: true })
+            }
           />
         </>
       )}

@@ -1,74 +1,65 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import type { CaseTransition, EvalSlice } from '@attest/core/records';
-import { useDashboardSource } from '../../api/api-client-context.js';
-import { diffQueryOptions } from '../../api/queries/runs.js';
+import type { Ref } from 'react';
+import { changePhrase, type EvalSlice } from '@attest/core/records';
 import { EmptyState } from '../../components/empty/empty-state.js';
 import { formatCount, formatStarted, shortRunId } from '../../lib/format.js';
-import { ChangedCase, LISTED, type ListedKind } from './changed-case.js';
+import { ChangedCase, LISTED } from './changed-case.js';
 import { runResult } from './run-verdict.js';
+import { useEvalChanges } from './use-eval-changes.js';
 
 type CompareRunsProps = {
   projectKey: string;
   suiteName: string;
   runId: string;
-  /** Earlier finished slices of this eval, newest first; the first complete one is the default. */
+  /** Earlier finished slices of this eval, newest first. */
   earlier: readonly EvalSlice[];
+  /** The base run in the address; undefined while the comparison is closed. */
+  base: string | undefined;
+  /** The base a closed comparison opens with. */
+  defaultBase: string;
+  onBase: (baseRunId: string | undefined) => void;
+  /** Lets the summary bring the comparison into view. */
+  panel: Ref<HTMLDetailsElement>;
 };
 
-const COUNT_WORDS = {
-  regressed: 'regressed',
-  fixed: 'fixed',
-  added: 'new',
-  removed: 'dropped',
-} as const satisfies Record<ListedKind, string>;
-
-/** The comparison against one base run, filtered to this eval. Read only while the disclosure is open. */
+/** The comparison against one base run, filtered to this eval. Read only while it is open. */
 const Comparison = ({
   projectKey,
   suiteName,
   runId,
   baseRunId,
-}: Omit<CompareRunsProps, 'earlier'> & { baseRunId: string }) => {
-  const source = useDashboardSource();
-  const diff = useQuery(diffQueryOptions(source, projectKey, baseRunId, runId));
+}: Pick<CompareRunsProps, 'projectKey' | 'suiteName' | 'runId'> & { baseRunId: string }) => {
+  const changes = useEvalChanges(projectKey, { suiteName, runId }, baseRunId);
 
-  if (diff.data === undefined)
-    return diff.error === null ? (
+  if (changes.data === undefined)
+    return changes.error === null ? (
       <p className="attest-loading" role="status">
         Comparing with {shortRunId(baseRunId)}...
       </p>
     ) : (
       <EmptyState
         title="Could not compare the runs"
-        description={diff.error.message}
-        action={{ label: 'Try again', onAction: () => void diff.refetch() }}
+        description={changes.error.message}
+        action={{ label: 'Try again', onAction: () => void changes.refetch() }}
       />
     );
 
-  const transitions = diff.data.transitions.filter(
-    (transition) => transition.suiteName === suiteName,
-  );
-
-  const count = (kind: CaseTransition['kind']) =>
-    transitions.filter((transition) => transition.kind === kind).length;
+  const { transitions, counts, newlyErrored } = changes.data;
 
   const listed = LISTED.flatMap((kind) =>
     transitions.flatMap((transition) => (transition.kind === kind ? [{ kind, transition }] : [])),
   );
 
-  const changed = LISTED.flatMap((kind) =>
-    count(kind) > 0 ? [`${count(kind)} ${COUNT_WORDS[kind]}`] : [],
-  );
+  const membership = [
+    ...(counts.added > 0 ? [`${counts.added} new`] : []),
+    ...(counts.removed > 0 ? [`${counts.removed} dropped`] : []),
+  ];
 
   return (
     <>
       <p>
-        {changed.length === 0
-          ? `No case of ${suiteName} changed since ${shortRunId(baseRunId)}.`
-          : `${changed.join(', ')} since ${shortRunId(baseRunId)}.`}{' '}
-        {formatCount(count('still_failing'), 'case')} still failing, {count('still_passing')} still
-        passing.
+        {[changePhrase({ counts, newlyErrored }), ...membership].join(', ')} since{' '}
+        {shortRunId(baseRunId)}. {formatCount(counts.still_failing, 'case')} still failing,{' '}
+        {counts.still_passing} still passing.
       </p>
       {listed.length > 0 && (
         <ul className="attest-alist">
@@ -90,45 +81,46 @@ const Comparison = ({
 };
 
 /**
- * "Compare with another run", closed by default. Nothing is fetched until it opens; then the
- * whole-run diff against the chosen base is filtered to this eval.
+ * "Compare with another run". The address holds the base while it is open, so going back returns to
+ * the same comparison and another run starts without one. Nothing is fetched while it is closed.
  */
-const CompareRuns = ({ earlier, ...scope }: CompareRunsProps) => {
-  const [open, setOpen] = useState(false);
-  const fallback = earlier.find((slice) => slice.state === 'complete') ?? earlier[0];
-  const [chosen, setChosen] = useState<string>();
-  const baseRunId = chosen ?? fallback?.runId;
+const CompareRuns = (props: CompareRunsProps) => {
+  const { earlier, base, defaultBase, onBase, panel, ...scope } = props;
+  const open = base !== undefined;
+  const baseRunId = base ?? defaultBase;
 
   return (
-    <details className="attest-disc" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details
+      ref={panel}
+      className="attest-disc attest-compare"
+      open={open}
+      onToggle={(event) => {
+        // Opening from the address also fires this, and then there is nothing left to change.
+        if (event.currentTarget.open !== open)
+          onBase(event.currentTarget.open ? defaultBase : undefined);
+      }}
+    >
       <summary>
         Compare with another run
-        <span className="attest-dim">
-          {baseRunId === undefined ? 'No earlier run' : shortRunId(baseRunId)}
-        </span>
+        <span className="attest-dim">{shortRunId(baseRunId)}</span>
       </summary>
       {open && (
         <div className="attest-disc-b">
-          {baseRunId === undefined ? (
-            <p className="attest-dim">
-              No earlier finished run of {scope.suiteName} to compare with.
-            </p>
-          ) : (
-            <>
-              <label className="attest-field-inline">
-                Compare with{' '}
-                <select value={baseRunId} onChange={(event) => setChosen(event.target.value)}>
-                  {earlier.map((slice) => (
-                    <option key={slice.runId} value={slice.runId}>
-                      {shortRunId(slice.runId)}, {formatStarted(slice.createdAt)},{' '}
-                      {runResult(slice)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Comparison {...scope} baseRunId={baseRunId} />
-            </>
-          )}
+          <label className="attest-field-inline">
+            Compare with{' '}
+            <select value={baseRunId} onChange={(event) => onBase(event.target.value)}>
+              {earlier.map((slice) => (
+                <option key={slice.runId} value={slice.runId}>
+                  {shortRunId(slice.runId)}, {formatStarted(slice.createdAt)}, {runResult(slice)}
+                </option>
+              ))}
+              {/* A shared address can name a run older than the ones read here. */}
+              {!earlier.some((slice) => slice.runId === baseRunId) && (
+                <option value={baseRunId}>{shortRunId(baseRunId)}</option>
+              )}
+            </select>
+          </label>
+          <Comparison {...scope} baseRunId={baseRunId} />
         </div>
       )}
     </details>

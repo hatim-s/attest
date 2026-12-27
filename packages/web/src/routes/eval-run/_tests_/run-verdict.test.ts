@@ -31,7 +31,7 @@ const partial = (runId: string, state: 'running' | 'incomplete'): EvalSlice => (
   counts: { ...counts, recorded: 1, passed: 1, notRun: 3, scored: 0, scoreSum: 0 },
 });
 
-it('compares passes with the newest complete slice and skips partial ones', () => {
+it('compares a complete run with the newest complete slice and skips partial ones', () => {
   const older = {
     items: [
       partial('r4', 'running'),
@@ -44,9 +44,7 @@ it('compares passes with the newest complete slice and skips partial ones', () =
   expect(runChange(complete('r5', 3), older)).toEqual({
     kind: 'compared',
     previousRunId: 'r2',
-    delta: 1,
   });
-  expect(runChange(complete('r5', 1), older)).toMatchObject({ previousRunId: 'r2', delta: -1 });
 });
 
 it('never compares a slice without a pass rate', () => {

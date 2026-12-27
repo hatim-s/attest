@@ -87,7 +87,30 @@
   font-size: 13.5px;
 }
 
-/* The Failed list and the comparison's changed cases. */
+/* What changed since the run before, as the control that opens the comparison. */
+.attest-compact .attest-change {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.attest-compact .attest-change[data-worse='true'] {
+  color: var(--fail-text);
+}
+.attest-compact .attest-change:hover {
+  text-decoration-color: currentcolor;
+}
+.attest-compact .attest-compare {
+  scroll-margin-top: calc(var(--bar-h) + 16px);
+}
+
+/* The list of cases that did not pass and the comparison's changed cases. */
 .attest-compact .attest-alist {
   margin: 0;
   padding: 0;
@@ -95,7 +118,7 @@
 }
 .attest-compact .attest-alist li {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1.4fr) 96px;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1.4fr) 112px;
   gap: 0 14px;
   align-items: baseline;
   padding: 7px 0;
@@ -583,7 +606,7 @@
 
 @media (max-width: 800px) {
   .attest-compact .attest-alist li {
-    grid-template-columns: 34px minmax(0, 1fr) 96px;
+    grid-template-columns: 34px minmax(0, 1fr) 112px;
   }
   .attest-compact .attest-disc .attest-alist li {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -602,8 +625,13 @@
     gap: 0;
   }
   .attest-compact .attest-alist .attest-why {
+    display: -webkit-box;
     grid-column: 2 / -1;
     grid-row: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
   }
   .attest-compact .attest-alist li > :last-child {
     grid-column: 3;

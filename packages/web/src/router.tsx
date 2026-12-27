@@ -70,8 +70,11 @@ const evalCasesSearchSchema = stripStruct({
     .pipe(Schema.catchDecoding(() => Effect.succeed(Option.some(CASE_FILTERS[0])))),
 });
 
-/** `q` searches the run's case ids. */
+/** `q` searches the run's case ids; `compare` is the base run of the open comparison. */
 const evalRunSearchSchema = stripStruct({
+  compare: Schema.optional(runParamsSchema.from.schema.fields.runId).pipe(
+    Schema.catchDecoding(() => Effect.succeed(Option.some(undefined))),
+  ),
   q: Schema.optional(Schema.String.check(Schema.isMinLength(1))).pipe(
     Schema.catchDecoding(() => Effect.succeed(Option.some(undefined))),
   ),
