@@ -60,13 +60,13 @@ Runtime also provides `test:node` and `test:bun`. They run the same compiled eva
 
 ## Release scripts
 
-| Script              | Package              | Behavior                                                                                                                                                            |
-| ------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `release:pack`      | root                 | Builds packages, regenerates schemas, and packs ten alpha archives with checksums into `dist/release/`.                                                             |
-| `release:check`     | root                 | Packs and installs the CLI alone with npm and pnpm, then checks evaluation, reports, lifecycle scripts, public types, CommonJS, SQLite, schemas, and the dashboard. |
-| `typecheck:scripts` | root                 | Checks release packaging, consumer verification, and web build/config inputs with Node types.                                                                       |
-| `test:fuzz`         | root                 | Builds contracts and runs uncached conformance parser fuzzing.                                                                                                      |
-| `prepublishOnly`    | ten release packages | Rejects workspace publication. Publish the reviewed archives instead.                                                                                               |
+| Script              | Package              | Behavior                                                                                                                                                                                                          |
+| ------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `release:pack`      | root                 | Builds packages, regenerates schemas, and packs ten alpha archives with checksums into `dist/release/`.                                                                                                           |
+| `release:check`     | root                 | Packs and installs the CLI alone with npm and pnpm, checks a second npm install beside Effect 3, and verifies evaluation, reports, lifecycle scripts, public types, CommonJS, SQLite, schemas, and the dashboard. |
+| `typecheck:scripts` | root                 | Checks release packaging, consumer verification, and web build/config inputs with Node types.                                                                                                                     |
+| `test:fuzz`         | root                 | Builds contracts and runs uncached conformance parser fuzzing.                                                                                                                                                    |
+| `prepublishOnly`    | ten release packages | Rejects workspace publication. Publish the reviewed archives instead.                                                                                                                                             |
 
 ## Eval benchmark
 
