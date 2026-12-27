@@ -137,10 +137,11 @@ machine and an HTTP metric calls the endpoint you chose.
 
 A judge prompt goes to a model provider, so Attest replaces each value bound to the agent with
 `[REDACTED]` in the input, output, expected value, conversation and span names. The same applies to
-the prompt of a model that writes story turns. A very short bound value, such as `1`, is replaced
-wherever it occurs and can make the prompt hard to judge. Bind only secrets, not ordinary settings.
+the prompt of a model that writes story turns. A bound value shorter than 8 characters, such as `1`,
+is replaced wherever it stands as a whole word and can make the prompt hard to judge. Bind only
+secrets with `--env`, and pass ordinary settings with `--env-literal`.
 
-Fields that only have a sensitive name, such as `token`, still reach the judge with their value.
+Fields that only have a sensitive name, such as `token`, still reach the judge and the turn writer with their value.
 Attest hides them, the bound values and the provider's own key in stored results and in the judge
 cache.
 
