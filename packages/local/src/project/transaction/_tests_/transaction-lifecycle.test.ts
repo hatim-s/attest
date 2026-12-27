@@ -219,7 +219,7 @@ it('joins pending journal fsync before releasing an interrupted transaction lock
     controller.abort();
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(settled).toBe(false);
-    expect(await readFile(join(root, '.attest/project.lock'), 'utf8')).toContain('owner_token');
+    expect(await readCurrentLock(root)).toContain('owner_token');
     unblock();
     await running;
     await expect(readFile(join(root, '.attest/project.lock'))).rejects.toMatchObject({
@@ -231,6 +231,16 @@ it('joins pending journal fsync before releasing an interrupted transaction lock
     spy.mockRestore();
   }
 });
+
+/** Reads the owner metadata from the published generation directory. */
+const readCurrentLock = async (root: string) => {
+  const directory = join(root, '.attest/project.lock');
+  const [owner] = await readdir(directory);
+
+  if (owner === undefined) throw new Error('Expected a published lock owner.');
+
+  return readFile(join(directory, owner), 'utf8');
+};
 
 it.each(['failure', 'defect', 'success'] as const)(
   'preserves %s with failed lock release evidence',
@@ -282,7 +292,7 @@ it.each(['failure', 'defect', 'success'] as const)(
         ).toBeGreaterThan(0);
     }
 
-    expect(await readFile(join(root, '.attest/project.lock'), 'utf8')).toContain('replacement');
+    expect(await readCurrentLock(root)).toContain('replacement');
   },
 );
 

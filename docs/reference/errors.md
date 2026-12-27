@@ -39,7 +39,7 @@ The command succeeds with one `attest.cli-result`; `result.schema` is
 | `output_write_failed`          |    4 |    yes    | The destination is unavailable, full, unsafe, or unwritable.                                                                                                                    | Check the path, permissions, and free space.                                                                                            |
 | `project_changed`              |    3 |    yes    | Another process published a project transaction after the caller read it.                                                                                                       | Reload the project hash, rebuild and preview the request, then retry.                                                                   |
 | `project_invalid`              |    1 |    no     | Authored schemas, paths, hashes, imports, ids, or cross-references are invalid.                                                                                                 | Fix every source-addressed diagnostic before rerunning.                                                                                 |
-| `project_lock_stale`           |    3 |    no     | A dead local process left the mutation lock behind.                                                                                                                             | Stop automated mutation and leave the lock for a human.                                                                                 |
+| `project_lock_stale`           |    3 |    no     | A dead local process left a lock this command could not reclaim.                                                                                                                | Check write access and run `attest project validate` to recover.                                                                        |
 | `project_locked`               |    3 |    yes    | Another live process owns the mutation lock, or lock safety cannot be established.                                                                                              | Wait for the owner; never remove a live or unclassified lock.                                                                           |
 | `project_not_found`            |    1 |    no     | No project manifest was found within discovery boundaries.                                                                                                                      | Run inside a project or pass the correct `--project <path>`.                                                                            |
 | `project_read_failed`          |    1 |    no     | A project file is missing, unreadable, or changed during loading.                                                                                                               | Restore the reported path and verify permissions.                                                                                       |
@@ -94,8 +94,9 @@ grammar and catalog with `attest help agent add --output json` and `attest error
 7. `retryable` means a retry can succeed once the condition is fixed or has passed. It is not an
    instruction to retry now.
 8. For `project_changed`, reload the project and rebuild the request. Never replay a stale request.
-9. For `project_locked`, wait. For `project_lock_stale` or `project_recovery_required`, stop
-   automated mutation and leave the lock and journal for a human.
+9. For `project_locked`, wait for the active owner. For `project_lock_stale`, check write
+   access and run `attest project validate`. Follow the reported repair for
+   `project_recovery_required`.
 10. After an infrastructure exit, check whether a side effect completed before retrying a
     non-idempotent operation.
 

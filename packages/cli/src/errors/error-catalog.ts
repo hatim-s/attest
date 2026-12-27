@@ -178,13 +178,11 @@ const CLI_ERROR_DEFINITIONS = {
     repairs: ['Fix every source-addressed project diagnostic and rerun the command.'],
   },
   project_lock_stale: {
-    meaning: 'A dead local process left the project mutation lock behind.',
+    meaning: 'A dead local process left a lock this command could not reclaim.',
     likely_causes: ['A prior Attest mutation was interrupted before releasing its lock.'],
     retryable: false,
     exit_code: 3,
-    repairs: [
-      'Confirm no Attest process is running, delete `.attest/project.lock`, then rerun the command to recover the journal.',
-    ],
+    repairs: ['Check write access and run `attest project validate` to recover.'],
   },
   project_locked: {
     meaning: 'Another live process owns the project mutation lock.',

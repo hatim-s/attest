@@ -18,7 +18,8 @@ project/
 └── .attest/
     ├── cloud.json
     ├── runs.db
-    ├── project.lock
+    ├── project.lock/
+    │   └── <owner-token>.json
     ├── transactions/
     │   └── <transaction-id>/
     │       └── journal.json
@@ -97,11 +98,13 @@ validates that `.attest` and the database are not unsafe symlink escapes.
 
 ### Mutation lock
 
-`.attest/project.lock` is an exclusive `attest.project-lock` record containing hostname, pid,
-process-start identity, creation time, and an unguessable owner token. Writers never steal an
-existing lock. A live lock means wait. A lock whose owner cannot be proven dead, or a malformed lock,
-is not safe to delete. When the CLI reports `project_lock_stale`, automated repair stops and a human
-decides.
+`.attest/project.lock/` holds an exclusive `attest.project-lock` record with
+the hostname, PID, process start identity, and owner token. Commands wait up
+to about two seconds for a live owner. They reclaim the lock when they can
+prove its owner is gone on this machine. Older versions used a regular file
+at the same path. Attest can also reclaim that file when the PID is gone.
+`project_lock_stale` means the command could not reclaim a dead owner's lock.
+A malformed lock or a lock on another host still requires inspection.
 
 Dry runs do not create `.attest`, acquire this lock, recover journals, or write files.
 

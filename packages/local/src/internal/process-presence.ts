@@ -34,9 +34,13 @@ const isProcessPresent = Effect.fn('isProcessPresent')(function* (pid: number) {
 
 const execFileAsync = promisify(execFile);
 
+let ownStartIdentity: string | undefined;
+
 /** Reads a start identity with a fixed locale and timezone for comparisons across CLI invocations. */
-const processStartIdentity = (pid: number) =>
-  Effect.tryPromise(() =>
+const processStartIdentity = Effect.fn('processStartIdentity')(function* (pid: number) {
+  if (pid === process.pid && ownStartIdentity !== undefined) return ownStartIdentity;
+
+  const identity = yield* Effect.tryPromise(() =>
     execFileAsync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], {
       encoding: 'utf8',
       env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' },
@@ -46,5 +50,10 @@ const processStartIdentity = (pid: number) =>
     Effect.map(({ stdout }) => stdout.trim() || undefined),
     Effect.orElseSucceed(() => undefined),
   );
+
+  if (pid === process.pid) ownStartIdentity = identity;
+
+  return identity;
+});
 
 export { isProcessPresent, processStartIdentity, ProcessPresenceFailure };

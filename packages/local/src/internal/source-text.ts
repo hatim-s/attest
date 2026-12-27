@@ -20,8 +20,9 @@ type ParseJsonTextOptions = {
 };
 
 /**
- * Reads `-` from stdin or a file relative to the working directory. Failures name only the
- * flag: the source path and its contents can both carry secrets.
+ * Reads `-` from stdin or a file relative to the working directory. Aborted stdin reads
+ * report cancellation. Other failures name only the flag because the path and contents can
+ * carry secrets.
  */
 const readSourceText = Effect.fn('readSourceText')(function* (
   source: string,
@@ -33,11 +34,13 @@ const readSourceText = Effect.fn('readSourceText')(function* (
         ? options.readStdin()
         : readFile(resolve(options.workingDirectory, source), 'utf8'),
     catch: (cause) =>
-      new LocalError('cli_usage', `Could not read the ${options.path} input.`, {
-        path: options.path,
-        hint: 'Pass a readable UTF-8 file or `-` for stdin.',
-        cause,
-      }),
+      source === '-' && cause instanceof Error && cause.name === 'AbortError'
+        ? new LocalError('cancelled', 'Command cancelled.', { cause })
+        : new LocalError('cli_usage', `Could not read the ${options.path} input.`, {
+            path: options.path,
+            hint: 'Pass a readable UTF-8 file or `-` for stdin.',
+            cause,
+          }),
   });
 });
 

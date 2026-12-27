@@ -85,6 +85,19 @@ const expectPrimaryFailure = (
 };
 
 describe('runCli', () => {
+  it('reports a mutation cancelled while reading its request from stdin', async () => {
+    const root = await createFixtureProject();
+
+    const result = await runJson(root, ['agent', 'add', '--from-json', '-'], {
+      interaction: {
+        readStdin: () => Promise.reject(new DOMException('Input cancelled.', 'AbortError')),
+      },
+    });
+
+    expect(result.exitCode).toBe(130);
+    expect(result.document).toMatchObject({ ok: false, error: { code: 'cancelled' } });
+  });
+
   it.each(['json', 'human', 'jsonl'] as const)(
     'keeps the admission failure when the shared store also fails to close in %s mode',
     async (output) => {

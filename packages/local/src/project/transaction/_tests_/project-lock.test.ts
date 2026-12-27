@@ -68,7 +68,7 @@ describe('project lock', () => {
     ).toEqual({ state: 'absent' });
   });
 
-  it('classifies a dead owner as stale without removing its lock', async () => {
+  it('takes over a legacy lock whose owner is dead', async () => {
     const root = await createRoot();
 
     const stale: ProjectLockMetadata = {
@@ -81,19 +81,14 @@ describe('project lock', () => {
     };
 
     await writeLock(root, stale);
-    const lockPath = join(root, PROJECT_LOCK_FILE);
-    const before = await readFile(lockPath);
-
-    let acquireFailure: unknown;
+    const lock = valueFromExit(await Effect.runPromiseExit(acquireProjectLock(root)));
 
     try {
-      await Effect.runPromiseExit(acquireProjectLock(root)).then((exit) => valueFromExit(exit));
-    } catch (error: unknown) {
-      acquireFailure = error;
+      expect(lock.metadata.owner_token).not.toBe(stale.owner_token);
+      expect(lock.metadata.pid).toBe(process.pid);
+    } finally {
+      valueFromExit(await Effect.runPromiseExit(releaseProjectLock(lock)));
     }
-
-    expect(acquireFailure).toMatchObject({ code: 'project_lock_stale' });
-    expect(await readFile(lockPath)).toEqual(before);
   });
 
   it('never removes malformed lock metadata automatically', async () => {

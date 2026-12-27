@@ -169,7 +169,7 @@ attest errors --output json | jq '.result.errors[] | {code, exit_code, retryable
 ```
 
 Never build a repair from the exit alone. Exit 3 can mean reload a changed project, wait for a live
-lock, or stop for a human to recover a stale lock or interrupted transaction.
+lock, or follow the reported repair for an interrupted transaction.
 
 See [Errors](./errors.md) for every stable identity and repair, and [Schemas](./schemas.md) for the
 machine envelopes.
