@@ -11,6 +11,7 @@ import {
   runSuitesQueryOptions,
 } from '../../api/queries/runs.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
+import { ReadError } from '../../components/errors/read-error.js';
 import { formatDuration, formatStarted, shortRunId, shortSha } from '../../lib/format.js';
 import { RunPageHeading, RunPagePending } from '../project-run/run-page-heading.js';
 import { CompareRuns } from './compare-runs.js';
@@ -78,7 +79,17 @@ const EvalRunPage = () => {
     enabled: run.data !== undefined,
   });
 
-  if (run.data === undefined) return <RunPagePending runId={runId} run={run} />;
+  const back = (
+    <Link
+      to="/projects/$projectKey/evals/$suiteName/runs"
+      params={{ projectKey, suiteName }}
+      search={{ x: 'run' }}
+    >
+      See the runs of {suiteName}
+    </Link>
+  );
+
+  if (run.data === undefined) return <RunPagePending runId={runId} run={run} back={back} />;
 
   const slice = suites.data?.suites.find((item) => item.suiteName === suiteName);
   const rows = cases.data?.pages.flatMap((page) => page.items) ?? [];
@@ -121,10 +132,11 @@ const EvalRunPage = () => {
         <RunMeta run={run.data} />
       </RunPageHeading>
       {suites.error !== null && suites.data === undefined && (
-        <EmptyState
+        <ReadError
           title="Could not load this run's results"
-          description={suites.error.message}
-          action={{ label: 'Try again', onAction: () => void suites.refetch() }}
+          error={suites.error}
+          onRetry={() => void suites.refetch()}
+          back={back}
         />
       )}
       {suites.data !== undefined && slice === undefined && (

@@ -4,6 +4,7 @@ import { useDashboardSource } from '../../api/api-client-context.js';
 import { useLiveProjectOverview } from '../../api/live-updates.js';
 import { runQueryOptions, runSuitesQueryOptions } from '../../api/queries/runs.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
+import { ReadError } from '../../components/errors/read-error.js';
 import { ProportionMeter } from '../../components/meters/proportion-meter.js';
 import { formatCount, formatStarted } from '../../lib/format.js';
 import { RunPageHeading, RunPagePending } from './run-page-heading.js';
@@ -28,7 +29,18 @@ const ProjectRunPage = () => {
   const running = run.data?.status === 'running';
   const suites = useQuery(runSuitesQueryOptions(source, projectKey, runId, running));
 
-  if (run.data === undefined) return <RunPagePending runId={runId} run={run} />;
+  if (run.data === undefined)
+    return (
+      <RunPagePending
+        runId={runId}
+        run={run}
+        back={
+          <Link to="/projects/$projectKey/runs" params={{ projectKey }}>
+            See every run of this project
+          </Link>
+        }
+      />
+    );
 
   const evals = suites.data?.suites ?? [];
 
@@ -51,10 +63,10 @@ const ProjectRunPage = () => {
             Loading the evals in this run...
           </p>
         ) : (
-          <EmptyState
+          <ReadError
             title="Could not load this run's evals"
-            description={suites.error.message}
-            action={{ label: 'Try again', onAction: () => void suites.refetch() }}
+            error={suites.error}
+            onRetry={() => void suites.refetch()}
           />
         )
       ) : evals.length === 0 ? (

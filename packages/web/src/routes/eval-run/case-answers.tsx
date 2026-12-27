@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { caseReason, caseRecordVerdict } from '@attest/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { caseRecordQueryOptions } from '../../api/queries/runs.js';
+import { isFinalError } from '../../components/errors/failure.js';
 import { shortRunId } from '../../lib/format.js';
 import { caseOutput } from '../run-case/case-output.js';
 import { OutputBlock } from '../run-case/output-block.js';
@@ -35,9 +36,15 @@ const RunAnswer = ({
             <span>
               Could not load the answer in {shortRunId(runId)}. {record.error.message}
             </span>
-            <button type="button" className="attest-mini-btn" onClick={() => void record.refetch()}>
-              Try again
-            </button>
+            {!isFinalError(record.error) && (
+              <button
+                type="button"
+                className="attest-mini-btn"
+                onClick={() => void record.refetch()}
+              >
+                Try again
+              </button>
+            )}
           </>
         )}
       </div>

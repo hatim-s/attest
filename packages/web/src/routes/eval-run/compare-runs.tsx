@@ -1,6 +1,6 @@
 import type { Ref } from 'react';
 import { changePhrase, type EvalSlice } from '@attest/core/records';
-import { EmptyState } from '../../components/empty/empty-state.js';
+import { ReadError } from '../../components/errors/read-error.js';
 import { formatCount, formatStarted, shortRunId } from '../../lib/format.js';
 import { ChangedCase, LISTED } from './changed-case.js';
 import { runResult } from './run-verdict.js';
@@ -36,10 +36,10 @@ const Comparison = ({
         Comparing with {shortRunId(baseRunId)}...
       </p>
     ) : (
-      <EmptyState
+      <ReadError
         title="Could not compare the runs"
-        description={changes.error.message}
-        action={{ label: 'Try again', onAction: () => void changes.refetch() }}
+        error={changes.error}
+        onRetry={() => void changes.refetch()}
       />
     );
 

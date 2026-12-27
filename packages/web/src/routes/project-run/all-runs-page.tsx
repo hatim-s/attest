@@ -5,6 +5,7 @@ import { useDashboardSource } from '../../api/api-client-context.js';
 import { useLiveProjectOverview } from '../../api/live-updates.js';
 import { projectRunsQueryOptions } from '../../api/queries/runs.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
+import { ReadError } from '../../components/errors/read-error.js';
 import { RunLifecycle } from '../../components/marks/run-lifecycle.js';
 import { formatStarted, shortRunId } from '../../lib/format.js';
 import { wholeRunResult } from '../eval-run/run-verdict.js';
@@ -52,10 +53,10 @@ const AllRunsPage = () => {
             Loading runs...
           </p>
         ) : (
-          <EmptyState
+          <ReadError
             title="Could not load runs"
-            description={runs.error.message}
-            action={{ label: 'Try again', onAction: () => void runs.refetch() }}
+            error={runs.error}
+            onRetry={() => void runs.refetch()}
           />
         )
       ) : rows.length === 0 ? (

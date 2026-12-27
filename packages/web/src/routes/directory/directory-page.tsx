@@ -6,6 +6,7 @@ import { useDashboardSource } from '../../api/api-client-context.js';
 import { overviewsQueryOptions } from '../../api/queries/projects.js';
 import { overviewPolicy } from '../../api/queries/refresh.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
+import { ReadError } from '../../components/errors/read-error.js';
 import { formatCount } from '../../lib/format.js';
 import { DirectoryRow } from './directory-row.js';
 import { soleProject } from './sole-project.js';
@@ -64,10 +65,10 @@ const DirectoryPage = () => {
         Loading projects...
       </p>
     ) : (
-      <EmptyState
+      <ReadError
         title="Could not load projects"
-        description={overviews.error.message}
-        action={{ label: 'Try again', onAction: () => void overviews.refetch() }}
+        error={overviews.error}
+        onRetry={() => void overviews.refetch()}
       />
     );
   }

@@ -12,7 +12,7 @@ import {
   runSuitesQueryOptions,
 } from '../../api/queries/runs.js';
 import { useRemainingPages } from '../../api/queries/remaining-pages.js';
-import { EmptyState } from '../../components/empty/empty-state.js';
+import { ReadError } from '../../components/errors/read-error.js';
 import { RunLifecycle } from '../../components/marks/run-lifecycle.js';
 import { StatusMark } from '../../components/marks/status-mark.js';
 import { ValueBlock } from '../../components/values/value-block.js';
@@ -178,6 +178,25 @@ const RunCasePage = () => {
       </Link>
     );
 
+  // A missing case leads back to its run, unless the run is what is missing.
+  const back =
+    run.data === undefined ? (
+      <Link
+        to="/projects/$projectKey/evals/$suiteName/runs"
+        params={{ projectKey, suiteName }}
+        search={{ x: 'run' }}
+      >
+        See the runs of {suiteName}
+      </Link>
+    ) : (
+      <Link
+        to="/projects/$projectKey/evals/$suiteName/runs/$runId"
+        params={{ projectKey, suiteName, runId }}
+      >
+        See the cases of run {shortRunId(runId)}
+      </Link>
+    );
+
   const verdict =
     record.data === undefined
       ? undefined
@@ -213,12 +232,14 @@ const RunCasePage = () => {
                 {shortRunId(runId)}
               </Link>
             </span>
-            <Link
-              to="/projects/$projectKey/evals/$suiteName/cases/$caseId"
-              params={{ projectKey, suiteName, caseId }}
-            >
-              History of this case
-            </Link>
+            {record.error === null && (
+              <Link
+                to="/projects/$projectKey/evals/$suiteName/cases/$caseId"
+                params={{ projectKey, suiteName, caseId }}
+              >
+                History of this case
+              </Link>
+            )}
             {running && <RunLifecycle status="running" />}
           </p>
         </div>
@@ -234,10 +255,11 @@ const RunCasePage = () => {
             Loading case {caseId}...
           </p>
         ) : (
-          <EmptyState
+          <ReadError
             title="Could not load this case"
-            description={record.error.message}
-            action={{ label: 'Try again', onAction: () => void record.refetch() }}
+            error={record.error}
+            onRetry={() => void record.refetch()}
+            back={back}
           />
         )
       ) : (

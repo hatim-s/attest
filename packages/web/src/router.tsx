@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
+import { ApiError } from '@attest/api/client';
 import { stripStruct, SchemaDecodeError } from '@attest/contracts';
 import { parseWithSchemaSync } from '@attest/contracts';
 import {
@@ -15,15 +16,17 @@ import {
   createRoute,
   createRouter,
   redirect,
+  Link,
+  useParams,
   useRouter,
   type RouterHistory,
-  type ErrorComponentProps,
 } from '@tanstack/react-router';
 import * as Schema from 'effect/Schema';
 import { projectOverviewQueryOptions } from './api/queries/projects.js';
 import { runSuitesQueryOptions } from './api/queries/runs.js';
 import type { DashboardSource } from './api/dashboard-source.js';
 import { EmptyState } from './components/empty/empty-state.js';
+import { ReadError } from './components/errors/read-error.js';
 import { DirectoryPage } from './routes/directory/directory-page.js';
 import { EvalRunsPage } from './routes/eval/eval-runs-page.js';
 import { CASE_FILTERS } from './routes/eval-cases/case-standing.js';
@@ -247,26 +250,40 @@ const routeTree = rootRoute.addChildren([
   ]),
 ]);
 
-/** A bad URL names the parameter that failed; any other error shows its own message. */
-const RouteError = ({ error }: ErrorComponentProps) => {
-  const router = useRouter();
-  const badAddress = error instanceof Error && error.cause instanceof SchemaDecodeError;
+/** The nearest page that exists when an address leads nowhere: the project's runs, or the start. */
+const WayBack = ({ projectKey }: { projectKey: string | undefined }) =>
+  projectKey === undefined ? (
+    <Link to="/">See the projects</Link>
+  ) : (
+    <Link to="/projects/$projectKey/runs" params={{ projectKey }}>
+      See every run of this project
+    </Link>
+  );
 
-  const description =
-    error instanceof Error && error.cause instanceof SchemaDecodeError
-      ? `Invalid dashboard URL. ${error.cause.issues.map((issue) => issue.message).join(' ')}`
-      : error instanceof Error
-        ? error.message
-        : 'Something went wrong.';
+/** A bad URL names the parameter that failed; any other error shows its own message. */
+const RouteError = ({ error }: { error: Error }) => {
+  const router = useRouter();
+  const { projectKey } = useParams({ strict: false });
+
+  // Another try cannot fix an address that does not parse.
+  if (error.cause instanceof SchemaDecodeError)
+    return (
+      <EmptyState
+        title="This page could not load"
+        description={`Invalid dashboard URL. ${error.cause.issues.map((issue) => issue.message).join(' ')}`}
+      >
+        <WayBack projectKey={undefined} />
+      </EmptyState>
+    );
+
+  const projectMissing = error instanceof ApiError && error.code === 'PROJECT_NOT_FOUND';
 
   return (
-    <EmptyState
+    <ReadError
       title="This page could not load"
-      description={description}
-      // Another try cannot fix an address that does not parse.
-      action={
-        badAddress ? undefined : { label: 'Try again', onAction: () => void router.invalidate() }
-      }
+      error={error}
+      onRetry={() => void router.invalidate()}
+      back={<WayBack projectKey={projectMissing ? undefined : projectKey} />}
     />
   );
 };

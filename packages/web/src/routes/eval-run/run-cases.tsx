@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { CaseSummary, EvalSlice } from '@attest/core/records';
 import { useRemainingPages } from '../../api/queries/remaining-pages.js';
-import { EmptyState } from '../../components/empty/empty-state.js';
+import { ReadError } from '../../components/errors/read-error.js';
 import { MoreRows, ROW_STEP } from '../../components/more-rows.js';
 import { RunCaseList } from './run-case-list.js';
 import type { RunCaseRead } from './run-case-read.js';
@@ -41,10 +41,10 @@ const RunCases = (props: RunCasesProps) => {
           {read.isPending ? 'Loading cases...' : 'No case of this eval has a result yet.'}
         </p>
       ) : (
-        <EmptyState
+        <ReadError
           title="Could not load the cases"
-          description={read.error.message}
-          action={{ label: 'Try again', onAction: () => void read.refetch() }}
+          error={read.error}
+          onRetry={() => void read.refetch()}
         />
       );
 

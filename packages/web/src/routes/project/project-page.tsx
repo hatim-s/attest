@@ -5,7 +5,7 @@ import { useDashboardSource } from '../../api/api-client-context.js';
 import { useLiveProjectOverview } from '../../api/live-updates.js';
 import { evalsQueryOptions } from '../../api/queries/evals.js';
 import { overviewsQueryOptions } from '../../api/queries/projects.js';
-import { EmptyState } from '../../components/empty/empty-state.js';
+import { ReadError } from '../../components/errors/read-error.js';
 import { formatCount } from '../../lib/format.js';
 import { NewRunButton } from '../new-run/new-run-button.js';
 import { ActivityPanel } from './activity-panel.js';
@@ -119,10 +119,10 @@ const ProjectPage = () => {
             Loading evals...
           </p>
         ) : (
-          <EmptyState
+          <ReadError
             title="Could not load evals"
-            description={evals.error.message}
-            action={{ label: 'Try again', onAction: () => void evals.refetch() }}
+            error={evals.error}
+            onRetry={() => void evals.refetch()}
           />
         )
       ) : items.length === 0 ? (

@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { getRouteApi } from '@tanstack/react-router';
+import { getRouteApi, Link } from '@tanstack/react-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { useLiveProjectOverview } from '../../api/live-updates.js';
 import { evalSlicesQueryOptions } from '../../api/queries/evals.js';
 import { evalRunPagesQueryOptions, OLDER_RUN_PAGE } from '../../api/queries/runs.js';
 import { TREND_LIMIT } from '../../components/charts/compact/trend-model.js';
-import { EmptyState } from '../../components/empty/empty-state.js';
+import { ReadError } from '../../components/errors/read-error.js';
 import { formatCount } from '../../lib/format.js';
 import { useTargetHref } from '../frame/use-target-href.js';
 import { EvalHead } from './eval-head.js';
@@ -52,10 +52,15 @@ const EvalRunsPage = () => {
           Loading runs of {suiteName}...
         </p>
       ) : (
-        <EmptyState
+        <ReadError
           title="Could not load runs"
-          description={table.error.message}
-          action={{ label: 'Try again', onAction: () => void table.refetch() }}
+          error={table.error}
+          onRetry={() => void table.refetch()}
+          back={
+            <Link to="/projects/$projectKey" params={{ projectKey }}>
+              See the evals of this project
+            </Link>
+          }
         />
       );
 

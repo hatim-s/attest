@@ -105,6 +105,24 @@
   font: 11.5px var(--mono);
 }
 
+.attest-compact .attest-diagnostics {
+  display: grid;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 16px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  font-size: 12.5px;
+}
+.attest-compact .attest-diagnostics li {
+  overflow-wrap: anywhere;
+}
+.attest-compact .attest-error > .attest-diagnostics {
+  margin: 8px 0 0;
+}
+
 /* The dialog keeps its own scroll; its height follows the content up to the space it is given. */
 .attest-compact .attest-dialog {
   width: min(560px, calc(100% - 32px));

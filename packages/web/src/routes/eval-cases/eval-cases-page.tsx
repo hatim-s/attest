@@ -1,11 +1,12 @@
 import { useId, useState } from 'react';
-import { getRouteApi } from '@tanstack/react-router';
+import { getRouteApi, Link } from '@tanstack/react-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { useLiveProjectOverview } from '../../api/live-updates.js';
 import { caseWindowQueryOptions } from '../../api/queries/cases.js';
 import { useRemainingPages } from '../../api/queries/remaining-pages.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
+import { ReadError } from '../../components/errors/read-error.js';
 import { MoreRows, ROW_STEP } from '../../components/more-rows.js';
 import { formatCount, shortRunId } from '../../lib/format.js';
 import { NoEvalRuns } from '../eval/no-eval-runs.js';
@@ -63,10 +64,15 @@ const EvalCasesPage = () => {
           Loading cases of {suiteName}...
         </p>
       ) : (
-        <EmptyState
+        <ReadError
           title="Could not load the cases"
-          description={cases.error.message}
-          action={{ label: 'Try again', onAction: () => void cases.refetch() }}
+          error={cases.error}
+          onRetry={() => void cases.refetch()}
+          back={
+            <Link to="/projects/$projectKey" params={{ projectKey }}>
+              See the evals of this project
+            </Link>
+          }
         />
       );
 

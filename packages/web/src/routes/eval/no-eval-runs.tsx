@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { testsQueryOptions } from '../../api/queries/runs.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
+import { ReadError } from '../../components/errors/read-error.js';
 
 /**
  * An eval without a run is either new or a wrong address. Only a host that can start runs knows the
@@ -43,13 +44,11 @@ const NoEvalRuns = ({ projectKey, suiteName }: { projectKey: string; suiteName: 
 
   if (tests.error !== null)
     return (
-      <EmptyState
-        title={`No run of ${suiteName}`}
-        description="The project's tests could not be read, so this page cannot tell whether the eval exists."
-        action={{ label: 'Try again', onAction: () => void tests.refetch() }}
-      >
-        <p className="attest-dim">{tests.error.message}</p>
-      </EmptyState>
+      <ReadError
+        title="Could not read the project's tests"
+        error={tests.error}
+        onRetry={() => void tests.refetch()}
+      />
     );
 
   return (

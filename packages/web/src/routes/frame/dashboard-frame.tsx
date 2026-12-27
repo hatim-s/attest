@@ -10,6 +10,7 @@ import { pageTitle } from './page-title.js';
 import { breadcrumbsFor, targetLink } from './shell-targets.js';
 import { navigationData, recentLabel, shellEvals, shellProjects } from './shell-data.js';
 import { useCurrentTarget } from './use-current-target.js';
+import { useTargetLoaded } from './use-target-loaded.js';
 import { useTargetHref } from './use-target-href.js';
 
 /**
@@ -47,6 +48,7 @@ const DashboardFrame = () => {
       overviews.data?.items.find((item) => item.project.key === key)?.project.name ?? key,
   });
 
+  const loaded = useTargetLoaded(source, current);
   const title = pageTitle(notFound ? null : current, trail);
 
   useEffect(() => {
@@ -70,6 +72,7 @@ const DashboardFrame = () => {
             }
       }
       current={current}
+      loaded={loaded}
       breadcrumbs={showAllProjects || current.kind === 'projects' ? trail : trail.slice(1)}
       showAllProjects={showAllProjects}
       hrefFor={hrefFor}

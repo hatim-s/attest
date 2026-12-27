@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { EvalSlice, RunRecord } from '@attest/core/records';
-import { EmptyState } from '../../components/empty/empty-state.js';
+import { ReadError } from '../../components/errors/read-error.js';
 import { RunLifecycle } from '../../components/marks/run-lifecycle.js';
 import { shortRunId } from '../../lib/format.js';
 import { CancelRun } from '../eval-run/cancel-run.js';
@@ -48,19 +48,23 @@ const RunPageHeading = ({ projectKey, run, shown, evalCount, children }: RunPage
 const RunPagePending = ({
   runId,
   run,
+  back,
 }: {
   runId: string;
   run: Pick<UseQueryResult, 'error' | 'refetch'>;
+  /** Where to go when the run does not exist. */
+  back: ReactNode;
 }) =>
   run.error === null ? (
     <p className="attest-loading" role="status">
       Loading run {shortRunId(runId)}...
     </p>
   ) : (
-    <EmptyState
+    <ReadError
       title="Could not load this run"
-      description={run.error.message}
-      action={{ label: 'Try again', onAction: () => void run.refetch() }}
+      error={run.error}
+      onRetry={() => void run.refetch()}
+      back={back}
     />
   );
 
