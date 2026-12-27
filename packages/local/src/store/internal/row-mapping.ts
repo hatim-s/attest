@@ -8,6 +8,8 @@ import {
   caseRecordSchema,
   rememberAlphaStoryReceipts,
   diffCaseSchema,
+  projectDiffMetrics,
+  recordedCaseDiagnosticsSchema,
   storedMetricEvaluationSchema,
   type CaseRecord,
   type DiffCase,
@@ -165,8 +167,12 @@ const toDiffMetric = ({ metric_name, status, score, pass }: DiffRow) => {
 };
 
 /** Folds joined rows, already adjacent per case, into validated comparison projections. */
-const toDiffCases = (rows: readonly DiffRow[]): DiffCase[] => {
+const toDiffCases = (
+  rows: readonly DiffRow[],
+  storyRows: readonly Pick<CasesTable, 'id' | 'diagnostics_json'>[],
+): DiffCase[] => {
   const cases = new Map<string, { row: DiffRow; metrics: ReturnType<typeof toDiffMetric>[] }>();
+  const diagnostics = new Map(storyRows.map(({ id, diagnostics_json }) => [id, diagnostics_json]));
 
   for (const row of rows) {
     const entry = cases.get(row.id) ?? { row, metrics: [] };
@@ -175,15 +181,26 @@ const toDiffCases = (rows: readonly DiffRow[]): DiffCase[] => {
     cases.set(row.id, entry);
   }
 
-  return Array.from(cases.values(), ({ row, metrics }) =>
-    parseStored(diffCaseSchema, {
+  return Array.from(cases.values(), ({ row, metrics }) => {
+    const diffCase = parseStored(diffCaseSchema, {
       suiteName: row.suite_name,
       caseId: row.case_id,
       inputHash: row.input_hash,
       verdict: row.verdict,
       metrics,
-    }),
-  );
+    });
+
+    const json = diagnostics.get(row.id);
+
+    if (json === undefined) return diffCase;
+
+    const { storyTurns } = parseStored(
+      recordedCaseDiagnosticsSchema,
+      parseRequiredJson(json, 'diagnostics'),
+    );
+
+    return { ...diffCase, metrics: projectDiffMetrics(diffCase.metrics, storyTurns) };
+  });
 };
 
 /** Restores a discriminated public case and its metric evidence from initial schema rows. */

@@ -279,12 +279,14 @@ const [evaluatedMetricSchema, erroredMetricSchema] = storedMetricEvaluationSchem
 const diffMetricSchema = Schema.Union([
   Schema.Struct({
     metricName: metricBase.metricName,
+    turnId: Schema.optional(storedStoryTurnFields.turn_id),
     status: evaluatedMetricSchema.fields.status,
     score: evaluatedMetricSchema.fields.score,
     pass: evaluatedMetricSchema.fields.pass,
   }),
   Schema.Struct({
     metricName: metricBase.metricName,
+    turnId: Schema.optional(storedStoryTurnFields.turn_id),
     status: erroredMetricSchema.fields.status,
   }),
 ]);
@@ -320,6 +322,7 @@ type StoredCaseExecution = typeof storedCaseExecutionSchema.Type;
 type StoredMetricEvaluation = typeof storedMetricEvaluationSchema.Type;
 
 export {
+  recordedCaseDiagnosticsSchema,
   caseRecordSchema,
   diffCaseSchema,
   runRecordSchema,
