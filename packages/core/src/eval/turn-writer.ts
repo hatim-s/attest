@@ -7,7 +7,7 @@ const missingTurnWriter = (test: TestResource, testCase: TestCase) => {
   return {
     message: `Test ${test.id} needs a turn writer for case ${testCase.id}.`,
     details: { test_id: test.id, case_id: testCase.id },
-    hint: `Run attest test edit ${test.id} --turn-writer-model openai/gpt-4o-mini.`,
+    hint: `Run \`attest test edit ${test.id} --turn-writer-model <provider/model>\` or pass \`--turn-writer-agent <agent-id>\`.`,
   };
 };
 

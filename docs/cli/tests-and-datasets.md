@@ -103,7 +103,7 @@ attest show run <run-id> --output json
 
 `test add` and `test edit` accept `--turn-writer-agent <id>` or
 `--turn-writer-model <provider/model>`. Use one flag. The corresponding JSON request
-sets `turn_writer` to `{"agent_id":"customer"}` or `{"model":"openai/gpt-4o-mini"}`.
+sets `turn_writer` to `{"agent_id":"customer"}` or `{"model":"anthropic/claude-sonnet-5"}`.
 For `test.add` it belongs inside `test`. For `test.edit` it belongs alongside `test_id`.
 For direct authoring, repeat `--turn` in display order.
 

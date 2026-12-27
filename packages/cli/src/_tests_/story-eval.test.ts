@@ -230,7 +230,7 @@ it('rejects a missing writer before dispatch and accepts the repair as a command
       error: {
         code: 'project_invalid',
         details: { test_id: 'refund', case_id: 'repair' },
-        hint: 'Run attest test edit refund --turn-writer-model openai/gpt-4o-mini.',
+        hint: 'Run `attest test edit refund --turn-writer-model <provider/model>` or pass `--turn-writer-agent <agent-id>`.',
       },
     });
   }
