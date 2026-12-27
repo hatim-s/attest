@@ -74,18 +74,19 @@ evidence. Commander renders malformed arguments as usage text. Check a command w
 When an agent call fails, `attest agent test --output json` returns `invocation_failed` (exit 4).
 `details.invocation_code` names the cause:
 
-| `invocation_code`     | Cause                                                                   |
-| --------------------- | ----------------------------------------------------------------------- |
-| `spawn_failed`        | The process or sandbox could not start, or a native script was missing. |
-| `nonzero_exit`        | The process exited with a non-zero code.                                |
-| `timeout`             | An idle or attempt deadline passed.                                     |
-| `output_cap_exceeded` | stdout, a response body, an event or artifacts exceeded a limit.        |
-| `network`             | Transport or response-body I/O failed.                                  |
-| `missing_credentials` | The model provider's credentials are unavailable.                       |
-| `invalid_model`       | The model identifier or provider is invalid.                            |
-| `provider_error`      | The model provider or its SDK could not complete the request.           |
-| `http_status`         | The endpoint returned a status the transport treats as failure.         |
-| `invalid_envelope`    | The output was not a valid envelope, event, or JSONL line.              |
+| `invocation_code`      | Cause                                                                                                 |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- |
+| `spawn_failed`         | The process or sandbox could not start, or a native script was missing.                               |
+| `nonzero_exit`         | The process exited with a non-zero code.                                                              |
+| `timeout`              | An idle or attempt deadline passed.                                                                   |
+| `output_cap_exceeded`  | stdout, a response body, an event or artifacts exceeded a limit.                                      |
+| `network`              | Transport or response-body I/O failed.                                                                |
+| `missing_credentials`  | The model provider's credentials are unavailable.                                                     |
+| `invalid_model`        | The model identifier or provider is invalid.                                                          |
+| `provider_error`       | The model provider or its SDK could not complete the request.                                         |
+| `http_status`          | The endpoint returned a status the transport treats as failure.                                       |
+| `invalid_envelope`     | The output was not a valid envelope, event, or JSONL line.                                            |
+| `input_mapping_failed` | The agent definition reads an input field that this input does not have, or puts an object into text. |
 
 An eval case can also end with these two codes. Neither says anything about the agent's output:
 
@@ -93,6 +94,11 @@ An eval case can also end with these two codes. Neither says anything about the 
 | -------------------- | --------------------------------------------------------------------------- |
 | `cancelled`          | The run ended before the case finished, or before it started.               |
 | `case_runner_failed` | Attest could not run the case, or an earlier case left its worker unusable. |
+
+A run fails with `run_failed` when a case errors. It reports `retryable: false` when every errored
+case ended in `input_mapping_failed`, `missing_credentials` or `invalid_model`, because the same run
+would end the same way. Its hint names the command that shows the first of these cases, and
+`details.junit_path` is there when the run wrote its JUnit file.
 
 A missing executable or known missing script reports `retryable: false`. Other `spawn_failed`
 errors use the catalog default. This field describes the command-level guidance. Automatic

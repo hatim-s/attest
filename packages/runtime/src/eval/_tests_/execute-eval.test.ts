@@ -485,6 +485,31 @@ describe('executeResolvedEvalPlan', () => {
     expect(JSON.stringify(result.events)).not.toContain('secret');
   });
   it.each([
+    [['input_mapping_failed', 'missing_credentials'], false],
+    [['input_mapping_failed', 'network'], true],
+  ] as const)('answers retryable for cases that end in %j', async (codes, retryable) => {
+    const cases = codes.map((code) => code.replaceAll('_', '-'));
+
+    const result = await Effect.runPromise(
+      executeResolvedEvalPlan(
+        createPlan(cases),
+        {
+          executeCase: (_runId, resolvedCase) =>
+            Effect.succeed(
+              failedExecution(
+                resolvedCase,
+                'invocation_error',
+                codes[resolvedCase.configured_index],
+              ),
+            ),
+        },
+        createPersistence().adapter,
+      ),
+    );
+
+    expect(result.final_result.result).toMatchObject({ error: { code: 'run_failed', retryable } });
+  });
+  it.each([
     ['evaluated metric failure', failingMetric(), 'completed', 1, 1, 0],
     ['metric execution error', errorMetric(), 'failed', 4, 0, 1],
   ] as const)(

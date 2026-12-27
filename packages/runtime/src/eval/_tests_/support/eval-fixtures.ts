@@ -4,7 +4,7 @@ import type { CaseExecution } from '../../types.js';
 import { readFileSync } from 'node:fs';
 import { evalRunSchema, type EvalRun } from '@attest/contracts';
 import type { RunDiff, StoredMetricEvaluation } from '@attest/core';
-import { AgentInvocationError } from '@attest/executor';
+import { AgentInvocationError, type InvocationErrorCode } from '@attest/executor';
 import { vi } from 'vitest';
 import type {
   EvalCaseRunner,
@@ -148,8 +148,8 @@ const completedExecution = (
 const failedExecution = (
   resolvedCase: ResolvedEvalCase<string>,
   outcome: 'invocation_error' | 'timeout' | 'cancelled' = 'invocation_error',
+  code: InvocationErrorCode = outcome === 'invocation_error' ? 'network' : outcome,
 ): EvalCaseRunnerResult => {
-  const code = outcome === 'invocation_error' ? 'network' : outcome;
   const invocationError = new AgentInvocationError(code, `${resolvedCase.case_id} ${outcome}`);
 
   return {

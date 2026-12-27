@@ -1,8 +1,12 @@
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Exit from 'effect/Exit';
-import { stripStruct } from '@attest/contracts';
-import { parseAgentResponse, type ContractIssue } from '@attest/contracts';
+import {
+  isPermanentInvocationError,
+  parseAgentResponse,
+  stripStruct,
+  type ContractIssue,
+} from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
@@ -81,6 +85,8 @@ const isRetryableInvocationError = (
   if (error.applicationStarted === true) return false;
 
   if (error.retryable === false || error.code === 'cancelled') return false;
+
+  if (isPermanentInvocationError(error.code)) return false;
 
   if (error.code !== 'http_status') return true;
 

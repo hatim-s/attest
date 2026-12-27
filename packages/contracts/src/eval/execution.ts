@@ -33,7 +33,19 @@ const invocationErrorCodeSchema = Schema.Literals([
   'invalid_envelope',
   'cancelled',
   'case_runner_failed',
+  'input_mapping_failed',
 ]);
+
+/** Codes that name a mistake in the agent definition or its settings, so a second call repeats them. */
+const PERMANENT_INVOCATION_ERRORS: ReadonlySet<InvocationErrorCode> = new Set([
+  'missing_credentials',
+  'invalid_model',
+  'input_mapping_failed',
+]);
+
+/** Reports whether calling the agent again, with nothing changed, would fail the same way. */
+const isPermanentInvocationError = (code: InvocationErrorCode): boolean =>
+  PERMANENT_INVOCATION_ERRORS.has(code);
 
 /** Recoverable problems reported alongside a successfully parsed agent response. */
 const warningCodeSchema = Schema.Literals([
@@ -89,6 +101,7 @@ export {
   caseVerdictSchema,
   invocationDiagnosticsSchema,
   invocationErrorCodeSchema,
+  isPermanentInvocationError,
   warningCodeSchema,
   type CaseOutcome,
   type InvocationDiagnostics,

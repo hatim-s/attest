@@ -5,6 +5,7 @@ import { observe, ordinaryError } from '../lifecycle.js';
 import {
   CLI_EVENT_SCHEMA_ID,
   CLI_RESULT_SCHEMA_ID,
+  isPermanentInvocationError,
   type BaselineComparison,
   type EvalEvent,
   type EvalFinalResultData,
@@ -24,16 +25,22 @@ import type {
   EvalRunStatus,
   EvalTerminalFailureFactory,
   ExecuteEvalOptions,
+  NormalizedEvalCaseResult,
 } from '../types.js';
 
 /** Builds the shared failure envelope without leaking raw adapter evidence. */
-const defaultTerminalFailure: EvalTerminalFailureFactory = (code, message, details) => ({
+const defaultTerminalFailure: EvalTerminalFailureFactory = (
+  code,
+  message,
+  details,
+  { retryable = true } = {},
+) => ({
   exit_code: code === 'cancelled' ? 130 : 4,
   result: {
     schema: CLI_RESULT_SCHEMA_ID,
     ok: false,
     command: 'eval.run',
-    error: { code, message, retryable: true, details },
+    error: { code, message, retryable, details },
   },
 });
 
@@ -41,7 +48,10 @@ const defaultTerminalFailure: EvalTerminalFailureFactory = (code, message, detai
 type RunResultFacts = {
   run: Readonly<EvalRun>;
   summary: EvalRunSummary;
+  cases: readonly NormalizedEvalCaseResult[];
   failingCases: FailingCaseList;
+  /** Where the JUnit file is, when this run wrote one. */
+  junitPath: string | undefined;
   grading: ReturnType<typeof evaluatePassGates>;
   /** Absent without a baseline, and when the diff could not be made. */
   comparison: { baseline_comparison: BaselineComparison } | undefined;
@@ -58,6 +68,7 @@ const completedResult = ({
   run,
   summary,
   failingCases,
+  junitPath,
   comparison,
   grading,
   warnings = [],
@@ -75,7 +86,7 @@ const completedResult = ({
 
   let additions: { selection?: SelectionResult } & Pick<
     EvalRun['effective_command']['resolved'],
-    'baseline_run_id' | 'junit_path'
+    'baseline_run_id'
   > = {};
 
   const payload = {
@@ -86,6 +97,7 @@ const completedResult = ({
     status: 'completed' as const,
     summary,
     ...comparison,
+    ...(junitPath === undefined ? undefined : { junit_path: junitPath }),
     ...sampledCasesOf(run),
   };
 
@@ -94,9 +106,6 @@ const completedResult = ({
 
   if (run.effective_command.resolved.baseline_run_id !== undefined)
     additions = { ...additions, baseline_run_id: run.effective_command.resolved.baseline_run_id };
-
-  if (run.effective_command.resolved.junit_path !== undefined)
-    additions = { ...additions, junit_path: run.effective_command.resolved.junit_path };
 
   const passResult = { ...payload, ...additions, verdict: 'pass' as const };
 
@@ -165,6 +174,27 @@ const failureMessage = (
   return [...own, ...new Set(messages)].join(' ') || 'Eval run failed.';
 };
 
+/**
+ * Reports whether the same run would end the same way: nothing but its cases failed, and no errored
+ * case could pass on a second try.
+ */
+const isPermanentFailure = (
+  cases: readonly NormalizedEvalCaseResult[],
+  { status, expiredLimitMs, failures }: RunOutcome,
+): boolean => {
+  const errored = cases.filter(({ verdict }) => verdict === 'error');
+
+  return (
+    status === 'failed' &&
+    expiredLimitMs === undefined &&
+    failures.length === 0 &&
+    errored.length > 0 &&
+    errored.every(
+      ({ error_code }) => error_code !== undefined && isPermanentInvocationError(error_code),
+    )
+  );
+};
+
 /** Picks the terminal result envelope for a finished run. */
 const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFinalResultData => {
   const { status } = outcome;
@@ -175,7 +205,7 @@ const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFina
 
   if (status === 'completed') return completedResult({ ...facts, warnings });
 
-  const { run, summary, failingCases, comparison, terminalFailure } = facts;
+  const { run, summary, cases, failingCases, comparison, junitPath, terminalFailure } = facts;
 
   const gateResults =
     facts.grading.passGates.length === 0 ? {} : { pass_gates: facts.grading.passGates };
@@ -186,6 +216,7 @@ const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFina
     status,
     summary,
     ...comparison,
+    ...(junitPath === undefined ? undefined : { junit_path: junitPath }),
     ...sampledCasesOf(run),
     ...failingCases,
   };
@@ -205,6 +236,7 @@ const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFina
     status === 'cancelled' ? 'cancelled' : 'run_failed',
     failureMessage(summary, outcome, run),
     details,
+    isPermanentFailure(cases, outcome) ? { retryable: false } : undefined,
   );
 };
 

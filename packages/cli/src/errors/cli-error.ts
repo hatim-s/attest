@@ -30,6 +30,8 @@ type AttestCliErrorOptions = ErrorOptions & {
   path?: CallerPath;
   hint?: string;
   details?: JsonValue;
+  /** Replaces the catalog's answer when this failure would only repeat. */
+  retryable?: false;
 };
 
 type SerializedCliFailure = {
@@ -43,6 +45,7 @@ class AttestCliError extends AttestError {
   readonly path: CallerPath | undefined;
   readonly hint: string | undefined;
   readonly details: JsonValue | undefined;
+  readonly retryable: false | undefined;
 
   constructor(code: CliErrorCode, message: string, options?: AttestCliErrorOptions) {
     super(code, message, options);
@@ -50,6 +53,7 @@ class AttestCliError extends AttestError {
     this.path = options?.path;
     this.hint = options?.hint;
     this.details = options?.details;
+    this.retryable = options?.retryable;
   }
 }
 
@@ -109,10 +113,7 @@ const serializeCliFailure = (failure: CliFailure): SerializedCliFailure => {
         message: failure.message,
         path: failure.path,
         hint: failure.hint,
-        retryable:
-          failure instanceof LocalError && failure.retryable === false
-            ? false
-            : definition.retryable,
+        retryable: failure.retryable ?? definition.retryable,
         details: failure.details,
       },
       exitCode: definition.exit_code,

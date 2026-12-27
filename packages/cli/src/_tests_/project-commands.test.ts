@@ -483,10 +483,39 @@ describe('project commands', () => {
     const external = await temporaryDirectory('attest-junit-output-');
     const path = join(external, 'report.xml');
 
-    const result = await runJson(root, ['eval', 'run', 'refund', '--junit', path]);
+    const result = await runCommand(root, ['eval', 'run', 'refund', '--junit', path]);
 
     expect(result.exitCode).toBe(0);
+    expect(result.output.join('\n')).toContain(`JUnit file: ${path}`);
     expect(await readFile(path, 'utf8')).toContain('<testsuite');
+  });
+
+  it('says what to do after a run whose cases cannot pass on a second try', async () => {
+    const root = await createFixtureProject({
+      kind: 'mapped_cli',
+      lifecycle: 'per_case',
+      argv: [process.execPath, '-e', '', '{{input/missing}}'],
+      stdout: 'text',
+    });
+
+    const { document, exitCode } = await runJson(root, [
+      'eval',
+      'run',
+      'refund',
+      '--junit',
+      'r.xml',
+    ]);
+
+    expect(exitCode).toBe(4);
+    expect(document).toMatchObject({
+      error: { code: 'run_failed', retryable: false, details: { junit_path: 'r.xml' } },
+    });
+    expect(document).toHaveProperty(
+      'error.hint',
+      expect.stringMatching(
+        /^Another run would fail the same way\. Run `attest show case \S+ --test refund --run \w{26}` /u,
+      ),
+    );
   });
 
   it('inspects runs without creating or changing project-local store files', async () => {

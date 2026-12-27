@@ -7,8 +7,15 @@ import {
 } from '@attest/contracts';
 import { changePhrase } from '@attest/core';
 
-import type { SerializedCliFailure } from '../../errors/cli-error.js';
+import type { RunConfigurationOptions } from '@attest/local/eval';
+
+import {
+  AttestCliError,
+  serializeCliError,
+  type SerializedCliFailure,
+} from '../../errors/cli-error.js';
 import { createCliFailureResult } from '../../output/cli-protocol.js';
+import { toTerminalLine } from '../shared/terminal-text.js';
 import { renderCaseLine } from '../../output/render-case-line.js';
 import { evalEvent, serializeEvalEvent } from './eval-event-stream.js';
 import type { ExecutedRun } from './executed-run.js';
@@ -19,6 +26,25 @@ const failedRunResult = (failure: SerializedCliFailure): EvalFinalResultData =>
     exit_code: failure.exitCode,
     result: createCliFailureResult('eval.run', failure.error),
   });
+
+/** Turns the failure of a run into its final result, with the command that shows the first cause. */
+const terminalRunFailure: RunConfigurationOptions['terminalFailure'] = (
+  code,
+  message,
+  details,
+  options,
+) => {
+  const errored = details?.failing_cases.find(({ verdict }) => verdict === 'error');
+
+  const hint =
+    code === 'run_failed' && details !== undefined && errored !== undefined
+      ? `${options?.retryable === false ? 'Another run would fail the same way. ' : ''}Run \`attest show case ${errored.case_id} --test ${errored.test_id} --run ${details.run_id}\` to see what went wrong.`
+      : undefined;
+
+  return failedRunResult(
+    serializeCliError(new AttestCliError(code, message, { ...options, details, hint })),
+  );
+};
 
 /** Prints a failure as the single `result` event of a JSONL eval stream. */
 const renderEvalFailureEvent = (failure: SerializedCliFailure): string =>
@@ -117,6 +143,7 @@ const renderHumanFinalResult = (
     ...renderFailingCases(run),
     ...(data.result.ok ? data.result.warnings.map(({ message }) => `  Warning: ${message}`) : []),
     ...renderComparison(run),
+    ...(run.junitPath === undefined ? [] : [`JUnit file: ${toTerminalLine(run.junitPath)}`]),
     'Next:',
     ...(first === undefined
       ? []
@@ -129,4 +156,10 @@ const renderHumanFinalResult = (
   ].join('\n');
 };
 
-export { failedRunResult, renderEvalFailureEvent, renderEvalResultLine, renderHumanFinalResult };
+export {
+  failedRunResult,
+  renderEvalFailureEvent,
+  renderEvalResultLine,
+  renderHumanFinalResult,
+  terminalRunFailure,
+};

@@ -23,6 +23,7 @@ type ExecutedRun = FailingCaseList &
     summary: EvalRunSummary;
     selection: SelectionResult | undefined;
     comparison: BaselineComparison | undefined;
+    junitPath: string | undefined;
     pass_gates?: readonly EvalPassGateResult[];
   };
 
@@ -39,6 +40,7 @@ const executedRun = (
       sampled_cases,
       omitted_sampled_cases,
       baseline_comparison,
+      junit_path,
     } = result.result;
 
     return {
@@ -46,6 +48,7 @@ const executedRun = (
       summary,
       selection,
       comparison: baseline_comparison,
+      junitPath: junit_path,
       pass_gates: result.result.pass_gates,
       sampled_cases,
       omitted_sampled_cases,
@@ -59,12 +62,13 @@ const executedRun = (
 
   if (!details.ok) return undefined;
 
-  const { run_id, summary, baseline_comparison, ...lists } = details.value;
+  const { run_id, summary, baseline_comparison, junit_path, ...lists } = details.value;
 
   return {
     runId: run_id,
     summary,
     comparison: baseline_comparison,
+    junitPath: junit_path,
     pass_gates: lists.pass_gates,
     sampled_cases: lists.sampled_cases,
     omitted_sampled_cases: lists.omitted_sampled_cases,
@@ -93,6 +97,7 @@ const withRunDetails = (
     pass_gates: run?.pass_gates?.map((gate) => ({ ...gate, verdict: 'not_evaluated' })),
     summary: completed.data.summary,
     baseline_comparison: run?.comparison,
+    junit_path: run?.junitPath,
     sampled_cases: run?.sampled_cases,
     omitted_sampled_cases: run?.omitted_sampled_cases,
     ...(run === undefined

@@ -89,6 +89,8 @@ type NormalizedEvalCaseResult = {
   completion_index: number;
   outcome: CaseExecution['outcome'];
   verdict: CaseVerdict;
+  /** Why the call failed; absent when the agent replied. */
+  error_code?: InvocationErrorCode;
   started_at: string;
   duration_ms: number;
   metric_results: readonly StoredMetricEvaluation[];
@@ -227,12 +229,14 @@ type EvalTerminalErrorCode = 'cancelled' | 'output_write_failed' | 'run_failed';
 
 /**
  * Builds a terminal eval failure from the caller's canonical public error catalog. A failure before
- * the run was created has no details.
+ * the run was created has no details. `retryable: false` replaces the catalog's answer for a run
+ * that would fail the same way again.
  */
 type EvalTerminalFailureFactory = (
   code: EvalTerminalErrorCode,
   message: string,
   details?: EvalRunFailureDetails,
+  options?: { retryable?: false },
 ) => EvalFinalResultData;
 
 /** Builds one case's environment; resolving `undefined` runs that case without one. */

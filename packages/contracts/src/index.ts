@@ -247,6 +247,7 @@ export {
   invocationDiagnosticsSchema,
   storyTurnReceiptsSchema,
   invocationErrorCodeSchema,
+  isPermanentInvocationError,
   warningCodeSchema,
 } from './eval/execution.js';
 

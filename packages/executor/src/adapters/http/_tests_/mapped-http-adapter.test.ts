@@ -112,7 +112,7 @@ describe('mapped HTTP adapter', () => {
     expect(result).toMatchObject({
       status: 'invocation_error',
       error: {
-        code: 'invalid_envelope',
+        code: 'input_mapping_failed',
         message: '{{input/question}} found nothing in the case input.',
       },
     });

@@ -5,6 +5,7 @@ import { finishWithRelease } from '../../../internal/lifecycle-cause.js';
 import {
   AGENT_PROTOCOL,
   isJsonObject,
+  isPermanentInvocationError,
   isString,
   type AgentRequest,
   type AgentResponse,
@@ -166,6 +167,8 @@ const testFailureHint = (
       return `When the agent is reachable, run \`${command}\`.`;
     case 'http_status':
       return 'Check the URL, method, headers and body that the agent definition sends.';
+    case 'input_mapping_failed':
+      return `Send the input fields that the agent definition reads: run \`${command}\`.`;
     case 'invalid_envelope':
       return transport.kind === 'http' && transport.response_mode === 'attest_envelope'
         ? 'Reply in the Attest agent protocol, or use `attest agent import` for an API with a reply of its own.'
@@ -325,7 +328,9 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
               testFailureHint(options.agent, options.input, code),
               resolved.secrets,
             ),
-      retryable: invocation.error.retryable,
+      retryable: isPermanentInvocationError(invocation.error.code)
+        ? false
+        : invocation.error.retryable,
       details: toJson({
         attempt_count: invocation.attempts.length,
         attempts: invocationAttempts(invocation.attempts),

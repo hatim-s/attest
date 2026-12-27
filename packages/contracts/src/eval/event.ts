@@ -50,6 +50,8 @@ const evalRunFailureDetailsSchema = Schema.Struct({
   status: Schema.Literals(['failed', 'cancelled']),
   summary: evalRunSummarySchema,
   baseline_comparison: Schema.optional(baselineComparisonSchema),
+  /** Present when the run wrote the file before it failed. */
+  junit_path: Schema.optional(Schema.NonEmptyString),
   ...sampledCaseFields,
   ...failingCaseListSchema.fields,
 });

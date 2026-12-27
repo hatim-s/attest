@@ -34,7 +34,7 @@ import {
 } from './eval-selection-options.js';
 import { collectEvalEvents, renderHumanProgress, serializeEvalEvent } from './eval-event-stream.js';
 import { executedRun, withRunDetails } from './executed-run.js';
-import { failedRunResult, renderHumanFinalResult } from './eval-output.js';
+import { failedRunResult, renderHumanFinalResult, terminalRunFailure } from './eval-output.js';
 import {
   createEvalCancelRequest,
   createEvalRunRequest,
@@ -142,8 +142,7 @@ const executeEvalRun = (
       output,
       project,
       signal,
-      terminalFailure: (code, message, details) =>
-        failedRunResult(serializeCliError(new AttestCliError(code, message, { details }))),
+      terminalFailure: terminalRunFailure,
       workingDirectory: context.workingDirectory,
     });
 
