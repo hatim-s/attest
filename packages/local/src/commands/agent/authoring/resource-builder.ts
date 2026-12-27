@@ -110,7 +110,7 @@ const STREAM_BODY_EXAMPLES: Record<StreamFormat, string> = {
   'ai-sdk-ui':
     '{"messages":[{"id":"attest","role":"user","parts":[{"type":"text","text":"{{input}}"}]}]}',
   'anthropic-messages':
-    '{"model":"claude-sonnet-4-6","stream":true,"max_tokens":512,"messages":[{"role":"user","content":"{{input}}"}]}',
+    '{"model":"claude-haiku-5-5","stream":true,"max_tokens":512,"messages":[{"role":"user","content":"{{input}}"}]}',
 };
 
 type StreamTransport = Extract<AgentResource['transport'], { kind: 'stream' }>;

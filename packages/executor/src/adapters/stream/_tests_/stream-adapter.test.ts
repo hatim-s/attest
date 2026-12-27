@@ -768,6 +768,11 @@ it.each([
   },
   {
     format: 'ai-sdk-ui' as const,
+    finish: '{"type":"finish","finishReason":"content-filter"}',
+    code: 'content-filter',
+  },
+  {
+    format: 'ai-sdk-ui' as const,
     finish: '{"type":"abort","reason":"user cancelled"}',
     code: 'abort',
   },

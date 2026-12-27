@@ -3,6 +3,7 @@ import { awaitAbort, withHttpCleanup } from './http-effects.js';
 import { frameRequestHeaders } from './request-headers.js';
 import { AgentInvocationError } from '../../errors.js';
 import type { MaterializedHttpRequest } from './request-template.js';
+import { describeNetworkFailure } from '../../internal/network-failure.js';
 
 // Runtime-reported DNS/connect failures precede dispatch. Opaque or reset errors do not.
 const PRE_DISPATCH_CODES: ReadonlySet<unknown> = new Set([
@@ -132,10 +133,18 @@ const openGuardedResponse = Effect.fn('http.guardedHeaders')(function* (
 
             resume(
               Effect.fail(
-                new AgentInvocationError('network', 'HTTP transport failed.', {
-                  cause: { primary: cause, receipt },
-                  applicationStarted: !preDispatch,
-                }),
+                new AgentInvocationError(
+                  'network',
+                  describeNetworkFailure(
+                    'HTTP transport failed',
+                    cause,
+                    URL.canParse(request.url) ? new URL(request.url).host : undefined,
+                  ),
+                  {
+                    cause: { primary: cause, receipt },
+                    applicationStarted: !preDispatch,
+                  },
+                ),
               ),
             );
           },

@@ -51,7 +51,7 @@ const formats: Record<StreamFormat, StreamEventFormat> = {
     terminal: (event) => ['finish', 'abort'].some((kind) => eventType(event) === kind),
     reason: (event) =>
       eventType(event) === 'abort' ? 'abort' : readJsonPointer(event, '/finishReason'),
-    failures: ['error', 'abort'],
+    failures: ['error', 'abort', 'content-filter'],
     limit: 'length',
     error: (event) =>
       eventType(event) === 'error'

@@ -13,6 +13,7 @@ import type { MaterializedHttpRequest } from './request-template.js';
 import { createResponseBodyCollector } from './response-body-evidence.js';
 import { followHttpRedirects } from './same-origin.js';
 import { resolveSafeHttpUrl } from './url-security.js';
+import { describeNetworkFailure } from '../../internal/network-failure.js';
 
 type HttpClientPolicy = {
   attemptSignal: AbortSignal;
@@ -72,7 +73,11 @@ const readResponseBody = Effect.fn('http.readBody')(function* (
       const next = Effect.tryPromise({
         try: () => iterator.next(),
         catch: (cause) =>
-          new AgentInvocationError('network', 'Mapped HTTP response body failed.', { cause }),
+          new AgentInvocationError(
+            'network',
+            describeNetworkFailure('Mapped HTTP response body failed', cause),
+            { cause },
+          ),
       });
 
       const item = yield* observeBodyRead(next, {
@@ -156,7 +161,11 @@ const requestOnce = Effect.fn('http.requestOnce')(function* (
       connectTimeout: () =>
         new AgentInvocationError('timeout', 'Mapped HTTP connection timed out.'),
       failed: (cause) =>
-        new AgentInvocationError('network', 'Mapped HTTP transport failed.', { cause }),
+        new AgentInvocationError(
+          'network',
+          describeNetworkFailure('Mapped HTTP transport failed', cause, resolved.url.host),
+          { cause },
+        ),
     },
   });
 

@@ -264,6 +264,16 @@ const parseCurlInput = <A>(parse: () => A) =>
       }),
   );
 
+/** Standard request headers that never carry a credential, so naming them would only be noise. */
+const ORDINARY_HEADERS: ReadonlySet<string> = new Set([
+  'accept',
+  'accept-encoding',
+  'accept-language',
+  'cache-control',
+  'content-type',
+  'user-agent',
+]);
+
 /**
  * Names the captured header and query values that the agent file keeps as plain text. No name list
  * knows every credential, so the user gets to check the rest. Values stay out of the warning.
@@ -277,7 +287,10 @@ const literalValueWarnings = (request: HttpRequestTemplate): string[] =>
   ).flatMap(([kind, values]) => {
     const names = Object.entries(values ?? {}).flatMap(([name, value]) =>
       // Quoted, because a query name can hold a line break that would forge a line of the preview.
-      isLiteralTemplateValue(value) ? [JSON.stringify(name)] : [],
+      isLiteralTemplateValue(value) &&
+      !(kind === 'header' && ORDINARY_HEADERS.has(name.toLowerCase()))
+        ? [JSON.stringify(name)]
+        : [],
     );
 
     return names.length === 0

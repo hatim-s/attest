@@ -162,6 +162,20 @@ const consumeResponse = Effect.fn('stream.consume')(function* (
     };
   };
 
+  /** Quotes the received answer. Event redaction cannot reach joined text, so it is left out then. */
+  const textSoFar = (): string => {
+    if ((agent.redaction?.event_pointers?.length ?? 0) > 0) return '';
+
+    const { text } = redactCutText(
+      { text: options.extractTerminal.partial(), cut: 'end' },
+      options.secrets,
+    );
+
+    return text === ''
+      ? ''
+      : ` Text so far: ${JSON.stringify(text.slice(0, RAW_EXCERPT_CHARACTERS))}`;
+  };
+
   const primary = Effect.gen(function* () {
     for (;;) {
       if (signal.aborted)
@@ -210,18 +224,10 @@ const consumeResponse = Effect.fn('stream.consume')(function* (
     if (terminal !== undefined)
       return yield* tryOwned(AgentInvocationError, () => completed(terminal));
 
-    const partial =
-      (agent.redaction?.event_pointers?.length ?? 0) > 0
-        ? ''
-        : redactCutText({ text: options.extractTerminal.partial(), cut: 'end' }, options.secrets)
-            .text;
-
     return yield* Effect.fail(
       new AgentInvocationError(
         'invalid_envelope',
-        partial === ''
-          ? 'Streaming response closed without a terminal result.'
-          : `Streaming response closed without a terminal result. Text so far: ${JSON.stringify(partial.slice(0, RAW_EXCERPT_CHARACTERS))}`,
+        `Streaming response closed without a terminal result.${textSoFar()}`,
       ),
     );
   });
@@ -229,12 +235,16 @@ const consumeResponse = Effect.fn('stream.consume')(function* (
   return yield* primary.pipe(
     Effect.mapError(
       (failure) =>
-        new AgentInvocationError(failure.code, failure.message, {
-          cause: failure,
-          // A read failure cannot establish that dispatch did not reach the peer.
-          applicationStarted: true,
-          rawExcerpt: createRawExcerpt(evidence.text),
-        }),
+        new AgentInvocationError(
+          failure.code,
+          failure.code === 'network' ? `${failure.message}${textSoFar()}` : failure.message,
+          {
+            cause: failure,
+            // A read failure cannot establish that dispatch did not reach the peer.
+            applicationStarted: true,
+            rawExcerpt: createRawExcerpt(evidence.text),
+          },
+        ),
     ),
   );
 });

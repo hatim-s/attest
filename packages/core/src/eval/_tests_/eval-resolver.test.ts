@@ -259,7 +259,7 @@ describe('eval resolver', () => {
       ),
     };
     expect(() => resolveEvalRun(refreshHashes(project), request(), options)).toThrow(
-      'Eval worker directories require native_cli agents.',
+      'Eval worker directories require foreground CLI agents.',
     );
   });
 

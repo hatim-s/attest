@@ -9,6 +9,7 @@ import {
   type WebSocketCloseFrame,
 } from './websocket-frame.js';
 import { openWebSocketHandshake } from './websocket-handshake.js';
+import { describeNetworkFailure } from '../../internal/network-failure.js';
 
 type WebSocketClose = { clean: boolean; code?: number; reason?: string };
 
@@ -88,7 +89,11 @@ class WebSocketConnection {
     });
     socket.once('error', (error) =>
       this.fail(
-        new AgentInvocationError('network', 'WebSocket connection failed.', { cause: error }),
+        new AgentInvocationError(
+          'network',
+          describeNetworkFailure('WebSocket connection failed', error),
+          { cause: error },
+        ),
       ),
     );
     socket.once('close', () => {
