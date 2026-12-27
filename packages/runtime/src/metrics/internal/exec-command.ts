@@ -10,7 +10,7 @@ import {
   spawnInProcessGroup,
 } from '@attest/executor/invoke';
 import type { CommandMetricDefinition } from '../metric-definitions.js';
-import { abortReasonOf, composeAbortSignal } from './abort-signal.js';
+import { abortReasonOf, composeAbortSignal } from '../../internal/abort-signal.js';
 import {
   abortedMetricError,
   appendStderr,

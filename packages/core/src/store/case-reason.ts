@@ -1,4 +1,10 @@
-import { CASE_REASON_LIMIT, isJsonArray, isJsonObject, isString } from '@attest/contracts';
+import {
+  CASE_REASON_LIMIT,
+  isJsonArray,
+  isJsonObject,
+  isString,
+  type JsonValue,
+} from '@attest/contracts';
 import { formatScore } from '../records/format-score.js';
 import type { StoredStoryTurn } from './internal/record-schema.js';
 import type { CaseRecord, StoredMetricEvaluation } from './types.js';
@@ -16,6 +22,8 @@ type CaseReasonEvidence =
 
 /** Keeps room for the stderr line, which usually names the real cause. */
 const ERROR_MESSAGE_LIMIT = 160;
+
+const COMPARISON_VALUE_LIMIT = 60;
 
 const UNKNOWN_REASON = 'No failed check was recorded.';
 
@@ -65,17 +73,82 @@ const describeError = (code: string, message: string, stderr: string | undefined
     : `${clip(error, ERROR_MESSAGE_LIMIT)} (stderr: ${line})`;
 };
 
+/** Shortens a JSON snippet at a token boundary, keeping strings quoted. */
+const displayComparisonValue = (value: JsonValue): string => {
+  const json = JSON.stringify(value);
+
+  if (json.length <= COMPARISON_VALUE_LIMIT) return json;
+
+  const quote = isString(value) ? '"' : '';
+  const budget = COMPARISON_VALUE_LIMIT - 3 - quote.length;
+  let head = '';
+
+  for (const [token] of json.matchAll(/\\(?:u[0-9a-f]{4}|.)|[\s\S]/giu)) {
+    if (head.length + token.length > budget) break;
+    head += token;
+  }
+
+  return head + '...' + quote;
+};
+
+/** Names the child that matched a negated check. */
+const forbiddenMatch = (match: JsonValue): string => {
+  if (isJsonObject(match)) {
+    const { equals, contains } = match;
+    const operator = equals === undefined ? 'contains' : 'equals';
+    const check = equals ?? contains;
+
+    if (isJsonObject(check) && isString(check.path)) {
+      const value = check.value === undefined ? check.value_from : check.value;
+
+      if (value !== undefined) return `${check.path} ${operator} ${displayComparisonValue(value)}`;
+    }
+  }
+
+  return displayComparisonValue(match);
+};
+
+/** Formats only stored, already redacted comparison values. */
+const checkReason = (check: JsonValue): string[] => {
+  if (!isJsonObject(check) || check.passed !== false) return [];
+  const { comparison } = check;
+
+  if (
+    isJsonObject(comparison) &&
+    isString(comparison.path) &&
+    comparison.actual !== undefined &&
+    comparison.expected !== undefined
+  ) {
+    const actual = displayComparisonValue(comparison.actual);
+    const expected = displayComparisonValue(comparison.expected);
+    const location = comparison.path === '$.output' ? '' : `at ${comparison.path}: `;
+
+    const message =
+      comparison.operator === 'contains'
+        ? `${actual} does not contain ${expected}`
+        : `expected ${expected}, got ${actual}`;
+
+    return [location + message];
+  }
+
+  if (check.match !== undefined) return [`forbidden match: ${forbiddenMatch(check.match)}`];
+
+  if (isJsonArray(check.children)) {
+    const reasons = check.children.flatMap(checkReason);
+
+    return check.combinator === 'any' ? [`none matched (${reasons.join('; ')})`] : reasons;
+  }
+
+  return [isString(check.reason) ? check.reason : 'failed'];
+};
+
 /** Lists why each failed check of an assertion metric failed, in check order. */
 const failedCheckReasons = (metric: Pick<StoredMetricEvaluation, 'details'>): string[] => {
   const { details } = metric;
 
   if (!isJsonObject(details) || !isJsonArray(details.checks)) return [];
 
-  return details.checks.flatMap((check) =>
-    isJsonObject(check) && check.passed === false
-      ? [isString(check.reason) ? check.reason : 'failed']
-      : [],
-  );
+  return details.checks.flatMap(checkReason);
 };
 
 /** Reads what a metric command that failed printed. The runner keeps it already redacted. */
@@ -159,12 +232,12 @@ const describeTurns = (
     });
 
 const describeCase = (evidence: CaseReasonEvidence): string => {
-  const { stderrExcerpt, lifecycleError, storyEvidence } = evidence.diagnostics;
+  const { stderrExcerpt, lifecycleError, storyTurns } = evidence.diagnostics;
 
   if (evidence.outcome === 'completed' && lifecycleError !== undefined)
     return `lifecycle: ${lifecycleError}`;
 
-  const turns = storyEvidence === undefined ? [] : describeTurns(storyEvidence, evidence);
+  const turns = storyTurns === undefined ? [] : describeTurns(storyTurns, evidence);
 
   if (turns.length > 0) return turns.join('; ');
 

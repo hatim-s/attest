@@ -25,10 +25,18 @@ const testPassGateSchema = Schema.Struct({
   maximum_failed_cases: Schema.optional(nonnegativeIntegerSchema),
 });
 
+const writerAgentSchema = Schema.Struct({ agent_id: resourceIdSchema });
+
 /** Selects a writer resource or a provider-qualified model for generated turns. */
 const turnWriterSchema = Schema.Union([
-  Schema.Struct({ agent_id: resourceIdSchema }),
-  Schema.Struct({ model: Schema.String.check(Schema.isPattern(/^\S+\/\S+$/u)) }),
+  writerAgentSchema,
+  Schema.Struct({
+    model: Schema.String.check(
+      Schema.isPattern(/^(?:anthropic|openai)\/\S+$/u, {
+        message: 'use anthropic/<model> or openai/<model>',
+      }),
+    ),
+  }),
 ]);
 
 type TurnWriter = typeof turnWriterSchema.Type;

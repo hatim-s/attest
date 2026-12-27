@@ -22,6 +22,9 @@ const caseOutcomeSchema = Schema.Literals([
  */
 const invocationErrorCodeSchema = Schema.Literals([
   'spawn_failed',
+  'missing_credentials',
+  'invalid_model',
+  'provider_error',
   'timeout',
   'output_cap_exceeded',
   'nonzero_exit',
@@ -41,14 +44,12 @@ const warningCodeSchema = Schema.Literals([
   'process_observer_missing',
 ]);
 
-const storyTurnsSchema = Schema.optional(
-  Schema.Array(
-    Schema.Struct({
-      ...storyTurnIdentitySchema.fields,
-      verdict: Schema.Literals(['pass', 'fail', 'error']),
-      path: Schema.NonEmptyString,
-    }),
-  ),
+const storyTurnReceiptsSchema = Schema.Array(
+  Schema.Struct({
+    ...storyTurnIdentitySchema.fields,
+    verdict: Schema.Literals(['pass', 'fail', 'error']),
+    path: Schema.NonEmptyString,
+  }),
 );
 
 /**
@@ -56,7 +57,6 @@ const storyTurnsSchema = Schema.optional(
  * so a hostile hook or sandbox cannot grow a stored record without bound.
  */
 const invocationDiagnosticsSchema = stripStruct({
-  storyTurns: storyTurnsSchema,
   stderrExcerpt: Schema.optional(Schema.String),
   exitCode: Schema.optional(safeIntegerSchema),
   httpStatus: Schema.optional(safeIntegerSchema),
@@ -79,7 +79,7 @@ type InvocationErrorCode = typeof invocationErrorCodeSchema.Type;
 type WarningCode = typeof warningCodeSchema.Type;
 
 export {
-  storyTurnsSchema,
+  storyTurnReceiptsSchema,
   caseOutcomeSchema,
   invocationDiagnosticsSchema,
   invocationErrorCodeSchema,

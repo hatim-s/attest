@@ -345,7 +345,7 @@ test('concurrent identical judge cases share one provider call', async () => {
   ]);
 
   expect(provider.requests).toHaveLength(1);
-  expect([first?.[0]?.judgeIo, second?.[0]?.judgeIo]).toMatchObject([
+  expect([first?.metrics[0]?.judgeIo, second?.metrics[0]?.judgeIo]).toMatchObject([
     { cache: 'miss' },
     { cache: 'coalesced' },
   ]);
@@ -416,7 +416,7 @@ test('a case that never started is stored as redacted as one that ran', async ()
     );
 
     const stored = await executeB2(store.runs.getCase(run.run_id, 'token-test', 'token-case'));
-    expect(stored.request.input).toEqual({ token: REDACTED, note: `use ${REDACTED}` });
+    expect(stored.request?.input).toEqual({ token: REDACTED, note: `use ${REDACTED}` });
     expect(stored).toMatchObject({ errorMessage: `Rejected ${REDACTED} and ${REDACTED}.` });
   } finally {
     await store.close();

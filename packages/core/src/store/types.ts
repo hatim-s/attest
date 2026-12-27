@@ -125,6 +125,7 @@ interface RunStore extends RunSource {
     runId: string,
     execution: unknown,
     evaluations: unknown,
+    effectiveInputHash?: string,
   ): Effect.Effect<void, StoreError>;
   finalizeRun(
     runId: string,

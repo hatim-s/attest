@@ -28,7 +28,7 @@ it('scores and stores each turn before continuing, preserves a failed first turn
     ]);
 
     const completed = completedCases(run.output)[0]!.data;
-    const turns = completed.story_turns!;
+    const turns = completed.turn_receipts!;
     expect(run.exitCode).toBe(id === 'repair' ? 1 : 4);
     expect(completed.verdict).toBe(id === 'repair' ? 'fail' : 'error');
     expect(turns.map((turn) => turn.verdict)).toEqual(
@@ -36,7 +36,7 @@ it('scores and stores each turn before continuing, preserves a failed first turn
     );
     const show = await runJson(root, ['show', 'run', completed.run_id]);
     expect(show.document).toMatchObject({
-      result: { resource: { stories: [{ case_id: id, story_turns: turns }] } },
+      result: { resource: { stories: [{ case_id: id, turn_receipts: turns }] } },
     });
 
     if (id === 'broken') continue;
@@ -83,10 +83,12 @@ it('grades only the first turn for each selected story and saves its single turn
 
   for (const { data } of completed) {
     expect(await readFile(join(root, data.case_id + '.log'), 'utf8')).toBe('first\n');
-    expect(data.story_turns).toMatchObject([{ turn_id: 'first', turn_index: 0, verdict: 'fail' }]);
+    expect(data.turn_receipts).toMatchObject([
+      { turn_id: 'first', turn_index: 0, verdict: 'fail' },
+    ]);
 
     const receipt: unknown = JSON.parse(
-      await readFile(join(root, data.story_turns![0]!.path), 'utf8'),
+      await readFile(join(root, data.turn_receipts![0]!.path), 'utf8'),
     );
 
     expect(receipt).toMatchObject({
@@ -102,7 +104,7 @@ it('grades only the first turn for each selected story and saves its single turn
     result: {
       resource: {
         labels: { first_turn_only: 'true' },
-        stories: completed.map(() => ({ story_turns: [{ turn_id: 'first' }] })),
+        stories: completed.map(() => ({ turn_receipts: [{ turn_id: 'first' }] })),
       },
     },
   });
@@ -119,9 +121,9 @@ it('records a grader outage before stopping only that story and continues after 
   expect(run.exitCode).toBe(4);
   expect(outage.verdict).toBe('error');
   expect(await readFile(join(root, 'outage.log'), 'utf8')).toBe('first\n');
-  expect(outage.story_turns).toHaveLength(1);
+  expect(outage.turn_receipts).toHaveLength(1);
   expect(
-    JSON.parse(await readFile(join(root, outage.story_turns![0]!.path), 'utf8')),
+    JSON.parse(await readFile(join(root, outage.turn_receipts![0]!.path), 'utf8')),
   ).toMatchObject({
     verdict: 'error',
     metrics: [
@@ -129,15 +131,15 @@ it('records a grader outage before stopping only that story and continues after 
       { metricName: 'second', status: 'evaluated', pass: true },
     ],
   });
-  expect(split.story_turns?.map((turn) => turn.verdict)).toEqual(['fail', 'pass', 'pass']);
-  expect(JSON.parse(await readFile(join(root, split.story_turns![0]!.path), 'utf8'))).toMatchObject(
-    {
-      metrics: [
-        { status: 'evaluated', pass: false },
-        { status: 'evaluated', pass: true },
-      ],
-    },
-  );
+  expect(split.turn_receipts?.map((turn) => turn.verdict)).toEqual(['fail', 'pass', 'pass']);
+  expect(
+    JSON.parse(await readFile(join(root, split.turn_receipts![0]!.path), 'utf8')),
+  ).toMatchObject({
+    metrics: [
+      { status: 'evaluated', pass: false },
+      { status: 'evaluated', pass: true },
+    ],
+  });
 }, 30_000);
 
 it('keeps structured inputs intact and applies a metric override for just one turn', async () => {
@@ -203,17 +205,29 @@ it('stores a writer error on its turn while a concurrent story passes', async ()
   ]);
   expect(await readFile(join(root, 'writer-broken.log'), 'utf8')).toBe('first\npaint\n');
   const failed = completed.find(({ data }) => data.case_id === 'writer-broken')?.data;
-  const finalTurn = failed?.story_turns?.at(-1);
+  const finalTurn = failed?.turn_receipts?.at(-1);
 
   expect(finalTurn).toMatchObject({ turn_id: 'keep', turn_index: 2, verdict: 'error' });
-  expect(JSON.parse(await readFile(join(root, finalTurn!.path), 'utf8'))).toMatchObject({
-    generated: { status: 'failed', writer: { agent_id: 'customer' } },
+
+  const receipt: unknown = JSON.parse(await readFile(join(root, finalTurn!.path), 'utf8'));
+
+  expect(receipt).toMatchObject({
+    ended_by: 'writer_error',
+    expected: 'private-2',
+    generated: { writer: { agent_id: 'customer' } },
     error: {
       code: 'invalid_envelope',
       message: 'Turn writer customer failed for turn keep: Scripted writer outage',
     },
-    execution: { diagnostics: { stderrExcerpt: 'customer model is offline\n' } },
+    diagnostics: { stderrExcerpt: 'customer model is offline\n' },
   });
+
+  expect(receipt).not.toHaveProperty('execution.request');
+  expect(receipt).not.toHaveProperty('input');
+  const detail = await runJson(root, ['show', 'case', 'writer-broken']);
+
+  expect(detail.document).toHaveProperty('result.resource.expected', 'private-2');
+  expect(detail.document).not.toHaveProperty('result.resource.input');
 
   const reason =
     'turn "keep": invalid_envelope: Turn writer customer failed for turn keep: Scripted writer outage (stderr: customer model is offline)';
@@ -245,6 +259,18 @@ it('rejects a missing writer before dispatch and accepts the repair as a command
 
   await expect(readFile(join(root, 'repair.log'))).rejects.toHaveProperty('code', 'ENOENT');
 
+  const firstOnly = await runCommand(root, [
+    'eval',
+    'run',
+    'refund',
+    '--first-turn-only',
+    '--output',
+    'jsonl',
+  ]);
+
+  expect(firstOnly.exitCode).toBe(1);
+  expect(completedCases(firstOnly.output)[0]?.data.turn_receipts).toHaveLength(1);
+
   const edited = await runJson(root, ['test', 'edit', '--from-json', '-'], {
     stdin: JSON.stringify({
       schema: 'attest.command-request',
@@ -256,6 +282,14 @@ it('rejects a missing writer before dispatch and accepts the repair as a command
 
   expect(edited.exitCode).toBe(0);
   expect((await runJson(root, ['project', 'validate'])).exitCode).toBe(0);
+
+  expect((await runJson(root, ['agent', 'rename', 'customer', 'shopper'])).exitCode).toBe(0);
+  expect((await runJson(root, ['test', 'show', 'refund'])).document).toMatchObject({
+    result: { resource: { turn_writer: { agent_id: 'shopper' } } },
+  });
+  expect((await runJson(root, ['agent', 'remove', 'shopper', '--yes'])).document).toMatchObject({
+    error: { code: 'project_invalid', details: { dependent_test_ids: ['refund'] } },
+  });
 });
 
 it('hides a value bound to the turn writer from turns recorded before the writer runs', async () => {
@@ -285,7 +319,7 @@ it('hides a value bound to the turn writer from turns recorded before the writer
       '--env',
       'KEY=STORY_WRITER_KEY',
     ],
-    ['metric', 'add', 'answered', '--preset', 'output-contains', '--value', '"the key"'],
+    ['metric', 'add', 'reply', '--preset', 'output-equals', '--value-from', '$.input', '--yes'],
     [
       'test',
       'add',
@@ -295,7 +329,7 @@ it('hides a value bound to the turn writer from turns recorded before the writer
       '--turn-writer-agent',
       'customer',
       '--metric',
-      'answered',
+      'reply',
     ],
     ['test', 'case', 'add', 'talk', '--id', 'one', '--input', '"Hi"', '--turn', turn],
   ]) {
@@ -305,8 +339,8 @@ it('hides a value bound to the turn writer from turns recorded before the writer
 
   const run = await runCommand(root, ['eval', 'run', 'talk', '--output', 'jsonl']);
   const [completed] = completedCases(run.output);
-  const receipts = completed?.data.story_turns ?? [];
-  expect(receipts).toHaveLength(2);
+  const receipts = completed?.data.turn_receipts ?? [];
+  expect(receipts, run.output.join('\n')).toHaveLength(2);
 
   for (const { path } of receipts) {
     const stored = await readFile(join(root, path), 'utf8');
@@ -316,4 +350,84 @@ it('hides a value bound to the turn writer from turns recorded before the writer
 
   const database = await readFile(join(root, '.attest/runs.db'));
   expect(database.includes(secret)).toBe(false);
+});
+
+it('redacts a metric secret echoed through the next turn and keeps the corrections', async () => {
+  const secret = 'story-metric-secret-4417';
+  vi.stubEnv('STORY_METRIC_KEY', secret);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const root = await createEmptyProject();
+  await writeFile(
+    join(root, 'echo.mjs'),
+    `
+import { readFileSync } from 'node:fs';
+const { protocol, input, story } = JSON.parse(readFileSync(0, 'utf8'));
+if (story.corrections.length) throw new Error('Received duplicate corrections.');
+console.log(JSON.stringify({ protocol, output: input }));`,
+  );
+  await writeFile(
+    join(root, 'corrections.mjs'),
+    `
+console.log(JSON.stringify({ score: 1, pass: true,
+  corrections: [{ id: 'retry', instruction: process.env.KEY }] }));`,
+  );
+  const argv = (file: string) => JSON.stringify([process.execPath, file]);
+
+  for (const args of [
+    ['agent', 'add', 'echo', '--argv-json', argv('./echo.mjs')],
+    [
+      'metric',
+      'add',
+      'feedback',
+      '--preset',
+      'command',
+      '--argv-json',
+      argv('./corrections.mjs'),
+      '--env',
+      'KEY=STORY_METRIC_KEY',
+      '--yes',
+    ],
+    ['metric', 'add', 'exact', '--preset', 'output-equals', '--value-from', '$.expected', '--yes'],
+    ['test', 'add', 'talk', '--agent', 'echo', '--metric', 'feedback', '--metric', 'exact'],
+    [
+      'test',
+      'case',
+      'add',
+      'talk',
+      '--id',
+      'one',
+      '--input',
+      '"Hi"',
+      '--expected',
+      '"Hi"',
+      '--turn',
+      JSON.stringify({ id: 'next', input: 'Try again', expected: 'Ok' }),
+    ],
+  ]) {
+    const setup = await runJson(root, args);
+    expect(setup.exitCode, JSON.stringify(setup.document)).toBe(0);
+  }
+
+  const run = await runJson(root, ['eval', 'run', 'talk', '--junit', 'result.xml']);
+  const details = await runJson(root, ['show', 'case', 'one']);
+  expect(run.exitCode).toBe(1);
+  expect(details.exitCode).toBe(0);
+
+  const correction = { id: 'retry', instruction: '[REDACTED]' };
+  expect(details.document).toHaveProperty('result.resource.turns.0.metrics.0.corrections', [
+    correction,
+  ]);
+  expect(details.document).toHaveProperty('result.resource.turns.1.metrics.0.corrections', [
+    correction,
+  ]);
+
+  for (const evidence of [
+    JSON.stringify(run.document),
+    JSON.stringify(details.document),
+    await readFile(join(root, 'result.xml'), 'utf8'),
+  ]) {
+    expect(evidence).not.toContain(secret);
+  }
 });

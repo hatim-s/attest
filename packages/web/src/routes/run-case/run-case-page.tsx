@@ -37,12 +37,15 @@ const SHOWN_FIELDS = new Set(['protocol', 'output', 'error', 'artifacts', 'trace
 
 /** The case's input, answer and checks. */
 const caseExchange = (record: CaseRecord): Exchange => {
-  const { metrics, expectedMetrics } = record;
+  const { request, metrics, expectedMetrics } = record;
   const output = caseOutput(record);
 
   // Checks run on an output, so a case without one has none that could have run.
   return {
-    input: record.request.input,
+    input:
+      request === null
+        ? { kind: 'none', why: 'No input. The turn writer did not produce one.' }
+        : { kind: 'value', value: request.input },
     output,
     metrics,
     expectedMetrics: output.kind === 'value' ? expectedMetrics : [],

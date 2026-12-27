@@ -28,13 +28,15 @@ import { finishWithRelease } from '../../internal/lifecycle-cause.js';
 import { LocalError } from '../../errors/index.js';
 import {
   redactAgentRequest,
+  redactCaseDefinition,
   redactInvocation,
   sensitiveFieldValues,
 } from '../agent/adapter/evidence-redaction.js';
 import { caseExecutionFrom, createEvalAgentInvocation } from './eval-agent-invocation.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 import { createEvalMetricEvaluator } from './eval-metric-runner.js';
-import { generateTurn, resolveWriterSecrets } from './eval-turn-writer.js';
+import { resolveBoundSecrets } from './eval-bound-secrets.js';
+import { generateTurn } from './eval-turn-writer.js';
 import { executeStory } from './eval-story.js';
 import { createEvalLifecycle } from './eval-lifecycle.js';
 
@@ -139,6 +141,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
 
       const { invocation, secrets: invocationSecrets } = yield* agentInvocation.invoke(request, {
         agent: payload.agent,
+        role: 'tested',
         attemptTimeoutMs: payload.attempt_timeout_ms,
         sandboxArtifactSegment:
           story === undefined
@@ -169,21 +172,31 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
         ...sensitiveFieldValues(parseWithSchemaSync(Schema.Json, payload.case)),
       ];
 
-      let execution = yield* caseExecutionFrom(redactInvocation(invocation, secrets), {
-        ...base,
-        request: redactAgentRequest(request, secrets),
-      });
+      const redactExecution = (values: readonly string[]) =>
+        caseExecutionFrom(redactInvocation(invocation, values), {
+          ...base,
+          request: redactAgentRequest(request, values),
+        }).pipe(
+          Effect.map((execution): CaseExecution => {
+            const redacted = {
+              ...execution,
+              diagnostics: {
+                ...execution.diagnostics,
+                caseDefinition: redactCaseDefinition(payload.case, values),
+              },
+            };
 
-      outcome = execution.outcome;
+            if (redacted.diagnostics.sandboxCleanupConfirmed !== false) return redacted;
 
-      if (execution.diagnostics.sandboxCleanupConfirmed === false) {
-        const uncertainCleanup = appendLifecycleFailure(
-          { execution, metrics: [] },
-          new LocalError('run_failed', 'Vercel sandbox cleanup was not confirmed.'),
+            return appendLifecycleFailure(
+              { execution: redacted, metrics: [] },
+              new LocalError('run_failed', 'Vercel sandbox cleanup was not confirmed.'),
+            ).execution;
+          }),
         );
 
-        execution = uncertainCleanup.execution;
-      }
+      let execution = yield* redactExecution(secrets);
+      outcome = execution.outcome;
 
       yield* recoverOrdinary(
         Effect.gen(function* () {
@@ -199,14 +212,25 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
         (error) => Effect.fail(new EvalCaseStageError('after_agent', execution, [], error)),
       );
 
-      const metrics = yield* metricEvaluator.evaluate({
-        environment: context.environment,
-        original,
-        payload,
-        runId,
-        secrets,
-        signal,
-      });
+      const {
+        metrics,
+        corrections,
+        secrets: gradingSecrets,
+      } = yield* recoverOrdinary(
+        metricEvaluator.evaluate({
+          environment: context.environment,
+          original,
+          payload,
+          runId,
+          secrets,
+          signal,
+        }),
+        (error) => Effect.fail(new EvalCaseStageError('after_agent', execution, [], error)),
+      );
+
+      if (story !== undefined && gradingSecrets.some((value) => !secrets.includes(value))) {
+        execution = yield* redactExecution(gradingSecrets);
+      }
 
       yield* recoverOrdinary(
         Effect.gen(function* () {
@@ -229,7 +253,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
           ? original.response.output
           : undefined;
 
-      return { execution, metrics, output, secrets };
+      return { execution, metrics, output, secrets: gradingSecrets, corrections };
     });
 
     return yield* Effect.uninterruptibleMask((restore) =>
@@ -256,7 +280,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
                 runId,
                 payload,
                 turns: run.snapshot.first_turn_only ? [] : payload.case.story.turns,
-                writerSecrets: yield* resolveWriterSecrets(payload.turnWriter, projectRoot),
+                writerSecrets: yield* resolveBoundSecrets(payload.turnWriter, projectRoot),
                 runTurn,
                 writeTurn: (turnId, index, input, secrets) => {
                   const writer = payload.turnWriter;

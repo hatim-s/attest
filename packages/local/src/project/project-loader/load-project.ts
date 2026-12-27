@@ -130,13 +130,6 @@ const loadProject = Effect.fn('loadProject')(function* (
           ? reported[0].message
           : 'Project files are invalid.',
         reported,
-        {
-          hint: diagnostics.some(
-            ({ code, path }) => code === 'schema_invalid' && path?.endsWith('/story/edits'),
-          )
-            ? 'Rename story.edits to story.turns.'
-            : undefined,
-        },
       ),
     );
   }

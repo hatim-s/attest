@@ -1,6 +1,7 @@
 import type * as Effect from 'effect/Effect';
 import type { JsonValue, MetricRequest } from '@attest/contracts';
 
+import type { ModelCallOptions } from '../../model-call/model-call-policy.js';
 import type { JudgeOutcome } from './judge-outcome-schema.js';
 
 /** Describes the case-local evidence sent across the provider-agnostic judge boundary. */
@@ -11,13 +12,13 @@ type JudgeRequest = {
     input: JsonValue;
     output: JsonValue | undefined;
     expected: JsonValue | undefined;
-    turns?: NonNullable<MetricRequest['case']['story']>['turns'];
+    history?: NonNullable<MetricRequest['case']['story']>['history'];
     traceSummary: string | undefined;
   };
 };
 
 /** Lets provider adapters own cancellation and deadlines without leaking SDK types into metric semantics. */
-type JudgeCallOptions = { signal?: AbortSignal; timeoutMs?: number };
+type JudgeCallOptions = ModelCallOptions;
 
 /**
  * Provider-agnostic judge boundary: one rubric scoring call. Kept SDK-free so adapters are swappable

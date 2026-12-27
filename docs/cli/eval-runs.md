@@ -81,8 +81,8 @@ prints every turn in order, with its own input, output and metrics, and names th
 generated turn. Without `--run` it reads the newest run that has the case. When several tests in that
 run have the case id, it exits 2 and lists the test ids to pass to `--test`.
 
-A run does not store expected values, so `show case` reads them from the project. If the test or
-dataset file changed since the run, `expected_state` is `unconfirmed` and no value is printed.
+Runs store redacted case definitions, including expected values. Older runs without a stored
+definition display a warning.
 
 `latest` is the newest finished run. `show run`, `show case --run`, `report`, `diff` and
 `cloud upload` accept it in place of a run id.
