@@ -43,7 +43,7 @@ in an error has the same list in `error.details`, next to `run_id`, `status` and
   "test_id": "smoke",
   "case_id": "refund",
   "verdict": "error",
-  "metrics": [{ "name": "answer", "status": "error" }],
+  "metrics": [{ "name": "answer", "status": "error", "kind": "skipped_no_output" }],
   "reason": "nonzero_exit: CLI agent exited with code 1 (stderr: KeyError: 'boom')"
 }
 ```
@@ -69,11 +69,13 @@ attest show case refund-basic --test refund --run 01ARZ3NDEKTSV4RRFFQ69G5FAV --o
 ```
 
 `show run` prints the counts and the cases that did not pass, each with its verdict, scores and
-reason. JSON adds the duration. `--cases all` includes the passing cases. The output holds up to 100
-cases, and `omitted_cases` counts the rest.
+reason, in the order the run selected them. JSON adds the duration. `--cases all` includes the passing
+cases. The output holds up to 100 cases, and `omitted_cases` counts the rest. A metric that was
+skipped because the agent gave no output is left out of the printed scores. JSON lists it with
+`"kind": "skipped_no_output"`.
 
 `show case` prints the input, expected value, output or error, stderr excerpt, metrics with their
-rationale and failed checks, and a trace summary. For a [story](./tests-and-datasets.md#stories) it
+rationale, failed checks and the stderr of a crashed metric command, and a trace summary. For a [story](./tests-and-datasets.md#stories) it
 prints every turn in order, with its own input, output and metrics, and names the writer of a
 generated turn. Without `--run` it reads the newest run that has the case. When several tests in that
 run have the case id, it exits 2 and lists the test ids to pass to `--test`.

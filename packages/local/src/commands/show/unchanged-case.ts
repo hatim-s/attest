@@ -1,14 +1,8 @@
-import {
-  EVAL_RUN_SCHEMA_ID,
-  evalRunSchema,
-  parseWithSchema,
-  type JsonValue,
-  type TestCase,
-} from '@attest/contracts';
+import type { JsonValue, TestCase } from '@attest/contracts';
 import type { CaseRecord, RunRecord } from '@attest/core';
-import * as Schema from 'effect/Schema';
 
 import type { LoadedProject } from '../../project/project-loader/index.js';
+import { recordedEvalRun } from './recorded-eval-run.js';
 
 /**
  * Finds the authored case, only when the content hashes prove its file has not changed since the
@@ -19,11 +13,10 @@ const unchangedCase = (
   run: RunRecord,
   record: CaseRecord,
 ): TestCase | undefined => {
-  if (run.schemaId !== EVAL_RUN_SCHEMA_ID) return undefined;
-  const parsed = parseWithSchema(Schema.fromJsonString(evalRunSchema), run.configJson);
+  const recorded = recordedEvalRun(run);
 
-  if (!parsed.ok) return undefined;
-  const { resource_hashes, selected_cases } = parsed.value.snapshot;
+  if (recorded === undefined) return undefined;
+  const { resource_hashes, selected_cases } = recorded.snapshot;
 
   const source = selected_cases.find(
     ({ test_id, case_id }) => test_id === record.suiteName && case_id === record.caseId,
