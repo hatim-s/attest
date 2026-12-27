@@ -1,4 +1,5 @@
 import {
+  isJsonArray,
   isJsonObject,
   isString,
   type AgentErrorResponse,
@@ -16,6 +17,7 @@ import {
   redactTransportText,
   type InvocationResult,
 } from '@attest/executor/invoke';
+import type { MetricContext } from '@attest/runtime';
 
 import { REDACTED, isSensitiveFieldName } from '../../../internal/redaction.js';
 
@@ -466,6 +468,60 @@ const redactStoredAttempt = (
       };
 };
 
+/**
+ * Replaces secret values in JSON text and keys but keeps fields that only have a sensitive name.
+ * A model must still see `{ "token": "ok" }` to judge it; it never needs a bound credential.
+ */
+const redactSecretText = (value: JsonValue, secrets: readonly string[]): JsonValue => {
+  if (isString(value)) return redactTransportText(value, secrets);
+
+  if (isJsonArray(value)) return value.map((item) => redactSecretText(item, secrets));
+
+  if (!isJsonObject(value)) return value;
+  const names = redactNames(Object.keys(value), secrets);
+
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      names.get(key) ?? REDACTED,
+      redactSecretText(item, secrets),
+    ]),
+  );
+};
+
+/** Copies a metric context for a judge, whose prompt goes to a model provider. */
+const redactJudgeContext = (context: MetricContext, secrets: readonly string[]): MetricContext => {
+  const caseDefinition: Draft<MetricContext['caseDefinition']> = {
+    ...context.caseDefinition,
+    input: redactSecretText(context.caseDefinition.input, secrets),
+  };
+
+  if (caseDefinition.expected !== undefined)
+    caseDefinition.expected = redactSecretText(caseDefinition.expected, secrets);
+
+  const { execution } = context;
+  const trace = execution.trace === null ? null : redactTrace(execution.trace, secrets);
+
+  if (execution.outcome !== 'completed')
+    return { caseDefinition, execution: { ...execution, trace } };
+
+  return {
+    caseDefinition,
+    execution: {
+      ...execution,
+      output: redactSecretText(execution.output, secrets),
+      story: execution.story && {
+        ...execution.story,
+        turns: execution.story.turns.map((turn) => ({
+          ...turn,
+          input: redactSecretText(turn.input, secrets),
+          output: redactSecretText(turn.output, secrets),
+        })),
+      },
+      trace,
+    },
+  };
+};
+
 /** Lists every string and number below one JSON value. */
 const jsonScalars = (value: JsonValue): string[] => {
   if (Array.isArray(value)) return value.flatMap(jsonScalars);
@@ -530,8 +586,10 @@ export {
   redactAgentResponse,
   redactInvocation,
   redactInvocationDiagnostics,
+  redactJudgeContext,
   redactMetricEvaluation,
   redactProbeValue,
+  redactSecretText,
   redactStoredAttempt,
   redactTrace,
   redactWarnings,

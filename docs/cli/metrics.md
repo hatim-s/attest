@@ -127,6 +127,21 @@ attest metric add remote-score \
 Only environment-variable names are persisted for `--env`, `--header-env`, and `--query-env`.
 Authoring never calls a judge or HTTP endpoint. `metric test` and `eval run` do.
 
+## Which metrics see secrets
+
+Assertion, command and HTTP metrics score the agent's original output. If the agent repeats a value
+bound with `--env`, `--header-env` or `--query-env`, these metrics see it. A command runs on your
+machine and an HTTP metric calls the endpoint you chose.
+
+A judge prompt goes to a model provider, so Attest replaces each value bound to the agent with
+`[REDACTED]` in the input, output, expected value, conversation and span names. The same applies to
+the prompt of a model that writes story turns. A very short bound value, such as `1`, is replaced
+wherever it occurs and can make the prompt hard to judge. Bind only secrets, not ordinary settings.
+
+Fields that only have a sensitive name, such as `token`, still reach the judge with their value.
+Attest hides them, the bound values and the provider's own key in stored results and in the judge
+cache.
+
 ## Import and local fixture tests
 
 Import a canonical `attest.metric` resource from a file or stdin:

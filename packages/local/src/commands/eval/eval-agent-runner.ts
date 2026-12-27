@@ -10,9 +10,11 @@ import {
   isAgentErrorResponse,
   type AgentRequest,
   type EvalRun,
+  type TurnWriterInput,
 } from '@attest/contracts';
 import type { CacheStore } from '@attest/core';
 import type { invokeVercelSandboxAgent } from '@attest/executor';
+import { redactTransportText } from '@attest/executor/invoke';
 import {
   EvalCaseStageError,
   type CaseExecution,
@@ -27,6 +29,7 @@ import { LocalError } from '../../errors/index.js';
 import {
   redactAgentRequest,
   redactInvocation,
+  redactSecretText,
   sensitiveFieldValues,
 } from '../agent/adapter/evidence-redaction.js';
 import { caseExecutionFrom, createEvalAgentInvocation } from './eval-agent-invocation.js';
@@ -71,6 +74,23 @@ const appendLifecycleFailure = (
   };
 };
 
+/** Copies a turn writer's input for a model, whose prompt goes to a provider. */
+const redactWriterInput = (
+  input: TurnWriterInput,
+  secrets: readonly string[],
+): TurnWriterInput => ({
+  instructions: redactTransportText(input.instructions, secrets),
+  turns: input.turns.map((turn) => ({
+    ...turn,
+    input: redactSecretText(turn.input, secrets),
+    output: redactSecretText(turn.output, secrets),
+  })),
+  corrections: input.corrections.map((correction) => ({
+    ...correction,
+    instruction: redactTransportText(correction.instruction, secrets),
+  })),
+});
+
 /** Builds the engine runner that reuses per-run transports and evaluates current metrics per completed case. */
 const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
   projectRoot: string,
@@ -100,6 +120,16 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
     let workerDirectory: string | undefined;
     let outcome: CaseExecution['outcome'] | 'infrastructure_error' = 'infrastructure_error';
 
+    // Values bound to this case's agent and turn writer so far. Model providers must not get them.
+    const boundSecrets = new Set<string>();
+
+    const invokeAgent: typeof agentInvocation.invoke = (request, options) =>
+      Effect.tap(agentInvocation.invoke(request, options), (invoked) =>
+        Effect.sync(() => {
+          for (const secret of invoked.boundSecrets) boundSecrets.add(secret);
+        }),
+      );
+
     /** One agent call and all attached metrics share the same effective case. */
     const runTurn = Effect.fn('runTurn')(function* (
       payload: ResolvedEvalCaseInput,
@@ -122,7 +152,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
       const startedAt = new Date().toISOString();
       const started = performance.now();
 
-      const { invocation, secrets: invocationSecrets } = yield* agentInvocation.invoke(request, {
+      const { invocation, secrets: invocationSecrets } = yield* invokeAgent(request, {
         agent: payload.agent,
         attemptTimeoutMs: payload.attempt_timeout_ms,
         sandboxArtifactSegment:
@@ -184,6 +214,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
       );
 
       const metrics = yield* metricEvaluator.evaluate({
+        boundSecrets: [...boundSecrets],
         environment: context.environment,
         original,
         payload,
@@ -246,11 +277,11 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
                   if (writer === undefined)
                     return Effect.die(new Error('Generated turn has no resolved writer.'));
 
-                  return generateTurn(agentInvocation.invoke, {
+                  return generateTurn(invokeAgent, {
                     writer,
                     request: { run_id: runId, case_id: payload.case_id },
                     turnId,
-                    input,
+                    input: 'model' in writer ? redactWriterInput(input, [...boundSecrets]) : input,
                     timeoutMs: payload.attempt_timeout_ms,
                     signal,
                     secrets,

@@ -66,11 +66,17 @@ const JUDGE_METRIC = metric('judge', {
   threshold: 0.5,
 });
 
+/** Answers a judge call with a verdict whose rationale quotes the whole request. */
+const quoteRequest = (body: string): string =>
+  JSON.stringify({ score: 1, rationale: `Judged request: ${body}` });
+
 /**
- * Streams OpenAI Responses API events on loopback so judge metrics run without the network. The
- * verdict's rationale quotes the whole request, so provider response text carries the prompt.
+ * Streams OpenAI Responses API events on loopback so model calls run without the network. The
+ * default answer quotes the request, so provider response text carries the prompt.
  */
-const startJudgeProvider = async (): Promise<{ requests: string[] }> => {
+const startJudgeProvider = async (
+  answer: (body: string) => string = quoteRequest,
+): Promise<{ requests: string[] }> => {
   const requests: string[] = [];
 
   const server = createServer((request, response) => {
@@ -80,7 +86,7 @@ const startJudgeProvider = async (): Promise<{ requests: string[] }> => {
     });
     request.on('end', () => {
       requests.push(body);
-      const text = JSON.stringify({ score: 1, rationale: `Judged request: ${body}` });
+      const text = answer(body);
 
       const events = [
         { type: 'response.output_text.delta', delta: text, sequence_number: 1 },
@@ -115,6 +121,39 @@ const startJudgeProvider = async (): Promise<{ requests: string[] }> => {
 
   return { requests };
 };
+
+/** Rejects Anthropic calls with an error that repeats both credentials, as some gateways do. */
+const startRejectingProvider = async (key: string, token: string): Promise<void> => {
+  const server = createServer((request, response) => {
+    request.resume().on('end', () => {
+      response.statusCode = 401;
+      response.setHeader('content-type', 'application/json');
+      const { authorization, 'x-api-key': apiKey } = request.headers;
+      const message = `Incorrect API key provided: ${String(apiKey)}, ${authorization}`;
+      response.end(
+        JSON.stringify({ type: 'error', error: { type: 'authentication_error', message } }),
+      );
+    });
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = parseWithSchemaSync(stripStruct({ port: Schema.Finite }), server.address());
+  vi.stubEnv('ANTHROPIC_API_KEY', key);
+  vi.stubEnv('ANTHROPIC_AUTH_TOKEN', token);
+  vi.stubEnv('ANTHROPIC_BASE_URL', `http://127.0.0.1:${port}`);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    server.close();
+  });
+};
+
+/** Prints its bound variable, the way a debug build of an agent does. */
+const LEAKY_AGENT = [
+  "process.stdin.resume().on('end', () => {",
+  "  const output = { answer: `key is ${process.env.AGENT_KEY}`, token: 'ok' };",
+  "  process.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output }));",
+  '});',
+].join('\n');
 
 /** Creates a project root holding the token agent and the echo metric. */
 const createRoot = async (token: string): Promise<string> => {
@@ -185,6 +224,25 @@ const tokenCase = (
     payload,
   };
 };
+
+/** Rebinds a case to the leaky agent, whose `AGENT_KEY` comes from the test process. */
+const leakyCase = (
+  resolvedCase: ResolvedEvalCase<ResolvedEvalCaseInput>,
+): ResolvedEvalCase<ResolvedEvalCaseInput> => ({
+  ...resolvedCase,
+  payload: {
+    ...resolvedCase.payload,
+    agent: {
+      ...resolvedCase.payload.agent,
+      transport: {
+        kind: 'native_cli',
+        lifecycle: 'per_case',
+        argv: [process.execPath, './leaky.mjs'],
+        env: { AGENT_KEY: { from_env: 'SCORING_AGENT_KEY' } },
+      },
+    },
+  },
+});
 
 /** Runs one case through the eval runner and records it through the persistence adapter. */
 const runAndRecord = async (
@@ -315,6 +373,120 @@ test('a field-redacted output value never reaches stored metric text or the judg
   }
 });
 
+test('a value bound to the agent reaches local metrics but not the judge provider or cache', async () => {
+  const bound = 'sk-fake-bound-1111';
+  const provider = await startJudgeProvider();
+  vi.stubEnv('SCORING_AGENT_KEY', bound);
+  const root = await createRoot('unused');
+  await writeFile(join(root, 'leaky.mjs'), LEAKY_AGENT);
+  const store = await openStore(join(root, 'runs.db'));
+
+  const resolvedCase = leakyCase(
+    tokenCase([
+      metric('original', {
+        kind: 'assertion',
+        assertions: [{ equals: { path: '$.output.answer', value: `key is ${bound}` } }],
+      }),
+      JUDGE_METRIC,
+    ]),
+  );
+
+  try {
+    const { stored } = await runAndRecord(root, store, resolvedCase);
+    expect(stored[0]?.metrics).toMatchObject([
+      { metricName: 'original', pass: true },
+      { metricName: 'judge', pass: true, judgeIo: { cache: 'miss' } },
+    ]);
+    expect(provider.requests).toHaveLength(1);
+    expect(provider.requests[0]).toContain('key is [REDACTED]');
+    expect(provider.requests[0]).toContain('token');
+    expect(provider.requests[0]).not.toContain(bound);
+
+    const { key } = parseWithSchemaSync(
+      stripStruct({ key: Schema.String }),
+      stored[0]?.metrics[1]?.judgeIo,
+    );
+
+    const cached = await executeB2(store.cache.get('judge', key));
+    expect(cached).toBeDefined();
+    expect(JSON.stringify({ stored, cached })).not.toContain(bound);
+
+    // The prompt no longer depends on the key, so a rotated key still finds the cached verdict.
+    vi.stubEnv('SCORING_AGENT_KEY', 'sk-fake-bound-2222');
+    const runner = await acquireNative(createEvalCaseRunner(root, store.cache, await readRun()));
+
+    const second = await runNative(
+      runner.executeCase('second', resolvedCase, new AbortController().signal, { workerIndex: 0 }),
+    );
+
+    expect(second.metrics[1]).toMatchObject({ judgeIo: { cache: 'hit' } });
+    expect(provider.requests).toHaveLength(1);
+  } finally {
+    await store.close();
+  }
+});
+
+test('a provider key that the provider repeats in an error is hidden', async () => {
+  await startRejectingProvider('ak-fake-provider-3333', 'at-fake-provider-5555');
+  const root = await createRoot('ok');
+
+  const judge = metric('judge', {
+    kind: 'judge',
+    model: 'anthropic/claude-haiku-5-5',
+    rubric: 'Score the answer.',
+    threshold: 0.5,
+  });
+
+  const runner = await acquireNative(createEvalCaseRunner(root, emptyCache, await readRun()));
+
+  const { metrics } = await runNative(
+    runner.executeCase('run', tokenCase([judge]), new AbortController().signal, {
+      workerIndex: 0,
+    }),
+  );
+
+  expect(metrics).toMatchObject([{ status: 'error', error: { kind: 'judge_provider_error' } }]);
+  expect(JSON.stringify(metrics)).toContain(
+    'Incorrect API key provided: [REDACTED], Bearer [REDACTED]',
+  );
+  expect(JSON.stringify(metrics)).not.toContain('fake-provider');
+});
+
+test('a value bound to the agent does not reach the model that writes the next turn', async () => {
+  const bound = 'sk-fake-bound-4444';
+  const provider = await startJudgeProvider(() => JSON.stringify({ input: 'and then?' }));
+  vi.stubEnv('SCORING_AGENT_KEY', bound);
+  const root = await createRoot('unused');
+  await writeFile(join(root, 'leaky.mjs'), LEAKY_AGENT);
+  const resolvedCase = leakyCase(tokenCase([]));
+  const run = await readRun();
+  const runner = await acquireNative(createEvalCaseRunner(root, emptyCache, run));
+
+  const { execution } = await runNative(
+    runner.executeCase(
+      run.run_id,
+      {
+        ...resolvedCase,
+        payload: {
+          ...resolvedCase.payload,
+          case: {
+            ...resolvedCase.payload.case,
+            story: { turns: [{ id: 'next', generate: 'Ask a follow-up.', expected: 'any' }] },
+          },
+          turnWriter: { model: 'openai/gpt-5' },
+        },
+      },
+      new AbortController().signal,
+      { workerIndex: 0 },
+    ),
+  );
+
+  expect(execution.diagnostics.storyTurns).toHaveLength(2);
+  expect(provider.requests).toHaveLength(1);
+  expect(provider.requests[0]).toContain('key is [REDACTED]');
+  expect(provider.requests[0]).not.toContain(bound);
+});
+
 test('concurrent identical judge cases share one provider call', async () => {
   const provider = await startJudgeProvider();
   const root = await createRoot('ok');
@@ -343,7 +515,14 @@ test('concurrent identical judge cases share one provider call', async () => {
     warnings: [],
   };
 
-  const options = { original, payload, runId: run.run_id, secrets: [], signal };
+  const options = {
+    boundSecrets: [],
+    original,
+    payload,
+    runId: run.run_id,
+    secrets: [],
+    signal,
+  };
 
   const [first, second] = await Promise.all([
     Effect.runPromiseExit(evaluator.evaluate(options)).then(valueFromExit),

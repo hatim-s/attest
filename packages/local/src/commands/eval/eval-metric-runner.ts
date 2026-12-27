@@ -49,14 +49,22 @@ import * as Schema from 'effect/Schema';
 import { LocalError } from '../../errors/index.js';
 import { anchoredCall, openAnchored, type AnchoredEntry } from '../../internal/open-anchored.js';
 import { resolveContainedPath } from '../../project/project-path.js';
-import { redactMetricEvaluation, redactProbeValue } from '../agent/adapter/evidence-redaction.js';
-import { resolveHttpSecrets, resolveProcessEnvironment } from '../agent/adapter/metric-secrets.js';
+import {
+  redactJudgeContext,
+  redactMetricEvaluation,
+  redactProbeValue,
+} from '../agent/adapter/evidence-redaction.js';
+import {
+  providerCredentials,
+  resolveHttpSecrets,
+  resolveProcessEnvironment,
+} from '../agent/adapter/metric-secrets.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 import { evaluateInLanes } from './metric-lanes.js';
 
 /**
  * Adapts the shared SQLite response cache to the judge metric cache contract. The judge prompt
- * quotes the unredacted agent output, so each entry is redacted before it is written.
+ * still quotes values that only have a sensitive name, so each entry is redacted before it is written.
  */
 const createJudgeCache = (cacheStore: CacheStore, secrets: readonly string[]): JudgeCache => ({
   get: (key) =>
@@ -428,6 +436,8 @@ const applyAttachedThreshold = (
       };
 
 type EvaluateCaseMetricsOptions = {
+  /** Values bound to the case's agents. They are replaced in what a judge sends to its provider. */
+  boundSecrets: readonly string[];
   /** The case environment exec metrics run in when the run sets `execution.metric_sandbox`. */
   environment?: CaseEnvironment;
   /** The unredacted case execution. It is scored and never returned. */
@@ -472,10 +482,11 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
   /**
    * Evaluates attached metrics and returns them in authored order, each with its own runtime
    * policy. Judge and HTTP metrics overlap; exec and assertion metrics run one at a time in
-   * authored order (see `evaluateInLanes`). Metrics see the original output, so the returned
-   * evidence is redacted after scoring.
+   * authored order (see `evaluateInLanes`). Assertion, exec and HTTP metrics see the original
+   * output. A judge sees it without the bound values. All returned evidence is redacted.
    */
   const evaluate = ({
+    boundSecrets,
     environment,
     original,
     payload,
@@ -515,6 +526,8 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
               signal,
             });
           } else if (definition.kind === 'judge') {
+            const credentials = providerCredentials();
+
             const evaluation = yield* evaluateOne(
               {
                 name: metric.id,
@@ -523,11 +536,16 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
                 rubric: definition.rubric,
                 threshold: threshold ?? definition.threshold,
               },
-              context,
-              { cache: judgeCacheFor(agentSecrets), judgeClient: judgeClientFor(), signal },
+              // The cache key comes from this copy, so it does not depend on a bound value either.
+              redactJudgeContext(context, boundSecrets),
+              {
+                cache: judgeCacheFor([...agentSecrets, ...credentials]),
+                judgeClient: judgeClientFor(),
+                signal,
+              },
             );
 
-            run = { evaluation, secrets: [] };
+            run = { evaluation, secrets: credentials };
           } else {
             run = yield* evaluateMetricResource({
               context,
