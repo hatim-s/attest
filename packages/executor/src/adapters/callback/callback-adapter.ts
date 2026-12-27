@@ -53,6 +53,7 @@ import {
   type ResolvedHttpRequestTemplate,
 } from '../http/request-template.js';
 import { parseRetryAfter } from '../http/retry-after.js';
+import { keepCompletedReply } from '../../internal/transport-cleanup-warning.js';
 import { CallbackCleanupError } from './callback-cleanup-error.js';
 import type { CompletionReceiver, CompletionRegistration } from './completion-receiver.js';
 
@@ -587,9 +588,15 @@ const invokeCallbackAgent = Effect.fn('callback.invoke')(function* (
         }),
       ),
   ).pipe(
-    Effect.mapError((error) =>
-      completedResult === undefined ? error : new CallbackCleanupError(error, completedResult),
-    ),
+    Effect.catch((error) => {
+      const kept = keepCompletedReply(completedResult, 'Callback cleanup could not be confirmed.');
+
+      if (kept !== undefined) return Effect.succeed(kept);
+
+      return Effect.fail(
+        completedResult === undefined ? error : new CallbackCleanupError(error, completedResult),
+      );
+    }),
   );
 });
 

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
 import { invokeAgent } from '../invoke.js';
-import { invokeCliAgent } from '../cli-invoker.js';
+import { invokeCliAgent, RemoveCliAttemptDirectory } from '../cli-invoker.js';
 import * as processTree from '../internal/process-tree.js';
 import type { NativeAgentTarget } from '../types.js';
 import type { InvocationAttempt, InvokeOptions } from '../types.js';
@@ -192,6 +192,37 @@ const parseStderrProcessId = (stderrExcerpt: string | undefined): number => {
 };
 
 describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
+  it('keeps a valid answer if removing its temporary directory fails', async () => {
+    let directory: string | undefined;
+
+    const remove = (path: string) => {
+      directory = path;
+
+      return Promise.reject(new Error('fixture cleanup failure'));
+    };
+
+    try {
+      const target = createInlineTarget(
+        `console.log('{"protocol":"attest.agent-invocation","output":"done"}')`,
+      );
+
+      const result = await Effect.runPromise(
+        invokeAgent(target, request, {
+          ...createOptions(),
+          retries: 2,
+        }).pipe(Effect.provideService(RemoveCliAttemptDirectory, remove)),
+      );
+
+      expect(result).toMatchObject({
+        status: 'ok',
+        raw: { output: 'done' },
+        attempts: [{ status: 'ok', warnings: [{ code: 'transport_cleanup_unconfirmed' }] }],
+      });
+    } finally {
+      if (directory !== undefined) await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it('settles after a silent root exits while a helper holds the stdout pipe', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-silent-root-'));
     const marker = join(directory, 'helper-ended');

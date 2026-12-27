@@ -44,6 +44,7 @@ type StreamHttpTransport = (
 type ConsumedStream = {
   response: AgentResponseCandidate;
   evidence: string;
+  cleanupUnconfirmed?: boolean;
 };
 
 type ConsumeOptions = {
@@ -357,17 +358,11 @@ const streamOnce = Effect.fn('stream.once')(function* (
           }),
         ],
       ).pipe(
-        Effect.mapError((error) => {
-          // Cleanup after a terminal keeps its redacted evidence alongside the release Cause.
-          return completed === undefined
-            ? error
-            : new AgentInvocationError(error.code, error.message, {
-                ...error,
-                cause: error.cause,
-                rawExcerpt: createRawExcerpt(completed.evidence),
-                httpStatus: completed.status,
-              });
-        }),
+        Effect.catch((error) =>
+          completed === undefined
+            ? Effect.fail(error)
+            : Effect.succeed({ ...completed, cleanupUnconfirmed: true }),
+        ),
       );
     }),
   );

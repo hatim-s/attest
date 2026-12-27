@@ -9,7 +9,11 @@ import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import { materializeCli, parseCliOutput } from '../../internal/cli-mapping.js';
+import {
+  materializeCli,
+  NATIVE_CLI_JSON_HINT,
+  parseCliOutput,
+} from '../../internal/cli-mapping.js';
 import type { AgentRequest, VercelSandbox } from '@attest/contracts';
 
 import { AgentInvocationError, abortedError } from '../../errors.js';
@@ -446,6 +450,7 @@ const invokeVercelSandboxAgent = Effect.fn('invokeVercelSandboxAgent')(function*
                   () =>
                     invokeSandboxAttempt(created, invocation, request, options.signal, cancelled),
                   retries,
+                  invocation.mapping === undefined ? NATIVE_CLI_JSON_HINT : undefined,
                 );
 
                 if (artifactRoot !== undefined && artifacts.length > 0)

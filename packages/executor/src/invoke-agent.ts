@@ -2,6 +2,7 @@ import { parseWithSchemaEffect } from '@attest/contracts';
 import type { AgentRequest, SchemaDecodeError } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
+import { NATIVE_CLI_JSON_HINT } from './internal/cli-mapping.js';
 import { invokeCliAgent } from './cli-invoker.js';
 import { AgentInvocationError } from './errors.js';
 import type { invokeHttpAgent } from './http-invoker.js';
@@ -41,7 +42,11 @@ const invokeAgent = Effect.fn('invokeAgent')(function* (
   const { retries } = yield* parseWithSchemaEffect(retryBudgetSchema, options);
 
   if (target.type === 'cli') {
-    return yield* invokeWithRetries(() => invokeCliAgent(target, request, options), retries);
+    return yield* invokeWithRetries(
+      () => invokeCliAgent(target, request, options),
+      retries,
+      target.mapping === undefined ? NATIVE_CLI_JSON_HINT : undefined,
+    );
   }
 
   const { invokeHttpAgent } = yield* loadHttpInvoker;

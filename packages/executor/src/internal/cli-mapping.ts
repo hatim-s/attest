@@ -14,6 +14,10 @@ import { parseJson } from './json-value.js';
 import { extractRemoteError } from './remote-error.js';
 import { interpolateRequestText, mapRequestBody } from './request-template.js';
 
+const REPLY_EXAMPLE = 'For example, {"protocol":"attest.agent-invocation","output":"hello"}.';
+
+const NATIVE_CLI_JSON_HINT = `. ${REPLY_EXAMPLE} Use --io json when stdout is JSON in another format.`;
+
 type CliResponseHead = { protocol: typeof AGENT_PROTOCOL; trace?: JsonValue };
 
 type MaterializedCli = { command: readonly [string, ...string[]]; stdin: string | undefined };
@@ -96,7 +100,7 @@ const parseCliOutput = (stdout: string, mapping?: MappedCliMapping): JsonValue =
     } catch (cause) {
       throw new AgentInvocationError(
         'invalid_envelope',
-        'Expected one JSON response on stdout, for example {"protocol":"attest.agent-invocation","output":"hello"}. Use --io text when stdout is plain text.',
+        `Expected one JSON response on stdout. ${REPLY_EXAMPLE} Use --io text when stdout is plain text.`,
         { cause },
       );
     }
@@ -115,6 +119,7 @@ const parseCliOutput = (stdout: string, mapping?: MappedCliMapping): JsonValue =
 
     return { ...response, error: code === undefined ? { message } : { code, message } };
   }
+
   const output = readJsonPointer(raw, mapping.output.pointer ?? '');
 
   if (output === undefined)
@@ -122,7 +127,8 @@ const parseCliOutput = (stdout: string, mapping?: MappedCliMapping): JsonValue =
       'invalid_envelope',
       `CLI response pointer ${JSON.stringify(mapping.output.pointer)} found nothing.`,
     );
+
   return { ...response, output };
 };
 
-export { materializeCli, parseCliOutput };
+export { materializeCli, NATIVE_CLI_JSON_HINT, parseCliOutput };

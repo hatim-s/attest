@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import { AgentInvocationError } from '../../../errors.js';
 // EFFECT-ROOT: owned stream fixture execution.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
@@ -65,6 +66,32 @@ const agent = (
 });
 
 describe('HTTP streaming adapter', () => {
+  it('keeps the terminal response when releasing the body fails', async () => {
+    const result = await Effect.runPromise(
+      invokeStreamingAgent(agent('http://127.0.0.1:1', 'jsonl'), request, {
+        requestStream: () =>
+          Effect.succeed({
+            status: 200,
+            headers: {},
+            read: Effect.succeed({
+              done: false,
+              value: new TextEncoder().encode('{"type":"result","output":"done"}\n'),
+            }),
+            close: Effect.fail(new AgentInvocationError('network', 'Release unconfirmed.')),
+          }),
+      }),
+    );
+
+    const warning = { code: 'transport_cleanup_unconfirmed' };
+
+    expect(result).toMatchObject({
+      status: 'ok',
+      raw: { output: 'done' },
+      warnings: [warning],
+      attempts: [{ status: 'ok', warnings: [warning] }],
+    });
+  });
+
   it.each([
     {
       name: 'the documented stream',

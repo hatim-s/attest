@@ -1,4 +1,5 @@
 import { tryOwned } from '@attest/contracts';
+import { transportCleanupWarning } from './internal/transport-cleanup-warning.js';
 import { errnoCode } from './internal/errno-code.js';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
@@ -252,6 +253,12 @@ class CliDirectoryCleanupDiagnostics extends Context.Service<
   CliDirectoryCleanupDiagnostics,
   Cause.Cause<CliInfrastructureError>
 >()('attest/executor/CliDirectoryCleanupDiagnostics') {}
+
+/** Owns removal of an attempt directory after the CLI process has settled. */
+const RemoveCliAttemptDirectory = Context.Reference<(directory: string) => Promise<void>>(
+  'attest/cli/RemoveAttemptDirectory',
+  { defaultValue: () => (directory) => rm(directory, { recursive: true, force: true }) },
+);
 
 /** Prepares a caller-owned workspace and creates a separate, disposable attempt directory. */
 const createAttemptDirectory = Effect.fn('cli.createAttemptDirectory')(function* (
@@ -634,9 +641,11 @@ const invokeCliAgent = Effect.fn('cli.invokeAgent')(function* (
         ),
       );
 
+      const remove = yield* RemoveCliAttemptDirectory;
+
       const cleanup = yield* Effect.exit(
         Effect.tryPromise({
-          try: () => rm(directory, { recursive: true, force: true }),
+          try: () => remove(directory),
           catch: (cause) => new CliInfrastructureError({ operation: 'remove_directory', cause }),
         }),
       );
@@ -653,6 +662,19 @@ const invokeCliAgent = Effect.fn('cli.invokeAgent')(function* (
       }
 
       if (Exit.isFailure(cleanup)) {
+        const attempt = primary.value;
+
+        if (attempt.status === 'ok') {
+          const validated =
+            attempt.report?.ok === true ? attempt : validateResponseEnvelope(attempt);
+
+          if (validated.status === 'ok') {
+            const warning = transportCleanupWarning('CLI attempt directory could not be removed.');
+
+            return { ...validated, warnings: [...validated.warnings, warning] };
+          }
+        }
+
         return yield* Effect.fail(
           new CliCleanupError({ causes: [cleanup.cause], attempt: primary.value }),
         );
@@ -663,4 +685,4 @@ const invokeCliAgent = Effect.fn('cli.invokeAgent')(function* (
   );
 });
 
-export { invokeCliAgent, CliCleanupError };
+export { invokeCliAgent, CliCleanupError, RemoveCliAttemptDirectory };

@@ -52,6 +52,7 @@ const summarizeContractIssues = (issues: ContractIssue[]): string => {
 /** Validates one raw transport result inside the shared invocation retry boundary. */
 const validateResponseEnvelope = (
   attempt: Extract<InvocationAttempt, { status: 'ok' }>,
+  invalidHint = '',
 ): InvocationAttempt => {
   const report = parseAgentResponse(attempt.raw);
 
@@ -61,7 +62,7 @@ const validateResponseEnvelope = (
     status: 'invocation_error',
     error: new AgentInvocationError(
       'invalid_envelope',
-      `Agent response envelope is invalid: ${summarizeContractIssues(report.errors)}`,
+      `Agent response envelope is invalid: ${summarizeContractIssues(report.errors)}${invalidHint}`,
     ),
     diagnostics: attempt.diagnostics,
     durationMs: attempt.durationMs,
@@ -90,6 +91,7 @@ const isRetryableInvocationError = (
 const invokeWithRetries = Effect.fn('invokeWithRetries')(function* <E, R>(
   invokeOnce: InvocationAttemptFactory<E, R>,
   retries: number,
+  invalidHint?: string,
 ): Effect.fn.Return<InvocationResult, E, R> {
   const attempts: InvocationAttempt[] = [];
   let attemptIndex = 0;
@@ -114,7 +116,7 @@ const invokeWithRetries = Effect.fn('invokeWithRetries')(function* <E, R>(
 
     const attempt =
       transportAttempt.status === 'ok' && transportAttempt.report === undefined
-        ? validateResponseEnvelope(transportAttempt)
+        ? validateResponseEnvelope(transportAttempt, invalidHint)
         : transportAttempt;
 
     attempts.push(attempt);

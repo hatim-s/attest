@@ -16,6 +16,10 @@ import { retryBackoffDelay } from '../../internal/retry-backoff.js';
 import type { InvocationAttempt, InvocationResult } from '../../types.js';
 import { materializeHttpRequest, resolveRequestTemplate } from '../http/request-template.js';
 import { redactTransportText } from '../http/redaction.js';
+import {
+  keepCompletedReply,
+  transportCleanupWarning,
+} from '../../internal/transport-cleanup-warning.js';
 import { StreamCleanupError } from './stream-cleanup-error.js';
 import { streamOnce, type StreamHttpTransport } from './stream-transport.js';
 
@@ -35,6 +39,8 @@ type StreamInvokeOptions = {
   secrets?: readonly string[];
   signal?: AbortSignal;
 };
+
+const CLEANUP_WARNING = 'Streaming cleanup could not be confirmed.';
 
 /** Invokes an SSE or JSONL agent; only failures before successful headers can permit retry. */
 const invokeStreamingAgent = Effect.fn('stream.invoke')(function* (
@@ -81,6 +87,11 @@ const invokeStreamingAgent = Effect.fn('stream.invoke')(function* (
                     new AgentInvocationError(
                       'invalid_envelope',
                       'Streaming extraction is not a valid native response.',
+                      {
+                        rawExcerpt: createRawExcerpt(completed.evidence),
+                        httpStatus: completed.status,
+                        applicationStarted: true,
+                      },
                     ),
                   );
 
@@ -93,7 +104,9 @@ const invokeStreamingAgent = Effect.fn('stream.invoke')(function* (
                   rawExcerpt: createRawExcerpt(
                     redactTransportText(completed.evidence, options.secrets ?? []),
                   ),
-                  warnings: report.warnings,
+                  warnings: completed.cleanupUnconfirmed
+                    ? [...report.warnings, transportCleanupWarning(CLEANUP_WARNING)]
+                    : report.warnings,
                 };
 
                 completedAttempt = attempt;
@@ -104,6 +117,13 @@ const invokeStreamingAgent = Effect.fn('stream.invoke')(function* (
           );
 
           if (outcome._tag === 'Success') return conclude(outcome.success);
+
+          const kept =
+            completedAttempt === undefined
+              ? undefined
+              : keepCompletedReply(conclude(completedAttempt), CLEANUP_WARNING);
+
+          if (kept !== undefined) return kept;
           {
             const normalized = outcome.failure;
 
@@ -175,9 +195,15 @@ const invokeStreamingAgent = Effect.fn('stream.invoke')(function* (
         ),
       ),
   ).pipe(
-    Effect.mapError((error) =>
-      completedResult === undefined ? error : new StreamCleanupError(error, completedResult),
-    ),
+    Effect.catch((error) => {
+      const kept = keepCompletedReply(completedResult, CLEANUP_WARNING);
+
+      if (kept !== undefined) return Effect.succeed(kept);
+
+      return Effect.fail(
+        completedResult === undefined ? error : new StreamCleanupError(error, completedResult),
+      );
+    }),
   );
 });
 

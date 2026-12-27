@@ -81,6 +81,10 @@ A malformed `trace` does not invalidate the response. The parser omits it from t
 and reports an `invalid_trace` warning. The runner still evaluates metrics. Assertions that require
 trace evidence fail because no valid trace is available; output assertions can still pass.
 
+When a CLI attempt directory, callback registration, or streaming connection
+cannot be cleaned up after a valid response, Attest keeps the response and
+records a `transport_cleanup_unconfirmed` warning.
+
 ## Artifacts
 
 An artifact is a file the agent produced: generated code, an HTML page, a JSON report, an image.

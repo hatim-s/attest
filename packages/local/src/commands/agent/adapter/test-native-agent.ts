@@ -13,6 +13,7 @@ import {
 } from '@attest/contracts';
 import {
   AgentInvocationError,
+  keepCompletedReply,
   resolveTimeouts,
   redactTransportText,
   type InvocationResult,
@@ -183,6 +184,15 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
                 reason !== undefined &&
                 Cause.isFailReason(reason)
               ) {
+                if (resolved.kind === 'callback') {
+                  const completed = keepCompletedReply(
+                    primary.value,
+                    'Callback receiver could not be closed.',
+                  );
+
+                  if (completed !== undefined) return completed;
+                }
+
                 const recovered = recoverCompletedProcessInvocation(reason.error);
 
                 if (recovered !== undefined) return recovered.result;
