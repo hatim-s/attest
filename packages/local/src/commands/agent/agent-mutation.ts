@@ -9,7 +9,7 @@ import { candidateFromLoadedProject, loadCommandProject } from '../project/load-
 import type { CommandResult, MutationResult } from '../shared/command-result.js';
 import { executeProjectMutation } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
-import { assertNewId } from '../shared/resource-lookup.js';
+import { upsertDefinition } from '../shared/resource-lookup.js';
 import type { AgentMutationCommandOptions, AgentMutationRequest, AgentRequest } from './types.js';
 
 type AgentMutationOptions = {
@@ -133,12 +133,12 @@ const insertAgentResource = Effect.fn('insertAgentResource')(function* (
     workingDirectory: options.workingDirectory,
   });
 
-  yield* assertNewId('agent', loaded.agents, agent.id);
   const candidate = candidateFromLoadedProject(loaded);
+  const agents = yield* upsertDefinition('agent', candidate.agents, agent, request.replace);
 
   return yield* mutationResult({
     loaded,
-    candidate: { ...candidate, agents: [...candidate.agents, agent] },
+    candidate: { ...candidate, agents },
     request,
     confirmation: {
       definitionPreview,

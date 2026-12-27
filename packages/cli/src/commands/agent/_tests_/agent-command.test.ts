@@ -81,6 +81,47 @@ afterEach(() => {
 });
 
 describe('agent commands', () => {
+  it('replaces complete agent definitions and keeps the tests that use them', async () => {
+    const root = await createFixtureProject();
+    const add = ['agent', 'add', 'support', '--argv-json', echoArgv, '--trace'];
+    const refused = await runJson(root, add);
+
+    expect(refused.document).toMatchObject({
+      error: {
+        message: 'Agent support already exists.',
+        hint: 'Choose a new agent id or pass --replace.',
+      },
+    });
+    const before = await snapshotTree(root);
+    const preview = await runJson(root, [...add, '--replace', '--dry-run']);
+
+    expect(preview.document).toMatchObject({
+      result: {
+        committed: false,
+        operations: [
+          {
+            op: 'update',
+            resource: { type: 'agent', id: 'support' },
+            references_removed: [],
+          },
+        ],
+      },
+    });
+    expect(JSON.stringify(preview.document)).toContain('"path":"/transport/argv/1"');
+    expect(await snapshotTree(root)).toEqual(before);
+    expect((await runJson(root, [...add, '--replace'])).exitCode).toBe(0);
+    await writeFile(join(root, 'replacement.curl'), 'curl https://agent.example/invoke');
+    expect(
+      (await runJson(root, ['agent', 'import', 'replacement.curl', '--as', 'support', '--replace']))
+        .exitCode,
+    ).toBe(0);
+
+    const loaded = await Effect.runPromiseExit(loadProject({ project: root })).then(valueFromExit);
+    expect(loaded.tests).toMatchObject([{ id: 'refund', agent_id: 'support' }]);
+    expect(loaded.agents).toMatchObject([{ id: 'support', transport: { kind: 'http' } }]);
+    expect(loaded.agents[0]?.capabilities).toBeUndefined();
+  });
+
   it('builds the callback guide resource from flags', async () => {
     const root = await createEmptyProject();
 

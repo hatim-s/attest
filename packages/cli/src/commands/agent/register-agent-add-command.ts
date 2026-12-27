@@ -37,6 +37,7 @@ type RenamedAddFields =
 type AddOptions = MutationCliOptions &
   Omit<AgentAddFields, RenamedAddFields> & {
     acknowledgementValue?: string[];
+    replace?: boolean;
     cancelGrace?: string;
     subprotocol?: string;
     terminalValue?: string[];
@@ -106,6 +107,7 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
       )
       .argument('[agent-id]', 'agent id'),
   )
+    .option('--replace', 'replace the entire existing definition and keep test references')
     .option('--name <name>', 'agent display name; defaults to the id')
     .option('--native-command <command>', 'native CLI command tokenized into an argv array')
     .option('--argv-json <json>', 'unambiguous native CLI argv JSON array')
@@ -201,6 +203,7 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
 
       return {
         ...mutationRequestFields('agent.add', options),
+        replace: options.replace,
         agent: yield* (yield* localAgent).createAgentResource(guided),
       };
     },

@@ -8,7 +8,7 @@ import type { SemanticProjectOperation } from '../../project/transaction/index.j
 import type { CommandResult, MutationResult } from '../shared/command-result.js';
 import { executeProjectMutation, loadMutationProject } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
-import { assertNewId, findResource } from '../shared/resource-lookup.js';
+import { assertNewId, findResource, upsertDefinition } from '../shared/resource-lookup.js';
 import { candidateFromLoadedProject } from '../project/load-command-project.js';
 import { redactMetricResource } from '../show/redact-resource.js';
 import { assertSafeMetricResource, readImportedMetricResource } from './authoring/index.js';
@@ -114,15 +114,22 @@ const buildMetricMutation = Effect.fn('buildMetricMutation')(function* (
   let candidate = candidateFromLoadedProject(loaded);
 
   switch (request.command) {
-    case 'metric.add':
+    case 'metric.add': {
       yield* assertSafeMetricResource(request.metric);
-      yield* assertNewId('metric', candidate.metrics, request.metric.id);
-      candidate = { ...candidate, metrics: [...candidate.metrics, request.metric] };
+
+      const metrics = yield* upsertDefinition(
+        'metric',
+        candidate.metrics,
+        request.metric,
+        request.replace,
+      );
+
+      candidate = { ...candidate, metrics };
 
       return { candidate, metric: request.metric } satisfies MutationBuildResult;
-    case 'metric.import': {
-      yield* assertNewId('metric', candidate.metrics, request.as);
+    }
 
+    case 'metric.import': {
       const metric = yield* readImportedMetricResource(
         request.source,
         request.as,
@@ -131,7 +138,8 @@ const buildMetricMutation = Effect.fn('buildMetricMutation')(function* (
         options.readStdin,
       );
 
-      candidate = { ...candidate, metrics: [...candidate.metrics, metric] };
+      const metrics = yield* upsertDefinition('metric', candidate.metrics, metric, request.replace);
+      candidate = { ...candidate, metrics };
 
       return { candidate, metric } satisfies MutationBuildResult;
     }

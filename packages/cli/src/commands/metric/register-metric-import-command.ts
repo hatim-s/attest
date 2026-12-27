@@ -11,7 +11,12 @@ import { registerMutationAction } from '../shared/command-request.js';
 import { requiredInput } from '../shared/required-input.js';
 import { runMetricMutation } from './run-metric-mutation.js';
 
-type ImportOptions = MutationCliOptions & { as?: string; name?: string; type?: 'json' };
+type ImportOptions = MutationCliOptions & {
+  as?: string;
+  name?: string;
+  replace?: boolean;
+  type?: 'json';
+};
 
 /** Registers canonical JSON metric imports. */
 const registerMetricImportCommand = (metric: Command, context: CommandContext): void => {
@@ -19,6 +24,7 @@ const registerMetricImportCommand = (metric: Command, context: CommandContext): 
     metric.command('import').description('Import one canonical JSON metric from a file or stdin.'),
   )
     .argument('[path|-]', 'canonical metric resource or metric.add request')
+    .option('--replace', 'replace the entire existing definition and keep test references')
     .option('--as <metric-id>', 'imported metric id')
     .addOption(new Option('--type <type>', 'import type').choices(['json']))
     .option('--name <name>', 'override the imported display name');
@@ -28,6 +34,7 @@ const registerMetricImportCommand = (metric: Command, context: CommandContext): 
     build: function* ([source], options: ImportOptions, prompt) {
       const request = {
         ...mutationRequestFields('metric.import', options),
+        replace: options.replace,
         source: yield* requiredInput(
           source,
           { path: '<path|->', question: 'Metric JSON path or -: ' },

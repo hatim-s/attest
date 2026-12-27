@@ -161,6 +161,16 @@ attest agent import ./request.curl --type curl --as support-http --yes --output 
 Review the redacted dry run before the final command. A JSON result can expose normalized mapping
 metadata, never the captured secret value or raw request source.
 
+## Replace a definition
+
+Use `--replace` with `agent add` or `agent import` to replace the full definition under
+the same id. Tests keep their references. If the id is new, the command creates it.
+Use `replace: true` in a JSON request, or preview the field changes with `--dry-run`.
+
+```sh
+attest agent add support --native-command "node ./bot-v2.mjs" --replace --dry-run
+```
+
 ## Test and record
 
 Probe with an inline JSON value, a file, stdin, or a complete command request:

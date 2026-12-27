@@ -160,6 +160,16 @@ artifacts would, so an exec metric can read them from `artifact_dir`. A verdict 
 `metric_infrastructure_failed` (exit 4). `--from-json -` and `--fixture -` cannot share the same
 stdin stream.
 
+## Replace a definition
+
+Use `--replace` with `metric add` or `metric import` to replace the full definition under
+the same id. Tests keep their references. If the id is new, the command creates it.
+Use `replace: true` in a JSON request, or preview the field changes with `--dry-run`.
+
+```sh
+attest metric add correct --preset output-equals --value-from '$.expected' --replace --dry-run
+```
+
 ## Rename and remove
 
 See [Rename and remove](./index.md#rename-and-remove). Tests list their metrics when created with

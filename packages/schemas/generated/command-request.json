@@ -3222,6 +3222,16 @@
             }
           ]
         },
+        "replace": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "schema": {
           "enum": [
             "attest.command-request"
@@ -3285,6 +3295,16 @@
             {
               "minLength": 1,
               "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "replace": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
             {
               "not": {}
@@ -3609,6 +3629,16 @@
                 "type": "string"
               },
               "type": "object"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "replace": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
             {
               "not": {}
@@ -5642,6 +5672,16 @@
         "metric": {
           "$ref": "#/$defs/MetricResource"
         },
+        "replace": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "schema": {
           "enum": [
             "attest.command-request"
@@ -5705,6 +5745,16 @@
             {
               "minLength": 1,
               "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
+        "replace": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
             {
               "not": {}
