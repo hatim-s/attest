@@ -167,6 +167,7 @@ export {
 
 export type {
   Argv,
+  MappedCliMapping,
   HttpRequestTemplate,
   VercelSandbox,
 } from './project/resources/agent-transports.js';
@@ -331,6 +332,8 @@ export { formatPassGate } from './eval/format-pass-gate.js';
 
 export {
   requestPlaceholders,
+  unsupportedInputPlaceholder,
+  mapsCliInput,
   hasUnknownRequestPlaceholder,
   type RequestPlaceholder,
   hasCaseInputPlaceholder,

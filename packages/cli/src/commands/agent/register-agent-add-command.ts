@@ -109,7 +109,15 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
     .option('--replace', 'replace the definition, reset omitted fields, and keep test references')
     .option('--name <name>', 'agent display name; defaults to the id')
     .option('--native-command <command>', 'native CLI command tokenized into an argv array')
-    .option('--argv-json <json>', 'unambiguous native CLI argv JSON array')
+    .option('--argv-json <json>', 'unambiguous CLI argv JSON array')
+    .addOption(
+      new Option('--io <mode>', 'command response mode (default native)').choices([
+        'native',
+        'text',
+        'json',
+      ]),
+    )
+    .option('--stdin <template>', 'mapped CLI stdin template')
     .option('--sandbox-json <json>', 'Vercel sandbox JSON for a native CLI agent')
     .option('--native-http <url>', 'external native-envelope HTTP endpoint')
     .option('--background-command <command>', 'run-scoped background service command')

@@ -35,6 +35,7 @@ const AGENT_ADD_FLAGS: Readonly<Record<keyof AgentAddFields, string>> = {
   incrementalOutputPointer: 'incremental-output-pointer',
   idleTimeout: 'idle-timeout',
   invokeUrl: 'invoke-url',
+  io: 'io',
   jsonlCommand: 'jsonl-command',
   name: 'name',
   nativeCommand: 'native-command',
@@ -51,6 +52,7 @@ const AGENT_ADD_FLAGS: Readonly<Record<keyof AgentAddFields, string>> = {
   sandboxJson: 'sandbox-json',
   shutdownUrl: 'shutdown-url',
   stopTimeout: 'stop-timeout',
+  stdin: 'stdin',
   streamFormat: 'stream-format',
   streamFraming: 'stream-framing',
   streamUrl: 'stream-url',
@@ -83,7 +85,19 @@ const TRANSPORT_SELECTORS: readonly (readonly [keyof AgentAddFields, TransportSe
 
 const TRANSPORT_AUTHORING_FIELDS: Readonly<Record<TransportSelection, Set<keyof AgentAddFields>>> =
   {
-    native_cli: new Set(['argvJson', 'nativeCommand', 'cwd', 'env', 'sandboxJson', 'timeout']),
+    native_cli: new Set([
+      'argvJson',
+      'nativeCommand',
+      'cwd',
+      'env',
+      'sandboxJson',
+      'timeout',
+      'io',
+      'stdin',
+      'responsePointer',
+      'errorPointer',
+      'tracePointer',
+    ]),
     native_http: new Set(['nativeHttp', 'headerEnv', 'timeout']),
     callback: new Set([
       'callbackArtifactUrl',

@@ -1,6 +1,7 @@
 import { AGENT_RESOURCE_SCHEMA_ID, type AgentResource } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
+import { parseJsonText } from '../../../internal/source-text.js';
 import { LocalError } from '../../../errors/index.js';
 import type { Mutable } from '../../shared/authored-object.js';
 import { parseArgvJson, parseDuration } from '../../shared/authoring-parsing.js';
@@ -367,20 +368,54 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
     if (fields.tracePointer !== undefined)
       transport = { ...transport, trace_pointer: fields.tracePointer };
   } else {
-    transport = {
-      kind: 'native_cli' as const,
-      lifecycle: 'per_case' as const,
-      argv:
-        fields.argvJson === undefined
-          ? yield* tokenizeCommand(fields.nativeCommand ?? '')
-          : yield* parseArgvJson(fields.argvJson),
-      ...processEnvironment,
-    };
+    const command =
+      fields.argvJson === undefined
+        ? yield* tokenizeCommand(fields.nativeCommand ?? '')
+        : yield* parseArgvJson(fields.argvJson);
 
-    if (fields.cwd !== undefined) transport = { ...transport, cwd: fields.cwd };
+    const io = fields.io ?? 'native';
 
-    if (fields.sandboxJson !== undefined)
-      transport = { ...transport, sandbox: yield* parseSandboxJson(fields.sandboxJson) };
+    const sandbox =
+      fields.sandboxJson === undefined ? undefined : yield* parseSandboxJson(fields.sandboxJson);
+
+    const execution = { ...processEnvironment, cwd: fields.cwd, sandbox };
+
+    const hasPointers = [fields.responsePointer, fields.errorPointer, fields.tracePointer].some(
+      (field) => field !== undefined,
+    );
+
+    if (io !== 'json' && hasPointers)
+      return yield* new LocalError(
+        'cli_usage',
+        'Response, error and trace pointers require --io json.',
+      );
+
+    if (io === 'native') {
+      if (fields.stdin !== undefined)
+        return yield* new LocalError('cli_usage', '--stdin requires --io text or --io json.');
+
+      transport = { kind: 'native_cli', lifecycle: 'per_case', argv: command, ...execution };
+    } else {
+      const template = fields.stdin;
+
+      const stdin =
+        template === undefined
+          ? undefined
+          : yield* parseJsonText(template, { path: '--stdin' }).pipe(
+              Effect.orElseSucceed(() => template),
+            );
+
+      transport = {
+        kind: 'mapped_cli',
+        command,
+        ...execution,
+        stdin,
+        output:
+          io === 'text' ? { mode: 'text' } : { mode: 'json', pointer: fields.responsePointer },
+        error_pointer: fields.errorPointer,
+        trace_pointer: fields.tracePointer,
+      };
+    }
   }
 
   const resource: Mutable<AgentResource> = {

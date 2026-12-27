@@ -105,7 +105,10 @@ const probeResponse = (response: AgentResponse, secrets: readonly string[]): Con
 
 /** Explains the foreground working directory when a probe fails. */
 const probeFailureHint = (transport: AgentResource['transport']): string => {
-  if (transport.kind === 'native_cli' && transport.sandbox === undefined) {
+  if (
+    (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') &&
+    transport.sandbox === undefined
+  ) {
     return transport.cwd === undefined
       ? 'The agent ran in a fresh temporary directory. If it reads project files, set --cwd . when adding the agent.'
       : `The agent's working directory was project directory ${JSON.stringify(transport.cwd)}.`;

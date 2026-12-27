@@ -137,6 +137,35 @@ const nativeForegroundTransportSchema = Schema.Struct({
   sandbox: Schema.optional(vercelSandboxSchema),
 });
 
+const mappedCliOutputSchema = Schema.Union([
+  Schema.Struct({ mode: Schema.Literal('text') }),
+  Schema.Struct({ mode: Schema.Literal('json'), pointer: Schema.optional(jsonPointerSchema) }),
+]);
+
+const mappedCliTransportSchema = Schema.Struct({
+  kind: Schema.Literal('mapped_cli'),
+  command: argvSchema,
+  cwd: Schema.optional(relativePathSchema),
+  env: Schema.optional(processEnvironmentSchema),
+  sandbox: Schema.optional(vercelSandboxSchema),
+  stdin: Schema.optional(Schema.Json),
+  output: mappedCliOutputSchema,
+  error_pointer: Schema.optional(jsonPointerSchema),
+  trace_pointer: Schema.optional(jsonPointerSchema),
+}).check(
+  Schema.makeFilter((transport) =>
+    transport.output.mode === 'text' &&
+    (transport.error_pointer !== undefined || transport.trace_pointer !== undefined)
+      ? 'Error and trace pointers require JSON output.'
+      : undefined,
+  ),
+);
+
+type MappedCliMapping = Pick<
+  typeof mappedCliTransportSchema.Type,
+  'stdin' | 'output' | 'error_pointer' | 'trace_pointer'
+>;
+
 const backgroundReadinessSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('http'), url: httpUrlTemplateSchema }),
   Schema.Struct({
@@ -299,6 +328,7 @@ const callbackTransportSchema = Schema.Struct({
 /** Encodes every supported agent transport definition. */
 const agentTransportSchema = Schema.Union([
   nativeForegroundTransportSchema,
+  mappedCliTransportSchema,
   nativeBackgroundTransportSchema,
   jsonlBridgeTransportSchema,
   httpTransportSchema,
@@ -328,6 +358,7 @@ export {
   vercelSandboxSchema,
   type AgentTransport,
   type Argv,
+  type MappedCliMapping,
   type StreamFormat,
   type HttpRequestTemplate,
   type VercelSandbox,

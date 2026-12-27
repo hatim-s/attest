@@ -155,6 +155,7 @@ const dispatch = Effect.fn('dispatch')(function* (
 
       const invocation: Parameters<typeof invokeSandbox>[1] = {
         argv: resolved.argv,
+        mapping: resolved.mapping,
         env: resolved.env,
         attemptTimeoutMs: options.attemptTimeoutMs,
         retries,

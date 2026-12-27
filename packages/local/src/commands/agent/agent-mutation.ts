@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { mapsCliInput, parseWithSchemaSync } from '@attest/contracts';
 import type { AgentResource, JsonValue, ProjectResources } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import { dirname, isAbsolute, resolve } from 'node:path';
@@ -130,12 +130,13 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
 
 /** Describes local native startup without reading runtime credentials or running the agent. */
 const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
-  transport: Extract<AgentResource['transport'], { kind: 'native_cli' }>,
+  transport: Extract<AgentResource['transport'], { kind: 'native_cli' | 'mapped_cli' }>,
   projectRoot: string,
   redactedPositions: readonly number[] = [],
 ) {
   const cwd = transport.cwd === undefined ? undefined : resolve(projectRoot, transport.cwd);
-  const { argv, missingScript } = yield* inspectNativeCommand(transport.argv, projectRoot, cwd);
+  const command = transport.kind === 'mapped_cli' ? transport.command : transport.argv;
+  const { argv, missingScript } = yield* inspectNativeCommand(command, projectRoot, cwd);
 
   const notes =
     transport.cwd === undefined
@@ -146,7 +147,7 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
 
   const warnings: string[] = [];
 
-  if (isAbsolute(argv[0]) || transport.env?.PATH === undefined) {
+  if (!argv[0].includes('{{') && (isAbsolute(argv[0]) || transport.env?.PATH === undefined)) {
     const found = yield* Effect.promise(() =>
       executableExists(
         argv[0].includes('/') ? resolve(cwd ?? projectRoot, argv[0]) : argv[0],
@@ -159,7 +160,7 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
 
   if (missingScript !== undefined) {
     const redacted = redactedPositions.includes(1);
-    const script = redacted ? '[REDACTED]' : transport.argv[1];
+    const script = redacted ? '[REDACTED]' : command[1];
     const directory = redacted ? (cwd ?? projectRoot) : dirname(missingScript);
 
     warnings.push(
@@ -189,12 +190,21 @@ const saveAgentResource = Effect.fn('saveAgentResource')(function* (
 
   const { notes, warnings } =
     request.command === 'agent.add' &&
-    agent.transport.kind === 'native_cli' &&
+    (agent.transport.kind === 'native_cli' || agent.transport.kind === 'mapped_cli') &&
     agent.transport.sandbox === undefined
       ? yield* nativeStartupNotes(agent.transport, loaded.root, agent.redaction?.argv_positions)
       : { notes: [], warnings: [] };
 
-  const mappingWarning = caseInputMappingWarning(agent.transport);
+  const { transport } = agent;
+
+  if (
+    transport.kind === 'mapped_cli' &&
+    !transport.command.some(mapsCliInput) &&
+    !mapsCliInput(transport.stdin)
+  )
+    notes.push('Case input goes to stdin as text for strings and as JSON for other values.');
+
+  const mappingWarning = caseInputMappingWarning(transport);
 
   if (mappingWarning !== undefined) warnings.push(mappingWarning);
 

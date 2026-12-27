@@ -1,6 +1,8 @@
+import type { MappedCliMapping } from '@attest/contracts';
 import type { Sandbox as SandboxSdk } from '@vercel/sandbox';
 
 type VercelSandboxInvocation = {
+  mapping?: MappedCliMapping;
   argv: readonly [string, ...string[]];
   cwd?: string;
   env: Record<string, string>;

@@ -2,6 +2,31 @@
 
 Use the native `attest.agent-invocation` envelope when you control the agent process or HTTP endpoint. Attest sends one JSON request and expects one JSON response, with no mapping config.
 
+## Run a command that already has a text or JSON interface
+
+Use `--io text` to take the command's trimmed stdout as its answer. This example
+passes the case input as one argument to a Python script in the project.
+
+```sh
+attest agent add bot --io text --argv-json '["python3","support_bot.py","{{input}}"]'
+attest agent test bot --input '"Where is my order?"'
+```
+
+Use `--io json` if the command prints JSON. Attest reads the whole document or
+the last line that parses as JSON. Set `--response-pointer` to select the answer
+from that document. Optional `--error-pointer` and `--trace-pointer` select an
+error or an Attest trace.
+
+Use `{{input}}` for the case input or `{{input/question}}` to select a field by
+JSON Pointer. Each argv entry stays a single argument. Strings pass through as
+written and other values are serialized as JSON. If neither argv nor
+`--stdin` maps the input, Attest sends it to stdin. Use `--stdin` for a plain
+text template or a JSON object with input placeholders in its values.
+
+These commands use the same working directories, environment references, and
+Vercel sandbox options as native CLI agents. For a story, each process receives
+the current turn's input. Include any required context in the turn input.
+
 ## Copy-paste example
 
 ```sh

@@ -107,6 +107,7 @@ const refinePortableCredentials = (
           checkUrl(transport.readiness.url, [...path, 'readiness', 'url']);
         checkEnvironment(transport.env, [...path, 'env']);
         break;
+      case 'mapped_cli':
       case 'native_cli':
       case 'jsonl_bridge':
         checkEnvironment(transport.env, [...path, 'env']);

@@ -1,10 +1,17 @@
-import type { AgentResponse, ContractWarning, ParseReport, RawExcerpt } from '@attest/contracts';
+import type {
+  AgentResponse,
+  MappedCliMapping,
+  ContractWarning,
+  ParseReport,
+  RawExcerpt,
+} from '@attest/contracts';
 
 import type { AgentInvocationError } from './errors.js';
 
 /** Describes the two native transports that use the shared envelope invoker. */
 type NativeAgentTarget =
-  { type: 'cli'; command: readonly string[]; cwd?: string } | { type: 'http'; url: string };
+  | { type: 'cli'; command: readonly string[]; cwd?: string; mapping?: MappedCliMapping }
+  | { type: 'http'; url: string };
 
 /** Controls a single agent invocation; timeouts and caps come from resolved config defaults. */
 type InvokeOptions = {

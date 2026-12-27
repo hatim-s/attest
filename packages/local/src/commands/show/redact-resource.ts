@@ -68,6 +68,8 @@ const processArgv = (transport: AgentResource['transport']) => {
   switch (transport.kind) {
     case 'background_cli':
       return transport.start_argv;
+    case 'mapped_cli':
+      return transport.command;
     case 'jsonl_bridge':
     case 'native_cli':
       return transport.argv;
@@ -99,6 +101,8 @@ const redactAgentResource = (resource: AgentResource): JsonValue => {
 
     if (transport.kind === 'background_cli')
       redacted = { ...redacted, transport: { ...transport, start_argv: masked } };
+    else if (transport.kind === 'mapped_cli')
+      redacted = { ...redacted, transport: { ...transport, command: masked } };
     else if (transport.kind === 'native_cli' || transport.kind === 'jsonl_bridge')
       redacted = { ...redacted, transport: { ...transport, argv: masked } };
   }

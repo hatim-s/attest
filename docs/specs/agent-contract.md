@@ -6,6 +6,20 @@ This page defines the JSON envelopes attest exchanges with an agent. An agent is
 
 The runner invokes your agent once per ordinary case or once per turn in a [story](../cli/tests-and-datasets.md#stories). It sends a request envelope. Your agent returns a response envelope with its final output and, optionally, a [trace](./trace-schema.md) of its internal steps.
 
+## Mapped CLI
+
+`mapped_cli` runs one command per case using `command` (an argv array) and
+optional `cwd`, `env`, `sandbox`, and `stdin` fields. Use `output: { mode: text }`
+for trimmed stdout or `output: { mode: json }` for a complete JSON document or
+the last valid JSON line. JSON mode can select values with `output.pointer`,
+`error_pointer`, and `trace_pointer`. Empty stdout is an invocation error.
+
+Argv entries and stdin template values accept `{{input}}` and
+`{{input/<pointer>}}`. Missing fields and unknown placeholders produce errors.
+Argv interpolation serializes non-string values as JSON. The command receives
+the case input on stdin if neither argv nor the stdin template maps it. A
+story invocation supplies the current turn's input.
+
 ## Request envelope
 
 ```json

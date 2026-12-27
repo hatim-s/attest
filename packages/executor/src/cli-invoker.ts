@@ -1,3 +1,4 @@
+import { tryOwned } from '@attest/contracts';
 import { errnoCode } from './internal/errno-code.js';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
@@ -7,7 +8,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import * as Option from 'effect/Option';
-import { parseJson } from './internal/json-value.js';
+import { materializeCli, parseCliOutput } from './internal/cli-mapping.js';
 import type { AgentRequest, RawExcerpt } from '@attest/contracts';
 import type { ChildProcess } from 'node:child_process';
 import { createHash, type Hash } from 'node:crypto';
@@ -310,7 +311,7 @@ const describeProcessExit = (
  */
 const runCliChild = Effect.fn('cli.runChild')(function* (
   target: Extract<NativeAgentTarget, { type: 'cli' }>,
-  request: AgentRequest,
+  stdin: string | undefined,
   options: InvokeOptions,
   directory: string,
   environment: Record<string, string>,
@@ -366,7 +367,7 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
       const primary = yield* Effect.exit(
         restore(
           Effect.gen(function* () {
-            child.stdin?.end(JSON.stringify(request));
+            child.stdin?.end(stdin);
 
             // A helper can inherit stdout and hold it open after the agent exits.
             return yield* Effect.raceFirst(
@@ -451,7 +452,14 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
         ? swept.value.unreapedProcessIds
         : snapshots.map((item) => item.processId);
 
-      const attempt = classifyAttempt(terminal, capture, options, unreapedProcessIds, duration);
+      const attempt = classifyAttempt(
+        terminal,
+        capture,
+        options,
+        unreapedProcessIds,
+        duration,
+        target.mapping,
+      );
 
       const closeUnconfirmed = Exit.isSuccess(closed) && Option.isNone(closed.value);
       const processUnconfirmed = Exit.isSuccess(swept) && !swept.value.cleanupConfirmed;
@@ -514,6 +522,7 @@ const classifyAttempt = (
   options: InvokeOptions,
   unreapedProcessIds: readonly number[],
   duration: () => number,
+  mapping: Extract<NativeAgentTarget, { type: 'cli' }>['mapping'],
 ): InvocationAttempt => {
   const diagnostics = describeProcessExit(
     capture.readStderrExcerpt(),
@@ -569,21 +578,16 @@ const classifyAttempt = (
   try {
     return {
       status: 'ok',
-      raw: parseJson(capture.readStdout()),
+      raw: parseCliOutput(capture.readStdout(), mapping),
       diagnostics,
       durationMs: duration(),
       rawExcerpt,
       warnings: [],
     };
   } catch (error) {
-    return fail(
-      new AgentInvocationError(
-        'invalid_envelope',
-        'Expected stdout to contain one JSON attest.agent-invocation response with output or error.',
-        { cause: error },
-      ),
-      rawExcerpt,
-    );
+    if (error instanceof AgentInvocationError) return fail(error, rawExcerpt);
+
+    throw error;
   }
 };
 
@@ -596,6 +600,19 @@ const invokeCliAgent = Effect.fn('cli.invokeAgent')(function* (
   return yield* Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
       const duration = startTimer();
+
+      const materialized = yield* Effect.result(
+        tryOwned(AgentInvocationError, () =>
+          materializeCli(target.command, request, target.mapping),
+        ),
+      );
+
+      if (materialized._tag === 'Failure')
+        return createFailedAttempt(materialized.failure.copyWith({ retryable: false }), {
+          diagnostics: {},
+          durationMs: duration(),
+        });
+
       const directory = yield* createAttemptDirectory(options.workingDirectory);
 
       const primary = yield* Effect.exit(
@@ -606,8 +623,8 @@ const invokeCliAgent = Effect.fn('cli.invokeAgent')(function* (
             );
 
             return yield* runCliChild(
-              target,
-              request,
+              { ...target, command: materialized.success.command },
+              materialized.success.stdin,
               options,
               options.workingDirectory ?? target.cwd ?? directory,
               environment,

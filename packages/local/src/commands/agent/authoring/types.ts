@@ -31,6 +31,7 @@ type AgentAddFields = {
   incrementalOutputPointer?: string;
   idleTimeout?: string;
   invokeUrl?: string;
+  io?: 'native' | 'text' | 'json';
   jsonlCommand?: string;
   name?: string;
   nativeCommand?: string;
@@ -47,6 +48,7 @@ type AgentAddFields = {
   sandboxJson?: string;
   shutdownUrl?: string;
   stopTimeout?: string;
+  stdin?: string;
   streamFormat?: StreamFormat;
   streamFraming?: 'sse' | 'jsonl';
   streamUrl?: string;

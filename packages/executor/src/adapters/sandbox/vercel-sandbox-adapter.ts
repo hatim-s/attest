@@ -9,7 +9,7 @@ import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import { parseJson } from '../../internal/json-value.js';
+import { materializeCli, parseCliOutput } from '../../internal/cli-mapping.js';
 import type { AgentRequest, VercelSandbox } from '@attest/contracts';
 
 import { AgentInvocationError, abortedError } from '../../errors.js';
@@ -146,7 +146,11 @@ const invokeSandboxAttempt = Effect.fn('invokeSandboxAttempt')(function* (
             };
 
             return yield* Effect.gen(function* () {
-              const requestDocument = JSON.stringify(request);
+              const prepared = yield* tryOwned(AgentInvocationError, () =>
+                materializeCli(invocation.argv, request, invocation.mapping),
+              );
+
+              const requestDocument = prepared.stdin ?? '';
 
               if (Buffer.byteLength(requestDocument) > invocation.responseBytes) {
                 return fail(
@@ -170,7 +174,7 @@ const invokeSandboxAttempt = Effect.fn('invokeSandboxAttempt')(function* (
                 return fail(interruptedError(), stderrDiagnostics());
               }
 
-              const [command, ...args] = invocation.argv;
+              const [command, ...args] = prepared.command;
 
               const result = yield* Effect.tryPromise({
                 try: (foreignSignal) =>
@@ -241,13 +245,15 @@ const invokeSandboxAttempt = Effect.fn('invokeSandboxAttempt')(function* (
               }
 
               return yield* Effect.try({
-                try: () => parseJson(raw),
+                try: () => parseCliOutput(raw, invocation.mapping),
                 catch: (cause) =>
-                  new AgentInvocationError(
-                    'invalid_envelope',
-                    'Sandbox agent stdout was not valid JSON',
-                    { cause },
-                  ),
+                  cause instanceof AgentInvocationError
+                    ? cause
+                    : new AgentInvocationError(
+                        'invalid_envelope',
+                        'Sandbox agent stdout was not valid JSON',
+                        { cause },
+                      ),
               }).pipe(
                 Effect.match({
                   onFailure: (error) => fail(error, diagnostics, rawExcerpt),

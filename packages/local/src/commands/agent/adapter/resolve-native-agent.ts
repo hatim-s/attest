@@ -87,7 +87,7 @@ const redactedArgvValues = Effect.fn('redactedArgvValues')(function* (
 
 type ProcessTransport = Extract<
   AgentResource['transport'],
-  { kind: 'background_cli' | 'jsonl_bridge' | 'native_cli' }
+  { kind: 'background_cli' | 'jsonl_bridge' | 'native_cli' | 'mapped_cli' }
 >;
 
 /** Resolves a process-based transport: environment, cwd, argv, and redacted argv values. */
@@ -98,34 +98,42 @@ const resolveProcessAgent = Effect.fn('resolveProcessAgent')(function* (
 ): Effect.fn.Return<ResolvedNativeAgent, Error> {
   const { env, variables, secrets } = yield* resolveProcessEnvironment(transport.env, projectRoot);
 
-  if (transport.kind === 'native_cli' && transport.sandbox !== undefined) {
+  if (
+    (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') &&
+    transport.sandbox !== undefined
+  ) {
+    const command = transport.kind === 'mapped_cli' ? transport.command : transport.argv;
+
     return {
-      argv: transport.argv,
+      argv: command,
+      mapping: transport.kind === 'mapped_cli' ? transport : undefined,
       cwd: transport.cwd,
       env: variables,
       kind: 'vercel_sandbox',
       sandbox: transport.sandbox,
-      secrets: [...secrets, ...(yield* redactedArgvValues(agent, transport.argv))],
+      secrets: [...secrets, ...(yield* redactedArgvValues(agent, command))],
     };
   }
 
   const cwd = yield* resolveProcessCwd(projectRoot, transport.cwd);
 
-  if (transport.kind === 'native_cli') {
+  if (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') {
+    const command = transport.kind === 'mapped_cli' ? transport.command : transport.argv;
     const authoredCwd = transport.cwd === undefined ? undefined : cwd;
 
-    const { argv, missingScript } = yield* inspectNativeCommand(
-      transport.argv,
-      projectRoot,
-      authoredCwd,
-    );
+    const { argv, missingScript } = yield* inspectNativeCommand(command, projectRoot, authoredCwd);
 
     return {
       env: { PATH: env.PATH ?? '', ...variables },
       kind: 'direct',
       missingScriptPosition: missingScript === undefined ? undefined : 1,
       secrets: [...secrets, ...(yield* redactedArgvValues(agent, argv))],
-      target: { type: 'cli', command: argv, cwd: authoredCwd },
+      target: {
+        type: 'cli',
+        command: argv,
+        cwd: authoredCwd,
+        mapping: transport.kind === 'mapped_cli' ? transport : undefined,
+      },
     };
   }
 
@@ -171,6 +179,7 @@ const resolveNativeAgent = Effect.fn('resolveNativeAgent')(function* (
   const transport = agent.transport;
 
   switch (transport.kind) {
+    case 'mapped_cli':
     case 'native_cli':
     case 'background_cli':
     case 'jsonl_bridge':

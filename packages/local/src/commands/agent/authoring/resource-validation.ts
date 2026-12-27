@@ -1,6 +1,7 @@
 import {
   agentResourceSchema,
   parseWithSchema,
+  unsupportedInputPlaceholder,
   type AgentResource,
   type HttpRequestTemplate,
 } from '@attest/contracts';
@@ -29,6 +30,7 @@ const UNSUPPORTED_TIMEOUTS: Readonly<Record<PolicyKind, readonly TimeoutField[]>
   http_envelope: ['connect_ms', 'first_byte_ms', 'idle_ms', 'run_ms'],
   jsonl_bridge: ['connect_ms'],
   native_cli: ['connect_ms', 'first_byte_ms', 'idle_ms', 'run_ms'],
+  mapped_cli: ['connect_ms', 'first_byte_ms', 'idle_ms', 'run_ms'],
   polling: ['run_ms'],
   stream: ['run_ms'],
   websocket: ['connect_ms', 'first_byte_ms', 'idle_ms', 'attempt_ms', 'run_ms'],
@@ -42,6 +44,7 @@ const UNSUPPORTED_LIMITS: Readonly<Record<PolicyKind, readonly LimitField[]>> = 
   http_envelope: ['request_bytes', 'event_count', 'event_bytes', 'total_evidence_bytes'],
   jsonl_bridge: [],
   native_cli: ['request_bytes', 'event_count', 'event_bytes', 'total_evidence_bytes'],
+  mapped_cli: ['request_bytes', 'event_count', 'event_bytes', 'total_evidence_bytes'],
   polling: ['event_count', 'event_bytes', 'total_evidence_bytes'],
   stream: ['response_bytes'],
   websocket: [],
@@ -110,7 +113,9 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
   }
 
   if (
-    (kind === 'native_cli' && agent.retry !== undefined && agent.retry.backoff.kind !== 'none') ||
+    ((kind === 'native_cli' || kind === 'mapped_cli') &&
+      agent.retry !== undefined &&
+      agent.retry.backoff.kind !== 'none') ||
     (kind === 'jsonl_bridge' && (agent.retry?.retries ?? 0) > 0)
   ) {
     return yield* new LocalError(
@@ -128,10 +133,36 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
 
   if (
     transport.kind === 'native_cli' ||
+    transport.kind === 'mapped_cli' ||
     transport.kind === 'background_cli' ||
     transport.kind === 'jsonl_bridge'
   ) {
-    const argv = transport.kind === 'background_cli' ? transport.start_argv : transport.argv;
+    const argv =
+      transport.kind === 'background_cli'
+        ? transport.start_argv
+        : transport.kind === 'mapped_cli'
+          ? transport.command
+          : transport.argv;
+
+    if (transport.kind === 'mapped_cli') {
+      const unsupported = unsupportedInputPlaceholder([...argv, transport.stdin ?? null]);
+
+      if (unsupported !== undefined)
+        return yield* new LocalError(
+          'project_invalid',
+          `Unsupported CLI placeholder ${unsupported}.`,
+        );
+
+      const sensitive =
+        transport.stdin === undefined ? undefined : findSensitiveBodyField(transport.stdin);
+
+      if (sensitive !== undefined)
+        return yield* new LocalError(
+          'project_invalid',
+          'CLI stdin templates cannot contain credential-like fields.',
+          { path: `/agent/transport/stdin${sensitive}` },
+        );
+    }
 
     for (const position of agent.redaction?.argv_positions ?? []) {
       if (position >= argv.length) {
@@ -160,7 +191,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
 
     if (transport.kind === 'jsonl_bridge') return;
 
-    if (transport.kind === 'native_cli') return;
+    if (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') return;
 
     if (transport.readiness.kind === 'stderr') {
       const { pattern } = transport.readiness;
