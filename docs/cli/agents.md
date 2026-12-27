@@ -107,6 +107,11 @@ attest agent add async-coder \
 See [callback integrations](../integrations/callbacks.md#author-a-callback-agent-from-flags) for
 the trigger method, header and query flags.
 
+To retry eligible invocation failures, set `retry` in the agent JSON.
+For example, `"retry": { "retries": 2, "backoff": { "kind": "none" } }`
+allows two retries with no delay. `attest show case` displays the recorded
+attempt count.
+
 Use `attest help agent add --output json` for the current options, conflicts, implied flags, choices,
 examples, and request schema. Environment mappings such as `--env TARGET=SOURCE_ENV` and
 `--header-env Authorization=AGENT_TOKEN` persist only the source environment-variable name.

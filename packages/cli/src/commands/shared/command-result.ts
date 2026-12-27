@@ -121,7 +121,9 @@ const renderResourceList = (result: ResourceListResult): string => {
     case 'tests':
       return result.items.map(({ id, name }) => `  ${id}  ${name}`).join('\n');
     case 'runs':
-      return result.items.map(({ id }) => `  ${id}`).join('\n');
+      return result.items
+        .map(({ id, status, createdAt }) => `  ${id}  ${status}  ${createdAt}`)
+        .join('\n');
     default: {
       result satisfies never;
       throw new Error('Unsupported resource list.');

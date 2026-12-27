@@ -101,6 +101,9 @@ newer, full, or read-only run store fails the eval with `run_failed`. The messag
 names the store and the action to take. Read commands use `project_read_failed`
 when they cannot read the store.
 
+`metric_error_count` includes attached metrics recorded as `skipped_no_output`
+when an agent invocation produces no output.
+
 ## JSON and JSONL
 
 `--output json` prints one [`attest.cli-result`](./schemas.md#attestcli-result).

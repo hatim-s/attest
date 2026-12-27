@@ -120,6 +120,7 @@ attest eval run --all --concurrency 4 --timeout 2m --output json
 Repeat `--case <case-id>` to select exact case ids. Repeat `--tag <tag>` to require every selected
 tag. The resolver freezes selected tests and cases, resource hashes, project hash, configured
 order, effective concurrency/timeout/output, and optional Git metadata before execution.
+CLI run requests accept concurrency values from 1 to 256.
 Detecting a dirty work tree needs Git 2.17 or later. With an older Git, the run records it as not dirty.
 
 A run has no built-in deadline. Pass `--timeout` to set one, or set
@@ -287,6 +288,7 @@ before a CI run that may stop that early.
 
 ## Read surfaces and routes
 
+`attest list runs` prints the run ID, status, and UTC creation time.
 `attest web` serves one project. `attest web --all` serves every project in the global
 registry on the same port, and cannot be combined with `--store`. The default
 is port 4412. If it is busy, Attest chooses a free port and prints the address.

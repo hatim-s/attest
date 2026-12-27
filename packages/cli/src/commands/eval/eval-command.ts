@@ -39,6 +39,7 @@ import {
   createEvalRunRequest,
   parseEvalCancelRequest,
   parseEvalRunRequest,
+  MAX_CLI_CONCURRENCY,
   readEvalRequestDocument,
   type EvalCancelRequestFields,
   type EvalRunRequestFields,
@@ -248,7 +249,10 @@ const registerEvalCommands = (context: CommandContext): void => {
       '--seed <seed>',
       'reproduce sample membership for an unchanged population; requires --sample',
     )
-    .option('--concurrency <n>', 'override project and test concurrency')
+    .option(
+      '--concurrency <n>',
+      `override project and test concurrency (maximum ${MAX_CLI_CONCURRENCY})`,
+    )
     .option('--timeout <duration>', 'set a whole-run limit, such as 60s or 2m (no built-in limit)')
     .option('--baseline <run-id>', 'include a persisted diff against a prior run')
     .option('--junit <path>', 'write JUnit XML atomically')
