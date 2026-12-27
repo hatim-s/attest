@@ -16,6 +16,8 @@ export {
   type CaseTransitionKind,
 } from '../diff/types.js';
 
+export { changePhrase, countChanges } from '../diff/change-counts.js';
+
 export {
   pageQuerySchema,
   parsePageLimit,

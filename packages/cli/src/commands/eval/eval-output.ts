@@ -4,6 +4,7 @@ import {
   type CliExitCode,
   type EvalFinalResultData,
 } from '@attest/contracts';
+import { changePhrase } from '@attest/core';
 
 import type { SerializedCliFailure } from '../../errors/cli-error.js';
 import { createCliFailureResult } from '../../output/cli-protocol.js';
@@ -60,14 +61,8 @@ const renderComparison = ({ comparison, runId }: ExecutedRun): string[] => {
   const { baseline_run_id, counts, newly_errored } = comparison;
   const { regressed_cases, omitted_regressed_cases } = comparison;
 
-  const changes = [
-    `${counts.regressed} regressed`,
-    `${counts.fixed} fixed`,
-    ...(newly_errored === 0 ? [] : [`${newly_errored} newly errored`]),
-  ];
-
   return [
-    `Compared with ${baseline_run_id}: ${changes.join(', ')}`,
+    `Compared with ${baseline_run_id}: ${changePhrase({ counts, newlyErrored: newly_errored })}`,
     ...regressed_cases.map(({ test_id, case_id }) => `  regressed: ${test_id}/${case_id}`),
     ...(omitted_regressed_cases === 0
       ? []
