@@ -42,6 +42,7 @@ type LocalErrorOptions = ErrorOptions & {
   details?: JsonValue;
   hint?: string;
   path?: string;
+  retryable?: false;
 };
 
 /** Carries safe local-operation failure details without assigning CLI exit behavior. */
@@ -50,6 +51,7 @@ class LocalError extends AttestError {
   readonly details: JsonValue | undefined;
   readonly hint: string | undefined;
   readonly path: string | undefined;
+  readonly retryable: false | undefined;
 
   constructor(code: LocalErrorCode, message: string, options?: LocalErrorOptions) {
     super(code, message, options);
@@ -57,6 +59,7 @@ class LocalError extends AttestError {
     this.details = options?.details;
     this.hint = options?.hint;
     this.path = options?.path;
+    this.retryable = options?.retryable;
   }
 }
 

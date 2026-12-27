@@ -33,7 +33,7 @@ import {
   defaultTerminalFailure,
   preOrchestrationFailure,
   terminalResultFor,
-  undeliveredResult,
+  compactTerminalResult,
   type RunResultFacts,
 } from './run-results.js';
 
@@ -385,23 +385,20 @@ const executeOwned = <Payload>(
       finishedCases: normalized.filter((c) => c.outcome !== 'cancelled').length,
     });
 
-    const publishPhase = () =>
-      Effect.gen(function* () {
-        yield* collector.emit({
-          event: 'run_completed',
-          data: { run_id: run.run_id, status, summary },
-        });
-        yield* collector.emit({ event: 'result', data: finalResult });
-      });
+    yield* attempt('publish', () =>
+      collector.emit({
+        event: 'run_completed',
+        data: { run_id: run.run_id, status, summary },
+      }),
+    );
 
-    const emitted = yield* attempt('publish', publishPhase);
+    const publishResult = () => collector.emit({ event: 'result', data: finalResult });
+    const emitted = yield* attempt('publish', publishResult);
 
     if (Exit.isFailure(emitted)) {
-      yield* reconcile();
-      finalResult = undeliveredResult(facts);
-
-      if (collector.events.at(-1)?.event === 'run_completed') collector.events.pop();
-      yield* attempt('publish', publishPhase);
+      // A terminal output failure cannot change the result already acknowledged by the store.
+      finalResult = compactTerminalResult(finalResult, facts, status);
+      yield* attempt('publish', publishResult);
     }
 
     const result: EvalExecutionResult<Payload> = {

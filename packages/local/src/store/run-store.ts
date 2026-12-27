@@ -332,9 +332,9 @@ class SqliteRunStore implements RunStore {
             status,
             finishedAt,
           });
-          const summaryOf = await summarizeRuns(database, [runId]);
-          const summary = summaryOf(runId);
-          const stored = reason === undefined ? summary : { ...summary, reason };
+          const totalsOf = await summarizeRuns(database, [runId]);
+          const totals = totalsOf(runId);
+          const stored = reason === undefined ? totals.summary : { ...totals.summary, reason };
 
           const finalized = {
             status,
@@ -343,7 +343,7 @@ class SqliteRunStore implements RunStore {
           };
 
           // Decode inside the transaction, so a committed finalization needs no extra read-back.
-          const record = toRunRecord({ ...row, ...finalized }, summary);
+          const record = toRunRecord({ ...row, ...finalized }, totals);
           await database.updateTable('runs').set(finalized).where('id', '=', runId).execute();
 
           return record;
@@ -371,7 +371,7 @@ class SqliteRunStore implements RunStore {
     function* (this: SqliteRunStore, rows: RunsTable[]) {
       const terminal = rows.filter((row) => row.status !== 'running');
 
-      const summaryOf = yield* readStore(() =>
+      const totalsOf = yield* readStore(() =>
         summarizeRuns(
           this.#database,
           terminal.map((row) => row.id),
@@ -379,7 +379,7 @@ class SqliteRunStore implements RunStore {
       );
 
       return (row: RunsTable) =>
-        toRunRecord(row, row.status === 'running' ? undefined : summaryOf(row.id));
+        toRunRecord(row, row.status === 'running' ? undefined : totalsOf(row.id));
     }.bind(this),
   );
 

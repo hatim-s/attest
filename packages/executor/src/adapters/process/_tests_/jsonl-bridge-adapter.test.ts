@@ -75,6 +75,25 @@ describe('JSONL bridge adapter', () => {
     },
   );
 
+  it('uses the configured two-minute attempt limit when phase limits are omitted', async () => {
+    const session = await startJsonlBridgeAgent(agent({ timeouts: { attempt_ms: 120_000 } }), {
+      cwd: process.cwd(),
+      env: { PATH: process.env.PATH ?? '' },
+      terminationGraceMs: 50,
+    });
+
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+
+    try {
+      const result = await session.invoke(request('deadline', { value: 'ok' }));
+      expect(result.status).toBe('ok');
+      expect(timers.mock.calls.map(([, duration]) => duration)).toContain(120_000);
+    } finally {
+      timers.mockRestore();
+      await session.close();
+    }
+  }, 20_000);
+
   it('correlates multiplexed responses that complete out of order', async () => {
     const session = await startJsonlBridgeAgent(
       agent({ redaction: { event_pointers: ['/response/output/token'] } }),
@@ -112,6 +131,23 @@ describe('JSONL bridge adapter', () => {
       await session.close();
     }
   });
+
+  it('redacts configured pointers in a JSON frame with an invalid envelope', async () => {
+    const session = await startJsonlBridgeAgent(
+      agent({ timeouts: { attempt_ms: 8_000 }, redaction: { event_pointers: ['/private'] } }),
+      { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' }, terminationGraceMs: 1_000 },
+    );
+
+    try {
+      const result = await session.invoke(request('bad', { action: 'invalid-frame' }));
+
+      expect(result.status).toBe('invocation_error');
+      expect(result.rawExcerpt?.text).toContain('[REDACTED]');
+      expect(result.rawExcerpt?.text).not.toContain('private-frame-data');
+    } finally {
+      await session.close();
+    }
+  }, 15_000);
 
   it('uses in-band cancellation without disturbing another request', async () => {
     const session = await startJsonlBridgeAgent(agent(), {

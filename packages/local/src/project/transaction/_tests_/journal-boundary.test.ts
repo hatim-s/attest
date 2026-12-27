@@ -1,4 +1,4 @@
-import { holdProjectLock } from './hold-project-lock.js';
+import { holdProjectLock } from '../../../_tests_/support/project-transaction.js';
 import { valueFromExit } from '../../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';

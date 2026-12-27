@@ -5,6 +5,7 @@ import { useDashboardSource } from '../../api/api-client-context.js';
 import { useLiveProjectOverview } from '../../api/live-updates.js';
 import { caseHistoryQueryOptions } from '../../api/queries/cases.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
+import { ReadError } from '../../components/errors/read-error.js';
 import { EXACT_STRIP_LIMIT } from '../../components/meters/case-strip.js';
 import { formatCount } from '../../lib/format.js';
 import { CaseHistoryStrip } from '../eval-cases/case-history-strip.js';
@@ -74,10 +75,19 @@ const EvalCasePage = () => {
           Loading the history of {caseId}...
         </p>
       ) : (
-        <EmptyState
+        <ReadError
           title="Could not load this case's history"
-          description={history.error.message}
-          action={{ label: 'Try again', onAction: () => void history.refetch() }}
+          error={history.error}
+          onRetry={() => void history.refetch()}
+          back={
+            <Link
+              to="/projects/$projectKey/evals/$suiteName/cases"
+              params={{ projectKey, suiteName }}
+              search={{ filter: 'all' }}
+            >
+              See the cases of {suiteName}
+            </Link>
+          }
         />
       );
 

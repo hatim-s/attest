@@ -1,11 +1,14 @@
 /** Retains the newest bytes of a diagnostic stream, bounded so noisy agents cannot grow memory. */
 class BoundedTail {
+  truncated = false;
   private retained: Buffer = Buffer.alloc(0);
 
   constructor(private readonly capBytes: number) {}
 
   append(chunk: Buffer): void {
     const combined = Buffer.concat([this.retained, chunk]);
+
+    if (combined.length > this.capBytes) this.truncated = true;
     this.retained = combined.subarray(Math.max(0, combined.length - this.capBytes));
   }
 

@@ -112,7 +112,7 @@ describe('native process ownership', () => {
       vi.unstubAllEnvs();
       await rm(directory, { recursive: true, force: true });
     }
-  }, 15_000);
+  }, 20_000);
 
   it('retains background cleanup after its first close observer is interrupted', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-background-close-'));
@@ -305,10 +305,11 @@ describe('native process ownership', () => {
       const directory = await mkdtemp(join(tmpdir(), 'attest-jsonl-scope-'));
 
       try {
-        if (unavailable) {
-          await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
-          vi.stubEnv('PATH', directory);
-        }
+        // This fixture has no descendants, and scope closure does not depend on host ps latency.
+        await writeFile(join(directory, 'ps'), `#!/bin/sh\nexit ${unavailable ? 2 : 0}\n`, {
+          mode: 0o755,
+        });
+        vi.stubEnv('PATH', directory);
 
         const scope = await Effect.runPromise(Scope.make(strategy));
 

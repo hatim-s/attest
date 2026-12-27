@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { createTraceWaterfall, type CaseTrace } from '../../components/traces/trace-waterfall.js';
-import { JsonBlock } from '../../components/values/json-block.js';
+import { ValueBlock } from '../../components/values/value-block.js';
 import { formatDuration } from '../../lib/format.js';
 
 /**
@@ -78,16 +78,10 @@ const CaseSteps = ({ trace }: { trace: CaseTrace }) => {
                     ))}
                   </dl>
                   {row.span.input !== undefined && (
-                    <JsonBlock
-                      label={`${row.name} input`}
-                      text={JSON.stringify(row.span.input, null, 2)}
-                    />
+                    <ValueBlock title="Step input" value={row.span.input} />
                   )}
                   {row.span.output !== undefined && (
-                    <JsonBlock
-                      label={`${row.name} output`}
-                      text={JSON.stringify(row.span.output, null, 2)}
-                    />
+                    <ValueBlock title="Step output" value={row.span.output} />
                   )}
                 </div>
               )}

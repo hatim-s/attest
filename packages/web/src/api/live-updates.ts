@@ -8,7 +8,8 @@ import { queryKeys, type ProjectScope } from './query-keys.js';
 /**
  * The project's trend, table and activity reads do not poll. When the polled overview reports a
  * run starting (`lastRunAt`) or finishing (`runningRunCount`), every other read of that project is
- * invalidated by key prefix, so open pages pick up the change once instead of on a timer.
+ * invalidated by key prefix, and so is the catalog behind the sidebar. Open pages pick up the change
+ * once instead of on a timer.
  */
 const useProjectChangeSignal = (
   { sourceId, projectKey }: ProjectScope,
@@ -36,12 +37,12 @@ const useProjectChangeSignal = (
       queryKey: queryKeys.project(scope),
       predicate: (query) => query.queryHash !== overviewHash,
     });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.overviews(sourceId) });
   }, [projectKey, queryClient, signal, sourceId]);
 };
 
 /**
- * The project's overview, subscribed so it polls while a run executes, with the change signal
- * attached. Every project page calls this once so its other reads refresh when a run starts or
+ * The project's overview, polled while the tab is visible, with the change signal attached. Every project page calls this once so its other reads refresh when a run starts or
  * finishes.
  */
 const useLiveProjectOverview = (source: DashboardSource, projectKey: string) => {

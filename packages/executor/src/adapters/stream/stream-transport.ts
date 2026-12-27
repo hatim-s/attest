@@ -6,8 +6,9 @@ import type { AgentResponseCandidate } from '../../internal/agent-response-candi
 import { parseJson } from '../../internal/json-value.js';
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import { LineSplitter } from '../../internal/line-splitter.js';
-import { createRawExcerpt } from '../../internal/raw-excerpt.js';
+import { RAW_EXCERPT_CHARACTERS, createRawExcerpt } from '../../internal/raw-excerpt.js';
 import type { MaterializedHttpRequest } from '../http/request-template.js';
+import { createResponseBodyCollector } from '../http/response-body-evidence.js';
 import { parseRetryAfter } from '../http/retry-after.js';
 import { SseParser, type StreamEvent } from './sse-parser.js';
 import { streamDrainMemo } from './stream-drain.js';
@@ -222,6 +223,38 @@ const contentType = (response: StreamHttpResponse): string | undefined =>
     ?.trim()
     .toLowerCase();
 
+/** Samples a rejected HTTP response without waiting for a broken stream to finish. */
+const rejectedBodyExcerpt = Effect.fn('stream.rejectedBodyExcerpt')(function* (
+  response: StreamHttpResponse,
+  agent: StreamAgentResource,
+  secrets: readonly string[],
+) {
+  const cap = Math.min(
+    agent.limits?.response_bytes ?? RAW_EXCERPT_CHARACTERS,
+    RAW_EXCERPT_CHARACTERS,
+  );
+
+  const collector = createResponseBodyCollector(cap, secrets);
+
+  const sample = Effect.gen(function* () {
+    for (;;) {
+      const next = yield* response.read;
+
+      if (next.done) return undefined;
+
+      const truncated = collector.append(next.value);
+
+      if (truncated !== undefined) return truncated;
+    }
+  });
+
+  const observed = yield* Effect.result(sample.pipe(Effect.timeout(300)));
+
+  return observed._tag === 'Success' && observed.success !== undefined
+    ? observed.success
+    : collector.excerpt(collector.finish().toString('utf8'));
+});
+
 /** Performs one DNS-pinned stream request and returns only after terminal extraction. */
 const streamOnce = Effect.fn('stream.once')(function* (
   agent: StreamAgentResource,
@@ -263,6 +296,7 @@ const streamOnce = Effect.fn('stream.once')(function* (
                   `Streaming HTTP returned status ${status}.`,
                   {
                     httpStatus: status,
+                    rawExcerpt: yield* rejectedBodyExcerpt(response, agent, options.secrets ?? []),
                     retryAfterMs: parseRetryAfter(response.headers['retry-after']),
                   },
                 ),
@@ -277,6 +311,11 @@ const streamOnce = Effect.fn('stream.once')(function* (
                 new AgentInvocationError(
                   'invalid_envelope',
                   'SSE response must use the text/event-stream content type.',
+                  {
+                    httpStatus: status,
+                    applicationStarted: true,
+                    rawExcerpt: yield* rejectedBodyExcerpt(response, agent, options.secrets ?? []),
+                  },
                 ),
               );
             }

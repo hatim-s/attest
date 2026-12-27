@@ -1,4 +1,7 @@
-import { holdProjectLock } from '../../../project/transaction/_tests_/hold-project-lock.js';
+import {
+  holdProjectLock,
+  writeFixtureProject,
+} from '../../../_tests_/support/project-transaction.js';
 import { valueFromExit } from '../../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
 import { open, mkdtemp, rm, type FileHandle } from 'node:fs/promises';
@@ -7,7 +10,6 @@ import { join } from 'node:path';
 
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { writeFixtureProject } from '../../../_tests_/support/project-transaction.js';
 import { AnchoredCleanupFailure } from '../../../internal/open-anchored.js';
 import { loadCommandProject } from '../load-command-project.js';
 

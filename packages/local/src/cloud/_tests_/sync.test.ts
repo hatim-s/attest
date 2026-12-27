@@ -1,4 +1,7 @@
-import { holdProjectLock } from '../../project/transaction/_tests_/hold-project-lock.js';
+import {
+  holdProjectLock,
+  interruptAfterFirstPublish,
+} from '../../_tests_/support/project-transaction.js';
 import { valueFromExit } from '../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
@@ -27,7 +30,7 @@ import {
   writeTransactionJournal,
   recoverProjectTransactions,
 } from '../../project/transaction/transaction-journal.js';
-import { interruptAfterFirstPublish } from '../../_tests_/support/project-transaction.js';
+
 import { publishPreparedTransaction } from '../../project/transaction/transactional-writer.js';
 import { readCloudLink, serializeCloudLink, writeCloudLink, type CloudLink } from '../link.js';
 import { createCloudBundle, planPullChanges, pushCloudProject, pullCloudProject } from '../sync.js';

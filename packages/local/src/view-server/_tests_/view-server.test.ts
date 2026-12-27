@@ -259,7 +259,11 @@ describe('view server', () => {
       });
 
     expect(await navigate('/')).toBe(200);
+    expect(await navigate('/projects/demo')).not.toBe(403);
     expect(await navigate('/api/projects')).toBe(403);
+    // Routing decodes the path, so an escaped letter reaches the same API route.
+    expect(await navigate('/%61pi/projects')).toBe(403);
+    expect(await navigate('/projects/%zz')).toBe(403);
     expect(await navigate('/', 'iframe')).toBe(403);
     expect(calls).toEqual([]);
     // Clients outside a browser send neither header; the dashboard's own reads say same-origin.
@@ -277,6 +281,22 @@ describe('view server', () => {
       '"capabilities":{"control":true}',
     );
   });
+
+  it('sends a page address without a hash to the dashboard route', async () => {
+    const fixture = await createStoreFixture();
+    const server = await startFixtureServer(fixture.storePath);
+
+    const visit = (path: string, accept = 'text/html,*/*;q=0.8') =>
+      fetch(`${server.origin}${path}`, { headers: { Accept: accept }, redirect: 'manual' });
+
+    const page = await visit('/projects/demo/evals/a%2Fb/cases?filter=failing');
+    expect(page.status).toBe(302);
+    expect(page.headers.get('Location')).toBe('/#/projects/demo/evals/a%2Fb/cases?filter=failing');
+
+    expect((await visit('/favicon.ico', 'image/*')).status).toBe(404);
+    expect((await visit('/api/nope')).status).toBe(404);
+  });
+
   it('joins an admitted read before invoking catalog release', async () => {
     let admit = () => {};
 

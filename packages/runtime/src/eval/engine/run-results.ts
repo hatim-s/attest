@@ -205,20 +205,48 @@ const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFina
   );
 };
 
-/** Replaces a terminal result that could not be emitted, without the list that may have been why. */
-const undeliveredResult = ({
-  run,
-  summary,
-  failingCases,
-  terminalFailure,
-}: RunResultFacts): EvalFinalResultData =>
-  terminalFailure('run_failed', 'Eval terminal event emission failed.', {
+/** Emits a smaller envelope when the full details cannot fit a terminal event. */
+const compactTerminalResult = (
+  data: EvalFinalResultData,
+  { run, summary, failingCases }: RunResultFacts,
+  status: EvalRunStatus,
+): EvalFinalResultData => {
+  const message = `Some terminal details were omitted. Run attest show run ${run.run_id} to inspect the saved result.`;
+
+  const details = {
     run_id: run.run_id,
-    status: 'failed',
     summary,
     failing_cases: [],
     omitted_failing_cases: failingCases.failing_cases.length + failingCases.omitted_failing_cases,
-  });
+  };
+
+  const warnings = [{ code: 'terminal_details_omitted', message }];
+  const payload = { ...details, status: 'completed' as const, snapshot_hash: run.snapshot_hash };
+
+  if (data.exit_code === 0)
+    return {
+      exit_code: 0,
+      result: { ...data.result, warnings, result: { ...payload, verdict: 'pass' } },
+    };
+
+  if (data.result.ok)
+    return {
+      exit_code: 1,
+      result: { ...data.result, warnings, result: { ...payload, verdict: 'fail' } },
+    };
+
+  return {
+    exit_code: data.exit_code,
+    result: {
+      ...data.result,
+      error: {
+        ...data.result.error,
+        message: `${data.result.error.message.slice(0, 1024)} ${message}`,
+        details: { ...details, status },
+      },
+    },
+  };
+};
 
 /** Creates a contract-shaped result-only response for failures before orchestration starts. */
 const preOrchestrationFailure = <Payload>(
@@ -260,6 +288,6 @@ export {
   defaultTerminalFailure,
   preOrchestrationFailure,
   terminalResultFor,
-  undeliveredResult,
+  compactTerminalResult,
   type RunResultFacts,
 };

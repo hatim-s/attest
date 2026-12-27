@@ -30,7 +30,10 @@ const followHttpRedirects = <A extends RedirectResponse>(
     let current = request;
 
     for (let redirects = 0; ; redirects += 1) {
-      const response = yield* send(current);
+      // A redirect response proves the original exchange reached an application.
+      const response = yield* Effect.mapError(send(current), (error) =>
+        redirects === 0 ? error : error.copyWith({ applicationStarted: true }),
+      );
 
       if (response.status !== 307 && response.status !== 308) return response;
       const location = response.headers.location;

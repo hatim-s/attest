@@ -11,11 +11,11 @@ import {
   type CaseRecord,
   type DiffCase,
   type RunRecord,
-  type RunSummary,
   type StoredMetricEvaluation,
 } from '@attest/core';
 
 import type { Kysely } from 'kysely';
+import type { RunTotals } from './dashboard-totals.js';
 import type { CasesTable, Database, MetricResultsTable, RunsTable } from '../schema.js';
 
 /** Selects a full run row for hydration or finalization. */
@@ -74,7 +74,7 @@ const storedFailureSchema = stripStruct({
 });
 
 /** Restores a public run record from its row and the totals its caller computed. */
-const toRunRecord = (row: RunsTable, summary: RunSummary | undefined): RunRecord => {
+const toRunRecord = (row: RunsTable, totals: RunTotals | undefined): RunRecord => {
   const { reason } =
     row.status !== 'running' && row.summary_json !== null
       ? parseStored(storedFailureSchema, parseJson(row.summary_json))
@@ -91,7 +91,7 @@ const toRunRecord = (row: RunsTable, summary: RunSummary | undefined): RunRecord
     gitSha: row.git_sha ?? undefined,
     gitBranch: row.git_branch ?? undefined,
     labels: parseJson(row.labels_json),
-    summary,
+    ...totals,
     reason: isString(reason)
       ? reason === 'interrupted'
         ? { code: 'interrupted' }

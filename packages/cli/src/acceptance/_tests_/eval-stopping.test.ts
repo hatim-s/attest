@@ -44,25 +44,31 @@ const running = (pid: number): boolean => {
   }
 };
 
-it.each(['bun', 'node'])(
-  'cancels a JSONL run when %s loses its stdout pipe',
-  async (runtime) => {
+it.each([
+  { runtime: 'bun', output: 'jsonl', code: 130, status: 'cancelled' },
+  { runtime: 'node', output: 'jsonl', code: 130, status: 'cancelled' },
+  { runtime: 'bun', output: 'json', code: 0, status: 'completed' },
+])(
+  'records $status when $runtime loses its $output output pipe',
+  async ({ runtime, output, code, status }) => {
     const root = await createFixtureProject();
     const home = await temporaryDirectory('attest-stdout-home-');
     const release = join(root, 'release');
+    const ready = join(root, 'ready');
     await mkdir(join(root, 'src'));
     await writeFile(
       join(root, 'src', 'agent.mjs'),
       `
-    import { existsSync } from 'node:fs';
+    import { existsSync, writeFileSync } from 'node:fs';
     import { setTimeout as pause } from 'node:timers/promises';
     for await (const chunk of process.stdin) {}
+    writeFileSync(${JSON.stringify(ready)}, '');
     while (!existsSync(${JSON.stringify(release)})) await pause(20);
     process.stdout.write(JSON.stringify({protocol: 'attest.agent-invocation', output: 'expected'}));
   `,
     );
 
-    const child = spawn(runtime, [entry, 'eval', 'run', 'refund', '--output', 'jsonl'], {
+    const child = spawn(runtime, [entry, 'eval', 'run', 'refund', '--output', output], {
       cwd: root,
       env: { ...process.env, ATTEST_HOME: home },
       stdio: 'pipe',
@@ -75,16 +81,26 @@ it.each(['bun', 'node'])(
     });
 
     try {
-      await once(child.stdout, 'data');
+      if (output === 'jsonl') {
+        await Promise.race([
+          once(child.stdout, 'data'),
+          exited.then(([exit]) => {
+            throw new Error(`Expected progress before exit ${exit}.`);
+          }),
+        ]);
+      } else {
+        await vi.waitFor(() => readFile(ready), { timeout: 10_000 });
+      }
+
       child.stdout.destroy();
       await writeFile(release, '');
-      expect(await exited).toEqual([130, null]);
+      expect(await exited).toEqual([code, null]);
       expect(errors).toBe('');
 
       const stored = await runJson(root, ['show', 'run', 'latest']);
       expect(stored.document).toMatchObject({
         ok: true,
-        result: { resource: { status: 'cancelled' } },
+        result: { resource: { status } },
       });
     } finally {
       child.kill('SIGKILL');
@@ -146,7 +162,12 @@ it('force-stops a run hook group after its leader exits on the second Ctrl+C', a
   });
 
   try {
-    await started;
+    await Promise.race([
+      started,
+      exited.then(([exit]) => {
+        throw new Error(`Expected progress before exit ${exit}.`);
+      }),
+    ]);
     child.kill('SIGINT');
 
     await vi.waitFor(
@@ -169,7 +190,9 @@ it('force-stops a run hook group after its leader exits on the second Ctrl+C', a
 
     child.kill('SIGINT');
     expect(await exited).toEqual([130, null]);
-    expect(running(survivor ?? 0)).toBe(false);
+
+    if (survivor === undefined) throw new Error('The hook did not report the surviving process.');
+    expect(running(survivor)).toBe(false);
 
     const stored = await runJson(root, ['show', 'run', 'latest']);
     expect(stored.document).toMatchObject({

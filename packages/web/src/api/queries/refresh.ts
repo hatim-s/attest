@@ -19,7 +19,14 @@ const refreshPolicy = (
     ? { staleTime: IDLE_STALE_MS, refetchInterval: running ? RUNNING_POLL_MS : false }
     : { staleTime: Infinity, refetchInterval: false };
 
+/**
+ * How an open page learns that something changed, including a run started in a terminal: it reads
+ * one small overview every 5 s. React Query stops the timer while the tab is hidden, and a
+ * snapshot has nothing new to report.
+ */
+const overviewPolicy = (source: DashboardSource) => refreshPolicy(source, true);
+
 const runRefetchInterval = (source: DashboardSource, running: boolean): number | false =>
   isLiveSource(source) && running ? RUN_POLL_MS : false;
 
-export { refreshPolicy, runRefetchInterval };
+export { overviewPolicy, refreshPolicy, runRefetchInterval };

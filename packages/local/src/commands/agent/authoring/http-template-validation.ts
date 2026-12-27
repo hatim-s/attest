@@ -1,4 +1,4 @@
-import { isJsonArray } from '@attest/contracts';
+import { isJsonArray, isString, hasUnknownRequestPlaceholder } from '@attest/contracts';
 import type { AgentResource, JsonValue, SecretReference } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
@@ -43,12 +43,44 @@ const findLiteralSensitiveEntry = (
   return undefined;
 };
 
+/** Checks request values, including nested JSON bodies, for unsupported slots. */
+const hasUnknownTemplateSlot = (value: JsonValue): boolean => {
+  if (isString(value)) return hasUnknownRequestPlaceholder(value);
+
+  if (isJsonArray(value)) return value.some(hasUnknownTemplateSlot);
+
+  return isJsonObject(value) && Object.values(value).some(hasUnknownTemplateSlot);
+};
+
 /** Rejects an unsafe authored HTTP template and returns its URL with placeholders filled. */
 // BOUNDARY: Authored HTTP templates are checked for credential literals, sensitive body fields and unsupported URL forms before requests are allowed.
 const assertSafeHttpTemplate = Effect.fn('assertSafeHttpTemplate')(function* (
   request: Extract<AgentResource['transport'], { kind: 'http' }>['request'],
   path: string,
+  referenceSlot?: string,
 ) {
+  const omitReference = (text: string) =>
+    referenceSlot === undefined ? text : text.replaceAll(referenceSlot, 'reference');
+
+  const literalMappings = [request.headers, request.query].flatMap((entries) =>
+    Object.values(entries ?? {})
+      .filter(isString)
+      .map(omitReference),
+  );
+
+  const unknown = hasUnknownTemplateSlot([
+    omitReference(request.url),
+    ...literalMappings,
+    request.body ?? null,
+  ]);
+
+  if (unknown)
+    return yield* new LocalError(
+      'project_invalid',
+      'HTTP request contains an unsupported placeholder.',
+      { path },
+    );
+
   const separator = request.url.indexOf('://');
   const authorityStart = separator + 3;
   const authorityEnd = request.url.slice(authorityStart).search(/[/?#]/u);

@@ -87,7 +87,30 @@
   font-size: 13.5px;
 }
 
-/* The Failed list and the comparison's changed cases. */
+/* What changed since the run before, as the control that opens the comparison. */
+.attest-compact .attest-change {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.attest-compact .attest-change[data-worse='true'] {
+  color: var(--fail-text);
+}
+.attest-compact .attest-change:hover {
+  text-decoration-color: currentcolor;
+}
+.attest-compact .attest-compare {
+  scroll-margin-top: calc(var(--bar-h) + 16px);
+}
+
+/* The list of cases that did not pass and the comparison's changed cases. */
 .attest-compact .attest-alist {
   margin: 0;
   padding: 0;
@@ -95,7 +118,7 @@
 }
 .attest-compact .attest-alist li {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1.4fr) 96px;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1.4fr) 112px;
   gap: 0 14px;
   align-items: baseline;
   padding: 7px 0;
@@ -104,6 +127,9 @@
 }
 .attest-compact .attest-disc .attest-alist li {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 120px;
+}
+.attest-compact .attest-alist li[data-row]:hover {
+  background: var(--hover);
 }
 .attest-compact .attest-alist li:last-child {
   border-bottom: 0;
@@ -135,6 +161,27 @@
   font-size: 12.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.attest-compact .attest-disc .attest-alist li.attest-answers-row {
+  display: block;
+  padding: 12px 0 16px;
+}
+.attest-compact .attest-alist li.attest-answers-row > .attest-answers {
+  justify-self: stretch;
+  white-space: normal;
+  font-size: 13px;
+}
+.attest-compact .attest-io.attest-answers {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.attest-compact .attest-answer {
+  min-width: 0;
+}
+.attest-compact .attest-answer > .attest-hot {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
 }
 
 /* Closed-by-default disclosures: Compare with another run, Artifacts, Warnings, passed checks. */
@@ -187,6 +234,8 @@
 }
 .attest-compact .attest-disc-b {
   display: grid;
+  /* A bare column grows with its longest content and pushes the page sideways. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   margin: 0;
   padding: 14px 16px 16px;
@@ -205,8 +254,18 @@
   font: 12.5px var(--sans);
 }
 .attest-compact .attest-field-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
   color: var(--muted);
   font-size: 12.5px;
+}
+/* A select is as wide as its longest option unless told otherwise. */
+.attest-compact .attest-field-inline > select {
+  min-width: 0;
+  max-width: 100%;
+  margin-left: 0;
 }
 .attest-compact .attest-disc-sm {
   margin-top: 4px;
@@ -287,36 +346,95 @@
 }
 .attest-compact .attest-io {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: 20px 28px;
   padding-bottom: 18px;
   border-bottom: 1px solid var(--line);
 }
-.attest-compact .attest-io h3,
-.attest-compact .attest-ev-sec h3 {
+.attest-compact .attest-value-h h3,
+.attest-compact .attest-ev-sec > h3 {
   margin: 0 0 8px;
   font: 600 14px/1.3 var(--tight);
   color: var(--ink);
 }
-.attest-compact .attest-ev-sec h3 .attest-dim {
+.attest-compact .attest-ev-sec > h3 .attest-dim {
   font: 400 12.5px var(--sans);
 }
 .attest-compact .attest-ev-sec {
   padding: 18px 0;
   border-bottom: 1px solid var(--line);
 }
-.attest-compact .attest-json {
+/* A titled value: Copy beside the title, the value cut short until somebody opens it. */
+.attest-compact .attest-value {
+  min-width: 0;
+}
+.attest-compact .attest-note ~ .attest-value {
+  margin-bottom: 14px;
+}
+.attest-compact .attest-value-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.attest-compact .attest-step-detail .attest-value-h h3,
+.attest-compact .attest-checks .attest-value-h h3 {
+  margin-bottom: 4px;
+  font: 500 12.5px var(--sans);
+}
+.attest-compact .attest-fold {
   max-height: 420px;
-  margin: 0;
-  padding: 10px 12px;
-  overflow: auto;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--panel);
+}
+.attest-compact .attest-fold[data-open='true'] {
+  max-height: none;
+}
+.attest-compact .attest-fold[data-long='true'][data-open='false'] {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
+  border-bottom-color: transparent;
+}
+.attest-compact .attest-fold-btn {
+  margin-top: 6px;
+}
+.attest-compact .attest-json,
+.attest-compact .attest-text {
+  margin: 0;
+  padding: 10px 12px;
   color: var(--text);
-  font: 12px/1.5 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.attest-compact .attest-json {
+  font: 12px/1.5 var(--mono);
+}
+.attest-compact .attest-text {
+  font: 13px/1.55 var(--sans);
+}
+.attest-compact .attest-text.attest-dim {
+  color: var(--muted);
+}
+.attest-compact .attest-msgs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.attest-compact .attest-msgs li {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  padding: 2px 0 2px 12px;
+}
+.attest-compact .attest-msgs li + li,
+.attest-compact .attest-fold .attest-json + .attest-msgs {
+  border-top: 1px solid var(--line);
+}
+.attest-compact .attest-msgs b {
+  padding-top: 11px;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font: 500 12px var(--sans);
 }
 .attest-compact .attest-checks {
   display: grid;
@@ -347,6 +465,24 @@
 }
 .attest-compact .attest-checks .attest-why.attest-hot {
   color: var(--text);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.attest-compact .attest-ev-sec > p {
+  margin: 0;
+}
+.attest-compact .attest-ev-sec + .attest-io {
+  padding-top: 18px;
+}
+.attest-compact .attest-ev-fold {
+  padding: 8px 0;
+}
+.attest-compact .attest-ev-fold > .attest-disc {
+  margin-top: 0;
+}
+.attest-compact .attest-checks .attest-value {
+  margin-top: 8px;
 }
 .attest-compact .attest-ev-sec > .attest-hot {
   margin: 8px 0 0;
@@ -470,18 +606,36 @@
 
 @media (max-width: 800px) {
   .attest-compact .attest-alist li {
-    grid-template-columns: 34px minmax(0, 1fr) 96px;
+    grid-template-columns: 34px minmax(0, 1fr) 112px;
+  }
+  .attest-compact .attest-disc .attest-alist li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .attest-compact .attest-disc .attest-alist li > :is(.attest-why, :last-child) {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .attest-compact .attest-disc .attest-alist li > .attest-why {
+    grid-row: 2;
+  }
+  .attest-compact .attest-table .attest-meter {
+    width: 100%;
+    min-width: 72px;
+    /* Forty gaps would leave the marks no width of their own. */
+    gap: 0;
   }
   .attest-compact .attest-alist .attest-why {
+    display: -webkit-box;
     grid-column: 2 / -1;
     grid-row: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
   }
   .attest-compact .attest-alist li > :last-child {
     grid-column: 3;
     grid-row: 1;
-  }
-  .attest-compact .attest-io {
-    grid-template-columns: minmax(0, 1fr);
   }
   .attest-compact .attest-step-row {
     grid-template-columns: minmax(0, 1fr) 64px;

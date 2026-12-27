@@ -1,4 +1,5 @@
 import { valueFromExit } from '../../internal/effect-exit.js';
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -24,6 +25,8 @@ import {
   writeTransactionJournal,
   type PreparedTransaction,
 } from '../../project/transaction/transaction-journal.js';
+
+import { withProjectLock, type ProjectLockHandle } from '../../project/transaction/project-lock.js';
 
 const fixtureAgent: AgentResource = {
   schema: AGENT_RESOURCE_SCHEMA_ID,
@@ -149,4 +152,38 @@ const interruptAfterFirstPublish = async (
   await rename(join(prepared.directory, first.staged_path), join(root, first.path));
 };
 
-export { interruptAfterFirstPublish, writeFixtureProject };
+/** Keeps the production lock scope open until a test has observed the held generation. */
+const holdProjectLock = async (root: string) => {
+  let publish: (lock: ProjectLockHandle) => void = () => {};
+
+  const acquired = new Promise<ProjectLockHandle>((resolve) => {
+    publish = resolve;
+  });
+
+  const released = Deferred.makeUnsafe<void>();
+
+  const completion = Effect.runPromiseExit(
+    withProjectLock(root, (lock) =>
+      Effect.sync(() => {
+        publish(lock);
+      }).pipe(Effect.andThen(Deferred.await(released))),
+    ),
+  ).then(valueFromExit);
+
+  const lock = await Promise.race([
+    acquired,
+    completion.then(() => {
+      throw new Error('The project lock closed before the test could observe it.');
+    }),
+  ]);
+
+  return {
+    ...lock,
+    release: async () => {
+      Deferred.doneUnsafe(released, Effect.void);
+      await completion;
+    },
+  };
+};
+
+export { holdProjectLock, interruptAfterFirstPublish, writeFixtureProject };

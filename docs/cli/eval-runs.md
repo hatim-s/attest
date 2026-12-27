@@ -62,7 +62,9 @@ case out, the list leaves out `metrics` first. Human output prints the same case
 `sequence` values. It begins with `run_started`, emits ordered case starts and observed-order case
 completions, then exactly one `run_completed` and exactly one final `result`. A failure before
 orchestration is a single `result` event. Each `case_completed` carries the score of every metric and,
-when the case did not pass, its `reason`.
+when the case did not pass, its `reason`. A case that could not be saved has `recorded: false` and is
+excluded from the final summary. If the output pipe closes during progress, Attest cancels the run.
+If it closes while writing only terminal output, the exit code still follows the saved result.
 
 ## Inspect a run and its cases
 
@@ -123,7 +125,7 @@ attest eval run --all --concurrency 4 --timeout 2m --output json
 Repeat `--case <case-id>` to select exact case ids. Repeat `--tag <tag>` to require every selected
 tag. The resolver freezes selected tests and cases, resource hashes, project hash, configured
 order, effective concurrency/timeout/output, and optional Git metadata before execution.
-CLI run requests accept concurrency values from 1 to 256.
+Concurrency and explicit worker counts accept values from 1 to 256, including project and test defaults.
 Detecting a dirty work tree needs Git 2.17 or later. With an older Git, the run records it as not dirty.
 
 A run has no built-in deadline. Pass `--timeout` to set one, or set
@@ -270,11 +272,15 @@ attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json
 The successful result status is `cancellation_requested`, `already_cancelled`, or
 `already_terminal`. If the owner exited while a run was active, `eval cancel` marks
 the run failed with reason `interrupted` and returns status `interrupted`. The
-next `eval run`, `list runs`, or `show run` also finalizes runs whose owners
+next `eval run` or command that reads run history also finalizes runs whose owners
 are proven gone. Completed cases stay readable. Cross-process cancellation
-writes an authenticated, run-scoped request under
-`.attest/eval-runs`; it does not send a process-wide signal. The active runner converts the request
-to adapter cancellation, records terminal case/run state, and cleans its registry ownership.
+writes a run-scoped request under `.attest/eval-runs`. The active runner
+acknowledges the request, cancels its agents, records terminal state, and removes its registration.
+
+For an owner Attest cannot inspect, such as one in another PID namespace, the
+command waits a few seconds for acknowledgement. If you have confirmed the
+owner is gone, use `attest eval cancel <run-id> --force` to record the interruption.
+Attest refuses `--force` when it can prove the owner is live.
 
 The strict request is:
 
@@ -365,10 +371,13 @@ is port 4412. If it is busy, Attest chooses a free port and prints the address.
 If you explicitly requested the busy port, pass `--port 0` to choose a free one. See
 [project registry and dashboard](./index.md#project-registry-and-dashboard).
 
-The dashboard and its read API are project scoped. Dashboard routes:
+The dashboard and its read API are project scoped. Dashboard routes come after `#` in the address,
+as in `http://127.0.0.1:4412/#/projects/<key>`. The local server sends the same path without `#` to
+the right page. Dashboard routes:
 
-- `/`: every project.
-- `/projects/<key>`: the project's pass-rate trend, cases per day and evals.
+- `/`: every project. With a single project it opens that project, and in a report the run.
+- `/projects/<key>`: the project's evals, then the pass-rate trend and cases per day. `range=14|28`
+  sets the days and `eval` picks the eval on the trend.
 - `/projects/<key>/runs`: every run of the project.
 - `/projects/<key>/runs/<run-id>`: opens the eval run page when the run has one eval, otherwise
   lists its evals.
@@ -377,21 +386,24 @@ The dashboard and its read API are project scoped. Dashboard routes:
 - `/projects/<key>/evals/<eval>/cases`: the Test cases tab. `q` searches case ids and
   `filter=all|failing|flaky` picks a chip.
 - `/projects/<key>/evals/<eval>/cases/<case-id>`: one case across the eval's runs.
-- `/projects/<key>/evals/<eval>/runs/<run-id>`: one run of the eval.
+- `/projects/<key>/evals/<eval>/runs/<run-id>`: one run of the eval. `q` searches its case ids
+  and `compare=<run-id>` opens the comparison with that run.
 - `/projects/<key>/evals/<eval>/runs/<run-id>/cases/<case-id>`: one case in one run.
 
 The read API mirrors them under `/api/projects` and `/api/projects/<key>/runs`. An unknown key
 returns `PROJECT_NOT_FOUND`. A file from `attest report` serves the same routes from its one-run
 snapshot without network access.
 
-On the Test cases tab, Failing means the case failed or errored in the newest completed run of
-the window, and Flaky means the window holds both a pass and a failure or error for it. A run
+On the Test cases tab, Failing means the case failed or errored in the newest run of the window
+that has a result for every planned case. Flaky means its result changed and changed back on the
+next run. A case that regressed and stayed failing is not flaky. A run
 with no row for a case leaves no mark and never counts as a result. Case names, tags and
 definitions live in authored files, not in runs, so the tab and the case page show case ids.
 
 The dashboard pages read precomputed per-eval totals, so no page pages through case rows to draw
 a chart. An "eval" is a test id; one run can hold slices of several evals. Only a complete slice
-(terminal run, every planned case recorded, nothing errored or skipped) has a pass rate.
+(finished run, a result for every planned case) has a pass rate. An errored case has a result and
+counts as not passed. A cancelled run is never complete, even when every case was recorded.
 
 | Route                                                          | Answer                                                                                                                  |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |

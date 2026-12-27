@@ -80,7 +80,7 @@ Local exposes focused entry points: `/application`, `/agent`, `/metric`, `/test`
 
 ## Browser and artifacts
 
-`@attest/web` supplies the same dashboard for the live local server and static reports. Web imports its client from `@attest/api/client`, parses bootstrap data through `@attest/api/contract`, and imports domain types from core. Dashboard routes use hash history so file-based reports can link to runs, cases and comparisons without a server rewrite. `/` indexes every project in the catalog, and the remaining routes start with `/projects/$projectKey`. Browser code must not import runtime, local, CLI, or Node modules. The browser-safe
+`@attest/web` supplies the same dashboard for the live local server and static reports. Web imports its client from `@attest/api/client`, parses bootstrap data through `@attest/api/contract`, and imports domain types from core. Dashboard routes use hash history so file-based reports can link to runs, cases and comparisons without a server rewrite. `/` indexes every project in the catalog, or leads on to the only one, and the remaining routes start with `/projects/$projectKey`. Browser code must not import runtime, local, CLI, or Node modules. The browser-safe
 `@attest/core/records` entry point exposes record, summary and comparison schemas
 without importing persistence, hashing or execution code. Servers and browsers
 validate their shared response projections through these owner schemas.
@@ -186,13 +186,20 @@ Local schema v2 freezes case verdicts and run creation order and maintains one
 totals row per run/eval in the case transaction. Identical replay returns before
 updates; conflicts and child insert failures roll back every projection.
 Finalization materializes slice state before terminal immutability takes effect.
-A complete slice needs known positive planned coverage, all planned cases recorded,
-and no errors or skipped rows. A failed multi-eval run can contain complete slices.
+A complete slice needs known positive planned coverage and a result for every planned case.
+An errored case is a result that did not pass; a skipped case has none. A failed run can
+therefore hold complete slices, whether one or several evals ran. A cancelled run holds none.
+Run reads carry the same coverage, added up over the run's slices, as the optional
+`RunRecord.coverage`. Whole-run completeness comes from it, never from the stored config.
 Unknown historical plans remain incomplete with null pass rate and unknown failing state. Zero-selected eval slices are omitted. Only attest.eval-run schema identities enter eval discovery, windows, history and activity; generic run suites and summaries retain probe and legacy evidence.
 Over-recorded plans fail rather than hiding a negative not-run count.
 
+Earlier versions stored a slice with an errored case as `incomplete` and could store one of a
+cancelled run as `complete`, and finished runs are immutable. Reads derive the state from the counts and the run's status again, and eval discovery looks
+for the newest complete slice among the newest 50 rows of each stored state. No migration is needed.
+
 The eval/state/time index makes latest-complete lookup independent of incomplete
-history length. Eval discovery pages a persisted eval catalog and uses indexed correlated latest/state seeks in one statement. Metadata hydration is batched with one JSON parameter. Pages use limit plus one,
+history length; the lookback keeps the change poll at a fixed cost. Eval discovery pages a persisted eval catalog and uses indexed correlated latest/state seeks in one statement. Metadata hydration is batched with one JSON parameter. Pages use limit plus one,
 never exact history counts. Stored case identity pages precede the ten-run outcome
 window, so each page loads at most 1,000 identities and 10,000 cells. An opaque, bounded cursor carries the original ten run identities across pages; all recorded identities remain pageable. Null cells indicate absent evidence, not a selected case. Identities cover
 recorded cases only; authored definitions and never-run cases belong to a separate

@@ -4,6 +4,7 @@ import type { EvalSlice } from '@attest/core/records';
 import { shortRunId } from '../../lib/format.js';
 import { CaseHistoryStrip, type HistoryMark } from './case-history-strip.js';
 import type { CaseStanding, WindowCell } from './case-standing.js';
+import { ROW_LINK, rowLinkProps } from '../../lib/row-link.js';
 
 /** One case of the loaded window. `position` is its place in case id order, before filtering. */
 type CaseRow = {
@@ -66,10 +67,11 @@ const CaseWindowTable = ({ projectKey, suiteName, runs, rows, empty }: CaseWindo
           const marks = marksOf(runs, row.cells);
 
           return (
-            <tr key={row.caseId}>
+            <tr key={row.caseId} {...rowLinkProps}>
               <td className="attest-num attest-dim attest-mono attest-pos-c">{row.position}</td>
               <td className="attest-case-id">
                 <Link
+                  {...ROW_LINK}
                   className="attest-rowlink"
                   to="/projects/$projectKey/evals/$suiteName/cases/$caseId"
                   params={{ projectKey, suiteName, caseId: row.caseId }}

@@ -1,4 +1,5 @@
 import { CASE_REASON_LIMIT, isJsonArray, isJsonObject, isString } from '@attest/contracts';
+import { formatScore } from '../records/format-score.js';
 import type { StoredStoryTurn } from './internal/record-schema.js';
 import type { CaseRecord, StoredMetricEvaluation } from './types.js';
 
@@ -81,14 +82,27 @@ const failedCheckReasons = (metric: Pick<StoredMetricEvaluation, 'details'>): st
 const metricStderr = ({ details }: Pick<StoredMetricEvaluation, 'details'>): string | undefined =>
   isJsonObject(details) && isString(details.stderr) ? details.stderr : undefined;
 
-const describeMetric = (metric: StoredMetricEvaluation): string => {
+/**
+ * Lists what a metric said about its result: the error with the useful line of its stderr, else
+ * each failed check, else the rationale. Empty when it recorded only a score.
+ */
+const metricReasons = (metric: StoredMetricEvaluation): string[] => {
   if (metric.status === 'error')
-    return `${metric.metricName} error: ${describeError(metric.error.kind, metric.error.message, metricStderr(metric))}`;
+    return [describeError(metric.error.kind, metric.error.message, metricStderr(metric))];
 
   const checks = failedCheckReasons(metric);
-  const why = checks.length > 0 ? checks.join(', ') : metric.rationale;
 
-  return `${metric.metricName} failed: ${why === undefined || why.trim() === '' ? `scored ${metric.score}` : why}`;
+  if (checks.length > 0) return checks;
+
+  return metric.rationale === undefined || metric.rationale.trim() === '' ? [] : [metric.rationale];
+};
+
+const describeMetric = (metric: StoredMetricEvaluation): string => {
+  const why = metricReasons(metric).join(', ');
+
+  if (metric.status === 'error') return `${metric.metricName} error: ${why}`;
+
+  return `${metric.metricName} failed: ${why || `scored ${formatScore(metric.score)}`}`;
 };
 
 /** Lists what stopped the case from passing, with missing evidence ahead of failed checks. */
@@ -173,4 +187,4 @@ const describeCase = (evidence: CaseReasonEvidence): string => {
 const caseReason = (evidence: CaseReasonEvidence): string =>
   clip(toSingleLine(describeCase(evidence)), CASE_REASON_LIMIT) || UNKNOWN_REASON;
 
-export { caseReason, failedCheckReasons, metricStderr, type CaseReasonEvidence };
+export { caseReason, failedCheckReasons, metricReasons, metricStderr, type CaseReasonEvidence };

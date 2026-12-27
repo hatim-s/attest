@@ -25,6 +25,46 @@ import { TestFailure, toTestFailure } from '../../_tests_/support/test-failure.j
 type Persistence = ReturnType<typeof createPersistence>;
 
 describe('executeResolvedEvalPlan', () => {
+  it('keeps a committed verdict when terminal details exceed the event cap', async () => {
+    const plan = createPlan(['passing']);
+    const effectiveCommand = plan.run.effective_command;
+    const persistence = createPersistence();
+
+    const result = await Effect.runPromise(
+      executeResolvedEvalPlan(
+        {
+          ...plan,
+          run: {
+            ...plan.run,
+            effective_command: {
+              ...effectiveCommand,
+              resolved: {
+                ...effectiveCommand.resolved,
+                agent_ids: Array.from(
+                  { length: 256 },
+                  (_, index) => `agent-${index}-${'a'.repeat(72)}`,
+                ),
+              },
+            },
+          },
+        },
+        {
+          executeCase: (_runId, selected) =>
+            Effect.succeed(completedExecution(selected, [passingMetric()])),
+        },
+        persistence.adapter,
+        { now: createClock() },
+      ),
+    );
+
+    expect(result).toMatchObject({ status: 'completed', exit_code: 0 });
+    expect(persistence.finalizeRun).toHaveBeenCalledOnce();
+    expect(result.events.at(-1)).toMatchObject({
+      event: 'result',
+      data: { result: { ok: true, result: { verdict: 'pass' } } },
+    });
+  });
+
   it('lists failing cases when a pass gate still passes the run', async () => {
     const plan = createPlan(['matching', 'mismatch']);
     const effectiveCommand = plan.run.effective_command;

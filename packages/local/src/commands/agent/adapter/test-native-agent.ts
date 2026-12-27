@@ -1,19 +1,25 @@
 import * as Cause from 'effect/Cause';
+import * as Exit from 'effect/Exit';
 import * as Effect from 'effect/Effect';
 import { finishWithRelease } from '../../../internal/lifecycle-cause.js';
 import {
   AGENT_PROTOCOL,
+  isJsonObject,
   type AgentRequest,
+  type AgentResponse,
+  type ContractWarning,
   type AgentResource,
   type JsonValue,
 } from '@attest/contracts';
 import {
   AgentInvocationError,
+  resolveTimeouts,
   redactTransportText,
   type InvocationResult,
 } from '@attest/executor/invoke';
 
 import { LocalError } from '../../../errors/index.js';
+import { caseInputMappingWarning } from '../authoring/case-input-mapping.js';
 import { validateNativeAgentResource } from '../authoring/resource-validation.js';
 import {
   redactAgentRequest,
@@ -27,6 +33,7 @@ import {
 import {
   invocationOutcome,
   invokeResolvedAgent,
+  recoverCompletedProcessInvocation,
   startAgentRuntime,
   startupFailure,
 } from './invoke-resolved-agent.js';
@@ -35,15 +42,19 @@ import type { NativeAgentTestOptions } from './types.js';
 
 const CONNECTION_TEST_RUN_ID = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
 
-const DEFAULT_TIMEOUT_MS = 60_000;
+type ConnectionWarning =
+  ContractWarning | { code: 'unmapped_input'; path: string; message: string };
+
+type ConnectionResponse = Record<string, JsonValue> &
+  ({ output: JsonValue; error?: never } | { error: { message: string }; output?: never });
 
 type NativeAgentConnectionResult = {
   agent_id: string;
   attempt_count: number;
   attempts: JsonValue;
-  response: JsonValue;
+  response: ConnectionResponse;
   transport: AgentResource['transport']['kind'];
-  warnings: JsonValue;
+  warnings: ConnectionWarning[];
 };
 
 type ConnectionAttemptEvidence = {
@@ -73,6 +84,35 @@ const invocationAttempts = (attempts: InvocationResult['attempts']): JsonValue =
 
     return evidence;
   });
+
+/** Redacts the full probe document and keeps its outcome fields typed for display. */
+const probeResponse = (response: AgentResponse, secrets: readonly string[]): ConnectionResponse => {
+  const redacted = redactProbeValue(response, secrets);
+  const { output, error, ...fields } = isJsonObject(redacted) ? redacted : {};
+
+  if ('output' in response) return { ...fields, output: output ?? null };
+
+  const errorFields = isJsonObject(error) ? error : {};
+
+  return {
+    ...fields,
+    error: {
+      ...errorFields,
+      message: redactTransportText(response.error.message, secrets),
+    },
+  };
+};
+
+/** Explains the foreground working directory when a probe fails. */
+const probeFailureHint = (transport: AgentResource['transport']): string => {
+  if (transport.kind === 'native_cli' && transport.sandbox === undefined) {
+    return transport.cwd === undefined
+      ? 'The agent ran in a fresh temporary directory. If it reads project files, set --cwd . when adding the agent.'
+      : `The agent's working directory was project directory ${JSON.stringify(transport.cwd)}.`;
+  }
+
+  return 'Repair the agent mapping or transport and retry `attest agent test`.';
+};
 
 /** Runs one supported adapter probe and returns only bounded, redacted evidence. */
 const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(function* (
@@ -116,7 +156,7 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
               restore(
                 invokeResolvedAgent(runtime, request, {
                   agent: options.agent,
-                  attemptTimeoutMs: options.agent.timeouts?.attempt_ms ?? DEFAULT_TIMEOUT_MS,
+                  attemptTimeoutMs: resolveTimeouts(options.agent.timeouts).attemptMs,
                   projectRoot: options.projectRoot,
                   sandboxArtifactSegment: 'connection-test',
                   signal: options.signal,
@@ -127,6 +167,24 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
             const release = yield* Effect.exit(
               runtime.kind === 'session' ? runtime.session.close() : Effect.void,
             );
+
+            if (
+              Exit.isSuccess(primary) &&
+              primary.value.status === 'ok' &&
+              Exit.isFailure(release)
+            ) {
+              const [reason] = release.cause.reasons;
+
+              if (
+                release.cause.reasons.length === 1 &&
+                reason !== undefined &&
+                Cause.isFailReason(reason)
+              ) {
+                const recovered = recoverCompletedProcessInvocation(reason.error);
+
+                if (recovered !== undefined) return recovered.result;
+              }
+            }
 
             return yield* finishWithRelease(primary, [release]);
           }),
@@ -182,7 +240,8 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
         hint:
           code === 'cancelled'
             ? 'Retry when cancellation is no longer required.'
-            : 'Repair the agent mapping or transport and retry `attest agent test`.',
+            : redactTransportText(probeFailureHint(options.agent.transport), resolved.secrets),
+        retryable: invocation.error.retryable,
         details: redactProbeValue(
           {
             attempt_count: invocation.attempts.length,
@@ -219,13 +278,25 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
     warnings: redactWarnings(invocation.warnings, resolved.secrets),
   }) ?? Effect.void;
 
+  const warnings: ConnectionWarning[] = redactWarnings(invocation.warnings, resolved.secrets).map(
+    (warning) => ({
+      ...warning,
+      path: redactTransportText(warning.path, resolved.secrets),
+    }),
+  );
+
+  const mappingWarning = caseInputMappingWarning(options.agent.transport);
+
+  if (mappingWarning !== undefined)
+    warnings.push({ code: 'unmapped_input', path: '/transport', message: mappingWarning });
+
   const result: NativeAgentConnectionResult = {
     agent_id: redactTransportText(options.agent.id, resolved.secrets),
     attempt_count: invocation.attempts.length,
     attempts: redactProbeValue(invocationAttempts(invocation.attempts), resolved.secrets),
-    response: redactProbeValue(invocation.report.value, resolved.secrets),
+    response: probeResponse(invocation.report.value, resolved.secrets),
     transport: options.agent.transport.kind,
-    warnings: redactProbeValue(invocation.report.warnings, resolved.secrets),
+    warnings,
   };
 
   options.onProgress?.(`Agent ${options.agent.id} completed.`);

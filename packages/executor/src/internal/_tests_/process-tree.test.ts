@@ -1,4 +1,5 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as Effect from 'effect/Effect';
@@ -10,6 +11,7 @@ import {
   listDescendantProcesses,
   parseIdentitySnapshot,
   parseProcessSnapshot,
+  processCleanupWarnings,
   spawnInProcessGroup,
 } from '../process-tree.js';
 
@@ -72,6 +74,26 @@ describe('parseIdentitySnapshot', () => {
 });
 
 describe('killProcessTree', () => {
+  it('signals verified members instead of signalling a reaped leader group', async () => {
+    const program =
+      "const helper = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 7000)'], { stdio: 'ignore' }); helper.unref();";
+
+    const child = spawnInProcessGroup([process.execPath, '-e', program], {
+      cwd: process.cwd(),
+      env: { PATH: process.env.PATH ?? '' },
+    });
+
+    await new Promise<void>((resolve) => child.once('exit', () => resolve()));
+    const signal = vi.spyOn(process, 'kill');
+
+    try {
+      await Effect.runPromise(killProcessTree(child, { graceMs: 100, signalProcessGroup: false }));
+      expect(signal).not.toHaveBeenCalledWith(-(child.pid ?? 0), 'SIGTERM');
+    } finally {
+      signal.mockRestore();
+    }
+  }, 15_000);
+
   it('reports no survivors once every tracked descendant is gone', async () => {
     // The parent keeps one child; killing the group must leave nothing for ps -p to report.
     const program = `require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); setInterval(() => {}, 1000);`;
@@ -88,31 +110,41 @@ describe('killProcessTree', () => {
       available: false,
     };
 
-    await vi.waitFor(async () => {
-      descendants = await Effect.runPromise(listDescendantProcesses(child.pid ?? -1));
-      expect(descendants.identities).toHaveLength(1);
-      expect(descendants.available).toBe(true);
-    });
+    try {
+      await vi.waitFor(
+        async () => {
+          descendants = await Effect.runPromise(listDescendantProcesses(child.pid ?? -1));
+          expect(descendants.identities).toHaveLength(1);
+          expect(descendants.available).toBe(true);
+        },
+        { timeout: 8_000 },
+      );
 
-    const survivors = await Effect.runPromise(
-      killProcessTree(child, {
-        graceMs: 200,
-        initialDescendants: descendants.identities,
-        initialObservationAvailable: descendants.available,
-        signalProcessGroup: true,
-      }),
-    );
+      const survivors = await Effect.runPromise(
+        killProcessTree(child, {
+          graceMs: 200,
+          initialDescendants: descendants.identities,
+          initialObservationAvailable: descendants.available,
+          signalProcessGroup: true,
+        }),
+      );
 
-    await closed;
+      await closed;
 
-    expect(survivors).toEqual({ unreapedProcessIds: [], cleanupConfirmed: true });
-  });
+      expect(survivors).toEqual({ unreapedProcessIds: [], cleanupConfirmed: true });
+    } finally {
+      if (child.exitCode === null && child.signalCode === null)
+        await Effect.runPromise(killProcessTree(child, { graceMs: 0, signalProcessGroup: true }));
+
+      await closed;
+    }
+  }, 15_000);
   it('escalates an owned child that ignores TERM and confirms close', async () => {
     const child = spawnInProcessGroup(
       [
         process.execPath,
         '-e',
-        "process.on('SIGTERM', () => {}); process.stdout.write('ready'); setInterval(() => {}, 1000);",
+        "process.on('SIGTERM', () => {}); process.stdout.write('ready'); setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 60_000);",
       ],
       { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' } },
     );
@@ -143,7 +175,7 @@ describe('killProcessTree', () => {
       [
         process.execPath,
         '-e',
-        "process.on('SIGTERM', () => {}); process.stdout.write('ready'); setInterval(() => {}, 1000);",
+        "process.on('SIGTERM', () => {}); process.stdout.write('ready'); setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 60_000);",
       ],
       { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' } },
     );
@@ -175,7 +207,11 @@ describe('killProcessTree', () => {
 
   it('does not signal an identity whose start time no longer matches', async () => {
     const child = spawnInProcessGroup(
-      [process.execPath, '-e', "process.stdout.write('ready'); setInterval(() => {}, 1000);"],
+      [
+        process.execPath,
+        '-e',
+        "process.stdout.write('ready'); setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 60_000);",
+      ],
       { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' } },
     );
 
@@ -208,23 +244,31 @@ describe('killProcessTree', () => {
     await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
 
     const child = spawnInProcessGroup(
-      [process.execPath, '-e', "process.stdout.write('ready'); setInterval(() => {}, 1000);"],
+      [
+        process.execPath,
+        '-e',
+        "process.stdout.write('ready'); setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 60_000);",
+      ],
       { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' } },
     );
 
     const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
+    let exitedAt: number | undefined;
+    child.once('exit', () => {
+      exitedAt = performance.now();
+    });
 
     try {
       await new Promise<void>((resolve) => child.stdout?.once('data', () => resolve()));
       vi.stubEnv('PATH', directory);
-      const started = Date.now();
 
       const cleanup = await Effect.runPromise(
         killProcessTree(child, { graceMs: 4000, signalProcessGroup: true }),
       );
 
-      // The child dies on SIGTERM, so the sweep returns long before the 4 s grace ends.
-      expect(Date.now() - started).toBeLessThan(2000);
+      // Count from the child's exit, because launching ps precedes the grace period.
+      expect(exitedAt).toBeDefined();
+      expect(performance.now() - (exitedAt ?? 0)).toBeLessThan(2000);
       expect(cleanup).toEqual({ unreapedProcessIds: [], cleanupConfirmed: false });
       await closed;
       expect(child.signalCode).toBe('SIGTERM');
@@ -238,15 +282,11 @@ describe('killProcessTree', () => {
 
   it('bounds an unresponsive ps observation inside a masked cleanup sweep', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'attest-stalled-ps-'));
-    const pidFile = join(directory, 'ps-pid');
-    await writeFile(
-      join(directory, 'ps'),
-      `#!/bin/sh
- echo $$ > "${pidFile}"
- exec /bin/sleep 30
-`,
-      { mode: 0o755 },
-    );
+    const command = join(directory, 'ps');
+    const pendingRead = join(directory, 'pending-read');
+    // A FIFO keeps the observer blocked and gives ps a unique argument to check after cleanup.
+    execFileSync('/usr/bin/mkfifo', [pendingRead], { timeout: 10_000 });
+    await writeFile(command, `#!/bin/sh\nexec /bin/cat "${pendingRead}"\n`, { mode: 0o755 });
 
     const child = spawnInProcessGroup([process.execPath, '-e', 'setInterval(() => {}, 1000)'], {
       cwd: process.cwd(),
@@ -266,10 +306,16 @@ describe('killProcessTree', () => {
         }),
       );
 
-      const snapshotPid = Number((await readFile(pidFile, 'utf8')).trim());
       expect(Date.now() - started).toBeLessThan(4000);
       expect(survivors).toEqual({ unreapedProcessIds: [], cleanupConfirmed: false });
-      expect(() => process.kill(snapshotPid, 0)).toThrow();
+
+      const processes = execFileSync('/bin/ps', ['-Aww', '-o', 'command='], {
+        encoding: 'utf8',
+        timeout: 10_000,
+      });
+
+      expect(processes.includes(command)).toBe(false);
+      expect(processes.includes(pendingRead)).toBe(false);
       await closed;
     } finally {
       vi.unstubAllEnvs();
@@ -277,12 +323,16 @@ describe('killProcessTree', () => {
       await closed;
       await rm(directory, { recursive: true, force: true });
     }
-  }, 7000);
+  }, 30_000);
 });
 
 it('retains verified survivors without confirming cleanup', async () => {
   const child = spawnInProcessGroup(
-    [process.execPath, '-e', "process.stdout.write('ready'); setInterval(() => {}, 1000);"],
+    [
+      process.execPath,
+      '-e',
+      "process.stdout.write('ready'); setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 60_000);",
+    ],
     { cwd: process.cwd(), env: { PATH: process.env.PATH ?? '' } },
   );
 
@@ -321,6 +371,12 @@ it('retains verified survivors without confirming cleanup', async () => {
     );
 
     expect(cleanup).toEqual({ unreapedProcessIds: [child.pid], cleanupConfirmed: false });
+
+    const warning = processCleanupWarnings(cleanup, 'Fixture').find(
+      ({ code }) => code === 'process_cleanup_unconfirmed',
+    );
+
+    expect(warning?.message).toContain(`Unreaped or unverified PIDs: ${identity.processId}.`);
     expect(() => send(child.pid!, 0)).not.toThrow();
   } finally {
     restoreSignals?.();

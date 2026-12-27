@@ -61,9 +61,41 @@ function allocateSlots(counts: VerdictCounts) {
   return shares.map(({ kind, slots }) => ({ kind, slots }));
 }
 
-/** Exact counts remain available even when a small category rounds to zero marks. */
-function countsLabel(counts: VerdictCounts) {
-  return `${counts.passed} passed, ${counts.failed} failed, ${counts.errored} errored, ${counts.skipped} skipped, ${counts.notRun === null ? 'unknown number' : counts.notRun} not run`;
-}
+type ResultCounts = Omit<VerdictCounts, 'notRun'>;
 
-export { allocateSlots, countsLabel, METER_SLOTS, type VerdictCounts };
+/** One count in words. Failures and errors are hot. */
+type CountPart = { text: string; hot: boolean };
+
+/** The results that are not a pass, leaving out what did not happen. */
+const troubleCounts = ({ failed, errored, skipped }: ResultCounts): CountPart[] => [
+  ...(failed > 0 ? [{ text: `${failed} failed`, hot: true }] : []),
+  ...(errored > 0 ? [{ text: `${errored} errored`, hot: true }] : []),
+  ...(skipped > 0 ? [{ text: `${skipped} skipped`, hot: false }] : []),
+];
+
+/**
+ * The one wording for results: "13 passed, 7 failed, 4 errored", or "13 of 24 passed, 7 failed,
+ * 4 errored" when `total` is given.
+ */
+const resultCounts = (counts: ResultCounts, total?: number): string =>
+  [
+    `${counts.passed}${total === undefined ? '' : ` of ${total}`} passed`,
+    ...troubleCounts(counts).map((part) => part.text),
+  ].join(', ');
+
+/** Exact counts remain available even when a small category rounds to zero marks. */
+const countsLabel = (counts: VerdictCounts): string => {
+  if (counts.notRun === 0) return resultCounts(counts);
+
+  return `${resultCounts(counts)}, ${counts.notRun ?? 'unknown number'} not run`;
+};
+
+export {
+  allocateSlots,
+  countsLabel,
+  resultCounts,
+  troubleCounts,
+  METER_SLOTS,
+  type CountPart,
+  type VerdictCounts,
+};
