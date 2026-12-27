@@ -43,8 +43,22 @@ describe('public schema decoding', () => {
 
     if (strict.ok) throw new Error('Expected strict rejection');
     expect(formatContractIssues(strict.error.issues)).toEqual([
-      { path: 'extra', message: 'Expected no excess property' },
-      { path: 'other', message: 'Expected no excess property' },
+      { path: 'extra', message: 'Unknown field. Known fields: name' },
+      { path: 'other', message: 'Unknown field. Known fields: name' },
+    ]);
+  });
+
+  it('reports an unknown field once, with the fields of every branch that fits as well', () => {
+    const branches = Schema.Union([
+      Schema.Struct({ a: Schema.optional(Schema.String), b: Schema.optional(Schema.String) }),
+      Schema.Struct({ b: Schema.optional(Schema.String), c: Schema.optional(Schema.String) }),
+    ]);
+
+    const parsed = parseWithSchema(Schema.Struct({ item: branches }), { item: { d: 'secret' } });
+
+    if (parsed.ok) throw new Error('Expected strict rejection');
+    expect(formatContractIssues(parsed.error.issues)).toEqual([
+      { path: 'item.d', message: 'Unknown field. Known fields: a, b, c' },
     ]);
   });
 
