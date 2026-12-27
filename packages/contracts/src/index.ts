@@ -116,6 +116,7 @@ export type { MetricTestFixture } from './metric/test-fixture.js';
 export {
   caseFolderSchema,
   durationMillisecondsSchema,
+  environmentNameSchema,
   isJsonArray,
   isJsonValue,
   isString,

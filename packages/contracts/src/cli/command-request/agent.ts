@@ -11,6 +11,7 @@ import { responseExtractionSchema } from '../../project/resources/agent-transpor
 import {
   jsonPointerSchema,
   checkPollingSchedule,
+  environmentNameSchema,
   pollingStatusFields,
   resourceIdSchema,
   retryPolicySchema,
@@ -47,8 +48,8 @@ const agentImportRequestSchema = Schema.Union([
         }),
       ),
     ),
-    header_env: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyString)),
-    query_env: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyString)),
+    header_env: Schema.optional(Schema.Record(Schema.String, environmentNameSchema)),
+    query_env: Schema.optional(Schema.Record(Schema.String, environmentNameSchema)),
     /** Header, query and body names the user keeps as literals although they look like secrets. */
     allow_literals: Schema.optional(Schema.Array(Schema.NonEmptyString)),
     extraction: responseExtractionSchema,

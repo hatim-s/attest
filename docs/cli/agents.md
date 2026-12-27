@@ -103,7 +103,9 @@ the trigger method, header and query flags.
 
 Use `attest help agent add --output json` for the current options, conflicts, implied flags, choices,
 examples, and request schema. Environment mappings such as `--env TARGET=SOURCE_ENV` and
-`--header-env Authorization=AGENT_TOKEN` persist only the source environment-variable name.
+`--header-env Authorization=AGENT_TOKEN` persist only the source environment-variable name. The part
+after `=` must be a variable name, made of letters, digits and `_`. Attest refuses anything else
+without printing it, so a secret pasted there is not saved.
 
 ### Vercel Sandbox for native processes
 

@@ -66,9 +66,19 @@ const rawExcerptSchema = Schema.Struct({
   ),
 );
 
+/**
+ * The name of an environment variable. The strict pattern refuses a pasted secret such as
+ * `sk-secret-123`, which would otherwise be saved in a file users commit.
+ */
+const environmentNameSchema = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_]*$/u, {
+    message: 'must be the NAME of an environment variable, not its value',
+  }),
+);
+
 /** References a host-provided secret without persisting the secret value. */
 const secretReferenceSchema = Schema.Union([
-  Schema.Struct({ from_env: Schema.NonEmptyString }),
+  Schema.Struct({ from_env: environmentNameSchema }),
   Schema.Struct({ from_file: relativePathSchema }),
 ]);
 
@@ -178,6 +188,7 @@ const isJsonObject = (value: JsonValue | undefined): value is Record<string, Jso
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
 export {
+  environmentNameSchema,
   caseFolderSchema,
   checkPollingSchedule,
   durationMillisecondsSchema,

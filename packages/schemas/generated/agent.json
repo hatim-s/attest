@@ -421,7 +421,7 @@
                             "additionalProperties": false,
                             "properties": {
                               "from_env": {
-                                "minLength": 1,
+                                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
                                 "type": "string"
                               }
                             },
@@ -655,7 +655,7 @@
                             "additionalProperties": false,
                             "properties": {
                               "from_env": {
-                                "minLength": 1,
+                                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
                                 "type": "string"
                               }
                             },
@@ -863,7 +863,7 @@
                             "additionalProperties": false,
                             "properties": {
                               "from_env": {
-                                "minLength": 1,
+                                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
                                 "type": "string"
                               }
                             },
@@ -1318,7 +1318,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "from_env": {
-                        "minLength": 1,
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
                         "type": "string"
                       }
                     },
@@ -1377,7 +1377,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "from_env": {
-                        "minLength": 1,
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
                         "type": "string"
                       }
                     },
@@ -1515,7 +1515,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "from_env": {
-                        "minLength": 1,
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
                         "type": "string"
                       }
                     },
