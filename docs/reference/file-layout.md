@@ -207,3 +207,6 @@ attest list metrics --output json
 ```
 
 See [Schemas](./schemas.md), [Errors](./errors.md), and [Exit codes](./exit-codes.md).
+
+After hand-editing authored resources, review them with `attest project sync --dry-run`.
+Run `attest project sync --yes` to accept the edits into the manifest.

@@ -1,7 +1,12 @@
 import * as Effect from 'effect/Effect';
-import { contentHash } from '@attest/core';
-import type { ProjectManifest } from '@attest/contracts';
+import { contentHash, hashProjectManifest } from '@attest/core';
+import type { ProjectManifest, ProjectResources } from '@attest/contracts';
 
+import {
+  findMissingProjectTurnWriter,
+  validateProjectResources,
+} from '../project-loader/project-validation.js';
+import { ProjectLoadError } from '../project-errors.js';
 import { PROJECT_MANIFEST_FILE } from '../discover-project.js';
 import { loadProject } from '../project-loader/index.js';
 import { prepareProjectCandidate } from './candidate-project.js';
@@ -73,14 +78,66 @@ const manifestChanges = (
     });
   });
 
+/** Applies source-aware diagnostics to the reconstructed manifest before it can be written. */
+const validateSyncCandidate = (candidate: ProjectResources): ProjectResources => {
+  const entries = candidate.project.resources;
+  const { validated, issues } = validateProjectResources(candidate, {
+    agents: entries.agents.map(({ path }) => path),
+    metrics: entries.metrics.map(({ path }) => path),
+    tests: entries.tests.map(({ path }) => path),
+    datasets: entries.datasets.map(({ metadata_path, data_path }) => ({
+      metadata: metadata_path,
+      data: data_path,
+    })),
+  });
+
+  if (!validated.ok)
+    throw new ProjectLoadError('project_invalid', 'Authored project files are invalid.', issues);
+  const missing = findMissingProjectTurnWriter(validated.value);
+
+  if (missing !== undefined)
+    throw new ProjectLoadError(
+      'project_invalid',
+      missing.message,
+      [
+        {
+          code: 'schema_invalid',
+          message: missing.message,
+          source: missing.source,
+          path: '/turn_writer',
+        },
+      ],
+      { hint: missing.hint },
+    );
+
+  return validated.value;
+};
+
+/** Recovers the previous project hash only when its dataset metadata is still available. */
+const previousProjectHash = ({ project, datasets }: ProjectResources): string | null => {
+  const byId = new Map(datasets.map(({ metadata }) => [metadata.id, metadata]));
+
+  for (const entry of project.resources.datasets) {
+    const metadata = byId.get(entry.id);
+
+    if (metadata === undefined || contentHash(metadata) !== entry.metadata_content_hash)
+      return null;
+  }
+
+  return hashProjectManifest(
+    project,
+    datasets.map(({ metadata }) => metadata),
+  );
+};
+
 /** Captures the reviewed manifest and every current authored resource in one preview. */
 const previewProjectSync = Effect.fn('previewProjectSync')(function* (root: string) {
   const { project, manifestHash } = yield* scanAuthoredProject(root);
 
   const candidate = yield* Effect.try({
-    try: () => prepareProjectCandidate(project),
+    try: () => prepareProjectCandidate(project, validateSyncCandidate),
     catch: (cause) =>
-      cause instanceof ProjectTransactionError
+      cause instanceof ProjectLoadError || cause instanceof ProjectTransactionError
         ? cause
         : new ProjectTransactionError(
             'project_invalid',
@@ -91,6 +148,7 @@ const previewProjectSync = Effect.fn('previewProjectSync')(function* (root: stri
 
   return {
     manifestHash,
+    projectHashBefore: previousProjectHash(project),
     candidate,
     operations: manifestChanges(project.project, candidate.project.project),
   };
@@ -120,6 +178,9 @@ const commitProjectSync = Effect.fn('commitProjectSync')(function* (
         return yield* new ProjectTransactionError(
           'project_changed',
           'Authored files changed after the sync preview.',
+          {
+            hint: 'Run project sync --dry-run again and pass its authored_project_hash to --if-project-hash.',
+          },
         );
     });
 

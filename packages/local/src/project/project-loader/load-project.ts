@@ -1,12 +1,9 @@
 import * as Effect from 'effect/Effect';
 import {
-  toJsonPointer,
-  parseWithSchema,
   agentResourceSchema,
   type ProjectManifest,
   metricResourceSchema,
   projectManifestSchema,
-  projectResourcesSchema,
   testResourceSchema,
 } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
@@ -18,6 +15,7 @@ import {
   type DiscoverProjectOptions,
 } from '../discover-project.js';
 import { ProjectLoadError } from '../project-errors.js';
+import { validateProjectResources } from './project-validation.js';
 import { loadDataset } from './dataset-loader.js';
 import { loadJsonResource } from './source-loader.js';
 import type {
@@ -26,48 +24,6 @@ import type {
   LoadedProject,
   ProjectContentHashes,
 } from './types.js';
-
-type ResourceSources = {
-  agents: readonly string[];
-  datasets: readonly { data: string; metadata: string }[];
-  metrics: readonly string[];
-  tests: readonly string[];
-};
-
-type ProjectIssueSource = { path: PropertyKey[]; source: string };
-
-function isIssueIndex(value: PropertyKey | undefined): value is number {
-  return typeof value === 'number';
-}
-
-/** Maps an aggregate schema issue path back to the authored file that holds the bad value. */
-const sourceForProjectIssue = (
-  path: readonly PropertyKey[],
-  sources: ResourceSources,
-): ProjectIssueSource => {
-  const [collection, rawIndex, field, ...remaining] = path;
-
-  if (collection === 'project') return { path: path.slice(1), source: PROJECT_MANIFEST_FILE };
-  const index = isIssueIndex(rawIndex) ? rawIndex : -1;
-  const fieldPath = field === undefined ? remaining : [field, ...remaining];
-
-  if (collection === 'datasets') {
-    const datasetSource = sources.datasets[index];
-
-    if (field === 'metadata') {
-      return { path: remaining, source: datasetSource?.metadata ?? PROJECT_MANIFEST_FILE };
-    }
-
-    return { path: fieldPath, source: datasetSource?.data ?? PROJECT_MANIFEST_FILE };
-  }
-
-  const collectionSources =
-    collection === 'agents' || collection === 'metrics' || collection === 'tests'
-      ? sources[collection]
-      : undefined;
-
-  return { path: fieldPath, source: collectionSources?.[index] ?? PROJECT_MANIFEST_FILE };
-};
 
 /** Loads each manifest entry in order; failures stay in each result's diagnostics. */
 const loadJsonResources = Effect.fn('loadJsonResources')(function* <Value>(
@@ -111,9 +67,7 @@ const loadProject = Effect.fn('loadProject')(function* (
         'project_invalid',
         'Project manifest is invalid.',
         manifest.diagnostics,
-        {
-          summaryOnly: true,
-        },
+        {},
       ),
     );
   }
@@ -158,28 +112,11 @@ const loadProject = Effect.fn('loadProject')(function* (
     tests: testLoads.flatMap(({ source, value }) => (value === undefined ? [] : [source])),
   };
 
-  const validated = parseWithSchema(projectResourcesSchema, {
-    agents,
-    datasets,
-    metrics,
-    project: manifest.value,
-    tests,
-  });
-
-  if (!validated.ok) {
-    diagnostics.push(
-      ...validated.error.issues.map((issue) => {
-        const source = sourceForProjectIssue(issue.path, sources);
-
-        return {
-          code: 'schema_invalid' as const,
-          message: issue.message,
-          path: toJsonPointer(source.path),
-          source: source.source,
-        };
-      }),
-    );
-  }
+  const { validated, issues } = validateProjectResources(
+    { agents, datasets, metrics, project: manifest.value, tests },
+    sources,
+  );
+  diagnostics.push(...issues);
 
   if (diagnostics.length > 0 || !validated.ok) {
     const authoredErrors = diagnostics.filter(({ code }) => code !== 'content_hash_mismatch');
@@ -193,7 +130,6 @@ const loadProject = Effect.fn('loadProject')(function* (
           : 'Project files are invalid.',
         reported,
         {
-          summaryOnly: true,
           hint: diagnostics.some(
             ({ code, path }) => code === 'schema_invalid' && path?.endsWith('/story/edits'),
           )

@@ -83,7 +83,6 @@ const scanAuthoredProject = Effect.fn('scanAuthoredProject')(function* (root: st
       'project_invalid',
       'Project manifest is invalid.',
       manifest.diagnostics,
-      { summaryOnly: true },
     );
 
   const diagnostics: ProjectDiagnostic[] = [];
@@ -100,12 +99,27 @@ const scanAuthoredProject = Effect.fn('scanAuthoredProject')(function* (root: st
   const names = new Set(yield* listSources(root, 'attest/datasets'));
   const datasets: ProjectResources['datasets'][number][] = [];
 
-  for (const name of names) {
-    if (!name.endsWith('.meta.json')) continue;
-    const id = name.slice(0, -'.meta.json'.length);
+  const datasetIds = new Set(
+    [...names].flatMap((name) => {
+      if (name.endsWith('.meta.json')) return [name.slice(0, -'.meta.json'.length)];
+      if (name.endsWith('.jsonl')) return [name.slice(0, -'.jsonl'.length)];
+
+      return [];
+    }),
+  );
+
+  for (const id of datasetIds) {
+    const name = `${id}.meta.json`;
     const rows = `${id}.jsonl`;
 
-    if (!names.has(rows)) continue;
+    if (!names.has(name) || !names.has(rows)) {
+      diagnostics.push({
+        code: 'source_missing',
+        source: `attest/datasets/${names.has(name) ? rows : name}`,
+        message: 'Dataset file is missing. Restore it or remove both dataset files.',
+      });
+      continue;
+    }
     const metadataPath = `attest/datasets/${name}`;
     const dataPath = `attest/datasets/${rows}`;
     yield* resolveSafeProjectPath(root, metadataPath);
@@ -131,7 +145,6 @@ const scanAuthoredProject = Effect.fn('scanAuthoredProject')(function* (root: st
       'project_invalid',
       'Authored project files are invalid.',
       diagnostics,
-      { summaryOnly: true },
     );
 
   return {

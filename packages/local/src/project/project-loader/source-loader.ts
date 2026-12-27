@@ -114,7 +114,9 @@ const parseJson = (text: string, source: string, path?: string): ParsedProjectJs
 
     const line =
       path ??
-      `line ${text.slice(0, position === undefined ? text.length : Number(position)).split(/\r?\n/u).length}`;
+      (position === undefined
+        ? undefined
+        : `line ${text.slice(0, Number(position)).split(/\r?\n/u).length}`);
 
     return {
       diagnostics: [{ code: 'json_invalid', message: 'could not parse JSON', path: line, source }],

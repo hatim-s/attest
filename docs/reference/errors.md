@@ -130,3 +130,6 @@ writers keep their transport error code. An error envelope, a malformed prompt o
 string uses `invalid_envelope`. Model provider failures use `timeout` or `network`.
 Look at the turn's `generated.status` to identify a writer failure. Other stories continue
 and the run exits 4.
+
+For a `content_hash_mismatch` diagnostic after a hand edit, run `attest project sync --dry-run`.
+Use `attest project sync --yes` after reviewing the preview.

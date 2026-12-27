@@ -75,6 +75,38 @@ describe('project commands', () => {
     expect(await readFile(join(root, 'attest/agents/support.json'), 'utf8')).toBe(edited);
   });
 
+  it('binds sync to the reviewed authored hash and diagnoses a missing dataset half', async () => {
+    const root = await createFixtureProject();
+    const before = await runJson(root, ['project', 'show']);
+    const source = join(root, 'attest/agents/support.json');
+    await writeFile(source, JSON.stringify({ ...fixtureAgent, name: 'First edit' }));
+    const preview = await runJson(root, ['project', 'sync', '--dry-run']);
+
+    expect(preview.document).toMatchObject({
+      ok: true,
+      project_hash_before: before.document.ok ? before.document.project_hash_after : '',
+    });
+    if (!preview.document.ok || !preview.document.project_hash_after)
+      throw new Error('Expected a sync preview hash.');
+
+    await writeFile(source, JSON.stringify({ ...fixtureAgent, name: 'Later edit' }));
+    const stale = await runJson(root, [
+      'project',
+      'sync',
+      '--yes',
+      '--if-project-hash',
+      preview.document.project_hash_after,
+    ]);
+
+    expect(stale.document).toMatchObject({ error: { code: 'project_changed' } });
+    await unlink(join(root, 'attest/datasets/refunds.jsonl'));
+    const half = await runCommand(root, ['project', 'sync', '--dry-run']);
+    expect(half.exitCode).toBe(1);
+    expect(half.errors.join('\n')).toContain(
+      'attest/datasets/refunds.jsonl: Dataset file is missing.',
+    );
+  });
+
   it('initializes, shows, validates, and lists an empty project', async () => {
     const parent = await temporaryDirectory('attest-project-');
     const init = await runJson(parent, ['project', 'init', 'demo', '--name', 'Demo']);

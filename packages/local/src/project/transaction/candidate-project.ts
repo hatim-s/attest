@@ -86,8 +86,30 @@ const addDataset = (
   return { dataHash, metadataIntegrityHash };
 };
 
+/** Rejects invalid ordinary mutations with field diagnostics. */
+const validateCandidate = (project: ProjectResources): ProjectResources => {
+  const validated = parseWithSchema(projectResourcesSchema, project);
+
+  if (!validated.ok) {
+    throw new ProjectTransactionError(
+      'project_invalid',
+      'This change would make the project invalid. Nothing was written.',
+      {
+        details: {
+          diagnostics: schemaIssueDiagnostics(validated.error.issues),
+        },
+      },
+    );
+  }
+
+  return validated.value;
+};
+
 /** Rebuilds a complete canonical project snapshot and validates every aggregate invariant. */
-const prepareProjectCandidate = (candidate: ProjectResources): PreparedProjectCandidate => {
+const prepareProjectCandidate = (
+  candidate: ProjectResources,
+  validate = validateCandidate,
+): PreparedProjectCandidate => {
   const agents = sortById(candidate.agents);
   const tests = sortById(candidate.tests);
 
@@ -149,32 +171,20 @@ const prepareProjectCandidate = (candidate: ProjectResources): PreparedProjectCa
   }
 
   const project: ProjectResources = { agents, datasets, metrics, project: manifest, tests };
-  const validated = parseWithSchema(projectResourcesSchema, project);
-
-  if (!validated.ok) {
-    throw new ProjectTransactionError(
-      'project_invalid',
-      'This change would make the project invalid. Nothing was written.',
-      {
-        details: {
-          diagnostics: schemaIssueDiagnostics(validated.error.issues),
-        },
-      },
-    );
-  }
+  const validated = validate(project);
 
   const projectHash = hashProjectManifest(
-    validated.value.project,
-    validated.value.datasets.map(({ metadata }) => metadata),
+    validated.project,
+    validated.datasets.map(({ metadata }) => metadata),
   );
 
   files.set('attest.project.json', {
-    canonicalHash: contentHash(validated.value.project),
-    contents: renderCanonicalJsonFile(validated.value.project),
+    canonicalHash: contentHash(validated.project),
+    contents: renderCanonicalJsonFile(validated.project),
     path: 'attest.project.json',
   });
 
-  return { files, project: validated.value, projectHash };
+  return { files, project: validated, projectHash };
 };
 
 export { prepareProjectCandidate, type PreparedProjectCandidate };

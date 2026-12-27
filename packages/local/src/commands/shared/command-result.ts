@@ -162,6 +162,7 @@ type MutationResult = {
   operations: readonly SemanticProjectOperation[];
   resource?: MutationResource;
   shared_dataset_preview?: SharedDatasetPreview;
+  sync_preview?: { manifest_hash_before: string; authored_project_hash: string };
   warnings?: readonly string[];
 };
 

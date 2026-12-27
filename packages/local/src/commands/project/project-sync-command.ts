@@ -28,8 +28,17 @@ const runProjectSyncCommand = Effect.fn('runProjectSyncCommand')(function* (
   yield* recoverProjectForCommand(root, !dryRun);
   const preview = yield* previewProjectSync(root);
 
-  if (request.if_project_hash !== undefined && request.if_project_hash !== preview.manifestHash)
-    return yield* new LocalError('project_changed', 'The manifest changed since the sync preview.');
+  if (
+    request.if_project_hash !== undefined &&
+    request.if_project_hash !== preview.candidate.projectHash
+  )
+    return yield* new LocalError(
+      'project_changed',
+      'Authored files changed since the sync preview.',
+      {
+        hint: 'Run project sync --dry-run again and pass its authored_project_hash to --if-project-hash.',
+      },
+    );
 
   if (!dryRun && preview.operations.length > 0 && request.yes !== true) {
     if (options.prompt === undefined)
@@ -53,9 +62,17 @@ const runProjectSyncCommand = Effect.fn('runProjectSyncCommand')(function* (
 
   return {
     operation: 'mutation' as const,
-    projectHashBefore: preview.manifestHash,
+    projectHashBefore: preview.projectHashBefore,
     projectHashAfter: preview.candidate.projectHash,
-    result: { committed: !dryRun, dry_run: dryRun, operations: preview.operations },
+    result: {
+      committed: !dryRun,
+      dry_run: dryRun,
+      operations: preview.operations,
+      sync_preview: {
+        manifest_hash_before: preview.manifestHash,
+        authored_project_hash: preview.candidate.projectHash,
+      },
+    },
   } satisfies CommandResult<'mutation', MutationResult>;
 });
 
