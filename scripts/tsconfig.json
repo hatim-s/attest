@@ -7,6 +7,7 @@
     "moduleResolution": "Bundler",
     "paths": {
       "@attest/*": ["../packages/*"],
+      "@attest/cli": ["../packages/cli/src/index.ts"],
       "@attest/api/client": ["../packages/api/dist/client/index.d.ts"],
       "@attest/client/*": ["../packages/client/dist/*"],
       "@attest/local/*": ["../packages/local/dist/*/index.d.ts"],
