@@ -15,15 +15,14 @@ Build before running the CLI or package tests. Workspace imports resolve to comp
 the dashboard in the CLI; a TypeScript-only build of `packages/cli` does not rebuild
 that dashboard.
 
-Follow the [quickstart](docs/quickstart.md) with the shell function in the
-[README](README.md#try-it-from-source) to exercise the compiled CLI outside the checkout.
+To use the built CLI outside the checkout, follow the [README](README.md#install) and the
+[quickstart](docs/quickstart.md).
 
 ## Find the owning package
 
 The [architecture guide](docs/ARCHITECTURE.md) explains the dependency rules and where new code belongs. Cloud code can reuse contracts, core, executor, and runtime without importing the CLI or local application.
 
-Keep authored examples under `examples/`. Put focused tests and fixtures together in
-the owning module's existing `_tests_/` directory. Read [AGENTS.md](AGENTS.md) for repository
+Put focused tests and fixtures together in the owning module's existing `_tests_/` directory. Read [AGENTS.md](AGENTS.md) for repository
 instructions and [docs/TESTING.md](docs/TESTING.md) for the testing policy.
 
 ## Verify a change

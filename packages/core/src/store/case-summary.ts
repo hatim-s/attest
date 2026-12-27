@@ -1,4 +1,5 @@
 import { isAgentErrorResponse } from '@attest/contracts';
+import { createMetricNamer } from './metric-names.js';
 
 import type {
   CaseRecord,
@@ -89,6 +90,28 @@ const caseRecordVerdict = (record: CaseRecord): CaseVerdict =>
     record.metrics,
   );
 
+/** Resolves each metric against the turns of the case it came from, in stored order. */
+const projectDiffMetrics = (
+  metrics: DiffCase['metrics'],
+  turns: CaseRecord['diagnostics']['storyTurns'],
+): DiffCase['metrics'] => {
+  if (turns === undefined) return metrics;
+  const nameMetric = createMetricNamer(turns);
+
+  return metrics
+    .toSorted((left, right) => {
+      if (left.metricName === right.metricName) return 0;
+
+      return left.metricName < right.metricName ? -1 : 1;
+    })
+    .map((metric) => {
+      const { metric_id, turn_id } = nameMetric(metric.metricName);
+      const named = { ...metric, metricName: metric_id };
+
+      return turn_id === undefined ? named : { ...named, turnId: turn_id };
+    });
+};
+
 /**
  * Projects a full stored case into what a comparison reads. This is the reference for every
  * narrower RunSource.listDiffCases, and the implementation for hosts that already hold records.
@@ -98,15 +121,18 @@ const toDiffCase = (record: CaseRecord): DiffCase => ({
   caseId: record.caseId,
   inputHash: record.inputHash,
   verdict: caseRecordVerdict(record),
-  metrics: record.metrics.map((metric) =>
-    metric.status === 'evaluated'
-      ? {
-          metricName: metric.metricName,
-          status: metric.status,
-          score: metric.score,
-          pass: metric.pass,
-        }
-      : { metricName: metric.metricName, status: metric.status },
+  metrics: projectDiffMetrics(
+    record.metrics.map((metric) =>
+      metric.status === 'evaluated'
+        ? {
+            metricName: metric.metricName,
+            status: metric.status,
+            score: metric.score,
+            pass: metric.pass,
+          }
+        : { metricName: metric.metricName, status: metric.status },
+    ),
+    record.diagnostics.storyTurns,
   ),
 });
 
@@ -148,6 +174,7 @@ export {
   caseRecordVerdict,
   computeCaseVerdict,
   isMetricError,
+  projectDiffMetrics,
   summarizeCaseRecord,
   summarizeVerdicts,
   toDiffCase,

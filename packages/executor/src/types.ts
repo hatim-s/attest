@@ -11,7 +11,13 @@ import type { CutText } from './internal/cut-text.js';
 
 /** Describes the two native transports that use the shared envelope invoker. */
 type NativeAgentTarget =
-  | { type: 'cli'; command: readonly string[]; cwd?: string; mapping?: MappedCliMapping }
+  | {
+      type: 'cli';
+      command: readonly string[];
+      /** The folder the command starts in, or a new empty one for each attempt. */
+      cwd: string | { readonly fresh: true };
+      mapping?: MappedCliMapping;
+    }
   | { type: 'http'; url: string };
 
 /** Controls a single agent invocation; timeouts and caps come from resolved config defaults. */

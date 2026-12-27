@@ -69,12 +69,10 @@ exist on npm. The CLI archive alone cannot satisfy unpublished sibling packages.
 
 ## Publish to npm
 
-Keep the root README with the npm install instructions off `main` until the alpha packages are available on npm.
-
 Publishing requires an npm account with permission to publish every `@attest`
 package. A missing package on npm does not establish ownership of its scope.
-Confirm the final package scope before the first publication. If it changes,
-update package names, imports, documentation, and packaging together.
+Confirm the final package scope before the first publication. If it changes, see
+[If the scope changes](#if-the-scope-changes).
 
 Authenticate and confirm scope permissions before proceeding.
 
@@ -126,6 +124,43 @@ the other release packages.
 Tag the reviewed commit and write release notes only after the registry check
 passes. Future candidates increment every public package version together, for
 example `0.1.0-alpha.1`, followed by `bun install` to update the lockfile.
+
+## Change the docs on publish day
+
+Until the packages are on npm, the docs describe a build from source. After the registry check passes,
+change these places in one commit:
+
+| File                                 | What to change                                                                                                                                                                                               |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `README.md`, "Install"               | Replace the clone, the build and the shell function with `npm install -D @attest/cli@alpha` and `npx attest`. Remove "not on npm yet" and Bun from the requirements.                                         |
+| `docs/quickstart.md`                 | Commands call `attest`. Say that a local install needs `npx attest`, or tell readers to define `attest() { npx attest "$@"; }`. The quickstart works in a temporary folder, so say how it finds the install. |
+| `docs/index.md`, "Start here"        | "builds Attest from source" in the first step.                                                                                                                                                               |
+| `llms.txt`                           | The paragraph that starts with "Not on npm yet", and "install from source" under "The path, in order".                                                                                                       |
+| `docs/cli/ci.md`, "GitHub Actions"   | Replace the second checkout, `setup-bun` and "Build Attest" with one install step. Change the bullet about `ref: main` to a pinned package version.                                                          |
+| `docs/integrations/native.md`        | "Use a Node function": replace `release:pack` and the archive path with `npm install @attest/client@alpha`.                                                                                                  |
+| `docs/integrations/typescript.md`    | The install steps before "Write a native agent": `npm install -D @attest/cli@alpha` and `npm install @attest/contracts@alpha`.                                                                               |
+| `docs/integrations/attest-client.md` | The install steps under "Example": `npm install @attest/client@alpha`.                                                                                                                                       |
+
+Find anything this list misses:
+
+```sh
+grep -rnE 'not on npm|release:pack|dist/release|attest-source|ATTEST_CLI' README.md llms.txt docs
+```
+
+The READMEs of `packages/cli`, `packages/client` and `packages/contracts` already use the npm commands,
+because npm shows them on the package page. Do not change them.
+
+### If the scope changes
+
+Update the package names, imports, packaging and docs together. In the docs and READMEs, the scope is
+wherever this finds it:
+
+```sh
+grep -rln '@attest/' README.md llms.txt docs packages/*/README.md
+```
+
+`release:check` runs the commands in `packages/cli/README.md` and `docs/integrations/typescript.md`, so it
+fails if those two are wrong.
 
 ## Before a stable release
 

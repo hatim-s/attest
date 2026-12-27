@@ -263,7 +263,10 @@ const runAndRecord = async (
   resolvedCase: ResolvedEvalCase<ResolvedEvalCaseInput>,
 ) => {
   const run = await readRun(resolvedCase);
-  const runner = await acquireNative(createEvalCaseRunner(root, store.cache, run));
+
+  const runner = await acquireNative(
+    createEvalCaseRunner(root, store.cache, run, { cases: [resolvedCase.payload] }),
+  );
 
   const result = await runNative(
     runner.executeCase(run.run_id, resolvedCase, new AbortController().signal, {
@@ -411,7 +414,9 @@ test('a value bound to the agent reaches local metrics but not the judge provide
     vi.stubEnv('SCORING_AGENT_KEY', 'sk-fake-bound-2222');
 
     const runner = await acquireNative(
-      createEvalCaseRunner(root, store.cache, await readRun(resolvedCase)),
+      createEvalCaseRunner(root, store.cache, await readRun(resolvedCase), {
+        cases: [resolvedCase.payload],
+      }),
     );
 
     const second = await runNative(
@@ -437,7 +442,9 @@ test.each(['user', 'model', 'system', 'score'])(
 
     const judgeOnce = async (runId: string) => {
       const runner = await acquireNative(
-        createEvalCaseRunner(root, store.cache, await readRun(resolvedCase)),
+        createEvalCaseRunner(root, store.cache, await readRun(resolvedCase), {
+          cases: [resolvedCase.payload],
+        }),
       );
 
       const { metrics } = await runNative(
@@ -467,7 +474,10 @@ test('a cached verdict that no longer fits its contract costs one more call', as
   const resolvedCase = tokenCase([JUDGE_METRIC]);
   const run = await readRun(resolvedCase);
   const damaged: CacheStore = { ...emptyCache, get: () => Effect.succeed({ '[REDACTED]': 1 }) };
-  const runner = await acquireNative(createEvalCaseRunner(root, damaged, run));
+
+  const runner = await acquireNative(
+    createEvalCaseRunner(root, damaged, run, { cases: [resolvedCase.payload] }),
+  );
 
   const { metrics } = await runNative(
     runner.executeCase('run', resolvedCase, new AbortController().signal, { workerIndex: 0 }),
@@ -516,7 +526,10 @@ test('a provider key that the provider repeats in an error is hidden', async () 
 
   const resolvedCase = tokenCase([judge]);
   const run = await readRun(resolvedCase);
-  const runner = await acquireNative(createEvalCaseRunner(root, emptyCache, run));
+
+  const runner = await acquireNative(
+    createEvalCaseRunner(root, emptyCache, run, { cases: [resolvedCase.payload] }),
+  );
 
   const { metrics } = await runNative(
     runner.executeCase('run', resolvedCase, new AbortController().signal, { workerIndex: 0 }),
@@ -537,7 +550,10 @@ test('a value bound to the agent does not reach the model that writes the next t
   await writeFile(join(root, 'leaky.mjs'), LEAKY_AGENT);
   const resolvedCase = leakyCase(tokenCase([]));
   const run = await readRun(resolvedCase);
-  const runner = await acquireNative(createEvalCaseRunner(root, emptyCache, run));
+
+  const runner = await acquireNative(
+    createEvalCaseRunner(root, emptyCache, run, { cases: [resolvedCase.payload] }),
+  );
 
   const { execution } = await runNative(
     runner.executeCase(

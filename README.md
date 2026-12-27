@@ -1,116 +1,87 @@
 # Attest
 
-Attest runs evaluations against your agents and records the inputs, outputs, metric
-results, and traces locally. Define an agent, import cases, choose metrics, and run a
-test from the CLI. Compare runs in CI or inspect them in the local dashboard.
+Attest is a command-line tool for testing AI agents. You connect an agent, give it cases with
+expected answers, and run them. Attest grades every answer, keeps each run on your machine, and
+shows which cases changed between two runs.
 
-This is the first alpha. Start with the credential-free native agent example before
-connecting a real service. CLI contracts and TypeScript APIs may change between alpha
-versions. macOS and Linux are the current CI targets; Windows is not yet a release
-target.
+It works with an agent you start as a command, call over HTTP, or write as a Node function. The
+agent can be in any language.
 
-## Try it from source
+This is an alpha. Commands and TypeScript APIs may change between versions. CI tests macOS and
+Linux. Windows is not supported yet.
 
-Use a supported Node.js version (22.15 through 22.x, or 23.4 or newer) and Bun 1.4. Run these commands from this checkout's root:
+## Install
+
+Attest is not on npm yet, so build it from source. You need git, Node.js 22.15 through 22.x or
+23.4 and newer, and [Bun](https://bun.sh) 1.4.
 
 ```bash
+git clone https://github.com/hatim-s/attest.git
+cd attest
 bun install --frozen-lockfile
 bun run build
 ATTEST_CLI="$PWD/packages/cli/dist/cli.js"
 attest() { node "$ATTEST_CLI" "$@"; }
 attest --version
-attest --help
 ```
 
-The shell function makes the built CLI available in this terminal, including after
-changing directories. Rebuild after editing source. Follow the
-[five-minute quickstart](docs/quickstart.md) to create and evaluate a project in a
-temporary directory. The evaluation example needs no API keys or network access;
-installing dependencies does.
+The last line prints the version. `attest` is now a shell function in this terminal, and it works
+from any folder. A new shell does not have it. There, define both lines again with the full path in
+`ATTEST_CLI`, or run `node /path/to/attest/packages/cli/dist/cli.js` directly. This also applies to
+coding agents that start a new shell for every command.
 
-## Install the alpha from npm
+## First run
 
-In your project directory, run:
+Follow the [quickstart](docs/quickstart.md). In about five minutes you run a small bot, see one
+case fail, fix it and compare the two runs. It needs no API key and no network.
 
-```bash
-npm install -D @attest/cli@alpha
-npx attest --help
-```
+## Next steps
 
-Use `npx attest` for each [quickstart](docs/quickstart.md) command in that directory.
-For a one-off run outside a project, use `npx @attest/cli@alpha`.
+Read these in order:
 
-After a run, `attest show run latest` lists the cases that did not pass and why, and
-`attest show case <case-id>` prints one case in full.
+1. [Quickstart](docs/quickstart.md)
+2. [Connect your agent](docs/cli/agents.md)
+3. Write tests: [cases and datasets](docs/cli/tests-and-datasets.md), then [metrics](docs/cli/metrics.md)
+4. [Run an evaluation](docs/cli/eval-runs.md)
+5. [Read a failure](docs/cli/read-a-failure.md)
+6. [Compare runs](docs/cli/compare-runs.md)
+7. [Run in CI](docs/cli/ci.md)
 
-Run `attest web` from a project to open its local dashboard. Use `attest web --all`
-to serve every registered project, or `attest web --no-open` to print the URL without
-launching a browser.
+The [documentation index](docs/index.md) lists every other page. [llms.txt](llms.txt) is the same
+map for coding agents.
+
+## Your files and your data
+
+Commit `attest.project.json` and the `attest/` folder. They hold your agents, tests and metrics.
+Runs are stored in `.attest/runs.db`. Attest makes git ignore `.attest/`, because runs contain agent
+inputs and outputs.
+
+Results stay on your machine unless you [upload them](docs/cli/cloud.md). HTTP agents and model
+judges call the services you configure. Attest [sends no telemetry](docs/TELEMETRY.md).
+
+`attest eval run` starts the commands a project defines. Read [SECURITY.md](SECURITY.md) before you
+run a project you did not write, use the dashboard on a shared machine, or send someone a report.
 
 ## Packages
 
-| Package             | What it does                                                                                      |
-| ------------------- | ------------------------------------------------------------------------------------------------- |
-| `@attest/contracts` | Effect schemas and types for agent, metric, trace, project and CLI documents.                     |
-| `@attest/core`      | Run records, comparisons, case selection and trace conversion.                                    |
-| `@attest/api`       | Read and run control API, its fetch server and typed client.                                      |
-| `@attest/executor`  | Agent invocation over CLI, HTTP, streams, WebSockets and sandboxes.                               |
-| `@attest/client`    | Runner you host next to an async agent; ships a [Pi handler](docs/integrations/attest-client.md). |
-| `@attest/runtime`   | Metric evaluation and eval scheduling.                                                            |
-| `@attest/local`     | Project files, SQLite store, run control and the local dashboard server.                          |
-| `@attest/web`       | The dashboard, embedded in the CLI.                                                               |
-| `@attest/cli`       | The `attest` command.                                                                             |
-| `@attest/schemas`   | Generated JSON Schema files.                                                                      |
-
-The [architecture guide](docs/ARCHITECTURE.md) explains the dependency rules and where new code belongs. Cloud code can reuse contracts, core, executor, and runtime without importing the CLI or local application.
-
-## Use Attest
-
-- [Quickstart](docs/quickstart.md): one agent, one case, one metric, and a saved run.
-- [Connect an agent](docs/cli/agents.md): native processes, HTTP, streams, and WebSockets.
-- [Import cases and datasets](docs/cli/tests-and-datasets.md).
-- [Write metrics](docs/cli/metrics.md): assertions, model judges, and executables.
-- [Inspect and compare runs](docs/cli/eval-runs.md): JSON, JSONL, JUnit, reports, and dashboard.
-- [Integrate from TypeScript](docs/integrations/typescript.md).
-- [Documentation index](docs/index.md) and [agent documentation map](llms.txt).
-
-For coding agents, discover the installed command contract before writing a request:
-
-```bash
-attest help agent add --output json
-attest schema print attest.command-request --output json
-attest errors --output json
-```
-
-Read `error.code` and the process exit code. An evaluation that completes with a
-failing score returns `ok: true`, `verdict: "fail"`, and exit code `1`.
-
-## Local files and execution
-
-Commit `attest.project.json` and the authored resources under `attest/` with your
-tests. Runs live in `.attest/runs.db`. Attest makes git ignore `.attest/`, because reports
-and run data can contain agent inputs, outputs, and traces.
-
-Attest runs the processes and requests configured in your project. Read
-[SECURITY.md](SECURITY.md) before you run a project you did not write, open the dashboard on a
-shared machine or send someone a report. Local evaluation data stays in the local store. Use
-[`attest cloud upload RUN_ID` or `attest eval run --all --upload`](docs/cli/cloud.md)
-to upload finished local results to the hosted dashboard. Explicit cloud project
-pushes send project resources to the configured cloud service. Configured
-HTTP agents and model judges communicate with their providers. Attest sends no usage
-telemetry. See the [telemetry policy](docs/TELEMETRY.md).
+| Package             | What it does                                                                      |
+| ------------------- | --------------------------------------------------------------------------------- |
+| `@attest/cli`       | The `attest` command.                                                             |
+| `@attest/client`    | [Helpers for agents](docs/integrations/native.md#use-a-node-function) in Node.js. |
+| `@attest/contracts` | Schemas and types for agent, metric, trace, project and CLI documents.            |
+| `@attest/schemas`   | The same contracts as JSON Schema files.                                          |
+| `@attest/core`      | Run records, comparisons, case selection and trace conversion.                    |
+| `@attest/executor`  | Calls agents over processes, HTTP, streams, WebSockets and sandboxes.             |
+| `@attest/runtime`   | Evaluates metrics and schedules runs.                                             |
+| `@attest/local`     | Project files, the SQLite run store and the dashboard server.                     |
+| `@attest/api`       | The read and run control API, its server and its client.                          |
+| `@attest/web`       | The dashboard, built into the CLI.                                                |
 
 ## Contribute
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the workspace layout, development commands,
-and required checks. Report alpha failures with the Attest version, OS, command,
-exit code, and a minimal redacted input that reproduces the issue. Report a vulnerability
+[CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the required checks. To report a problem, open
+an [issue](https://github.com/hatim-s/attest/issues) with the Attest version, your OS, the command,
+the exit code and a small input that shows it. Remove secrets first. Report a vulnerability
 [privately](SECURITY.md#report-a-vulnerability).
 
 Licensed under [Apache-2.0](LICENSE).
-
-## Named localhost
-
-With Vercel Portless installed, run `portless proxy start --unprivileged` and
-`portless alias attest 4412` once. Start the dashboard with `attest web --all --no-open` and
-open [http://attest.localhost](http://attest.localhost). Pass `--port 0` for an independent, temporary dashboard.

@@ -50,14 +50,13 @@ transports, local callers retain DNS-pinned Node HTTP behavior.
 The invocation operations return Effect values. A custom `StreamHttpTransport`
 returns an Effect of `{ status, headers, read, close }`; `read` admits one chunk
 read and `close` must stop the body, join accepted reads and confirm release.
-Both are Effects. The old Promise/AsyncIterable/cancel stream contract is removed.
+Both are Effects.
 The foreign `guardedFetch` function itself still returns a Promise.
 `StreamCleanupError` retains the completed invocation if its outer signal cleanup
 fails. Body cleanup failures retain terminal status and bounded evidence on the
 failed attempt; neither condition permits replay.
 
-S4a changes stream retry behavior: a body failure after successful 2xx headers
-is never retried, even if no event arrived. A connection reset or idle timeout
+A body failure after successful 2xx headers is never retried, even if no event arrived. A connection reset or idle timeout
 does not prove the agent stopped its work.
 
 The fetch adapter does not validate or pin DNS. The caller's `guardedFetch` must

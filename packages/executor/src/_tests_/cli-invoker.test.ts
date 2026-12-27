@@ -46,6 +46,7 @@ const request: AgentRequest = {
 const createCanonicalTarget = (behavior: string): Extract<NativeAgentTarget, { type: 'cli' }> => ({
   type: 'cli',
   command: [process.execPath, CANONICAL_AGENT_PATH, `--behavior=${behavior}`],
+  cwd: { fresh: true },
 });
 
 const createPrivateFixtureTarget = (
@@ -53,11 +54,13 @@ const createPrivateFixtureTarget = (
 ): Extract<NativeAgentTarget, { type: 'cli' }> => ({
   type: 'cli',
   command: [process.execPath, join(PRIVATE_FIXTURE_DIRECTORY, fixtureName)],
+  cwd: { fresh: true },
 });
 
 const createInlineTarget = (program: string): Extract<NativeAgentTarget, { type: 'cli' }> => ({
   type: 'cli',
   command: [process.execPath, '-e', program],
+  cwd: { fresh: true },
 });
 
 const createEnvironment = (values: Record<string, string> = {}) => ({
@@ -247,6 +250,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
         {
           type: 'cli',
           command: [process.execPath, '{{input}}'],
+          cwd: { fresh: true },
           mapping: { stdout: 'text' },
         },
         { ...request, input },
@@ -714,6 +718,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
     const target: Extract<NativeAgentTarget, { type: 'cli' }> = {
       type: 'cli',
       command: [join(PRIVATE_FIXTURE_DIRECTORY, 'missing-agent.cjs')],
+      cwd: { fresh: true },
     };
 
     const result = await Effect.runPromise(

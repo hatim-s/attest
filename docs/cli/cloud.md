@@ -1,62 +1,49 @@
 # Cloud commands
 
-Attest Cloud stores finished local runs and serves their results in the hosted dashboard.
-Run evaluations locally with your existing transports and sandboxes, then upload the results.
-Cloud execution commands require an execution-enabled deployment. A results-only deployment
-returns `execution_unavailable` for hosted execution.
+Attest Cloud is the hosted dashboard. You run evaluations on your machine or in CI and upload the results.
+Some deployments can also run evaluations themselves. The others answer `execution_unavailable` to
+`cloud run`.
 
-Start from an existing Attest project:
+## Sign in and link a project
+
+In a folder with an Attest project:
 
 ```sh
 attest cloud login --url https://YOUR-CLOUD-ORIGIN
 attest cloud project create 'Support evaluation'
 attest cloud link PROJECT_ID
-attest cloud upload RUN_ID
-attest eval run --all --upload
-attest cloud token create --name ci
-attest cloud token list
-attest cloud token revoke TOKEN_ID
-attest cloud logout
+attest cloud upload
 ```
 
-Login prints an approval URL and a short code. Approve it in your signed-in browser. The CLI exchanges a PKCE device session for a revocable token, stores it in `~/.attest/cloud/credentials.json` (or `<ATTEST_HOME>/cloud/credentials.json`, see [environment variables](https://github.com/hatim-s/attest/blob/main/docs/ENV.md#attest-home-directory)) with mode `0600`, and binds it to that cloud origin. Logout revokes the session before removing its local token. Session tokens never enter project revisions or command success output.
-`cloud token create` prints a new project upload token once.
+`login` prints an address and a short code. Approve it in your browser. The session is stored in
+`~/.attest/cloud/credentials.json`, or under [`ATTEST_HOME`](https://github.com/hatim-s/attest/blob/main/docs/ENV.md#attest-home-directory),
+and works only for that origin. `attest cloud logout` revokes it and deletes it.
 
-`cloud link` records the cloud origin, project ID, synchronized revision, and file hashes in `.attest/cloud.json`. It refuses to replace a link to another project. `cloud project list` lists projects available to the authenticated account.
+`project create` prints the project id. `attest cloud project list` shows the projects of your account.
+`link` stores the origin, the project id and the state of the last sync in `.attest/cloud.json`. It does not
+replace a link to another project.
 
 ## Upload local results
 
 ```sh
 attest cloud upload
 attest cloud upload RUN_ID --output json
-attest eval run --all --upload --output json
+attest eval run --all --upload
 ```
 
-`upload` defaults to the newest finished run in this project's local store.
-An explicit ID selects that run; the server rejects running
-runs with `run_not_finished`. Missing stores or finished runs return `resource_not_found`.
-The upload reads a snapshot without modifying or migrating the local database.
+`upload` takes a run id and uses the newest finished run without one. It prints the dashboard URL. JSON has
+`url` and `unchanged`. If you upload the same run again, `unchanged` is `true`.
 
-The request contains the existing run bundle as NDJSON, including run metadata, case inputs,
-outputs, traces, metrics, and inline artifacts present in those records. It does not collect
-additional files. Review this evidence before uploading. The server limits bundles to 16 MiB.
-The CLI allows two minutes for an upload, compared with 30 seconds for JSON control requests.
+The upload has the inputs, outputs, traces, metrics and inline artifacts of the run, so look at them first.
+It collects no other files. The limit is 16 MiB per run and two minutes per upload.
 
-Every cloud result names its run `run_id` and its project `project_id`.
-
-Human output is the dashboard URL. Structured output contains `url` and `unchanged`. Uploading
-the same bundle again succeeds with `unchanged: true`. Different content for an existing run ID
-fails with `run_conflict`. These upload failures print the server message and exit non-zero.
-
-`eval run --upload` uploads the run after finalization, including a run with a failing verdict.
-It checks cloud credentials and project identity before starting the eval. It prints the
-dashboard URL or upload error to stderr and preserves the eval's exit code and
-stdout format. A failure before run completion does not trigger upload. `--upload` cannot be
-combined with `--from-json`.
+`eval run --upload` checks your sign-in before the run and uploads the run when it is finished, also when a
+test failed. The URL or the upload error goes to stderr. The exit code is still that of the evaluation.
+`--upload` cannot be combined with `--from-json`.
 
 ## Project tokens and CI
 
-Create a token with a saved device session and a linked project:
+Create a token on your machine, in a linked project:
 
 ```sh
 attest cloud token create --name ci
@@ -64,40 +51,60 @@ attest cloud token list
 attest cloud token revoke TOKEN_ID
 ```
 
-Create prints the `atp_` secret once. Store it in your CI secret manager. List returns the
-`token_id` and dates of each token in `items`; revoke disables future use. All three commands reject environment credentials locally
-with `token_scope`. Unset both cloud environment variables to use your saved device session.
+`create` prints the secret once. It starts with `atp_`. A token can only upload results to its own project.
+These three commands need your saved session, so they stop with `token_scope` while the variables below are
+set.
 
-In CI, set the following pair and upload a finished run:
+In CI, set `ATTEST_CLOUD_URL` to the origin and `ATTEST_CLOUD_TOKEN` to the secret, from your CI secret
+manager. Then add `--upload` to `attest eval run`. CI needs no link, because the token names the project. If
+there is a link, it must be for the same project.
+
+The two variables replace a saved session. Setting only one of them is an error.
+
+## Push and pull a project
 
 ```sh
-export ATTEST_CLOUD_URL=https://YOUR-CLOUD-ORIGIN
-# Set ATTEST_CLOUD_TOKEN through your CI secret manager.
-attest cloud upload RUN_ID
+attest cloud push --confirm-no-secrets
+attest cloud pull
+attest cloud pull --revision REVISION_ID
 ```
 
-The environment pair overrides saved credentials. Setting only one variable is an error,
-including when saved credentials exist. With neither variable set, Attest uses the saved
-session and `.attest/cloud.json` link. With the pair set, `GET /v1/token` identifies the project,
-so CI needs no local link. An existing link must agree on the cloud origin and project ID.
-Project tokens permit result uploads to their project and token identity lookup only.
+`push` uploads the manifest, the files it names and the code of custom metrics as a new revision. It does not
+read `.env`, `.attest` or any other file. Attest rejects credentials in the request fields it knows, but it
+cannot find every secret in text or code. Read your cases, request templates and metric code first, and then
+pass `--confirm-no-secrets`. You need the flag only when files changed. A push must fit in 5 MiB, and files
+must be UTF-8 text.
 
-## Project revisions and hosted execution
+A custom metric that runs in the cloud must be one TypeScript or Python file in `attest/metrics/code/`. Its
+command must be `bun`, `python3` or `python` and that path, with no other arguments. It cannot import your
+own modules or installed packages.
 
-Push uploads an immutable revision containing the project manifest, its referenced resources and datasets, and explicitly referenced metric code. It does not scan the project directory, read `.env`, resolve secret references, or include `.attest`, credentials, caches, or unrelated files. Known credential-bearing request fields must use environment secret references. The upload JSON, including its envelope, must fit in 5 MiB. Alpha files must be UTF-8 text.
+`pull` downloads the current revision, or the one you name. If you changed a file since the last sync and it
+differs from the revision, `pull` stops, names the files and changes nothing. It has no option to overwrite them. On the first pull, a local file that
+differs also counts as a conflict.
 
-Inspect case data, request templates, and custom metric source before passing `--confirm-no-secrets`. Structural validation cannot identify every secret in arbitrary text or code. The acknowledgement is required when file bytes change; pushing an unchanged synchronized revision does not require it again.
+## Run in the cloud
 
-Custom metrics use a self-contained TypeScript or Python entrypoint under `attest/metrics/code/`. Supported commands are `bun attest/metrics/code/name.ts`, `python3 attest/metrics/code/name.py`, or `python attest/metrics/code/name.py`. Cloud alpha does not install project dependencies, accept extra command arguments, or copy arbitrary local imports. Unsupported source dependencies fail preflight or isolated execution. Custom code runs in the cloud's isolated metric environment when execution is enabled.
+This needs a deployment that can run evaluations.
 
-`cloud pull` downloads the current revision. Use `--revision REVISION_ID` for a specific one. Pull compares each affected path with its last synchronized byte hash. It rejects changed, deleted, or newly occupied local files and reports their paths. It never offers a force-overwrite mode. Publication uses the existing project lock and recoverable transaction journal, with the manifest last. Unrelated local files remain in place.
+```sh
+attest cloud run faq
+attest cloud status RUN_ID
+attest cloud result RUN_ID
+attest cloud events RUN_ID --after CURSOR
+attest cloud cancel RUN_ID
+```
 
-The first pull into a linked directory can accept identical files or absent files. A differing existing file has no synchronized base and is a conflict. Push the local project as its first revision, or reconcile those files before pulling.
+`run` submits the linked revision and returns at once. Closing the terminal does not cancel the run. It takes
+test ids or `--all`, and the same `--case`, `--tag`, `--folder`, `--dataset`, `--sample`, `--seed`,
+`--concurrency` and `--timeout` as [`attest eval run`](./eval-runs.md). `--revision` runs an older revision.
 
-## Disconnect and reconnect
+It prints a retry key before it submits. If the connection drops, repeat the command with
+`--idempotency-key KEY` to get the same run instead of a second one. A different selection or revision needs a
+new key.
 
-`cloud run` submits the linked revision and returns immediately. It prints a retry key before submission. If the response is lost, repeat the same command with `--idempotency-key KEY` to retrieve the same submission instead of starting another run. Changing selection or revision requires a new key.
+`status` shows the progress, and `result` shows the summary of a finished run. `events` returns the stored
+events and a `next_cursor`. Pass that to `--after` to read only what is new.
 
-Use `cloud status RUN_ID` to check progress, and `cloud result RUN_ID` for the summary once the run has finished. `cloud events RUN_ID --after CURSOR` fetches persisted events and returns `next_cursor`. Save that cursor and use it on the next request; reconnecting never resubmits agent calls. `cloud cancel RUN_ID` requests remote cancellation. Closing the CLI does not cancel a submitted run.
-
-Project definitions and datasets persist as saved revisions. For hosted execution, per-run raw inputs, outputs, traces, and artifacts expire five days after finalization. Run summaries remain available after evidence expires. This expiry does not describe uploaded local run bundles. `--output json` uses the CLI's standard structured success and error envelopes.
+The inputs, outputs, traces and artifacts of a cloud run are deleted five days after it finishes. The summary
+stays. This does not apply to runs you uploaded.

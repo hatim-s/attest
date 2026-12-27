@@ -1,13 +1,16 @@
 # Environment variables
 
-Attest passes a minimal environment to eval lifecycle hooks. Every hook receives
-`ATTEST_PROJECT_ROOT` and `ATTEST_RUN_ID`. Case hooks also receive `ATTEST_TEST_ID`,
-`ATTEST_CASE_ID` and `ATTEST_WORKER_INDEX`. When explicit workers are configured, case hooks also
-receive `ATTEST_WORKER_DIRECTORY`. `after_case` receives
-`ATTEST_CASE_OUTCOME`; `after_run` receives `ATTEST_RUN_STATUS` and the JSON-encoded
-`ATTEST_RUN_SUMMARY`.
+## Lifecycle hooks
 
-These values describe the current run. They are not user-configured secrets.
+Attest gives a [hook](concepts/eval-lifecycle.md) a small environment:
+
+| Variable                                                  | Hooks                                           |
+| --------------------------------------------------------- | ----------------------------------------------- |
+| `ATTEST_PROJECT_ROOT`, `ATTEST_RUN_ID`                    | every hook                                      |
+| `ATTEST_TEST_ID`, `ATTEST_CASE_ID`, `ATTEST_WORKER_INDEX` | case hooks                                      |
+| `ATTEST_WORKER_DIRECTORY`                                 | case hooks, when the test sets up workers       |
+| `ATTEST_CASE_OUTCOME`                                     | `after_agent`, `after_evaluation`, `after_case` |
+| `ATTEST_RUN_STATUS`, `ATTEST_RUN_SUMMARY` as JSON         | `after_run`                                     |
 
 ## Vercel Sandbox credentials
 
@@ -22,8 +25,6 @@ Use one of these credential routes in the environment of the `attest` process:
 The three variables in the second route form one credential set. Attest rejects an incomplete set.
 Do not put credential values in `attest/agents/*.json`, `--sandbox-json`, argv, or checked-in shell
 scripts.
-
-The `after_agent` and `after_evaluation` command hooks receive the same case identifiers, worker directory, and `ATTEST_CASE_OUTCOME` as `after_case`. `after_agent` runs before metric evaluation, and `after_evaluation` runs after metrics.
 
 ## CLI and model providers
 
@@ -89,5 +90,7 @@ Build hashes include `NODE_ENV` and `VITE_*`. Test hashes include `CI`, `FUZZ`,
 `FUZZ_ITERATIONS`, `VITEST_MAX_THREADS`, `VITEST_MAX_FORKS`, and the Attest
 home, cloud and test-secret overrides listed in `turbo.json`. Runtime-only provider
 credentials are not needed by the offline test suite.
+
+## Named localhost address
 
 `PORTLESS_URL=http://attest.localhost` makes `attest web` open the Portless address when listening on port 4412.

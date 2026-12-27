@@ -4,8 +4,10 @@ An `attest.trace` document is plain JSON that lists the spans of one agent invoc
 assertions, tool-call checks, and the dashboard's trace waterfall read it. Attribute names follow
 the OpenTelemetry GenAI semantic conventions where the meaning matches.
 
-A trace is optional. Without one, attest still evaluates metrics. Trace-dependent assertions fail
-because no trace evidence is available; output assertions can still pass.
+A trace is optional. Without one, checks that need a trace fail and all other checks still work.
+
+For `tool_calls` and `tool-order`, a span needs `kind: "tool"`, the attribute `gen_ai.tool.name` and a
+`start_time`, because Attest sorts the calls by start time.
 
 ## Document
 
@@ -33,7 +35,7 @@ because no trace evidence is available; output assertions can still pass.
       "end_time": "2026-08-06T10:15:05.900Z",
       "status": { "code": "ok" },
       "attributes": {
-        "gen_ai.request.model": "claude-sonnet-5",
+        "gen_ai.request.model": "claude-sonnet-5-6",
         "gen_ai.usage.input_tokens": 812,
         "gen_ai.usage.output_tokens": 96
       },
@@ -103,17 +105,19 @@ Unknown attributes are allowed and preserved.
 2. Attest never rewrites a submitted trace. It normalizes a copy when reading.
 3. A malformed trace produces an `invalid_trace` warning and is omitted from the normalized response. It does not fail the invocation. Metrics still run, and assertions that require trace evidence fail.
 
-## Converters
+## Convert OpenTelemetry data
 
-`attest trace convert export.json` reads an OTLP/HTTP JSON export and prints this envelope.
-It also reads collector files with one OTLP export per line and groups spans that share
-a trace ID. When a file has multiple traces, the error lists the IDs for use with
-`--trace-id`. Warnings for skipped attributes go to stderr, and with `--output json` into the
-`warnings` of the result.
+```sh
+attest trace convert export.json --output-file trace.json
+```
 
-Use `--output-file trace.json` to write a file. If the file exists, the command reports
-`output_exists`. Pass `--force` to replace it. Structured OTLP attributes are stored
-as JSON text in scalar Attest attributes. GenAI messages and tool arguments and results
-populate the structured span input and output. Vercel AI SDK, LangSmith, and
-OpenInference attribute names are mapped to the `gen_ai.*` names used by trajectory
-assertions. Agents can also write the envelope directly.
+This reads an OTLP/HTTP JSON export, or a collector file with one export per line, and writes an
+`attest.trace` document. Without `--output-file` it prints the document. If the file exists, the
+command stops with `output_exists`. Pass `--force` to replace it.
+
+When the input has more than one trace, the error lists their ids. Choose one with `--trace-id`.
+
+The attribute names of the Vercel AI SDK, LangSmith and OpenInference become the `gen_ai.*` names
+above. Messages, tool arguments and tool results become the `input` and `output` of the span. Other
+structured attributes are stored as JSON text. Warnings about skipped attributes go to stderr, or to
+`warnings` with `--output json`.

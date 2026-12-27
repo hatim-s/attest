@@ -57,7 +57,11 @@ describe('invokeAgent', { timeout: 30_000 }, () => {
     try {
       const result = await Effect.runPromise(
         invokeAgent(
-          { type: 'cli', command: [process.execPath, MARKER_PROBE_AGENT_PATH] },
+          {
+            type: 'cli',
+            command: [process.execPath, MARKER_PROBE_AGENT_PATH],
+            cwd: { fresh: true },
+          },
           request,
           {
             outputCapBytes: 1_024 * 1_024,

@@ -103,16 +103,8 @@ The union is strict: unknown fields, the wrong dotted `command`, incomplete nest
 mixed request variants fail. Mutation branches may carry `dry_run`, `yes`, and
 `if_project_hash`. A request passed through `--from-json` must be the sole authoring input source.
 
-Discover flag-to-request behavior through structured help:
-
-```sh
-attest help agent add --output json
-attest help test dataset import --output json
-attest help metric add --output json
-attest help eval run --output json
-```
-
-Each document describes one command. A field that is empty, false or a default is absent.
+`attest help <command> --output json` shows the flags of one command. A field that is empty, false or a
+default is absent.
 
 ## Agent and metric execution protocols
 
@@ -159,12 +151,3 @@ These describe data inside the `result` of an `attest.cli-result`.
 | [change-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/change-result.json)   | `result` of every command that changes authored files, such as `agent add`. |
 | [run-detail.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/run-detail.json)         | `result.resource` of `attest show run`.                                     |
 | [run-comparison.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/run-comparison.json) | `result` of `attest diff`.                                                  |
-
-## Validation rules for agents
-
-Read the `schema` value of a document and print the schema with that id. Validating
-before a call does not replace handling the CLI's failure, because project hashes and cross-resource
-checks depend on current files. See [Repair steps for agents](./errors.md#repair-steps-for-agents).
-
-Related references: [Errors](./errors.md), [Exit codes](./exit-codes.md), and
-[File layout](./file-layout.md).

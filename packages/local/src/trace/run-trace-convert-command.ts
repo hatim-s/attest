@@ -92,7 +92,11 @@ const runTraceConvertCommand = Effect.fn('runTraceConvertCommand')(function* (
 
   if (options.outputPath === undefined) return { json, trace, warnings };
 
-  const file = { label: 'trace', source: '--output-file' } as const;
+  const file = {
+    label: 'trace',
+    source: '--output-file',
+    input: { path: inputPath, kind: 'trace input' },
+  } as const;
 
   const outputPath = yield* resolveTypedOutputPath(
     options.workingDirectory,

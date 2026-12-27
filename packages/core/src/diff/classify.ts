@@ -13,26 +13,26 @@ const SCORE_EQUALITY_EPSILON = 1e-9;
 
 type DiffMetric = DiffCase['metrics'][number];
 
-const metricsByName = (diffCase: DiffCase | undefined): Map<string, DiffMetric> =>
-  new Map(diffCase?.metrics.map((metric) => [metric.metricName, metric]) ?? []);
+const metricKey = ({ metricName, turnId }: DiffMetric): string =>
+  JSON.stringify([turnId ?? null, metricName]);
 
-const sortedMetricNames = (diffCase: DiffCase): string[] =>
-  diffCase.metrics.map((metric) => metric.metricName).toSorted();
+const indexMetrics = (diffCase: DiffCase | undefined): Map<string, DiffMetric> =>
+  new Map(diffCase?.metrics.map((metric) => [metricKey(metric), metric]) ?? []);
 
-/** Verifies equal metric names and indistinguishable scores where both sides evaluated. */
+/** Verifies equal metric identities and indistinguishable scores where both sides evaluated. */
 const hasIdenticalMetricScores = (base: DiffCase, candidate: DiffCase): boolean => {
-  const baseNames = sortedMetricNames(base);
-  const candidateNames = sortedMetricNames(candidate);
+  const baseKeys = base.metrics.map(metricKey).toSorted();
+  const candidateKeys = candidate.metrics.map(metricKey).toSorted();
 
-  if (baseNames.length !== candidateNames.length) return false;
+  if (baseKeys.length !== candidateKeys.length) return false;
 
-  if (!baseNames.every((name, index) => name === candidateNames[index])) return false;
+  if (!baseKeys.every((key, index) => key === candidateKeys[index])) return false;
 
-  const candidateMetrics = metricsByName(candidate);
+  const candidateMetrics = indexMetrics(candidate);
   let sharedScoreCount = 0;
 
   for (const baseMetric of base.metrics) {
-    const candidateMetric = candidateMetrics.get(baseMetric.metricName);
+    const candidateMetric = candidateMetrics.get(metricKey(baseMetric));
 
     if (baseMetric.status !== 'evaluated' || candidateMetric?.status !== 'evaluated') continue;
 
@@ -81,17 +81,22 @@ const computePassTransition = (
   return 'unchanged';
 };
 
+/** Pairs metrics by identity and keeps the candidate's turn order for stories. */
 const computeMetricDeltas = (
   base: DiffCase | undefined,
   candidate: DiffCase | undefined,
 ): MetricDelta[] => {
-  const baseMetrics = metricsByName(base);
-  const candidateMetrics = metricsByName(candidate);
-  const metricNames = [...new Set([...baseMetrics.keys(), ...candidateMetrics.keys()])].toSorted();
+  const baseMetrics = indexMetrics(base);
+  const candidateMetrics = indexMetrics(candidate);
+  const metrics = new Map(candidateMetrics);
 
-  return metricNames.map((metricName) => {
-    const baseMetric = baseMetrics.get(metricName);
-    const candidateMetric = candidateMetrics.get(metricName);
+  for (const [key, metric] of baseMetrics) {
+    if (!metrics.has(key)) metrics.set(key, metric);
+  }
+
+  const deltas = Array.from(metrics, ([key, { metricName, turnId }]) => {
+    const baseMetric = baseMetrics.get(key);
+    const candidateMetric = candidateMetrics.get(key);
     const baseScore = scoreOf(baseMetric);
     const candidateScore = scoreOf(candidateMetric);
 
@@ -102,10 +107,20 @@ const computeMetricDeltas = (
       passTransition: computePassTransition(baseMetric, candidateMetric),
     };
 
+    if (turnId !== undefined) metricDelta = { ...metricDelta, turnId };
+
     if (baseScore !== undefined && candidateScore !== undefined)
       metricDelta = { ...metricDelta, delta: candidateScore - baseScore };
 
     return metricDelta;
+  });
+
+  if (deltas.some(({ turnId }) => turnId !== undefined)) return deltas;
+
+  return deltas.toSorted((left, right) => {
+    if (left.metricName === right.metricName) return 0;
+
+    return left.metricName < right.metricName ? -1 : 1;
   });
 };
 

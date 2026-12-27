@@ -13,6 +13,7 @@ const caseTransitionKindSchema = Schema.Literals([
 
 const metricDeltaSchema = stripStruct({
   metricName: Schema.String,
+  turnId: Schema.optional(Schema.NonEmptyString),
   baseScore: Schema.optional(Schema.Finite),
   candidateScore: Schema.optional(Schema.Finite),
   delta: Schema.optional(Schema.Finite),

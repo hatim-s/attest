@@ -51,8 +51,10 @@ arrays, argument matcher arrays, and the assertion list must be non-empty.
 path in the same evaluation document such as `$.expected`. When `value_from` points at nothing, the
 check fails. Tool argument matchers accept only a literal `value`.
 
-`tool_calls.name` matches the `gen_ai.tool.name` attribute, falling back to the span name. `status`
-and exact `count` apply to the matching calls. `order` compares their names chronologically.
+`tool_calls` looks only at spans with `kind: "tool"`. `name` matches the `gen_ai.tool.name` attribute,
+falling back to the span name. `status` and exact `count` apply to the matching calls. `order` sorts the
+calls by `start_time` and compares the complete list of names, so an extra call fails the check. The
+[metric guide](../cli/metrics.md#tool-calls) has a complete example.
 `arguments` requires at least one matching call whose `gen_ai.tool.call.arguments` JSON satisfies
 every `equals`, `contains`, and `exists` matcher. When that attribute is absent, the span's
 structured `input` is used.
@@ -68,19 +70,21 @@ inputs and outputs.
 
 A judge sends a rubric to an LLM. The model uses `provider/model` form, where the provider is
 `anthropic` or `openai`. The provider SDK reads `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` from the
-environment. Keys never appear in project files or run records.
+environment. Without the key of the provider in use, the metric ends in a `judge_provider_error`. Keys
+never appear in project files or run records.
 
-`pass` is `score >= threshold`. `--threshold` defaults to 0.8.
+`pass` is `score >= threshold`. `--threshold` defaults to 0.8. A test can set another threshold for the
+metric, and a case can override it with `metric_overrides`.
 
 - The judge sees `input`, `output`, `expected`, and a trace summary when a trace exists. It never
   sees other cases.
 - The run records the full judge request (model, prompt, parameters) and the raw response.
-- With a shared cache enabled, a recorded successful judge result is reused by the content hash
-  of its request. Calls without a cache and failed provider calls do not produce reusable hits.
+- An identical request to the same model gets the
+  [stored answer](../concepts/eval-lifecycle.md#reuse-of-judge-answers), also in later runs.
 - Provider errors and unparseable responses are metric errors, distinct from `pass: false`.
 - A case runs up to 4 judge and HTTP metrics at once, so a run can have its concurrency limit
-  times 4 provider calls in flight. The judge does not retry a rate-limit response; it becomes a
-  metric error, which changes the case's scores without failing the case.
+  times 4 provider calls in flight. The judge does not retry a rate-limit response. It becomes a
+  metric error, so the case ends in an error and the run exits 4.
 
 ## Executable metrics (`kind: exec` and `kind: http`)
 
@@ -105,10 +109,17 @@ Executable metrics run your scoring code. The runner sends this request body:
 }
 ```
 
-`trace` is `null` when the agent returned none. Ignore unknown request fields.
+| Field when absent | What the metric receives                                  |
+| ----------------- | --------------------------------------------------------- |
+| `case.expected`   | The field is missing, not `null`. `null` is a real value. |
+| `case.params`     | The field is missing.                                     |
+| `case.story`      | The field is missing, because the case has no turns.      |
+| `trace`           | `null`, when the agent returned none.                     |
+| `artifacts`       | `[]`.                                                     |
 
-`artifacts` holds the agent's [inline artifacts](./agent-contract.md#artifacts) and is `[]` when
-there are none. `artifact_dir` is the absolute directory where a command metric finds the same
+Ignore unknown request fields.
+
+`artifacts` holds the agent's [inline artifacts](./agent-contract.md#artifacts). `artifact_dir` is the absolute directory where a command metric finds the same
 artifacts as files, each at `<artifact_dir>/<path>`. It is `null` for HTTP metrics, which get the
 artifacts only in the body. For a local command metric the directory is temporary and is removed
 once the metric finishes. A sandboxed command metric gets a path inside the sandbox workspace.
@@ -160,6 +171,6 @@ Neither kind has a threshold. Your code decides `pass`.
 
 ## Errors and failures
 
-`pass: false` is a result. A metric error (crash, timeout, malformed output, provider failure)
-means the metric could not be evaluated. Attest records it separately, never turns it into a
-failing score, and compares it between runs like any other outcome.
+`pass: false` is a result: the case fails and the run exits 1. A metric error (crash, timeout, malformed
+output, provider failure) means that the metric could not be evaluated. The case then gets the verdict
+`error` instead of a failing score, even when its other metrics passed, and the run exits 4.

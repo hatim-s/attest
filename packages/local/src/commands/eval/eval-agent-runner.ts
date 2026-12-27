@@ -35,11 +35,10 @@ import {
 import { caseExecutionFrom, createEvalAgentInvocation } from './eval-agent-invocation.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 import { createEvalMetricEvaluator } from './eval-metric-runner.js';
-import { resolveBoundSecrets } from './eval-bound-secrets.js';
 import { generateTurn } from './eval-turn-writer.js';
 import { executeStory, failUnstartedStory } from './eval-story.js';
 import { createEvalLifecycle } from './eval-lifecycle.js';
-import { resolveRunSecrets } from './eval-run-secrets.js';
+import { resolveRunSecrets, resolveWriterSecrets } from './eval-secrets.js';
 
 const LIFECYCLE_ERROR_LIMIT = 4096;
 
@@ -82,13 +81,13 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
   cacheStore: CacheStore,
   run: EvalRun,
   {
-    cases = [],
+    cases,
     invokeSandbox,
   }: {
     /** Every case of the run, so a failed hook cannot repeat a value bound to one of them. */
-    cases?: readonly ResolvedEvalCaseInput[];
+    cases: readonly ResolvedEvalCaseInput[];
     invokeSandbox?: typeof invokeVercelSandboxAgent;
-  } = {},
+  },
 ): Effect.fn.Return<EvalCaseRunner<ResolvedEvalCaseInput>, never, Scope.Scope> {
   const runWarnings = createRunWarnings();
 
@@ -312,7 +311,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
                 payload,
                 turns: run.snapshot.first_turn_only ? [] : payload.case.story.turns,
                 signal,
-                writerSecrets: yield* resolveBoundSecrets(payload.turnWriter, projectRoot),
+                writerSecrets: yield* resolveWriterSecrets(payload.turnWriter, projectRoot),
                 runTurn,
                 writeTurn: (turnId, index, input, secrets) => {
                   const writer = payload.turnWriter;

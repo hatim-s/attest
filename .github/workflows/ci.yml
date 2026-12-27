@@ -41,6 +41,8 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
       - run: bun run test:lint-rules
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
       - run: bun run format:check
       - run: bun run test
       - run: bun run build && node packages/cli/dist/cli.js --help

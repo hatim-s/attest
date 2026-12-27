@@ -488,7 +488,7 @@ class SqliteRunStore implements RunStore {
   );
 
   /**
-   * Reads what a comparison needs in one statement, never touching the request, response or trace.
+   * Reads verdicts and metric scores without loading the case request, response or trace.
    * `verdict` sits after those blobs in a case row, so it must come from idx_cases_window.
    */
   listDiffCases = Effect.fn('SqliteRunStore.listDiffCases')(
@@ -519,7 +519,27 @@ class SqliteRunStore implements RunStore {
           .execute(),
       );
 
-      return yield* storeDecode('Could not decode comparison cases.', () => toDiffCases(rows));
+      // Fetch turn evidence once per story, rather than repeating it for each metric row.
+      const storyIds = new Set(
+        rows.flatMap(({ id, metric_name }) => (/^\d+:/u.test(metric_name ?? '') ? [id] : [])),
+      );
+
+      const stories =
+        storyIds.size === 0
+          ? []
+          : yield* readStore(() =>
+              this.#database
+                .selectFrom('cases')
+                .select(['id', 'diagnostics_json'])
+                .where(
+                  sql<boolean>`id IN (SELECT value FROM json_each(${JSON.stringify([...storyIds])}))`,
+                )
+                .execute(),
+            );
+
+      return yield* storeDecode('Could not decode comparison cases.', () =>
+        toDiffCases(rows, stories),
+      );
     }.bind(this),
   );
 

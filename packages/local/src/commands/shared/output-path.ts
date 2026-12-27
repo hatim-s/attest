@@ -1,6 +1,16 @@
 import * as Effect from 'effect/Effect';
 import { randomUUID } from 'node:crypto';
-import { access, constants, lstat, mkdir, unlink, writeFile } from 'node:fs/promises';
+import type { BigIntStats } from 'node:fs';
+import {
+  access,
+  constants,
+  lstat,
+  mkdir,
+  realpath,
+  stat,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { basename, dirname, join, normalize, relative, resolve, sep } from 'node:path';
 
 import { LocalError, type CallerPath } from '../../errors/index.js';
@@ -18,6 +28,8 @@ type OutputPathOptions = {
   label: string;
   /** What named the path: a flag, or the JSON Pointer of a request field. */
   source: CallerPath;
+  /** A file the command reads, which the output may not replace. */
+  input?: { path: string; kind: 'run store' | 'trace input' };
 };
 
 const outputPathError = (
@@ -50,6 +62,74 @@ const containedExample = (path: string): string => {
 
   return `artifacts/${name === '' || name === '..' || name === '.' ? 'output' : name}`;
 };
+
+const sameFile = (first: BigIntStats | undefined, second: BigIntStats | undefined): boolean =>
+  first !== undefined &&
+  second !== undefined &&
+  first.dev === second.dev &&
+  first.ino === second.ino;
+
+/** Protects the input and the SQLite sidecar names even when those sidecars do not yet exist. */
+const assertNotInputFile = Effect.fn('assertNotInputFile')(function* (
+  outputPath: string,
+  path: string,
+  options: OutputPathOptions,
+) {
+  const { input } = options;
+
+  if (input === undefined) return;
+
+  const inspect = <A>(operation: () => Promise<A>) =>
+    Effect.tryPromise({
+      try: operation,
+      catch: (cause) =>
+        outputPathError(
+          options,
+          `Could not check whether the ${options.label} path ${path} replaces ${input.path}.`,
+          'Pass another output path, or check access to both paths.',
+          cause,
+        ),
+    }).pipe(
+      Effect.catchIf(
+        (error) => errnoCode(error.cause) === 'ENOENT' || errnoCode(error.cause) === 'ENOTDIR',
+        () => Effect.succeed(undefined),
+      ),
+    );
+
+  const fileIdentity = (file: string) => inspect(() => stat(file, { bigint: true }));
+
+  const collision = outputPathError(
+    options,
+    `The ${options.label} path ${path} belongs to the ${input.kind} at ${input.path}, so nothing may be written there.`,
+    `Pass a different output path, such as ${containedExample(path)}.`,
+  );
+
+  const destination = yield* fileIdentity(outputPath);
+  const source = yield* fileIdentity(input.path);
+
+  if (outputPath === input.path || sameFile(destination, source)) return yield* collision;
+
+  if (input.kind !== 'run store') return;
+
+  // Looking up the store through the destination's spelling also handles case-insensitive disks.
+  const companionStem = outputPath.replace(/-(?:wal|shm)$/iu, '');
+
+  if (
+    companionStem !== outputPath &&
+    (companionStem === input.path || sameFile(yield* fileIdentity(companionStem), source))
+  )
+    return yield* collision;
+
+  if (destination === undefined) return;
+
+  const realInput = yield* inspect(() => realpath(input.path));
+
+  for (const file of new Set([input.path, realInput ?? input.path])) {
+    for (const suffix of ['-wal', '-shm']) {
+      if (sameFile(destination, yield* fileIdentity(file + suffix))) return yield* collision;
+    }
+  }
+});
 
 /**
  * Refuses an output path that belongs to Attest, whoever named it: a result written over the
@@ -108,6 +188,7 @@ const resolveTypedOutputPath = Effect.fn('resolveTypedOutputPath')(function* (
     });
 
   yield* assertNotProjectFile(requested, path, options);
+  yield* assertNotInputFile(requested, path, options);
   yield* call(async () => {
     await mkdir(dirname(requested), { recursive: true });
     await access(dirname(requested), constants.W_OK);
@@ -167,7 +248,9 @@ const resolveProjectOutputPath = Effect.fn('resolveProjectOutputPath')(function*
       ),
     );
 
-  yield* assertNotProjectFile(yield* resolvePath(false), path, options);
+  const checked = yield* resolvePath(false);
+  yield* assertNotProjectFile(checked, path, options);
+  yield* assertNotInputFile(checked, path, options);
 
   return yield* resolvePath(true);
 });
@@ -193,6 +276,7 @@ const preflightOutputFile = (outputPath: string, options: OutputPathOptions) =>
   }).pipe(Effect.uninterruptible);
 
 export {
+  assertNotInputFile,
   preflightOutputFile,
   resolveProjectOutputPath,
   resolveTypedOutputPath,

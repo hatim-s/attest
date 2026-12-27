@@ -71,11 +71,13 @@ type RunConfigurationOptions = {
 const prepareJUnitFile = Effect.fn('prepareJUnitFile')(function* (
   path: string,
   projectRoot: string,
+  storePath: string,
   { junitPathOrigin, workingDirectory }: RunConfigurationOptions,
 ) {
   const file = {
     label: 'JUnit',
     source: junitPathOrigin === 'flag' ? '--junit' : '/junit_path',
+    input: { path: storePath, kind: 'run store' },
   } as const;
 
   const outputPath =
@@ -137,7 +139,7 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
   const destination =
     request.junit_path === undefined
       ? undefined
-      : yield* prepareJUnitFile(request.junit_path, project.root, options);
+      : yield* prepareJUnitFile(request.junit_path, project.root, storePath, options);
 
   const identity = createRunIdentity();
 

@@ -89,6 +89,16 @@ const readSecretReference = (
     );
   });
 
+/** The text a reference puts in its header, query value or variable. */
+const referenceText = (reference: Exclude<HttpHeaderValue, string>, secret: string): string =>
+  'scheme' in reference ? `Bearer ${secret}` : secret;
+
+/** Lists what to hide once a reference was read: the text sent, its credential and the bare value. */
+const referenceSecretValues = (
+  reference: Exclude<HttpHeaderValue, string>,
+  secret: string,
+): string[] => [...new Set([...boundSecretValues(referenceText(reference, secret)), secret])];
+
 /** Builds the minimum safe inherited environment used by the hardened native CLI invoker. */
 const createBaseEnvironment = () => ({
   PATH: (process.env.PATH ?? '')
@@ -127,7 +137,7 @@ const resolveProcessEnvironment = (
 
       const value = yield* readSecretReference(authored, projectRoot);
       variables[name] = value;
-      secrets.push(...boundSecretValues(value));
+      secrets.push(...referenceSecretValues(authored, value));
     }
 
     return { env: { ...createBaseEnvironment(), ...variables }, variables, secrets };
@@ -162,8 +172,8 @@ const resolveHttpSecrets = (
           }
 
           const secret = yield* readSecretReference(value, projectRoot);
-          resolved[name] = 'scheme' in value ? `Bearer ${secret}` : secret;
-          secrets.push(...boundSecretValues(resolved[name]), secret);
+          resolved[name] = referenceText(value, secret);
+          secrets.push(...referenceSecretValues(value, secret));
         }
 
         return resolved;
@@ -176,4 +186,10 @@ const resolveHttpSecrets = (
     return { headers, query, secrets };
   });
 
-export { createBaseEnvironment, resolveHttpSecrets, resolveProcessEnvironment };
+export {
+  createBaseEnvironment,
+  readSecretReference,
+  referenceSecretValues,
+  resolveHttpSecrets,
+  resolveProcessEnvironment,
+};

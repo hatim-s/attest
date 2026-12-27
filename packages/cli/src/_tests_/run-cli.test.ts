@@ -1,7 +1,17 @@
 import { valueFromExit } from '@attest/local';
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
-import { mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  link,
+  mkdir,
+  readFile,
+  readdir,
+  realpath,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
@@ -661,6 +671,69 @@ describe('runCli', () => {
     expect(run.errors.join('\n')).toContain('project_not_found');
   });
 
+  it('refuses to publish a report over a portable store or any of its file aliases', async () => {
+    const root = await createFixtureProject();
+    await mkdir(join(root, 'src'));
+    await writeFile(
+      join(root, 'src/agent.mjs'),
+      'console.log(JSON.stringify({ protocol: "attest.agent-invocation", output: "expected" }));',
+    );
+    expect((await runJson(root, ['eval', 'run', 'refund'])).exitCode).toBe(0);
+
+    const directory = await temporaryDirectory('attest-cli-portable-store-');
+    const portable = join(directory, 'portable.db');
+    await copyFile(join(root, '.attest/runs.db'), portable);
+    const original = await readFile(portable);
+    await link(portable, join(directory, 'hard.db'));
+    await symlink(portable, join(directory, 'link.db'));
+    await symlink(directory, join(directory, 'alias'));
+
+    const upper = await stat(join(directory, 'PORTABLE.DB')).then(
+      () => ['PORTABLE.DB', 'PORTABLE.DB-WAL', 'PORTABLE.DB-SHM'],
+      () => [],
+    );
+
+    for (const path of [
+      './portable.db',
+      'hard.db',
+      'link.db',
+      'alias/portable.db',
+      'portable.db-wal',
+      'portable.db-shm',
+      ...upper,
+    ]) {
+      const result = await runJson(directory, [
+        'report',
+        'latest',
+        '--store',
+        'portable.db',
+        '--output-file',
+        path,
+        '--force',
+      ]);
+
+      expect(result.document, path).toMatchObject({
+        ok: false,
+        error: { code: 'output_write_failed', path: '--output-file' },
+      });
+    }
+
+    const junit = join(directory, 'junit.xml');
+    await link(join(root, '.attest/runs.db'), junit);
+    expect(
+      (await runJson(root, ['eval', 'run', 'refund', '--junit', junit])).document,
+    ).toMatchObject({ ok: false, error: { code: 'output_write_failed', path: '--junit' } });
+
+    expect(await readFile(portable)).toEqual(original);
+    expect((await readdir(directory)).toSorted()).toEqual([
+      'alias',
+      'hard.db',
+      'junit.xml',
+      'link.db',
+      'portable.db',
+    ]);
+  });
+
   it('reads the format from --output and the file from --output-file in trace, report, and diff', async () => {
     const directory = await temporaryDirectory('attest-cli-output-');
     const traceId = '00112233445566778899aabbccddeeff';
@@ -710,6 +783,21 @@ describe('runCli', () => {
       ],
     });
     expect(rootOutput.errors).toEqual([]);
+
+    const sameTrace = await runJson(directory, [
+      'trace',
+      'convert',
+      'trace.json',
+      '--output-file',
+      'trace.json',
+      '--force',
+    ]);
+
+    expect(sameTrace.document).toMatchObject({
+      ok: false,
+      error: { code: 'output_write_failed', path: '--output-file' },
+    });
+
     await expect(readFile(join(directory, 'json'), 'utf8')).rejects.toMatchObject({
       code: 'ENOENT',
     });

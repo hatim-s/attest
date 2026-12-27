@@ -126,7 +126,7 @@ The runner spawns your command once per invocation:
 - **stdin**: the request envelope as a single JSON document.
 - **stdout**: MUST be exactly one JSON response envelope. All logging goes to **stderr** (surfaced in reports, never parsed).
 - **exit code**: `0` when a valid envelope was written (even if it contains `error`). Any other exit code is an **invocation error**.
-- **cwd**. Native and mapped CLI agents without a sandbox default to the project root. Set `cwd` to a relative path with `--cwd <path>` or to `{"fresh": true}` with `--fresh-cwd`. Attest creates and removes an empty folder for each fresh attempt. A sandbox supplies its own workspace and rejects fresh mode. A configured eval worker directory takes precedence for local foreground invocations. Attest resolves arguments starting with `./` or `../` against the project root. When `cwd` is unset or fresh, Attest also resolves existing project file arguments containing a slash or extension. It passes other relative arguments as written.
+- **cwd**: the project root. `transport.cwd` is a relative path, or `{"fresh": true}` for a new empty folder per attempt. See [where a command runs](../cli/agents.md#where-a-command-runs).
 - **environment**: the runner synthesizes `HOME` and `TMPDIR` beneath the per-attempt directory, inherits `PATH` after filtering it to absolute entries, and sets `LC_ALL=C` for a stable locale. Variables listed in the agent's `transport.env` map forward their real values, and those values override the synthesized ones. It also sets `ATTEST_RUN_ID`, `ATTEST_CASE_ID`, and `ATTEST_PROTOCOL`. Nothing else from the parent environment leaks through.
 
 ## HTTP transport
@@ -136,7 +136,7 @@ The runner spawns your command once per invocation:
 - Redirects are not followed; any `3xx` is a terminal **invocation error**.
 - Any other status, malformed body, or network failure is an **invocation error**. Confirmed `5xx` statuses and known pre-dispatch network failures are eligible for up to `retry.retries` retries. The runner does not retry `4xx`, caller cancellation, unconfirmed cleanup, or a request that may have reached the agent when its completion is unknown. A timeout or connection reset does not prove the remote work stopped.
 - The same no-replay rule applies to streaming HTTP header acquisition. A peer reset after possible dispatch cannot be retried merely because no application event arrived. Guarded host transports must report pre-dispatch error codes accurately; an opaque rejection is treated as unknown dispatch.
-- Since the S4a Effect migration, a streaming body failure after successful `2xx` headers is never retried, even before the first event. This includes a connection reset or idle timeout; neither proves the remote work stopped.
+- A streaming body failure after successful `2xx` headers is never retried, even before the first event. This includes a connection reset or idle timeout; neither proves the remote work stopped.
 - A direct HTTP status remains authoritative if an already-errored body rejects cancellation; the cancellation diagnostic is retained. A cancellation that never acknowledges still prohibits replay. Mapped HTTP consumes bounded body evidence before status handling, so a failed body observation can prevent a status retry.
 - Your endpoint receives up to the run's concurrency limit of requests at once.
 
