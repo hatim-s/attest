@@ -1,206 +1,241 @@
-# Metrics
+# Choose metrics
 
-## Copy-paste example
+A metric grades one output. It returns a score, a pass or fail, and a reason. A case passes when all
+metrics of its test pass. You create a metric once and attach it to any number of tests.
 
-Author an exact-output assertion and reference it from a new test:
+## Which metric do I need?
+
+| You want to check                         | Preset                                 | You must pass                                |
+| ----------------------------------------- | -------------------------------------- | -------------------------------------------- |
+| The output equals the case's `expected`   | `output-equals`                        | nothing                                      |
+| The output contains the case's `expected` | `output-contains`                      | nothing                                      |
+| The output has the right JSON shape       | `output-schema`                        | `--json-schema` or `--json-schema-file`      |
+| The agent called a tool                   | [`tool-called`](#tool-calls)           | `--tool`                                     |
+| The agent called tools in a given order   | [`tool-order`](#tool-calls)            | `--order`, once per call                     |
+| No tool call failed                       | [`no-tool-errors`](#tool-calls)        | nothing                                      |
+| The trace has a certain span              | [`trace-span`](#tool-calls)            | nothing                                      |
+| A model agrees that the answer is good    | [`judge-rubric`](#grade-with-a-model)  | `--model`, and `--rubric` or `--rubric-file` |
+| Anything your own script decides          | [`command`](#grade-with-your-own-code) | `--argv-json`                                |
+| Anything your own service decides         | [`http`](#grade-with-an-http-service)  | `--url`                                      |
+
+`attest help metric add` describes every preset. With `--output json`, the presets are in
+`result.command.presets`, with their inputs and the definition they write.
+
+## Add and attach a metric
 
 ```sh
-attest metric add exact --preset output-equals --output json
-attest test add scored-smoke --agent support --metric exact --output json
-attest show metric exact --output json
+attest metric add exact --preset output-equals
+attest test edit faq --add-metric exact
 ```
 
-## Prerequisites
+A new test takes `--metric <id>`, once per metric. For the first two presets,
+`attest test add <id> --check output-equals` creates and attaches the metric in one step.
 
-- Run inside an Attest project.
-- The test example expects agent `support` to exist.
-- Values passed to `--value`, `--assert-json`, schemas, bodies, and pointer terminal values are JSON,
-  not shell strings with implicit conversion.
+By default, `output-equals` and `output-contains` compare the output with each case's own `expected`. A
+case without `expected` then fails. `--value '"approved"'` compares every case with one fixed JSON
+value, and `--value-from '$.input.answer'` with another field. `--path '$.output.answer'` grades one
+field of the output.
 
-## Expected files
+`output-contains` looks for text inside text, or for one equal element inside a list.
 
-`metric add` writes the metric file and updates its manifest entry. `test add` writes the test file
-with the metric reference. See [File layout](../reference/file-layout.md) for the paths. Authoring
-and inspection do not create a run database.
+## Tool calls
 
-## Expected stdout
+The tool presets read the [trace](../specs/trace-schema.md) that the agent returns with its output. A
+call counts only when its span has:
 
-Each command prints one [`attest.cli-result`](../reference/schemas.md#attestcli-result). A
-mutation's `result` names the authored resource and lists the semantic operations.
+- `kind: "tool"`,
+- the tool's name in the attribute `gen_ai.tool.name`,
+- `start_time`, which decides the order.
 
-## Cleanup
+This agent reports two calls:
 
 ```sh
-attest test remove scored-smoke --yes --output json
-attest metric remove exact --yes --output json
+cat > tool-agent.mjs <<'EOF'
+import { readFileSync } from 'node:fs';
+
+const { input } = JSON.parse(readFileSync(0, 'utf8'));
+
+const toolSpan = (id, name, second, args) => ({
+  span_id: id,
+  parent_span_id: null,
+  name: `tool.${name}`,
+  kind: 'tool',
+  start_time: `2026-01-01T00:00:0${second}.000Z`,
+  end_time: `2026-01-01T00:00:0${second}.500Z`,
+  status: { code: 'ok' },
+  attributes: {
+    'gen_ai.tool.name': name,
+    'gen_ai.tool.call.arguments': JSON.stringify(args),
+  },
+});
+
+const reply = {
+  protocol: 'attest.agent-invocation',
+  output: `Refunded order ${input}.`,
+  trace: {
+    schema: 'attest.trace',
+    trace_id: 'trace-1',
+    spans: [
+      toolSpan('s1', 'lookup_order', 1, { order: input }),
+      toolSpan('s2', 'refund', 2, { order: input, amount: 20 }),
+    ],
+  },
+};
+
+process.stdout.write(JSON.stringify(reply));
+EOF
+attest agent add tool-agent --argv-json '["node","tool-agent.mjs"]' --trace
+attest metric add lookup-then-refund --preset tool-order --order lookup_order --order refund
+attest metric add refunds-20 --preset tool-called --tool refund --count 1 --arg-equals '$.amount=20'
+attest metric add clean-tools --preset no-tool-errors
+attest test add refund-tools --agent tool-agent --metric lookup-then-refund \
+  --metric refunds-20 --metric clean-tools
+attest test case add refund-tools order-7 --input '"7"'
+attest eval run refund-tools
 ```
 
-## Interactive authoring
+- `tool-order` compares the complete list of tool calls. An extra call, or a repeated one, fails it.
+- `tool-called` also takes `--tool-status ok` or `error`, `--arg-contains` and `--arg-exists`. A path
+  such as `$.amount` starts at the arguments of the call. At least one call must match every argument
+  check. Attest reads the arguments from `gen_ai.tool.call.arguments` as JSON text, or from the span's
+  `input` when that attribute is missing.
+- `trace-span` matches any span with `--span-kind`, `--span-name`, `--span-status`,
+  `--attribute 'name=json'`, `--count` and `--order`.
 
-When [prompts are enabled](./index.md#prompts-and-non-interactive-runs), `attest metric add` asks
-for the metric id, then shows the preset catalog. The default kind is assertion. Assertion prompts
-choose `input`, `output`, `expected`, or `trace` evidence and an operator. Trace prompts also show
-whether authored agents declare trace support. Judge, command, and HTTP kinds use their matching
-preset. The CLI prompts for missing values, shows a redacted preview, and asks for confirmation.
+Without a trace, all of them fail with a reason that says so. `--trace` on the agent only declares that
+it returns one. If your agent already exports OpenTelemetry data, `attest trace convert export.json`
+[shows it as an Attest trace](../specs/trace-schema.md#convert-opentelemetry-data).
 
-## Non-interactive and JSON flows
-
-Supply a preset and all its required values:
+## Grade with a model
 
 ```sh
-attest metric add contains \
-  --preset output-contains \
-  --value '"approved"' \
-  --output json
-
-attest metric add rubric \
-  --preset judge-rubric \
-  --model openai/gpt-5 \
-  --rubric 'Pass when the answer is correct and cites its evidence.' \
-  --threshold 0.8 \
-  --output json
+attest metric add helpful --preset judge-rubric --model anthropic/claude-haiku-5-5 \
+  --rubric 'Pass when the answer is correct and polite. Fail when it invents a policy.'
 ```
 
-Both authoring commands accept a complete `attest.command-request` through `--from-json`:
+The model is `anthropic/<model>` or `openai/<model>`. Set the key of that provider, `ANTHROPIC_API_KEY`
+or `OPENAI_API_KEY`, where you run Attest. Without it, every case ends in an error and the run exits 4.
+Adding the metric needs no key.
+
+The judge returns a score from 0 to 1. `--threshold` is the lowest score that passes, 0.8 by default. The
+judge sees the input, the output, `expected`, the earlier turns of a story and a summary of the trace.
+
+Attest [reuses a stored answer](../concepts/eval-lifecycle.md#reuse-of-judge-answers) when the output, the
+rubric and the model did not change.
+[Environment variables](https://github.com/hatim-s/attest/blob/main/docs/ENV.md#cli-and-model-providers)
+explains how to use a compatible gateway.
+
+## Grade with your own code
+
+Attest starts the command once per case, writes a JSON request to stdin and reads a JSON result from
+stdout:
 
 ```sh
-attest metric add --from-json ./metric-add.json --output json
-attest metric import --from-json ./metric-import.json --output json
+cat > score.mjs <<'EOF'
+import { readFileSync } from 'node:fs';
+
+const { case: row, output } = JSON.parse(readFileSync(0, 'utf8'));
+const limit = 200;
+const shortEnough = output.length <= limit;
+const correct = row.expected === undefined || output.includes(row.expected);
+
+console.log(
+  JSON.stringify({
+    score: (Number(shortEnough) + Number(correct)) / 2,
+    pass: shortEnough && correct,
+    rationale: `${output.length} of ${limit} characters, correct: ${correct}`,
+  }),
+);
+EOF
+attest metric add short-and-correct --preset command --argv-json '["node","score.mjs"]' --timeout 30s
+attest test edit faq --add-metric short-and-correct
 ```
 
-Judge scores go from 0 to 1, so `--threshold` refuses any other number. For a rubric with another
-scale, write the metric as JSON and pass it with `--from-json`.
+- The request has `case` (`id`, `input`, and `expected`, `params` and `story` when they exist), `output`,
+  `trace`, `artifacts` and `artifact_dir`. When a case has no `expected`, the field is missing. It is not
+  `null`.
+- The result needs `score`, any finite number, and `pass`. `rationale` and `details` are optional and
+  appear in `show case`.
+- A crash, invalid output or a timeout is an error: the case could not be graded, and the run exits 4.
+- `--cwd` sets the folder, and `--env` and `--env-literal` pass
+  [variables](./agents.md#variables-secrets-and-settings).
 
-## Presets
+The [metric contract](../specs/metric-contract.md) has the full request.
 
-`attest help metric add --output json` returns the preset objects, including their version,
-required inputs, configurable fields, and normalized definitions.
-
-| Preset            | Required input                             | Purpose                                                         |
-| ----------------- | ------------------------------------------ | --------------------------------------------------------------- |
-| `output-equals`   | none (compares with the case's `expected`) | Deep equality at `--path` (default `$.output`).                 |
-| `output-contains` | none (compares with the case's `expected`) | String substring or deep-equal array member.                    |
-| `output-schema`   | `--json-schema` or `--json-schema-file`    | Draft 2020-12 validation.                                       |
-| `judge-rubric`    | `--model`, `--rubric` or `--rubric-file`   | Provider/model judge with optional threshold (default 0.8).     |
-| `command`         | `--argv-json`                              | Trusted local executable using `attest.metric-evaluation`.      |
-| `http`            | `--url`                                    | Trusted HTTP metric with score/pass extraction pointers.        |
-| `tool-called`     | `--tool`                                   | Match tool name, status, count, and optional argument matchers. |
-| `tool-order`      | repeated `--order`                         | Require chronological tool names.                               |
-| `no-tool-errors`  | none                                       | Require zero failed tool spans.                                 |
-| `trace-span`      | none                                       | Match trace span kind/name/status/attributes/count/order.       |
-
-`output-equals` and `output-contains` compare with each case's own `expected`. Use `--value <json>`
-to compare every case with one literal, or `--value-from <path>` to compare with another path, such
-as `$.input.answer`. Pass only one of the two. When the output is a string, `output-contains` needs a
-string to look for. When the output is an array, it looks for one element that is deeply equal.
-
-For assertions that do not fit a preset, repeat `--assert-json` with complete assertion-check JSON.
-Scalar helpers include `--path`, `--value`, `--value-from`, `--pattern`, `--flags`, `--lt`, `--lte`,
-`--gt`, and `--gte`. Trace helpers include `--tool-status`, `--count`, argument matchers, span filters, and
-attributes.
-
-## Executable and HTTP metrics
-
-Executable metrics are trusted local argv arrays; Attest does not invoke a shell:
+## Grade with an HTTP service
 
 ```sh
-attest metric add local-score \
-  --preset command \
-  --argv-json '["node","./metrics/score.mjs"]' \
-  --cwd . \
-  --env API_KEY=METRIC_API_KEY \
-  --timeout 30s \
-  --dry-run
-```
-
-HTTP metrics describe a request and normalized result extraction:
-
-```sh
-attest metric add remote-score \
-  --preset http \
-  --url https://metrics.example.com/score \
-  --http-method POST \
+attest metric add remote-score --preset http --url https://metrics.example.com/score \
   --header-env Authorization=METRIC_TOKEN \
-  --score-pointer /score \
-  --pass-pointer /pass \
-  --rationale-pointer /rationale \
-  --dry-run
+  --score-pointer /score --pass-pointer /pass --rationale-pointer /rationale
 ```
 
-Use `--corrections-pointer /corrections` to read story corrections from an HTTP result.
+Attest sends the same request as the JSON body. The pointers say where the result is in the response.
+`--score-pointer /score` and `--pass-pointer /pass` are the defaults. More options:
+`--details-pointer`, `--corrections-pointer` for [stories](./tests-and-datasets.md#stories),
+`--http-method`, `--query-env`, `--timeout`, and `--body-json` to send another body.
 
-Only environment-variable names are persisted for `--env`, `--header-env`, and `--query-env`.
-`--env NAME` is short for `--env NAME=NAME`. For an executable metric,
-`--env-literal LOG_LEVEL=debug` saves a setting as plain text that is never redacted. See
-[variables, secrets and settings](agents.md#variables-secrets-and-settings).
-Authoring never calls a judge or HTTP endpoint. `metric test` and `eval run` do.
+## Write an assertion
+
+For a check that no preset covers, pass the assertion as JSON. Repeat the flag to require several. The
+score is the share that passed:
+
+```sh
+attest metric add polite-refund \
+  --assert-json '{"contains":{"path":"$.output","value":"refund"}}' \
+  --assert-json '{"not":{"regex":{"path":"$.output","pattern":"\\bcannot\\b","flags":"i"}}}'
+```
+
+The checks are `equals`, `contains`, `regex`, `json_schema`, `threshold`, `exists`, `tool_calls`,
+`spans`, `all`, `any` and `not`. The [metric contract](../specs/metric-contract.md#assertions-kind-assertion)
+explains each one.
+
+Some have a flag: `--path` with `--pattern` and `--flags`, or with `--lt`, `--lte`, `--gt` or `--gte` for a
+number. `--path` alone checks that the field exists.
+
+## Try a metric without an agent
+
+```sh
+cat > fixture.json <<'EOF'
+{
+  "schema": "attest.metric-test-fixture",
+  "case": { "id": "refund", "input": "How long?", "expected": "5 days" },
+  "output": "Refunds take 5 days.",
+  "trace": null,
+  "expected_pass": true
+}
+EOF
+attest metric test short-and-correct --fixture fixture.json
+```
+
+The command exits 1 with `metric_fixture_mismatch` when the metric does not return `expected_pass`, and
+4 when the metric itself fails. `trace` may hold an `attest.trace` document, and `artifacts` a list of
+[inline artifacts](../specs/agent-contract.md#artifacts).
 
 ## Which metrics see secrets
 
-Assertion, command and HTTP metrics score the agent's original output. If the agent repeats a value
-bound with `--env`, `--header-env` or `--query-env`, these metrics see it. A command runs on your
-machine and an HTTP metric calls the endpoint you chose.
+Assertion, command and HTTP metrics grade the original output. If the agent repeats a secret, they see
+it. Attest hides it only in what it stores.
 
-A judge prompt goes to a model provider, so Attest replaces each value bound to the agent with
-`[REDACTED]` in the input, output, expected value, conversation and span names. The same applies to
-the prompt of a model that writes story turns. A bound value shorter than 8 characters, such as `1`,
-is replaced wherever it stands as a whole word and can make the prompt hard to judge. Bind only
-secrets with `--env`, and pass ordinary settings with `--env-literal`.
+A judge prompt goes to a model provider, so Attest first replaces every value the agent read through
+`--env`, `--header-env` or `--query-env` with `[REDACTED]`. The same applies to a model that writes story
+turns. A field that only has a sensitive name, such as `token`, still reaches the provider with its
+value. A value shorter than 8 characters is replaced wherever it stands as a whole word, so bind only
+secrets this way.
 
-Fields that only have a sensitive name, such as `token`, still reach the judge and the turn writer
-with their value. Attest hides them, the bound values and the provider's own key in stored results and
-in the judge cache.
-
-## Import and local fixture tests
-
-Import a canonical `attest.metric` resource from a file or stdin:
+## Replace, rename, import and remove
 
 ```sh
-attest metric import ./metric.json --type json --as correct --output json
-attest metric import - --type json --as correct --output json
+attest metric add exact --preset output-contains --replace
+attest metric rename exact contains-answer
+attest metric remove contains-answer --detach --yes
 ```
 
-Test a metric against a strict local fixture:
+`--replace` resets every field you leave out and keeps the tests that use the metric. `remove` refuses a
+metric that a test uses. `--detach` removes it from those tests first.
 
-```json
-{
-  "schema": "attest.metric-test-fixture",
-  "case": { "id": "refund-basic", "input": "refund policy" },
-  "expected_pass": true,
-  "output": "refund policy",
-  "trace": null
-}
-```
+`attest metric import ./metric.json --type json --as <id>` reads a complete metric file, or stdin with `-`.
+For a judge score outside 0 to 1, write the metric file yourself. `--name` sets a display name, in `add` and
+in `import`.
 
-```sh
-attest metric test exact --fixture ./fixture.json --output json
-```
-
-The fixture contains a canonical case, expected verdict, arbitrary JSON output, and either an
-`attest.trace` document or `null`. An optional `artifacts` array of
-[inline artifacts](../specs/agent-contract.md#artifacts) reaches the metric exactly as an agent's
-artifacts would, so an exec metric can read them from `artifact_dir`. A verdict mismatch is
-`metric_fixture_mismatch` (exit 1). A judge, executable, or HTTP boundary failure is
-`metric_infrastructure_failed` (exit 4). `--from-json -` and `--fixture -` cannot share the same
-stdin stream.
-
-## Replace a definition
-
-Use `--replace` with `metric add` or `metric import` to replace the full definition under
-the same id. Omitted fields reset. Tests keep their references. If the id is new, the command creates it.
-Use `replace: true` in a JSON request, or preview the field changes with `--dry-run`.
-
-```sh
-attest metric add correct --preset output-equals --value-from '$.expected' --replace --dry-run
-```
-
-## Rename and remove
-
-See [Rename and remove](./index.md#rename-and-remove). Tests list their metrics when created with
-`test add --metric`. No command attaches a metric to an existing test. To change a test's metrics,
-recreate the test.
-
-## Agent-readable contract
-
-`attest help metric add --output json` returns the preset catalog in its `presets` array. For the
-general steps, see [Repair steps for agents](../reference/errors.md#repair-steps-for-agents).
+Next: [run the test](./eval-runs.md).

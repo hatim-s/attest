@@ -11,7 +11,7 @@ call a live LLM or an external provider. Keep shared fixtures checked in.
 
 Existing layout exceptions are the schema artifact validator `validate-artifacts.ts`,
 executor/runtime `portability.check.mjs`, vendored `.mjs` suites, and the root conformance
-fixtures. Hatim still needs to decide whether these are permanent policy exceptions.
+fixtures.
 
 `bun run test` builds dependencies before package tests. The cli journeys that install the packed CLI
 and replay the quickstart and documented commands run separately with `bun run test:acceptance`,

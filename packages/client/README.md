@@ -61,11 +61,10 @@ await Effect.runPromise(program);
 - `@attest/client/pi`: `createPiHandler`, which drives `pi --mode rpc` and returns the final text,
   an `attest.trace` and the files Pi changed.
 
-A handler's failure type is `AgentHandlerError`. Handlers written against the earlier contract
-failed with `Error`, and they no longer typecheck. Fail with
-`new AgentHandlerError({ message, cause })` instead, and map your own tagged errors with
+A handler's failure type is `AgentHandlerError`. Fail with
+`new AgentHandlerError({ message, cause })`, and map your own tagged errors with
 `Effect.mapError((e) => new AgentHandlerError({ message: e.message, cause: e }))`. Only `message` is
-sent to attest, as a `handler_failed` completion; `cause` stays local in `runner.receipts`. The Pi
+sent to Attest, as a `handler_failed` completion; `cause` stays local in `runner.receipts`. The Pi
 `workspace` option follows the same rule.
 
 ```ts

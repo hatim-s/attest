@@ -1,70 +1,75 @@
-# Attest documentation map
+# Attest
 
-Attest is a local-first CLI for authored agent-evaluation resources and immutable runs.
-Use canonical pages and machine contracts; do not infer shapes from examples.
+> Attest is a command-line tool that tests AI agents. You connect an agent, give it cases with expected answers, run them, read why a case failed, and compare runs. Runs stay on the local machine.
 
-Start:
+Not on npm yet. Do not run `npm install attest`: that package is another project. Build from source as README.md says. Then `attest` is a shell function around `node <checkout>/packages/cli/dist/cli.js`. Define it again in every new shell, or call that file directly.
 
-- docs/index.md — human and coding-agent navigation
-- docs/quickstart.md — complete native agent to eval journey
-- docs/cli/index.md — CLI workflow and machine-output contract
+The shortest path from nothing to a graded run:
 
-Concepts:
+    attest init .
+    attest agent add bot --stdout text --argv-json '["node","bot.mjs","{{input}}"]'
+    attest agent test bot --input 'hello'
+    attest test add faq --agent bot --cases cases.jsonl --check output-contains
+    attest eval run faq
 
-- docs/concepts/resource-model.md — project, resources, references, hashes, paths
-- docs/concepts/eval-lifecycle.md — resolve, invoke, score, persist, render
+`cases.jsonl` has one `{"id":"...","input":"...","expected":"..."}` per line.
 
-Machine discovery:
+## The path, in order
 
-- `attest help --output json` — index of every command with its usage
-- `attest help <command> --output json` — options, constraints and examples of one command
-- `attest schema list --output json` — available schema ids
-- `attest schema print attest.agent --output json` — JSON Schema for the id a document carries
-- `attest errors --output json` — stable error registry and repairs
+- README.md: install from source
+- docs/quickstart.md: a complete first run with a small bot. Fail, fix, compare. Paste it in order.
+- docs/cli/agents.md: connect your agent. Start with the table "What do you have?": a text command, a JSON command, an HTTP endpoint, a stream, a cURL command, a Node function or a coding agent CLI. Also the native envelope, the folder a command runs in, `--fresh-cwd`, `--env`, secrets, and the agent file with timeouts, retries and limits.
+- docs/cli/tests-and-datasets.md: write cases. JSONL, JSON and CSV import, `expected` per case, shared datasets, pass gates, and stories with several turns and `history`.
+- docs/cli/metrics.md: choose how to grade. Exact text, contains, JSON schema, tool calls and their order, a model as judge, your own script or an HTTP service. How to attach a metric to a test.
+- docs/cli/eval-runs.md: run it. Choose cases by id, tag, folder, dataset or sample, set timeouts and concurrency, get every score as JSON, cancel.
+- docs/cli/read-a-failure.md: why a case failed. FAIL against ERROR, a table of reasons with the fix, how to run one case again.
+- docs/cli/compare-runs.md: compare two runs, two versions of an agent with `--agent`, or the same sample twice. HTML report.
+- docs/cli/ci.md: a complete GitHub Actions job, exit codes, and what the JUnit file holds when the run errors.
 
-Reference:
+## When you need more
 
-- docs/reference/schemas.md — schema ids and generated artifacts
-- docs/reference/errors.md — meaning, causes, retryability, exit codes, repairs
-- docs/reference/exit-codes.md — process status contract
-- docs/reference/file-layout.md — authored and runtime paths
+- docs/cli/index.md: every command, options they share, JSON output, editing files by hand with `attest project sync`
+- docs/cli/dashboard.md: `attest web`, several projects, starting runs in the browser
+- docs/cli/cloud.md: upload runs to a hosted dashboard, project tokens for CI
+- docs/integrations/native.md: the native envelope from Node, Python or HTTP, `runAgent`, `serveAgent`, Vercel Sandbox
+- docs/integrations/cli-processes.md: map the input and output of a command, a process that stays open for all cases (JSONL bridge), a service that Attest starts and stops
+- docs/integrations/curl-and-http.md: map a JSON API, credentials, redirects and private networks
+- docs/integrations/polling-and-streams.md: start a job and ask for its status, SSE and NDJSON streams
+- docs/integrations/callbacks.md: an agent that posts its answer later, with files and traces
+- docs/integrations/websockets.md: an agent behind a WebSocket
+- docs/integrations/attest-client.md: a ready callback runner for slow agents and for Pi
+- docs/integrations/typescript.md: `@attest/contracts` types, and `runCli` inside a program
+- docs/concepts/resource-model.md: project files, references, hashes
+- docs/concepts/eval-lifecycle.md: what happens in a run, hooks before and after a case, one folder per worker
+- docs/reference/errors.md: every error code, its meaning and its repair
+- docs/reference/exit-codes.md: exit codes with complete JSON examples
+- docs/reference/file-layout.md: each file in `attest/`, `.attest/` and `~/.attest`
+- docs/reference/schemas.md: every JSON Schema id
+- docs/specs/agent-contract.md: exact request and response of every transport
+- docs/specs/metric-contract.md: exact request and result of a metric script
+- docs/specs/trace-schema.md: spans, tool calls, and converting OpenTelemetry data
+- docs/specs/run-bundle.md: one run as NDJSON
+- docs/TELEMETRY.md: Attest sends no telemetry
+- docs/ENV.md: environment variables. In the source repository only.
 
-CLI guides:
+## Ask the installed command
 
-- docs/cli/agents.md covers agent authoring, imports, transports, probes, and removal.
-- docs/cli/tests-and-datasets.md covers test authoring, cases, stories, and dataset imports.
-- docs/cli/metrics.md covers assertion, judge, executable, and HTTP metric authoring and fixture tests.
-- docs/cli/eval-runs.md covers run selection, results, baselines, artifacts, and the dashboard.
-- docs/cli/cloud.md covers cloud projects and synchronization.
+- `attest help --output json`: usage of every command, in `result.commands`
+- `attest help <command> --output json`: options, constraints and examples, in `result.command`
+- `attest help metric add --output json`: metric presets, in `result.command.presets`
+- `attest schema list --output json`, then `attest schema print <id> --output json`: a JSON Schema, in `result.schema`
+- `attest errors --output json`: error codes with repairs, in `result.errors`
 
-Integration guides:
+## Rules for scripts and agents
 
-- docs/integrations/native.md
-- docs/integrations/curl-and-http.md
-- docs/integrations/cli-processes.md
-- docs/integrations/polling-and-streams.md
-- docs/integrations/callbacks.md
-- docs/integrations/websockets.md
-- docs/integrations/attest-client.md
-- docs/integrations/typescript.md
-
-Protocols:
-
-- docs/specs/agent-contract.md — attest.agent-invocation
-- docs/specs/metric-contract.md — attest.metric-evaluation
-- docs/specs/run-bundle.md — portable eval evidence
-- docs/specs/trace-schema.md — attest.trace
-
-Machine output:
-
-- Discovery, project, resource, and eval JSON is one `attest.cli-result` document.
-- JSON help is in `result`; a printed JSON Schema is in `result.schema`.
-- `--output json` always returns the envelope, for usage errors and `--help` too.
-- Eval JSONL uses `attest.cli-event` per line; the final event is `result`.
-- Eval JSONL parser and preflight failures emit one result event, including `data.exit_code`.
-- An eval that did not pass lists `failing_cases` with a one-line `reason`, in `result` at exit 1 and in `error.details` at exit 4.
-- `show run latest` lists the cases of a run; `show case <case-id>` prints one case in full.
-- `latest` works in place of a run id in `show`, `report`, `diff` and `cloud upload`.
-- `--output` is always the format. `report` and `trace convert` write a file to `--output-file`.
-- Mutation requests use `attest.command-request`.
-- Prefer `error.code`, schema ids, and project hashes over prose parsing.
+- `--output json` works on every command and prints one `attest.cli-result`, also for a usage error. It never asks a question.
+- Branch on `ok` and `error.code`, not on the message. `error.path` names the wrong input and `error.hint` the fix.
+- `--output` is always a format, never a file. `report` and `trace convert` write to `--output-file`, and `eval run` writes JUnit to `--junit`.
+- `--output jsonl` works only after `eval run`. Its last line is a `result` event with `data.exit_code`.
+- Exit codes: 0 passed, 1 a test failed or the project or an id is wrong, 2 wrong command line, 3 the project is busy, 4 a case could not be graded or something broke, 130 cancelled.
+- A run with failing cases is `ok: true` with exit 1. With exit 4 the run is in `error.details`. Both list `failing_cases` with a one-line `reason`.
+- `attest show run latest --cases all --output json` returns every score. `attest show case <case-id> --output json` returns one case in full.
+- `latest` works in place of a run id.
+- `--dry-run` shows a change without writing. `--if-project-hash` stops if someone else changed the project. Removing something needs `--yes`.
+- After you edit a file under `attest/` by hand, run `attest project sync --yes`.
+- Agents that you test can read the project folder. If they could find the expected answers there, use `--fresh-cwd`.
