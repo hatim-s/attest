@@ -10,7 +10,7 @@ What `attest eval run` does, in order. The [run guide](../cli/eval-runs.md) has 
 3. **Call the agent.** Each case, or each story turn, becomes one
    [`attest.agent-invocation`](../specs/agent-contract.md). The transport translates it for your agent.
 4. **Grade.** Every metric of the test runs on the output, unless the agent gave none.
-   [Assertions](../specs/metric-contract.md#assertions) run in the Attest process. Judges, commands and
+   [Assertions](../specs/metric-contract.md#assertions-kind-assertion) run in the Attest process. Judges, commands and
    HTTP metrics run outside it.
 5. **Save.** Each case goes to `.attest/runs.db` when it finishes, with its input, output, attempts, trace,
    scores and errors. Secrets that Attest knows are replaced first.

@@ -37,8 +37,9 @@ attest errors --output json
 ```
 
 `attest help --output json` returns the usage of every command in `result.commands`. With a command, it
-returns that command's options, constraints and examples in `result.command`. Fields that are empty or false
-are left out. `attest <command> --help` prints the same.
+returns that command's own options, constraints and examples in `result.command`. Fields that are empty or
+false are left out. The options that many commands share, such as `--dry-run`, are only in
+`result.common_options` of the first form. `attest <command> --help` prints all of them as text.
 
 ## Machine output
 

@@ -187,7 +187,7 @@ attest metric add polite-refund \
 ```
 
 The checks are `equals`, `contains`, `regex`, `json_schema`, `threshold`, `exists`, `tool_calls`,
-`spans`, `all`, `any` and `not`. The [metric contract](../specs/metric-contract.md#assertions)
+`spans`, `all`, `any` and `not`. The [metric contract](../specs/metric-contract.md#assertions-kind-assertion)
 explains each one.
 
 Some have a flag: `--path` with `--pattern` and `--flags`, or with `--lt`, `--lte`, `--gt` or `--gte` for a
@@ -234,7 +234,8 @@ attest metric remove contains-answer --detach --yes
 `--replace` resets every field you leave out and keeps the tests that use the metric. `remove` refuses a
 metric that a test uses. `--detach` removes it from those tests first.
 
-`attest metric import ./metric.json --as <id>` reads a complete metric file, or stdin with `-`. For a
-judge score outside 0 to 1, write the metric file yourself.
+`attest metric import ./metric.json --type json --as <id>` reads a complete metric file, or stdin with `-`.
+For a judge score outside 0 to 1, write the metric file yourself. `--name` sets a display name, in `add` and
+in `import`.
 
 Next: [run the test](./eval-runs.md).
