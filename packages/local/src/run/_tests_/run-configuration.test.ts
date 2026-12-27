@@ -12,8 +12,10 @@ import { evalApplicationFixture, openSharedEvalApplication } from './eval-applic
 import { withEvalApplication } from '../../commands/eval/eval-application.js';
 import { valueFromExit } from '../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
+import { rmSync } from 'node:fs';
 import {
   access,
+  mkdir,
   mkdtemp,
   readFile,
   readdir,
@@ -23,7 +25,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
@@ -45,7 +47,7 @@ import {
   type TestResource,
 } from '@attest/contracts';
 import { diffRuns, StoreError } from '@attest/core';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { resolveEvalRun } from '../../commands/eval/eval-resolver.js';
 import { candidateFromLoadedProject } from '../../commands/project/load-command-project.js';
@@ -726,6 +728,89 @@ describe('runConfiguration', () => {
       expect(await readFile(join(root, 'attest.project.json'), 'utf8')).toBe(manifest);
     },
   );
+
+  describe('cancelling the newest run', () => {
+    const elsewhere = { hostname: 'another-computer', pid: 4_000_001 };
+
+    /** Stores two running evals, oldest first, each registered to an owner. */
+    const startTwoRuns = async (owners: readonly [typeof elsewhere, typeof elsewhere]) => {
+      const root = await createEvalProject();
+      const store = await openStore(join(root, '.attest', 'runs.db'));
+      onTestFinished(() => store.close());
+      const registry = join(root, '.attest', 'eval-runs');
+      await mkdir(registry);
+      const ids = ['01ARZ3NDEKTSV4RRFFQ69G5FA1', '01ARZ3NDEKTSV4RRFFQ69G5FA2'] as const;
+
+      for (const [index, id] of ids.entries()) {
+        await executeB2(
+          store.runs.createRun(
+            { schemaId: 'attest.project', configHash: 'hash', configJson: '{}' },
+            { id, createdAt: `2026-12-27T10:00:0${index}.000Z` },
+          ),
+        );
+        await writeFile(
+          join(registry, `${id}.json`),
+          JSON.stringify({ ...owners[index], run_id: id, token: `token-${index}` }),
+        );
+      }
+
+      const statuses = () =>
+        Promise.all(ids.map(async (id) => (await executeB2(store.runs.getRun(id))).status));
+
+      const cancelLatest = (force?: boolean) =>
+        Effect.runPromiseExit(
+          withEvalApplication(
+            cancelConfiguration(
+              {
+                schema: COMMAND_REQUEST_SCHEMA_ID,
+                command: 'eval.cancel',
+                run_id: 'latest',
+                force,
+              },
+              { workingDirectory: root },
+            ),
+          ),
+        ).then(valueFromExit);
+
+      return { cancelLatest, ids, registry, root, statuses };
+    };
+
+    it('marks one run failed with force, because the caller knows one owner', async () => {
+      const { cancelLatest, ids, statuses } = await startTwoRuns([elsewhere, elsewhere]);
+
+      expect(await cancelLatest(true)).toMatchObject({ runId: ids[1], status: 'interrupted' });
+      expect(await statuses()).toEqual(['running', 'failed']);
+    });
+
+    it('leaves the older run alone when the newest one ends by itself', async () => {
+      const ending = { hostname: hostname(), pid: 4_000_002 };
+
+      const { cancelLatest, ids, registry, root, statuses } = await startTwoRuns([
+        elsewhere,
+        ending,
+      ]);
+
+      const realKill = process.kill.bind(process);
+
+      // Looking for the owner is the first step after the run was chosen, so the run ends there.
+      const kill = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+        if (pid !== ending.pid) return realKill(pid, signal);
+        const driver = new DatabaseSync(join(root, '.attest', 'runs.db'));
+        driver
+          .prepare("UPDATE runs SET status = 'completed', finished_at = created_at WHERE id = ?")
+          .run(ids[1]);
+        driver.close();
+        rmSync(join(registry, `${ids[1]}.json`), { force: true });
+
+        return realKill(pid, signal);
+      });
+
+      onTestFinished(() => kill.mockRestore());
+
+      expect(await cancelLatest()).toMatchObject({ runId: ids[1], status: 'already_terminal' });
+      expect(await statuses()).toEqual(['running', 'completed']);
+    });
+  });
 
   it('replaces an earlier JUnit file and no other file', async () => {
     const root = await createEvalProject();

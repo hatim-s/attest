@@ -66,7 +66,10 @@ const cancelRun = Effect.fn('cancelRun')(function* (
   return terminalStatus(run.status);
 });
 
-/** Moves past repaired runs until a live owner accepts cancellation or only finished runs remain. */
+/**
+ * Cancels the newest run that is still going. Runs whose owner died are marked failed and passed over.
+ * With `force` nothing is passed over, because the caller vouched for the owner of one run only.
+ */
 const cancelLatest = Effect.fn('cancelLatest')(function* (
   root: string,
   storePath: string,
@@ -80,10 +83,10 @@ const cancelLatest = Effect.fn('cancelLatest')(function* (
     while (runId !== undefined) {
       const status = yield* cancelRun(root, storePath, runId, force);
 
-      if (status === 'cancellation_requested') return { runId, status };
+      // A run that ended by itself in the meantime is still the one the caller meant.
+      if (status !== 'interrupted' || force) return { runId, status };
 
-      if (status === 'interrupted') repaired.add(runId);
-
+      repaired.add(runId);
       runId = yield* newestRunningRun(storePath);
     }
 
