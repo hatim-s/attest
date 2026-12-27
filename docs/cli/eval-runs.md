@@ -40,7 +40,7 @@ JUnit fields, and a `verdict` of `pass` or `fail`. A failing verdict is still `o
 A sampled run also lists the cases it picked in `sampled_cases`. The list holds up to 100 cases or
 2.5 KiB, and `omitted_sampled_cases` counts the rest.
 
-A run with a failing verdict has `failing_cases` in its `result`. A run that executed and then ended
+A run with cases that did not pass has `failing_cases` in its `result`, even when the pass gates pass. A run that executed and then ended
 in an error has the same list in `error.details`, next to `run_id`, `status` and `summary`:
 
 ```json

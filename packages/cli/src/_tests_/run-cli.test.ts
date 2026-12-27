@@ -322,8 +322,11 @@ describe('runCli', () => {
 
       expect(result.exitCode).toBe(4);
 
+      expect(result.errors[0]).toContain('Warning: Could not repair run history');
+      const diagnostics = result.errors.slice(1);
+
       if (output === 'json') {
-        expect(result.errors).toEqual([]);
+        expect(diagnostics).toEqual([]);
         expect(result.output).toHaveLength(1);
         expect(JSON.parse(result.output[0]!)).toMatchObject({
           ok: false,
@@ -331,8 +334,8 @@ describe('runCli', () => {
         });
       } else {
         expect(result.output).toEqual(['Result: ERROR (exit 4)']);
-        expect(result.errors).toHaveLength(1);
-        expect(result.errors[0]).toContain('run_failed');
+        expect(diagnostics).toHaveLength(1);
+        expect(diagnostics[0]).toContain('run_failed');
       }
     },
   );

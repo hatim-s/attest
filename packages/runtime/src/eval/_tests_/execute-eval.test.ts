@@ -290,9 +290,8 @@ describe('executeResolvedEvalPlan', () => {
     expect(result).toMatchObject({ status: 'failed', can_release_cancellation_ownership: false });
     expect(result.cases).toHaveLength(2);
     expect(result.summary.total_cases).toBe(0);
-    expect(result.final_result).toMatchObject({
-      result: { error: { message: expect.stringContaining('refund/active') } },
-    });
+    const terminal = result.final_result.result;
+    expect(terminal.ok ? '' : terminal.error.message).toContain('refund/active');
     expect(persistence.finalizeRun).toHaveBeenLastCalledWith(RUN_ID, 'failed', result.summary);
   });
   it('classifies a whole-run deadline as infrastructure even when runners return cancelled outcomes', async () => {
