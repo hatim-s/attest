@@ -54,7 +54,7 @@ export {
 
 export { caseRecordVerdict } from '../store/case-summary.js';
 
-export { caseReason } from '../store/case-reason.js';
+export { caseReason, failedCheckReasons } from '../store/case-reason.js';
 
 export type { InlineArtifact } from '@attest/contracts';
 

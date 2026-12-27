@@ -37,6 +37,18 @@ const formatStarted = (value: string, now = new Date()): string => {
 const formatPercent = (rate: number | undefined): string =>
   rate === undefined ? '—' : `${(rate * 100).toFixed(rate === 0 || rate === 1 ? 0 : 1)}%`;
 
+/**
+ * A score with up to three decimals. A score just short of a whole number keeps its last decimal,
+ * so 0.9996 never reads as a perfect 1.
+ */
+const formatScore = (score: number): string => {
+  const rounded = Number(score.toFixed(3));
+
+  if (Number.isInteger(score) || !Number.isInteger(rounded)) return String(rounded);
+
+  return String(rounded + (score > rounded ? 0.001 : -0.001));
+};
+
 /** Counts a noun for prose, so a single run never reads as "1 runs". */
 const formatCount = (count: number, noun: string): string =>
   `${count} ${noun}${count === 1 ? '' : 's'}`;
@@ -50,4 +62,12 @@ const shortRunId = (runId: string): string => runId.slice(-6);
 /** A commit sha in the usual seven-character form. */
 const shortSha = (sha: string): string => sha.slice(0, 7);
 
-export { formatCount, formatDuration, formatPercent, formatStarted, shortRunId, shortSha };
+export {
+  formatCount,
+  formatDuration,
+  formatPercent,
+  formatScore,
+  formatStarted,
+  shortRunId,
+  shortSha,
+};

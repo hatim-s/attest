@@ -1,3 +1,4 @@
+import { isJsonValue } from '@attest/contracts';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { CaseRecord, CaseSummary } from '@attest/core/records';
@@ -12,11 +13,12 @@ import {
 import { EmptyState } from '../../components/empty/empty-state.js';
 import { RunLifecycle } from '../../components/marks/run-lifecycle.js';
 import { StatusMark } from '../../components/marks/status-mark.js';
-import { JsonBlock } from '../../components/values/json-block.js';
+import { ValueBlock } from '../../components/values/value-block.js';
 import { formatDuration, shortRunId } from '../../lib/format.js';
 import { VERDICT_WORDS } from '../eval-run/run-case-list.js';
 import { CaseArtifacts } from './case-artifacts.js';
-import { CaseChecks } from './case-checks.js';
+import { CaseExchange, type Exchange } from './case-exchange.js';
+import { CaseFailure } from './case-failure.js';
 import { CaseSteps } from './case-steps.js';
 import { caseWalk } from './case-walk.js';
 import { useWalkKeys } from './use-walk-keys.js';
@@ -25,80 +27,45 @@ import '../../styles/compact/runs.css';
 
 const route = getRouteApi('/projects/$projectKey/evals/$suiteName/runs/$runId/cases/$caseId');
 
-const OUTCOME_WORDS = {
-  invocation_error: 'Invocation error',
-  timeout: 'Timed out',
-  cancelled: 'Cancelled',
-} as const satisfies Record<Exclude<CaseRecord['outcome'], 'completed'>, string>;
+/** Response fields that have their own place on the page, so they are not listed as extras. */
+const SHOWN_FIELDS = new Set(['protocol', 'output', 'error', 'artifacts', 'trace']);
 
-/** The agent's response without its artifacts, which have their own section. */
-const outputText = (record: CaseRecord) => {
-  if (record.outcome !== 'completed') return undefined;
+/** The case's input, answer and checks. The answer is `response.output` and nothing around it. */
+const caseExchange = (record: CaseRecord): Exchange => {
+  const { metrics, expectedMetrics } = record;
 
-  return JSON.stringify(
-    Object.fromEntries(Object.entries(record.response).filter(([key]) => key !== 'artifacts')),
-    null,
-    2,
-  );
+  const output: Exchange['output'] =
+    record.outcome !== 'completed'
+      ? { kind: 'none', why: 'No output. The agent call did not complete.' }
+      : isJsonValue(record.response.output)
+        ? { kind: 'value', value: record.response.output }
+        : { kind: 'none', why: 'No output. The agent returned an error.' };
+
+  // Checks run on an output, so a case without one has none that could have run.
+  return {
+    input: record.request.input,
+    output,
+    metrics,
+    expectedMetrics: output.kind === 'value' ? expectedMetrics : [],
+  };
 };
 
-/** Why a case has no output, or what the agent reported instead of one. */
-const StateNote = ({ record }: { record: CaseRecord }) => {
-  if (record.outcome !== 'completed')
-    return (
-      <p className="attest-note" data-tone="error">
-        <b>{OUTCOME_WORDS[record.outcome]}</b> <code>{record.errorCode}</code> {record.errorMessage}
-      </p>
-    );
-
-  if (record.response.error !== undefined)
-    return (
-      <p className="attest-note" data-tone="error">
-        <b>The agent returned an error.</b>{' '}
-        {record.response.error.code !== undefined && <code>{record.response.error.code}</code>}{' '}
-        {record.response.error.message}
-      </p>
-    );
-
-  return null;
-};
-
-/** One recorded case: input and output, the checks and their reasons, then steps and artifacts. */
+/**
+ * One recorded case, in the order somebody asks about it: why it did not pass, what went in and
+ * what came out, then how the agent got there.
+ */
 const CaseEvidence = ({ record }: { record: CaseRecord }) => {
-  const output = outputText(record);
+  const extras =
+    record.outcome === 'completed'
+      ? Object.entries(record.response).flatMap(([key, value]) =>
+          SHOWN_FIELDS.has(key) || !isJsonValue(value) ? [] : [[key, value] as const],
+        )
+      : [];
 
   return (
     <>
-      <StateNote record={record} />
-      <div className="attest-io">
-        <section aria-label="Input">
-          <h3>Input</h3>
-          <JsonBlock label="Input" text={JSON.stringify(record.request.input, null, 2)} />
-        </section>
-        <section aria-label="Output">
-          <h3>Output</h3>
-          {output === undefined ? (
-            <p className="attest-dim">No output. The agent call did not complete.</p>
-          ) : (
-            <JsonBlock label="Output" text={output} />
-          )}
-        </section>
-      </div>
-      <section className="attest-ev-sec" aria-labelledby="attest-checks-h">
-        <h3 id="attest-checks-h">
-          Checks{' '}
-          {record.metrics.length > 0 && (
-            <span className="attest-dim">
-              {
-                record.metrics.filter((metric) => metric.status === 'evaluated' && metric.pass)
-                  .length
-              }{' '}
-              of {record.metrics.length} passed
-            </span>
-          )}
-        </h3>
-        <CaseChecks record={record} />
-      </section>
+      <CaseFailure record={record} />
+      <CaseExchange {...caseExchange(record)} />
       <section className="attest-ev-sec" aria-labelledby="attest-steps-h">
         <h3 id="attest-steps-h">Steps</h3>
         {record.outcome === 'completed' && record.trace !== undefined ? (
@@ -109,6 +76,16 @@ const CaseEvidence = ({ record }: { record: CaseRecord }) => {
       </section>
       {record.outcome === 'completed' && (record.response.artifacts?.length ?? 0) > 0 && (
         <CaseArtifacts artifacts={record.response.artifacts ?? []} />
+      )}
+      {extras.length > 0 && (
+        <details className="attest-disc">
+          <summary>
+            Other response fields <span className="attest-dim">{extras.length}</span>
+          </summary>
+          <div className="attest-disc-b">
+            <ValueBlock title="Fields" value={Object.fromEntries(extras)} />
+          </div>
+        </details>
       )}
       {record.warnings.length > 0 && (
         <details className="attest-disc">
@@ -213,6 +190,12 @@ const RunCasePage = () => {
                 {shortRunId(runId)}
               </Link>
             </span>
+            <Link
+              to="/projects/$projectKey/evals/$suiteName/cases/$caseId"
+              params={{ projectKey, suiteName, caseId }}
+            >
+              History of this case
+            </Link>
             {running && <RunLifecycle status="running" />}
           </p>
         </div>
@@ -231,7 +214,7 @@ const RunCasePage = () => {
           <EmptyState title="Could not load this case" description={record.error.message} />
         )
       ) : (
-        <CaseEvidence record={record.data} />
+        <CaseEvidence key={caseId} record={record.data} />
       )}
     </>
   );
