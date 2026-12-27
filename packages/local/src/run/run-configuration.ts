@@ -39,6 +39,7 @@ import {
 } from '../commands/eval/eval-persistence.js';
 import { resolveEvalRun } from '../commands/eval/eval-resolver.js';
 import {
+  assertReplaceableFile,
   preflightOutputFile,
   resolveProjectOutputPath,
   resolveTypedOutputPath,
@@ -67,6 +68,9 @@ type RunConfigurationOptions = {
   workingDirectory: string;
 };
 
+/** A JUnit file starts with its root element, after an optional declaration and comments. */
+const JUNIT_START = /^\uFEFF?\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<testsuites?[\s>/]/u;
+
 /** Resolves the JUnit path by the rules of its origin and proves that its folder takes a new file. */
 const prepareJUnitFile = Effect.fn('prepareJUnitFile')(function* (
   path: string,
@@ -85,6 +89,7 @@ const prepareJUnitFile = Effect.fn('prepareJUnitFile')(function* (
       ? yield* resolveTypedOutputPath(workingDirectory, path, file)
       : yield* resolveProjectOutputPath(projectRoot, path, { ...file, flag: '--junit' });
 
+  yield* assertReplaceableFile(outputPath, (start) => JUNIT_START.test(start), file);
   yield* preflightOutputFile(outputPath, file);
 
   return { ...file, outputPath };

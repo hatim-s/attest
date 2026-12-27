@@ -6,6 +6,7 @@ import {
   constants,
   lstat,
   mkdir,
+  open,
   realpath,
   stat,
   unlink,
@@ -255,6 +256,48 @@ const resolveProjectOutputPath = Effect.fn('resolveProjectOutputPath')(function*
   return yield* resolvePath(true);
 });
 
+/** Bytes read from an existing file to recognize its format. */
+const FORMAT_SAMPLE_BYTES = 4096;
+
+/**
+ * Refuses to replace an existing file of another kind. A path typed by mistake can name anything
+ * the run reads, such as a request file or the agent's own code, and no list would cover it all.
+ */
+const assertReplaceableFile = Effect.fn('assertReplaceableFile')(function* (
+  outputPath: string,
+  isExpectedFormat: (start: string) => boolean,
+  options: OutputPathOptions,
+) {
+  const start = yield* Effect.tryPromise({
+    try: async () => {
+      await using file = await open(outputPath, 'r');
+      const { buffer, bytesRead } = await file.read({ buffer: Buffer.alloc(FORMAT_SAMPLE_BYTES) });
+
+      return buffer.toString('utf8', 0, bytesRead);
+    },
+    catch: (cause) =>
+      outputPathError(
+        options,
+        `Could not read the file at ${outputPath} to check that it may be replaced.`,
+        'Pass another path, or delete the file first.',
+        cause,
+      ),
+  }).pipe(
+    Effect.catchIf(
+      ({ cause }) => errnoCode(cause) === 'ENOENT',
+      () => Effect.succeed(''),
+    ),
+  );
+
+  if (start === '' || isExpectedFormat(start)) return;
+
+  return yield* outputPathError(
+    options,
+    `The file at ${outputPath} is not a ${options.label} file, so Attest does not replace it.`,
+    `Pass another path, such as ${containedExample(outputPath)}, or delete the file first.`,
+  );
+});
+
 /**
  * Creates and removes a file beside the destination, which is what writing it will do. A full disk
  * or a read-only folder then fails here, and the destination stays as it is.
@@ -277,6 +320,7 @@ const preflightOutputFile = (outputPath: string, options: OutputPathOptions) =>
 
 export {
   assertNotInputFile,
+  assertReplaceableFile,
   preflightOutputFile,
   resolveProjectOutputPath,
   resolveTypedOutputPath,

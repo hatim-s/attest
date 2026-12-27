@@ -253,7 +253,7 @@ const registerEvalCommands = (context: CommandContext): void => {
     )
     .option(
       '--junit <path>',
-      'JUnit XML file to write, inside or outside the project; replaces an existing file',
+      'JUnit XML file to write, inside or outside the project; replaces an earlier JUnit file',
     )
     .option('--upload', 'upload the finished run to Attest Cloud')
     .option('--watch', 'render live human progress')

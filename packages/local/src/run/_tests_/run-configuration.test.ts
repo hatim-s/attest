@@ -727,6 +727,33 @@ describe('runConfiguration', () => {
     },
   );
 
+  it('replaces an earlier JUnit file and no other file', async () => {
+    const root = await createEvalProject();
+    const junit = join(root, 'junit.xml');
+    const agent = join(root, 'agent-copy.mjs');
+
+    const start = (path: string) =>
+      evalApplicationFixture(
+        evalRun(
+          root,
+          { test_ids: ['smoke'], junit_path: path },
+          { junitPathOrigin: 'flag', project: root, workingDirectory: root },
+        ),
+      );
+
+    await writeFile(junit, '<!-- old --><testsuite name="old"/>');
+    await writeFile(agent, 'console.log("the code of the agent");');
+    await collectEval(await start('junit.xml'));
+    expect(await readFile(junit, 'utf8')).toContain('<testsuite name="smoke"');
+
+    await expect(start('agent-copy.mjs')).rejects.toMatchObject({
+      code: 'output_write_failed',
+      message: `The file at ${agent} is not a JUnit file, so Attest does not replace it.`,
+      path: '--junit',
+    });
+    expect(await readFile(agent, 'utf8')).toBe('console.log("the code of the agent");');
+  });
+
   it('keeps successful run events when releasing the store fails', async () => {
     const root = await createEvalProject();
 
