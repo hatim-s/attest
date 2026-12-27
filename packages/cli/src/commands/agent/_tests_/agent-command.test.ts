@@ -1529,8 +1529,15 @@ describe('WebSocket agent commands', () => {
 
     expect(conflicting.exitCode).toBe(2);
     expect(conflicting.document).toMatchObject({
-      error: { code: 'cli_usage', details: { selected_transports: ['stream', 'websocket'] } },
+      error: {
+        code: 'cli_usage',
+        details: { selected_transports: ['stream', 'websocket'] },
+      },
     });
+    expect(conflicting.document).toHaveProperty(
+      'error.hint',
+      expect.stringContaining('attest agent import <file> --as <agent-id>'),
+    );
     expect(await snapshotTree(root)).toEqual(before);
   });
 });

@@ -320,7 +320,7 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
       selections.length === 0 ? 'cli_missing_input' : 'cli_usage',
       'Select exactly one agent transport.',
       {
-        hint: 'Pass one of `--argv-json`, `--native-command`, `--native-http`, `--background-command`, `--jsonl-command`, `--stream-url`, `--websocket-url`, or `--callback-trigger-url`.',
+        hint: 'Pass one of `--argv-json`, `--native-command`, `--native-http`, `--background-command`, `--jsonl-command`, `--stream-url`, `--websocket-url`, or `--callback-trigger-url`. For any other JSON API, save a cURL command that calls it in a file and run `attest agent import <file> --as <agent-id>`.',
         details: {
           selected_transports: selections,
         },
