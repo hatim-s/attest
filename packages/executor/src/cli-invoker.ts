@@ -1,4 +1,4 @@
-import { foreignMessage, tryOwned } from '@attest/contracts';
+import { foreignMessage, isString, tryOwned } from '@attest/contracts';
 import { transportCleanupWarning } from './internal/transport-cleanup-warning.js';
 import { errnoCode } from './internal/errno-code.js';
 import * as Cause from 'effect/Cause';
@@ -631,7 +631,7 @@ const invokeCliAgent = Effect.fn('cli.invokeAgent')(function* (
 
             let cwd = options.workingDirectory ?? target.cwd;
 
-            if (cwd === undefined) {
+            if (!isString(cwd)) {
               // Keep HOME and TMPDIR next to the fresh workspace so it starts empty.
               const workspace = join(directory, 'workspace');
 
