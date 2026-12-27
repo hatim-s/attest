@@ -143,17 +143,28 @@ describe('agent commands', () => {
     expect(JSON.stringify(cwdProbe.document)).not.toContain(join(workspace, 'home'));
     expect(JSON.stringify(cwdProbe.document)).not.toContain(join(workspace, 'tmp'));
 
-    const missing = await runCommand(root, [
+    const executable = await runCommand(root, [
       'agent',
       'add',
-      'missing-paths',
+      'missing-command',
       '--argv-json',
-      '["attest-missing-executable","missing.py"]',
+      '["attest-missing-executable","literal.py"]',
     ]);
 
-    expect(missing.exitCode).toBe(0);
-    expect(missing.output.join(' ')).toMatch(/executable.*could not be found/i);
-    expect(missing.output.join(' ')).toContain(
+    expect(executable.exitCode).toBe(0);
+    expect(executable.output.join(' ')).toMatch(/executable.*could not be found/i);
+    expect(executable.output.join(' ')).not.toContain('literal.py');
+
+    const script = await runCommand(root, [
+      'agent',
+      'add',
+      'missing-script',
+      '--argv-json',
+      JSON.stringify([process.execPath, 'missing.py']),
+    ]);
+
+    expect(script.exitCode).toBe(0);
+    expect(script.output.join(' ')).toContain(
       `The script "missing.py" could not be found from ${JSON.stringify(root)}`,
     );
   }, 45_000);
@@ -317,6 +328,7 @@ describe('agent commands', () => {
     const root = await createEmptyProject();
     await writeFile(join(root, 'report'), '');
     await writeFile(join(root, 'existing.js'), '');
+
     const program =
       'process.stdin.resume(); process.stdin.on("end", () => console.log(JSON.stringify({ protocol: "attest.agent-invocation", output: process.argv[1] })));';
 
@@ -333,6 +345,7 @@ describe('agent commands', () => {
         '--argv-json',
         JSON.stringify([process.execPath, '--conditions', 'fixture.js', '-e', program, argument]),
       ]);
+
       expect(added.exitCode).toBe(0);
 
       const tested = await runJson(root, ['agent', 'test', id]);
