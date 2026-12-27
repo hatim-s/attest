@@ -377,7 +377,7 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
 
     if (!formEncoded) {
       try {
-        parsedJson = parseWithSchemaSync(Schema.Json, JSON.parse(rawBody));
+        parsedJson = parseWithSchemaSync(Schema.Json, JSON.parse(rawBody.replace(/^\uFEFF/u, '')));
       } catch {
         parsedJson = undefined;
       }

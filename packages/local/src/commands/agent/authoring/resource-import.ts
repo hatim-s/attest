@@ -224,7 +224,10 @@ const readCurlBodyFile = Effect.fn('readCurlBodyFile')(function* (
       }
 
       return yield* Effect.try({
-        try: () => new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, bytes)),
+        try: () =>
+          new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+            Buffer.concat(chunks, bytes),
+          ),
         catch: (cause) =>
           new LocalError('cli_usage', 'Could not safely read the cURL body file.', {
             path: 'source',
