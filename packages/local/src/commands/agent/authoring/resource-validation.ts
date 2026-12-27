@@ -125,13 +125,15 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
   ) {
     return yield* new LocalError(
       'project_invalid',
-      'This retry policy is unsafe for the adapter.',
+      kind === 'jsonl_bridge'
+        ? 'A JSONL agent cannot retry a request.'
+        : 'A command agent cannot wait between retries.',
       {
         path: '/agent/retry',
         hint:
           kind === 'jsonl_bridge'
-            ? 'Set retries to zero; a sent bridge request is never replayed.'
-            : 'Use deterministic no-backoff retries for native per-case probes.',
+            ? 'Set retries to 0. Attest never sends a request twice to a running process.'
+            : 'Set the kind of the backoff to none.',
       },
     );
   }

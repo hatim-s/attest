@@ -81,11 +81,135 @@ afterEach(() => {
   else process.env.ATTEST_WS_TOKEN = originalWebSocketToken;
 });
 
+it('leads from a URL to the import, and says which field each option names', async () => {
+  const root = await createEmptyProject();
+  const url = 'http://127.0.0.1:1/ask';
+
+  for (const argv of [
+    ['agent', 'add', 'api', url],
+    ['agent', 'add', 'api', '--url', url],
+  ])
+    expect((await runJson(root, argv)).document).toHaveProperty(
+      'error.hint',
+      expect.stringContaining('attest agent import request.curl'),
+    );
+
+  await writeFile(join(root, 'api.curl'), `curl ${url} --json '{"model":"x","question":"old"}'`);
+
+  const importApi = (...flags: string[]) =>
+    runJson(root, ['agent', 'import', 'api.curl', '--as', 'api', '--dry-run', ...flags]);
+
+  const { document } = await importApi();
+  expect(document).toHaveProperty(
+    'result.notes.0',
+    expect.stringContaining('`/answer` field of the reply'),
+  );
+  expect(document).toHaveProperty(
+    'warnings.0.message',
+    expect.stringContaining('Add `--map-body /question=`'),
+  );
+
+  // The pasted value may be a secret, so the message names the body field only.
+  const misread = await importApi('--map-body', '/question={{input}}');
+  expect(misread.document).toMatchObject({
+    error: {
+      message: 'Could not read what --map-body puts in /question.',
+      path: '--map-body',
+      hint: 'Write `/question=` to send the whole input, or `/question=/name` to send one field of it.',
+    },
+  });
+  expect((await importApi('--map-body', '/prompt=')).document).toMatchObject({
+    error: { path: '--map-body', hint: 'Its fields are /model, /question.' },
+  });
+  expect((await importApi('--response-pointer', 'answer')).document).toMatchObject({
+    error: { path: '--response-pointer' },
+  });
+  expect((await importApi('--poll-status-pointer', '/status')).document).toMatchObject({
+    error: {
+      message:
+        'Polling also needs --poll-job-id-pointer, --poll-success, --poll-failure, --poll-minimum-interval, --poll-maximum-interval, --poll-status-url-pointer.',
+      path: '--poll-job-id-pointer',
+    },
+  });
+});
+
+it('refuses options for a cURL request on a JSON import', async () => {
+  const root = await createEmptyProject();
+  await writeFile(join(root, 'agent.json'), '{}');
+  const argv = ['agent', 'import', 'agent.json', '--as', 'probe', '--replace', '--name', 'Probe'];
+
+  expect(
+    (await runJson(root, [...argv, '--stream-format', 'openai-chat', '--retries', '2'])).document,
+  ).toMatchObject({
+    error: {
+      code: 'cli_usage',
+      message: 'This source is read as JSON, which does not take --stream-format, --retries.',
+      path: '--stream-format',
+    },
+  });
+  // The other options reach the file, which is empty here.
+  // Its problems are places in that file, not options.
+  expect((await runJson(root, argv)).document).toMatchObject({
+    error: {
+      path: '<source>',
+      details: { diagnostics: ['/schema', '/id', '/name', '/transport'].map((path) => ({ path })) },
+    },
+  });
+});
+
+it('names the field of an imported file that the agent cannot have', async () => {
+  const root = await createEmptyProject();
+
+  await writeFile(
+    join(root, 'agent.json'),
+    JSON.stringify({
+      schema: 'attest.agent',
+      id: 'bot',
+      name: 'Bot',
+      transport: { kind: 'native_cli', argv: ['cat'], lifecycle: 'per_case' },
+      retry: { retries: 2, backoff: { kind: 'fixed', delay_ms: 10 } },
+    }),
+  );
+
+  const { document } = await runJson(root, ['agent', 'import', 'agent.json', '--as', 'bot']);
+  expect(document).toMatchObject({
+    error: { message: 'A command agent cannot wait between retries.', path: '/agent/retry' },
+  });
+});
+
+it('says that --fresh-cwd needs a command', async () => {
+  const root = await createEmptyProject();
+  const url = 'https://agent.example/invoke';
+  const argv = ['agent', 'add', 'bot', '--native-http', url, '--fresh-cwd'];
+
+  expect((await runJson(root, argv)).document).toMatchObject({
+    error: {
+      message: '--native-http does not take --fresh-cwd.',
+      path: '--fresh-cwd',
+      hint: '--fresh-cwd needs an agent that is a command. Add it with --argv-json or --native-command, or leave --fresh-cwd out.',
+    },
+  });
+});
+
+it('names the field to send when a test input lacks it', async () => {
+  const root = await createEmptyProject();
+  const argv = JSON.stringify([process.execPath, '-e', 'console.log(1)', '{{input/question}}']);
+  await runJson(root, ['agent', 'add', 'bot', '--stdout', 'text', '--argv-json', argv]);
+
+  expect(
+    (await runJson(root, ['agent', 'test', 'bot', '--input', 'hello'])).document,
+  ).toMatchObject({
+    error: {
+      hint: `The agent reads the field \`question\`. Run \`attest agent test bot --input '{"question":"hello"}'\`.`,
+    },
+  });
+});
+
 it.each([
   [
     'add',
     [
-      'Choose one transport',
+      'Choose one transport. For any other JSON API, use `attest agent import`',
       'Running a command',
       'Environment and secrets',
       'Reading the reply',
@@ -243,7 +367,9 @@ describe('agent commands', () => {
     });
     expect(JSON.stringify(preview.document)).toContain('"path":"/transport/argv/1"');
     expect(await snapshotTree(root)).toEqual(before);
-    expect((await runJson(root, [...add, '--replace'])).exitCode).toBe(0);
+
+    const replaced = await runCommand(root, [...add, '--replace']);
+    expect(replaced.output.join('\n')).toContain('Replaced agent support.');
     await writeFile(join(root, 'replacement.curl'), 'curl https://agent.example/invoke');
     expect(
       (await runJson(root, ['agent', 'import', 'replacement.curl', '--as', 'support', '--replace']))
@@ -774,7 +900,7 @@ describe('agent commands', () => {
     expect(renamed.exitCode).toBe(0);
 
     const blocked = await runJson(root, ['agent', 'remove', 'support-renamed']);
-    expect(blocked.exitCode).toBe(1);
+    expect(blocked.exitCode).toBe(2);
     expect(blocked.document).toMatchObject({
       error: {
         code: 'project_invalid',
@@ -947,7 +1073,7 @@ describe('agent commands', () => {
         interaction: tty((question) => {
           questions.push(question);
 
-          if (question.startsWith('Body mapping was invalid')) return '/prompt=/question';
+          if (question.startsWith('That did not work')) return '/prompt=/question';
 
           if (question.includes('Apply these changes?')) return 'no';
 

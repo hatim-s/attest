@@ -21,6 +21,7 @@ import {
   evalEventSchema,
   evalEventStreamSchema,
   type EvalFinalResultData,
+  type JsonValue,
 } from '@attest/contracts';
 import { StoreError } from '@attest/core';
 import { LocalError } from '@attest/local';
@@ -402,6 +403,12 @@ describe('runCli', () => {
     expect([...options.keys()]).toEqual(expect.arrayContaining(['output', 'project', 'dry-run']));
     expect(commands.map(({ usage }) => usage)).toContain('attest eval run [options] [test-id...]');
 
+    expect([...new Set(commands.map(({ usage }) => usage.split(' ')[1]))]).toEqual([
+      ...['project', 'init', 'agent', 'metric', 'test', 'eval'],
+      ...['list', 'show', 'diff', 'report', 'web'],
+      ...['trace', 'cloud', 'schema', 'help', 'errors'],
+    ]);
+
     for (const { usage } of commands) {
       const path = usage.split(' ').slice(1);
       const end = path.findIndex((word) => /^[[<]/u.test(word));
@@ -413,6 +420,18 @@ describe('runCli', () => {
   it('answers --version in the JSON envelope', async () => {
     const version = await runJson(process.cwd(), ['--version']);
     expect(version.document).toMatchObject({ ok: true, command: 'version' });
+  });
+
+  it.each([
+    [['list', 'agents'], ['list']],
+    [['show', 'case', 'refund'], ['show']],
+    [['test add'], ['test', 'add']],
+    [
+      ['test', 'case', 'import', 'smoke', 'cases.csv'],
+      ['test', 'case', 'import'],
+    ],
+  ])('finds the command in `attest help` with %j', async (words, path) => {
+    expect((await runHelp(process.cwd(), words)).command.path).toEqual(path);
   });
 
   it('returns one structured usage failure for an unknown JSON help path', async () => {
@@ -466,11 +485,13 @@ describe('runCli', () => {
   it.each([
     [['test', 'run', 'smoke'], 'Did you mean `attest eval run`'],
     [['list', 'cases'], '`attest test case list`'],
+    [['help', 'list', 'cases'], '`attest test case list`'],
     [['list', 'projects'], '`attest project list`'],
     [['agent', 'list'], '`attest list agents`'],
-    [['test', 'show', 'smoke'], '`attest show test`'],
+    [['test', 'show', 'smoke'], '`attest show test smoke`'],
+    [['help', 'test', 'show', 'it is'], "`attest show test 'it is'`"],
     [['dataset', 'list'], '`attest list datasets`'],
-    [['run', 'show', 'latest'], '`attest show run`'],
+    [['run', 'show', 'latest', '--cases', 'all'], '`attest show run latest`'],
     [['eval', 'run', '--out', 'json'], '`--output <format>`'],
     [['report', 'latest', '--html', 'x.html'], '`--output-file <path>`'],
     [['report', 'latest', '--output', 'x.html'], '`--output-file <path>`'],
@@ -483,6 +504,47 @@ describe('runCli', () => {
 
     expect(result.exitCode).toBe(2);
     expect(result.errors.join('')).toContain(hint);
+  });
+
+  it('says in a few words how to repair the schema or command of a request', async () => {
+    const root = await createFixtureProject();
+    const request = { schema: 'attest.command-request', command: 'eval.rnu', test_ids: ['refund'] };
+
+    const reject = async (document: JsonValue) => {
+      const result = await runCommand(
+        root,
+        ['eval', 'run', '--from-json', '-', '--output', 'json'],
+        { stdin: JSON.stringify(document) },
+      );
+
+      expect(result.exitCode).toBe(2);
+      // The schema is a union of 28 requests, and none of them may leak into the answer.
+      expect(result.output.join('').length).toBeLessThan(600);
+
+      return parseWithSchemaSync(cliResultSchema, JSON.parse(result.output.join('')));
+    };
+
+    expect(await reject(request)).toMatchObject({
+      error: {
+        message: '`command` in the command request is "eval.rnu".',
+        path: '/command',
+        hint: 'Set `command` to `eval.run`. `attest help` lists every command, and each one reads its own request.',
+      },
+    });
+    // The name of another real command needs the same repair.
+    expect(await reject({ ...request, command: 'test.add' })).toMatchObject({
+      error: { path: '/command' },
+    });
+    expect(await reject({ command: 'eval.run' })).toMatchObject({
+      error: {
+        message: '`schema` in the command request is missing.',
+        path: '/schema',
+        hint: 'Set `schema` to `attest.command-request`.',
+      },
+    });
+    expect(await reject([request])).toMatchObject({
+      error: { message: 'The command request must be one JSON object.', path: '--from-json' },
+    });
   });
 
   it.each([
@@ -501,6 +563,10 @@ describe('runCli', () => {
     ['list', 'runs', '--output', 'human', '--output', 'json'],
     ['list', 'runs', '--output', 'json', '--output', 'yaml'],
     ['web', '--output', 'json', '--port', 'x'],
+    ['eval', 'run', 'smoke', '--output', 'json', '--output', 'jsonl'],
+    ['eval', 'run', 'smoke', '--output', 'jsonl', '--output', 'json'],
+    ['--output=jsonl', 'eval', 'run', 'smoke', '--output', 'json'],
+    ['--output', 'jsonl', 'list', 'runs'],
     ['--output', 'json'],
   ])('answers the usage error of %j with one JSON envelope', async (...args) => {
     const output: string[] = [];
@@ -535,6 +601,44 @@ describe('runCli', () => {
     },
   );
 
+  it.each([
+    [['report', 'latest', '--html', 'x.html'], '--html'],
+    [['list', 'agents', '--output', 'yaml'], '--output'],
+    [['show', 'agnt', 'x'], '<resource>'],
+    [['eval', 'rnu'], '<command>'],
+  ])('points at the wrong word of %j', async (argv, path) => {
+    const { document } = await runJson(process.cwd(), argv);
+
+    expect(document).toMatchObject({ error: { code: 'cli_usage', path } });
+  });
+
+  it('takes no value that starts with two dashes unless it is attached', async () => {
+    const directory = await temporaryDirectory('attest-cli-command-');
+    const run = (input: string[]) => runJson(directory, ['agent', 'test', 'support', ...input]);
+    const separate = await run(['--input', '--bogus']);
+
+    expect(separate.document).toMatchObject({ error: { code: 'cli_usage', path: '--input' } });
+    expect(separate.document).toHaveProperty(
+      'error.hint',
+      expect.stringContaining('write `--input=--bogus`'),
+    );
+    expect((await run(['--input=--bogus'])).document).toMatchObject({
+      error: { code: 'project_not_found' },
+    });
+  });
+
+  it('reads --output jsonl before the command too', async () => {
+    const root = await createFixtureProject();
+    const argv = ['--output', 'jsonl', 'eval', 'run', 'missing-test'];
+    const result = await runCommand(root, argv);
+
+    expect(result.output).toHaveLength(1);
+    expect(parseWithSchemaSync(evalEventSchema, JSON.parse(result.output[0]!))).toMatchObject({
+      event: 'result',
+      data: { result: { error: { code: 'resource_not_found' } } },
+    });
+  });
+
   it('wraps JSONL parser failures in one terminal event', async () => {
     const output: string[] = [];
     const errors: string[] = [];
@@ -563,7 +667,7 @@ describe('runCli', () => {
     const directory = await temporaryDirectory('attest-cli-command-');
     const run = await runCommand(directory, ['eval', 'run', 'smoke']);
 
-    expect(run.exitCode).toBe(1);
+    expect(run.exitCode).toBe(2);
     expect(run.errors.join('\n')).toContain('project_not_found');
   });
 
@@ -850,7 +954,7 @@ describe('runCli', () => {
 
       for (const { argv, path } of calls) {
         const run = await runJson(root, argv);
-        expect(run.exitCode).toBe(1);
+        expect(run.exitCode).toBe(2);
         expect(run.document).toMatchObject({
           error: {
             code: 'resource_not_found',
@@ -904,7 +1008,7 @@ describe('runCli', () => {
     });
 
     const missing = await runJson(process.cwd(), ['schema', 'print', 'missing']);
-    expect(missing.exitCode).toBe(1);
+    expect(missing.exitCode).toBe(2);
     expect(missing.document).toMatchObject({
       command: 'schema.print',
       error: { code: 'resource_not_found' },

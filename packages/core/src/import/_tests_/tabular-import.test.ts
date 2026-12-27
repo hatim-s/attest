@@ -141,14 +141,23 @@ describe('tabular import validation and identity', () => {
     expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false);
   });
 
-  it('rejects duplicate content by default', () => {
-    const source = JSON.stringify([
+  it('keeps two ids with the same content apart, and rejects a repeat without an id', () => {
+    const twins = [
       { id: 'first', input: 'same' },
       { id: 'second', input: 'same' },
-    ]);
+    ];
 
+    const imported = importTabularCases({
+      existingCases: [{ id: 'existing', input: 'same' }],
+      format: 'json',
+      source: JSON.stringify(twins),
+    });
+
+    expect(imported.cases.map(({ id }) => id)).toEqual(['existing', 'first', 'second']);
+
+    const source = JSON.stringify([...twins, { input: 'same' }]);
     expect(diagnosticsFrom(() => importTabularCases({ format: 'json', source }))).toMatchObject([
-      { code: 'duplicate_content', row: 2 },
+      { code: 'duplicate_content', row: 3 },
     ]);
   });
 
@@ -220,15 +229,13 @@ describe('CSV columns and empty sources', () => {
     importTabularCases({ format: 'csv', mappings, source });
 
   it('maps the columns named like case fields and names the ones it ignores', () => {
-    const result = csv(
-      'id,input,expected,tags,folder,note\nfirst,hi,HI,"a, b",greet,x\n,yo,YO,,,\n',
-    );
+    const result = csv('id,input,expected,tags,folder,note\nfirst,hi,HI,"a, b",greet,x\n,yo,,,,\n');
 
     expect(result.cases).toMatchObject([
       { id: 'first', input: 'hi', expected: 'HI', tags: ['a', 'b'], folder: 'greet' },
-      { input: 'yo', expected: 'YO' },
+      { input: 'yo' },
     ]);
-    expect(result.cases[1]).not.toHaveProperty('tags');
+    expect(Object.keys(result.cases[1] ?? {}).toSorted()).toEqual(['id', 'input']);
     expect(result.ignoredColumns).toEqual(['note']);
   });
 

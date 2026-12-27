@@ -34,14 +34,14 @@ If your variable holds only the token, use `--bearer-env SUPPORT_API_TOKEN` inst
 
 ## Map the request
 
-| Option                         | What it does                                                                                                                                 |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--map-body /prompt=/question` | Puts the input field `question` into the body field `prompt`. The body field must exist. An empty right side is the whole input. Repeatable. |
-| `--header-env NAME=VARIABLE`   | Reads a header from an environment variable.                                                                                                 |
-| `--query-env NAME=VARIABLE`    | Reads a query value from an environment variable.                                                                                            |
-| `--bearer-env VARIABLE`        | Sends `Authorization: Bearer` with the value of the variable.                                                                                |
-| `--allow-literal NAME`         | Keeps a captured value that is not a secret although its name looks like one.                                                                |
-| `--request-cap-bytes <n>`      | Largest request.                                                                                                                             |
+| Option                         | What it does                                                                                                                                                                 |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--map-body /prompt=/question` | Puts the input field `question` into the body field `prompt`. The body field must exist. `/prompt=` sends the whole input, for a case whose input is plain text. Repeatable. |
+| `--header-env NAME=VARIABLE`   | Reads a header from an environment variable.                                                                                                                                 |
+| `--query-env NAME=VARIABLE`    | Reads a query value from an environment variable.                                                                                                                            |
+| `--bearer-env VARIABLE`        | Sends `Authorization: Bearer` with the value of the variable.                                                                                                                |
+| `--allow-literal NAME`         | Keeps a captured value that is not a secret although its name looks like one.                                                                                                |
+| `--request-cap-bytes <n>`      | Largest request.                                                                                                                                                             |
 
 Pointers follow [RFC 6901](https://www.rfc-editor.org/rfc/rfc6901): `/a/0/b` selects nested values, `~1` means
 `/` and `~0` means `~`.
@@ -66,7 +66,7 @@ Check them before you commit. Attest cannot tell whether a part of a URL path is
 
 | Option                        | What it selects                                                                                     |
 | ----------------------------- | --------------------------------------------------------------------------------------------------- |
-| `--response-pointer /answer`  | The answer. Required without prompts, unless you use `--stream-format`.                             |
+| `--response-pointer /answer`  | The answer. `/answer` is the default. Not needed with `--stream-format`.                            |
 | `--error-pointer /error`      | A string, or an object with `message` and an optional `code`. When present, the case fails with it. |
 | `--trace-pointer /trace`      | An Attest trace.                                                                                    |
 | `--remote-job-id-pointer /id` | An id to store with the result, so that you can find the request in the provider's logs.            |

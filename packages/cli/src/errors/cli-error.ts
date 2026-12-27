@@ -4,7 +4,7 @@ import {
   parseWithSchema,
   stripStruct,
   type CliError,
-  type CliExitCode,
+  type CliFailureExitCode,
   type JsonValue,
 } from '@attest/contracts';
 import {
@@ -30,11 +30,13 @@ type AttestCliErrorOptions = ErrorOptions & {
   path?: CallerPath;
   hint?: string;
   details?: JsonValue;
+  /** Replaces the catalog's answer when this failure would only repeat. */
+  retryable?: false;
 };
 
 type SerializedCliFailure = {
   error: CliError;
-  exitCode: Exclude<CliExitCode, 0>;
+  exitCode: CliFailureExitCode;
 };
 
 /** A failure the CLI expects, carrying only fields that are safe to print or serialize. */
@@ -43,6 +45,7 @@ class AttestCliError extends AttestError {
   readonly path: CallerPath | undefined;
   readonly hint: string | undefined;
   readonly details: JsonValue | undefined;
+  readonly retryable: false | undefined;
 
   constructor(code: CliErrorCode, message: string, options?: AttestCliErrorOptions) {
     super(code, message, options);
@@ -50,6 +53,7 @@ class AttestCliError extends AttestError {
     this.path = options?.path;
     this.hint = options?.hint;
     this.details = options?.details;
+    this.retryable = options?.retryable;
   }
 }
 
@@ -109,10 +113,7 @@ const serializeCliFailure = (failure: CliFailure): SerializedCliFailure => {
         message: failure.message,
         path: failure.path,
         hint: failure.hint,
-        retryable:
-          failure instanceof LocalError && failure.retryable === false
-            ? false
-            : definition.retryable,
+        retryable: failure.retryable ?? definition.retryable,
         details: failure.details,
       },
       exitCode: definition.exit_code,
@@ -187,6 +188,8 @@ const diagnosticSchema = Schema.Union([
     message: Schema.String,
     path: Schema.optional(Schema.String),
     source: Schema.optional(Schema.String),
+    /** The place in an imported file, such as `row 3, /input`. */
+    location: Schema.optional(Schema.String),
   }),
 ]);
 
@@ -195,7 +198,12 @@ const fileDetailsSchema = stripStruct({ file: Schema.String });
 const MAXIMUM_DIAGNOSTIC_LINES = 10;
 
 /** Reads optional invocation excerpts and validation diagnostics from CLI error details. */
-const renderDiagnosticLines = ({ code, message: summary, details }: CliError): string[] => {
+const renderDiagnosticLines = ({
+  code,
+  message: summary,
+  path: errorPath,
+  details,
+}: CliError): string[] => {
   if (code === 'invocation_failed') {
     const evidence = parseWithSchema(invocationEvidenceSchema, details);
 
@@ -221,11 +229,11 @@ const renderDiagnosticLines = ({ code, message: summary, details }: CliError): s
       if (!item.ok) return [];
 
       if (isString(item.value)) return [`  ${toTerminalLine(item.value)}`];
-      const { source, path, message } = item.value;
+      const { location, source, path, message } = item.value;
 
       // A single issue often repeats the summary line above it.
-      if (message === summary) return [];
-      const address = toTerminalLine([source, path].filter(Boolean).join(':'));
+      if (message === summary || (path === errorPath && summary.includes(message))) return [];
+      const address = toTerminalLine(location ?? [source, path].filter(Boolean).join(':'));
       const text = toTerminalLine(message);
 
       return [address.length === 0 ? `  ${text}` : `  ${address}: ${text}`];

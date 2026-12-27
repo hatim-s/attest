@@ -310,7 +310,11 @@ it('keeps structured inputs intact and applies a metric override for just one tu
     },
   });
 
-  const compared = await runJson(root, ['diff', 'latest', 'latest']);
+  const started = parseWithSchemaSync(evalEventSchema, JSON.parse(run.output[0] ?? ''));
+
+  if (started.event !== 'run_started') throw new Error('Expected the run to start.');
+  await runJson(root, ['eval', 'run', 'refund', '--concurrency', '1']);
+  const compared = await runJson(root, ['diff', started.data.run_id, 'latest']);
   expect(compared.document).toMatchObject({
     result: {
       cases: [
@@ -823,3 +827,25 @@ it.each(['SIGINT', 'SIGKILL'] as const)(
   },
   35_000,
 );
+
+it('repairs --turn values in the words of the command line', async () => {
+  const root = await createEmptyProject();
+
+  const add = async (...turns: string[]) => {
+    const flags = turns.flatMap((turn) => ['--turn', turn]);
+    const argv = ['test', 'case', 'add', 'talk', 'one', '--input', 'Hi', ...flags];
+
+    return (await runJson(root, argv)).document;
+  };
+
+  const taken = '{"id":"follow-up-1","input":"ok"}';
+
+  // The example must not repeat an id that another flag of the same line uses.
+  expect(await add('bad', taken)).toHaveProperty(
+    'error.hint',
+    expect.stringContaining('"id":"follow-up-2"'),
+  );
+  expect(await add(taken, taken)).toMatchObject({
+    error: { path: '--turn', details: { diagnostics: [{ path: '--turn' }] } },
+  });
+});

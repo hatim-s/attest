@@ -4,6 +4,7 @@ import { nonnegativeIntegerSchema, timestampSchema } from '../schema/scalars.js'
 import { caseResultSchema } from './case-result.js';
 import { evalPassGateResultSchema, evalRunSummarySchema } from './event.js';
 import { storyTurnReceiptsSchema } from './execution.js';
+import { selectionResultSchema } from './selection.js';
 
 /** Why a run failed before it could finish its cases. */
 const runFailureReasonSchema = Schema.Union([
@@ -39,6 +40,8 @@ const caseFilterSchema = Schema.Literals(['all', 'failing']);
 /** One stored run with a bounded list of its cases, as `attest show run` prints it. */
 const runDetailSchema = Schema.Struct({
   ...storedRunFields,
+  /** The filters and the sample with its seed, which repeat the run. Absent when it ran every case. */
+  selection: Schema.optional(selectionResultSchema),
   pass_gates: Schema.optional(Schema.Array(evalPassGateResultSchema)),
   case_filter: caseFilterSchema,
   cases: Schema.Array(caseResultSchema),

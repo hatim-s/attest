@@ -81,7 +81,7 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
   yield* publishOutputFile({
     contents: createDashboardHtml(dashboardHtml, { kind: 'snapshot', snapshot }),
     force: options.force,
-    label: 'report',
+    ...destination,
     outputPath,
   });
 

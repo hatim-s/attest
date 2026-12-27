@@ -43,12 +43,14 @@ attest test case add faq hours --input 'When are you open?' --expected '9 to 5' 
 ```
 
 `--input`, `--expected` and `--params` take JSON. For the first two, text that is not JSON is read as
-plain text, with the warning `value_read_as_text`. `--input 42` is a number.
+plain text. `--input 42` is a number. If the text looks like broken JSON, such as `True`, the result has the
+warning `value_read_as_text`. Text that starts with `{`, `[` or `"` must be valid JSON.
 
 ## Import CSV and other shapes
 
 A CSV with a column named `input` needs no mapping. The columns `id`, `expected`, `folder` and `tags`
-are used too, and `tags` holds `a,b` or `a;b`. For other names, map every column you want:
+are used too, and `tags` holds `a,b` or `a;b`. An empty cell in one of these four leaves the field out. For
+other names, map every column you want:
 
 ```sh
 cat > faq.csv <<'EOF'
@@ -73,8 +75,20 @@ JSON and JSONL.
 | `--dedupe id`, `key` or `content`       | Keep the first of several equal rows in this file. Without it, a duplicate is an error.                          |
 | `--dry-run`                             | Show what would change.                                                                                          |
 
-An import never deletes a case that the file leaves out. When an import fails, read every entry of
-`error.details.diagnostics`. Each names a line and a field, and does not repeat your data.
+An import never deletes a case that the file leaves out. In JSON and JSONL, `"expected": ""` is a value to
+compare with. Two rows with the same content are fine when each has its own `id` or `--key`.
+
+When an import fails, it names every problem at once, without repeating your data:
+
+```text
+project_invalid: Could not import bad.jsonl. Nothing was written.
+Path: <source>
+  line 1, /id: must be a lowercase slug
+  line 2, /tags: Expected array | undefined
+Hint: Repair this field to match attest.case.
+```
+
+In JSON, these are the entries of `error.details.diagnostics`, and `location` is the line and the field.
 
 In a terminal, `attest test case import` asks for missing values and proposes a mapping. It shows the
 change before it writes.

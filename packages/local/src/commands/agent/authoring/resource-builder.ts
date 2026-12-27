@@ -10,7 +10,7 @@ import {
 import * as Effect from 'effect/Effect';
 
 import { parseJsonText } from '../../../internal/source-text.js';
-import { LocalError, type CallerPath } from '../../../errors/index.js';
+import { LocalError } from '../../../errors/index.js';
 import type { Mutable } from '../../shared/authored-object.js';
 import { invalidRequest } from '../../shared/invalid-request.js';
 import { parseArgvJson, parseDuration } from '../../shared/authoring-parsing.js';
@@ -40,13 +40,42 @@ import {
 const fieldIsProvided = (value: AgentAddFields[keyof AgentAddFields]): boolean =>
   value !== undefined && (!Array.isArray(value) || value.length > 0);
 
+const flagOf = (field: keyof AgentAddFields): `--${string}` => `--${AGENT_ADD_FLAGS[field]}`;
+
+/** The flags that name a command to start. */
+const COMMAND_SELECTORS = new Set<keyof AgentAddFields>([
+  'argvJson',
+  'nativeCommand',
+  'backgroundCommand',
+  'jsonlCommand',
+]);
+
+/** Says which transport takes a flag that the chosen one does not. */
+const incompatibleFieldHint = (
+  field: keyof AgentAddFields,
+  selected: TransportSelection,
+): string => {
+  const owners = TRANSPORT_SELECTORS.filter(([, transport]) =>
+    TRANSPORT_AUTHORING_FIELDS[transport].has(field),
+  ).map(([selector]) => selector);
+
+  const flags = new Intl.ListFormat('en', { type: 'disjunction' }).format(owners.map(flagOf));
+
+  if (owners.every((owner) => COMMAND_SELECTORS.has(owner)))
+    return `${flagOf(field)} needs an agent that is a command. Add it with ${flags}, or leave ${flagOf(field)} out.`;
+
+  return selected === 'native_http'
+    ? '--native-http takes no mapping. Use attest agent import --type curl.'
+    : `${flagOf(field)} works with ${flags}.`;
+};
+
 /** Rejects every flag that the selected transport would otherwise silently discard. */
 const assertApplicableAuthoringFlags = Effect.fn('assertApplicableAuthoringFlags')(function* (
   fields: AgentAddFields,
   selected: TransportSelection,
 ) {
   const allowed = TRANSPORT_AUTHORING_FIELDS[selected];
-  const incompatibleOptions: CallerPath[] = [];
+  const incompatibleFields: (keyof AgentAddFields)[] = [];
 
   // SAFETY: AGENT_ADD_FLAGS lists exactly the authored AgentAddFields keys.
   for (const field of Object.keys(AGENT_ADD_FLAGS) as (keyof AgentAddFields)[]) {
@@ -55,22 +84,25 @@ const assertApplicableAuthoringFlags = Effect.fn('assertApplicableAuthoringFlags
       !COMMON_AUTHORING_FIELDS.has(field) &&
       !allowed.has(field)
     ) {
-      incompatibleOptions.push(`--${AGENT_ADD_FLAGS[field]}`);
+      incompatibleFields.push(field);
     }
   }
 
-  if (incompatibleOptions.length > 0) {
-    incompatibleOptions.sort();
+  if (incompatibleFields.length > 0) {
+    const incompatibleOptions = incompatibleFields.map(flagOf).toSorted();
+
+    const chosen = TRANSPORT_SELECTORS.find(
+      ([field, transport]) => transport === selected && fields[field] !== undefined,
+    )?.[0];
 
     return yield* new LocalError(
       'cli_usage',
-      `Options ${incompatibleOptions.join(', ')} are not valid for this transport.`,
+      `${chosen === undefined ? 'This transport' : flagOf(chosen)} does not take ${incompatibleOptions.join(', ')}.`,
       {
         path: incompatibleOptions[0],
-        hint:
-          selected === 'native_http'
-            ? '--native-http takes no mapping. Use attest agent import --type curl.'
-            : 'Remove the incompatible options or select the transport that owns them.',
+        hint: [
+          ...new Set(incompatibleFields.map((field) => incompatibleFieldHint(field, selected))),
+        ].join('\n'),
         details: { incompatible_options: incompatibleOptions },
       },
     );
@@ -92,7 +124,7 @@ const assertApplicableAuthoringFlags = Effect.fn('assertApplicableAuthoringFlags
   }
 });
 
-/** Builds the one readiness probe a background agent was given. */
+/** Builds the one readiness check a background agent was given. */
 const backgroundReadiness = Effect.fn('backgroundReadiness')(function* (
   fields: AgentAddFields,
 ): Effect.fn.Return<
@@ -288,7 +320,6 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
       selections.length === 0 ? 'cli_missing_input' : 'cli_usage',
       'Select exactly one agent transport.',
       {
-        path: '--argv-json',
         hint: 'Pass one of `--argv-json`, `--native-command`, `--native-http`, `--background-command`, `--jsonl-command`, `--stream-url`, `--websocket-url`, or `--callback-trigger-url`.',
         details: {
           selected_transports: selections,
@@ -310,7 +341,7 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
   const headers =
     fields.headerEnv === undefined || fields.headerEnv.length === 0
       ? {}
-      : { headers: yield* parseSecretBindings(fields.headerEnv, '--header-env') };
+      : { headers: yield* parseSecretBindings(fields.headerEnv, { path: '--header-env' }) };
 
   let transport: AgentResource['transport'];
 
@@ -399,7 +430,7 @@ const createAgentResource = Effect.fn('createAgentResource')(function* (fields: 
     if (readiness.length !== 1 || fields.invokeUrl === undefined) {
       return yield* new LocalError(
         'cli_missing_input',
-        'Background agents require invoke URL and exactly one readiness probe.',
+        'A background agent needs an invoke URL and exactly one readiness check.',
         {
           path: '--invoke-url',
           hint: 'Pass --invoke-url plus one of --readiness-http, --readiness-tcp, or --readiness-stderr.',

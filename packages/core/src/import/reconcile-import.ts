@@ -46,8 +46,8 @@ const identityDiagnostics = (rows: readonly NormalizedImportRow[]): ImportDiagno
   );
 
 /**
- * Applies the conflict policy to the target's existing cases. Matching is by id first,
- * then by content. Existing cases absent from the source are never deleted.
+ * Applies the conflict policy to the target's existing cases. A record matches by its id. One
+ * without an id or key of its own also matches by content. Existing cases absent from the source are never deleted.
  */
 const reconcileRows = (deduped: DedupedRows, request: TabularImportRequest): ReconciledImport => {
   const conflict = request.onConflict ?? 'error';
@@ -92,7 +92,10 @@ const reconcileRows = (deduped: DedupedRows, request: TabularImportRequest): Rec
     const idMatch = entries.find(({ testCase }) => testCase.id === row.case.id);
 
     const match =
-      idMatch ?? entries.find(({ fingerprint }) => fingerprint === row.contentFingerprint);
+      idMatch ??
+      (row.identitySource === 'content'
+        ? entries.find(({ fingerprint }) => fingerprint === row.contentFingerprint)
+        : undefined);
 
     if (match === undefined) {
       entries.push({ testCase: row.case, fingerprint: row.contentFingerprint });

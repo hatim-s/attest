@@ -104,22 +104,6 @@ const runMetricTestCommand = Effect.fn('runMetricTestCommand')(function* (
 
   const passed = evaluation.status === 'evaluated' ? evaluation.pass : false;
 
-  if (passed !== fixture.expected_pass) {
-    return yield* new LocalError(
-      'metric_fixture_mismatch',
-      'Metric result did not match the fixture.',
-      {
-        path: '<metric-id>',
-        hint: 'Inspect the deterministic evaluation and repair the metric or expected_pass value.',
-        details: {
-          actual_pass: passed,
-          expected_pass: fixture.expected_pass,
-          evaluation: redacted,
-        },
-      },
-    );
-  }
-
   return {
     operation: 'metric-test' as const,
     projectHashBefore: loaded.projectHash,
@@ -129,7 +113,9 @@ const runMetricTestCommand = Effect.fn('runMetricTestCommand')(function* (
       kind: metric.definition.kind,
       fixture_valid: true as const,
       executed: true as const,
+      matched: passed === fixture.expected_pass,
       expected_pass: fixture.expected_pass,
+      actual_pass: passed,
       evaluation: redacted,
     },
   };

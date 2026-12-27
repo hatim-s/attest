@@ -29,6 +29,16 @@ class CurlImportError extends Error {
   }
 }
 
+/** Parser diagnostics a user can fix by re-entering `--map-body` values. */
+const CURL_MAPPING_DIAGNOSTICS: ReadonlySet<string> = new Set([
+  'invalid_form_target',
+  'invalid_input_pointer',
+  'invalid_target_pointer',
+  'missing_body',
+  'missing_target_pointer',
+  'raw_body_mapping',
+]);
+
 const SHELL_WORDS_MESSAGES = {
   shell_control: 'The cURL input contains shell control syntax.',
   shell_expansion: 'The cURL input contains shell expansion.',
@@ -58,4 +68,10 @@ const optionValue = (tokens: readonly string[], index: number, flag: string): st
   return value;
 };
 
-export { CurlImportError, optionValue, tokenizeCurl, type UnboundCurlCredential };
+export {
+  CURL_MAPPING_DIAGNOSTICS,
+  CurlImportError,
+  optionValue,
+  tokenizeCurl,
+  type UnboundCurlCredential,
+};

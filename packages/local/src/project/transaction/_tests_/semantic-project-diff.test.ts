@@ -95,4 +95,35 @@ describe('semantic project candidates', () => {
     expect(rendered).toContain('/name');
     expect(rendered).not.toContain('Sensitive authored value');
   });
+
+  it('reports a rename without detaching or attaching what moved with it', async () => {
+    const root = await createProject();
+    const loaded = valueFromExit(await Effect.runPromiseExit(loadProject({ project: root })));
+    const candidate = candidateFromLoadedProject(loaded);
+
+    const tests = candidate.tests.map((entry) => ({
+      ...entry,
+      id: entry.id === 'refund' ? 'returns' : entry.id,
+      datasets: entry.datasets.map(() => ({ dataset_id: 'returned' })),
+    }));
+
+    const datasets = candidate.datasets.map((dataset) => ({
+      ...dataset,
+      metadata: { ...dataset.metadata, id: 'returned' },
+    }));
+
+    const { project } = prepareProjectCandidate({ ...candidate, datasets, tests });
+
+    const { operations } = createSemanticProjectDiff(loaded, project, {
+      renames: [
+        { type: 'test', from: 'refund', to: 'returns' },
+        { type: 'dataset', from: 'refunds', to: 'returned' },
+      ],
+    });
+
+    expect(operations).toMatchObject([
+      { op: 'rename', previous_id: 'refunds', references_added: [], references_removed: [] },
+      { op: 'rename', previous_id: 'refund', references_added: [], references_removed: [] },
+    ]);
+  });
 });

@@ -274,7 +274,17 @@ it('compares a run with the baseline it was given', async () => {
   expect(printed).toContain(
     `Compared with ${baseline}: 1 regressed, 0 fixed\n  regressed: first/answer\n`,
   );
-  expect(printed).not.toContain('Compare with a baseline run');
+  expect(printed).not.toContain('--baseline latest');
+
+  const compared = await runCommand(root, ['diff', baseline, 'latest']);
+  expect(compared.output.join('\n')).toMatch(
+    /^Diff \w{26} → \w{26}: 1 regressed, 0 fixed\n {2}regressed: first\/answer\n {2}pass rate/u,
+  );
+
+  const same = await runJson(root, ['diff', 'latest', 'latest']);
+  expect(same.document).toMatchObject({
+    error: { code: 'cli_usage', path: '<candidate-run-id>' },
+  });
 
   await writeFile(join(root, 'agent.mjs'), 'process.exit(1);');
   const errored = await runJson(root, ['eval', 'run', 'first', '--baseline', baseline]);
@@ -292,6 +302,20 @@ it('compares a run with the baseline it was given', async () => {
   });
 }, 60_000);
 
+it('shows the sample and its seed, which repeat the run', async () => {
+  const root = await createAnswerProject();
+  const argv = ['eval', 'run', '--all', '--sample', '1', '--seed', 'monday'];
+  await runJson(root, argv);
+  const sample = { count: 1, seed: 'monday', algorithm: 'hash-rank-v1' };
+
+  expect((await runJson(root, ['show', 'run', 'latest'])).document).toMatchObject({
+    result: { resource: { selection: { selected_cases: 1, sample } } },
+  });
+  expect((await runCommand(root, ['show', 'run', 'latest'])).output.join('\n')).toContain(
+    '  sample: 1 case, seed monday',
+  );
+});
+
 it('says which field is too long', async () => {
   const root = await createAnswerProject();
   const long = 'a'.repeat(201);
@@ -299,7 +323,7 @@ it('says which field is too long', async () => {
   const added = await runCommand(root, ['test', 'case', 'add', 'first', long, '--input', '1']);
 
   expect(added.exitCode).toBe(2);
-  expect(added.errors.join('\n')).toContain('/case/id: must have at most 200 characters');
+  expect(added.errors.join('\n')).toContain('<case-id>: must have at most 200 characters');
 
   await writeFile(join(root, 'long.json'), JSON.stringify([{ id: long, input: 1 }]));
 
@@ -307,12 +331,22 @@ it('says which field is too long', async () => {
     ...['test', 'dataset', 'import', 'first', './long.json', '--as', 'long'],
   ]);
 
-  expect(imported.exitCode).toBe(1);
+  expect(imported.exitCode).toBe(2);
   expect(imported.errors.join('\n')).toContain('must have at most 200 characters');
 
-  const seeded = await runCommand(root, ['eval', 'run', 'first', '--sample', '1', '--seed', long]);
-  expect(seeded.exitCode).toBe(2);
-  expect(seeded.errors.join('\n')).toContain('`--seed` must have at most 200 characters.');
+  for (const [flag, value] of [
+    ['--seed', long],
+    ['--concurrency', '9999'],
+    ['--junit', ''],
+  ] as const) {
+    const run = await runJson(root, ['eval', 'run', 'first', '--sample', '1', flag, value]);
+
+    expect(run.document).toMatchObject({ error: { code: 'cli_usage', path: flag } });
+    expect(run.document).toHaveProperty(
+      'error.message',
+      expect.stringMatching(new RegExp(`^${flag} is not valid: `, 'u')),
+    );
+  }
 }, 60_000);
 
 it('names the option or command a usage error was probably after', async () => {

@@ -8,26 +8,7 @@ import type { TabularImportResult } from '@attest/core';
 
 import type { ProjectMutationRequest } from '../../project/transaction/index.js';
 
-type TestAuthoringCommand = Extract<
-  CommandRequest,
-  {
-    command:
-      | 'test.add'
-      | 'test.edit'
-      | 'test.case.add'
-      | 'test.case.import'
-      | 'test.case.remove'
-      | 'test.case.rename'
-      | 'test.dataset.add'
-      | 'test.dataset.attach'
-      | 'test.dataset.detach'
-      | 'test.dataset.import'
-      | 'test.dataset.remove'
-      | 'test.dataset.rename'
-      | 'test.remove'
-      | 'test.rename';
-  }
->;
+type TestAuthoringCommand = Extract<CommandRequest, { command: `test.${string}` }>;
 
 /** The request of one test command. */
 type TestRequest<Command extends TestAuthoringCommand['command']> = Extract<

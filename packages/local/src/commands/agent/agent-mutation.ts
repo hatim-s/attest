@@ -180,6 +180,9 @@ const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
   return { notes, warnings };
 });
 
+const describePointer = (pointer: string): string =>
+  pointer === '' ? 'the whole' : `the \`${pointer}\` field`;
+
 /** Adds a validated agent to the candidate shared by add and import commands. */
 const saveAgentResource = Effect.fn('saveAgentResource')(function* (
   options: AgentMutationCommandOptions<AgentRequest<'agent.add' | 'agent.import'>>,
@@ -216,8 +219,20 @@ const saveAgentResource = Effect.fn('saveAgentResource')(function* (
       'Case input goes to stdin as text for strings and as JSON for other values.',
     );
 
+  // The import fills in `/answer` when no pointer was given, so the result says what it reads.
+  if (
+    (transport.kind === 'http' || transport.kind === 'polling') &&
+    request.command === 'agent.import'
+  )
+    startup.notes.push(
+      `The answer is read from ${describePointer(transport.extraction.result_pointer)} of the reply. To change it, import again with --response-pointer and --replace.`,
+    );
+
   const warnings = [...importWarnings, ...startup.warnings];
-  const mappingWarning = caseInputMappingWarning(transport);
+
+  const mappingWarning = caseInputMappingWarning(transport, {
+    imported: request.command === 'agent.import',
+  });
 
   if (mappingWarning !== undefined)
     warnings.push({ code: 'case_input_not_mapped', message: mappingWarning });

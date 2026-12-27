@@ -352,8 +352,8 @@ describe('metric commands', { timeout: 30_000 }, () => {
     const mismatch = await runJson(root, ['metric', 'test', 'exact', '--fixture', mismatchPath]);
     expect(mismatch.exitCode).toBe(1);
     expect(mismatch.document).toMatchObject({
-      ok: false,
-      error: { code: 'metric_fixture_mismatch' },
+      ok: true,
+      result: { matched: false, actual_pass: false, expected_pass: true },
     });
   });
 
@@ -428,7 +428,7 @@ describe('metric commands', { timeout: 30_000 }, () => {
       JSON.stringify({ accessToken: secret }),
     ]);
 
-    expect(rejected.exitCode).toBe(1);
+    expect(rejected.exitCode).toBe(2);
     expect(rejected.document).toMatchObject({ ok: false, error: { code: 'project_invalid' } });
     expect(rejected.output.join('\n')).not.toContain(secret);
   });

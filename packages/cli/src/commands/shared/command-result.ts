@@ -52,6 +52,7 @@ const renderWarning = ({ hint, message }: CliWarning): string[] => [
 const MUTATION_VERBS = new Map([
   ['add', ['add', 'Added']],
   ['import', ['import', 'Imported']],
+  ['replace', ['replace', 'Replaced']],
   ['remove', ['remove', 'Removed']],
   ['rename', ['rename', 'Renamed']],
   ['attach', ['attach', 'Attached']],
@@ -60,10 +61,19 @@ const MUTATION_VERBS = new Map([
   ['sync', ['sync', 'Synced']],
 ]);
 
+/** `add --replace` and `import --replace` find the agent or metric in the project already. */
+const isReplacement = (verb: string, { operations, resource }: ChangeResult): boolean =>
+  ['add', 'import'].includes(verb) &&
+  ['agent', 'metric'].includes(resource.type) &&
+  !operations.some(({ op }) => op === 'add');
+
 /** Says what happened to which resource, such as `Renamed agent bot to helper.` */
-const mutationHeader = (command: string, { dry_run, operations, resource }: ChangeResult) => {
+const mutationHeader = (command: string, result: ChangeResult) => {
+  const { dry_run, operations, resource } = result;
+  const verb = command.slice(command.lastIndexOf('.') + 1);
+
   const [planned = 'update', done = 'Updated'] =
-    MUTATION_VERBS.get(command.slice(command.lastIndexOf('.') + 1)) ?? [];
+    MUTATION_VERBS.get(isReplacement(verb, result) ? 'replace' : verb) ?? [];
 
   const previousId = operations.find(
     (operation) => operation.resource.id === resource.id && operation.op === 'rename',
@@ -193,11 +203,11 @@ const renderShownResource = (result: ResourceShowResult): string => {
   }
 };
 
-/** Bounds a human probe preview while leaving the structured response intact. */
-const shortenProbeText = (text: string): string =>
+/** Shortens an agent's text for a person. JSON output keeps all of it. */
+const shortenPreview = (text: string): string =>
   text.length > 400 ? `${text.slice(0, 400)} [truncated]` : text;
 
-/** Shows the response and warnings from a connection test. */
+/** Shows the answer and warnings of `agent test`. */
 const renderAgentTestResult = ({
   agent_id: agentId,
   recorded_run_id: recordedRunId,
@@ -208,14 +218,14 @@ const renderAgentTestResult = ({
     response.error !== undefined
       ? [
           `Agent ${agentId} returned an error response.`,
-          `Agent error: ${shortenProbeText(JSON.stringify(response.error.message))}`,
+          `Agent error: ${shortenPreview(JSON.stringify(response.error.message))}`,
         ]
       : [
-          `Agent ${agentId} passed the connection test.`,
-          `Output: ${shortenProbeText(JSON.stringify(response.output))}`,
+          `Agent ${agentId} passed the test.`,
+          `Output: ${shortenPreview(JSON.stringify(response.output))}`,
         ];
 
-  for (const warning of warnings) lines.push(`Warning: ${shortenProbeText(warning.message)}`);
+  for (const warning of warnings) lines.push(`Warning: ${shortenPreview(warning.message)}`);
 
   if (recordedRunId !== undefined) lines.push(`Recorded run: ${recordedRunId}`);
 
@@ -273,9 +283,16 @@ const renderHumanCommandResult = (
     case 'metric-test': {
       const result = commandResult.result;
 
-      return result.executed
+      if (!result.executed)
+        return `Metric ${result.metric_id} fixture is valid; ${result.kind} execution was not started.`;
+
+      return result.matched
         ? `Metric ${result.metric_id} matched expected_pass=${result.expected_pass}.`
-        : `Metric ${result.metric_id} fixture is valid; ${result.kind} execution was not started.`;
+        : [
+            `Metric ${result.metric_id} did not match expected_pass=${result.expected_pass}.`,
+            `Evaluation: ${toTerminalLine(JSON.stringify(result.evaluation))}`,
+            'Repair the metric, or the expected_pass value of the fixture.',
+          ].join('\n');
     }
 
     case 'mutation':

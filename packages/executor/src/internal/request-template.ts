@@ -20,7 +20,10 @@ const placeholderValue = (
   { slot, root, pointer }: RequestPlaceholder,
 ): JsonValue => {
   if (request === undefined)
-    throw new AgentInvocationError('invalid_envelope', `${slot} cannot be used outside a case.`);
+    throw new AgentInvocationError(
+      'input_mapping_failed',
+      `${slot} cannot be used outside a case.`,
+    );
 
   // The JSON form includes any request extensions the agent receives.
   const value = readJsonPointer(
@@ -30,7 +33,7 @@ const placeholderValue = (
 
   if (value === undefined) {
     const document = root === 'input' ? 'the case input' : 'the case request';
-    throw new AgentInvocationError('invalid_envelope', `${slot} found nothing in ${document}.`);
+    throw new AgentInvocationError('input_mapping_failed', `${slot} found nothing in ${document}.`);
   }
 
   return value;
@@ -50,7 +53,7 @@ const interpolateRequestText = (
 
     if (!allowStructured && !isString(value) && !isNumber(value) && !isBoolean(value))
       throw new AgentInvocationError(
-        'invalid_envelope',
+        'input_mapping_failed',
         `${placeholder.slot} must resolve to a JSON string, number, or boolean when interpolated in text.`,
       );
 

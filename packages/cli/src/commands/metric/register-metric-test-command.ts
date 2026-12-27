@@ -68,6 +68,8 @@ const registerMetricTestCommand = (metric: Command, context: CommandContext): vo
           });
 
           context.io.output(renderCommandResult('metric.test', outputFormat(options), result));
+
+          return result.result.executed && !result.result.matched ? 1 : 0;
         }),
         { cancellation: 'owned' },
       ),

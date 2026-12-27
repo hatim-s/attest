@@ -11,6 +11,17 @@ import { CurlImportError } from './curl-tokenizer.js';
 
 type CurlPlaceholderMapping = { inputPointer: string; targetPointer: string };
 
+/** Most body fields a hint names. */
+const LISTED_FIELD_LIMIT = 10;
+
+const listBodyFields = (names: readonly string[]): string =>
+  names.length === 0
+    ? 'The body in the cURL file has no named fields.'
+    : `Its fields are ${names
+        .slice(0, LISTED_FIELD_LIMIT)
+        .map((name) => `/${escapeJsonPointerSegment(name)}`)
+        .join(', ')}${names.length > LISTED_FIELD_LIMIT ? ' and others' : ''}.`;
+
 /** Replaces one existing JSON target with a typed input placeholder and never creates guessed paths. */
 // BOUNDARY: CLI placeholder mappings address imported curl JSON; validate pointer syntax and own-container paths before writing.
 const applyPlaceholder = (body: JsonValue, mapping: CurlPlaceholderMapping): JsonValue => {
@@ -40,9 +51,11 @@ const applyPlaceholder = (body: JsonValue, mapping: CurlPlaceholderMapping): Jso
       return { ...value, [token]: replace(value[token]!, depth + 1) };
     }
 
-    throw new CurlImportError('A cURL body mapping target does not exist.', [
-      'missing_target_pointer',
-    ]);
+    throw new CurlImportError(
+      `The request body has no field ${mapping.targetPointer}.`,
+      ['missing_target_pointer'],
+      { hint: listBodyFields(Object.keys(isJsonObject(body) ? body : {})) },
+    );
   };
 
   return replace(body, 0);
@@ -60,9 +73,11 @@ const mapFormBody = (
     const tokens = parseJsonPointer(mapping.targetPointer) ?? [];
 
     if (tokens.length !== 1 || !form.has(tokens[0]!) || form.getAll(tokens[0]!).length !== 1) {
-      throw new CurlImportError('A form body mapping target is missing or ambiguous.', [
-        'invalid_form_target',
-      ]);
+      throw new CurlImportError(
+        `The form body does not have the field ${mapping.targetPointer} exactly once.`,
+        ['invalid_form_target'],
+        { hint: listBodyFields([...new Set(form.keys())]) },
+      );
     }
 
     form.set(tokens[0]!, `{{input${mapping.inputPointer}}}`);

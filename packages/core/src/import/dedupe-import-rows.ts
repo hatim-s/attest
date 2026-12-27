@@ -27,9 +27,14 @@ const basisValue = (row: NormalizedImportRow, basis: ImportDedupePolicy): string
   }
 };
 
+/** Whether the content is what tells one of the rows from the other. */
+const isContentIdentity = (...rows: readonly NormalizedImportRow[]): boolean =>
+  rows.some(({ identitySource }) => identitySource === 'content');
+
 /**
  * Removes within-import duplicates. The selected `dedupe` basis keeps the first row and records a
  * skip; a duplicate on any other basis is an error, because silently dropping it would lose data.
+ * Two rows with their own ids or keys are two cases, even when their content is the same.
  */
 const dedupeImportRows = (
   rows: readonly NormalizedImportRow[],
@@ -81,7 +86,7 @@ const dedupeImportRows = (
     for (const basis of DEDUPE_BASES) {
       const prior = priorFor(basis);
 
-      if (prior !== undefined) {
+      if (prior !== undefined && (basis !== 'content' || isContentIdentity(prior.row, row))) {
         diagnostics.push(
           importDiagnostic({
             code: `duplicate_${basis}`,

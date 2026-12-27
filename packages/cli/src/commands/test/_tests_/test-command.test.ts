@@ -405,7 +405,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       'absent',
     ]);
 
-    expect(missing.exitCode).toBe(1);
+    expect(missing.exitCode).toBe(2);
     expect(parseWithSchemaSync(cliResultSchema, JSON.parse(missing.output[0] ?? ''))).toMatchObject(
       {
         ok: false,
@@ -448,7 +448,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       }),
     });
 
-    expect(removed.exitCode).toBe(1);
+    expect(removed.exitCode).toBe(2);
     expect(promptCount).toBe(0);
     expect(removed.errors.join('\n')).toContain('attest test dataset detach refund refunds');
   });
@@ -515,10 +515,10 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       'folder=topic',
     ]);
 
-    expect(imported.exitCode).toBe(1);
+    expect(imported.exitCode).toBe(2);
     const rendered = imported.errors.join('\n');
     expect(rendered).toContain('row 2, topic to /folder: ');
-    expect(rendered).toContain('row 2, /input: Missing key.');
+    expect(rendered).toContain('row 2, /input: Missing key');
     expect(rendered).not.toContain('private-prompt');
   });
 

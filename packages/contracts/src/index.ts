@@ -214,6 +214,7 @@ export type {
   CliErrorDefinition,
   CliEvent,
   CliExitCode,
+  CliFailureExitCode,
   CliFailureResult,
   CliHelp,
   CliResult,
@@ -247,6 +248,7 @@ export {
   invocationDiagnosticsSchema,
   storyTurnReceiptsSchema,
   invocationErrorCodeSchema,
+  isPermanentInvocationError,
   warningCodeSchema,
 } from './eval/execution.js';
 
@@ -372,5 +374,5 @@ export {
   mapsInput,
   hasUnknownRequestPlaceholder,
   type RequestPlaceholder,
-  hasCaseInputPlaceholder,
+  caseInputPointers,
 } from './agent/request-placeholders.js';

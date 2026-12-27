@@ -28,7 +28,7 @@ type AgentTestInputOptions = {
   workingDirectory: string;
 };
 
-/** Reads the probe input from `--input` or `--input-file`; with neither, the input is `{}`. */
+/** Reads the test input from `--input` or `--input-file`; with neither, the input is `{}`. */
 const readAgentTestInput = Effect.fn('readAgentTestInput')(function* (
   options: AgentTestInputOptions,
 ): Effect.fn.Return<JsonValue, LocalError> {
@@ -52,7 +52,7 @@ const readAgentTestInput = Effect.fn('readAgentTestInput')(function* (
   return options.input === undefined ? {} : yield* readValueFlag(options.input, '--input');
 });
 
-/** Probes one adapter, finalizing recorded evidence before the store owner closes. */
+/** Tests one agent, finalizing recorded evidence before the store owner closes. */
 const runAgentTestCommand = Effect.fn('runAgentTestCommand')(function* (
   options: AgentTestCommandOptions,
 ) {

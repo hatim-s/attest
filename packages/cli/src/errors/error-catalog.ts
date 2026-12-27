@@ -120,7 +120,7 @@ const CLI_ERROR_DEFINITIONS = {
     meaning: 'Project initialization would replace an existing file.',
     likely_causes: ['The target directory already contains a generated path.'],
     retryable: false,
-    exit_code: 1,
+    exit_code: 2,
     repairs: ['Choose an empty directory or explicitly allow replacement.'],
   },
   init_failed: {
@@ -144,13 +144,6 @@ const CLI_ERROR_DEFINITIONS = {
     exit_code: 4,
     repairs: ['Run `attest agent test <agent-id>` and repair the reported transport failure.'],
   },
-  metric_fixture_mismatch: {
-    meaning: 'A metric result did not match the local fixture expectation.',
-    likely_causes: ['The metric behavior or the fixture expected verdict is incorrect.'],
-    retryable: false,
-    exit_code: 1,
-    repairs: ['Inspect the metric evidence and update either the metric or fixture expectation.'],
-  },
   metric_infrastructure_failed: {
     meaning: 'A metric could not execute at the infrastructure boundary.',
     likely_causes: ['A judge provider, executable metric, or HTTP metric was unavailable.'],
@@ -162,7 +155,7 @@ const CLI_ERROR_DEFINITIONS = {
     meaning: 'The requested output path already exists.',
     likely_causes: ['The command refuses to replace an artifact by default.'],
     retryable: false,
-    exit_code: 1,
+    exit_code: 2,
     repairs: ['Choose another output path or explicitly allow replacement.'],
   },
   output_write_failed: {
@@ -183,7 +176,7 @@ const CLI_ERROR_DEFINITIONS = {
     meaning: 'The discovered project contains invalid authored data.',
     likely_causes: ['A resource schema, path, hash, or cross-reference check failed.'],
     retryable: false,
-    exit_code: 1,
+    exit_code: 2,
     repairs: ['Fix every source-addressed project diagnostic and rerun the command.'],
   },
   project_lock_stale: {
@@ -204,14 +197,14 @@ const CLI_ERROR_DEFINITIONS = {
     meaning: 'No project manifest was discovered within the allowed boundaries.',
     likely_causes: ['The command is outside a project or the explicit project path is incorrect.'],
     retryable: false,
-    exit_code: 1,
+    exit_code: 2,
     repairs: ['Run from a project or pass the correct `--project <path>`.'],
   },
   project_read_failed: {
     meaning: 'A discovered project resource could not be read.',
     likely_causes: ['A project file is missing, unreadable, or changed during loading.'],
     retryable: false,
-    exit_code: 1,
+    exit_code: 2,
     repairs: ['Restore the reported project file and verify its permissions.'],
   },
   project_recovery_required: {
@@ -249,7 +242,7 @@ const CLI_ERROR_DEFINITIONS = {
       'projects.json grants access to other users; Attest writes it with mode 0600.',
     ],
     retryable: false,
-    exit_code: 1,
+    exit_code: 2,
     repairs: ['Fix or delete the registry file, then run `attest project register <dir>` again.'],
   },
   registry_write_failed: {
@@ -268,7 +261,7 @@ const CLI_ERROR_DEFINITIONS = {
     meaning: 'The requested project resource or local run does not exist.',
     likely_causes: ['The id is incorrect or the resource was removed.'],
     retryable: false,
-    exit_code: 1,
+    exit_code: 2,
     repairs: ['List the resource collection and retry with an available id.'],
   },
   run_failed: {
@@ -282,7 +275,7 @@ const CLI_ERROR_DEFINITIONS = {
     meaning: 'Trace conversion could not produce a valid Attest trace.',
     likely_causes: ['The input is malformed, ambiguous, or contains no selected trace.'],
     retryable: false,
-    exit_code: 1,
+    exit_code: 2,
     repairs: [
       'Validate the OTLP JSON and provide `--trace-id` when the input has multiple traces.',
     ],

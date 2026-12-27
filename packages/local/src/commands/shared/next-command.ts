@@ -1,5 +1,7 @@
 import type { ChangedResource, ProjectResources } from '@attest/contracts';
 
+import { agentTestCommand } from '../agent/authoring/case-input-mapping.js';
+
 /** What a test needs before it can report something: cases first, then a run. */
 const nextForTest = ({ tests, datasets }: ProjectResources, testId: string): string => {
   const test = tests.find(({ id }) => id === testId);
@@ -26,10 +28,12 @@ const nextCommand = (project: ProjectResources, resource: ChangedResource): stri
   switch (resource.type) {
     case 'project':
       return 'attest agent add --help';
-    case 'agent':
-      return agents.some(({ id }) => id === resource.id)
-        ? `attest agent test ${resource.id} --input hello`
-        : 'attest list agents';
+    case 'agent': {
+      const agent = agents.find(({ id }) => id === resource.id);
+
+      return agent === undefined ? 'attest list agents' : agentTestCommand(agent);
+    }
+
     case 'metric': {
       if (!metrics.some(({ id }) => id === resource.id)) return 'attest list metrics';
 

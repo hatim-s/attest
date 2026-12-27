@@ -7,6 +7,7 @@ import {
 } from '@attest/contracts';
 
 import { isImportCredentialName, isSensitiveFieldName } from '../../internal/redaction.js';
+import { shellWord } from '../shared/shell-word.js';
 import { CurlImportError } from './curl-tokenizer.js';
 
 /** Lowercase names the user chose to keep as literals with `--allow-literal`. */
@@ -16,10 +17,6 @@ const INPUT_PLACEHOLDER = /^\{\{input.*\}\}$/su;
 
 const allowedLiterals = (names: readonly string[] | undefined): AllowedLiterals =>
   new Set((names ?? []).map((name) => name.toLowerCase()));
-
-/** Quotes a flag value for a hint when the shell would split or expand it. */
-const flagValue = (value: string): string =>
-  /^[\w./~=-]+$/u.test(value) ? value : `'${value.replaceAll("'", String.raw`'\''`)}'`;
 
 /** Suggests a variable name for a captured header or query name: `X-Auth-Key` to `X_AUTH_KEY`. */
 const environmentNameFor = (name: string): string =>
@@ -49,7 +46,7 @@ const assertLiteralAllowed = (
   const isAllowed = allowed.has(name.toLowerCase());
 
   if (isAllowed && !alwaysRefused) return;
-  const binding = flagValue(`${name}=${environmentNameFor(name)}`);
+  const binding = shellWord(`${name}=${environmentNameFor(name)}`);
 
   const hints = [
     kind === 'header' && name.toLowerCase() === 'authorization' && /^bearer\s/iu.test(value)
@@ -58,7 +55,7 @@ const assertLiteralAllowed = (
   ];
 
   if (!alwaysRefused)
-    hints.push(`If it is not a secret, pass --allow-literal ${flagValue(name)} to keep it.`);
+    hints.push(`If it is not a secret, pass --allow-literal ${shellWord(name)} to keep it.`);
   else if (isAllowed) hints.push(`--allow-literal does not apply to this ${kind}.`);
 
   throw new CurlImportError(
@@ -106,12 +103,12 @@ const assertBodyFieldAllowed = (field: BodyField, allowed: AllowedLiterals): voi
       ]
     : [
         'A body field cannot read an environment variable. If it is a secret, delete the field and send the credential with --header-env NAME=VARIABLE.',
-        `If it is not a secret, pass --allow-literal ${flagValue(name)} to keep it.`,
+        `If it is not a secret, pass --allow-literal ${shellWord(name)} to keep it.`,
       ];
 
   // `--map-body` splits at the first `=`, so it cannot name a field that holds one.
   if (!alwaysRefused && pointer !== undefined && !pointer.includes('=')) {
-    const mapping = flagValue(`${pointer}=${pointer.slice(pointer.lastIndexOf('/'))}`);
+    const mapping = shellWord(`${pointer}=${pointer.slice(pointer.lastIndexOf('/'))}`);
     hints.push(`To fill it from the case input, pass --map-body ${mapping}.`);
   }
 

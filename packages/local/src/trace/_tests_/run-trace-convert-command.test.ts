@@ -107,7 +107,7 @@ describe('runTraceConvertCommand', () => {
           workingDirectory: directory,
         }),
       ),
-    ).rejects.toMatchObject({ code: 'output_exists' });
+    ).rejects.toMatchObject({ code: 'output_exists', path: '--output-file' });
   });
 
   it.each([

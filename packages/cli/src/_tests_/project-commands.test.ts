@@ -99,7 +99,7 @@ describe('project commands', () => {
     expect(stale.document).toMatchObject({ error: { code: 'project_changed' } });
     await unlink(join(root, 'attest/datasets/refunds.jsonl'));
     const half = await runCommand(root, ['project', 'sync', '--dry-run']);
-    expect(half.exitCode).toBe(1);
+    expect(half.exitCode).toBe(2);
     expect(half.errors.join('\n')).toContain(
       'attest/datasets/refunds.jsonl: Dataset file is missing.',
     );
@@ -219,7 +219,7 @@ describe('project commands', () => {
     await expect(access(join(parent, 'conflict'))).rejects.toBeDefined();
 
     const missing = await runJson(parent, ['project', 'validate', '--project', 'missing']);
-    expect(missing.exitCode).toBe(1);
+    expect(missing.exitCode).toBe(2);
     expect(missing.document).toMatchObject({
       ok: false,
       command: 'project.validate',
@@ -287,7 +287,7 @@ describe('project commands', () => {
       result: { resource: { id: 'support', name: 'Support' } },
     });
     const missing = await runJson(root, ['show', 'agent', 'missing']);
-    expect(missing.exitCode).toBe(1);
+    expect(missing.exitCode).toBe(2);
     expect(missing.document).toMatchObject({ error: { code: 'resource_not_found' } });
 
     for (const path of ['attest/agents/support.json', 'attest/metrics/correct.json']) {
@@ -302,7 +302,7 @@ describe('project commands', () => {
     }
 
     const validation = await runJson(root, ['project', 'validate']);
-    expect(validation.exitCode).toBe(1);
+    expect(validation.exitCode).toBe(2);
     expect(validation.output.join('')).not.toContain('must-not-render');
 
     if (validation.document.ok) throw new Error('Expected project validation failure.');
@@ -483,10 +483,39 @@ describe('project commands', () => {
     const external = await temporaryDirectory('attest-junit-output-');
     const path = join(external, 'report.xml');
 
-    const result = await runJson(root, ['eval', 'run', 'refund', '--junit', path]);
+    const result = await runCommand(root, ['eval', 'run', 'refund', '--junit', path]);
 
     expect(result.exitCode).toBe(0);
+    expect(result.output.join('\n')).toContain(`JUnit file: ${path}`);
     expect(await readFile(path, 'utf8')).toContain('<testsuite');
+  });
+
+  it('says what to do after a run whose cases cannot pass on a second try', async () => {
+    const root = await createFixtureProject({
+      kind: 'mapped_cli',
+      lifecycle: 'per_case',
+      argv: [process.execPath, '-e', '', '{{input/missing}}'],
+      stdout: 'text',
+    });
+
+    const { document, exitCode } = await runJson(root, [
+      'eval',
+      'run',
+      'refund',
+      '--junit',
+      'r.xml',
+    ]);
+
+    expect(exitCode).toBe(4);
+    expect(document).toMatchObject({
+      error: { code: 'run_failed', retryable: false, details: { junit_path: 'r.xml' } },
+    });
+    expect(document).toHaveProperty(
+      'error.hint',
+      expect.stringMatching(
+        /^Another run would fail the same way\. Run `attest show case \S+ --test refund --run \w{26}` /u,
+      ),
+    );
   });
 
   it('inspects runs without creating or changing project-local store files', async () => {

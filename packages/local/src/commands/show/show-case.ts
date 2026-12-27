@@ -18,6 +18,7 @@ import {
 import { LocalError } from '../../errors/index.js';
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
 import { missingRun, resolveRun } from '../run-store/resolve-run.js';
+import { shellWord } from '../shared/shell-word.js';
 import { summarizeTrace } from './summarize-trace.js';
 
 type CaseQuery = { id: string; runId?: string; testId?: string };
@@ -29,7 +30,7 @@ const missingCase = ({ id, testId }: CaseQuery, runId: string | undefined): Loca
     {
       path: '<id>',
       details: { case_id: id },
-      hint: `Run \`attest show run ${runId ?? 'latest'} --cases all\` to list the cases of a run.`,
+      hint: `Run \`attest show run ${shellWord(runId ?? 'latest')} --cases all\` to list the cases of a run.`,
     },
   );
 
@@ -48,7 +49,10 @@ const listTestIds = Effect.fn('listTestIds')(function* (store: RunStore) {
 });
 
 /** Finds the newest eval run that recorded the case, and every test it belongs to there. */
-const findNewestRun = Effect.fn('findNewestRun')(function* (store: RunStore, query: CaseQuery) {
+const findNewestRunWithCase = Effect.fn('findNewestRunWithCase')(function* (
+  store: RunStore,
+  query: CaseQuery,
+) {
   const testIds = query.testId === undefined ? yield* listTestIds(store) : [query.testId];
 
   const newest = yield* Effect.forEach(testIds, (testId) =>
@@ -94,7 +98,7 @@ const findInRun = Effect.fn('findInRun')(function* (
 const locateCase = Effect.fn('locateCase')(function* (store: RunStore, query: CaseQuery) {
   const { runId, testIds } =
     query.runId === undefined
-      ? yield* findNewestRun(store, query)
+      ? yield* findNewestRunWithCase(store, query)
       : yield* findInRun(store, { ...query, runId: query.runId });
 
   const [testId] = testIds;

@@ -6,11 +6,14 @@ import type { CommandRequest } from '@attest/contracts';
 import type { CurlImportFields } from '@attest/local/agent';
 import { Option, type Command } from 'commander';
 
+import { AttestCliError } from '../../errors/cli-error.js';
+import { optionFlag } from '../../errors/caller-path.js';
 import { setMutationHelp } from '../../help/command-help.js';
 import {
   addMutationOptions,
   collect,
   HELP_OPTION,
+  isSharedOption,
   mutationRequestFields,
   outputFormat,
   type MutationCliOptions,
@@ -35,6 +38,32 @@ type ImportOptions = MutationCliOptions &
     type?: 'curl' | 'json';
   };
 
+/** What a JSON import reads besides the options every command has. */
+const JSON_IMPORT_OPTIONS: ReadonlySet<string> = new Set(['type', 'as', 'name', 'replace']);
+
+/** Refuses the options that describe a cURL request, which a JSON agent file would ignore. */
+const assertJsonImportOptions = Effect.fn('assertJsonImportOptions')(function* (command: Command) {
+  const flags = command.options
+    .filter(
+      (option) =>
+        command.getOptionValueSource(option.attributeName()) === 'cli' &&
+        !isSharedOption(option) &&
+        !JSON_IMPORT_OPTIONS.has(option.name()),
+    )
+    .map(optionFlag);
+
+  if (flags.length === 0) return;
+
+  return yield* new AttestCliError(
+    'cli_usage',
+    `This source is read as JSON, which does not take ${flags.join(', ')}.`,
+    {
+      path: flags[0],
+      hint: 'Pass --type curl if the source holds a cURL command. A JSON agent file holds these settings itself.',
+    },
+  );
+});
+
 /** Guided imports re-ask for body mappings this many times before failing. */
 const MAX_IMPORT_ATTEMPTS = 3;
 
@@ -45,7 +74,12 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
     .description('Import one canonical JSON resource or safely mapped cURL request.')
     .argument('[source]', 'agent JSON file or URL, cURL file, or - for stdin')
     .optionsGroup('What to import:')
-    .addOption(new Option('--type <type>', 'import type').choices(['json', 'curl']))
+    .addOption(
+      new Option(
+        '--type <type>',
+        'what the source holds; without it, a .curl file is curl and anything else is json',
+      ).choices(['json', 'curl']),
+    )
     .option('--as <agent-id>', 'imported agent id')
     .optionsGroup('Secrets in a cURL request:')
     .option('--bearer-env <source>', 'read the bearer token from an environment variable')
@@ -67,7 +101,7 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
     .optionsGroup('Mapping the request and reply:')
     .option(
       '--map-body <target=input>',
-      'replace one JSON body pointer with an input pointer',
+      'body field to fill from the case input: /question= sends the whole input, /question=/name one field of it; repeatable',
       collect,
     )
     .addOption(
@@ -75,9 +109,12 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
         streamFormatSchema.literals,
       ),
     )
-    .option('--response-pointer <pointer>', 'foreign response result JSON Pointer')
-    .option('--error-pointer <pointer>', 'foreign response error JSON Pointer')
-    .option('--trace-pointer <pointer>', 'foreign response trace JSON Pointer')
+    .option(
+      '--response-pointer <pointer>',
+      'field of the reply that holds the answer (default /answer)',
+    )
+    .option('--error-pointer <pointer>', 'field of the reply that holds an error')
+    .option('--trace-pointer <pointer>', 'field of the reply that holds a trace')
     .option('--remote-job-id-pointer <pointer>', 'foreign response job-id evidence pointer')
     .optionsGroup('Polling:')
     .option('--poll-job-id-pointer <pointer>', 'submission job-id JSON Pointer')
@@ -162,6 +199,8 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
           );
 
           if ((options.type ?? (/\.curl$/iu.test(importSource) ? 'curl' : 'json')) === 'json') {
+            yield* assertJsonImportOptions(command);
+
             let request: Extract<CommandRequest, { command: 'agent.import' }> = {
               ...mutationRequestFields('agent.import', options),
               replace: options.replace,
@@ -221,9 +260,13 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
     );
 
   setMutationHelp(importCommand, {
+    constraints: [
+      'Fields are JSON pointers such as /question here. Only `attest agent add` takes {{input/question}}.',
+    ],
     examples: [
       'attest agent import ./agent.json --type json --as support',
-      'attest agent import request.curl --type curl --as support --map-body /prompt=/question --response-pointer /answer',
+      'attest agent import request.curl --as support --map-body /question=',
+      'attest agent import request.curl --as support --map-body /prompt=/question --response-pointer /reply/text',
       'attest agent import --from-json ./agent-import.json --output json',
     ],
     options: {

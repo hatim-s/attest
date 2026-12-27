@@ -406,9 +406,11 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
       bodyEncoding = 'raw';
     } else {
       if ((options.placeholders?.length ?? 0) > 0) {
-        throw new CurlImportError('Raw cURL bodies do not support JSON Pointer mappings.', [
-          'raw_body_mapping',
-        ]);
+        throw new CurlImportError(
+          '--map-body needs a JSON or form body, and this one is plain text.',
+          ['raw_body_mapping'],
+          { hint: 'Write {{input}} in the body of the cURL file where the case input belongs.' },
+        );
       }
 
       if (isSensitiveFieldName(rawBody)) {
@@ -431,7 +433,11 @@ const parseCurlCommand = (source: string, options: CurlParserOptions = {}): Pars
       bodyEncoding = 'raw';
     }
   } else if ((options.placeholders?.length ?? 0) > 0) {
-    throw new CurlImportError('Body mappings require a cURL body.', ['missing_body']);
+    throw new CurlImportError(
+      '--map-body needs a request body, and the cURL file has none.',
+      ['missing_body'],
+      { hint: 'Add the body to the cURL file with --json, or write {{input}} in its URL.' },
+    );
   }
 
   const resolvedMethod = method ?? (body === undefined ? 'GET' : 'POST');

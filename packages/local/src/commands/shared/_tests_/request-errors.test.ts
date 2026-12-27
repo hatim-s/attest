@@ -32,6 +32,20 @@ describe('request errors', () => {
     });
   });
 
+  it('says that a field does not belong instead of judging its value', () => {
+    const issues = [{ code: 'UnexpectedKey', message: 'Unexpected key' } as const];
+
+    const reject = (field: string, value: string) =>
+      invalidRequest({
+        command: 'eval.run',
+        document: { [field]: value },
+        issues: issues.map((issue) => ({ ...issue, path: [field] })),
+      });
+
+    expect(reject('test_id', 'smoke').message).toBe('/test_id is not a field of this request.');
+    expect(reject('run_id', 'latest').message).toBe('/run_id is not a field of this request.');
+  });
+
   it('suggests the closest existing id and lists at most ten', () => {
     const available = Array.from({ length: 12 }, (_, index) => `test-${index}`);
 

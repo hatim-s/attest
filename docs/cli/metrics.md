@@ -208,8 +208,9 @@ EOF
 attest metric test short-and-correct --fixture fixture.json
 ```
 
-The command exits 1 with `metric_fixture_mismatch` when the metric does not return `expected_pass`, and
-4 when the metric itself fails. `trace` may hold an `attest.trace` document, and `artifacts` a list of
+When the metric does not return `expected_pass`, the command exits 1 and shows what the metric saw. In
+JSON, `ok` is `true` and `result` has `matched: false`, `expected_pass`, `actual_pass` and the
+`evaluation`. When the metric itself fails, the command exits 4. `trace` may hold an `attest.trace` document, and `artifacts` a list of
 [inline artifacts](../specs/agent-contract.md#artifacts).
 
 ## Which metrics see secrets

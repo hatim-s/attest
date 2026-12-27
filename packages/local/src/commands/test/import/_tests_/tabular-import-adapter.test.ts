@@ -78,6 +78,19 @@ describe('runTabularImportAdapter', () => {
     expect(json.details).toMatchObject({ diagnostics: [{ row: 1 }, { row: 2 }] });
   });
 
+  it('names each problem with its place once, and each repair once in the hint', async () => {
+    const source = await writeSource('cases.csv', 'id,input\na,yes\nb\nc,no,x\n');
+    const error = await importFailure({ source });
+
+    expect(error.details).toMatchObject({
+      diagnostics: [
+        { location: 'row 3', message: 'CSV row has 1 fields but the header has 2.' },
+        { location: 'row 4', message: 'CSV row has 3 fields but the header has 2.' },
+      ],
+    });
+    expect(error.hint).toBe('Add or remove delimiters so every row matches the header width.');
+  });
+
   it('rejects malformed UTF-8 and oversized stdin without reading past the limit', async () => {
     const invalid = await importFailure({
       importOptions: { format: 'jsonl' },

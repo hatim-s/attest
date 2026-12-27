@@ -80,14 +80,14 @@ const prepareJUnitFile = Effect.fn('prepareJUnitFile')(function* (
     input: { path: storePath, kind: 'run store' },
   } as const;
 
-  const destination =
+  const outputPath =
     junitPathOrigin === 'flag'
       ? yield* resolveTypedOutputPath(workingDirectory, path, file)
       : yield* resolveProjectOutputPath(projectRoot, path, { ...file, flag: '--junit' });
 
-  yield* preflightOutputFile(destination, file);
+  yield* preflightOutputFile(outputPath, file);
 
-  return destination;
+  return { ...file, outputPath };
 });
 
 /** Runs one immutable snapshot through resolver, engine, adapters, store, artifacts, and events. */

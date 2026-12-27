@@ -306,7 +306,12 @@ describe('eval event conformance and sequencing', () => {
       parseWithSchema(evalFinalResultDataSchema, { exit_code: 1, result: failingSuccess }).ok,
     ).toBe(true);
 
-    for (const exit_code of [1, 2, 3, 4, 130] as const) {
+    // Exit 1 is for a run that was graded, so an error never takes it.
+    expect(
+      parseWithSchema(evalFinalResultDataSchema, { exit_code: 1, result: failedResult }).ok,
+    ).toBe(false);
+
+    for (const exit_code of [2, 3, 4, 130] as const) {
       const data = { exit_code, result: failedResult };
       expect(parseWithSchema(evalFinalResultDataSchema, data).ok).toBe(true);
       expect(

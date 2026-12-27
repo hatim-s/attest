@@ -65,9 +65,9 @@ The shortest path from nothing to a graded run:
 - `--output json` works on every command and prints one `attest.cli-result`, also for a usage error. It never asks a question.
 - Branch on `ok` and `error.code`, not on the message. `error.path` names the wrong input and `error.hint` the fix.
 - `--output` is always a format, never a file. `report` and `trace convert` write to `--output-file`, and `eval run` writes JUnit to `--junit`.
-- `--output jsonl` works only after `eval run`. Its last line is a `result` event with `data.exit_code`.
-- Exit codes: 0 passed, 1 a test failed or the project or an id is wrong, 2 wrong command line, 3 the project is busy, 4 a case could not be graded or something broke, 130 cancelled.
-- A run with failing cases is `ok: true` with exit 1. With exit 4 the run is in `error.details`. Both list `failing_cases` with a one-line `reason`.
+- `--output jsonl` works only with `eval run`. Its last line is a `result` event with `data.exit_code`.
+- Exit codes: 0 passed, 1 graded and did not pass, 2 wrong command line, project file or id, 3 the project is busy, 4 a case could not be graded or something broke, 130 cancelled.
+- Exit 1 always has `ok: true`. A run with failing cases has `result.verdict: "fail"`, and a metric that does not match its fixture has `result.matched: false`. With exit 4 the run is in `error.details`. Both list `failing_cases` with a one-line `reason`.
 - `attest show run latest --cases all --output json` returns every score. `attest show case <case-id> --output json` returns one case in full.
 - `latest` works in place of a run id.
 - `--dry-run` shows a change without writing. `--if-project-hash` stops if someone else changed the project. Removing something needs `--yes`.

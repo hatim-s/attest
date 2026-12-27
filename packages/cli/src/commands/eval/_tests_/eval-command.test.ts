@@ -397,7 +397,7 @@ describe('eval errors and no-write preflight', () => {
     {
       argv: ['eval', 'run', 'refund', '--concurrency', '100000', '--output', 'json'],
       code: 'cli_usage',
-      message: '`--concurrency` takes at most 256.',
+      message: '--concurrency is not valid: Expected a value less than or equal to 256.',
     },
   ])('emits stable $code for $message', async ({ argv, code, message }) => {
     const harness = await parse(argv);
@@ -492,7 +492,7 @@ describe('eval output and sequencing', () => {
       '[2] refund/delayed started.',
     ]);
     expect(harness.output.at(-1)).toContain(
-      `Next:\n  attest show run ${RUN_ID}\n  attest report ${RUN_ID}\n  attest web --no-open\nCompare with a baseline run:\n  attest diff <baseline-run-id> ${RUN_ID}`,
+      `Next:\n  attest show run ${RUN_ID}\n  attest report ${RUN_ID}\n  attest web --no-open\nTo compare the next run with this one, pass --baseline latest.`,
     );
     expect(harness.output.at(-1)).not.toContain('\n  attest diff\n');
     expect(harness.output.at(-1)?.split('\n').at(-1)).toBe('Result: PASS (exit 0)');
@@ -860,7 +860,7 @@ it.each(['credentials', 'project'] as const)(
       },
     );
 
-    expect(result.exitCode).toBe(failure === 'credentials' ? 2 : 1);
+    expect(result.exitCode).toBe(2);
     expect(run).not.toHaveBeenCalled();
     expect(parseWithSchemaSync(cliResultSchema, JSON.parse(result.output[0]!))).toMatchObject({
       ok: false,

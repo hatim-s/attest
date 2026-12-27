@@ -30,6 +30,17 @@ attest diff <baseline-run-id> <candidate-run-id>
 attest diff <baseline-run-id> latest --output json
 ```
 
+```text
+Diff 01ARZ3NDEKTSV4RRFFQ69G5FAV → 01BX5ZZKBKACTAV9WEVGEMMVRZ: 2 regressed, 1 fixed
+  regressed: faq/refund
+  regressed: faq/shipping
+  fixed: faq/hours
+  pass rate: 66.7% → 33.3%
+  added: 0
+  removed: 0
+  flaky suspects: 0
+```
+
 The JSON lists every case with its old and new verdict and the score of each metric:
 
 | `kind`                           | Baseline                | Candidate               |
@@ -40,7 +51,7 @@ The JSON lists every case with its old and new verdict and the score of each met
 | `added`, `removed`               | only in one of the runs | only in one of the runs |
 
 `diff` exits 0 also when cases regressed. If the runs selected different cases, Attest compares the ones
-they share and counts the others.
+they share and counts the others. Comparing a run with itself is an error.
 
 ## Compare two versions of an agent
 
@@ -76,8 +87,8 @@ attest eval run faq --sample 25 --seed review-42 --baseline latest
 ```
 
 Both runs use the same 25 cases, as long as the cases of the test stay the same. `sampled_cases` in the
-JSON result lists them. If you leave out the seed, Attest makes one. `attest eval run --output json`
-returns it in `result.selection.sample.seed`. `show run` does not repeat it.
+JSON result lists them. If you leave out the seed, Attest makes one. `attest show run <run-id>`
+prints it, and `attest eval run --output json` returns it in `result.selection.sample.seed`.
 
 ## Share a run
 

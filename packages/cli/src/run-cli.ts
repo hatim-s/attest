@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
-import { tryPromiseClassify, type CliExitCode } from '@attest/contracts';
+import { evalOutputModeSchema, tryPromiseClassify, type CliExitCode } from '@attest/contracts';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 
@@ -15,8 +15,19 @@ import { registerCloudCommands } from './commands/cloud/register-cloud-commands.
 import { registerEvalCommands } from './commands/eval/eval-command.js';
 import { renderEvalFailureEvent, renderEvalResultLine } from './commands/eval/eval-output.js';
 import { registerMetricCommands } from './commands/metric/register-metric-commands.js';
-import { registerProjectResourceCommands } from './commands/register-project-resource-commands.js';
-import { registerRootCommands } from './commands/register-root-commands.js';
+import {
+  registerListCommand,
+  registerProjectCommands,
+  registerSchemaCommands,
+} from './commands/register-project-resource-commands.js';
+import {
+  registerDiffCommand,
+  registerProtocolCommands,
+  registerReportCommand,
+  registerTraceCommands,
+  registerWebCommand,
+} from './commands/register-root-commands.js';
+import { registerShowCommand } from './commands/show/register-show-command.js';
 import {
   createDefaultCliInteraction,
   type CliInteraction,
@@ -37,7 +48,7 @@ import {
 import { assertOptionValues, readArgv } from './commands/shared/read-argv.js';
 import { toTerminalText } from './commands/shared/terminal-text.js';
 import { registerTestCommands } from './commands/test/registration/register-test-commands.js';
-import { toCallerPath } from './errors/caller-path.js';
+import { nameTypedInput } from './errors/caller-path.js';
 import {
   AttestCliError,
   renderCliError,
@@ -74,6 +85,9 @@ type RunCliOptions = {
   workingDirectory?: string;
 };
 
+/** Exit code of a command that worked but whose output the reader did not get. */
+const OUTPUT_LOST_EXIT: CliExitCode = 4;
+
 /** Every line of human output passes here, so no command can print a raw escape sequence. */
 const terminalSafeIo = (io: CliIo): CliIo => {
   const { progress } = io;
@@ -107,24 +121,37 @@ const createProgram = (
     .showSuggestionAfterError(false)
     .configureOutput({ writeOut: writeCommander, writeErr: writeCommander })
     .addOption(projectOption())
-    .addOption(outputOption())
+    .addOption(
+      outputOption(
+        'output format; json never prompts, and jsonl is for `attest eval run`',
+        evalOutputModeSchema.literals,
+      ),
+    )
     .addOption(nonInteractiveOption());
 
   const commandContext = { ...context, program };
-  registerRootCommands(commandContext);
-  registerProjectResourceCommands(commandContext);
+  // Help lists the commands in this order: set up, build a test, run it, read results, the rest.
+  registerProjectCommands(commandContext);
   registerAgentCommands(commandContext);
   registerMetricCommands(commandContext);
   registerTestCommands(commandContext);
   registerEvalCommands(commandContext);
+  registerListCommand(commandContext);
+  registerShowCommand(commandContext);
+  registerDiffCommand(commandContext);
+  registerReportCommand(commandContext);
+  registerWebCommand(commandContext);
+  registerTraceCommands(commandContext);
   registerCloudCommands(commandContext);
+  registerSchemaCommands(commandContext);
+  registerProtocolCommands(commandContext);
   setCliCommandHelpMetadata(program, {
     examples: [
+      'attest init --name support',
+      'attest agent add bot --argv-json \'["node","agent.mjs"]\'',
+      'attest test add smoke --agent bot --cases cases.csv --check output-contains',
+      'attest eval run smoke',
       'attest help --output json',
-      'attest errors --output json',
-      'attest project init',
-      'attest list agents --output json',
-      'attest eval run --all --output jsonl',
     ],
   });
 
@@ -169,6 +196,9 @@ const runCli = async (argv: string[], options: RunCliOptions = {}): Promise<numb
       ? output.signal
       : AbortSignal.any([output.signal, options.outputSignal]);
 
+  let exitCode: number;
+  let delivered = true;
+
   try {
     const exit = await Effect.runPromiseExit(
       withCommandSignals(
@@ -194,17 +224,17 @@ const runCli = async (argv: string[], options: RunCliOptions = {}): Promise<numb
     );
 
     if (Exit.isFailure(exit)) {
-      const failure = serializeCliError(Cause.squash(exit.cause));
-
-      return completion.publish(failure);
+      exitCode = completion.publish(serializeCliError(Cause.squash(exit.cause)));
+    } else {
+      completion.publish();
+      exitCode = exit.value;
     }
-
-    completion.publish();
-
-    return exit.value;
   } finally {
-    await writer?.close();
+    if (writer !== undefined) ({ delivered } = await writer.close());
   }
+
+  // The caller has no complete answer, so this is not a success, whatever the command did.
+  return exitCode === 0 && !delivered ? OUTPUT_LOST_EXIT : exitCode;
 };
 
 /**
@@ -273,7 +303,7 @@ const runCliApplication = (
         ...reported,
         error:
           usageError === undefined
-            ? { ...reported.error, path: toCallerPath(reported.error.path, leaf) }
+            ? nameTypedInput(reported.error, leaf)
             : { ...reported.error, ...explainUsageError(usageError, leaf) },
       };
 

@@ -3,7 +3,8 @@ import type { CliError } from '@attest/contracts';
 
 import { didYouMean, findTypos, SUGGESTION_LIMIT } from '@attest/local';
 
-import { optionWords } from '../errors/caller-path.js';
+import { optionFlag, optionWords } from '../errors/caller-path.js';
+import { urlHint } from './command-help.js';
 import { closestCommands, commandLine, commandsForResource } from './command-path.js';
 
 /** Fewest letters that count as the start of a word. */
@@ -38,15 +39,39 @@ const closestOptions = (flag: string, command: Command): string[] => {
   return closest.map(({ flags }) => flags);
 };
 
-type UsageExplanation = Pick<CliError, 'details' | 'message'> & { hint: string };
+type UsageExplanation = Pick<CliError, 'details' | 'message' | 'path'> & { hint: string };
+
+/** Commander keeps the words an error is about only inside its message, between quotes. */
+const quotedWords = (error: CommanderError): string[] =>
+  [...error.message.matchAll(/'([^']*)'/gu)].map(([, word]) => word ?? '');
+
+/** Names the option or argument that a usage error is about. */
+const usageErrorPath = (error: CommanderError, command: Command): string | undefined => {
+  const [first = '', second = ''] = quotedWords(error);
+  const option = command.options.find(({ flags }) => flags === first);
+
+  if (option !== undefined) return optionFlag(option);
+
+  switch (error.code) {
+    case 'commander.unknownOption':
+      return first;
+    case 'commander.unknownCommand':
+      return '<command>';
+    case 'commander.missingArgument':
+      return `<${first}>`;
+    case 'commander.invalidArgument':
+      return `<${second}>`;
+    default:
+      return undefined;
+  }
+};
 
 /** Finds the wrong word of a usage error and the registered names close to it. */
 const findSuggestions = (
   error: CommanderError,
   command: Command,
 ): { unknown: string; suggestions: string[]; listed: string } | undefined => {
-  // Commander keeps the wrong word only inside the message, between quotes.
-  const quoted = [...error.message.matchAll(/'([^']*)'/gu)].map(([, word]) => word ?? '');
+  const quoted = quotedWords(error);
 
   switch (error.code) {
     case 'commander.unknownOption': {
@@ -60,7 +85,7 @@ const findSuggestions = (
 
       return {
         unknown,
-        suggestions: closestCommands(unknown, command, command.args[1]),
+        suggestions: closestCommands(unknown, command, command.args.slice(1)),
         listed: 'all commands',
       };
     }
@@ -120,17 +145,25 @@ const explainUsageError = (error: CommanderError, command: Command): UsageExplan
   }
 
   const message = error.message.replace(/^error: /u, '');
+  const path = usageErrorPath(error, command);
   const found = findSuggestions(error, command);
+
+  const isAboutUrl =
+    error.code === 'commander.excessArguments'
+      ? command.args.some((argument) => /^https?:/iu.test(argument))
+      : found?.unknown.toLowerCase().split('-').includes('url') === true;
+
+  const redirect = isAboutUrl ? urlHint(command) : undefined;
 
   if (error.code === 'commander.excessArguments') {
     return {
       message,
-      hint: `Put quotes around a value that has spaces, and pass settings as options.\n${pointToHelp(command, 'all options')}`,
+      hint: `${redirect ?? 'Put quotes around a value that has spaces, and pass settings as options.'}\n${pointToHelp(command, 'all options')}`,
     };
   }
 
   if (found === undefined) {
-    return { message, hint: pointToHelp(command, 'all options') };
+    return { message, path, hint: pointToHelp(command, 'all options') };
   }
 
   const { listed, unknown } = found;
@@ -139,7 +172,10 @@ const explainUsageError = (error: CommanderError, command: Command): UsageExplan
 
   return {
     message,
-    hint: [...(closest === '' ? [] : [closest]), pointToHelp(command, listed)].join('\n'),
+    path,
+    hint: [closest, redirect, pointToHelp(command, listed)]
+      .filter((line) => line !== undefined && line !== '')
+      .join('\n'),
     details: { unknown, suggestions },
   };
 };

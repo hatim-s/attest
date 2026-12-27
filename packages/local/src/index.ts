@@ -16,6 +16,8 @@ export {
 
 export { SUGGESTION_LIMIT, didYouMean, findTypos } from './internal/find-typos.js';
 
+export { shellWord } from './commands/shared/shell-word.js';
+
 export { schemaIssueDiagnostics } from './internal/schema-issue-diagnostics.js';
 
 export { valueFromExit } from './internal/effect-exit.js';

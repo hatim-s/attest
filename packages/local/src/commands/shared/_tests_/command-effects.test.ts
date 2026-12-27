@@ -4,11 +4,15 @@ import * as Effect from 'effect/Effect';
 import * as Deferred from 'effect/Deferred';
 import * as Fiber from 'effect/Fiber';
 import * as Exit from 'effect/Exit';
-import { describe, expect, it } from 'vitest';
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { ReleaseFailure } from '../../../_tests_/support/release-failure.js';
 import { LocalError } from '../../../errors/index.js';
 import { CommandCleanup, withCommandCleanup } from '../command-cleanup.js';
 import { readCommandRequest } from '../command-request.js';
+import { resolveProjectOutputPath, resolveTypedOutputPath } from '../output-path.js';
 import { parseDuration } from '../authoring-parsing.js';
 import { parseJsonFlag, plainTextWarnings, readValueFlag } from '../read-value-flag.js';
 import { parseSecretBindings } from '../secret-bindings.js';
@@ -195,8 +199,17 @@ describe('flag values', () => {
       });
     }
 
-    expect(plainTextWarnings({ '--input': 'hello', '--expected': '42' })).toEqual([
-      { code: 'value_read_as_text', message: '--input is not JSON, so it was read as text.' },
+    expect(plainTextWarnings({ '--input': `'tis a "test" [draft]`, '--expected': '42' })).toEqual(
+      [],
+    );
+
+    for (const doubtful of ["'hello'", 'question":"x"}', 'True'])
+      expect(plainTextWarnings({ '--input': doubtful }), doubtful).toHaveLength(1);
+    expect(plainTextWarnings({ '--input': "'a': 1}", '--expected': '42' })).toEqual([
+      {
+        code: 'value_read_as_text',
+        message: '--input looks like JSON but is not valid JSON, so it was read as text.',
+      },
     ]);
   });
 
@@ -219,11 +232,51 @@ describe('flag values', () => {
   });
 
   it('reads a bare environment name as itself for --env only', async () => {
-    expect(await read(parseSecretBindings(['MODE', 'KEY=OTHER'], '--env'))).toEqual({
+    expect(
+      await read(
+        parseSecretBindings(['MODE', 'KEY=OTHER'], { path: '--env', allowBareName: true }),
+      ),
+    ).toEqual({
       MODE: { from_env: 'MODE' },
       KEY: { from_env: 'OTHER' },
     });
-    await expect(read(parseSecretBindings(['not-a-name'], '--env'))).rejects.toThrow();
-    await expect(read(parseSecretBindings(['MODE'], '--header-env'))).rejects.toThrow();
+    await expect(
+      read(parseSecretBindings(['not-a-name'], { path: '--env', allowBareName: true })),
+    ).rejects.toThrow();
+    await expect(read(parseSecretBindings(['MODE'], { path: '--header-env' }))).rejects.toThrow();
   });
+});
+
+describe('output paths', () => {
+  const read = <A, E extends Error>(operation: Effect.Effect<A, E>) =>
+    Effect.runPromiseExit(operation).then(valueFromExit);
+
+  it.each(['.attest/new/junit.xml', 'attest/new/junit.xml', 'results/new/junit.xml'])(
+    'refuses %s without leaving a folder behind',
+    async (path) => {
+      const root = await mkdtemp(join(tmpdir(), 'attest-output-path-'));
+      onTestFinished(() => rm(root, { force: true, recursive: true }));
+      await writeFile(join(root, 'attest.project.json'), '{}');
+      await mkdir(join(root, '.attest'));
+      // A link into the run store must not hide where a path leads.
+      await symlink('.attest', join(root, 'results'));
+      const options = { label: 'JUnit', source: '--junit' } as const;
+
+      for (const resolved of [
+        resolveTypedOutputPath(root, path, options),
+        resolveProjectOutputPath(root, path, { ...options, flag: '--junit' }),
+      ]) {
+        await expect(read(resolved)).rejects.toMatchObject({
+          code: 'output_write_failed',
+          path: '--junit',
+        });
+      }
+
+      expect((await readdir(root, { recursive: true })).toSorted()).toEqual([
+        '.attest',
+        'attest.project.json',
+        'results',
+      ]);
+    },
+  );
 });

@@ -5,11 +5,13 @@ import { finishWithRelease } from '../../../internal/lifecycle-cause.js';
 import {
   AGENT_PROTOCOL,
   isJsonObject,
+  isPermanentInvocationError,
   isString,
   type AgentRequest,
   type AgentResponse,
   type ContractWarning,
   type AgentResource,
+  type InvocationErrorCode,
   type JsonValue,
 } from '@attest/contracts';
 import {
@@ -22,7 +24,11 @@ import {
 } from '@attest/executor/invoke';
 
 import { LocalError } from '../../../errors/index.js';
-import { caseInputMappingWarning } from '../authoring/case-input-mapping.js';
+import {
+  agentTestCommand,
+  caseInputMappingWarning,
+  missingInputField,
+} from '../authoring/case-input-mapping.js';
 import { validateNativeAgentResource } from '../authoring/resource-validation.js';
 import {
   redactAgentRequest,
@@ -57,6 +63,10 @@ type NativeAgentConnectionResult = {
   warnings: ConnectionWarning[];
 };
 
+type SnakeCase<Name extends string> = Name extends `${infer First}${infer Rest}`
+  ? `${First extends Lowercase<First> ? First : `_${Lowercase<First>}`}${SnakeCase<Rest>}`
+  : Name;
+
 type ConnectionAttemptEvidence = {
   attempt: number;
   duration_ms: number;
@@ -71,18 +81,25 @@ type ConnectionAttemptEvidence = {
 // BOUNDARY: Agent extensions are open, so the evidence is converted to JSON before it is printed.
 const toJson = (value: unknown): JsonValue => redactProbeValue(value, []);
 
-/** Stored records keep camelCase names. A command result uses snake_case for the same fields. */
-const diagnosticsResult = (
-  diagnostics: InvocationResult['diagnostics'],
-): Record<string, JsonValue> => {
-  const stored = toJson(toStoredDiagnostics(diagnostics));
+type StoredDiagnostics = ReturnType<typeof toStoredDiagnostics>;
 
-  return Object.fromEntries(
-    Object.entries(isJsonObject(stored) ? stored : {}).map(([name, value]) => [
-      name.replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`),
-      value,
-    ]),
-  );
+/** Stored records keep camelCase names. A command result uses snake_case for the same fields. */
+const diagnosticsResult = (diagnostics: InvocationResult['diagnostics']): JsonValue => {
+  const stored = toStoredDiagnostics(diagnostics);
+
+  const result = {
+    stderr_excerpt: stored.stderrExcerpt,
+    exit_code: stored.exitCode,
+    http_status: stored.httpStatus,
+    remote_job_id: stored.remoteJobId,
+    unreaped_process_ids: stored.unreapedProcessIds,
+    sandbox_error: stored.sandboxError,
+    sandbox_cleanup_confirmed: stored.sandboxCleanupConfirmed,
+    sandbox_completion_confirmed: stored.sandboxCompletionConfirmed,
+    lifecycle_error: stored.lifecycleError,
+  } satisfies Record<SnakeCase<keyof StoredDiagnostics>, JsonValue | undefined>;
+
+  return toJson(result);
 };
 
 const invocationAttempts = (attempts: InvocationResult['attempts']): JsonValue =>
@@ -120,22 +137,56 @@ const probeResponse = (response: AgentResponse): ConnectionResponse => {
   };
 };
 
-/** Explains the foreground working directory when a probe fails. */
-const probeFailureHint = (transport: AgentResource['transport'], code: string): string => {
-  if (
-    (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') &&
-    transport.sandbox === undefined &&
-    ['spawn_failed', 'nonzero_exit', 'timeout'].includes(code)
-  ) {
-    if (transport.cwd === undefined) return 'The agent ran in the project root.';
+type ForegroundTransport = Extract<
+  AgentResource['transport'],
+  { kind: 'native_cli' | 'mapped_cli' }
+>;
 
-    if (!isString(transport.cwd))
-      return 'The agent ran in a fresh temporary directory. If it reads project files, use --cwd . when adding the agent.';
+/** Says where a command started, because a wrong folder is why most commands cannot start. */
+const startFolderHint = ({ cwd }: ForegroundTransport): string => {
+  if (cwd === undefined)
+    return 'The agent started in the project folder. Check that the command and its files exist there, or pass --cwd <folder>.';
 
-    return `The agent's working directory was project directory ${JSON.stringify(transport.cwd)}.`;
+  return isString(cwd)
+    ? `The agent started in the folder ${JSON.stringify(cwd)} of the project. Check that the command and its files exist there, or pass another --cwd.`
+    : 'The agent started in a new empty folder. If it reads project files, add it again without --fresh-cwd.';
+};
+
+/** Names the next step after a failed test: the field to send, or the part of the agent to repair. */
+const testFailureHint = (
+  agent: AgentResource,
+  input: JsonValue,
+  code: InvocationErrorCode,
+): string => {
+  const { transport } = agent;
+  const field = missingInputField(agent, input);
+  const command = agentTestCommand(agent);
+
+  if (field !== undefined) return `The agent reads the field \`${field}\`. Run \`${command}\`.`;
+
+  const isForeground = transport.kind === 'native_cli' || transport.kind === 'mapped_cli';
+
+  switch (code) {
+    case 'spawn_failed':
+    case 'nonzero_exit':
+      return isForeground && transport.sandbox === undefined
+        ? startFolderHint(transport)
+        : `Repair the command, then run \`${command}\`.`;
+    case 'timeout':
+      return 'Check that the agent replies and then stops, or replace it with a longer timeout.';
+    case 'network':
+      return `When the agent is reachable, run \`${command}\`.`;
+    case 'http_status':
+      return 'Check the URL, method, headers and body that the agent definition sends.';
+    case 'input_mapping_failed':
+      return `Send the input fields that the agent definition reads: run \`${command}\`.`;
+    case 'invalid_envelope':
+      return transport.kind === 'http' && transport.response_mode === 'attest_envelope'
+        ? 'Reply in the Attest agent protocol, or use `attest agent import` for an API with a reply of its own.'
+        : 'Compare the reply with what the agent definition reads from it, and replace the definition with `--replace`.';
+    default:
+      return `Repair the agent, then run \`${command}\`.`;
   }
-
-  return 'Repair the agent mapping or transport and retry `attest agent test`.';
 };
 
 /** Calls the agent once and returns only the redacted result, so no caller can use the raw one. */
@@ -227,7 +278,7 @@ const invokeRedacted = Effect.fn('invokeRedacted')(function* (
   return redactInvocation(invocation, resolved.secrets);
 });
 
-/** Runs one supported adapter probe and returns only bounded, redacted evidence. */
+/** Tests one agent and returns only bounded, redacted evidence. */
 const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(function* (
   options: NativeAgentTestOptions,
 ) {
@@ -280,12 +331,17 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
       outcome: invocationOutcome(invocation),
     }) ?? Effect.void;
 
-    return yield* new LocalError(localCode, `Agent connection test failed: ${message}`, {
+    return yield* new LocalError(localCode, `Agent test failed: ${message}`, {
       hint:
         localCode === 'cancelled'
           ? 'Retry when cancellation is no longer required.'
-          : redactTransportText(probeFailureHint(options.agent.transport, code), resolved.secrets),
-      retryable: invocation.error.retryable,
+          : redactTransportText(
+              testFailureHint(options.agent, options.input, code),
+              resolved.secrets,
+            ),
+      retryable: isPermanentInvocationError(invocation.error.code)
+        ? false
+        : invocation.error.retryable,
       details: toJson({
         attempt_count: invocation.attempts.length,
         attempts: invocationAttempts(invocation.attempts),

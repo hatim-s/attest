@@ -370,7 +370,9 @@ const executeOwned = <Payload>(
     const facts: RunResultFacts = {
       run,
       summary,
+      cases: normalized,
       failingCases: failingCasesOf(normalized),
+      junitPath: junit === undefined ? undefined : junitPath,
       grading: grade(status),
       comparison:
         baselineDiff === undefined
