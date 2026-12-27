@@ -44,4 +44,20 @@ const TOKEN_TEXT = new RegExp(`^(?:${TOKEN_PATTERN})`, 'u');
 /** Decides whether a value a user typed as plain text looks like a credential. */
 const looksLikeToken = (value: string): boolean => TOKEN_TEXT.test(value.trim());
 
-export { TOKEN_PATTERN, looksLikeToken };
+/** Stands for text that Attest does not print or store. */
+const REDACTED = '[REDACTED]';
+
+/** What an address, an assignment or an authorization value has and a name does not. */
+const CREDENTIAL_CARRIER = /[=?@]|:\/\/|^(?:basic|bearer)\s/iu;
+
+/** A run id mixes capitals and digits as a token does, but it is public and errors must name it. */
+const RUN_ID = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u;
+
+/**
+ * Returns what a person typed where a name or a number belongs, for an error that repeats it. Text
+ * in the wrong place can be a pasted secret or a URL with one, and errors end up in CI logs.
+ */
+const redactTyped = (text: string): string =>
+  !RUN_ID.test(text) && (looksLikeToken(text) || CREDENTIAL_CARRIER.test(text)) ? REDACTED : text;
+
+export { REDACTED, TOKEN_PATTERN, looksLikeToken, redactTyped };

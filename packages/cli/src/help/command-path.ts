@@ -1,3 +1,4 @@
+import { redactTyped } from '@attest/contracts';
 import { didYouMean, findTypos, shellWord, SUGGESTION_LIMIT } from '@attest/local';
 import type { Command } from 'commander';
 
@@ -45,7 +46,11 @@ const findReader = ({ operands, resource, verb }: ReaderGuess, root: Command): s
     .slice(0, firstOption === -1 ? undefined : firstOption)
     .slice(0, reader.registeredArguments.length - 1);
 
-  return [[commandLine(reader), kind, ...kept.map(shellWord)].join(' ')];
+  return [
+    [commandLine(reader), kind, ...kept.map((operand) => shellWord(redactTyped(operand)))].join(
+      ' ',
+    ),
+  ];
 };
 
 /**
@@ -112,11 +117,15 @@ const findCommand = (program: Command, words: readonly string[]): Command => {
       const sameKind = commandsForResource(current, segment);
       const suggestions = sameKind.length > 0 ? sameKind : closestCommands(segment, current, rest);
 
-      throw new AttestCliError('cli_usage', `There is no command \`attest ${path.join(' ')}\`.`, {
-        path: '<command>',
-        hint: `${didYouMean(suggestions)}Run \`attest help\` to list every command.`,
-        details: { unknown: segment, suggestions },
-      });
+      throw new AttestCliError(
+        'cli_usage',
+        `There is no command \`attest ${path.map(redactTyped).join(' ')}\`.`,
+        {
+          path: '<command>',
+          hint: `${didYouMean(suggestions)}Run \`attest help\` to list every command.`,
+          details: { unknown: redactTyped(segment), suggestions },
+        },
+      );
     }
 
     current = child;

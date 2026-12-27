@@ -2,6 +2,7 @@ import type { CallerPath } from '@attest/local';
 import * as Effect from 'effect/Effect';
 import {
   COMMAND_REQUEST_SCHEMA_ID,
+  redactTyped,
   type EvalCancelRequest,
   type EvalRunRequest,
 } from '@attest/contracts';
@@ -32,10 +33,14 @@ type EvalSelection = { all: true } | { test_ids: readonly string[] };
 const parseCount = Effect.fn('parseCount')(function* (value: string, path: CallerPath) {
   if (/^[1-9]\d*$/u.test(value)) return Number(value);
 
-  return yield* new AttestCliError('cli_usage', `"${value}" is not a whole number above zero.`, {
-    path,
-    hint: `Write a number, such as ${path} 4.`,
-  });
+  return yield* new AttestCliError(
+    'cli_usage',
+    `"${redactTyped(value)}" is not a whole number above zero.`,
+    {
+      path,
+      hint: `Write a number, such as ${path} 4.`,
+    },
+  );
 });
 
 /** Asks which tests to run; an empty answer or `all` selects every test. */

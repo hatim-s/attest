@@ -132,8 +132,8 @@ The file has one `<testsuite>` per test and one `<testcase>` per case, named by 
   then show failed tests, although the job is green. The gate's result is in the property
   `attest.pass_gate`.
 
-Attest creates missing folders in the path. It replaces an earlier JUnit file, and refuses to replace any
-other file.
+Attest creates missing folders in the path. It replaces an earlier JUnit file. It refuses to replace any
+other file, and exits 2 before it runs a case.
 
 ## Send results to the dashboard
 

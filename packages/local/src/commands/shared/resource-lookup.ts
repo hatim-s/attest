@@ -1,5 +1,6 @@
 import { LocalError, type CallerPath } from '../../errors/index.js';
 import { SUGGESTION_LIMIT, didYouMean, findTypos } from '../../internal/find-typos.js';
+import { redactTyped } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
 /** What a lookup error says about each type: its name, and the commands that list and add it. */
@@ -59,13 +60,14 @@ const missingResources = (
     ...new Set(ids.flatMap((id) => findTypos(id, available ?? [], (candidate) => candidate))),
   ].slice(0, SUGGESTION_LIMIT);
 
-  const named = ids.map((id) => (id === '' ? '""' : id)).join(', ');
+  const shown = ids.map(redactTyped);
+  const named = shown.map((id) => (id === '' ? '""' : id)).join(', ');
   const subject = ids.length === 1 ? `${label} ${named} was` : `The ${plural} ${named} were`;
 
   return new LocalError('resource_not_found', `${subject} not found.`, {
     path: path ?? `/${type}_id`,
     hint: `${didYouMean(suggestions)}${describeAvailable(type, available)}`,
-    details: { missing_ids: ids, suggestions },
+    details: { missing_ids: shown, suggestions },
   });
 };
 

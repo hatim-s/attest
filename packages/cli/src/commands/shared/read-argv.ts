@@ -1,7 +1,7 @@
-import { optionFlag } from '../../errors/caller-path.js';
-import type { EvalOutputMode } from '@attest/contracts';
+import { redactTyped, type EvalOutputMode } from '@attest/contracts';
 import type { Command, Option } from 'commander';
 
+import { optionFlag, typedOptionName } from '../../errors/caller-path.js';
 import { AttestCliError } from '../../errors/cli-error.js';
 
 type MissingValue = { option: Option; followedBy: string };
@@ -93,22 +93,28 @@ const assertOptionValues = ({ missingValue, outputs }: ArgvReading): void => {
   const formats = [...new Set(outputs)];
 
   if (formats.length > 1) {
-    throw new AttestCliError('cli_usage', `\`--output\` was given as ${formats.join(' and ')}.`, {
-      path: '--output',
-      hint: 'Pass --output once.',
-    });
+    throw new AttestCliError(
+      'cli_usage',
+      `\`--output\` was given as ${formats.map(redactTyped).join(' and ')}.`,
+      {
+        path: '--output',
+        hint: 'Pass --output once.',
+      },
+    );
   }
 
   if (missingValue === undefined) return;
   const { followedBy, option } = missingValue;
   const flag = optionFlag(option);
+  const follower = typedOptionName(followedBy);
+  const attached = follower === followedBy ? followedBy : '<value>';
 
   throw new AttestCliError(
     'cli_usage',
-    `Option \`${option.flags}\` needs a value, but \`${followedBy}\` follows it.`,
+    `Option \`${option.flags}\` needs a value, but \`${follower}\` follows it.`,
     {
       path: flag,
-      hint: `Write the value after ${flag}. If the value is \`${followedBy}\` itself, write \`${flag}=${followedBy}\`.`,
+      hint: `Write the value after ${flag}. If ${attached === followedBy ? `the value is \`${follower}\` itself` : 'that is the value'}, write \`${flag}=${attached}\`.`,
     },
   );
 };

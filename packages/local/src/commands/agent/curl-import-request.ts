@@ -6,6 +6,7 @@ import { validateCommandRequest } from '../shared/command-request.js';
 import { parseSecretBindings } from '../shared/secret-bindings.js';
 import { parseDuration } from '../shared/authoring-parsing.js';
 import { parseJsonValues } from './authoring/input-parsers.js';
+import { DEFAULT_RESPONSE_POINTER } from './curl-import-command.js';
 import { parseCurlCommand } from './curl-parser.js';
 import { CurlImportError } from './curl-tokenizer.js';
 import type { AgentRequest } from './types.js';
@@ -245,7 +246,7 @@ const createCurlImportRequest = Effect.fn('createCurlImportRequest')(function* (
     candidate.stream_format = fields.streamFormat;
   } else {
     candidate.extraction = {
-      result_pointer: fields.responsePointer ?? '/answer',
+      result_pointer: fields.responsePointer ?? DEFAULT_RESPONSE_POINTER,
       error_pointer: fields.errorPointer,
       trace_pointer: fields.tracePointer,
       remote_job_id_pointer: fields.remoteJobIdPointer,

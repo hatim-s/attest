@@ -17,6 +17,7 @@ import {
 } from '../../shared/process-credentials.js';
 import {
   assertSafeHttpTemplate,
+  assertSafeHttpUrl,
   findLiteralSensitiveEntry,
   findSensitiveBodyField,
 } from './http-template-validation.js';
@@ -199,10 +200,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
 
     const readinessUrl =
       transport.readiness.kind === 'http'
-        ? yield* assertSafeHttpTemplate(
-            { url: transport.readiness.url, method: 'GET' },
-            '/agent/transport/readiness/url',
-          )
+        ? yield* assertSafeHttpUrl(transport.readiness.url, '/agent/transport/readiness/url')
         : undefined;
 
     for (const { request, path } of requests) {
@@ -332,7 +330,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
     // The agent sends the bearer token to this URL, so it must not cross the network in clear text.
     if (publicUrl !== undefined) {
       const path = '/agent/transport/receiver/public_url';
-      const url = yield* assertSafeHttpTemplate({ url: publicUrl, method: 'POST' }, path);
+      const url = yield* assertSafeHttpUrl(publicUrl, path);
 
       if (
         publicUrl.includes('{{') ||
@@ -383,8 +381,8 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
   const origin = yield* assertSafeHttpTemplate(request, requestPath);
 
   if (transport.kind === 'polling' && transport.status_url_template !== undefined) {
-    const status = yield* assertSafeHttpTemplate(
-      { url: transport.status_url_template, method: 'GET' },
+    const status = yield* assertSafeHttpUrl(
+      transport.status_url_template,
       '/agent/transport/status_url_template',
       '{{job_id}}',
     );

@@ -397,7 +397,7 @@ describe('eval errors and no-write preflight', () => {
     {
       argv: ['eval', 'run', 'refund', '--concurrency', '100000', '--output', 'json'],
       code: 'cli_usage',
-      message: '--concurrency is not valid: Expected a value less than or equal to 256.',
+      message: '--concurrency takes at most 256.',
     },
   ])('emits stable $code for $message', async ({ argv, code, message }) => {
     const harness = await parse(argv);

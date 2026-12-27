@@ -1,5 +1,12 @@
 import type { CallerPath } from '@attest/local';
-import { parseWithSchema, type CliError } from '@attest/contracts';
+import {
+  looksLikeToken,
+  parseWithSchema,
+  REDACTED,
+  splitJsonPointer,
+  toJsonPointer,
+  type CliError,
+} from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 import type { Command, Option } from 'commander';
 
@@ -30,6 +37,16 @@ const kebab = (field: string): string => field.replaceAll('_', '-');
 /** An option as errors name it: `--store`, without its value. */
 const optionFlag = (option: Option): `--${string}` => `--${option.name()}`;
 
+/**
+ * Cuts a flag that a person typed down to its name, because what is attached to it is a value:
+ * `--api-key=secret` is `--api-key`, and `-psecret` is `-p`.
+ */
+const typedOptionName = (flag: string): string => {
+  const name = /^(?:--[\w-]+|-\w)/u.exec(flag)?.[0] ?? '';
+
+  return looksLikeToken(name.replace(/^-+/u, '')) ? REDACTED : name;
+};
+
 /** The words an option answers to: its name's parts and its value, as `url` in `--http <url>`. */
 const optionWords = (option: Option): string[] =>
   option.flags
@@ -45,6 +62,7 @@ const candidateNames = (field: string, parent: string | undefined): string[] => 
     ...(field === 'id' && parent !== undefined ? [`${kebab(parent)}-id`] : []),
     ...(alias === undefined ? [] : [alias]),
     ...(parent === 'polling' ? [`poll-${kebab(field.replace(FIELD_SUFFIX, ''))}`] : []),
+    ...(parent === undefined ? [] : [`${kebab(parent)}-${kebab(field)}`]),
     kebab(field),
     kebab(field).replace(/s$/u, ''),
     kebab(field.replace(FIELD_SUFFIX, '')),
@@ -57,19 +75,76 @@ const findNamed = (command: Command, name: string): CallerPath | undefined => {
   return command.options.some((option) => option.name() === name) ? `--${name}` : undefined;
 };
 
-/** Finds the one option in use whose words hold every word of the field, as `--http <url>`. */
-const findUsedOption = (command: Command, field: string): CallerPath | undefined => {
+const isUsed = (command: Command, option: Option): boolean =>
+  command.getOptionValueSource(option.attributeName()) === 'cli';
+
+/**
+ * Finds the one option in use whose words hold every word of the field, as `--http <url>`. When
+ * several take a URL, the field around it decides, as `readiness` for `--readiness-http <url>`.
+ */
+const findUsedOption = (
+  command: Command,
+  field: string,
+  parent: string | undefined,
+): CallerPath | undefined => {
   const wanted = field.toLowerCase().split('_');
 
-  const used = command.options.filter(
+  const matches = command.options.filter(
     (option) =>
-      command.getOptionValueSource(option.attributeName()) === 'cli' &&
-      wanted.every((word) => optionWords(option).includes(word)),
+      isUsed(command, option) && wanted.every((word) => optionWords(option).includes(word)),
   );
 
-  const [only] = used;
+  const closest =
+    matches.length > 1 && parent !== undefined
+      ? matches.filter((option) => optionWords(option).includes(parent))
+      : matches;
 
-  return used.length === 1 && only !== undefined ? optionFlag(only) : undefined;
+  const [only] = closest;
+
+  return closest.length === 1 && only !== undefined ? optionFlag(only) : undefined;
+};
+
+/**
+ * Finds the option whose JSON value holds a field, and the pointer to the field inside that value:
+ * `/case/story/turns/0/generate` is `/generate` in `--turn`. The outermost option wins, because a
+ * field inside a value can have the name of another option.
+ */
+const findJsonValue = (
+  fields: readonly string[],
+  command: Command,
+): { flag: CallerPath; field: string; position: number | undefined } | undefined => {
+  const flagAt = (index: number): string | undefined =>
+    candidateNames(fields[index] ?? '', fields[index - 1])
+      .map((name) => findNamed(command, name))
+      .find((candidate) => candidate !== undefined);
+
+  for (const index of fields.keys()) {
+    const flag = flagAt(index);
+
+    const option = command.options.find(
+      (candidate) =>
+        optionFlag(candidate) === flag &&
+        candidate.flags.endsWith('<json>') &&
+        isUsed(command, candidate),
+    );
+
+    if (option === undefined) continue;
+    let inner = index + 1;
+
+    // `story` and the `turns` inside it both come from `--turn`.
+    while (inner < fields.length && flagAt(inner) === flag) inner += 1;
+    const values: unknown = command.getOptionValue(option.attributeName());
+    const isRepeatable = Array.isArray(values);
+    const field = toJsonPointer(fields.slice(isRepeatable ? inner + 1 : inner));
+
+    return field === ''
+      ? undefined
+      : {
+          flag: optionFlag(option),
+          field,
+          position: isRepeatable && values.length > 1 ? Number(fields[inner]) + 1 : undefined,
+        };
+  }
 };
 
 /**
@@ -82,7 +157,10 @@ const toCallerPath = (path: string | undefined, command: Command): string | unde
   if (path === undefined || !path.startsWith('/')) return path;
 
   if (command.getOptionValue('fromJson') !== undefined) return path;
-  const fields = path.slice(1).split('/');
+  const fields = splitJsonPointer(path);
+  const inJson = findJsonValue(fields, command);
+
+  if (inJson !== undefined) return inJson.flag;
 
   for (let index = fields.length - 1; index >= 0; index -= 1) {
     const field = fields[index] ?? '';
@@ -96,7 +174,9 @@ const toCallerPath = (path: string | undefined, command: Command): string | unde
     const found =
       named ??
       // The fields around it are too general: `agent` would find the agent id of an import.
-      (index === fields.length - 1 ? findUsedOption(command, field) : undefined) ??
+      (index === fields.length - 1
+        ? findUsedOption(command, field, fields[index - 1])
+        : undefined) ??
       // Imports take the new id as `--as`.
       (field.endsWith('_id') ? findNamed(command, 'as') : undefined);
 
@@ -104,6 +184,18 @@ const toCallerPath = (path: string | undefined, command: Command): string | unde
   }
 
   return findNamed(command, 'source') === undefined ? undefined : path;
+};
+
+/** Names the place of a problem for a person: a flag, or `/generate in --turn` inside its JSON. */
+const describePlace = (pointer: string, path: string, command: Command): string => {
+  const inJson = pointer.startsWith('/')
+    ? findJsonValue(splitJsonPointer(pointer), command)
+    : undefined;
+
+  if (inJson === undefined) return path;
+  const { field, flag, position } = inJson;
+
+  return `${field} in ${flag}${position === undefined ? '' : ` number ${String(position)}`}`;
 };
 
 /** The list of problems with a request or with a file, which have the same shape. */
@@ -127,16 +219,24 @@ const nameTypedInput = (error: CliError, command: Command): CliError => {
   return {
     ...error,
     path,
-    message: path === undefined ? message : message.replace(pointer, path),
+    // A field name can hold `$&`, which a plain replacement string would expand.
+    message:
+      path === undefined
+        ? message
+        : message.replace(pointer, () => describePlace(pointer, path, command)),
     details: isRequest
       ? {
-          diagnostics: listed.value.diagnostics.map((entry) => ({
-            ...entry,
-            path: toCallerPath(entry.path, command) ?? entry.path,
-          })),
+          diagnostics: listed.value.diagnostics.map((entry) => {
+            const typed = toCallerPath(entry.path, command) ?? entry.path;
+            const location = describePlace(entry.path, typed, command);
+
+            const named = { ...entry, path: typed };
+
+            return location === typed ? named : { ...named, location };
+          }),
         }
       : details,
   };
 };
 
-export { nameTypedInput, optionFlag, optionWords, toCallerPath };
+export { nameTypedInput, optionFlag, optionWords, toCallerPath, typedOptionName };

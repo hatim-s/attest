@@ -96,6 +96,9 @@ const expectPrimaryFailure = (
   }
 };
 
+/** Has the shape of a real key, and is put together here so that no scanner takes it for one. */
+const SECRET = `sk-proj-${'Secret12'.repeat(4)}`;
+
 describe('runCli', () => {
   it('reports a mutation cancelled while reading its request from stdin', async () => {
     const root = await createFixtureProject();
@@ -612,6 +615,46 @@ describe('runCli', () => {
     expect(document).toMatchObject({ error: { code: 'cli_usage', path } });
   });
 
+  it('counts the extra arguments and says what the command takes', async () => {
+    const run = (...argv: string[]) => runJson(process.cwd(), argv);
+
+    expect((await run('agent', 'add', 'bot', 'one', 'two')).document).toMatchObject({
+      error: {
+        code: 'cli_usage',
+        message: '`attest agent add` takes 1 argument, <agent-id>. There are 2 extra arguments.',
+      },
+    });
+    expect((await run('schema', 'list', 'one')).document).toMatchObject({
+      error: { message: '`attest schema list` takes no arguments. There is 1 extra argument.' },
+    });
+  });
+
+  // A key or a URL with one is easy to paste in the wrong place, and CI keeps the error.
+  it.each([
+    ['agent', 'add', 'bot', SECRET],
+    ['agent', 'add', 'bot', `--api-key=${SECRET}`],
+    ['agent', 'add', 'bot', `--key=it's ${SECRET}`],
+    ['agent', 'add', 'bot', `-p${SECRET}`],
+    ['agent', 'test', 'bot', '--input', `--key=${SECRET}`],
+    ['list', 'agents', '--output', SECRET],
+    ['show', `it's=${SECRET}`],
+    ['show', 'agent', SECRET],
+    ['agent', 'show', SECRET],
+    ['agent', `https://example.com/?key=${SECRET}`],
+    ['help', SECRET],
+    ['schema', 'show', SECRET],
+    ['eval', 'run', 'faq', '--concurrency', SECRET],
+  ])('repeats no secret from %j', async (...argv) => {
+    const directory = await temporaryDirectory('attest-cli-command-');
+    const json = await runJson(directory, argv);
+    const human = await runCommand(directory, argv);
+
+    expect(json.exitCode).toBe(2);
+    // An id suggestion would be in lowercase.
+    expect(JSON.stringify(json.document).toLowerCase()).not.toContain(SECRET.toLowerCase());
+    expect(human.errors.join('').toLowerCase()).not.toContain(SECRET.toLowerCase());
+  });
+
   it('takes no value that starts with two dashes unless it is attached', async () => {
     const directory = await temporaryDirectory('attest-cli-command-');
     const run = (input: string[]) => runJson(directory, ['agent', 'test', 'support', ...input]);
@@ -714,15 +757,17 @@ describe('runCli', () => {
 
       expect(result.document, path).toMatchObject({
         ok: false,
-        error: { code: 'output_write_failed', path: '--output-file' },
+        error: { code: 'output_path_invalid', path: '--output-file' },
       });
     }
 
     const junit = join(directory, 'junit.xml');
     await link(join(root, '.attest/runs.db'), junit);
-    expect(
-      (await runJson(root, ['eval', 'run', 'refund', '--junit', junit])).document,
-    ).toMatchObject({ ok: false, error: { code: 'output_write_failed', path: '--junit' } });
+    // Nothing ran, so this is wrong input and not a failed run.
+    expect(await runJson(root, ['eval', 'run', 'refund', '--junit', junit])).toMatchObject({
+      exitCode: 2,
+      document: { ok: false, error: { code: 'output_path_invalid', path: '--junit' } },
+    });
 
     expect(await readFile(portable)).toEqual(original);
     expect((await readdir(directory)).toSorted()).toEqual([
@@ -795,7 +840,7 @@ describe('runCli', () => {
 
     expect(sameTrace.document).toMatchObject({
       ok: false,
-      error: { code: 'output_write_failed', path: '--output-file' },
+      error: { code: 'output_path_invalid', path: '--output-file' },
     });
 
     await expect(readFile(join(directory, 'json'), 'utf8')).rejects.toMatchObject({

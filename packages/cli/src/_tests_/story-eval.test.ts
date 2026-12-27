@@ -845,6 +845,9 @@ it('repairs --turn values in the words of the command line', async () => {
     'error.hint',
     expect.stringContaining('"id":"follow-up-2"'),
   );
+  expect(await add('{"id":"next","generate":5}')).toMatchObject({
+    error: { message: '/generate in --turn is not valid: Expected string.', path: '--turn' },
+  });
   expect(await add(taken, taken)).toMatchObject({
     error: { path: '--turn', details: { diagnostics: [{ path: '--turn' }] } },
   });

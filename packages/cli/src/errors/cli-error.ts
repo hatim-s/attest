@@ -188,7 +188,7 @@ const diagnosticSchema = Schema.Union([
     message: Schema.String,
     path: Schema.optional(Schema.String),
     source: Schema.optional(Schema.String),
-    /** The place in an imported file, such as `row 3, /input`. */
+    /** The place in an imported file, as `row 3, /input`, or in a flag, as `/input in --turn`. */
     location: Schema.optional(Schema.String),
   }),
 ]);
@@ -231,8 +231,13 @@ const renderDiagnosticLines = ({
       if (isString(item.value)) return [`  ${toTerminalLine(item.value)}`];
       const { location, source, path, message } = item.value;
 
+      const isRepeated =
+        path === errorPath &&
+        summary.includes(message) &&
+        (location === undefined || summary.includes(location));
+
       // A single issue often repeats the summary line above it.
-      if (message === summary || (path === errorPath && summary.includes(message))) return [];
+      if (message === summary || isRepeated) return [];
       const address = toTerminalLine(location ?? [source, path].filter(Boolean).join(':'));
       const text = toTerminalLine(message);
 

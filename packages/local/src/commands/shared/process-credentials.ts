@@ -71,6 +71,10 @@ const assertSafeArgv = Effect.fn('assertSafeArgv')(function* ({ argv, owner, pat
   );
 });
 
+/** Whether a variable must not be saved as plain text, judged by its name or by its value. */
+const holdsCredential = (name: string, value: string): boolean =>
+  isSensitiveFieldName(name) || AUTHORIZATION_VALUE.test(value) || looksLikeToken(value);
+
 /**
  * Refuses a plain text variable that holds a credential. Plain text is saved in the resource file,
  * printed and never redacted, so it is only for settings such as `LOG_LEVEL`.
@@ -82,7 +86,7 @@ const assertSafeEnvironment = Effect.fn('assertSafeEnvironment')(function* (
   for (const [name, value] of Object.entries(environment ?? {})) {
     if (!isLiteralTemplateValue(value)) continue;
 
-    if (isSensitiveFieldName(name) || AUTHORIZATION_VALUE.test(value) || looksLikeToken(value))
+    if (holdsCredential(name, value))
       return yield* new LocalError(
         'project_invalid',
         'Sensitive environment variables must use references.',
@@ -103,4 +107,10 @@ const containsCredentialValue = (value: JsonValue | undefined): boolean => {
   return isJsonObject(value) && Object.values(value).some(containsCredentialValue);
 };
 
-export { SECRET_REFERENCE_HINT, assertSafeArgv, assertSafeEnvironment, containsCredentialValue };
+export {
+  SECRET_REFERENCE_HINT,
+  assertSafeArgv,
+  assertSafeEnvironment,
+  containsCredentialValue,
+  holdsCredential,
+};

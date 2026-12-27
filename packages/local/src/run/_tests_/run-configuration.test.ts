@@ -683,7 +683,7 @@ describe('runConfiguration', () => {
       await expect(
         startEval(root, { test_ids: ['smoke'], junit_path: path }),
       ).rejects.toMatchObject({
-        code: 'output_write_failed',
+        code: 'output_path_invalid',
         message: `The JUnit path ${path} has to be inside the project folder, because it comes from a file.`,
         hint: 'Write a path such as artifacts/smoke.xml. To write anywhere else, pass --junit <path> on the command line.',
         path: '/junit_path',
@@ -692,7 +692,7 @@ describe('runConfiguration', () => {
 
     await expect(
       startEval(root, { test_ids: ['smoke'], junit_path: 'linked/smoke.xml' }),
-    ).rejects.toMatchObject({ code: 'output_write_failed', path: '/junit_path' });
+    ).rejects.toMatchObject({ code: 'output_path_invalid', path: '/junit_path' });
     expect(await readdir(outside)).toEqual([]);
   });
 
@@ -717,7 +717,7 @@ describe('runConfiguration', () => {
             ),
           ),
         ).rejects.toMatchObject({
-          code: 'output_write_failed',
+          code: 'output_path_invalid',
           hint:
             'Pass a path outside attest.project.json, attest, .attest, such as artifacts/' +
             path.split('/').at(-1) +
@@ -832,7 +832,7 @@ describe('runConfiguration', () => {
     expect(await readFile(junit, 'utf8')).toContain('<testsuite name="smoke"');
 
     await expect(start('agent-copy.mjs')).rejects.toMatchObject({
-      code: 'output_write_failed',
+      code: 'output_path_invalid',
       message: `The file at ${agent} is not a JUnit file, so Attest does not replace it.`,
       path: '--junit',
     });

@@ -48,6 +48,36 @@ describe('public schema decoding', () => {
     ]);
   });
 
+  it('says which size a value needs, so that the text reads on from the name of the field', () => {
+    const schema = Schema.Struct({
+      junit_path: Schema.NonEmptyString,
+      name: Schema.NonEmptyString.check(Schema.isMaxLength(3)),
+      tags: Schema.Array(Schema.String).check(Schema.isMinLength(1)),
+      concurrency: Schema.Finite.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(256)),
+      id: Schema.String.check(Schema.isMaxLength(1, { message: 'must be short' })),
+    });
+
+    const messages = (candidate: typeof schema.Encoded) => {
+      const parsed = parseWithSchema(schema, candidate);
+
+      return parsed.ok ? [] : parsed.error.issues.map(({ code, message }) => [code, message]);
+    };
+
+    expect(messages({ junit_path: '', name: '', tags: [], concurrency: 0, id: 'ab' })).toEqual([
+      ['Limit', 'needs a path'],
+      ['Limit', 'needs a value'],
+      ['Limit', 'needs at least 1 item'],
+      ['Limit', 'takes a number above 0'],
+      ['Filter', 'must be short'],
+    ]);
+    expect(
+      messages({ junit_path: 'x', name: 'long', tags: ['a'], concurrency: 257, id: '' }),
+    ).toEqual([
+      ['Limit', 'takes at most 3 characters'],
+      ['Limit', 'takes at most 256'],
+    ]);
+  });
+
   it('reports an unknown field once, with the fields of every branch that fits as well', () => {
     const branches = Schema.Union([
       Schema.Struct({ a: Schema.optional(Schema.String), b: Schema.optional(Schema.String) }),

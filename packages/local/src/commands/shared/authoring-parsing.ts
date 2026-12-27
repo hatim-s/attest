@@ -1,4 +1,4 @@
-import { argvSchema, isJsonArray, isString, parseWithSchema } from '@attest/contracts';
+import { argvSchema, isJsonArray, isString, parseWithSchema, redactTyped } from '@attest/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError, type CallerPath } from '../../errors/index.js';
@@ -44,7 +44,7 @@ const parseDuration = Effect.fn('parseDuration')(function* (value: string, path:
 
     const problem =
       match === null
-        ? `"${value}" ${value === digits ? 'has no unit' : 'is not a duration'}.`
+        ? `"${redactTyped(value)}" ${value === digits ? 'has no unit' : 'is not a duration'}.`
         : `"${value}" is not a usable duration.`;
 
     return yield* new LocalError('cli_usage', problem, {

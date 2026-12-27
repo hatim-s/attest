@@ -324,7 +324,7 @@ it('says which field is too long', async () => {
   const added = await runCommand(root, ['test', 'case', 'add', 'first', long, '--input', '1']);
 
   expect(added.exitCode).toBe(2);
-  expect(added.errors.join('\n')).toContain('<case-id>: must have at most 200 characters');
+  expect(added.errors.join('\n')).toContain('<case-id>: takes at most 200 characters');
 
   await writeFile(join(root, 'long.json'), JSON.stringify([{ id: long, input: 1 }]));
 
@@ -333,20 +333,18 @@ it('says which field is too long', async () => {
   ]);
 
   expect(imported.exitCode).toBe(2);
-  expect(imported.errors.join('\n')).toContain('must have at most 200 characters');
+  expect(imported.errors.join('\n')).toContain('takes at most 200 characters');
 
-  for (const [flag, value] of [
-    ['--seed', long],
-    ['--concurrency', '9999'],
-    ['--junit', ''],
+  for (const [flag, value, limit] of [
+    ['--seed', long, 'takes at most 200 characters'],
+    ['--concurrency', '9999', 'takes at most 256'],
+    ['--junit', '', 'needs a path'],
   ] as const) {
     const run = await runJson(root, ['eval', 'run', 'first', '--sample', '1', flag, value]);
 
-    expect(run.document).toMatchObject({ error: { code: 'cli_usage', path: flag } });
-    expect(run.document).toHaveProperty(
-      'error.message',
-      expect.stringMatching(new RegExp(`^${flag} is not valid: `, 'u')),
-    );
+    expect(run.document).toMatchObject({
+      error: { code: 'cli_usage', message: `${flag} ${limit}.`, path: flag },
+    });
   }
 }, 60_000);
 

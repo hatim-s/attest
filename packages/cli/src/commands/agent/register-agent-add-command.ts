@@ -125,8 +125,14 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
       '--native-http <url>',
       'URL that already speaks the Attest agent protocol; for any other JSON API use `attest agent import`',
     )
-    .option('--background-command <command>', 'run-scoped background service command')
-    .option('--jsonl-command <command>', 'run-scoped correlated JSONL bridge command')
+    .option(
+      '--background-command <command>',
+      'command that starts an HTTP server; Attest starts it once per run and stops it at the end',
+    )
+    .option(
+      '--jsonl-command <command>',
+      'command that stays open for the whole run and takes one JSON request per line',
+    )
     .option('--stream-url <url>', 'external SSE or JSONL stream endpoint')
     .option('--websocket-url <url>', 'plain ws:// or wss:// text-JSON endpoint')
     .option('--callback-trigger-url <url>', 'callback trigger endpoint; selects callback transport')
