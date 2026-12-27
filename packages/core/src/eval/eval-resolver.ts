@@ -238,6 +238,21 @@ const resolveEvalRun = (
     }
   });
 
+  if (candidates.length === 0) {
+    const [testId = '<test-id>'] = selectedTestIds;
+
+    throw new EvalResolutionError(
+      'resource_not_found',
+      selectedTestIds.length === 1
+        ? `Test ${testId} has no cases.`
+        : 'None of the selected tests has a case.',
+      {
+        path: testId,
+        hint: `Add one with \`attest test case add ${testId} --input <json>\`, or import a file with \`attest test case import ${testId} <file>\`.`,
+      },
+    );
+  }
+
   let selection: ReturnType<typeof selectCases<EvalCaseCandidate>>;
 
   try {

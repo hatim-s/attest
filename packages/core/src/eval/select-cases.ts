@@ -49,12 +49,6 @@ const noMatchingCases = (
   candidates: readonly SelectableCase[],
   { dataset_ids: datasetIds, folders, tags }: CaseSelection,
 ): CaseSelectionError => {
-  if (candidates.length === 0) {
-    return new CaseSelectionError('no_matching_cases', 'The selected tests have no cases.', {
-      hint: 'Add one with `attest test case add <test-id>`, or import a file with `attest test case import <test-id> <file>`.',
-    });
-  }
-
   const cases = candidates.map(({ case: testCase }) => testCase);
 
   const filters = [
@@ -81,11 +75,9 @@ const noMatchingCases = (
       : `Existing ${label}s: ${listNames(existing)}.`,
   );
 
-  return new CaseSelectionError(
-    'no_matching_cases',
-    `No case in the selected tests matches ${asked.join(' and ') || 'the filters'}.`,
-    { hint: offered.join(' ') || undefined },
-  );
+  return new CaseSelectionError('no_matching_cases', 'No cases matched the eval selection.', {
+    hint: asked.length === 0 ? undefined : `Asked for ${asked.join(' and ')}. ${offered.join(' ')}`,
+  });
 };
 
 /** One predicate per filter the selection sets; unset filters match everything. */
@@ -149,10 +141,7 @@ const selectCases = <T extends SelectableCase>(
       `Selected case ids do not exist: ${missing.join(', ')}.`,
       {
         details: { missing_ids: missing, resource_type: 'case' },
-        hint:
-          availableIds.size === 0
-            ? 'The selected tests have no cases.'
-            : `Cases in the selected tests: ${listNames(availableIds)}.`,
+        hint: `Cases in the selected tests: ${listNames(availableIds)}.`,
       },
     );
   }
