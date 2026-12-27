@@ -350,7 +350,7 @@ describe('agent commands', () => {
       command: 'agent.import',
       source: '-',
       source_type: 'json',
-      as: 'stdin-agent',
+      agent_id: 'stdin-agent',
     });
 
     const conflict = await runJson(root, ['agent', 'import', '--from-json', '-'], {

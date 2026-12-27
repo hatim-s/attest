@@ -236,7 +236,11 @@ describe('CSV columns and empty sources', () => {
     ['Question,Answer\na,b\n', undefined, 'Pass --map input=Question --map expected=Answer.'],
     ['text\na\n', undefined, 'Pass --map input=<column>.'],
     ['Question\na\nb\n', [{ destination: 'input', source: 'question' }], 'Did you mean Question?'],
-    ['Question\na\n', [{ destination: 'Question', source: 'input' }], '--map input=Question.'],
+    [
+      'Question,Prompt,Answer\na,b,c\n',
+      undefined,
+      'The input could be Question or Prompt. Pass --map input=<column> --map expected=Answer.',
+    ],
   ])('says once which --map flags fit the header of %j', (source, mappings, hint) => {
     const diagnostics = diagnosticsFrom(() => csv(source, mappings));
 
@@ -347,7 +351,7 @@ describe('tabular import reconciliation policies', () => {
     ).toMatchObject([{ code: 'resolved_case_collision' }]);
   });
 
-  it('uses an explicit source key for stable upserts and never deletes absent rows', () => {
+  it('uses an explicit source key for stable updates and never deletes absent rows', () => {
     const mapping: DatasetImportMapping[] = [{ destination: 'input', source: '/prompt' }];
 
     const first = importTabularCases({
@@ -360,28 +364,32 @@ describe('tabular import reconciliation policies', () => {
     const stableId = createKeyedCaseId('one');
     expect(first.cases[0]!.id).toBe(stableId);
 
-    const upserted = importTabularCases({
+    const updated = importTabularCases({
       existingCases: [...first.cases, { id: 'absent-source', input: 'preserved' }],
       format: 'json',
       keySource: '/external_id',
       mappings: mapping,
       source: '[{"external_id":"one","prompt":"new"},{"external_id":"two","prompt":"added"}]',
-      sync: 'upsert',
+      onConflict: 'update',
     });
 
-    expect(upserted.cases).toEqual([
+    expect(updated.cases).toEqual([
       { id: stableId, input: 'new' },
       { id: 'absent-source', input: 'preserved' },
       { id: createKeyedCaseId('two'), input: 'added' },
     ]);
-    expect(upserted.counts).toEqual({ inserted: 1, read: 2, skipped: 0, updated: 1 });
+    expect(updated.counts).toEqual({ inserted: 1, read: 2, skipped: 0, updated: 1 });
   });
 
-  it('rejects content-derived upserts whose changed content cannot retain identity', () => {
+  it('rejects an update of cases that have no identity of their own', () => {
     expect(
       diagnosticsFrom(() =>
-        importTabularCases({ format: 'json', source: '[{"input":"value"}]', sync: 'upsert' }),
+        importTabularCases({
+          format: 'json',
+          onConflict: 'update',
+          source: '[{"input":"value"}]',
+        }),
       ),
-    ).toMatchObject([{ code: 'upsert_identity_required' }]);
+    ).toMatchObject([{ code: 'case_identity_required' }]);
   });
 });

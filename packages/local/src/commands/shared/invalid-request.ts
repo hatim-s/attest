@@ -53,9 +53,7 @@ const idKindAt = (command: string, path: readonly PropertyKey[]): string | undef
 
   if (field === 'id') return names.at(-2)?.replace(/s$/u, '') ?? commandResource(command);
 
-  return field === 'new_id' || field === 'as'
-    ? commandResource(command)
-    : REFERENCE_TYPES.get(field);
+  return field === 'new_id' ? commandResource(command) : REFERENCE_TYPES.get(field);
 };
 
 /** Turns a display name into the id it probably stands for, such as `My Test` into `my-test`. */

@@ -8,7 +8,7 @@ import {
   type TestCase,
 } from '@attest/contracts';
 import { dedupeImportRows } from './dedupe-import-rows.js';
-import { importDiagnostic, sortImportDiagnostics } from './import-diagnostics.js';
+import { sortImportDiagnostics } from './import-diagnostics.js';
 import {
   TabularImportError,
   type ImportDiagnostic,
@@ -56,35 +56,6 @@ const createImportPreview = (
     ...redactFields(content),
   }));
 
-/** Option combinations that only apply to one format, checked before any record is mapped. */
-const requestDiagnostics = (request: TabularImportRequest): ImportDiagnostic[] => {
-  const diagnostics = validateMappingDestinations(request.format, request.mappings ?? []);
-
-  if (request.recordsPointer !== undefined && request.format !== 'json') {
-    diagnostics.push(
-      importDiagnostic({
-        code: 'records_pointer_format',
-        message: 'A records pointer is supported only for JSON imports.',
-        hint: 'Remove --records-pointer or select --format json.',
-        sourceField: '<records-pointer>',
-      }),
-    );
-  }
-
-  if ((request.parseJsonSources?.length ?? 0) > 0 && request.format !== 'csv') {
-    diagnostics.push(
-      importDiagnostic({
-        code: 'parse_json_format',
-        message: '--parse-json is supported only for CSV columns.',
-        hint: 'Remove --parse-json or select --format csv.',
-        sourceField: '<parse-json>',
-      }),
-    );
-  }
-
-  return diagnostics;
-};
-
 const csvDiagnostics = (
   headers: readonly string[],
   mappings: readonly DatasetImportMapping[],
@@ -125,7 +96,7 @@ const importTabularCases = (request: TabularImportRequest): TabularImportResult 
 
   const diagnostics = [
     ...parsed.diagnostics,
-    ...requestDiagnostics(request),
+    ...validateMappingDestinations(request.format, authoredMappings),
     ...(headers === undefined ? [] : csvDiagnostics(headers, mappings, request)),
   ];
 

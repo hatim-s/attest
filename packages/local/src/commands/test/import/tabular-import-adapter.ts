@@ -147,6 +147,32 @@ const inferImportFormat = Effect.fn('inferImportFormat')(function* (
   });
 });
 
+/** Rejects an option that the format cannot use, before the source is read. */
+const assertFormatOptions = Effect.fn('assertFormatOptions')(function* (
+  format: ImportFormat,
+  { parse_json: parseJson, records_pointer: recordsPointer }: CaseImportOptions,
+  { options }: ImportRequestPaths = IMPORT_REQUEST_PATHS,
+) {
+  if (parseJson !== undefined && parseJson.length > 0 && format !== 'csv') {
+    return yield* new LocalError(
+      'cli_usage',
+      `Only CSV columns can be parsed as JSON, and this source is ${format.toUpperCase()}.`,
+      {
+        path: `${options}/parse_json`,
+        hint: 'Leave the option out. JSON and JSONL values already have their types.',
+      },
+    );
+  }
+
+  if (recordsPointer !== undefined && format !== 'json') {
+    return yield* new LocalError(
+      'cli_usage',
+      `A records pointer finds the cases inside a JSON document, and this source is ${format.toUpperCase()}.`,
+      { path: `${options}/records_pointer`, hint: 'Leave the option out, or import a JSON file.' },
+    );
+  }
+});
+
 /** Names a source by its file name: errors never carry the folders above it. */
 const sourceLabel = (source: string): string => (source === '-' ? 'stdin' : basename(source));
 
@@ -236,9 +262,10 @@ const prepareImportSource = Effect.fn('prepareImportSource')(function* (
   source: string,
   workingDirectory: string,
   readImportStdin: () => AsyncIterable<string | Uint8Array>,
-  explicitFormat?: ImportFormat,
+  importOptions: CaseImportOptions,
 ) {
-  const format = yield* inferImportFormat(source, explicitFormat);
+  const format = yield* inferImportFormat(source, importOptions.format);
+  yield* assertFormatOptions(format, importOptions);
 
   const { source: path } = IMPORT_REQUEST_PATHS;
 
@@ -273,6 +300,8 @@ const runTabularImportAdapter = Effect.fn('runTabularImportAdapter')(function* (
     requestPaths,
   );
 
+  yield* assertFormatOptions(format, options.importOptions, requestPaths);
+
   const source =
     options.preparedSource ??
     (yield* readImportSource(
@@ -296,7 +325,6 @@ const runTabularImportAdapter = Effect.fn('runTabularImportAdapter')(function* (
         parseJsonSources: options.importOptions.parse_json,
         recordsPointer: options.importOptions.records_pointer,
         source,
-        sync: options.importOptions.sync,
       }),
     toCliImportError(options.source, requestPaths.source),
   );

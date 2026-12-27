@@ -60,8 +60,9 @@ warning `value_read_as_text`. `--input 42` stays a number.
 half-made test behind. It takes the same `--format`, `--map`, `--parse-json` and
 `--records-pointer` flags as `test case import`. `--check output-equals` or
 `--check output-contains` attaches the metric with that id and adds it when the project has none.
-If a metric with that id makes a different comparison, the command fails and changes nothing. In a
-`test.add` request these are `case_import: { source, import }` and `check`.
+If a metric with that id makes a different comparison, the command fails and changes nothing. It
+also fails when no case has an `expected` value, and warns when only some lack one. In a
+`test.add` request these are `case_import: { source, options }` and `check`.
 
 Case ids may be explicit. When omitted, Attest derives a stable id from logical case content; the
 fingerprint excludes dataset identity, so moving a case between a direct test and a dataset or
@@ -223,7 +224,6 @@ attest test case import smoke ./cases.csv \
   --map input.question=prompt \
   --map expected=answer \
   --key external_id \
-  --sync upsert \
   --on-conflict update \
   --output json
 ```
@@ -236,11 +236,10 @@ For an agent-authored request, use one strict `attest.command-request` document:
   "command": "test.dataset.import",
   "test_id": "smoke",
   "source": "./cases.jsonl",
-  "as": "regression",
+  "dataset_id": "regression",
   "import": {
     "format": "jsonl",
     "mapping": [{ "destination": "input", "source": "/prompt" }],
-    "sync": "append",
     "on_conflict": "error"
   }
 }
@@ -262,8 +261,8 @@ attest test dataset import --from-json ./dataset-import.json --output json
 | JSONL  | One object per non-empty line | RFC 6901 JSON Pointer | Diagnostics retain physical line numbers.                                                                      |
 
 Destinations are canonical case fields or nested fields such as `input.question`. Use repeated
-`--map destination=source`. Use repeated `--parse-json <source>` when a source string should be
-decoded as JSON before assignment. Unsafe prototype-mutating destinations and overlapping parent
+`--map destination=source`. Use repeated `--parse-json <source>` when a CSV column holds
+JSON. JSON and JSONL values already have their types, so the flag fails for those sources. Unsafe prototype-mutating destinations and overlapping parent
 and child destinations are rejected.
 
 Without mappings, JSON and JSONL objects are treated as canonical case candidates. A CSV with a
@@ -275,18 +274,18 @@ validated before any write. Malformed JSONL, invalid rows, missing mappings, and
 aggregated in stable source order; diagnostics contain locations and repair hints but not source
 values.
 
-## Identity, dedupe, and synchronization
+## Identity, dedupe, and existing cases
 
 `--key <source>` derives identity from a source field. `--dedupe id|key|content` explicitly keeps
 the first within-import duplicate for that basis and reports the decision. Without `--dedupe`, a
 duplicate is an error.
 
-`--sync append` is the default. Its default `--on-conflict error` prevents silent replacement;
-`skip` retains the existing case and `update` replaces the matching case. `--sync upsert` requires
-an explicit mapped id or `--key`; it updates matches in stable order and never deletes existing
-rows absent from the source.
+`--on-conflict` says what happens to a case that already exists. `error` is the default and writes
+nothing, `skip` keeps the existing case, and `update` replaces it. `update` needs a mapped id or
+`--key`, because Attest must know which case each record is. No choice deletes a case that the
+source leaves out.
 
-Updating an existing dataset requires `--sync upsert`. When other tests share the dataset, Attest
+To import into a dataset that exists, pass `--on-conflict update`. When other tests share the dataset, Attest
 previews every affected test, and `yes: true` skips only the final confirmation. If a generated or
 explicit id collides with a direct case or an attached dataset case, the whole import fails and
 nothing is written.

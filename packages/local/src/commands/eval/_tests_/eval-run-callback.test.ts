@@ -177,7 +177,7 @@ const createCallbackProject = async (origin: string): Promise<string> => {
         command: 'agent.import',
         source: 'agent.json',
         source_type: 'json',
-        as: 'coder',
+        agent_id: 'coder',
       },
       workingDirectory: root,
     }),

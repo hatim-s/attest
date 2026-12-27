@@ -308,8 +308,8 @@ const createImportedCurlAgentResource = Effect.fn('createImportedCurlAgentResour
 
   const candidate: Mutable<AgentResource> = {
     schema: AGENT_RESOURCE_SCHEMA_ID,
-    id: request.as,
-    name: request.name?.trim() || request.as,
+    id: request.agent_id,
+    name: request.name?.trim() || request.agent_id,
     transport,
   };
 

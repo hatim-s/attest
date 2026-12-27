@@ -4,7 +4,8 @@ import { nextCommand } from '../shared/next-command.js';
 import { executeProjectMutation, loadMutationProject } from '../shared/project-mutation.js';
 
 import { ungradedTestWarnings } from './ungraded-test-warnings.js';
-import { buildMutation, type TestMutationCommandOptions } from './test-mutation-build.js';
+import { buildMutation } from './test-mutation-build.js';
+import type { MutationBuildResult, TestMutationCommandOptions } from './test-mutation-types.js';
 
 /** Executes one normalized authoring request through the shared hash-guarded transaction writer. */
 const runTestMutationCommand = Effect.fn('runTestMutationCommand')(function* (
@@ -12,7 +13,7 @@ const runTestMutationCommand = Effect.fn('runTestMutationCommand')(function* (
 ) {
   const loaded = yield* loadMutationProject(options);
 
-  const built = yield* buildMutation(loaded, options.request, options);
+  const built: MutationBuildResult = yield* buildMutation(loaded, options.request, options);
 
   const mutation = yield* executeProjectMutation({
     loaded,
@@ -37,10 +38,6 @@ const runTestMutationCommand = Effect.fn('runTestMutationCommand')(function* (
 
   if (built.affectedTests !== undefined) {
     result.affected_test_ids = built.affectedTests;
-  }
-
-  if (built.importedCaseCount !== undefined) {
-    result.imported_case_count = built.importedCaseCount;
   }
 
   if (built.importResult !== undefined) {

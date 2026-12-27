@@ -85,7 +85,11 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
           { path: '<source>', question: 'CSV/JSON/JSONL source: ' },
           prompt,
         ),
-        as: yield* requiredInput(options.as, { path: '--as', question: 'Dataset id: ' }, prompt),
+        dataset_id: yield* requiredInput(
+          options.as,
+          { path: '--as', question: 'Dataset id: ' },
+          prompt,
+        ),
         import: importRequestFields(options),
       };
 
@@ -118,7 +122,7 @@ const registerTestDatasetCommands = (test: Command, context: CommandContext): vo
     ],
     constraints: [
       ...IMPORT_CONSTRAINTS,
-      'An existing dataset id requires sync=upsert; shared updates always show a semantic dry-run preview, and yes=true bypasses only its confirmation prompt.',
+      'To change a dataset that exists, pass --on-conflict update. Attest shows the change and asks first. --yes skips the question.',
     ],
   });
 

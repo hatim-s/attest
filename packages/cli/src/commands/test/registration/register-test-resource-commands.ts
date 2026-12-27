@@ -54,7 +54,7 @@ const caseImportFromFlags = Effect.fn('caseImportFromFlags')(function* (options:
   const { cases, format, map, parseJson, recordsPointer } = options;
   const source: CaseSourceOptions = { format, map, parseJson, recordsPointer };
 
-  if (cases !== undefined) return { source: cases, import: importRequestFields(source) };
+  if (cases !== undefined) return { source: cases, options: importRequestFields(source) };
 
   if (Object.values(source).some((value) => value !== undefined)) {
     return yield* new AttestCliError(
@@ -127,6 +127,7 @@ const passGateFromFlags = Effect.fn('passGateFromFlags')(function* ({
       return yield* new AttestCliError(
         'cli_usage',
         `--min-pass-rate must be 0 to 1 or a percentage.${suggestion}`,
+        { path: '--min-pass-rate' },
       );
     }
 
@@ -140,6 +141,7 @@ const passGateFromFlags = Effect.fn('passGateFromFlags')(function* ({
       return yield* new AttestCliError(
         'cli_usage',
         '--max-failures must be a non-negative integer.',
+        { path: '--max-failures' },
       );
 
     gate = { ...gate, maximum_failed_cases: value };

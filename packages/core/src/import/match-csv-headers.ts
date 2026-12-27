@@ -20,31 +20,46 @@ const matchCsvHeaders = (headers: readonly string[]): DatasetImportMapping[] =>
       )
     : [];
 
-/** Guesses a mapping from headers that only resemble case fields, such as `Question`. */
-const suggestCsvMappings = (headers: readonly string[]): DatasetImportMapping[] =>
-  FIELD_HEADERS.flatMap(({ destination, aliases }) => {
-    const source = [destination, ...aliases]
-      .map((name) => headers.find((header) => header.trim().toLowerCase() === name))
-      .find((header) => header !== undefined);
+/**
+ * Finds the columns that only resemble a case field, such as `Question`. A column named like the
+ * field itself, ignoring case, is the only candidate.
+ */
+const resemblingColumns = (headers: readonly string[]) =>
+  FIELD_HEADERS.map(({ destination, aliases }) => {
+    const named = (names: readonly string[]) =>
+      headers.filter((header) => names.includes(header.trim().toLowerCase()));
 
-    return source === undefined ? [] : [{ destination, source }];
+    const exact = named([destination]);
+
+    return { destination, columns: exact.length > 0 ? exact : named(aliases) };
   });
 
-const mapFlags = (mappings: readonly DatasetImportMapping[]): string =>
-  mappings.map(({ destination, source }) => `--map ${destination}=${source}`).join(' ');
+/** Guesses a mapping for every case field that exactly one column resembles. */
+const suggestCsvMappings = (headers: readonly string[]): DatasetImportMapping[] =>
+  resemblingColumns(headers).flatMap(({ columns, destination }) => {
+    const [source] = columns;
+
+    return source === undefined || columns.length > 1 ? [] : [{ destination, source }];
+  });
 
 /** Explains which `--map` flags a CSV without a recognized `input` column needs. */
 const missingCsvMapping = (headers: readonly string[]): ImportDiagnostic => {
-  const suggestions = suggestCsvMappings(headers);
+  const guesses = resemblingColumns(headers);
 
-  const flags = suggestions.some(({ destination }) => destination === 'input')
-    ? mapFlags(suggestions)
-    : '--map input=<column>';
+  const choices = guesses
+    .filter(({ columns }) => columns.length > 1)
+    .map(({ columns, destination }) => `The ${destination} could be ${columns.join(' or ')}. `);
+
+  const flags = guesses
+    .filter(({ columns, destination }) => columns.length > 0 || destination === 'input')
+    .map(({ columns: [first = '<column>', ...others], destination }) =>
+      others.length > 0 ? `--map ${destination}=<column>` : `--map ${destination}=${first}`,
+    );
 
   return importDiagnostic({
     code: 'mapping_required',
     message: 'The CSV has no `input` column, so Attest does not know which column holds the input.',
-    hint: `Columns: ${headers.join(', ')}. Pass ${flags}.`,
+    hint: `Columns: ${headers.join(', ')}. ${choices.join('')}Pass ${flags.join(' ')}.`,
     sourceField: '<header>',
   });
 };
@@ -56,14 +71,6 @@ const validateCsvColumns = (
   otherSources: readonly string[],
 ): ImportDiagnostic[] => {
   const hint = (source: string): string => {
-    const reversed = mappings.find(
-      (mapping) => mapping.source === source && headers.includes(mapping.destination),
-    );
-
-    if (reversed !== undefined) {
-      return `The mapping is reversed. Pass --map ${reversed.source}=${reversed.destination}.`;
-    }
-
     const sameLetters = headers.find((header) => header.toLowerCase() === source.toLowerCase());
     const columns = `Columns: ${headers.join(', ')}.`;
 

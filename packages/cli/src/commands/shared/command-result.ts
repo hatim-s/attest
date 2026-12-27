@@ -95,9 +95,9 @@ const renderMutation = (
       ? []
       : [`Affected tests: ${result.affected_test_ids.join(', ')}.`]),
     ...(result.import === undefined ? [] : renderImport(result.import, result.dry_run)),
-    ...(result.import_preview === undefined
+    ...(result.definition_preview === undefined
       ? []
-      : [`Redacted definition preview: ${JSON.stringify(result.import_preview)}`]),
+      : [`Redacted definition preview: ${JSON.stringify(result.definition_preview)}`]),
     'Semantic diff:',
     ...(operations.length === 0 ? ['  no semantic changes'] : operations),
   ];

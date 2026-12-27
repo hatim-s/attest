@@ -3323,7 +3323,7 @@
     {
       "additionalProperties": false,
       "properties": {
-        "as": {
+        "agent_id": {
           "maxLength": 200,
           "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
           "type": "string"
@@ -3407,7 +3407,7 @@
         "schema",
         "command",
         "source",
-        "as",
+        "agent_id",
         "source_type"
       ],
       "type": "object"
@@ -3415,7 +3415,7 @@
     {
       "additionalProperties": false,
       "properties": {
-        "as": {
+        "agent_id": {
           "maxLength": 200,
           "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
           "type": "string"
@@ -3910,7 +3910,7 @@
         "schema",
         "command",
         "source",
-        "as",
+        "agent_id",
         "source_type",
         "extraction"
       ],
@@ -4098,7 +4098,7 @@
             {
               "additionalProperties": false,
               "properties": {
-                "import": {
+                "options": {
                   "additionalProperties": false,
                   "properties": {
                     "dedupe": {
@@ -4208,20 +4208,6 @@
                           "not": {}
                         }
                       ]
-                    },
-                    "sync": {
-                      "anyOf": [
-                        {
-                          "enum": [
-                            "append",
-                            "upsert"
-                          ],
-                          "type": "string"
-                        },
-                        {
-                          "not": {}
-                        }
-                      ]
                     }
                   },
                   "type": "object"
@@ -4233,7 +4219,7 @@
               },
               "required": [
                 "source",
-                "import"
+                "options"
               ],
               "type": "object"
             },
@@ -4781,20 +4767,6 @@
                   "not": {}
                 }
               ]
-            },
-            "sync": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "append",
-                    "upsert"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "not": {}
-                }
-              ]
             }
           },
           "type": "object"
@@ -5073,15 +5045,15 @@
     {
       "additionalProperties": false,
       "properties": {
-        "as": {
-          "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-          "type": "string"
-        },
         "command": {
           "enum": [
             "test.dataset.import"
           ],
+          "type": "string"
+        },
+        "dataset_id": {
+          "maxLength": 200,
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
           "type": "string"
         },
         "dry_run": {
@@ -5215,20 +5187,6 @@
                   "not": {}
                 }
               ]
-            },
-            "sync": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "append",
-                    "upsert"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "not": {}
-                }
-              ]
             }
           },
           "type": "object"
@@ -5275,7 +5233,7 @@
         "command",
         "test_id",
         "source",
-        "as",
+        "dataset_id",
         "import"
       ],
       "type": "object"
@@ -5989,11 +5947,6 @@
     {
       "additionalProperties": false,
       "properties": {
-        "as": {
-          "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
-          "type": "string"
-        },
         "command": {
           "enum": [
             "metric.import"
@@ -6020,6 +5973,11 @@
               "not": {}
             }
           ]
+        },
+        "metric_id": {
+          "maxLength": 200,
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+          "type": "string"
         },
         "name": {
           "anyOf": [
@@ -6074,7 +6032,7 @@
         "command",
         "source",
         "source_type",
-        "as"
+        "metric_id"
       ],
       "type": "object"
     },

@@ -174,7 +174,7 @@ const createCurlImportRequest = Effect.fn('createCurlImportRequest')(function* (
     command: 'agent.import',
     source: fields.source,
     source_type: 'curl',
-    as: fields.agentId,
+    agent_id: fields.agentId,
     extraction: { result_pointer: fields.responsePointer },
   };
 

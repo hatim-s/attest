@@ -41,7 +41,7 @@ const registerMetricImportCommand = (metric: Command, context: CommandContext): 
           prompt,
         ),
         source_type: 'json' as const,
-        as: yield* requiredInput(
+        metric_id: yield* requiredInput(
           options.as,
           { path: '--as', question: 'Imported metric id: ' },
           prompt,

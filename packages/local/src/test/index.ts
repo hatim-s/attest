@@ -10,7 +10,7 @@ export { validateCommandRequest } from '../commands/shared/command-request.js';
 
 export { prepareImportSource } from '../commands/test/import/tabular-import-adapter.js';
 
-export { type TestAuthoringCommand } from '../commands/test/test-mutation-build.js';
+export { type TestAuthoringCommand } from '../commands/test/test-mutation-types.js';
 
 export { runTestMutationCommand } from '../commands/test/test-mutation-command.js';
 

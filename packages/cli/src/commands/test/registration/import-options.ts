@@ -3,7 +3,6 @@ import {
   importConflictPolicySchema,
   importDedupePolicySchema,
   importFormatSchema,
-  importSyncPolicySchema,
   parseWithSchema,
   type CommandRequest,
   type DatasetImportMapping,
@@ -23,14 +22,13 @@ type ImportCliOptions = MutationCliOptions & {
   onConflict?: ImportPolicy['on_conflict'];
   parseJson?: string[];
   recordsPointer?: string;
-  sync?: ImportPolicy['sync'];
 };
 
 /** Import rules shown in both case and dataset command help. */
 const IMPORT_CONSTRAINTS = [
   'A CSV with an `input` column needs no --map; `id`, `expected`, `folder` and `tags` columns map too.',
   'CSV mapping sources are exact header names; JSON and JSONL mapping sources are RFC 6901 pointers.',
-  'upsert requires an explicit mapped id or --key source.',
+  '--on-conflict update needs to know which case each record is, so map id or pass --key.',
 ];
 
 /** Adds the flags that say how to read a CSV, JSON or JSONL source. */
@@ -61,14 +59,8 @@ const addImportOptions = (command: Command): Command =>
     .addOption(
       new Option(
         '--on-conflict <policy>',
-        'what to do when a case id exists (default: error)',
+        'what to do with a case that exists (default: error)',
       ).choices(importConflictPolicySchema.literals),
-    )
-    .addOption(
-      new Option(
-        '--sync <policy>',
-        'which cases an import may add or change (default: append)',
-      ).choices(importSyncPolicySchema.literals),
     );
 
 const isDestination = (field: string): boolean =>
@@ -118,8 +110,6 @@ const importRequestFields = (options: ImportCliOptions): ImportPolicy => {
   if (options.dedupe !== undefined) policy = { ...policy, dedupe: options.dedupe };
 
   if (options.onConflict !== undefined) policy = { ...policy, on_conflict: options.onConflict };
-
-  if (options.sync !== undefined) policy = { ...policy, sync: options.sync };
 
   return policy;
 };

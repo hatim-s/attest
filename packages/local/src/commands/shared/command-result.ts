@@ -140,8 +140,7 @@ type MutationResult = {
   committed: boolean;
   dry_run: boolean;
   import?: MutationImportResult;
-  imported_case_count?: number;
-  import_preview?: JsonValue;
+  definition_preview?: JsonValue;
   next_command?: string;
   notes?: readonly string[];
   operations: readonly SemanticProjectOperation[];

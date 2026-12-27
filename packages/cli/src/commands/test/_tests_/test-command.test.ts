@@ -231,7 +231,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
 
     expect((await runJson(root, [...addFaq, '--cases', 'faq.csv'])).document).toMatchObject({
       result: {
-        imported_case_count: 2,
+        import: { counts: { inserted: 2 } },
         next_command: 'attest eval run faq',
         resource: { id: 'faq', type: 'test' },
       },
@@ -308,7 +308,9 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
     expect(options.get('map')).toMatchObject({ repeatable: true });
     expect(options.get('parse-json')).toMatchObject({ repeatable: true });
     expect(options.get('format')).toMatchObject({ choices: ['csv', 'json', 'jsonl'] });
-    expect(command.constraints).toContain('upsert requires an explicit mapped id or --key source.');
+    expect(command.constraints).toContain(
+      '--on-conflict update needs to know which case each record is, so map id or pass --key.',
+    );
   });
 
   it('serializes repeated human and JSON dry runs deterministically', async () => {
@@ -344,8 +346,8 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       'tags',
       '--key',
       'external_id',
-      '--sync',
-      'upsert',
+      '--on-conflict',
+      'update',
       '--dry-run',
     ];
 
@@ -459,7 +461,10 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       { stdin: cases },
     );
 
-    expect(stdinImport.document).toMatchObject({ ok: true, result: { imported_case_count: 2 } });
+    expect(stdinImport.document).toMatchObject({
+      ok: true,
+      result: { import: { counts: { inserted: 2 } } },
+    });
 
     const path = join(root, 'mapped-request.json');
     await writeFile(
@@ -482,7 +487,6 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       document: {
         ok: true,
         result: {
-          imported_case_count: 1,
           import: { format: 'csv', counts: { inserted: 1, read: 1 } },
         },
       },
@@ -659,7 +663,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       document: {
         ok: true,
         command: 'test.dataset.import',
-        result: { committed: true, imported_case_count: 1 },
+        result: { committed: true, import: { counts: { inserted: 1 } } },
       },
     });
     const loaded = valueFromExit(await Effect.runPromiseExit(loadProject({ project: root })));
@@ -690,8 +694,8 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       source,
       '--as',
       'shared',
-      '--sync',
-      'upsert',
+      '--on-conflict',
+      'update',
       '--yes',
     ]);
 

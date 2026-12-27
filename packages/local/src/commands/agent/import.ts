@@ -26,7 +26,7 @@ const importAgentResource = Effect.fn('importAgentResource')(function* (
   if (request.source_type === 'json') {
     const agent = yield* readImportedAgentResource(
       request.source,
-      request.as,
+      request.agent_id,
       request.name,
       options.workingDirectory,
       options.readStdin,

@@ -135,7 +135,7 @@ const buildMetricMutation = Effect.fn('buildMetricMutation')(function* (
     case 'metric.import': {
       const metric = yield* readImportedMetricResource(
         request.source,
-        request.as,
+        request.metric_id,
         request.name,
         options.workingDirectory,
         options.readStdin,

@@ -52,7 +52,7 @@ const importJson = (root: string, source: string, as: string) =>
     command: 'agent.import',
     source,
     source_type: 'json',
-    as,
+    agent_id: as,
   });
 
 const websocketAgent = (
@@ -149,7 +149,7 @@ describe('agent import', () => {
       pollMaximumInterval: '5ms',
     });
 
-    expect(imported.result.import_preview).toMatchObject({
+    expect(imported.result.definition_preview).toMatchObject({
       request: { headers: { Authorization: '[from_env:ATTEST_CURL_POLLING_SECRET]' } },
     });
     expect(JSON.stringify(imported)).not.toContain(secret);

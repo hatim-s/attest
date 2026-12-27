@@ -222,7 +222,6 @@ export {
   importConflictPolicySchema,
   importDedupePolicySchema,
   importFormatSchema,
-  importSyncPolicySchema,
   testCheckSchema,
 } from './cli/command-request/test.js';
 
@@ -231,7 +230,6 @@ export type {
   ImportConflictPolicy,
   ImportDedupePolicy,
   ImportFormat,
-  ImportSyncPolicy,
   TestCheck,
 } from './cli/command-request/test.js';
 

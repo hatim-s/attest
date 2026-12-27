@@ -110,7 +110,7 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
   if (notes !== undefined && notes.length > 0) mutationPayload.notes = notes;
 
   if (confirmation.definitionPreview !== undefined) {
-    mutationPayload.import_preview = confirmation.definitionPreview;
+    mutationPayload.definition_preview = confirmation.definitionPreview;
   }
 
   if (request.dry_run !== true) {

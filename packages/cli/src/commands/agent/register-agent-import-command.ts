@@ -147,7 +147,7 @@ const registerAgentImportCommand = (agent: Command, context: CommandContext): vo
               replace: options.replace,
               source: importSource,
               source_type: 'json',
-              as: importId,
+              agent_id: importId,
             };
 
             if (options.name !== undefined) request = { ...request, name: options.name };

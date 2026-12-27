@@ -33,7 +33,7 @@ const runConfirmedDatasetImport = (
       request.source,
       context.workingDirectory,
       context.interaction.readImportStdin,
-      request.import.format,
+      request.import,
     );
 
     const preview = yield* runTestMutation(
@@ -149,7 +149,7 @@ const runGuidedImport = (
       request.source,
       context.workingDirectory,
       context.interaction.readImportStdin,
-      request.import.format,
+      request.import,
     );
 
     const { csvHeaders, suggestedMappings: suggestions } = prepared;
