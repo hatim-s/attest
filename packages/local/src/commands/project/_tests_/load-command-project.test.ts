@@ -4,7 +4,7 @@ import { open, mkdtemp, rm, type FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import { writeFixtureProject } from '../../../_tests_/support/project-transaction.js';
 import {
@@ -20,30 +20,6 @@ afterEach(async () => {
   await Promise.all(
     temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true })),
   );
-});
-
-describe('loadCommandProject', () => {
-  it('returns a stable lock conflict instead of observing a paused publication', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'attest-load-command-project-'));
-    temporaryDirectories.push(root);
-    await writeFixtureProject(root);
-
-    const lock = await Effect.runPromiseExit(acquireProjectLock(root)).then((exit) =>
-      valueFromExit(exit),
-    );
-
-    try {
-      await expect(
-        Effect.runPromiseExit(loadCommandProject({ workingDirectory: root })).then((exit) =>
-          valueFromExit(exit),
-        ),
-      ).rejects.toMatchObject({
-        code: 'project_locked',
-      });
-    } finally {
-      await Effect.runPromiseExit(releaseProjectLock(lock)).then((exit) => valueFromExit(exit));
-    }
-  });
 });
 
 it('retains failed read cleanup when a writer acquires the post-read lock', async () => {

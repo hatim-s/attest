@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run } from '../../../store/_tests_/b1-fixture.js';
+import { currentProcessOwner } from '../../../internal/process-presence.js';
 import * as projectPath from '../eval-project-path.js';
 import { expect, test, vi } from 'vitest';
 import { CancellationRegistry } from '../eval-cancellation-registry.js';
@@ -95,7 +96,12 @@ test('distinguishes a dead registered owner from missing ownership', async () =>
     await mkdir(directory, { recursive: true });
     await writeFile(
       join(directory, `${runId}.json`),
-      JSON.stringify({ run_id: runId, pid: 2_147_483_647, token: 'dead-owner' }),
+      JSON.stringify({
+        ...(await run(currentProcessOwner())),
+        run_id: runId,
+        pid: 2_147_483_647,
+        token: 'dead-owner',
+      }),
     );
 
     const status = await run(

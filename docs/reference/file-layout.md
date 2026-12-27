@@ -101,8 +101,7 @@ validates that `.attest` and the database are not unsafe symlink escapes.
 `.attest/project.lock/` holds an exclusive `attest.project-lock` record with
 the hostname, PID, process start identity, and owner token. Commands wait up
 to about two seconds for a live owner. They reclaim the lock when they can
-prove its owner is gone on this machine. Older versions used a regular file
-at the same path. Attest can also reclaim that file when the PID is gone.
+prove its owner is gone on this machine and in the same PID namespace.
 `project_lock_stale` means the command could not reclaim a dead owner's lock.
 A malformed lock or a lock on another host still requires inspection.
 

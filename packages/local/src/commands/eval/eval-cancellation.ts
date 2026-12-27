@@ -5,12 +5,15 @@ import * as Effect from 'effect/Effect';
 import { evalCancelRequestSchema, parseWithSchema, stripStruct } from '@attest/contracts';
 import { randomUUID } from 'node:crypto';
 import { readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { hostname } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import * as Schema from 'effect/Schema';
 
 import { errnoCode } from '../../internal/errno-code.js';
-import { isProcessPresent, processStartIdentity } from '../../internal/process-presence.js';
+import {
+  currentProcessOwner,
+  inspectProcessOwner,
+  processOwnerSchema,
+} from '../../internal/process-presence.js';
 import { resolveContainedPath } from '../../project/project-path.js';
 import { LocalError } from '../../errors/index.js';
 import { CancellationRegistry } from './eval-cancellation-registry.js';
@@ -19,13 +22,8 @@ import { prepareEvalProjectFile } from './eval-project-path.js';
 const EVAL_REGISTRY_DIRECTORY = join('.attest', 'eval-runs');
 
 const evalRegistryRecordSchema = stripStruct({
-  pid: Schema.Finite.check(
-    Schema.isInt(),
-    Schema.isBetween({ minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }),
-  ).check(Schema.isGreaterThan(0)),
+  ...processOwnerSchema.fields,
   run_id: Schema.String,
-  hostname: Schema.optional(Schema.String),
-  process_start_identity: Schema.optional(Schema.String),
   token: Schema.String.check(Schema.isMinLength(1)),
 });
 
@@ -102,9 +100,7 @@ const registerEvalRun = Effect.fn('registerEvalRun')(function* (
   const directory = dirname(path);
 
   const record: EvalRegistryRecord = {
-    pid: process.pid,
-    hostname: hostname(),
-    process_start_identity: yield* processStartIdentity(process.pid),
+    ...(yield* currentProcessOwner()),
     run_id: runId,
     token: randomUUID(),
   };
@@ -209,20 +205,6 @@ const parseRegistryRecord = (value: unknown, runId: string): EvalRegistryRecord 
   return parsed.ok && parsed.value.run_id === runId ? parsed.value : undefined;
 };
 
-/** Checks whether the registered process is gone without treating a slow identity check as proof. */
-const ownerIsGone = Effect.fn('ownerIsGone')(function* (record: EvalRegistryRecord) {
-  if (record.hostname !== undefined && record.hostname !== hostname()) return false;
-  const present = yield* isProcessPresent(record.pid).pipe(Effect.orElseSucceed(() => true));
-
-  if (!present) return true;
-
-  if (record.process_start_identity === undefined) return false;
-
-  const currentIdentity = yield* processStartIdentity(record.pid);
-
-  return currentIdentity !== undefined && currentIdentity !== record.process_start_identity;
-});
-
 /** Resolves and validates one registry record without creating files. */
 const readRegistryRecord = Effect.fn('readRegistryRecord')(function* (
   projectRoot: string,
@@ -288,7 +270,10 @@ const interruptedEvalRegistrations = Effect.fn('interruptedEvalRegistrations')(f
   for (const id of runIds) {
     const registration = yield* readRegistryRecord(projectRoot, id);
 
-    if (registration !== undefined && (yield* ownerIsGone(registration.record))) {
+    if (
+      registration !== undefined &&
+      (yield* inspectProcessOwner(registration.record)) === 'gone'
+    ) {
       dead.push(registration);
     }
   }
@@ -314,7 +299,7 @@ const signalRegisteredEvalRun = Effect.fn('signalRegisteredEvalRun')(function* (
     return 'cancellation_requested' as const;
   }
 
-  if (yield* ownerIsGone(record)) return 'owner_gone' as const;
+  if ((yield* inspectProcessOwner(record)) === 'gone') return 'owner_gone' as const;
 
   const requestPath = join(dirname(path), `${runId}.cancel.json`);
   const temporaryPath = `${requestPath}.${randomUUID()}.tmp`;

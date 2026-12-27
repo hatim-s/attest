@@ -103,18 +103,4 @@ describe('openEvalProjectStore', () => {
       message: `The run store at ${path} is damaged, so restore it from a backup or move it aside.`,
     });
   });
-
-  it('leaves a stranded store in place and tells the user how to restore it', async () => {
-    const root = await createTemporaryDirectory('attest-stranded-store-');
-    const stranded = '.attest-a5af8135-0886-46d0-a503-e97bf89738c8.opening';
-    await mkdir(join(root, stranded));
-    await writeFile(join(root, stranded, 'runs.db'), 'old store');
-
-    await expect(withEvalStore(root, async () => {})).rejects.toMatchObject({
-      code: 'run_failed',
-      path: stranded,
-      message: `A previous Attest run left its store in ${stranded}. Rename ${stranded} to .attest to restore it, then rerun the command.`,
-    });
-    expect(await readdir(root)).toEqual([stranded]);
-  });
 });

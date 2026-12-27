@@ -128,7 +128,6 @@ const serializeCliFailure = (failure: CliFailure): SerializedCliFailure => {
       return unclassifiedFailure(failure.code);
     case 'AnchoredFileFailure':
     case 'AnchoredCleanupFailure':
-    case 'ProcessPresenceFailure':
     case 'ViewServerFailure':
     case 'UnknownError':
       return internalFailure('The command failed with an unknown internal error.');

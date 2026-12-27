@@ -12,11 +12,7 @@ import {
 } from '../../internal/open-anchored.js';
 import { discoverProject } from '../../project/discover-project.js';
 import { loadProject, type LoadedProject } from '../../project/project-loader/index.js';
-import {
-  inspectProjectLock,
-  withProjectLock,
-  waitForProjectLock,
-} from '../../project/transaction/project-lock.js';
+import { withProjectLock, waitUntilUnlocked } from '../../project/transaction/project-lock.js';
 import {
   ProjectTransactionError,
   recoverProjectTransactions,
@@ -54,7 +50,7 @@ const recoverProjectForCommand = Effect.fn('recoverProjectForCommand')(function*
   root: string,
   recover: boolean,
 ) {
-  yield* waitForProjectLock(root, recover);
+  yield* waitUntilUnlocked(root, { reclaim: recover });
 
   if (yield* hasRecoveryArtifacts(root)) {
     if (!recover)
@@ -102,12 +98,12 @@ const loadCommandProject = Effect.fn('loadCommandProject')(function* (
         return yield* Effect.failCause(loaded.cause);
     }
 
-    const after = yield* inspectProjectLock(discovered.root);
+    const waited = yield* waitUntilUnlocked(discovered.root, {
+      reclaim: options.recover !== false,
+    });
 
-    if (after.state !== 'absent') {
+    if (waited) {
       // A transaction can finish while the read is in flight. Take a fresh snapshot afterward.
-      yield* waitForProjectLock(discovered.root, options.recover !== false);
-
       if (attempt < MAX_READ_ATTEMPTS) continue;
 
       return yield* Effect.fail(
