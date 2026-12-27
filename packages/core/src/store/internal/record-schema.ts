@@ -135,6 +135,13 @@ const storedStoryTurnSchema = Schema.Union([
     error: agentErrorSchema,
     generated: generatedTurnSchema,
   }),
+  Schema.Struct({
+    ...storedStoryTurnFields,
+    ended_by: Schema.Literal('hook_error'),
+    error: agentErrorSchema,
+    // Absent when the hook failed before the agent answered.
+    output: Schema.optional(Schema.Json),
+  }),
 ]);
 
 const caseDiagnosticsSchema = stripStruct({

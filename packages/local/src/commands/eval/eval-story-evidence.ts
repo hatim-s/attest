@@ -15,12 +15,15 @@ import type { WriterResult } from './eval-turn-writer.js';
 
 type TurnIdentity = Pick<NonNullable<AgentRequest['story']>, 'turn_id' | 'turn_index'>;
 
+/** What one turn produced. A hook error is given only when the agent did not fail itself. */
+type TurnEvidence = EvalCaseRunnerResult & { hookError?: { code: string; message: string } };
+
 /** Keeps the redacted turn in the case record and writes its crash receipt before continuing. */
 const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
   projectRoot: string,
   runId: string,
   identity: TurnIdentity,
-  { execution, metrics }: EvalCaseRunnerResult,
+  { execution, metrics, hookError }: TurnEvidence,
   generated?: WriterResult,
 ) {
   const path = `${STATE_DIRECTORY}/stories/${runId}/${execution.suiteName}/${execution.caseId}/${identity.turn_index}.json`;
@@ -32,7 +35,7 @@ const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
     message,
   });
 
-  const verdict = classifyCaseVerdict(execution, metrics);
+  const verdict = hookError === undefined ? classifyCaseVerdict(execution, metrics) : 'error';
   const response = execution.outcome === 'completed' ? execution.response : undefined;
 
   const fields = {
@@ -58,6 +61,13 @@ const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
       ended_by: 'writer_error',
       error: { code, message },
       generated: generated.generated,
+    };
+  } else if (hookError) {
+    evidence = {
+      ...fields,
+      ended_by: 'hook_error',
+      error: hookError,
+      output: response && !isAgentErrorResponse(response) ? response.output : undefined,
     };
   } else if (execution.outcome !== 'completed') {
     const { code, message } = execution.invocationError;

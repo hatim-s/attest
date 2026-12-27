@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { expect, it, onTestFinished, vi } from 'vitest';
@@ -438,6 +438,158 @@ console.log(JSON.stringify({ score: 1, pass: true,
     expect(evidence).not.toContain(secret);
   }
 });
+
+/**
+ * Breaks one hook per case: before the agent, after its second answer, or after its last grades.
+ * `after_case` then waits to be killed, so a test can crash the run before the case is saved.
+ */
+const HOOK = `
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+const phase = process.argv[2];
+const id = process.env.ATTEST_CASE_ID;
+if (phase === 'after_case') {
+  writeFileSync(import.meta.dirname + '/hook.pid', String(process.pid));
+  setInterval(() => {}, 100);
+  await new Promise(() => {});
+}
+const log = import.meta.dirname + '/' + id + '.' + phase;
+appendFileSync(log, 'x');
+const calls = readFileSync(log, 'utf8').length;
+const broken = { repair: ['before_case', 1], passing: ['after_agent', 2], split: ['after_evaluation', 3] }[id];
+if (broken[0] === phase && broken[1] === calls) {
+  console.error('fixture is gone');
+  process.exit(7);
+}`;
+
+type HookPhase = 'before_case' | 'after_agent' | 'after_evaluation' | 'after_case';
+
+const createHookedProject = async (caseIds: string[], phases: readonly HookPhase[]) => {
+  const root = await createStoryProject(caseIds, true, {
+    hooks: Object.fromEntries(
+      phases.map((phase) => [phase, { argv: [process.execPath, './hook.mjs', phase] }]),
+    ),
+  });
+
+  await writeFile(join(root, 'hook.mjs'), HOOK);
+
+  return root;
+};
+
+const hookError = (phase: string) => ({
+  code: 'case_runner_failed',
+  message: `Eval ${phase} hook exited with code 7. Stderr: fixture is gone`,
+});
+
+it('keeps the turn a hook broke, with what it had by then', async () => {
+  const root = await createHookedProject(
+    ['repair', 'passing', 'split'],
+    ['before_case', 'after_agent', 'after_evaluation'],
+  );
+
+  const run = await runCommand(root, ['eval', 'run', 'refund', '--output', 'jsonl']);
+  expect(run.exitCode).toBe(4);
+  expect(completedCases(run.output).map(({ data }) => data.verdict)).toEqual([
+    'error',
+    'error',
+    'error',
+  ]);
+
+  const turnsByCase = {
+    repair: [
+      {
+        turn_id: 'first',
+        verdict: 'error',
+        ended_by: 'hook_error',
+        input: 'Create',
+        expected: 'private-0',
+        error: hookError('before_case'),
+        metrics: [],
+      },
+    ],
+    passing: [
+      { turn_id: 'first', ended_by: 'output' },
+      {
+        turn_id: 'paint',
+        verdict: 'error',
+        ended_by: 'hook_error',
+        input: 'Paint it',
+        output: 'fixed',
+        error: hookError('after_agent'),
+        metrics: [],
+      },
+    ],
+    split: [
+      { turn_id: 'first', ended_by: 'output' },
+      { turn_id: 'paint', ended_by: 'output' },
+      {
+        turn_id: 'keep',
+        verdict: 'error',
+        ended_by: 'hook_error',
+        input: 'Keep it',
+        output: 'fixed',
+        error: hookError('after_evaluation'),
+        metrics: [{ name: 'first' }, { name: 'second' }],
+        generated_by: { writer: { agent_id: 'customer' } },
+      },
+    ],
+  };
+
+  for (const [id, turns] of Object.entries(turnsByCase)) {
+    const { document } = await runJson(root, ['show', 'case', id]);
+    expect(document).toMatchObject({ result: { resource: { turns } } });
+  }
+
+  // The agent logs each call here, so a hook that failed first leaves no log.
+  expect(await readdir(root)).not.toContain('repair.log');
+}, 30_000);
+
+it('recovers a turn a hook broke when the run is killed before it saves the case', async () => {
+  const root = await createHookedProject(['passing'], ['after_agent', 'after_case']);
+  const cli = fileURLToPath(new URL('../../dist/cli.js', import.meta.url));
+
+  const child = spawn(process.execPath, [cli, 'eval', 'run', 'refund', '--output', 'jsonl'], {
+    cwd: root,
+    env: { ...process.env, ATTEST_HOME: await temporaryDirectory('attest-story-hook-home-') },
+    stdio: 'ignore',
+  });
+
+  const closed = new Promise((resolve) => child.once('close', resolve));
+
+  const hookPid = await vi.waitFor(
+    async () => {
+      const pid = Number(await readFile(join(root, 'hook.pid'), 'utf8'));
+
+      if (!Number.isSafeInteger(pid) || pid < 1) throw new Error('Expected the hook to wait.');
+
+      return pid;
+    },
+    { timeout: 15_000 },
+  );
+
+  child.kill('SIGKILL');
+  await closed;
+  process.kill(hookPid, 'SIGKILL');
+
+  const shown = await runCommand(root, ['show', 'case', 'passing', '--output', 'json']);
+
+  expect(JSON.parse(shown.output[0] ?? '')).toMatchObject({
+    result: {
+      resource: {
+        verdict: 'error',
+        error: { message: 'The run was interrupted before the story finished.' },
+        turns: [
+          { turn_id: 'first', ended_by: 'output' },
+          {
+            turn_id: 'paint',
+            ended_by: 'hook_error',
+            output: 'fixed',
+            error: hookError('after_agent'),
+          },
+        ],
+      },
+    },
+  });
+}, 30_000);
 
 it.each(['SIGINT', 'SIGKILL'] as const)(
   'keeps a finished story turn after %s',

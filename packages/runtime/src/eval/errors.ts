@@ -6,8 +6,11 @@ import type { CaseExecution } from './types.js';
 
 const MAXIMUM_ERROR_MESSAGE_LENGTH = 512;
 
-/** Names the awaited stage hook that stopped a case after the agent ran. */
-type EvalCaseStage = 'after_agent' | 'after_evaluation';
+/**
+ * Names the step that stopped a case once it had evidence worth keeping. `evaluation` is the metric
+ * runner itself, and the others are hooks.
+ */
+type EvalCaseStage = 'before_case' | 'after_agent' | 'evaluation' | 'after_evaluation';
 
 type EvalEngineReason =
   | 'event_count_cap'
