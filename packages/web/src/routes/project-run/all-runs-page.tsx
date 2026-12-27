@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import type { RunRecord } from '@attest/core/records';
@@ -18,8 +17,7 @@ const route = getRouteApi('/projects/$projectKey/runs');
 
 /** A finished run's stored totals in words; a run that stopped early shows its lifecycle. */
 const RunResult = ({ run }: { run: RunRecord }) => {
-  // Reading the plan parses the run's whole configuration, so it happens once per run.
-  const result = useMemo(() => wholeRunResult(run), [run]);
+  const result = wholeRunResult(run);
 
   if (result === null) return <RunLifecycle status={run.status} />;
 

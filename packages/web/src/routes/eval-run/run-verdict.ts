@@ -1,5 +1,5 @@
 import type { EvalRunPage, EvalSlice, RunRecord, RunStatus } from '@attest/core/records';
-import { plannedSuiteCases } from '@attest/core/records';
+import { isRunComplete } from '@attest/core/analytics';
 
 /**
  * How this run's passes compare with the previous complete slice of the same eval. `none` means
@@ -39,10 +39,12 @@ const runChange = (slice: EvalSlice, older: EvalRunPage): RunChange | null => {
 
 /**
  * The run's headline in words. Only a complete slice reports "N of M passed"; any other slice
- * says how far it got, so lifecycle never reads as a verdict.
+ * says how far it got, so lifecycle never reads as a verdict. A skipped case is recorded but has
+ * no result, so it never counts towards how far the run got.
  */
 const runHeadline = (slice: EvalSlice): string => {
-  const { passed, recorded, planned } = slice.counts;
+  const { passed, skipped, planned } = slice.counts;
+  const recorded = slice.counts.recorded - skipped;
   const of = planned === null ? '' : ` of ${planned}`;
 
   if (slice.state === 'complete') return `${passed} of ${recorded} passed`;
@@ -97,22 +99,11 @@ const shownLifecycle = (
   return slices.length > 0 && slices.every((slice) => slice.state === 'complete') ? null : status;
 };
 
-/**
- * The totals of a whole run that has a result for every planned case, else null. The stored
- * summary counts a cancelled case as an error, so a cancelled run is never complete here.
- */
-const wholeRunResult = (run: RunRecord): string | null => {
-  if (run.status === 'running' || run.status === 'cancelled' || run.summary === undefined)
-    return null;
+/** The totals of a run that is complete by the stored coverage, else null. */
+const wholeRunResult = (run: Pick<RunRecord, 'status' | 'summary' | 'coverage'>): string | null => {
+  if (run.summary === undefined || isRunComplete(run) !== true) return null;
 
   const { totalCases, passedCases, failedCases, errorCases } = run.summary;
-
-  if (run.status === 'failed') {
-    const planned = plannedSuiteCases(run.schemaId, run.configJson);
-
-    if (planned === null || [...planned.values()].reduce((sum, n) => sum + n, 0) !== totalCases)
-      return null;
-  }
 
   return [
     `${passedCases} of ${totalCases} passed`,

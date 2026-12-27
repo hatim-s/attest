@@ -1,6 +1,8 @@
 export {
   emptyRunSummary,
   addSliceToRunSummary,
+  addSliceToRunCoverage,
+  isRunComplete,
   summarizeEvalSlices,
   emptySliceTotals,
   addCaseToTotals,

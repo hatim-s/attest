@@ -1,6 +1,6 @@
 import type { EvalSlice } from '@attest/core/records';
 import { expect, it } from 'vitest';
-import { runChange, runResult, shownLifecycle } from '../run-verdict.js';
+import { runChange, runResult, shownLifecycle, wholeRunResult } from '../run-verdict.js';
 
 const counts = { planned: 4, recorded: 4, failed: 0, errored: 0, skipped: 0, metricErrors: 0 };
 
@@ -84,4 +84,37 @@ it('calls a run failed only when a planned case has no result', () => {
   expect(shownLifecycle('failed', [complete('r1', 1), partial('r1', 'incomplete')])).toBe('failed');
   expect(shownLifecycle('failed', [])).toBe('failed');
   expect(shownLifecycle('cancelled', [partial('r1', 'incomplete')])).toBe('cancelled');
+});
+
+it('gives a whole run a result only when its stored coverage is complete', () => {
+  const summary = {
+    totalCases: 3,
+    passedCases: 1,
+    failedCases: 1,
+    errorCases: 1,
+    metricErrorCount: 0,
+  };
+
+  const coverage = { planned: 3, recorded: 3, skipped: 0 };
+
+  expect(wholeRunResult({ status: 'failed', summary, coverage })).toBe(
+    '1 of 3 passed, 1 failed, 1 errored',
+  );
+  expect(wholeRunResult({ status: 'cancelled', summary, coverage })).toBeNull();
+  expect(wholeRunResult({ status: 'failed', summary, coverage: { ...coverage, skipped: 1 } })).toBe(
+    null,
+  );
+  expect(wholeRunResult({ status: 'completed', summary })).toBeNull();
+});
+
+it('leaves skipped cases out of how far a run got', () => {
+  const stopped = partial('r1', 'incomplete');
+
+  expect(
+    runResult({
+      ...stopped,
+      runStatus: 'failed',
+      counts: { ...stopped.counts, planned: 1, passed: 0, skipped: 1, notRun: 0 },
+    }),
+  ).toBe('Stopped after 0 of 1');
 });

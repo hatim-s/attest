@@ -45,6 +45,7 @@ export {
   type RunRecord,
   type RunStatus,
   type RunSummary,
+  type RunCoverage,
   type CaseRecord,
   type CaseSummary,
   type CaseVerdict,

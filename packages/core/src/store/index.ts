@@ -50,6 +50,7 @@ export {
   type RunRecord,
   type RunStatus,
   type RunSummary,
+  type RunCoverage,
   type RunSource,
   type RunStore,
   type StoredCaseExecution,

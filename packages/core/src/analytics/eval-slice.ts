@@ -1,5 +1,5 @@
 import type { SliceTotals, EvalSlice, EvalPage } from '../records/dashboard-schemas.js';
-import type { RunRecord, CaseSummary, RunSummary } from '../store/types.js';
+import type { RunCoverage, RunRecord, CaseSummary, RunSummary } from '../store/types.js';
 
 /** Creates fresh counters for one selected eval, including a known empty selection. */
 const emptySliceTotals = (planned: number | null): SliceTotals => ({
@@ -45,11 +45,40 @@ const addCaseToTotals = (totals: SliceTotals, summary: CaseSummary): SliceTotals
   scoreSum: totals.scoreSum + (summary.score ?? 0),
 });
 
+/** Sums the coverage of a run's evals. One eval with an unknown plan makes the run's unknown. */
+const addSliceToRunCoverage = (
+  coverage: RunCoverage | undefined,
+  totals: SliceTotals,
+): RunCoverage => {
+  const { planned, recorded, skipped } = coverage ?? { planned: 0, recorded: 0, skipped: 0 };
+
+  return {
+    planned: planned === null || totals.planned === null ? null : planned + totals.planned,
+    recorded: recorded + totals.recorded,
+    skipped: skipped + totals.skipped,
+  };
+};
+
 /**
- * Derives slice completeness from the counts alone, so the enclosing run's status and its other
- * evals never decide it. A slice is complete once every planned case has a result. An errored case
- * is a result that did not pass; a skipped one was cancelled before it had a result.
+ * The one completeness rule, for an eval's slice and for a whole run: every planned case has a
+ * result. An errored case is a result that did not pass; a skipped one was cancelled before it had
+ * a result. A `failed` run can be complete, because the runtime marks a run failed when a case
+ * errors. A cancelled run never is, even when each case finished before the cancel arrived.
  */
+const hasEveryResult = (status: RunRecord['status'], coverage: RunCoverage): boolean =>
+  status !== 'running' &&
+  status !== 'cancelled' &&
+  coverage.recorded > 0 &&
+  coverage.skipped === 0 &&
+  coverage.recorded === coverage.planned;
+
+/** Whether a run has a result for every planned case, or null when its coverage is not stored. */
+const isRunComplete = (run: Pick<RunRecord, 'status' | 'coverage'>): boolean | null =>
+  run.coverage === undefined || run.coverage.planned === null
+    ? null
+    : hasEveryResult(run.status, run.coverage);
+
+/** Checks stored counts and derives the slice's state and pass rate from them. */
 const toEvalSlice = (
   totals: SliceTotals,
   run: Pick<RunRecord, 'id' | 'createdAt' | 'finishedAt' | 'status' | 'gitBranch' | 'gitSha'>,
@@ -63,9 +92,6 @@ const toEvalSlice = (
   if (totals.recorded !== totals.passed + totals.failed + totals.errored + totals.skipped)
     throw new RangeError('Slice counts disagree.');
 
-  const complete =
-    run.status !== 'running' && totals.recorded > 0 && totals.skipped === 0 && notRun === 0;
-
   const common = {
     runId: run.id,
     suiteName,
@@ -78,7 +104,7 @@ const toEvalSlice = (
     meanScore: totals.scored === 0 ? null : totals.scoreSum / totals.scored,
   };
 
-  return complete
+  return hasEveryResult(run.status, totals)
     ? { ...common, state: 'complete', passRate: totals.passed / totals.recorded }
     : { ...common, state: run.status === 'running' ? 'running' : 'incomplete', passRate: null };
 };
@@ -111,6 +137,8 @@ const summarizeEvalSlices = (
 export {
   emptyRunSummary,
   addSliceToRunSummary,
+  addSliceToRunCoverage,
+  isRunComplete,
   summarizeEvalSlices,
   emptySliceTotals,
   addCaseToTotals,
