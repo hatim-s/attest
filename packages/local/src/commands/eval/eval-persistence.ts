@@ -26,6 +26,7 @@ const createEvalPersistenceAdapter = (
     Effect.gen(function* () {
       let labels: NonNullable<Parameters<AttestStore['runs']['createRun']>[0]['labels']> = {
         kind: 'eval',
+        agent_ids: run.snapshot.resource_hashes.agents.map(({ id }) => id).join(', '),
         snapshot_hash: run.snapshot_hash,
       };
 

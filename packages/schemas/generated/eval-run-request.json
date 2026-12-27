@@ -5,6 +5,17 @@
     {
       "additionalProperties": false,
       "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "baseline_run_id": {
           "anyOf": [
             {
@@ -202,6 +213,17 @@
     {
       "additionalProperties": false,
       "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "all": {
           "enum": [
             true
@@ -397,6 +419,17 @@
     {
       "additionalProperties": false,
       "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "baseline_run_id": {
           "anyOf": [
             {
@@ -585,6 +618,17 @@
     {
       "additionalProperties": false,
       "properties": {
+        "agent_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "not": {}
+            }
+          ]
+        },
         "all": {
           "enum": [
             true

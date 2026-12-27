@@ -235,6 +235,7 @@ const registerEvalCommands = (context: CommandContext): void => {
       .argument('[test-id...]', 'test ids; pass --all to select every test')
       .option('--all', 'run every test'),
   )
+    .option('--agent <agent-id>', 'use this agent for every selected test in this run')
     .option('--create-only', 'run and grade only the initial turn of each selected story')
     .option('--sample <n>', 'sample up to n matching cases across selected tests')
     .option(
@@ -301,6 +302,7 @@ const registerEvalCommands = (context: CommandContext): void => {
       'JSONL ends with exactly one result event and uses contiguous zero-based sequences.',
     ],
     options: {
+      agent: { conflicts: ['from-json'] },
       upload: { conflicts: ['from-json'] },
       all: { conflicts: ['test-id', 'from-json'] },
       case: { conflicts: ['from-json'] },

@@ -78,6 +78,7 @@ const evalRunCompletedEventSchema = evalEventVariant(
 );
 
 const evalRunResultPayloadFields = {
+  agent_ids: Schema.optional(Schema.Array(resourceIdSchema)),
   run_id: evalRunIdSchema,
   snapshot_hash: sha256Schema,
   status: Schema.Literal('completed'),

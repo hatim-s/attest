@@ -161,6 +161,27 @@ const resolveEvalRun = (
     DEFAULT_EVAL_TIMEOUT_MS;
 
   const agentsById = new Map(project.agents.map((agent) => [agent.id, agent]));
+
+  const overrideAgent =
+    request.agent_id === undefined ? undefined : agentsById.get(request.agent_id);
+
+  if (request.agent_id !== undefined && overrideAgent === undefined) {
+    const availableIds = [...agentsById.keys()].sort();
+
+    throw new EvalResolutionError(
+      'resource_not_found',
+      `Agent ${request.agent_id} was not found.`,
+      {
+        path: request.agent_id,
+        hint:
+          availableIds.length === 0
+            ? 'Add an agent first.'
+            : `Choose an agent from ${availableIds.join(', ')}.`,
+        details: { agent_id: request.agent_id, available_ids: availableIds },
+      },
+    );
+  }
+
   const datasetsById = new Map(project.datasets.map((dataset) => [dataset.metadata.id, dataset]));
   const metricsById = new Map(project.metrics.map((metric) => [metric.id, metric]));
   const selectedTests: ResolvedEvalTestInput[] = [];
@@ -168,7 +189,7 @@ const resolveEvalRun = (
 
   selectedTestIds.forEach((testId) => {
     const test = testsById.get(testId)!;
-    const agent = agentsById.get(test.agent_id);
+    const agent = overrideAgent ?? agentsById.get(test.agent_id);
 
     if (agent === undefined) {
       throw new EvalResolutionError(
@@ -269,7 +290,15 @@ const resolveEvalRun = (
 
   const selectedMetrics = project.metrics.filter(({ id }) => selectedMetricIds.has(id)).sort(byId);
 
-  const snapshotFields = {
+  let snapshotMode: Pick<EvalRunSnapshot, 'agent_id' | 'create_only'> = {};
+
+  if (overrideAgent !== undefined) snapshotMode = { agent_id: overrideAgent.id };
+
+  // Omit the default mode so existing full-run snapshot hashes stay stable.
+  if (request.create_only) snapshotMode = { ...snapshotMode, create_only: true };
+
+  const snapshot = parseWithSchemaSync(evalRunSnapshotSchema, {
+    ...snapshotMode,
     project_id: project.project.project_id,
     project_hash: project.projectHash,
     resource_hashes: {
@@ -299,13 +328,7 @@ const resolveEvalRun = (
       case_id,
       source,
     })),
-  };
-
-  // Omit the default mode so existing full-run snapshot hashes stay stable.
-  const snapshot = parseWithSchemaSync(
-    evalRunSnapshotSchema,
-    request.create_only ? { ...snapshotFields, create_only: true } : snapshotFields,
-  );
+  });
 
   let resolved: EvalRunEffectiveCommand['resolved'] = {
     concurrency,

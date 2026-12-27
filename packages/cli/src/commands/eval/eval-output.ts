@@ -37,6 +37,7 @@ const renderHumanFinalResult = (data: EvalFinalResultData): string => {
 
   return [
     `Run ${run.run_id}`,
+    ...(run.agent_ids?.length ? [`  agents: ${run.agent_ids.join(', ')}`] : []),
     `  cases: ${run.summary.total_cases}`,
     ...(selection === undefined
       ? []

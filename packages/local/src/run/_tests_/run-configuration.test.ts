@@ -236,6 +236,85 @@ afterEach(async () => {
 });
 
 describe('runConfiguration', () => {
+  it('runs a different agent against the same case without editing the project', async () => {
+    const root = await createEvalProject();
+    await writeFile(join(root, 'alternate.mjs'), ECHO_AGENT.replace('request.input', "'London'"));
+    const loaded = await Effect.runPromiseExit(loadProject({ project: root })).then(valueFromExit);
+    const [original] = loaded.agents;
+
+    if (original === undefined || original.transport.kind !== 'native_cli')
+      throw new Error('Expected a native fixture agent.');
+    const candidate = candidateFromLoadedProject(loaded);
+    await Effect.runPromiseExit(
+      applyProjectMutation({
+        projectRoot: root,
+        candidate: {
+          ...candidate,
+          agents: [
+            ...candidate.agents,
+            {
+              ...original,
+              id: 'alternate',
+              transport: { ...original.transport, argv: [process.execPath, './alternate.mjs'] },
+            },
+          ],
+        },
+      }),
+    ).then(valueFromExit);
+
+    const authoredPaths = (
+      await readdir(join(root, 'attest'), { recursive: true, withFileTypes: true })
+    )
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name));
+
+    const paths = [join(root, 'attest.project.json'), ...authoredPaths];
+    const before = await Promise.all(paths.map((path) => readFile(path)));
+    const base = await runEval(root, { test_ids: ['smoke'] });
+
+    const override = await runEval(root, {
+      test_ids: ['smoke'],
+      agent_id: 'alternate',
+      baseline_run_id: base.runId,
+    });
+
+    expect(base.final.exit_code).toBe(0);
+    expect(override.final).toMatchObject({
+      exit_code: 1,
+      result: { result: { agent_ids: ['alternate'], baseline_run_id: base.runId } },
+    });
+    expect(await Promise.all(paths.map((path) => readFile(path)))).toEqual(before);
+
+    const store = await openStore(join(root, '.attest', 'runs.db'));
+
+    try {
+      const record = await executeB2(store.runs.getRun(override.runId));
+      const persisted = parseWithSchemaSync(evalRunSchema, JSON.parse(record.configJson));
+      expect(persisted.snapshot.agent_id).toBe('alternate');
+      expect(persisted.snapshot.resource_hashes.agents.map(({ id }) => id)).toEqual(['alternate']);
+      expect(record.labels?.agent_ids).toBe('alternate');
+      const diff = await executeB2(diffRuns(store.runs, base.runId, override.runId));
+      expect(diff.transitions).toMatchObject([
+        { suiteName: 'smoke', caseId: 'capital', kind: 'regressed' },
+      ]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it('rejects an unknown override before creating a run and lists available agents', async () => {
+    const root = await createEvalProject();
+    await expect(
+      startEval(root, { test_ids: ['smoke'], agent_id: 'missing' }),
+    ).rejects.toMatchObject({
+      code: 'resource_not_found',
+      details: { available_ids: ['support'] },
+    });
+    await expect(access(join(root, '.attest', 'runs.db'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+  });
+
   it('treats unselected tests as coverage differences when every case in the selected test runs', async () => {
     const root = await createEvalProject({
       tests: [testResource('other', 'exact', [{ id: 'other-case', input: 'Paris' }])],
