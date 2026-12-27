@@ -42,8 +42,9 @@ Recording merges fresh storage with session history before promoting the current
 Blocked storage retains session history. This reduces stale-tab overwrites; localStorage
 provides no atomic transaction for simultaneous cross-tab writes.
 
-Theme cycles system/light/dark, persists under `tasdiq-theme`, and applies `data-theme`
-to `.tasdiq-compact` only. CSS media queries keep system mode live as OS settings change.
+The appearance menu and site share `src/appearance/`. The dashboard stores the palette in
+`tasdiq-theme` and typeface in `tasdiq-font`. The default is Night with Georgia.
+System, Light and Dark remain available alongside the porcelain palettes.
 The document-level `t` shortcut works with body focus and skips editors/modifiers/composition and repeats.
 Mobile navigation uses native `dialog.showModal()` for focus trapping/background isolation,
 Escape, close and backdrop dismissal, scroll locking and opener focus restoration.
@@ -77,9 +78,9 @@ Empty, whitespace-only and over-256-character IDs are rejected.
 
 The shell owns its `main`; route content must not add another main landmark. The header is
 sticky and uses the approved 14px base with 13px breadcrumbs. At narrow widths only the
-last ancestor and current crumb remain. Font family tokens match the mock, but the host
-must supply Inter, Inter Tight and IBM Plex Mono for exact font fidelity. No font fetch is
-performed by these components.
+last ancestor and current crumb remain. Headings and the wordmark use the selected face.
+Controls and data use Geist or Space Grotesk. Code uses the local monospace font.
+The built dashboard embeds the Latin webfonts and their license.
 
 The integration owner scopes chart theme observation to the shell and system media query,
 and owns router hrefs and DTO adapters. Keep these responsibilities out of the foundation

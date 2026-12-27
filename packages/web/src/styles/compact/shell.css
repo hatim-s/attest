@@ -193,11 +193,17 @@
   color: var(--muted);
   padding: 2px;
 }
-.tasdiq-theme {
+.tasdiq-header .appearance {
   flex-shrink: 0;
   margin-left: auto;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: 13px;
+}
+@media (max-width: 550px) {
+  .tasdiq-header .appearance .appearance-trigger {
+    font-size: 0;
+    min-width: 32px;
+  }
 }
 .tasdiq-content {
   padding: 28px;

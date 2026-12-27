@@ -47,6 +47,10 @@
     "@tasdiq/client#test": {
       "dependsOn": ["^build", "build"]
     },
+    "@tasdiq/site#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/web/src/appearance/**"],
+      "outputs": ["dist/**"]
+    },
     "@tasdiq/site#typecheck": {
       "outputs": []
     }

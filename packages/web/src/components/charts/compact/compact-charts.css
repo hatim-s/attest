@@ -71,9 +71,7 @@
 }
 .tasdiq-compact-chart svg text {
   fill: var(--muted, GrayText);
-  font:
-    11px system-ui,
-    sans-serif;
+  font: 11px var(--sans, system-ui);
 }
 .tasdiq-chart-grid {
   stroke: var(--chart-line);

@@ -20,17 +20,31 @@ import {
   run,
 } from './motion.js';
 
-const chooser = document.querySelector('select');
+import { createPicker } from '../../../web/src/appearance/picker.js';
+import { palettes, fonts } from '../../../web/src/appearance/choices.js';
 
 const root = document.documentElement;
 
-/** The URL identifies a shareable theme. Only names in the picker are valid. */
+const syncPicker = createPicker(
+  document.querySelector('.appearance'),
+  palettes,
+  (theme) => {
+    location.hash = theme + '/' + root.dataset.font;
+  },
+  (font) => {
+    location.hash = root.dataset.theme + '/' + font;
+  },
+);
+
+/** Old palette-only links retain their original lettering. A full link fixes both choices. */
 function readTheme() {
-  const requested = location.hash.slice(1);
-  chooser.value = [...chooser.options].some((option) => option.value === requested)
-    ? requested
-    : 'celadon';
-  root.dataset.theme = chooser.value;
+  const [colorName, fontName] = location.hash.slice(1).split('/');
+  const theme = palettes.find((name) => name === colorName) ?? 'night';
+  const original = { celadon: 'besley', delft: 'geist', garnet: 'bodoni' };
+  const font = fonts.find((name) => name === fontName) ?? original[theme] ?? 'georgia';
+  root.dataset.theme = theme;
+  root.dataset.font = font;
+  syncPicker(theme, font);
   const styles = getComputedStyle(root);
   const color = (name) => styles.getPropertyValue('--' + name).trim();
   document.querySelector('meta[name="theme-color"]').content = color('ground');
@@ -40,28 +54,23 @@ function readTheme() {
     horse: color('horse'),
     rail: color('rail'),
     post: color('post'),
-    shadow: color('shadow'),
+    shadow: color('floor-shadow'),
   };
 }
 
 let palette = readTheme();
 
-chooser.parentElement.hidden = false;
+let repaint;
 
 document.querySelector('.name').addEventListener('click', (event) => {
   event.preventDefault();
   window.scrollTo(0, 0);
 });
 
-let repaint;
-
-chooser.addEventListener('change', () => {
-  location.hash = chooser.value;
-});
-
 addEventListener('hashchange', () => {
-  palette = readTheme();
-  repaint?.(palette);
+  const next = readTheme();
+  repaint?.(next.ground !== palette.ground ? next : undefined);
+  palette = next;
 });
 
 /* The score. Positions are screens of scroll. index.html gives the story one screen more than its length, to end on. */
@@ -319,7 +328,7 @@ async function start() {
   }
 
   repaint = (next) => {
-    stage.recolor(next);
+    if (next) stage.recolor(next);
     measure();
     document.fonts.ready.then(measure);
   };

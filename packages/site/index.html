@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="night" data-font="georgia">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,50 +8,17 @@
       name="description"
       content="Tasdiq is a local CLI that tests AI agents on their answers and tool calls."
     />
-    <meta name="theme-color" content="#c5d8c8" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Besley:wght@400..700&family=Red+Hat+Mono:wght@500&display=swap"
-      rel="stylesheet"
-    />
+    <meta name="theme-color" content="#23253e" />
+    <!--APPEARANCE-->
     <style>
       :root {
-        --ground: #c5d8c8;
-        --glaze: #062b20;
-        --horse: #032c20;
-        --rail: #f02800;
-        --post: #f7f8f4;
-        --shadow: #17382c;
-        --display: Besley, Rockwell, Georgia, serif;
+        --picker-right: var(--gutter);
+        --picker-top: 82px;
         --gutter: clamp(24px, 5.6vw, 96px);
-        --column: 39vw; /* the text column. The set keeps to the right of it */
+        --column: 39vw;
       }
-      [data-theme='delft'] {
-        --ground: #deeaff;
-        --glaze: #112f8a;
-        --horse: #102fa5;
-        --rail: #ff5431;
-        --shadow: #182966;
-        --display: 'Helvetica Neue', Arial, sans-serif;
-      }
-      [data-theme='garnet'] {
-        --ground: #ffcbd1;
-        --glaze: #630831;
-        --horse: #96032d;
-        --rail: #e68000;
-        --post: #ffede3;
-        --shadow: #6f1630;
-        --display: 'Bodoni 72', 'Times New Roman', serif;
-      }
-      [data-theme='night'] {
-        --ground: #23253e;
-        --glaze: #fff1d5;
-        --horse: #fff0da;
-        --rail: #fc543e;
-        --post: #a4abde;
-        --shadow: #020316;
-        --display: Georgia, serif;
+      header .appearance {
+        font-size: 16px;
       }
       * {
         box-sizing: border-box;
@@ -64,10 +31,7 @@
       }
       body {
         position: relative;
-        font:
-          400 clamp(18px, 1.4vw, 21px)/1.5 'Helvetica Neue',
-          Arial,
-          sans-serif;
+        font: 400 clamp(18px, 1.4vw, 21px)/1.5 var(--ui);
         -webkit-font-smoothing: antialiased;
         text-rendering: optimizeLegibility;
         overflow-x: clip;
@@ -121,42 +85,11 @@
         letter-spacing: -0.03em;
       }
 
-      .theme:not([hidden]) {
-        display: inline-flex;
-        align-items: center;
-        position: relative;
-      }
-      .theme::before {
-        content: '';
-        position: absolute;
-        left: 0;
-        width: 14px;
-        height: 14px;
-        border-radius: 50%;
-        background: radial-gradient(circle at 35% 25%, white, var(--horse) 40%);
-        pointer-events: none;
-      }
-      select {
-        cursor: pointer;
-        padding: 10px 0 10px 19px;
-        font:
-          500 16px 'Helvetica Neue',
-          Arial,
-          sans-serif;
-        color: inherit;
-        background: transparent;
-        border: 0;
-      }
-      option {
-        color: var(--glaze);
-        background: var(--ground);
-      }
       @media (max-width: 480px) {
         body header {
-          gap: 13px;
+          gap: 11px;
         }
-        header a,
-        select {
+        header a {
           font-size: 14px;
         }
         header .name {
@@ -171,9 +104,19 @@
           font-size: 18px;
         }
       }
-      [data-theme='garnet'] :is(h1, h2) {
+      [data-font='bodoni'] :is(h1, h2) {
         letter-spacing: -0.018em;
         word-spacing: 0.06em;
+      }
+      @media (max-width: 380px) {
+        header .appearance .appearance-trigger {
+          font-size: 0;
+          min-width: 32px;
+          justify-content: center;
+        }
+        header .appearance-trigger::after {
+          display: none;
+        }
       }
       /* Without the set this is a plain page: one text after the other. */
       section {
@@ -268,7 +211,7 @@
       }
       code,
       .step {
-        font-family: 'Red Hat Mono', ui-monospace, Menlo, monospace;
+        font-family: ui-monospace, Menlo, monospace;
         font-weight: 500;
       }
       pre {
@@ -394,14 +337,7 @@
     <canvas aria-hidden="true"></canvas>
     <header>
       <a class="name" href="#top">Tasdiq</a>
-      <label class="theme" hidden>
-        <select aria-label="Theme">
-          <option value="celadon">Celadon</option>
-          <option value="delft">Delft</option>
-          <option value="garnet">Garnet</option>
-          <option value="night">Night</option>
-        </select>
-      </label>
+      <div class="appearance"></div>
       <a href="https://github.com/hatim-s/attest/tree/main/docs">Docs</a>
       <a href="https://github.com/hatim-s/attest">GitHub</a>
     </header>

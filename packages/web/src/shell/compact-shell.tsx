@@ -19,7 +19,7 @@ type CompactShellProps = Omit<NavigationProps, 'recents'> & {
 
 /** Callback-driven chrome shared by local, cloud and offline report hosts. */
 const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactShellProps) => {
-  const { theme, cycleTheme } = useTheme();
+  const { theme, font, pickerRef, cycleTheme } = useTheme();
   const recents = useRecents(navigation.current, loaded);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
@@ -70,7 +70,7 @@ const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactS
   }, []);
 
   return (
-    <div className="tasdiq-compact" data-theme={theme}>
+    <div className="tasdiq-compact" data-theme={theme} data-font={font}>
       <a
         className="tasdiq-skip"
         href={`#${mainId}`}
@@ -89,7 +89,7 @@ const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactS
             onNavigate={props.onNavigate}
             target={{ kind: 'projects', sourceId: navigation.source.id }}
           >
-            tasdiq
+            Tasdiq
           </ShellLink>
         </div>
         <ShellNavigation {...props} />
@@ -130,15 +130,7 @@ const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactS
               ))}
             </ol>
           </nav>
-          <button
-            type="button"
-            className="tasdiq-theme"
-            title={`Theme: ${theme}. Switch theme (t)`}
-            aria-label={`Theme: ${theme}. Switch theme`}
-            onClick={cycleTheme}
-          >
-            {theme === 'system' ? 'System' : theme === 'light' ? 'Light' : 'Dark'}
-          </button>
+          <div className="appearance" ref={pickerRef} />
         </header>
         <main id={mainId} tabIndex={-1} className="tasdiq-content">
           {children}
@@ -154,7 +146,7 @@ const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactS
               onNavigate={props.onNavigate}
               target={{ kind: 'projects', sourceId: navigation.source.id }}
             >
-              tasdiq
+              Tasdiq
             </ShellLink>
           }
         >

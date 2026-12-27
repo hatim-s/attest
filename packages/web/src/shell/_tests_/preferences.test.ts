@@ -5,6 +5,8 @@ import {
   visibleRecents,
   readRecents,
   readTheme,
+  readFont,
+  writeFont,
   writeTheme,
   type PreferenceStorage,
 } from '../preferences.js';
@@ -280,12 +282,22 @@ describe('theme preference', () => {
     }
 
     storage.setItem('tasdiq-theme', 'sepia');
-    expect(readTheme(storage)).toBe('system');
+    expect(readTheme(storage)).toBe('night');
   });
 
-  it('follows the system when storage is unavailable', () => {
+  it('keeps palette and type independent and rejects unknown fonts', () => {
+    const storage = memoryStorage();
+    writeFont(storage, 'space');
+    writeTheme(storage, 'juniper');
+    expect(readFont(storage)).toBe('space');
+    expect(readTheme(storage)).toBe('juniper');
+    storage.setItem('tasdiq-font', 'missing');
+    expect(readFont(storage)).toBe('georgia');
+  });
+
+  it('defaults to Night when storage is unavailable', () => {
     for (const storage of [undefined, blocked]) {
-      expect(readTheme(storage)).toBe('system');
+      expect(readTheme(storage)).toBe('night');
       expect(() => writeTheme(storage, 'dark')).not.toThrow();
     }
   });

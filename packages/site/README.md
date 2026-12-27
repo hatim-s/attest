@@ -1,8 +1,9 @@
 # Tasdiq marketing site
 
 The landing page follows a refund agent through two jumps. Each fence represents
-a required tool call. The Theme menu switches the lettering, glaze, lighting and
-fences. Link to a theme with `#celadon` (default), `#delft`, `#garnet` or `#night`.
+a required tool call. The header swatch opens the palette and typeface picker.
+Night with Georgia is the default. Share a pairing by copying the address, for
+example `#juniper/space` or `#aubergine/fraunces`. Palette-only links also work.
 
 From the repository root, run `bun install --frozen-lockfile`, then choose a command.
 
@@ -16,8 +17,9 @@ Dev and preview use `http://127.0.0.1:8735`. Refresh after editing in dev.
 The root build also produces `packages/site/dist/index.html`. Open that file
 directly or deploy the directory to a static host.
 
-Edit the copy and palette in `index.html`. The build inlines Three.js and the
-horse model. Google Fonts supplies Besley and Red Hat Mono with system fallbacks.
+Edit the copy in `index.html` and shared palettes and typefaces in
+`../web/src/appearance/`. The build embeds Three.js, the model and the same
+Latin font files as the dashboard. Georgia uses the system font.
 In `src/scene/`, `main.js` sets the scroll timing, `shots.js` frames each scene,
 and `motion.js` places the horse and rails. Reduced motion uses still poses.
 The copy stays readable without WebGL.

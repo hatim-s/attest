@@ -19,6 +19,13 @@ The server listens only on `127.0.0.1` and has no login. Read
 [SECURITY.md](https://github.com/hatim-s/attest/blob/main/SECURITY.md#the-dashboard-has-no-login) before you
 use it on a shared machine.
 
+## Appearance
+
+Open the color swatch in the header to choose a palette and typeface. Press `t`
+outside an editor to cycle through palettes. The default is Night with Georgia.
+Your browser remembers both choices for that address when storage is available.
+New HTML reports include the same picker and work offline.
+
 ## Every project in one dashboard
 
 ```sh
