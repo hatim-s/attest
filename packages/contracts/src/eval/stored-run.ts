@@ -1,0 +1,53 @@
+import * as Schema from 'effect/Schema';
+
+import { nonnegativeIntegerSchema, timestampSchema } from '../schema/scalars.js';
+import { caseResultSchema } from './case-result.js';
+import { evalRunSummarySchema } from './event.js';
+import { storyTurnListSchema } from './execution.js';
+
+const storedRunFields = {
+  run_id: Schema.NonEmptyString,
+  status: Schema.Literals(['running', 'completed', 'failed', 'cancelled']),
+  created_at: timestampSchema,
+  // Absent while the run is still going.
+  finished_at: Schema.optional(timestampSchema),
+  snapshot_hash: Schema.NonEmptyString,
+  git_sha: Schema.optional(Schema.String),
+  git_branch: Schema.optional(Schema.String),
+  // Present when the run graded only the first turn of each story.
+  first_turn_only: Schema.optional(Schema.Literal(true)),
+  summary: Schema.optional(evalRunSummarySchema),
+};
+
+/** One stored run as `attest list runs` lists it. */
+const storedRunSchema = Schema.Struct(storedRunFields);
+
+/** Which cases of a run to list; `failing` means every case that did not pass. */
+const caseFilterSchema = Schema.Literals(['all', 'failing']);
+
+/** One stored run with a bounded list of its cases, as `attest show run` prints it. */
+const runDetailSchema = Schema.Struct({
+  ...storedRunFields,
+  case_filter: caseFilterSchema,
+  cases: Schema.Array(caseResultSchema),
+  /** Matching cases left out of `cases`. */
+  omitted_cases: nonnegativeIntegerSchema,
+  // Absent when no case of the run is a story.
+  stories: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        test_id: Schema.NonEmptyString,
+        case_id: Schema.NonEmptyString,
+        story_turns: storyTurnListSchema,
+      }),
+    ),
+  ),
+});
+
+type CaseFilter = typeof caseFilterSchema.Type;
+
+type RunDetail = typeof runDetailSchema.Type;
+
+type StoredRun = typeof storedRunSchema.Type;
+
+export { runDetailSchema, storedRunSchema, type CaseFilter, type RunDetail, type StoredRun };

@@ -427,14 +427,14 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
     await expect(importDataset(root, target)).rejects.toMatchObject({ code: 'project_invalid' });
     await expect(importDataset(root, target, upsert)).rejects.toMatchObject({
       code: 'cli_missing_input',
-      details: { affected_tests: affected },
+      details: { affected_test_ids: affected },
     });
     expect(await snapshotProject(root)).toEqual(before);
 
     const preview = await importDataset(root, target, { ...upsert, dry_run: true });
-    expect(preview.result).toMatchObject({ affected_tests: affected, committed: false });
+    expect(preview.result).toMatchObject({ affected_test_ids: affected, committed: false });
     const confirmed = await importDataset(root, target, { ...upsert, yes: true });
-    expect(confirmed.result).toMatchObject({ affected_tests: affected, committed: true });
+    expect(confirmed.result).toMatchObject({ affected_test_ids: affected, committed: true });
 
     await addTest(root, 'shared-new');
 
@@ -444,7 +444,7 @@ describe('runTestMutationCommand', { timeout: 20_000 }, () => {
       { ...upsert, yes: true },
     );
 
-    expect(newConsumer.result.affected_tests).toEqual(['shared-new', ...affected]);
+    expect(newConsumer.result.affected_test_ids).toEqual(['shared-new', ...affected]);
   });
 
   it('rejects a confirmed import whose preview hash went stale after a concurrent attachment', async () => {

@@ -71,6 +71,31 @@ as `--native-http` for `attest agent add x --url`, and the help command to run. 
 them in `error.details.suggestions`. A flag never counts as the value of the option before it:
 write `--name=--output` to pass text that is also a flag.
 
+## Naming rules
+
+Every command follows these rules, and a new command must too.
+
+- JSON fields are snake_case. The field name ends in its unit or kind: `_ms`, `_count`, `_hash`,
+  `_at`, `_path`.
+- One thing has one name. A run is `run_id`, a test `test_id`, a case `case_id`, the number of cases
+  in a run `total_cases`, and the hash of what a run executed `snapshot_hash`. Several ids are
+  `test_ids`. Two runs side by side are `baseline_` and `candidate_`.
+- An authored resource document keeps `id`, because the document is the resource. A field that
+  points to it from elsewhere is `agent_id`, `test_id`, `metric_id` or `dataset_id`.
+- `list` returns `{ "items": [...] }` and adds `resource_type`. `show` returns `resource_type` and
+  `resource`. The type is singular in both: `run`, `test`, `case`.
+- A command that changes the project returns `resource` with the `type` and `id` it touched, and
+  `test_id` for a case. It also returns `operations`, `committed` and `dry_run`.
+- A bounded list says what it left out in `omitted_` plus the name of the list.
+- `--output` is the format. A command that writes one file takes `--output-file <path>` and returns
+  `output_path`. An extra file next to the result has a flag named after its format, such as
+  `--junit`.
+- `add` takes the new id as an argument. `import` takes it as `--as`, because its argument is the
+  source. A case can go without an id, so `test case add` takes it as `--id`.
+- A change that needs `--yes` fails with `cli_missing_input` and the path `--yes`.
+- The files under `.attest/` and `ATTEST_HOME` and the HTTP routes of `attest web` are not command
+  output and keep their own names.
+
 ## Prompts and non-interactive runs
 
 Prompts require human output, both input and output TTYs, no `--from-json`, no

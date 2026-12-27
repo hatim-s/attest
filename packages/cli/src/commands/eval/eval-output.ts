@@ -93,7 +93,7 @@ const renderHumanFinalResult = (
     '  attest web --no-open',
     'Compare with a baseline run:',
     // A finished eval knows only its own id, so the baseline stays a placeholder.
-    `  attest diff <base-run-id> ${runId}`,
+    `  attest diff <baseline-run-id> ${runId}`,
     resultLine,
   ].join('\n');
 };

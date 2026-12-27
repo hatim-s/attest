@@ -11,7 +11,7 @@ import { AttestCliError } from '../errors/cli-error.js';
 import { createCliErrorCatalog, renderCliErrorCatalog } from '../errors/error-catalog.js';
 import { createCliHelp, setCliCommandHelpMetadata } from '../help/command-help.js';
 import { findCommand } from '../help/command-path.js';
-import { renderDiffSummary } from '../output/render-output.js';
+import { renderRunComparison } from '../output/render-output.js';
 import { openBrowser } from '../view/open-browser.js';
 import {
   addCommonOptions,
@@ -165,10 +165,10 @@ const registerRootCommands = ({
               {
                 run_id: result.runId,
                 output_path: result.outputPath,
-                case_count: result.caseCount,
-                total_case_count: result.totalCaseCount,
+                total_cases: result.totalCaseCount,
+                omitted_cases: result.totalCaseCount - result.caseCount,
               },
-              ({ case_count, output_path }) => `Wrote ${case_count}-case report to ${output_path}`,
+              ({ output_path }) => `Wrote ${result.caseCount}-case report to ${output_path}`,
             ),
           );
 
@@ -237,7 +237,7 @@ const registerRootCommands = ({
   const diffCommand = addStoreOptions(
     program.command('diff').description('Compare two persisted runs.'),
   )
-    .argument('<base-run-id>', 'baseline run id, or `latest`')
+    .argument('<baseline-run-id>', 'baseline run id, or `latest`')
     .argument('<candidate-run-id>', 'candidate run id, or `latest`')
     .action((baseRunId: string, candidateRunId: string, options: StoreOptions) =>
       submit(
@@ -252,13 +252,13 @@ const registerRootCommands = ({
             workingDirectory,
           });
 
-          io.output(renderResult('diff', outputFormat(options), diff, renderDiffSummary));
+          io.output(renderResult('diff', outputFormat(options), diff, renderRunComparison));
         }),
       ),
     );
 
   setCliCommandHelpMetadata(diffCommand, {
-    examples: ['attest diff <base-run-id> latest --output json'],
+    examples: ['attest diff <baseline-run-id> latest --output json'],
   });
 
   const help = program

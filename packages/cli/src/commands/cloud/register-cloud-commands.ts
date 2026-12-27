@@ -12,6 +12,13 @@ import { setCliCommandHelpMetadata } from '../../help/command-help.js';
 import { AttestCliError } from '../../errors/cli-error.js';
 import { renderResult } from '../shared/command-result.js';
 import { addCommonOptions, promptContext, type CommonCliOptions } from '../shared/cli-options.js';
+import {
+  toCloudProjectList,
+  toCloudProjectResult,
+  toCloudRunResult,
+  toCreatedTokenResult,
+  toTokenList,
+} from './cloud-results.js';
 import type { CommandContext, CommandProgram } from '../shared/command-context.js';
 import { localCloud } from '../shared/local-modules.js';
 
@@ -156,7 +163,12 @@ const registerCloudCommands = ({
     .action(
       action('token.create', (options: CommonCliOptions & { name: string }) =>
         Effect.flatMap(projectContext(options), (context) =>
-          withAdapter((cloud) => cloud.createCloudProjectToken({ ...context, name: options.name })),
+          withAdapter((cloud) =>
+            Effect.map(
+              cloud.createCloudProjectToken({ ...context, name: options.name }),
+              toCreatedTokenResult,
+            ),
+          ),
         ),
       ),
     );
@@ -166,7 +178,7 @@ const registerCloudCommands = ({
   }).action(
     action('token.list', (options: CommonCliOptions) =>
       Effect.flatMap(projectContext(options), (context) =>
-        withAdapter((cloud) => cloud.listCloudProjectTokens(context)),
+        withAdapter((cloud) => Effect.map(cloud.listCloudProjectTokens(context), toTokenList)),
       ),
     ),
   );
@@ -190,7 +202,9 @@ const registerCloudCommands = ({
     parent: projects,
   }).action(
     action('project.list', () =>
-      Effect.flatMap(client, (client) => withAdapter((cloud) => cloud.listCloudProjects(client))),
+      Effect.flatMap(client, (client) =>
+        withAdapter((cloud) => Effect.map(cloud.listCloudProjects(client), toCloudProjectList)),
+      ),
     ),
   );
   command('create', 'Create a project before linking a local directory.', {
@@ -201,7 +215,9 @@ const registerCloudCommands = ({
     .action(
       argumentAction('project.create', (name: string) =>
         Effect.flatMap(client, (client) =>
-          withAdapter((cloud) => cloud.createCloudProject(client, name)),
+          withAdapter((cloud) =>
+            Effect.map(cloud.createCloudProject(client, name), toCloudProjectResult),
+          ),
         ),
       ),
     );
@@ -323,7 +339,7 @@ const registerCloudCommands = ({
             cloud.runCloud({ client, projectId, revisionId, request, idempotencyKey }),
           );
 
-          return { idempotency_key: idempotencyKey, ...result };
+          return { idempotency_key: idempotencyKey, ...toCloudRunResult(result) };
         }),
       ),
     );
@@ -345,7 +361,9 @@ const registerCloudCommands = ({
           Effect.gen(function* () {
             const { client, projectId } = yield* linkedProject(options);
 
-            return yield* withAdapter((cloud) => cloud[operation](client, projectId, runId));
+            return toCloudRunResult(
+              yield* withAdapter((cloud) => cloud[operation](client, projectId, runId)),
+            );
           }),
         ),
       );

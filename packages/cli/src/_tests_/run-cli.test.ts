@@ -588,7 +588,7 @@ describe('runCli', () => {
     expect(rootReport.exitCode).toBe(0);
     expect(JSON.parse(rootReport.output.join(''))).toMatchObject({
       command: 'report',
-      result: { run_id: first.id, case_count: 0 },
+      result: { run_id: first.id, total_cases: 0, omitted_cases: 0 },
     });
     expect(rootReport.output.join('')).toContain(`${first.id}.html`);
     await expect(readFile(join(directory, 'json'), 'utf8')).rejects.toMatchObject({
@@ -624,7 +624,7 @@ describe('runCli', () => {
     expect(diff.exitCode).toBe(0);
     expect(JSON.parse(diff.output[0] ?? '')).toMatchObject({
       command: 'diff',
-      result: { summary: { baseRunId: first.id, candidateRunId: second.id } },
+      result: { baseline_run_id: first.id, candidate_run_id: second.id, cases: [] },
     });
   });
 

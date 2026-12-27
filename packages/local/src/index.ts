@@ -2,10 +2,8 @@ export {
   type ApplicationCommandResult,
   type MutationImportResult,
   type MutationResult,
-  type CaseFilter,
   type ResourceListResult,
   type ResourceShowResult,
-  type RunShowResource,
 } from './commands/shared/command-result.js';
 
 export {

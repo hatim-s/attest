@@ -1,5 +1,10 @@
 import * as Effect from 'effect/Effect';
-import type { CaseResult } from '@attest/contracts';
+import {
+  parseWithSchemaSync,
+  runDetailSchema,
+  type CaseFilter,
+  type CaseResult,
+} from '@attest/contracts';
 import {
   caseReason,
   MAX_PAGE_LIMIT,
@@ -11,11 +16,10 @@ import {
 } from '@attest/core';
 
 import type { LoadedProject } from '../../project/project-loader/index.js';
-import { toSafeRunSummary } from '../list/list-command.js';
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
 import { missingRun, resolveRunId } from '../run-store/resolve-run-id.js';
 import { withRunNotFound } from '../run-store/run-not-found.js';
-import type { CaseFilter, RunShowResource } from '../shared/command-result.js';
+import { toStoredRun } from '../run-store/to-stored-run.js';
 
 /** Bounds the output and the per-case reads. The dashboard and the report page through the rest. */
 const SHOWN_CASE_LIMIT = 100;
@@ -69,15 +73,15 @@ const showRun = Effect.fn('showRun')(function* (
       withReadonlyRunStore(project.root, (store) =>
         Effect.gen(function* () {
           const id = yield* resolveRunId(store, options.id);
-          const summary = toSafeRunSummary(yield* store.getRun(id));
+          const record = yield* store.getRun(id);
 
-          const resource: RunShowResource = {
-            ...summary,
+          const resource = {
+            ...toStoredRun(record),
             ...(yield* listRunCases(store, id, options.cases)),
           };
 
           // Ordinary runs need no story index. It never includes raw prompts or outputs.
-          if (summary.labels?.stories !== 'true') return resource;
+          if (record.labels?.stories !== 'true') return resource;
           const { cases } = yield* store.getRunWithCases(id);
 
           const stories = cases.flatMap(({ suiteName, caseId, diagnostics }) =>
@@ -94,7 +98,7 @@ const showRun = Effect.fn('showRun')(function* (
 
   if (run === undefined) return yield* missingRun(options.id);
 
-  return run;
+  return parseWithSchemaSync(runDetailSchema, run);
 });
 
 export { showRun };

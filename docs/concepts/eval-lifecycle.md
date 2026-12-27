@@ -99,7 +99,7 @@ Subsequent read surfaces consume the persisted record:
 ```bash
 attest show run latest --output json
 attest show case <case-id> --output json
-attest diff <base-run-id> latest --output json
+attest diff <baseline-run-id> latest --output json
 attest report <run-id>
 attest web        # this project
 attest web --all  # every registered project

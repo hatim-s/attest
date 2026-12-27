@@ -1,8 +1,8 @@
 import * as Effect from 'effect/Effect';
-import type { JsonValue } from '@attest/contracts';
+import type { CaseFilter, JsonValue } from '@attest/contracts';
 
 import type { LoadedProject } from '../../project/project-loader/index.js';
-import type { CaseFilter, CommandResult, ResourceShowResult } from '../shared/command-result.js';
+import type { CommandResult, ResourceShowResult } from '../shared/command-result.js';
 import { loadCommandProject } from '../project/load-command-project.js';
 import { missingResource } from '../shared/resource-lookup.js';
 import { redactAgentResource, redactMetricResource } from './redact-resource.js';

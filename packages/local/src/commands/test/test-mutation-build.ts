@@ -12,6 +12,8 @@ import { LocalError } from '../../errors/index.js';
 import { type LoadedProject } from '../../project/project-loader/index.js';
 import type { ProjectMutationRequest } from '../../project/transaction/index.js';
 import { candidateFromLoadedProject } from '../project/load-command-project.js';
+import { confirmationRequired } from '../shared/confirmation-required.js';
+import type { MutationResource } from '../shared/command-result.js';
 import { assertNewId, findResource, missingResource } from '../shared/resource-lookup.js';
 import { runTabularImportAdapter } from './import/tabular-import-adapter.js';
 import {
@@ -59,7 +61,7 @@ type MutationBuildResult = {
   importResult?: TabularImportResult;
   importedCaseCount?: number;
   renames?: ProjectMutationRequest['renames'];
-  resource: { id: string; type: 'dataset' | 'test' | 'test_case' };
+  resource: MutationResource;
   warnings?: CliWarning[];
 };
 
@@ -134,7 +136,7 @@ const buildMutation = Effect.fn('buildMutation')(function* (
 
       return {
         candidate,
-        resource: { id: testCase.id, type: 'test_case' as const },
+        resource: { id: testCase.id, test_id: request.test_id, type: 'case' as const },
       } satisfies MutationBuildResult;
     }
 
@@ -189,7 +191,7 @@ const buildMutation = Effect.fn('buildMutation')(function* (
 
       return {
         candidate,
-        resource: { id: request.new_id, type: 'test_case' as const },
+        resource: { id: request.new_id, test_id: request.test_id, type: 'case' as const },
       } satisfies MutationBuildResult;
     }
 
@@ -205,7 +207,7 @@ const buildMutation = Effect.fn('buildMutation')(function* (
 
       return {
         candidate,
-        resource: { id: request.case_id, type: 'test_case' as const },
+        resource: { id: request.case_id, test_id: request.test_id, type: 'case' as const },
       } satisfies MutationBuildResult;
     }
 
@@ -242,7 +244,7 @@ const buildMutation = Effect.fn('buildMutation')(function* (
           {
             path: '--sync',
             hint: 'Pass --sync upsert to select explicit dataset update semantics.',
-            details: { affected_tests: consumerTests },
+            details: { affected_test_ids: consumerTests },
           },
         );
       }
@@ -253,14 +255,9 @@ const buildMutation = Effect.fn('buildMutation')(function* (
         request.dry_run !== true &&
         request.yes !== true
       ) {
-        return yield* new LocalError(
-          'cli_missing_input',
-          'Shared dataset updates require confirmation.',
-          {
-            path: '--yes',
-            hint: 'Preview with --dry-run, then pass --yes to update every affected test.',
-            details: { affected_tests: consumerTests },
-          },
+        return yield* confirmationRequired(
+          `Other tests use dataset ${request.as} too, so updating it needs confirmation.`,
+          { affected_test_ids: consumerTests },
         );
       }
 

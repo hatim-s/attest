@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 
-import { diffRuns, type RunStore } from '@attest/core';
+import { parseWithSchemaSync, runComparisonSchema, type RunComparison } from '@attest/contracts';
+import { diffRuns, type RunDiff, type RunStore } from '@attest/core';
 
 import {
   withProjectRunStore,
@@ -25,6 +26,38 @@ const findRunId = (store: RunStore, requested: string) =>
     () => missingRun(requested),
   );
 
+/** Projects the store's comparison onto the field names every command uses. */
+const toRunComparison = ({ summary, transitions }: RunDiff): RunComparison => ({
+  baseline_run_id: summary.baseRunId,
+  candidate_run_id: summary.candidateRunId,
+  baseline_snapshot_hash: summary.baseConfigHash,
+  candidate_snapshot_hash: summary.candidateConfigHash,
+  baseline_pass_rate: summary.basePassRate,
+  candidate_pass_rate: summary.candidatePassRate,
+  counts: summary.counts,
+  flaky_suspect_count: summary.flakySuspectCount,
+  coverage: summary.coverage && {
+    shared_cases: summary.coverage.sharedCases,
+    baseline_only_cases: summary.coverage.baseOnlyCases,
+    candidate_only_cases: summary.coverage.candidateOnlyCases,
+  },
+  cases: transitions.map((transition) => ({
+    test_id: transition.suiteName,
+    case_id: transition.caseId,
+    kind: transition.kind,
+    flakiness: transition.flakiness,
+    baseline_verdict: transition.baseVerdict,
+    candidate_verdict: transition.candidateVerdict,
+    metrics: transition.metricDeltas.map((metric) => ({
+      name: metric.metricName,
+      baseline_score: metric.baseScore,
+      candidate_score: metric.candidateScore,
+      delta: metric.delta,
+      pass_transition: metric.passTransition,
+    })),
+  })),
+});
+
 /** Compares a consistent store snapshot without creating or migrating the source database. */
 const compareLocalRuns = Effect.fn('compareLocalRuns')(function* (
   options: CompareLocalRunsOptions,
@@ -44,7 +77,7 @@ const compareLocalRuns = Effect.fn('compareLocalRuns')(function* (
 
   if (diff === undefined) return yield* missingRun(options.baseRunId);
 
-  return diff;
+  return parseWithSchemaSync(runComparisonSchema, toRunComparison(diff));
 });
 
 export { compareLocalRuns, type CompareLocalRunsOptions };

@@ -130,7 +130,7 @@ input and expected value. Attest saves the `first` turn, including its metrics a
 Use `"first_turn_only": true` in an `eval.run` request passed to `--from-json`. The setting is
 saved in the request and included in the snapshot hash, so a complete run of the same cases
 has a different hash. In `attest show run <run-id> --output json`, look for
-`result.resource.labels.first_turn_only` set to `"true"` and the single turn in each story.
+`result.resource.first_turn_only` set to `true` and the single turn in each story.
 
 ### Sample and organize cases
 

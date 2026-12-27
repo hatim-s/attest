@@ -388,7 +388,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
       expect(result.exitCode).toBe(0);
       expect(result.output).toHaveLength(2);
       expect(result.output[0]).toContain('Dry run:');
-      expect(result.output[1]).toContain('Updated');
+      expect(result.output[1]).toContain('Imported');
       const loaded = valueFromExit(await Effect.runPromiseExit(loadProject({ project: root })));
 
       const cases =
@@ -501,8 +501,8 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
     expect(confirmed.exitCode).toBe(0);
     const human = confirmed.output.join('\n');
     expect(human).toContain('Shared dataset update preview:');
-    expect(human).toContain('Dry run: would update dataset shared.');
-    expect(human).toContain('Affected consumer tests: shared-owner, shared-reader.');
+    expect(human).toContain('Dry run: would import dataset shared.');
+    expect(human).toContain('Affected tests: shared-owner, shared-reader.');
     expect(human).toContain('Confirmed shared dataset update:');
   });
 });

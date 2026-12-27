@@ -336,7 +336,7 @@ describe('project commands', () => {
     expect(listed.exitCode).toBe(0);
     expect(listed.document).toMatchObject({
       ok: true,
-      result: { items: [...ids].reverse().map((id) => ({ id })) },
+      result: { resource_type: 'run', items: [...ids].reverse().map((id) => ({ run_id: id })) },
     });
   });
 

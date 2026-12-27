@@ -249,10 +249,11 @@ const runProjectInitCommand = Effect.fn('runProjectInitCommand')(function* (
     committed: !dryRun,
     dry_run: dryRun,
     project: {
-      id: prepared.project.project.project_id,
+      project_id: prepared.project.project.project_id,
       name: prepared.project.project.name,
       root: inspected.root,
     },
+    resource: { type: 'project', id: prepared.project.project.project_id },
     operations: [
       {
         op: 'add',

@@ -361,12 +361,16 @@ describe('agent commands', () => {
     ]);
 
     expect(humanPreview.exitCode).toBe(0);
-    expect(humanPreview.output.join('\n')).toContain('Warning: Removed dependent tests: refund');
+    expect(humanPreview.output.join('\n')).toContain(
+      'Warning: Removes the tests that use the agent: refund.',
+    );
 
     const before = await snapshotTree(root);
     const unconfirmed = await runJson(root, ['agent', 'remove', 'support-renamed', '--detach']);
     expect(unconfirmed.exitCode).toBe(2);
-    expect(unconfirmed.document).toMatchObject({ error: { code: 'cli_usage', path: '--yes' } });
+    expect(unconfirmed.document).toMatchObject({
+      error: { code: 'cli_missing_input', path: '--yes' },
+    });
     expect(await snapshotTree(root)).toEqual(before);
 
     const removed = await runJson(root, [
@@ -379,7 +383,12 @@ describe('agent commands', () => {
 
     expect(removed.exitCode).toBe(0);
     expect(removed.document).toMatchObject({
-      result: { warnings: ['Removed dependent tests: refund'] },
+      warnings: [
+        {
+          code: 'dependent_tests_removed',
+          message: 'Removes the tests that use the agent: refund.',
+        },
+      ],
     });
     await expect(
       Effect.runPromiseExit(loadProject({ project: root })).then((exit) => valueFromExit(exit)),

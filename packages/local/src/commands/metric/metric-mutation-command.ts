@@ -6,6 +6,7 @@ import { caseMetricReferences } from '../../project/case-metric-references.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
 import type { SemanticProjectOperation } from '../../project/transaction/index.js';
 import type { CommandResult, MutationResult } from '../shared/command-result.js';
+import { confirmationRequired } from '../shared/confirmation-required.js';
 import { executeProjectMutation, loadMutationProject } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
 import { assertNewId, findResource } from '../shared/resource-lookup.js';
@@ -229,13 +230,8 @@ const runMetricMutationCommand = Effect.fn('runMetricMutationCommand')(function*
             return yield* new LocalError('cancelled', 'Metric mutation was not confirmed.');
           }
         } else if (destructive) {
-          return yield* new LocalError(
-            'cli_missing_input',
-            'Metric removal requires confirmation.',
-            {
-              path: '--yes',
-              hint: 'Pass --yes, set `yes: true`, or preview with --dry-run.',
-            },
+          return yield* confirmationRequired(
+            `Removing metric ${built.metric.id} needs confirmation.`,
           );
         }
       }),

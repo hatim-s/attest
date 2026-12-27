@@ -60,13 +60,13 @@ it('compares an external store by absolute and parent-relative paths without mod
       }),
     );
 
-    expect(absoluteDiff.summary).toMatchObject({
-      baseRunId: base.id,
-      candidateRunId: candidate.id,
-      baseConfigHash: 'base-config',
-      candidateConfigHash: 'candidate-config',
+    expect(absoluteDiff).toMatchObject({
+      baseline_run_id: base.id,
+      candidate_run_id: candidate.id,
+      baseline_snapshot_hash: 'base-config',
+      candidate_snapshot_hash: 'candidate-config',
     });
-    expect(absoluteDiff.transitions).toEqual([]);
+    expect(absoluteDiff.cases).toEqual([]);
     expect(relativeDiff).toEqual(absoluteDiff);
     expect(await readFile(storePath)).toEqual(bytesBefore);
     expect(await readdir(storeDirectory)).toEqual(filesBefore);

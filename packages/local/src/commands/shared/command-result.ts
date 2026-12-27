@@ -1,17 +1,17 @@
 import type {
   AgentResource,
   CaseDetail,
-  CaseResult,
   CliWarning,
   DatasetResource,
-  InvocationDiagnostics,
   MetricResource,
   ProjectManifest,
+  RunDetail,
+  StoredRun,
   TestCase,
   TestResource,
   JsonValue,
 } from '@attest/contracts';
-import type { RunRecord, TabularImportResult } from '@attest/core';
+import type { TabularImportResult } from '@attest/core';
 
 import type { NativeAgentConnectionResult } from '../agent/adapter/test-native-agent.js';
 import type { SemanticProjectOperation } from '../../project/transaction/index.js';
@@ -36,10 +36,11 @@ type ProjectInitResult = {
   dry_run: boolean;
   operations: readonly SemanticProjectOperation[];
   project: {
-    id: string;
+    project_id: string;
     name: string;
     root: string;
   };
+  resource: MutationResource;
 };
 
 type ProjectShowResult = {
@@ -64,8 +65,6 @@ type MetricListItem = Pick<MetricResource, 'id' | 'name' | 'schema'> & {
   kind: MetricResource['definition']['kind'];
 };
 
-type RunListItem = Omit<RunRecord, 'configJson'>;
-
 type TestListItem = Pick<TestResource, 'agent_id' | 'id' | 'name' | 'schema'> & {
   case_count: number;
   dataset_count: number;
@@ -73,30 +72,15 @@ type TestListItem = Pick<TestResource, 'agent_id' | 'id' | 'name' | 'schema'> & 
 };
 
 type ResourceListResult =
-  | { items: readonly AgentListItem[]; resource_type: 'agents' }
-  | { items: readonly DatasetListItem[]; resource_type: 'datasets' }
-  | { items: readonly MetricListItem[]; resource_type: 'metrics' }
-  | { items: readonly RunListItem[]; resource_type: 'runs' }
-  | { items: readonly TestListItem[]; resource_type: 'tests' };
-
-/** Which cases of a run to list; `failing` means every case that did not pass. */
-type CaseFilter = 'all' | 'failing';
-
-type RunShowResource = RunListItem & {
-  case_filter: CaseFilter;
-  cases: readonly CaseResult[];
-  /** Matching cases left out of `cases`. */
-  omitted_cases: number;
-  stories?: readonly {
-    test_id: string;
-    case_id: string;
-    story_turns: NonNullable<InvocationDiagnostics['storyTurns']>;
-  }[];
-};
+  | { items: readonly AgentListItem[]; resource_type: 'agent' }
+  | { items: readonly DatasetListItem[]; resource_type: 'dataset' }
+  | { items: readonly MetricListItem[]; resource_type: 'metric' }
+  | { items: readonly StoredRun[]; resource_type: 'run' }
+  | { items: readonly TestListItem[]; resource_type: 'test' };
 
 type ResourceShowResult =
   | { resource: JsonValue; resource_type: 'agent' | 'dataset' | 'metric' | 'test' }
-  | { resource: RunShowResource; resource_type: 'run' }
+  | { resource: RunDetail; resource_type: 'run' }
   | { resource: CaseDetail; resource_type: 'case' };
 
 type TestCaseListResult = {
@@ -130,10 +114,10 @@ type MetricTestResult =
       metric_id: string;
     };
 
-type MutationResource = {
-  id: string;
-  type: 'dataset' | 'metric' | 'test' | 'test_case';
-};
+/** Names what a mutation touched. A case id is only unique inside its test. */
+type MutationResource =
+  | { id: string; type: 'agent' | 'dataset' | 'metric' | 'project' | 'test' }
+  | { id: string; test_id: string; type: 'case' };
 
 type MutationImportResult = Pick<
   TabularImportResult,
@@ -143,7 +127,7 @@ type MutationImportResult = Pick<
 };
 
 type SharedDatasetPreview = {
-  affected_tests: readonly string[];
+  affected_test_ids: readonly string[];
   import: MutationImportResult | null;
   operations: readonly SemanticProjectOperation[];
   project_hash_after: string;
@@ -151,7 +135,7 @@ type SharedDatasetPreview = {
 };
 
 type MutationResult = {
-  affected_tests?: readonly string[];
+  affected_test_ids?: readonly string[];
   committed: boolean;
   dry_run: boolean;
   import?: MutationImportResult;
@@ -159,9 +143,8 @@ type MutationResult = {
   import_preview?: JsonValue;
   next_command?: string;
   operations: readonly SemanticProjectOperation[];
-  resource?: MutationResource;
+  resource: MutationResource;
   shared_dataset_preview?: SharedDatasetPreview;
-  warnings?: readonly string[];
 };
 
 type ApplicationCommandResult =
@@ -179,18 +162,16 @@ type ApplicationCommandResult =
 export {
   type AgentTestResult,
   type ApplicationCommandResult,
-  type CaseFilter,
   type CommandResult,
   type MetricTestResult,
   type MutationImportResult,
+  type MutationResource,
   type MutationResult,
   type ProjectInitResult,
   type ProjectShowResult,
   type ProjectValidateResult,
   type ResourceListResult,
   type ResourceShowResult,
-  type RunListItem,
-  type RunShowResource,
   type TestCaseListResult,
   type TestCaseShowResult,
 };

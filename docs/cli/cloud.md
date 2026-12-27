@@ -42,6 +42,8 @@ outputs, traces, metrics, and inline artifacts present in those records. It does
 additional files. Review this evidence before uploading. The server limits bundles to 16 MiB.
 The CLI allows two minutes for an upload, compared with 30 seconds for JSON control requests.
 
+Every cloud result names its run `run_id` and its project `project_id`.
+
 Human output is the dashboard URL. Structured output contains `url` and `unchanged`. Uploading
 the same bundle again succeeds with `unchanged: true`. Different content for an existing run ID
 fails with `run_conflict`. These upload failures print the server message and exit non-zero.
@@ -62,8 +64,8 @@ attest cloud token list
 attest cloud token revoke TOKEN_ID
 ```
 
-Create prints the `atp_` secret once. Store it in your CI secret manager. List returns token
-metadata; revoke disables future use. All three commands reject environment credentials locally
+Create prints the `atp_` secret once. Store it in your CI secret manager. List returns the
+`token_id` and dates of each token in `items`; revoke disables future use. All three commands reject environment credentials locally
 with `token_scope`. Unset both cloud environment variables to use your saved device session.
 
 In CI, set the following pair and upload a finished run:

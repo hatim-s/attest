@@ -94,6 +94,7 @@ describe('agent mutation confirmation', () => {
 
     const commit = Effect.runPromiseExit(
       mutationResult({
+        agentId: 'agent',
         candidate,
         confirmation: { interactive: false, requireExplicit: false },
         loaded,

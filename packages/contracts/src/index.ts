@@ -295,6 +295,14 @@ export type {
   TraceSummary,
 } from './eval/case-result.js';
 
+export { runComparisonSchema } from './eval/run-comparison.js';
+
+export type { RunComparison } from './eval/run-comparison.js';
+
+export { runDetailSchema, storedRunSchema } from './eval/stored-run.js';
+
+export type { CaseFilter, RunDetail, StoredRun } from './eval/stored-run.js';
+
 export { evalEventStreamSchema } from './eval/event-stream.js';
 
 export type { EvalEventStream } from './eval/event-stream.js';

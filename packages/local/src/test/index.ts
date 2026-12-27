@@ -1,5 +1,7 @@
 export { parseJsonFlag } from '../commands/test/test-command-input.js';
 
+export { confirmationRequired } from '../commands/shared/confirmation-required.js';
+
 export { validateCommandRequest } from '../commands/shared/command-request.js';
 
 export { prepareImportSource } from '../commands/test/import/tabular-import-adapter.js';

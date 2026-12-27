@@ -45,15 +45,17 @@ describe('projects commands', () => {
     expect(listed.document).toMatchObject({
       ok: true,
       command: 'projects.list',
-      result: [
-        {
-          key: 'demo',
-          name: 'Demo',
-          root: join(parent, 'demo'),
-          projectId: demo.project.project_id,
-        },
-        { key: 'plain', name: 'plain', root: join(parent, 'plain') },
-      ],
+      result: {
+        items: [
+          {
+            key: 'demo',
+            name: 'Demo',
+            root: join(parent, 'demo'),
+            project_id: demo.project.project_id,
+          },
+          { key: 'plain', name: 'plain', root: join(parent, 'plain') },
+        ],
+      },
     });
 
     expect((await runJson(parent, ['projects', 'remove', 'demo'])).exitCode).toBe(0);

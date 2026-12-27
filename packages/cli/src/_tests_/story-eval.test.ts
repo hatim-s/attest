@@ -101,7 +101,7 @@ it('grades only the first turn for each selected story and saves its single turn
   expect(show.document).toMatchObject({
     result: {
       resource: {
-        labels: { first_turn_only: 'true' },
+        first_turn_only: true,
         stories: completed.map(() => ({ story_turns: [{ turn_id: 'first' }] })),
       },
     },

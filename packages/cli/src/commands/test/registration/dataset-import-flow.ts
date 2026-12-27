@@ -64,7 +64,7 @@ const runConfirmedDatasetImport = (
     });
 
     const committed = yield* runTestMutation(confirmed, options, context, prepared.source);
-    const affectedTests = preview.result.affected_tests ?? [];
+    const affectedTests = preview.result.affected_test_ids ?? [];
 
     const result =
       affectedTests.length < 2
@@ -74,7 +74,7 @@ const runConfirmedDatasetImport = (
             result: {
               ...committed.result,
               shared_dataset_preview: {
-                affected_tests: affectedTests,
+                affected_test_ids: affectedTests,
                 import: preview.result.import ?? null,
                 operations: preview.result.operations,
                 project_hash_after: projectHashAfter,

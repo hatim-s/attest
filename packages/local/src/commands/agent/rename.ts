@@ -41,6 +41,7 @@ const runAgentRenameCommand = Effect.fn('runAgentRenameCommand')(function* (
   };
 
   return yield* mutationResult({
+    agentId: request.new_id,
     loaded,
     candidate,
     request,

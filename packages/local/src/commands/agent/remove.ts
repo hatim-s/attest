@@ -44,10 +44,16 @@ const runAgentRemoveCommand = Effect.fn('runAgentRemoveCommand')(function* (
 
   const warnings =
     dependentTests.length === 0
-      ? []
-      : [`Removed dependent tests: ${dependentTests.map(({ id }) => id).join(', ')}`];
+      ? undefined
+      : [
+          {
+            code: 'dependent_tests_removed',
+            message: `Removes the tests that use the agent: ${dependentTests.map(({ id }) => id).join(', ')}.`,
+          },
+        ];
 
   return yield* mutationResult({
+    agentId: request.agent_id,
     loaded,
     candidate,
     request,

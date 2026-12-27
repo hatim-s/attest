@@ -1,27 +1,27 @@
-import type { RunShowResource } from '@attest/local';
+import type { RunDetail } from '@attest/contracts';
 
 import { renderCaseLine } from './render-case-line.js';
 
 /** Renders one stored run: its counts, the listed cases with their reasons, and what to run next. */
-const renderRun = (run: RunShowResource): string => {
-  const { id, summary, cases, case_filter, omitted_cases, stories } = run;
-  const branch = run.gitBranch === undefined ? '' : ` on ${run.gitBranch}`;
+const renderRun = (run: RunDetail): string => {
+  const { run_id: id, summary, cases, case_filter, omitted_cases, stories } = run;
+  const branch = run.git_branch === undefined ? '' : ` on ${run.git_branch}`;
   const problem = cases.find(({ verdict }) => verdict !== 'pass') ?? cases[0];
 
   return [
     `Run ${id}`,
     `  status: ${run.status}`,
-    `  created: ${run.createdAt}`,
-    ...(run.finishedAt === undefined ? [] : [`  finished: ${run.finishedAt}`]),
-    ...(run.gitSha === undefined ? [] : [`  commit: ${run.gitSha}${branch}`]),
+    `  created: ${run.created_at}`,
+    ...(run.finished_at === undefined ? [] : [`  finished: ${run.finished_at}`]),
+    ...(run.git_sha === undefined ? [] : [`  commit: ${run.git_sha}${branch}`]),
     ...(summary === undefined
       ? []
       : [
-          `  cases: ${summary.totalCases}`,
-          `  passed: ${summary.passedCases}`,
-          `  failed: ${summary.failedCases}`,
-          `  errors: ${summary.errorCases}`,
-          `  metric errors: ${summary.metricErrorCount}`,
+          `  cases: ${summary.total_cases}`,
+          `  passed: ${summary.passed_cases}`,
+          `  failed: ${summary.failed_cases}`,
+          `  errors: ${summary.error_cases}`,
+          `  metric errors: ${summary.metric_error_count}`,
         ]),
     case_filter === 'all' ? 'Cases:' : 'Failing cases:',
     ...(cases.length === 0 ? ['  none'] : cases.map(renderCaseLine)),

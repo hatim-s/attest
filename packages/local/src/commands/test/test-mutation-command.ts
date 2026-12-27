@@ -32,7 +32,7 @@ const runTestMutationCommand = Effect.fn('runTestMutationCommand')(function* (
   };
 
   if (built.affectedTests !== undefined) {
-    result.affected_tests = built.affectedTests;
+    result.affected_test_ids = built.affectedTests;
   }
 
   if (built.importedCaseCount !== undefined) {

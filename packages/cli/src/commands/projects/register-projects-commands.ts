@@ -11,11 +11,22 @@ type ProjectsAddOptions = CommonCliOptions & {
   name?: string;
 };
 
+/** The registry file keeps its own field names; results use the names every command shares. */
+const toRegisteredProject = ({ key, name, root, projectId, registeredAt }: RegistryEntry) => ({
+  key,
+  name,
+  root,
+  project_id: projectId,
+  registered_at: registeredAt,
+});
+
+type RegisteredProject = ReturnType<typeof toRegisteredProject>;
+
 /** One line per project: key, name and root, in registration order. */
-const renderProjectList = (entries: readonly RegistryEntry[]): string =>
-  entries.length === 0
+const renderProjectList = ({ items }: { items: readonly RegisteredProject[] }): string =>
+  items.length === 0
     ? 'No registered projects. Run `attest projects add <dir>` to register one.'
-    : entries.map(({ key, name, root }) => `  ${key}  ${name}  ${root}`).join('\n');
+    : items.map(({ key, name, root }) => `  ${key}  ${name}  ${root}`).join('\n');
 
 /** Registers `attest projects list|add|remove` over the global project registry. */
 const registerProjectsCommands = ({
@@ -40,7 +51,12 @@ const registerProjectsCommands = ({
           const { projects: entries } = yield* readRegistry(registryPath);
 
           io.output(
-            renderResult('projects.list', outputFormat(options), entries, renderProjectList),
+            renderResult(
+              'projects.list',
+              outputFormat(options),
+              { items: entries.map(toRegisteredProject) },
+              renderProjectList,
+            ),
           );
         }),
       ),
@@ -68,7 +84,7 @@ const registerProjectsCommands = ({
             renderResult(
               'projects.add',
               outputFormat(options),
-              entry,
+              toRegisteredProject(entry),
               ({ key, name, root }) => `Registered ${name} as ${key} (${root}).`,
             ),
           );
@@ -91,7 +107,7 @@ const registerProjectsCommands = ({
             renderResult(
               'projects.remove',
               outputFormat(options),
-              entry,
+              toRegisteredProject(entry),
               ({ key, root }) => `Removed ${key} (${root}).`,
             ),
           );

@@ -33,15 +33,15 @@ const invocationErrorCodeSchema = Schema.Literals([
 /** Recoverable problems reported alongside a successfully parsed agent response. */
 const warningCodeSchema = Schema.Literals(['unknown_field', 'invalid_trace']);
 
-const storyTurnsSchema = Schema.optional(
-  Schema.Array(
-    Schema.Struct({
-      ...storyTurnIdentitySchema.fields,
-      verdict: Schema.Literals(['pass', 'fail', 'error']),
-      path: Schema.NonEmptyString,
-    }),
-  ),
+const storyTurnListSchema = Schema.Array(
+  Schema.Struct({
+    ...storyTurnIdentitySchema.fields,
+    verdict: Schema.Literals(['pass', 'fail', 'error']),
+    path: Schema.NonEmptyString,
+  }),
 );
+
+const storyTurnsSchema = Schema.optional(storyTurnListSchema);
 
 /**
  * Transport metadata recorded per invocation attempt and per case. Free-text failures are capped
@@ -71,6 +71,7 @@ type InvocationErrorCode = typeof invocationErrorCodeSchema.Type;
 type WarningCode = typeof warningCodeSchema.Type;
 
 export {
+  storyTurnListSchema,
   storyTurnsSchema,
   caseOutcomeSchema,
   invocationDiagnosticsSchema,

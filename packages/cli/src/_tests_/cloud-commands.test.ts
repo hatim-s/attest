@@ -190,7 +190,7 @@ describe('cloud command translation', () => {
     expect(parseWithSchemaSync(cliResultSchema, JSON.parse(result.output[0]!))).toMatchObject({
       ok: true,
       command: 'cloud.run',
-      result: { idempotency_key: 'retry-key', run: { id: 'run' } },
+      result: { idempotency_key: 'retry-key', run_id: 'run' },
     });
     expect(result.errors).toEqual(['Cloud submission retry key: retry-key']);
 
@@ -300,7 +300,7 @@ it('creates, lists and revokes tokens for the linked project without saving the 
   expect(listed.exitCode).toBe(0);
   expect(parseWithSchemaSync(cliResultSchema, JSON.parse(listed.output[0]!))).toMatchObject({
     ok: true,
-    result: { tokens: [listedToken] },
+    result: { items: [{ token_id: 't', name: 'ci', revoked_at: listedToken.revoked_at }] },
   });
   const humanList = await executeCommand(root, ['cloud', 'token', 'list']);
   expect(humanList.exitCode).toBe(0);

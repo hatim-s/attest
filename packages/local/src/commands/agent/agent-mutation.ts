@@ -1,18 +1,21 @@
 import * as Effect from 'effect/Effect';
 import { parseWithSchemaSync } from '@attest/contracts';
-import type { AgentResource, JsonValue, ProjectResources } from '@attest/contracts';
+import type { AgentResource, CliWarning, JsonValue, ProjectResources } from '@attest/contracts';
 import * as Schema from 'effect/Schema';
 
 import { LocalError } from '../../errors/index.js';
 import type { LoadedProject } from '../../project/project-loader/index.js';
 import { candidateFromLoadedProject, loadCommandProject } from '../project/load-command-project.js';
 import type { CommandResult, MutationResult } from '../shared/command-result.js';
+import { confirmationRequired } from '../shared/confirmation-required.js';
 import { executeProjectMutation } from '../shared/project-mutation.js';
 import type { Prompt } from '../shared/prompt.js';
 import { assertNewId } from '../shared/resource-lookup.js';
 import type { AgentMutationCommandOptions, AgentMutationRequest, AgentRequest } from './types.js';
 
 type AgentMutationOptions = {
+  /** The id the agent has after the mutation, or had before its removal. */
+  agentId: string;
   candidate: ProjectResources;
   confirmation: {
     definitionPreview?: JsonValue;
@@ -24,11 +27,12 @@ type AgentMutationOptions = {
   loaded: LoadedProject;
   renames?: readonly { from: string; to: string; type: 'agent' }[];
   request: Pick<AgentMutationRequest, 'command' | 'dry_run' | 'if_project_hash' | 'yes'>;
-  warnings?: readonly string[];
+  warnings?: CliWarning[];
 };
 
 /** Previews, confirms, and publishes one agent mutation with the rendered semantic diff. */
 const mutationResult = Effect.fn('mutationResult')(function* ({
+  agentId,
   candidate,
   confirmation,
   loaded,
@@ -66,7 +70,7 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
   const result = yield* executeProjectMutation({
     loaded,
     request,
-    mutation: { candidate, renames, warnings },
+    mutation: { candidate, renames, warnings: warnings?.map(({ message }) => message) },
     confirm: (preview) =>
       Effect.gen(function* () {
         if (request.yes === true) return;
@@ -81,16 +85,9 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
             return yield* new LocalError('cancelled', 'Project mutation was not confirmed.');
           }
         } else if (confirmation.requireExplicit === true) {
-          return yield* new LocalError(
-            'cli_usage',
-            'This destructive mutation requires confirmation.',
-            {
-              path: '--yes',
-              hint: 'Review `--dry-run --output json`, then pass `--yes` to apply the exact cascade.',
-              details: {
-                operations: parseWithSchemaSync(Schema.Json, preview.diff.operations),
-              },
-            },
+          return yield* confirmationRequired(
+            `Removing agent ${agentId} also changes other resources, so it needs confirmation.`,
+            { operations: parseWithSchemaSync(Schema.Json, preview.diff.operations) },
           );
         }
       }),
@@ -99,8 +96,8 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
   const mutationPayload: MutationResult = {
     committed: result.committed,
     dry_run: request.dry_run === true,
+    resource: { type: 'agent', id: agentId },
     operations: result.diff.operations,
-    warnings: result.diff.warnings,
   };
 
   if (confirmation.definitionPreview !== undefined) {
@@ -116,6 +113,7 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
     projectHashAfter: result.projectHashAfter,
     projectHashBefore: result.projectHashBefore,
     result: mutationPayload,
+    warnings,
   } satisfies CommandResult<'mutation', MutationResult>;
 });
 
@@ -137,6 +135,7 @@ const insertAgentResource = Effect.fn('insertAgentResource')(function* (
   const candidate = candidateFromLoadedProject(loaded);
 
   return yield* mutationResult({
+    agentId: agent.id,
     loaded,
     candidate: { ...candidate, agents: [...candidate.agents, agent] },
     request,

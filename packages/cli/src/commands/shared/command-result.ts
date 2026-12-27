@@ -1,3 +1,4 @@
+import type { CliWarning } from '@attest/contracts';
 import type {
   ApplicationCommandResult,
   MutationImportResult,
@@ -9,6 +10,8 @@ import type {
 import { createCliSuccessResult, serializeCliResult } from '../../output/cli-protocol.js';
 import { renderCaseDetail } from '../../output/render-case-detail.js';
 import { renderRun } from '../../output/render-run.js';
+
+type MutationCommandResult = Extract<ApplicationCommandResult, { operation: 'mutation' }>;
 
 type SemanticOperation = MutationResult['operations'][number];
 
@@ -36,18 +39,31 @@ const renderImport = (result: MutationImportResult, includePreview: boolean): st
   ];
 };
 
-const mutationHeader = (command: string, result: MutationResult): string => {
-  if (result.resource === undefined) {
-    const count = `${result.operations.length} operation(s)`;
+/** What each authoring verb does to the resource it names, before and after the change. */
+const MUTATION_VERBS = new Map([
+  ['add', ['add', 'Added']],
+  ['import', ['import', 'Imported']],
+  ['remove', ['remove', 'Removed']],
+  ['rename', ['rename', 'Renamed']],
+  ['attach', ['attach', 'Attached']],
+  ['detach', ['detach', 'Detached']],
+]);
 
-    return result.dry_run
-      ? `Dry run: ${command} would apply ${count}.`
-      : `${command} applied ${count}.`;
-  }
+/** Says what happened to which resource, such as `Renamed agent bot to helper.` */
+const mutationHeader = (command: string, { dry_run, operations, resource }: MutationResult) => {
+  const [planned = 'update', done = 'Updated'] =
+    MUTATION_VERBS.get(command.slice(command.lastIndexOf('.') + 1)) ?? [];
 
-  const { id, type } = result.resource;
+  const previousId = operations.find(
+    (operation) => operation.resource.id === resource.id && operation.op === 'rename',
+  )?.previous_id;
 
-  return result.dry_run ? `Dry run: would update ${type} ${id}.` : `Updated ${type} ${id}.`;
+  const name = previousId === undefined ? resource.id : `${previousId} to ${resource.id}`;
+  const owner = resource.type === 'case' ? ` in test ${resource.test_id}` : '';
+  const cases = command === 'test.case.import' ? 'cases into ' : '';
+  const target = `${cases}${resource.type} ${name}${owner}`;
+
+  return dry_run ? `Dry run: would ${planned} ${target}.` : `${done} ${target}.`;
 };
 
 /** Renders any mutation as a header, its import and preview details, and the semantic diff. */
@@ -55,15 +71,16 @@ const renderMutation = (
   command: string,
   result: Omit<MutationResult, 'shared_dataset_preview'>,
   projectHash: string | null | undefined,
+  warnings: readonly CliWarning[] = [],
 ): string => {
   const operations = result.operations.flatMap(renderOperation);
 
   const lines = [
     mutationHeader(command, result),
-    ...(result.warnings ?? []).map((warning) => `Warning: ${warning}`),
-    ...(result.affected_tests === undefined
+    ...warnings.map(({ message }) => `Warning: ${message}`),
+    ...(result.affected_test_ids === undefined
       ? []
-      : [`Affected consumer tests: ${result.affected_tests.join(', ')}.`]),
+      : [`Affected tests: ${result.affected_test_ids.join(', ')}.`]),
     ...(result.import === undefined ? [] : renderImport(result.import, result.dry_run)),
     ...(result.import_preview === undefined
       ? []
@@ -86,16 +103,15 @@ const renderMutation = (
 /** Shows the mandatory shared-dataset preview ahead of the confirmed update it led to. */
 const renderMutationResult = (
   command: string,
-  result: MutationResult,
-  projectHash: string | null | undefined,
+  { projectHashAfter: projectHash, result, warnings }: MutationCommandResult,
 ): string => {
   const { shared_dataset_preview: preview, ...confirmed } = result;
 
-  if (preview === undefined) return renderMutation(command, confirmed, projectHash);
+  if (preview === undefined) return renderMutation(command, confirmed, projectHash, warnings);
 
   const previewResult = {
     ...confirmed,
-    affected_tests: preview.affected_tests,
+    affected_test_ids: preview.affected_test_ids,
     committed: false,
     dry_run: true,
     import: preview.import ?? undefined,
@@ -106,22 +122,22 @@ const renderMutationResult = (
     'Shared dataset update preview:',
     renderMutation(command, previewResult, preview.project_hash_after),
     'Confirmed shared dataset update:',
-    renderMutation(command, confirmed, projectHash),
+    renderMutation(command, confirmed, projectHash, warnings),
   ].join('\n\n');
 };
 
 /** Lists ids and names only; JSON output keeps every list field. */
 const renderResourceList = (result: ResourceListResult): string => {
-  if (result.items.length === 0) return `No ${result.resource_type}.`;
+  if (result.items.length === 0) return `No ${result.resource_type}s.`;
 
   switch (result.resource_type) {
-    case 'agents':
-    case 'datasets':
-    case 'metrics':
-    case 'tests':
+    case 'agent':
+    case 'dataset':
+    case 'metric':
+    case 'test':
       return result.items.map(({ id, name }) => `  ${id}  ${name}`).join('\n');
-    case 'runs':
-      return result.items.map(({ id }) => `  ${id}`).join('\n');
+    case 'run':
+      return result.items.map(({ run_id }) => `  ${run_id}`).join('\n');
     default: {
       result satisfies never;
       throw new Error('Unsupported resource list.');
@@ -204,7 +220,7 @@ const renderHumanCommandResult = (
     }
 
     case 'mutation':
-      return renderMutationResult(command, commandResult.result, commandResult.projectHashAfter);
+      return renderMutationResult(command, commandResult);
     default: {
       commandResult satisfies never;
       throw new Error('Unsupported command result.');
