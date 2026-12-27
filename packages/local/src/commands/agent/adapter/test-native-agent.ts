@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 import { finishWithRelease } from '../../../internal/lifecycle-cause.js';
 import {
   AGENT_PROTOCOL,
+  isJsonObject,
   type AgentRequest,
   type AgentResponse,
   type ContractWarning,
@@ -44,11 +45,14 @@ const CONNECTION_TEST_RUN_ID = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
 type ConnectionWarning =
   ContractWarning | { code: 'unmapped_input'; path: string; message: string };
 
+type ConnectionResponse = Record<string, JsonValue> &
+  ({ output: JsonValue; error?: never } | { error: { message: string }; output?: never });
+
 type NativeAgentConnectionResult = {
   agent_id: string;
   attempt_count: number;
   attempts: JsonValue;
-  response: AgentResponse;
+  response: ConnectionResponse;
   transport: AgentResource['transport']['kind'];
   warnings: ConnectionWarning[];
 };
@@ -80,6 +84,22 @@ const invocationAttempts = (attempts: InvocationResult['attempts']): JsonValue =
 
     return evidence;
   });
+
+/** Redacts the full probe document and keeps its outcome fields typed for display. */
+const probeResponse = (response: AgentResponse, secrets: readonly string[]): ConnectionResponse => {
+  const redacted = redactProbeValue(response, secrets);
+  const { output, error, ...fields } = isJsonObject(redacted) ? redacted : {};
+
+  if ('output' in response) return { ...fields, output: output ?? null };
+
+  return {
+    ...fields,
+    error: {
+      ...(isJsonObject(error) ? error : {}),
+      message: redactTransportText(response.error.message, secrets),
+    },
+  };
+};
 
 /** Explains the foreground working directory when a probe fails. */
 const probeFailureHint = (transport: AgentResource['transport']): string => {
@@ -267,23 +287,11 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
   if (mappingWarning !== undefined)
     warnings.push({ code: 'unmapped_input', path: '/transport', message: mappingWarning });
 
-  const response = redactAgentResponse(invocation.report.value, resolved.secrets);
-  const displayedResponse: AgentResponse =
-    'error' in response && response.error.code !== undefined
-      ? {
-          ...response,
-          error: {
-            ...response.error,
-            code: redactTransportText(response.error.code, resolved.secrets),
-          },
-        }
-      : response;
-
   const result: NativeAgentConnectionResult = {
     agent_id: redactTransportText(options.agent.id, resolved.secrets),
     attempt_count: invocation.attempts.length,
     attempts: redactProbeValue(invocationAttempts(invocation.attempts), resolved.secrets),
-    response: displayedResponse,
+    response: probeResponse(invocation.report.value, resolved.secrets),
     transport: options.agent.transport.kind,
     warnings,
   };

@@ -92,7 +92,14 @@ describe('agent test command', () => {
     const root = await createAgentProject();
     process.env.ATTEST_SOURCE_SECRET = 'literal-super-secret';
     const argvSecret = 's3cr3t-value';
-    const echo = `process.stdin.resume(); process.stdin.on('end', () => process.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output: { value: process.env.ATTEST_ECHO_VALUE, argv: process.argv.slice(1) } })));`;
+    const echo = `
+      process.stdin.resume();
+      process.stdin.on('end', () => process.stdout.write(JSON.stringify({
+        protocol: 'attest.agent-invocation',
+        output: { value: process.env.ATTEST_ECHO_VALUE, argv: process.argv.slice(1) },
+        trace: { schema: 'attest.trace', trace_id: process.env.ATTEST_ECHO_VALUE, spans: [] },
+      })));
+    `;
     let success = nativeAgent('success', echo, { redaction: { argv_positions: [3] } });
 
     if (success.transport.kind !== 'native_cli') throw new Error('Expected a native agent.');
@@ -110,7 +117,10 @@ describe('agent test command', () => {
     );
 
     const probed = await probe(root, 'success');
-    expect(probed.result.response).toMatchObject({ output: { value: REDACTED, argv: [REDACTED] } });
+    expect(probed.result.response).toMatchObject({
+      output: { value: REDACTED, argv: [REDACTED] },
+      trace: { trace_id: REDACTED },
+    });
     expect(JSON.stringify(probed)).not.toContain('literal-super-secret');
     expect(JSON.stringify(probed)).not.toContain(argvSecret);
 

@@ -139,7 +139,7 @@ const renderAgentTestResult = ({
   warnings,
 }: Extract<ApplicationCommandResult, { operation: 'agent-test' }>['result']): string => {
   const lines =
-    'error' in response
+    response.error !== undefined
       ? [
           `Agent ${agentId} returned an error response.`,
           `Agent error: ${shortenProbeText(JSON.stringify(response.error.message))}`,
