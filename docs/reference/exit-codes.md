@@ -10,7 +10,7 @@ or eval verdict says exactly what happened.
 |    2 | CLI input or cloud authentication      | `cli_usage`, `cli_missing_input`, expired/revoked cloud authentication.                                                  | Repair the invocation/request or log in again.                             |
 |    3 | Local concurrency/recovery             | Project changed, locked, stale-locked, or needs recovery.                                                                | Reload/wait or follow the explicit recovery path; never steal a live lock. |
 |    4 | Infrastructure/internal                | Filesystem write, invocation, metric provider, run store, transaction, initialization, or internal failure.              | Verify side effects and repair the boundary before retrying.               |
-|  130 | Cancellation                           | SIGINT, SIGTERM, or a requested active-run cancellation.                                                                 | Retry only if cancellation is no longer desired.                           |
+|  130 | Cancellation                           | SIGINT, SIGTERM, SIGHUP, a closed output pipe during run progress, or an active-run cancellation.                        | Retry only if cancellation is no longer desired.                           |
 
 `project_saved_cleanup_failed` exits with `4` and is not retryable. The change
 was saved. Run `attest project validate` in that project to finish cleanup, without repeating
@@ -96,7 +96,13 @@ A run that executed but had a case error, a timeout or a failed write returns a 
 }
 ```
 
-A failure before the run starts has no `run_id` in `error.details`.
+A failure before the run starts has no `run_id` in `error.details`. A damaged,
+newer, full, busy, or read-only run store fails the eval with `run_failed`. The message
+names the store and the action to take. Read commands use `project_read_failed`
+when they cannot read the store.
+
+`metric_error_count` counts metrics that ran and returned an error. Metrics
+skipped because the agent produced no output do not contribute to that count.
 
 ## JSON and JSONL
 
@@ -166,7 +172,7 @@ attest errors --output json | jq '.result.errors[] | {code, exit_code, retryable
 ```
 
 Never build a repair from the exit alone. Exit 3 can mean reload a changed project, wait for a live
-lock, or stop for a human to recover a stale lock or interrupted transaction.
+lock, or follow the reported repair for an interrupted transaction.
 
 See [Errors](./errors.md) for every stable identity and repair, and [Schemas](./schemas.md) for the
 machine envelopes.

@@ -67,9 +67,14 @@ const fixtureTest: TestResource = {
 };
 
 /** Writes one complete valid project with an agent, test, dataset, and metric. */
-const writeFixtureProject = async (root: string): Promise<void> => {
+const writeFixtureProject = async (
+  root: string,
+  transport = fixtureAgent.transport,
+): Promise<void> => {
+  const agent = { ...fixtureAgent, transport };
+
   const files = new Map<string, string>([
-    ['attest/agents/support.json', JSON.stringify(fixtureAgent, undefined, 2)],
+    ['attest/agents/support.json', JSON.stringify(agent, undefined, 2)],
     ['attest/tests/refund.json', JSON.stringify(fixtureTest, undefined, 2)],
     ['attest/datasets/refunds.meta.json', JSON.stringify(fixtureDataset, undefined, 2)],
     ['attest/datasets/refunds.jsonl', JSON.stringify(fixtureCase)],
@@ -83,10 +88,10 @@ const writeFixtureProject = async (root: string): Promise<void> => {
     resources: {
       agents: [
         {
-          id: fixtureAgent.id,
-          schema: fixtureAgent.schema,
+          id: agent.id,
+          schema: agent.schema,
           path: 'attest/agents/support.json',
-          content_hash: contentHash(fixtureAgent),
+          content_hash: contentHash(agent),
         },
       ],
       tests: [

@@ -107,7 +107,7 @@ const createRunLauncher = Effect.fn('createRunLauncher')(function* ({
         ),
       );
 
-      return { outcome: status };
+      return { outcome: status === 'interrupted' ? 'already_terminal' : status };
     }),
   } satisfies RunControl;
 });

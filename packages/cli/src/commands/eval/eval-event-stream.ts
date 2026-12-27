@@ -34,6 +34,8 @@ type CollectEvalEventsOptions = {
   deferTerminal?: (publish: (failure?: SerializedCliFailure) => void) => void;
   io: CliIo;
   now: Clock;
+  onRunStarted?: (runId: string) => void;
+  progressWrittenByProducer?: boolean;
   /** Print each event as a JSONL line as soon as it arrives. */
   streamJsonl: boolean;
   /** Print human progress lines as events arrive. */
@@ -128,6 +130,8 @@ const recoverFailedJsonlStream = (
       openCases.set(`${event.data.test_id}\u0000${event.data.case_id}`, event.data);
     } else if (event.event === 'case_completed') {
       openCases.delete(`${event.data.test_id}\u0000${event.data.case_id}`);
+
+      if (event.data.recorded === false) continue;
       summary.total_cases += 1;
 
       if (event.data.verdict === 'pass') summary.passed_cases += 1;
@@ -136,10 +140,12 @@ const recoverFailedJsonlStream = (
     }
   }
 
+  let completionIndex = recovered.filter((event) => event.event === 'case_completed').length;
+
   for (const openCase of openCases.values()) {
     const data = {
       ...openCase,
-      completion_index: summary.total_cases,
+      completion_index: completionIndex++,
       outcome: 'invocation_error',
       verdict: 'error',
       reason: 'run_failed: The eval stopped before this case finished.',
@@ -246,10 +252,23 @@ const collectEvalEvents = (source: EvalEventSource, options: CollectEvalEventsOp
 
             events.push(event);
 
-            if (options.streamJsonl && event.event !== 'run_completed' && event.event !== 'result')
-              print(event);
+            if (event.event === 'run_started') options.onRunStarted?.(event.data.run_id);
 
-            if (options.watch && event.event !== 'run_completed' && event.event !== 'result') {
+            if (
+              options.streamJsonl &&
+              event.event !== 'run_completed' &&
+              event.event !== 'result'
+            ) {
+              if (options.progressWrittenByProducer) printed += 1;
+              else print(event);
+            }
+
+            if (
+              options.watch &&
+              !options.progressWrittenByProducer &&
+              event.event !== 'run_completed' &&
+              event.event !== 'result'
+            ) {
               const rendered = renderHumanProgress(event);
 
               if (rendered !== undefined) options.io.output(rendered);
@@ -297,4 +316,4 @@ const collectEvalEvents = (source: EvalEventSource, options: CollectEvalEventsOp
     return recovered;
   });
 
-export { collectEvalEvents, evalEvent, serializeEvalEvent };
+export { collectEvalEvents, evalEvent, renderHumanProgress, serializeEvalEvent };

@@ -1,3 +1,4 @@
+import type { RunFailureReason } from '@attest/core';
 import type * as Effect from 'effect/Effect';
 import type {
   AgentRequest,
@@ -196,6 +197,7 @@ type EvalPersistenceAdapter<Payload = unknown> = {
     runId: string,
     status: EvalRunStatus,
     summary: EvalRunSummary,
+    reason?: RunFailureReason,
   ): Effect.Effect<void, Error>;
 };
 
@@ -216,7 +218,7 @@ type EvalArtifactWriter = {
   writeJUnitAtomically(path: string, payload: EvalJUnitPayload): Effect.Effect<void, Error>;
 };
 
-type EvalTerminalErrorCode = 'cancelled' | 'run_failed';
+type EvalTerminalErrorCode = 'cancelled' | 'output_write_failed' | 'run_failed';
 
 /**
  * Builds a terminal eval failure from the caller's canonical public error catalog. A failure before

@@ -19,7 +19,7 @@ const CLI = resolve(import.meta.dirname, '../packages/cli/dist/cli.js');
 
 const TEST_ID = 'bench';
 
-// The CLI caps a whole run at 60s by default; large case counts need more.
+// Bound the whole benchmark so a stalled fixture cannot hold the harness open.
 const RUN_TIMEOUT = '30m';
 
 const AGENT_OUTPUT = 'ok';

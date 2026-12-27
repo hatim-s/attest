@@ -146,6 +146,7 @@ describe('native eval lifetime', () => {
       expect.any(String),
       'failed',
       expect.anything(),
+      { code: 'hook_failed', message: 'The before_run hook failed.' },
     );
   });
 });

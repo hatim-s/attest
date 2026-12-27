@@ -31,12 +31,11 @@ import {
 
 const DEFAULT_EVAL_CONCURRENCY = 4;
 
-const DEFAULT_EVAL_TIMEOUT_MS = 60_000;
+const DEFAULT_ATTEMPT_TIMEOUT_MS = 60_000;
 
 type EvalResolverOptions = {
   argv: readonly string[];
   defaultConcurrency?: number;
-  defaultTimeoutMs?: number;
   expectedProjectHash?: string;
 };
 
@@ -161,12 +160,6 @@ const resolveEvalRun = (
 
   const concurrency = workerCount ?? request.concurrency ?? projectConcurrency;
 
-  const timeoutMs =
-    request.timeout_ms ??
-    project.project.defaults?.eval_timeout_ms ??
-    options.defaultTimeoutMs ??
-    DEFAULT_EVAL_TIMEOUT_MS;
-
   const agentsById = new Map(project.agents.map((agent) => [agent.id, agent]));
 
   const overrideAgent =
@@ -275,7 +268,8 @@ const resolveEvalRun = (
 
       return {
         agent,
-        attempt_timeout_ms: test.defaults?.timeout_ms ?? agent.timeouts?.attempt_ms ?? timeoutMs,
+        attempt_timeout_ms:
+          test.defaults?.timeout_ms ?? agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_TIMEOUT_MS,
         case: testCase,
         case_id: testCase.id,
         concurrency,
@@ -358,13 +352,25 @@ const resolveEvalRun = (
     })),
   });
 
+  // The shortest applicable limit governs a run containing cases from multiple tests.
+  let timeoutMs = request.timeout_ms;
+
+  if (timeoutMs === undefined) {
+    for (const { test } of cases) {
+      const limit = test.defaults?.eval_timeout_ms ?? project.project.defaults?.eval_timeout_ms;
+
+      if (limit !== undefined) timeoutMs = Math.min(timeoutMs ?? limit, limit);
+    }
+  }
+
   let resolved: EvalRunEffectiveCommand['resolved'] = {
     agent_ids: [...new Set(selectedTests.map(({ agent }) => agent.id))].sort(),
     concurrency,
-    timeout_ms: timeoutMs,
     output: request.output,
     watch: 'watch' in request ? (request.watch ?? false) : false,
   };
+
+  if (timeoutMs !== undefined) resolved = { ...resolved, timeout_ms: timeoutMs };
 
   const passGates = selectedTests.flatMap(({ test }) =>
     test.pass_gate === undefined ? [] : [{ test_id: test.id, gate: test.pass_gate }],

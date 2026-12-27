@@ -14,6 +14,7 @@ type CaseLifecycle = {
   openCases: Map<string, number>;
   startedCount: number;
   completedCount: number;
+  recordedCount: number;
   completedEvent: RunCompletedEvent | undefined;
 };
 
@@ -86,6 +87,7 @@ const collectCaseLifecycle = (
     openCases: new Map(),
     startedCount: 0,
     completedCount: 0,
+    recordedCount: 0,
     completedEvent: undefined,
   };
 
@@ -149,6 +151,8 @@ const collectCaseLifecycle = (
       lifecycle.openCases.delete(key);
       lifecycle.completedCount += 1;
 
+      if (event.data.recorded !== false) lifecycle.recordedCount += 1;
+
       return;
     }
 
@@ -189,7 +193,7 @@ const totalsMatch = (
 
   if (status === 'failed') {
     return (
-      summary.total_cases === lifecycle.completedCount &&
+      summary.total_cases === lifecycle.recordedCount &&
       lifecycle.startedCount <= planned &&
       lifecycle.completedCount === lifecycle.startedCount
     );
@@ -198,7 +202,8 @@ const totalsMatch = (
   return (
     summary.total_cases === planned &&
     lifecycle.startedCount === planned &&
-    lifecycle.completedCount === planned
+    lifecycle.completedCount === planned &&
+    lifecycle.recordedCount === planned
   );
 };
 

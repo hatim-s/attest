@@ -7,12 +7,14 @@ import { renderCaseLine } from './render-case-line.js';
 /** Renders one stored run: its counts, the listed cases with their reasons, and what to run next. */
 const renderRun = (run: RunShowResource): string => {
   const { id, summary, cases, case_filter, omitted_cases, stories = [] } = run;
+  const reason = run.reason?.code === 'hook_failed' ? run.reason.message : run.reason?.code;
   const branch = run.gitBranch === undefined ? '' : ` on ${toTerminalLine(run.gitBranch)}`;
   const problem = cases.find(({ verdict }) => verdict !== 'pass') ?? cases[0];
 
   return [
     `Run ${id}`,
     `  status: ${run.status}`,
+    ...(reason === undefined ? [] : [`  reason: ${toTerminalLine(reason)}`]),
     ...(run.agent_ids === undefined ? [] : [`  agents: ${run.agent_ids.join(', ')}`]),
     ...(run.pass_gates ?? []).map((gate) => `  ${gate.test_id}: ${formatPassGate(gate)}`),
     `  created: ${run.createdAt}`,

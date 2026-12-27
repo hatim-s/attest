@@ -1,8 +1,12 @@
+import type { EvalTerminalFailureFactory } from '@attest/runtime';
 import * as Deferred from 'effect/Deferred';
 import * as Fiber from 'effect/Fiber';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
-import { EvalApplicationCompletion } from '../../commands/eval/eval-application.js';
+import {
+  EvalApplication,
+  EvalApplicationCompletion,
+} from '../../commands/eval/eval-application.js';
 import { applicationStore } from '../../commands/eval/eval-application-store.js';
 import { evalApplicationFixture, openSharedEvalApplication } from './eval-application-fixture.js';
 import { withEvalApplication } from '../../commands/eval/eval-application.js';
@@ -40,8 +44,8 @@ import {
   type TestCase,
   type TestResource,
 } from '@attest/contracts';
-import { diffRuns } from '@attest/core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { diffRuns, StoreError } from '@attest/core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { resolveEvalRun } from '../../commands/eval/eval-resolver.js';
 import { candidateFromLoadedProject } from '../../commands/project/load-command-project.js';
@@ -104,7 +108,7 @@ const testResource = (id: string, metricId: string, cases: TestCase[]): TestReso
 });
 
 /** Builds the failure envelope the CLI would build, from contract schemas only. */
-const terminalFailure = (code: 'cancelled' | 'run_failed', message: string): EvalFinalResultData =>
+const terminalFailure: EvalTerminalFailureFactory = (code, message) =>
   parseWithSchemaSync(evalFinalResultDataSchema, {
     exit_code: code === 'cancelled' ? 130 : 4,
     result: {
@@ -430,6 +434,65 @@ describe('runConfiguration', () => {
     }
   }, 30_000);
 
+  it.each(['before_run', 'after_run'] as const)(
+    'persists the failure of a %s hook with its redacted stderr',
+    async (phase) => {
+      const root = await createEvalProject();
+      const secret = 'private-test-hook-credential';
+      const script = 'fail-run-hook.mjs';
+      await writeFile(
+        join(root, script),
+        `process.stderr.write("hook says: cannot reach staging db ${secret}"); process.exit(7);\n`,
+      );
+
+      const project = await Effect.runPromiseExit(loadProject({ project: root })).then(
+        valueFromExit,
+      );
+
+      const candidate = candidateFromLoadedProject(project);
+
+      const configured = {
+        ...candidate,
+        project: {
+          ...candidate.project,
+          defaults: {
+            ...candidate.project.defaults,
+            eval: { hooks: { [phase]: { argv: [process.execPath, `./${script}`] } } },
+          },
+        },
+      };
+
+      await Effect.runPromiseExit(
+        applyProjectMutation({ candidate: configured, projectRoot: root }),
+      ).then(valueFromExit);
+
+      let hooked: Awaited<ReturnType<typeof runEval>>;
+      vi.stubEnv('ATTEST_TEST_HOOK_TOKEN', secret);
+
+      try {
+        hooked = await runEval(root, { test_ids: ['smoke'] });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+
+      const message = `Eval ${phase} hook exited with code 7. Stderr: hook says: cannot reach staging db [REDACTED]`;
+      expect(hooked.final).toMatchObject({
+        exit_code: 4,
+        result: { error: { code: 'run_failed', message } },
+      });
+      const store = await openStore(join(root, '.attest', 'runs.db'));
+
+      try {
+        const run = await executeB2(store.runs.getRun(hooked.runId));
+        expect(run).toMatchObject({ status: 'failed', reason: { code: 'hook_failed', message } });
+        expect(run.summary?.totalCases).toBe(phase === 'before_run' ? 0 : 1);
+      } finally {
+        await store.close();
+      }
+    },
+    30_000,
+  );
+
   it('reports a passing case whose after_case hook failed as an error in the result, stored summary and diff', async () => {
     const root = await createEvalProject();
     const baseline = await runEval(root, { test_ids: ['smoke'] });
@@ -569,32 +632,27 @@ describe('runConfiguration', () => {
     expect(await readdir(join(root, '.attest', 'eval-runs'))).toEqual([]);
   }, 15_000);
 
-  it('reports store cleanup failure after delivering successful run events', async () => {
+  it('keeps successful run events when releasing the store fails', async () => {
     const root = await createEvalProject();
-    const source = await startEval(root, { test_ids: ['smoke'] });
+
+    const source = await evalApplicationFixture(
+      Effect.gen(function* () {
+        const { owner } = yield* EvalApplication;
+        yield* owner.register(
+          Effect.fail(new StoreError('WRITE_FAILED', 'Injected store close failure.')),
+        );
+
+        return yield* evalRun(root, { test_ids: ['smoke'] });
+      }),
+    );
+
     const events: EvalEvent[] = [];
 
     const drained = (async () => {
-      for await (const event of source) {
-        events.push(event);
-
-        if (event.event !== 'run_started') continue;
-
-        const alias = (await readdir(root)).find(
-          (name) => name.startsWith('.attest-') && name.endsWith('.opening'),
-        );
-
-        if (alias === undefined) throw new Error('Expected the active store alias.');
-        await rm(join(root, alias));
-        await writeFile(join(root, alias), 'replacement');
-      }
+      for await (const event of source) events.push(event);
     })();
 
-    await expect(drained).rejects.toMatchObject({
-      code: 'run_failed',
-      message: 'The eval store boundary changed during opening.',
-      path: '.attest/runs.db',
-    });
+    await expect(drained).resolves.toBeUndefined();
     expect(events.at(-1)).toMatchObject({
       event: 'result',
       data: { exit_code: 0, result: { ok: true } },

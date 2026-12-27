@@ -9,6 +9,16 @@
       ],
       "type": "string"
     },
+    "force": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "not": {}
+        }
+      ]
+    },
     "output": {
       "enum": [
         "human",

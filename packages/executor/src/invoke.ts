@@ -5,6 +5,7 @@ export { invokeAgent } from './invoke-agent.js';
 export { CliCleanupError } from './cli-invoker.js';
 
 export {
+  controlRunProcessGroups,
   killProcessTree,
   listDescendantProcesses,
   processCleanupWarnings,
@@ -25,7 +26,7 @@ export {
   redactTransportText,
 } from './internal/redaction.js';
 
-export { BoundedHead } from './internal/bounded-text.js';
+export { BoundedHead, BoundedTail } from './internal/bounded-text.js';
 
 export { markCut } from './internal/cut-text.js';
 

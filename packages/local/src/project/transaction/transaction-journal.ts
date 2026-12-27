@@ -1,7 +1,7 @@
 import { anchoredCall, type AnchoredFileFailure } from '../../internal/open-anchored.js';
 import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
-import { annotateProjectCleanup, inspectProjectLock } from './project-lock.js';
+import { annotateProjectCleanup, confirmLockOwner } from './project-lock.js';
 import * as Effect from 'effect/Effect';
 import { stripStruct } from '@attest/contracts';
 import { utcTimestampSchema } from '../../internal/utc-timestamp.js';
@@ -664,25 +664,7 @@ const recoverProjectTransactions = Effect.fn('recoverProjectTransactions')(funct
     );
   }
 
-  const owner = yield* inspectProjectLock(root);
-
-  if (
-    owner.state === 'absent' ||
-    owner.state === 'invalid' ||
-    owner.metadata.owner_token !== lock.metadata.owner_token
-  )
-    return yield* Effect.fail(
-      new ProjectTransactionError('project_locked', 'Recovery lock ownership changed.'),
-    );
-
-  const identity = yield* anchoredCall('lstat', lock.path, () =>
-    lstat(lock.path, { bigint: true }),
-  );
-
-  if (identity.dev !== lock.identity.dev || identity.ino !== lock.identity.ino)
-    return yield* Effect.fail(
-      new ProjectTransactionError('project_locked', 'Recovery lock inode changed.'),
-    );
+  yield* confirmLockOwner(lock);
 
   const transactionsRoot = yield* resolveContainedPath(root, TRANSACTIONS_DIRECTORY, {
     expect: 'directory',

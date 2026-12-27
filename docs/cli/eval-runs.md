@@ -24,6 +24,10 @@ attest eval run smoke --timeout 60s --output jsonl
 
 The first evaluation creates `.attest/runs.db` and may use SQLite `-wal` and `-shm` sidecars. The
 run stores its immutable snapshot, effective command, case attempts, metric results, and summary.
+Attest checks the JUnit destination before it starts any cases. `--junit` and
+`attest report --html` accept absolute paths and paths outside the project.
+A `junit_path` in a JSON request must stay inside the project.
+
 `--junit artifacts/smoke.xml` atomically writes that JUnit file for every run that recorded a case,
 including one that errored, timed out or was cancelled. Active runs temporarily register under
 `.attest/eval-runs/`; owned registry files are removed after termination.
@@ -36,7 +40,7 @@ JUnit fields, and a `verdict` of `pass` or `fail`. A failing verdict is still `o
 A sampled run also lists the cases it picked in `sampled_cases`. The list holds up to 100 cases or
 2.5 KiB, and `omitted_sampled_cases` counts the rest.
 
-A run with a failing verdict has `failing_cases` in its `result`. A run that executed and then ended
+A run with cases that did not pass has `failing_cases` in its `result`, even when the pass gates pass. A run that executed and then ended
 in an error has the same list in `error.details`, next to `run_id`, `status` and `summary`:
 
 ```json
@@ -58,7 +62,9 @@ case out, the list leaves out `metrics` first. Human output prints the same case
 `sequence` values. It begins with `run_started`, emits ordered case starts and observed-order case
 completions, then exactly one `run_completed` and exactly one final `result`. A failure before
 orchestration is a single `result` event. Each `case_completed` carries the score of every metric and,
-when the case did not pass, its `reason`.
+when the case did not pass, its `reason`. A case that could not be saved has `recorded: false` and is
+excluded from the final summary. If the output pipe closes during progress, Attest cancels the run.
+If it closes while writing only terminal output, the exit code still follows the saved result.
 
 ## Inspect a run and its cases
 
@@ -119,7 +125,20 @@ attest eval run --all --concurrency 4 --timeout 2m --output json
 Repeat `--case <case-id>` to select exact case ids. Repeat `--tag <tag>` to require every selected
 tag. The resolver freezes selected tests and cases, resource hashes, project hash, configured
 order, effective concurrency/timeout/output, and optional Git metadata before execution.
+Concurrency and explicit worker counts accept values from 1 to 256, including project and test defaults.
 Detecting a dirty work tree needs Git 2.17 or later. With an older Git, the run records it as not dirty.
+
+A run has no built-in deadline. Pass `--timeout` to set one, or set
+`defaults.eval_timeout_ms` in the project manifest or a test. The command-line
+limit takes precedence. Otherwise, each selected test uses its own limit or
+inherits the project limit, and the shortest applicable limit governs the run.
+Completed cases remain in the run store if the deadline expires. Agent attempt
+timeouts still apply. In a test, `defaults.timeout_ms` controls the attempt.
+
+Press Ctrl+C to cancel an active run and keep its completed cases. A second
+Ctrl+C sends SIGKILL to the running agent process groups. SIGTERM, SIGHUP
+and closing a piped output stream request normal cancellation. A cancelled
+run exits 130.
 
 ### Run only the first turn of each story
 
@@ -251,9 +270,18 @@ attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json
 ```
 
 The successful result status is `cancellation_requested`, `already_cancelled`, or
-`already_terminal`. Cross-process cancellation writes an authenticated, run-scoped request under
-`.attest/eval-runs`; it does not send a process-wide signal. The active runner converts the request
-to adapter cancellation, records terminal case/run state, and cleans its registry ownership.
+`already_terminal`. If the owner exited while a run was active, `eval cancel` marks
+the run failed with reason `interrupted` and returns status `interrupted`. The
+next `eval run` or command that reads run history also finalizes runs whose owners
+are proven gone. Completed cases stay readable. If a story was in progress, Attest
+recovers its finished turns from their saved receipts. Cross-process cancellation
+writes a run-scoped request under `.attest/eval-runs`. The active runner
+acknowledges the request, cancels its agents, records terminal state, and removes its registration.
+
+For an owner Attest cannot inspect, such as one in another PID namespace, the
+command waits a few seconds for acknowledgement. If you have confirmed the
+owner is gone, use `attest eval cancel <run-id> --force` to record the interruption.
+Attest refuses `--force` when it can prove the owner is live.
 
 The strict request is:
 
@@ -337,8 +365,11 @@ before a CI run that may stop that early.
 
 ## Read surfaces and routes
 
+`attest list runs` prints the run ID, status, and UTC creation time.
 `attest web` serves one project. `attest web --all` serves every project in the global
-registry on the same port, and cannot be combined with `--store`. See
+registry on the same port, and cannot be combined with `--store`. The default
+is port 4412. If it is busy, Attest chooses a free port and prints the address.
+If you explicitly requested the busy port, pass `--port 0` to choose a free one. See
 [project registry and dashboard](./index.md#project-registry-and-dashboard).
 
 The dashboard and its read API are project scoped. Dashboard routes come after `#` in the address,

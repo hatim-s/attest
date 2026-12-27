@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import type { Command } from 'commander';
 import type {
   RunViewCommandOptions,
   ViewScope,
@@ -88,15 +89,18 @@ const registerRootCommands = ({
     .option('--all', 'serve every project in the global registry')
     .option('--port <port>', 'loopback port; 0 chooses a free port', parsePort, 4412)
     .option('--no-open', 'do not launch a browser')
-    .action((options: ViewCommandOptions) =>
+    .action((options: ViewCommandOptions, command: Command) =>
       submit(
         Effect.gen(function* () {
           const { runViewCommand } = yield* localRuns;
 
           yield* runViewCommand({
+            onRepair: io.error,
+            allowPortFallback: command.getOptionValueSource('port') !== 'cli',
             onReady: async ({ url }) => {
               const address =
-                options.port === 4412 && process.env.PORTLESS_URL === 'http://attest.localhost'
+                new URL(url).port === '4412' &&
+                process.env.PORTLESS_URL === 'http://attest.localhost'
                   ? 'http://attest.localhost/'
                   : url;
 
@@ -108,7 +112,17 @@ const registerRootCommands = ({
             scope: viewScope(options, registryPath),
             signal,
             workingDirectory,
-          });
+          }).pipe(
+            Effect.mapError((error) =>
+              'code' in error && error.code === 'EADDRINUSE'
+                ? new AttestCliError('web_port_in_use', `Port ${options.port} is already in use.`, {
+                    path: '--port',
+                    hint: 'Pass --port 0 to choose a free port.',
+                    cause: error,
+                  })
+                : error,
+            ),
+          );
         }),
         { cancellation: 'shutdown' },
       ),
@@ -128,6 +142,8 @@ const registerRootCommands = ({
           const { runReportCommand } = yield* localRuns;
 
           const result = yield* runReportCommand({
+            onRepair: io.error,
+            allowExternalOutput: options.html !== undefined,
             force: options.force,
             outputPath: options.html,
             runId,
@@ -209,6 +225,7 @@ const registerRootCommands = ({
           const { compareLocalRuns } = yield* localRuns;
 
           const diff = yield* compareLocalRuns({
+            onRepair: io.error,
             baseRunId,
             candidateRunId,
             storePath: options.store,

@@ -61,7 +61,7 @@ describe('eval hook commands', () => {
     expect(isProcessRunning(childProcessId)).toBe(false);
   });
 
-  test('does not include argv or inherited output in a nonzero-exit error', async () => {
+  test('redacts long case hook stderr before keeping the newest bytes', async () => {
     await expect(
       runNative(
         runHookCommand({
@@ -69,17 +69,19 @@ describe('eval hook commands', () => {
             argv: [
               process.execPath,
               '-e',
-              "process.stderr.write('secret-output'); process.exit(7)",
+              "process.stderr.write('old '.repeat(2_000) + 'new diagnostic: ' + process.env.ATTEST_TEST_TOKEN, () => process.exit(7))",
               'secret-argv',
             ],
           },
           cwd: process.cwd(),
-          env: { PATH: process.env.PATH ?? '' },
+          env: { PATH: process.env.PATH ?? '', ATTEST_TEST_TOKEN: 'secret-output' },
           phase: 'after_case',
           timeoutMs: 1_000,
         }),
       ),
-    ).rejects.toThrow('Eval after_case hook exited with code 7.');
+    ).rejects.toThrow(
+      /^Eval after_case hook exited with code 7\. Stderr: \[stderr truncated\]\n(?![\s\S]*secret-output)[\s\S]*new diagnostic: \[REDACTED\]$/,
+    );
   });
 });
 

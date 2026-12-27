@@ -11,10 +11,12 @@ describe.each(['node', 'bun'])('stdin cancellation on %s', (runtime) => {
       ['agent', 'test', 'a1', '--input-file', '-'],
       ['metric', 'test', '--from-json', '-'],
     ].flatMap((args) => (['SIGINT', 'SIGTERM'] as const).map((signal) => ({ args, signal }))),
-  )('closes stdin for $args after $signal', async ({ args, signal }) => {
-    const entry = new URL('../../../dist/run-cli.js', import.meta.url).href;
+  )(
+    'closes stdin for $args after $signal',
+    async ({ args, signal }) => {
+      const entry = new URL('../../../dist/run-cli.js', import.meta.url).href;
 
-    const script = `
+      const script = `
     import { runCli } from ${JSON.stringify(entry)};
     let ready = false;
     process.stdin.on('newListener', (event) => {
@@ -26,41 +28,48 @@ describe.each(['node', 'bun'])('stdin cancellation on %s', (runtime) => {
     process.exitCode = await runCli(${JSON.stringify([...args, '--output', 'json'])});
   `;
 
-    const child = spawn(runtime, ['--input-type=module', '--eval', script], { stdio: 'pipe' });
-    let output = '';
-    let sent = false;
-    let timedOut = false;
+      const child = spawn(runtime, ['--input-type=module', '--eval', script], { stdio: 'pipe' });
+      let output = '';
+      let sent = false;
+      let timedOut = false;
 
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill('SIGKILL');
-    }, 4000);
+      const timeout = () => {
+        timedOut = true;
+        child.kill('SIGKILL');
+      };
 
-    child.stdout.on('data', (chunk: Buffer) => {
-      output += chunk.toString();
+      let timer = setTimeout(timeout, 20_000);
 
-      if (!sent && output.includes('READY\n')) {
-        sent = true;
-        child.kill(signal);
-      }
-    });
-    child.stderr.resume();
+      child.stdout.on('data', (chunk: Buffer) => {
+        output += chunk.toString();
 
-    const exit = await new Promise<number | null>((resolve, reject) => {
-      child.once('error', reject);
-      child.once('close', resolve);
-    }).finally(() => {
-      clearTimeout(timer);
-      child.kill();
-    });
+        if (!sent && output.includes('READY\n')) {
+          sent = true;
+          clearTimeout(timer);
+          timer = setTimeout(timeout, 4000);
+          child.kill(signal);
+        }
+      });
+      child.stderr.resume();
 
-    expect(timedOut).toBe(false);
-    expect(exit).toBe(130);
-    const result = output.split('\n').find((line) => line.startsWith('{'));
-    expect(result).toBeDefined();
-    expect(parseWithSchemaSync(cliResultSchema, JSON.parse(result!))).toMatchObject({
-      ok: false,
-      error: { code: 'cancelled' },
-    });
-  });
+      const exit = await new Promise<number | null>((resolve, reject) => {
+        child.once('error', reject);
+        child.once('close', resolve);
+      }).finally(() => {
+        clearTimeout(timer);
+        child.kill();
+      });
+
+      expect(sent).toBe(true);
+      expect(timedOut).toBe(false);
+      expect(exit).toBe(130);
+      const result = output.split('\n').find((line) => line.startsWith('{'));
+      expect(result).toBeDefined();
+      expect(parseWithSchemaSync(cliResultSchema, JSON.parse(result!))).toMatchObject({
+        ok: false,
+        error: { code: 'cancelled' },
+      });
+    },
+    30_000,
+  );
 });

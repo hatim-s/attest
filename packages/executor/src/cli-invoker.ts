@@ -351,7 +351,8 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
         if (child.pid === undefined) return;
         const observed = yield* observeProcessSnapshot(child.pid, terminationRequested);
         snapshots.push(...observed.identities);
-        observationsAvailable = observationsAvailable && observed.available;
+        observationsAvailable =
+          observationsAvailable && (observed.available || observed.stopped === true);
       });
 
       const initial = yield* Effect.forkChild(snapshot, { uninterruptible: true });
@@ -505,7 +506,7 @@ const runCliChild = Effect.fn('cli.runChild')(function* (
               code: 'process_cleanup_unconfirmed',
               path: '/transport',
               message:
-                'CLI agent process cleanup could not be confirmed. An inherited pipe stayed open.',
+                'An inherited pipe stayed open. Any answer Attest received was kept and is unchanged. An agent process may still be running.',
             });
           }
 

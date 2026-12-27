@@ -72,7 +72,7 @@ const createPlan = (
       ...run.effective_command,
       resolved: {
         concurrency,
-        timeout_ms: options.timeoutMs ?? 60000,
+        timeout_ms: options.timeoutMs,
         output: 'jsonl',
         watch: false,
         baseline_run_id: baselineRunId,

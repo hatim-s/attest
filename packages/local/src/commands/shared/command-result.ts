@@ -1,3 +1,4 @@
+import type { RunFailureReason } from '@attest/core';
 import type {
   AgentResource,
   CaseDetail,
@@ -64,7 +65,10 @@ type MetricListItem = Pick<MetricResource, 'id' | 'name' | 'schema'> & {
   kind: MetricResource['definition']['kind'];
 };
 
-type RunListItem = Omit<RunRecord, 'configJson'> & { agent_ids?: string[] };
+type RunListItem = Omit<RunRecord, 'configJson'> & {
+  agent_ids?: string[];
+  reason?: RunFailureReason;
+};
 
 type TestListItem = Pick<TestResource, 'agent_id' | 'id' | 'name' | 'schema'> & {
   case_count: number;
@@ -114,6 +118,7 @@ type TestCaseShowResult = {
 };
 
 type AgentTestResult = NativeAgentConnectionResult & {
+  /** Run ID for the saved probe when the caller passed --record. */
   recorded_run_id?: string;
 };
 

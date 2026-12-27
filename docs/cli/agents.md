@@ -103,6 +103,15 @@ Only one transport selector may be supplied to `agent add`:
 | WebSocket | `--websocket-url` | Plain `ws://` or `wss://` text JSON; per-case or per-run lifecycle. |
 | Callback | `--callback-trigger-url` | External POST or PUT trigger; callback receiver accepts a later completion. |
 
+If a JSONL bridge emits a line over its byte limit, Attest fails the affected
+requests and closes that process. Later cases start a fresh bridge once cleanup
+is confirmed. If cleanup is uncertain, later cases report why the bridge
+could not restart. A multiplexed bridge can have several requests in flight when
+this happens. Attest fails those requests because it cannot safely match the
+oversized line to a request or replay work the process may have performed. If the
+replacement also overflows before accepting a request, Attest stops restarting
+the bridge for that run.
+
 The callback flags also set the fetch templates and the receiver:
 
 ```sh
@@ -116,6 +125,11 @@ attest agent add async-coder \
 
 See [callback integrations](../integrations/callbacks.md#author-a-callback-agent-from-flags) for
 the trigger method, header and query flags.
+
+To retry eligible invocation failures, set `retry` in the agent JSON.
+For example, `"retry": { "retries": 2, "backoff": { "kind": "none" } }`
+allows two retries with no delay. `attest show case` displays the recorded
+attempt count.
 
 Use `attest help agent add --output json` for the current options, conflicts, implied flags, choices,
 examples, and request schema.

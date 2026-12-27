@@ -8,6 +8,8 @@ import {
 
 import type { LocalErrorCode } from '@attest/local';
 
+type CliErrorCode = LocalErrorCode | 'web_port_in_use';
+
 const CLI_ERROR_DEFINITIONS = {
   cloud_auth_required: {
     meaning: 'Cloud authentication is required.',
@@ -51,6 +53,13 @@ const CLI_ERROR_DEFINITIONS = {
     exit_code: 4,
     repairs: ['Upload a smaller run.'],
   },
+  web_port_in_use: {
+    meaning: 'The requested dashboard port is already in use.',
+    likely_causes: ['Another process already listens on that loopback port.'],
+    retryable: true,
+    exit_code: 4,
+    repairs: ['Pass `--port 0` to choose a free port.'],
+  },
   run_not_finished: {
     meaning: 'The run is still running.',
     likely_causes: ['Only finished runs can be uploaded.'],
@@ -88,7 +97,7 @@ const CLI_ERROR_DEFINITIONS = {
   },
   cancelled: {
     meaning: 'The command was cancelled by a process signal.',
-    likely_causes: ['The caller sent SIGINT or SIGTERM.'],
+    likely_causes: ['The caller sent SIGINT, SIGTERM or SIGHUP, or closed the output pipe.'],
     retryable: true,
     exit_code: 130,
     repairs: ['Retry the command when cancellation is no longer required.'],
@@ -178,13 +187,11 @@ const CLI_ERROR_DEFINITIONS = {
     repairs: ['Fix every source-addressed project diagnostic and rerun the command.'],
   },
   project_lock_stale: {
-    meaning: 'A dead local process left the project mutation lock behind.',
+    meaning: 'A dead local process left a lock this command could not reclaim.',
     likely_causes: ['A prior Attest mutation was interrupted before releasing its lock.'],
     retryable: false,
     exit_code: 3,
-    repairs: [
-      'Confirm no Attest process is running, delete `.attest/project.lock`, then rerun the command to recover the journal.',
-    ],
+    repairs: ['Check write access and run `attest project validate` to recover.'],
   },
   project_locked: {
     meaning: 'Another live process owns the project mutation lock.',
@@ -280,9 +287,7 @@ const CLI_ERROR_DEFINITIONS = {
       'Validate the OTLP JSON and provide `--trace-id` when the input has multiple traces.',
     ],
   },
-} satisfies Record<LocalErrorCode, Omit<CliErrorDefinition, 'code'>>;
-
-type CliErrorCode = LocalErrorCode;
+} satisfies Record<CliErrorCode, Omit<CliErrorDefinition, 'code'>>;
 
 /** Looks up the exit code and retryability that every renderer reports for one error code. */
 const getCliErrorDefinition = (code: CliErrorCode): CliErrorDefinition => ({

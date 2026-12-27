@@ -1,6 +1,6 @@
 import {
   ulidSchema,
-  positiveIntegerSchema,
+  evalConcurrencySchema,
   nonnegativeIntegerSchema,
   timestampSchema,
 } from '../schema/scalars.js';
@@ -27,7 +27,7 @@ const evalRunCommonRequestFields = {
   ...caseSelectionSchema.fields,
   agent_id: Schema.optional(resourceIdSchema),
   first_turn_only: Schema.optional(Schema.Boolean),
-  concurrency: Schema.optional(positiveIntegerSchema),
+  concurrency: Schema.optional(evalConcurrencySchema),
   timeout_ms: Schema.optional(durationMillisecondsSchema),
   baseline_run_id: Schema.optional(evalRunIdSchema),
   junit_path: Schema.optional(Schema.NonEmptyString),
@@ -125,8 +125,8 @@ const evalRunEffectiveCommandSchema = Schema.Struct({
         }),
       ),
     ),
-    concurrency: positiveIntegerSchema,
-    timeout_ms: durationMillisecondsSchema,
+    concurrency: evalConcurrencySchema,
+    timeout_ms: Schema.optional(durationMillisecondsSchema),
     output: evalOutputModeSchema,
     watch: Schema.Boolean,
     execution: Schema.optional(evalExecutionConfigSchema),

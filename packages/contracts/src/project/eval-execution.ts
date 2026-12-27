@@ -1,4 +1,4 @@
-import { positiveIntegerSchema } from '../schema/scalars.js';
+import { evalConcurrencySchema } from '../schema/scalars.js';
 import * as Schema from 'effect/Schema';
 
 import { durationMillisecondsSchema, relativePathSchema } from './shared.js';
@@ -19,7 +19,7 @@ const evalWorkerDirectorySchema = relativePathSchema
 
 /** Configures the isolated project-relative directory assigned to each eval worker. */
 const evalWorkersSchema = Schema.Struct({
-  count: positiveIntegerSchema,
+  count: evalConcurrencySchema,
   directory: evalWorkerDirectorySchema,
 });
 

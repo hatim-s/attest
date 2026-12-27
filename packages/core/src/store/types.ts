@@ -23,6 +23,7 @@ import type {
   DiffCase,
   RunMetadata,
   RunRecord,
+  RunFailureReason,
   RunSummary,
   RunCoverage,
   StoredAttempt,
@@ -130,6 +131,7 @@ interface RunStore extends RunSource {
   finalizeRun(
     runId: string,
     status: Exclude<RunStatus, 'running'>,
+    reason?: RunFailureReason,
   ): Effect.Effect<RunRecord, StoreError>;
 }
 

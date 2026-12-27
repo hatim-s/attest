@@ -11,7 +11,7 @@
           "properties": {
             "concurrency": {
               "exclusiveMinimum": 0,
-              "maximum": 9007199254740991,
+              "maximum": 256,
               "type": "integer"
             },
             "run_id": {
@@ -90,9 +90,16 @@
               "type": "string"
             },
             "timeout_ms": {
-              "exclusiveMinimum": 0,
-              "maximum": 9007199254740991,
-              "type": "integer"
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "type": "integer"
+                },
+                {
+                  "not": {}
+                }
+              ]
             },
             "total_cases": {
               "maximum": 9007199254740991,
@@ -104,8 +111,7 @@
             "run_id",
             "snapshot_hash",
             "total_cases",
-            "concurrency",
-            "timeout_ms"
+            "concurrency"
           ],
           "type": "object"
         },
@@ -308,6 +314,19 @@
                   "maxLength": 300,
                   "minLength": 1,
                   "type": "string"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
+            "recorded": {
+              "anyOf": [
+                {
+                  "enum": [
+                    false
+                  ],
+                  "type": "boolean"
                 },
                 {
                   "not": {}
@@ -694,11 +713,135 @@
                             }
                           ]
                         },
+                        "failing_cases": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "case_id": {
+                                    "maxLength": 200,
+                                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                    "type": "string"
+                                  },
+                                  "metrics": {
+                                    "anyOf": [
+                                      {
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "name": {
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "pass": {
+                                                  "type": "boolean"
+                                                },
+                                                "score": {
+                                                  "type": "number"
+                                                },
+                                                "status": {
+                                                  "enum": [
+                                                    "evaluated"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "name",
+                                                "status",
+                                                "score",
+                                                "pass"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "kind": {
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "name": {
+                                                  "minLength": 1,
+                                                  "type": "string"
+                                                },
+                                                "status": {
+                                                  "enum": [
+                                                    "error"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "name",
+                                                "status",
+                                                "kind"
+                                              ],
+                                              "type": "object"
+                                            }
+                                          ]
+                                        },
+                                        "type": "array"
+                                      },
+                                      {
+                                        "not": {}
+                                      }
+                                    ]
+                                  },
+                                  "reason": {
+                                    "maxLength": 300,
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "test_id": {
+                                    "maxLength": 200,
+                                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                    "type": "string"
+                                  },
+                                  "verdict": {
+                                    "enum": [
+                                      "fail",
+                                      "error"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "test_id",
+                                  "case_id",
+                                  "verdict",
+                                  "reason"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 20,
+                              "type": "array"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
                         "junit_path": {
                           "anyOf": [
                             {
                               "minLength": 1,
                               "type": "string"
+                            },
+                            {
+                              "not": {}
+                            }
+                          ]
+                        },
+                        "omitted_failing_cases": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
                             },
                             {
                               "not": {}

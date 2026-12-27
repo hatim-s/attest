@@ -75,6 +75,7 @@ const registerShowCommand = (context: CommandContext): void => {
           const { runShowCommand } = yield* localProject;
 
           const result = yield* runShowCommand({
+            onRepair: context.io.error,
             ...target,
             project: options.project,
             workingDirectory: context.workingDirectory,

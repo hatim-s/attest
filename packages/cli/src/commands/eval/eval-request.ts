@@ -48,7 +48,7 @@ type EvalRunRequestDraft = Pick<EvalRunRequest, 'schema' | 'command' | 'output'>
 /** Which tests a run request selects: every test or named ones. */
 type EvalSelection = { all: true } | { test_ids: readonly string[] };
 
-type EvalCancelRequestFields = Partial<Pick<EvalCancelRequest, 'output'>> & {
+type EvalCancelRequestFields = Partial<Pick<EvalCancelRequest, 'output' | 'force'>> & {
   runId?: EvalCancelRequest['run_id'];
 };
 
@@ -260,12 +260,16 @@ const createEvalCancelRequest = Effect.fn('createEvalCancelRequest')(function* (
     });
   }
 
-  return yield* parseEvalCancelRequest({
+  const request = {
     schema: COMMAND_REQUEST_SCHEMA_ID,
     command: 'eval.cancel',
     run_id: runId,
     output: fields.output ?? 'human',
-  });
+  };
+
+  return yield* parseEvalCancelRequest(
+    fields.force === true ? { ...request, force: true } : request,
+  );
 });
 
 export {

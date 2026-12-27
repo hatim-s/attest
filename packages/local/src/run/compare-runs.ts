@@ -1,3 +1,4 @@
+import { reportRunStoreHistory, type RunHistoryNotice } from './reconcile-interrupted-runs.js';
 import * as Effect from 'effect/Effect';
 import { resolve } from 'node:path';
 
@@ -10,18 +11,21 @@ import { withRunNotFound } from '../commands/run-store/run-not-found.js';
 import { LocalError } from '../errors/index.js';
 
 type CompareLocalRunsOptions = {
+  onRepair?: RunHistoryNotice;
   baseRunId: string;
   candidateRunId: string;
   storePath?: string;
   workingDirectory: string;
 };
 
-/** Compares a consistent store snapshot without creating or migrating the source database. */
+/** Compares a consistent store snapshot after repairing interrupted run ownership. */
 const compareLocalRuns = Effect.fn('compareLocalRuns')(function* (
   options: CompareLocalRunsOptions,
 ) {
   const configuredStorePath = options.storePath ?? PROJECT_STORE_PATH;
   const storePath = resolve(options.workingDirectory, configuredStorePath);
+
+  yield* reportRunStoreHistory(storePath, options.onRepair);
 
   const diff = yield* withRunNotFound(
     () =>
