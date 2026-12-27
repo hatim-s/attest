@@ -7,6 +7,7 @@ import { TLSSocket } from 'node:tls';
 
 import { AgentInvocationError } from '../../errors.js';
 import { withHttpCleanup } from './http-effects.js';
+import { frameRequestHeaders } from './request-headers.js';
 import type { ResolvedHttpUrl } from './url-security.js';
 
 /** What the server sent first: ordinary response headers or an accepted protocol upgrade. */
@@ -39,16 +40,6 @@ const MAX_NATIVE_TIMEOUT_MS = 2_147_483_647;
 
 // A keep-alive socket handed straight to a queued request may lack the reusedSocket flag.
 const handshakenSockets = new WeakSet<Socket>();
-
-/** Frames the bytes actually sent, even if an imported header described the original body. */
-const bodyHeaders = (headers: Record<string, string>, body: string) => ({
-  ...Object.fromEntries(
-    Object.entries(headers).filter(
-      ([name]) => !['content-length', 'transfer-encoding'].includes(name.toLowerCase()),
-    ),
-  ),
-  'content-length': String(Buffer.byteLength(body)),
-});
 
 /**
  * Sends a request to the address `resolveSafeHttpUrl` already validated, so a second DNS answer
@@ -101,8 +92,7 @@ const openPinnedRequest = (
 
       const request = transport(resolved.url, {
         method: options.method,
-        headers:
-          options.body === undefined ? options.headers : bodyHeaders(options.headers, options.body),
+        headers: frameRequestHeaders(options.headers, options.body),
         lookup: (_hostname, lookupOptions, callback) => {
           if (lookupOptions.all)
             return callback(null, [{ address: resolved.address, family: resolved.family }]);

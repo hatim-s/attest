@@ -199,6 +199,37 @@ describe('host HTTP transports', () => {
     expect(idleFetch).toHaveBeenCalledOnce();
   });
 
+  it('frames guarded request bodies using their encoded byte length', async () => {
+    const guarded = vi.fn((_url: string, _init: RequestInit) =>
+      Promise.resolve(Response.json({ answer: 'ok' })),
+    );
+    const configured: HttpAgentResource = {
+      ...mapped,
+      transport: {
+        kind: 'http',
+        lifecycle: 'external',
+        response_mode: 'mapped',
+        extraction: { result_pointer: '/answer' },
+        request: {
+          method: 'POST',
+          url: 'https://agent.example/run',
+          body: 'héllo',
+          headers: { 'Content-Length': '1', 'Transfer-Encoding': 'chunked' },
+        },
+      },
+    };
+    const attempt = await Effect.runPromise(
+      invokeMappedHttpAgent(configured, request, createFetchHttpTransports(guarded)),
+    );
+
+    expect(attempt.status).toBe('ok');
+    const init = guarded.mock.calls[0]?.[1];
+    const headers = new Headers(init?.headers);
+
+    expect(headers.get('content-length')).toBe(String(Buffer.byteLength(String(init?.body))));
+    expect(headers.has('transfer-encoding')).toBe(false);
+  });
+
   it('does not replay a POST after a redirected connection fails before dispatch', async () => {
     const guarded = vi.fn((url: string) =>
       url.endsWith('/run')
