@@ -290,3 +290,8 @@ export { looseStruct, stripStruct } from './schema/objects.js';
 export type { SchemaDiagnostic } from './internal/issues.js';
 
 export { DEFAULT_REQUEST_BYTES } from './agent/request-limits.js';
+
+export {
+  REQUEST_PLACEHOLDER_SOURCE,
+  hasCaseInputPlaceholder,
+} from './agent/request-placeholders.js';

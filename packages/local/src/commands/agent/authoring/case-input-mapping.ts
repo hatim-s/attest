@@ -1,4 +1,5 @@
 import {
+  hasCaseInputPlaceholder,
   isJsonArray,
   isJsonObject,
   isString,
@@ -6,10 +7,8 @@ import {
   type JsonValue,
 } from '@attest/contracts';
 
-const INPUT_PLACEHOLDER = /\{\{(?:input(?:\/[^}]+)?|request(?:\/input(?:\/[^}]+)?)?)\}\}/u;
-
 const mapsInput = (value: JsonValue | undefined): boolean => {
-  if (isString(value)) return INPUT_PLACEHOLDER.test(value);
+  if (isString(value)) return hasCaseInputPlaceholder(value);
 
   if (isJsonArray(value)) return value.some(mapsInput);
 

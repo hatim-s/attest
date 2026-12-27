@@ -1,6 +1,7 @@
-import { isJsonArray, isString, type JsonValue } from '../project/shared.js';
+import { isJsonArray, isJsonObject, isString, type JsonValue } from '../project/shared.js';
 import * as Schema from 'effect/Schema';
 
+import { hasUnknownRequestPlaceholder } from './request-placeholders.js';
 import { agentRequestSchema } from './protocol.js';
 import {
   durationMillisecondsSchema,
@@ -49,41 +50,47 @@ const webSocketSubprotocolSchema = Schema.NonEmptyString.check(Schema.isMaxLengt
     ),
   );
 
-const isJsonContainer = (
-  value: JsonValue,
-): value is Record<string, JsonValue> | readonly JsonValue[] =>
-  value !== null && typeof value === 'object';
+/** Checks template leaves while retaining the authored path for diagnostics. */
+const validateRequestTemplate = (template: JsonValue): Schema.FilterIssue[] => {
+  const issues: Schema.FilterIssue[] = [];
+  let slots = 0;
 
-/** Counts exact correlation slots without interpreting any other authored template syntax. */
-const countRequestIdSlots = (value: JsonValue): number => {
-  if (value === '{{request_id}}') {
-    return 1;
-  }
+  const visit = (value: JsonValue, path: (string | number)[]): void => {
+    if (value === '{{request_id}}') {
+      slots += 1;
 
-  if (isJsonArray(value)) {
-    return value.reduce<number>((count, item) => count + countRequestIdSlots(item), 0);
-  }
+      return;
+    }
 
-  if (!isJsonContainer(value)) {
-    return 0;
-  }
-
-  return Object.values(value).reduce<number>((count, item) => count + countRequestIdSlots(item), 0);
-};
-
-const webSocketRequestTemplateSchema = Schema.Record(Schema.String, Schema.Json).check(
-  Schema.makeFilter((template) => {
-    const context: Schema.FilterIssue[] = [];
-
-    if (countRequestIdSlots(template) !== 1) {
-      context.push({
-        path: [],
-        issue: 'must contain exactly one {{request_id}} correlation slot',
+    if (isString(value) && hasUnknownRequestPlaceholder(value)) {
+      issues.push({
+        path,
+        issue:
+          'contains an unsupported placeholder. Use {{input}}, {{input/pointer}}, {{request}}, or the exact {{request_id}} slot',
       });
     }
 
-    return context;
-  }),
+    if (isJsonArray(value)) value.forEach((item, index) => visit(item, [...path, index]));
+
+    if (isJsonObject(value)) {
+      for (const [key, item] of Object.entries(value)) {
+        if (key.includes('{{'))
+          issues.push({ path: [...path, key], issue: 'template keys must be literal' });
+        visit(item, [...path, key]);
+      }
+    }
+  };
+
+  visit(template, []);
+
+  if (slots !== 1)
+    issues.push({ path: [], issue: 'must contain exactly one {{request_id}} correlation slot' });
+
+  return issues;
+};
+
+const webSocketRequestTemplateSchema = Schema.Record(Schema.String, Schema.Json).check(
+  Schema.makeFilter(validateRequestTemplate),
 );
 
 /**

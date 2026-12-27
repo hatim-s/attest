@@ -1,5 +1,6 @@
 import {
   isJsonArray,
+  REQUEST_PLACEHOLDER_SOURCE,
   readJsonPointer,
   isBoolean,
   isJsonObject,
@@ -30,12 +31,9 @@ type MaterializedHttpRequest = {
   url: string;
 };
 
-/** `{{input/...}}` or `{{request/...}}` followed by an RFC 6901 pointer into that document. */
-const PLACEHOLDER_SOURCE = String.raw`\{\{(?<root>input|request)(?<pointer>(?:/(?:[^~/]|~[01])*)*)\}\}`;
+const PLACEHOLDER = new RegExp(REQUEST_PLACEHOLDER_SOURCE, 'gu');
 
-const PLACEHOLDER = new RegExp(PLACEHOLDER_SOURCE, 'gu');
-
-const EXACT_PLACEHOLDER = new RegExp(`^${PLACEHOLDER_SOURCE}$`, 'u');
+const EXACT_PLACEHOLDER = new RegExp(`^${REQUEST_PLACEHOLDER_SOURCE}$`, 'u');
 
 /** Rejects case-controlled URL origins before any placeholder materialization occurs. */
 const assertStaticUrlAuthority = (template: string): void => {
@@ -107,7 +105,14 @@ const interpolateText = (
     return encode ? encodeURIComponent(text) : text;
   });
 
-const mapBodyValue = (value: JsonValue, request: AgentRequest | undefined): JsonValue => {
+/** Materializes JSON values while preserving the types returned by exact placeholders. */
+const mapRequestBody = (
+  value: JsonValue,
+  request: AgentRequest | undefined,
+  requestId?: string,
+): JsonValue => {
+  if (requestId !== undefined && value === '{{request_id}}') return requestId;
+
   if (isString(value)) {
     const exact = EXACT_PLACEHOLDER.exec(value)?.groups;
 
@@ -124,11 +129,11 @@ const mapBodyValue = (value: JsonValue, request: AgentRequest | undefined): Json
     return interpolateText(value, request, false);
   }
 
-  if (isJsonArray(value)) return value.map((entry) => mapBodyValue(entry, request));
+  if (isJsonArray(value)) return value.map((entry) => mapRequestBody(entry, request, requestId));
 
   if (isJsonObject(value)) {
     return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [key, mapBodyValue(entry, request)]),
+      Object.entries(value).map(([key, entry]) => [key, mapRequestBody(entry, request, requestId)]),
     );
   }
 
@@ -222,7 +227,9 @@ const materialize = (
     ]),
   );
 
-  const bodyValue = template.body === undefined ? undefined : mapBodyValue(template.body, request);
+  const bodyValue =
+    template.body === undefined ? undefined : mapRequestBody(template.body, request);
+
   let body: string | undefined;
 
   if (bodyValue !== undefined) {
@@ -276,6 +283,7 @@ const materializeStaticRequest = (
 
 export {
   assertStaticUrlAuthority,
+  mapRequestBody,
   materializeHttpRequest,
   materializeStaticRequest,
   resolveRequestTemplate,

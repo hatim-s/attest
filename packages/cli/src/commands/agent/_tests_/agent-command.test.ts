@@ -920,6 +920,31 @@ describe('WebSocket agent commands', () => {
     }
   }, 10_000);
 
+  it('rejects unknown WebSocket placeholders before saving the agent', async () => {
+    const root = await createEmptyProject();
+    const configured = canonicalWebSocketAgent('bad-template');
+
+    const request = {
+      schema: 'attest.command-request',
+      command: 'agent.add',
+      agent: {
+        ...configured,
+        transport: {
+          ...canonicalTransport(),
+          request_template: { request_id: '{{request_id}}', text: '{{case/question}}' },
+        },
+      },
+    };
+
+    const result = await runJson(root, ['agent', 'add', '--from-json', '-'], {
+      stdin: JSON.stringify(request),
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(JSON.stringify(result.document)).toContain('unsupported placeholder');
+    await expect(access(join(root, 'attest', 'agents', 'bad-template.json'))).rejects.toThrow();
+  }, 15_000);
+
   it('derives a serial connection for per-case flags when the mode is omitted', async () => {
     const root = await createEmptyProject();
 
