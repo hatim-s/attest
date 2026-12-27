@@ -367,12 +367,11 @@ it('retains verified survivors without confirming cleanup', async () => {
     );
 
     expect(cleanup).toEqual({ unreapedProcessIds: [child.pid], cleanupConfirmed: false });
-    expect(processCleanupWarnings(cleanup, 'Fixture')).toContainEqual(
-      expect.objectContaining({
-        code: 'process_cleanup_unconfirmed',
-        message: expect.stringContaining(`Unreaped or unverified PIDs: ${identity.processId}.`),
-      }),
+    const warning = processCleanupWarnings(cleanup, 'Fixture').find(
+      ({ code }) => code === 'process_cleanup_unconfirmed',
     );
+
+    expect(warning?.message).toContain(`Unreaped or unverified PIDs: ${identity.processId}.`);
     expect(() => send(child.pid!, 0)).not.toThrow();
   } finally {
     restoreSignals?.();

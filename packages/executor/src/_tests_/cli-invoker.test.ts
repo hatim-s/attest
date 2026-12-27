@@ -368,6 +368,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
         const terminationGraceMs = 500;
         const signals: { pid: number; kind: NodeJS.Signals; at: number }[] = [];
         const send = process.kill.bind(process);
+
         const observe = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
           if (signal === 'SIGTERM' || signal === 'SIGKILL') {
             signals.push({ pid, kind: signal, at: performance.now() });
@@ -686,7 +687,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
     await withHeartbeatFile(async (heartbeatFile) => {
       const snapshotFile = `${heartbeatFile}.snapshot`;
       const observe = processTree.observeProcessSnapshot;
-      let receipt: processTree.ProcessSnapshot | undefined;
+      const receipts: processTree.ProcessSnapshot[] = [];
 
       const observation = vi
         .spyOn(processTree, 'observeProcessSnapshot')
@@ -694,7 +695,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
           observe(processId, termination).pipe(
             Effect.tap((snapshot) =>
               Effect.promise(() => {
-                receipt = snapshot;
+                receipts.push(snapshot);
 
                 return writeFile(snapshotFile, 'observed');
               }),
@@ -741,10 +742,8 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
         expect(observation).toHaveBeenCalledTimes(2);
         expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
         const processId = parseHeartbeatProcessId(await readHeartbeat(heartbeatFile));
-        expect(receipt).toMatchObject({
-          available: true,
-          identities: expect.arrayContaining([expect.objectContaining({ processId })]),
-        });
+        expect(receipts[0]?.available).toBe(true);
+        expect(receipts[0]?.identities.map((identity) => identity.processId)).toContain(processId);
         await expectHeartbeatStopped(heartbeatFile);
         expect(await waitForMissingProcessError(processId)).toMatchObject({ code: 'ESRCH' });
       } finally {
