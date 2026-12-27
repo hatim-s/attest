@@ -25,6 +25,29 @@ import { TestFailure, toTestFailure } from '../../_tests_/support/test-failure.j
 type Persistence = ReturnType<typeof createPersistence>;
 
 describe('executeResolvedEvalPlan', () => {
+  it('keeps a real cleanup failure when another cleanup is only uncertain', async () => {
+    const uncertain = Object.assign(new Error('Could not confirm cleanup.'), {
+      cleanupConfirmed: false,
+    });
+
+    const mixed = new AggregateError([uncertain, new Error('Cleanup request failed.')]);
+
+    const result = await Effect.runPromise(
+      executeResolvedEvalPlan(
+        createPlan(['passing']),
+        {
+          executeCase: (_runId, selected) =>
+            Effect.succeed(completedExecution(selected, [passingMetric()])),
+          cleanup: () => Effect.fail(mixed),
+        },
+        createPersistence().adapter,
+        { now: createClock() },
+      ),
+    );
+
+    expect(result).toMatchObject({ status: 'failed', exit_code: 4 });
+  });
+
   it('keeps a committed verdict when terminal details exceed the event cap', async () => {
     const plan = createPlan(['passing']);
     const effectiveCommand = plan.run.effective_command;

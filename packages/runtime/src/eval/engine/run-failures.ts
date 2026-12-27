@@ -65,7 +65,7 @@ const describeRunFailure = (
     message = error.message;
   }
 
-  if (step === 'cleanup' && isCleanupUncertain(error)) {
+  if (step === 'cleanup' && isCleanupUncertain(error, 'all')) {
     code = 'cleanup_warning';
     message = 'Attest could not confirm runner cleanup.';
   }

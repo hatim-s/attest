@@ -339,6 +339,7 @@ describe('native process ownership', () => {
           if (Exit.isSuccess(first) || Exit.isSuccess(second))
             throw new Error('Expected cleanup failure');
           expect(Cause.squash(first.cause)).toBeInstanceOf(ProcessCleanupError);
+          expect(Cause.squash(first.cause)).toMatchObject({ cleanupConfirmed: false });
           expect(Cause.squash(second.cause)).toBe(Cause.squash(first.cause));
         }
       } finally {

@@ -51,22 +51,28 @@ class EvalCaseStageError extends Error {
 /**
  * Reports whether an error, or anything it aggregates or wraps, says process cleanup was not
  * confirmed. Errors from other packages signal this through a `cleanupConfirmed: false` field.
- * Follow-up: switch to `instanceof` once executor exports its SandboxCleanupError class.
+ * At the run boundary, every aggregated error must be uncertainty before it becomes a warning.
  */
-const isCleanupUncertain = (cause: unknown): boolean => {
+const isCleanupUncertain = (cause: unknown, mode: 'any' | 'all' = 'any'): boolean => {
   if (!(cause instanceof Error)) {
     return false;
   }
 
-  if ('cleanupConfirmed' in cause && cause.cleanupConfirmed === false) {
-    return true;
-  }
+  // A wrapper can mark the combined cleanup uncertain even when one member is a real failure.
+  if (mode === 'all' && cause instanceof AggregateError)
+    return (
+      cause.errors.length > 0 && cause.errors.every((error) => isCleanupUncertain(error, mode))
+    );
 
-  if (cause instanceof AggregateError && cause.errors.some(isCleanupUncertain)) {
-    return true;
-  }
+  if ('cleanupConfirmed' in cause && cause.cleanupConfirmed === false) return true;
 
-  return isCleanupUncertain(cause.cause);
+  if (
+    cause instanceof AggregateError &&
+    cause.errors.some((error) => isCleanupUncertain(error, mode))
+  )
+    return true;
+
+  return isCleanupUncertain(cause.cause, mode);
 };
 
 /** Bounds thrown values to short messages so infrastructure diagnostics never carry raw evidence. */
