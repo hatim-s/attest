@@ -110,6 +110,17 @@ npx attest --version
 npx attest project init demo --name Demo --output json
 ```
 
+Outside an Attest project, use `npx @attest/cli@alpha`. The unscoped npm package
+named `attest` belongs to a different project.
+
+At the first publish, confirm whether npm points `latest` at the first version
+even with `--tag alpha`. If it does, publishing later alphas with `--tag alpha`
+will leave `latest` on the first version. While the alpha is the default release,
+move `latest` after each subsequent alpha with
+[`npm dist-tag add`](https://docs.npmjs.com/cli/v11/commands/npm-dist-tag/).
+For example, run `npm dist-tag add @attest/cli@0.1.0-alpha.1 latest` and repeat for
+the other release packages.
+
 Tag the reviewed commit and write release notes only after the registry check
 passes. Future candidates increment every public package version together, for
 example `0.1.0-alpha.1`, followed by `bun install` to update the lockfile.
