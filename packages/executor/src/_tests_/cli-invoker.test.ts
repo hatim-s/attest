@@ -365,30 +365,44 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
     'uses SIGKILL after the configured SIGTERM grace period',
     withEmptyProcessTable(async () => {
       await withHeartbeatFile(async (heartbeatFile) => {
-        const timeoutMs = 100;
         const terminationGraceMs = 500;
-        const startedAt = performance.now();
+        const signals: { pid: number; kind: NodeJS.Signals; at: number }[] = [];
+        const send = process.kill.bind(process);
+        const observe = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+          if (signal === 'SIGTERM' || signal === 'SIGKILL') {
+            signals.push({ pid, kind: signal, at: performance.now() });
+          }
 
-        const attempt = requireInvocationError(
-          await runCliAgent(
-            createPrivateFixtureTarget('ignore-sigterm-agent.cjs'),
-            request,
-            createOptions({
-              timeoutMs,
-              terminationGraceMs,
-              env: createEnvironment({ ORPHAN_HEARTBEAT_FILE: heartbeatFile }),
-            }),
-          ),
-        );
+          return send(pid, signal);
+        });
 
-        const elapsedMs = performance.now() - startedAt;
-        const processId = parseStderrProcessId(attempt.diagnostics.stderrExcerpt);
+        try {
+          const attempt = requireInvocationError(
+            await runCliAgent(
+              createPrivateFixtureTarget('ignore-sigterm-agent.cjs'),
+              request,
+              createOptions({
+                timeoutMs: 500,
+                terminationGraceMs,
+                env: createEnvironment({ ORPHAN_HEARTBEAT_FILE: heartbeatFile }),
+              }),
+            ),
+          );
 
-        expect(attempt.error.code).toBe('timeout');
-        expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
-        expect(elapsedMs).toBeGreaterThanOrEqual(timeoutMs + terminationGraceMs - 75);
-        expect(elapsedMs).toBeLessThan(timeoutMs + terminationGraceMs + 2_000);
-        expect(await waitForMissingProcessError(processId)).toMatchObject({ code: 'ESRCH' });
+          expect(attempt.error.code).toBe('timeout');
+          expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
+          const processId = parseStderrProcessId(attempt.diagnostics.stderrExcerpt);
+          const term = signals.find(({ pid, kind }) => pid === -processId && kind === 'SIGTERM');
+          const kill = signals.find(({ pid, kind }) => pid === -processId && kind === 'SIGKILL');
+
+          if (term === undefined || kill === undefined)
+            throw new Error('Expected TERM and KILL for the agent group.');
+
+          expect(kill.at - term.at).toBeGreaterThanOrEqual(terminationGraceMs - 75);
+          expect(await waitForMissingProcessError(processId)).toMatchObject({ code: 'ESRCH' });
+        } finally {
+          observe.mockRestore();
+        }
       });
     }),
   );
