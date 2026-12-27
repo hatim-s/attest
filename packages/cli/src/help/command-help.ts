@@ -121,6 +121,7 @@ const toOptionHelp = (
   implies: [...(metadata?.implies ?? [])],
 });
 
+/** Lists the command names from the root to this command, without `attest` itself. */
 const getCommandPath = (command: Command): string[] => {
   const path: string[] = [];
   let current: Command | null = command;
@@ -251,6 +252,7 @@ const renderCliHelp = (help: CliHelp): string => {
 
 export {
   createCliHelp,
+  getCommandPath,
   renderCliHelp,
   resultCommandName,
   setCliCommandHelpMetadata,

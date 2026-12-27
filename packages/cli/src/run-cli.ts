@@ -46,6 +46,7 @@ import {
   type SerializedCliFailure,
 } from './errors/cli-error.js';
 import { resultCommandName, setCliCommandHelpMetadata } from './help/command-help.js';
+import { suggestUsage } from './help/suggest-usage.js';
 import { createCliFailureResult, serializeCliResult } from './output/cli-protocol.js';
 
 const require = createRequire(import.meta.url);
@@ -85,6 +86,8 @@ const createProgram = (
     .description('Run reproducible evaluations for CLI and HTTP AI agents.')
     .version(packageMetadata.version)
     .showHelpAfterError()
+    // suggestUsage names the closest options and commands in every output mode.
+    .showSuggestionAfterError(false)
     .configureOutput({ writeOut: context.io.output, writeErr: writeCommanderError })
     .addOption(projectOption())
     .addOption(outputOption())
@@ -92,13 +95,13 @@ const createProgram = (
 
   const commandContext = { ...context, program };
   registerRootCommands(commandContext);
-  registerCloudCommands(commandContext);
   registerProjectResourceCommands(commandContext);
   registerAgentCommands(commandContext);
   registerProjectsCommands(commandContext);
   registerMetricCommands(commandContext);
   registerTestCommands(commandContext);
   registerEvalCommands(commandContext);
+  registerCloudCommands(commandContext);
   setCliCommandHelpMetadata(program, {
     examples: [
       'attest help --output json',
@@ -210,8 +213,14 @@ const runCliApplication = (
       (message) => commanderErrors.push(message),
     );
 
-    const reportFailure = (failure: SerializedCliFailure, commanderUsage = false): number => {
+    const reportFailure = (reported: SerializedCliFailure, usageError?: CommanderError): number => {
       const leaf = failingCommand();
+      const suggestion = usageError === undefined ? undefined : suggestUsage(usageError, leaf);
+
+      const failure =
+        suggestion === undefined
+          ? reported
+          : { ...reported, error: { ...reported.error, ...suggestion } };
 
       const command = resultCommandName(leaf);
 
@@ -221,7 +230,10 @@ const runCliApplication = (
         io.output(serializeCliResult(createCliFailureResult(command, failure.error)));
       } else if (output === 'jsonl') {
         io.output(renderEvalFailureEvent(failure));
-      } else if (commanderUsage) {
+      } else if (suggestion !== undefined) {
+        // The hint is shorter than the full help Commander wrote, so the error stays in view.
+        io.error(`${failure.error.message}\n${suggestion.hint}`);
+      } else if (usageError !== undefined) {
         commanderErrors.forEach(io.error);
       } else {
         io.error(renderCliError(failure.error));
@@ -296,7 +308,8 @@ const runCliApplication = (
 
       const failure = serializeCliCause(executed.cause);
       // Commander already owns this primary failure; a later store release cannot replace it.
-      completion.publish = () => reportFailure(failure, error instanceof CommanderError);
+      completion.publish = () =>
+        reportFailure(failure, error instanceof CommanderError ? error : undefined);
 
       return Effect.failCause(executed.cause);
     };
