@@ -36,3 +36,14 @@ it('never repeats the text of a foreign error', () => {
     'HTTP transport failed (EWEIRD).',
   );
 });
+
+it('names the host when the failure has no code', async () => {
+  // fetch refuses this port by itself, before any connection, and gives no error code.
+  const [outcome] = await Promise.allSettled([fetch('http://127.0.0.1:9/')]);
+
+  if (outcome.status !== 'rejected') throw new Error('Expected the request to fail.');
+
+  expect(describeNetworkFailure('HTTP transport failed', outcome.reason, '127.0.0.1:9')).toBe(
+    'HTTP transport failed. 127.0.0.1:9 gave no usable answer.',
+  );
+});

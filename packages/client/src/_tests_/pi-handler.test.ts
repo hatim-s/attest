@@ -11,6 +11,9 @@ import * as Schema from 'effect/Schema';
 import type { AgentInvocation } from '../index.js';
 import { createPiHandler } from '../pi.js';
 
+/** Starting and reaping a process can take longer than the default second on a busy machine. */
+const SLOW_START = { timeout: 10_000 };
+
 const MOCK_PI = fileURLToPath(new URL('./fixtures/mock-pi.cjs', import.meta.url));
 
 const directories: string[] = [];
@@ -50,7 +53,7 @@ const isAlive = (pid: number): boolean => {
 const spanNamed = (spans: readonly Span[], name: string): Span | undefined =>
   spans.find((span) => span.name === name);
 
-describe('createPiHandler', () => {
+describe('createPiHandler', { timeout: 15_000 }, () => {
   it('returns the final text, the changed file and a trace with the tool call', async () => {
     const workspace = await temporaryDirectory();
 
@@ -214,7 +217,7 @@ describe('createPiHandler', () => {
     const pid = Number(await readFile(pidFile, 'utf8'));
 
     // Signal 0 only probes; poll because the orphan is reaped asynchronously.
-    await expect.poll(() => isAlive(pid)).toBe(false);
+    await expect.poll(() => isAlive(pid), SLOW_START).toBe(false);
   });
 
   it('kills Pi when the invocation is aborted and still reports the trace and changed files', async () => {
@@ -230,7 +233,7 @@ describe('createPiHandler', () => {
     const pending = Effect.runPromise(handler(invocation, { signal: controller.signal }));
 
     // The write tool has run, so the abort lands mid-run with spans open.
-    await expect.poll(() => existsSync(join(workspace, 'answer.ts'))).toBe(true);
+    await expect.poll(() => existsSync(join(workspace, 'answer.ts')), SLOW_START).toBe(true);
     controller.abort();
     const result = await pending;
     const pid = Number(await readFile(pidFile, 'utf8'));

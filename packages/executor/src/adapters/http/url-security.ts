@@ -6,6 +6,7 @@ import type { LookupAddress } from 'node:dns';
 import { lookup } from 'node:dns/promises';
 
 import { AgentInvocationError, abortedError } from '../../errors.js';
+import { describeNetworkFailure } from '../../internal/network-failure.js';
 
 type ResolvedHttpUrl = {
   address: string;
@@ -119,9 +120,11 @@ const resolveSafeHttpUrl = Effect.fn('http.resolveSafeUrl')(function* (
   const dns = Effect.tryPromise({
     try: () => lookup(url.hostname, { all: true, verbatim: true }),
     catch: (cause) =>
-      new AgentInvocationError('network', 'Mapped HTTP hostname could not be resolved safely.', {
-        cause,
-      }),
+      new AgentInvocationError(
+        'network',
+        describeNetworkFailure('Host lookup failed', cause, url.hostname),
+        { cause },
+      ),
   });
 
   // DNS is a pure observation. Its cancellation cannot discard dispatch evidence.
@@ -130,7 +133,10 @@ const resolveSafeHttpUrl = Effect.fn('http.resolveSafeUrl')(function* (
       duration: options.timeoutMs,
       orElse: () =>
         Effect.fail(
-          new AgentInvocationError('network', 'Mapped HTTP hostname could not be resolved safely.'),
+          new AgentInvocationError(
+            'network',
+            `Host lookup for ${url.hostname} took too long. Check the host name and your network.`,
+          ),
         ),
     }),
   );

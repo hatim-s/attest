@@ -15,6 +15,7 @@ import { expect, it, vi } from 'vitest';
 import { startLoopbackServer } from '../../../_tests_/support/loopback-server.js';
 import { AgentInvocationError } from '../../../errors.js';
 import { openPinnedRequest } from '../pinned-request.js';
+import { resolveSafeHttpUrl } from '../url-security.js';
 
 it('connects a named host using only the validated address', async () => {
   const fixture = await startLoopbackServer((_request, response) => response.end('ok'));
@@ -525,4 +526,14 @@ it('releases guarded headers that arrive after fiber interruption without extend
   );
   deliver?.(new Response(new ReadableStream({ cancel })));
   await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce());
+});
+
+it('names a host that does not exist and says what to check', async () => {
+  // Names under .invalid never resolve, so this needs no network.
+  const url = 'http://attest-no-such-host.invalid/run';
+  const lookup = Effect.runPromise(resolveSafeHttpUrl(url, { timeoutMs: 10_000 }));
+
+  await expect(lookup).rejects.toThrow(
+    'attest-no-such-host.invalid could not be resolved. Check the host name and your network.',
+  );
 });

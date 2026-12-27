@@ -34,13 +34,17 @@ const FAILURES: ReadonlyMap<string, string> = new Map([
  * Says why a request failed in terms the caller can act on. Only the error code and the host are
  * shown, because a foreign message can repeat request data. `fetch` keeps the code in its cause.
  */
-const describeNetworkFailure = (label: string, cause: unknown, host = 'The server'): string => {
+const describeNetworkFailure = (label: string, cause: unknown, host?: string): string => {
   const code = errnoCode(cause) ?? (cause instanceof Error ? errnoCode(cause.cause) : undefined);
 
-  if (code === undefined) return `${label}.`;
+  if (code === undefined)
+    return host === undefined ? `${label}.` : `${label}. ${host} gave no usable answer.`;
+
   const failure = FAILURES.get(code);
 
-  return failure === undefined ? `${label} (${code}).` : `${label} (${code}). ${host} ${failure}.`;
+  return failure === undefined
+    ? `${label} (${code}).`
+    : `${label} (${code}). ${host ?? 'The server'} ${failure}.`;
 };
 
 export { describeNetworkFailure };
