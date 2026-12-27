@@ -4,13 +4,14 @@ Host this next to an async agent. It accepts attest's `callback` trigger, answer
 handler and posts the `attest.agent-completion` back. Depends only on `@attest/contracts` and Effect.
 
 Install the client in your agent project. It brings Effect 4.1.2 for its runner and
-protocols. If you import `effect` as in the examples below, declare Effect 4.1.2 as
-a direct dependency so the handler and runner use the same version.
+protocols.
 
 ```sh
 npm install @attest/client@alpha
-npm install effect@4.1.2
 ```
+
+The examples below import Effect directly. In a new runner project, run
+`npm install effect@4.1.2` to use the same version as the runner.
 
 ```ts
 import { Effect } from 'effect';
