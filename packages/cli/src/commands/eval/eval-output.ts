@@ -120,6 +120,7 @@ const renderHumanFinalResult = (
     `  errors: ${summary.error_cases}`,
     `  metric errors: ${summary.metric_error_count}`,
     ...renderFailingCases(run),
+    ...(data.result.ok ? data.result.warnings.map(({ message }) => `  Warning: ${message}`) : []),
     ...renderComparison(run),
     'Next:',
     ...(first === undefined

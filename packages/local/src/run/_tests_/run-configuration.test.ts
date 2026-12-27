@@ -483,7 +483,7 @@ describe('runConfiguration', () => {
 
       try {
         const run = await executeB2(store.runs.getRun(hooked.runId));
-        expect(run).toMatchObject({ status: 'failed', reason: message });
+        expect(run).toMatchObject({ status: 'failed', reason: { code: 'hook_failed', message } });
         expect(run.summary?.totalCases).toBe(phase === 'before_run' ? 0 : 1);
       } finally {
         await store.close();
@@ -606,7 +606,7 @@ describe('runConfiguration', () => {
     expect(await readdir(join(root, '.attest', 'eval-runs'))).toEqual([]);
   }, 15_000);
 
-  it('reports store cleanup failure after delivering successful run events', async () => {
+  it('keeps successful run events when releasing the store fails', async () => {
     const root = await createEvalProject();
 
     const source = await evalApplicationFixture(
@@ -626,10 +626,7 @@ describe('runConfiguration', () => {
       for await (const event of source) events.push(event);
     })();
 
-    await expect(drained).rejects.toMatchObject({
-      code: 'run_failed',
-      path: '.attest/runs.db',
-    });
+    await expect(drained).resolves.toBeUndefined();
     expect(events.at(-1)).toMatchObject({
       event: 'result',
       data: { exit_code: 0, result: { ok: true } },

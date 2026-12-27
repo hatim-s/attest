@@ -47,23 +47,22 @@ type RunStatusInputs = {
   hasCancelledCase: boolean;
   hasCaseError: boolean;
   casePersistenceConfirmed: boolean;
-  cleanupConfirmed: boolean;
   failures: readonly RunFailure[];
 };
 
 /**
- * Lost case records or unconfirmed cleanup always fail a run: cancellation is not successful while
- * a runner may still own live child processes. Caller cancellation outranks other failures.
+ * Lost case records fail a run. Cancellation takes precedence over ordinary phase errors,
+ * and unconfirmed cleanup is carried in the run's diagnostics.
  */
 const classifyRunStatus = (inputs: RunStatusInputs): EvalRunStatus => {
-  if (!inputs.casePersistenceConfirmed || !inputs.cleanupConfirmed) return 'failed';
+  if (!inputs.casePersistenceConfirmed) return 'failed';
 
   if (inputs.callerCancelled || (!inputs.timedOut && inputs.hasCancelledCase)) return 'cancelled';
 
   if (
     inputs.timedOut ||
     inputs.hasCaseError ||
-    inputs.failures.some(({ code }) => code !== 'case_evidence')
+    inputs.failures.some(({ code }) => code === 'run_failed' || code === 'output_write_failed')
   ) {
     return 'failed';
   }
@@ -130,6 +129,7 @@ const executeOwned = <Payload>(
 
     const recorder = createRunFailureRecorder();
     const { failures, record, attempt } = recorder;
+
     const collector = createEventCollector(now, options.onEvent, (cause) =>
       record('delivery', cause),
     );
@@ -177,6 +177,7 @@ const executeOwned = <Payload>(
       : deadline.signal;
 
     let records: EvalCaseRecord<Payload>[] = [];
+    let durableRecords: EvalCaseRecord<Payload>[] = [];
     let casePersistenceConfirmed = true;
 
     const runCasesPhase = () =>
@@ -215,6 +216,7 @@ const executeOwned = <Payload>(
             );
 
             records = state.records;
+            durableRecords = state.durableRecords;
             casePersistenceConfirmed = state.persistenceConfirmed;
           }),
         ),
@@ -227,7 +229,7 @@ const executeOwned = <Payload>(
     const timedOut = deadline.signal.aborted;
     const cleanup = yield* cleanupPhase();
     let cleanupConfirmed = Exit.isSuccess(cleanup);
-    const normalized = records.map((r) => r.normalized);
+    const normalized = durableRecords.map((r) => r.normalized);
     const summary = summarizeEvalCases(normalized);
 
     const statusInputs = (): RunStatusInputs => ({
@@ -236,7 +238,6 @@ const executeOwned = <Payload>(
       hasCancelledCase: normalized.some((c) => c.outcome === 'cancelled'),
       hasCaseError: normalized.some((c) => c.verdict === 'error'),
       casePersistenceConfirmed,
-      cleanupConfirmed,
       failures,
     });
 

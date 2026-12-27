@@ -320,6 +320,19 @@
                 }
               ]
             },
+            "recorded": {
+              "anyOf": [
+                {
+                  "enum": [
+                    false
+                  ],
+                  "type": "boolean"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
             "run_id": {
               "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
               "type": "string"

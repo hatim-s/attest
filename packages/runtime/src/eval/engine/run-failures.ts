@@ -3,7 +3,7 @@ import { StoreError, type RunFailureReason } from '@attest/core';
 import type * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import { EvalEngineError } from '../errors.js';
+import { EvalEngineError, isCleanupUncertain } from '../errors.js';
 import { observe, ordinaryError } from '../lifecycle.js';
 
 const messages = {
@@ -30,7 +30,7 @@ type RunStep = keyof typeof messages;
 
 type RunFailure = {
   step: RunStep;
-  code: 'run_failed' | 'output_write_failed' | 'case_evidence';
+  code: 'run_failed' | 'output_write_failed' | 'case_evidence' | 'cleanup_warning';
   message: string;
   cause?: Cause.Cause<Error>;
 };
@@ -41,7 +41,11 @@ const isPublicHookFailure = (error: unknown): error is AttestError =>
   error instanceof AttestError && error.code === 'run_failed';
 
 /** Projects declared diagnostics while keeping foreign errors in private lifecycle evidence. */
-const describeRunFailure = (step: RunStep, cause?: Cause.Cause<Error>): RunFailure => {
+const describeRunFailure = (
+  step: RunStep,
+  cause?: Cause.Cause<Error>,
+  caseKey?: string,
+): RunFailure => {
   const error = cause === undefined ? undefined : ordinaryError(cause);
   let code: RunFailure['code'] = step === 'case_evidence' ? 'case_evidence' : 'run_failed';
   let message: string = messages[step];
@@ -61,6 +65,13 @@ const describeRunFailure = (step: RunStep, cause?: Cause.Cause<Error>): RunFailu
     message = error.message;
   }
 
+  if (step === 'cleanup' && isCleanupUncertain(error)) {
+    code = 'cleanup_warning';
+    message = 'Attest could not confirm runner cleanup.';
+  }
+
+  if (caseKey !== undefined) message = `Could not save case ${caseKey}. ${message}`;
+
   return { step, code, message, cause };
 };
 
@@ -68,8 +79,8 @@ const describeRunFailure = (step: RunStep, cause?: Cause.Cause<Error>): RunFailu
 const createRunFailureRecorder = () => {
   const failures: RunFailure[] = [];
 
-  const record = (step: RunStep, cause?: Cause.Cause<Error>) => {
-    const failure = describeRunFailure(step, cause);
+  const record = (step: RunStep, cause?: Cause.Cause<Error>, caseKey?: string) => {
+    const failure = describeRunFailure(step, cause, caseKey);
     failures.push(failure);
 
     return failure;

@@ -94,6 +94,7 @@ const evalCaseCompletedEventSchema = evalEventVariant(
     test_id: resourceIdSchema,
     case_id: resourceIdSchema,
     configured_index: nonnegativeIntegerSchema,
+    recorded: Schema.optional(Schema.Literal(false)),
     completion_index: nonnegativeIntegerSchema,
     story_turns: storyTurnsSchema,
     outcome: caseOutcomeSchema,

@@ -35,48 +35,51 @@ class EvalApplication extends Context.Service<EvalApplication, Application>()(
 /** Joins every admitted run before the store owner closes its shared handles. */
 const withEvalApplication = <A, E, R>(
   use: Effect.Effect<A, E, R | EvalApplication | CancellationRegistry>,
+  onWarning?: (message: string) => void,
 ) =>
-  withStoreScope((owner) =>
-    Effect.uninterruptibleMask((restore) =>
-      Effect.scoped(
-        Effect.gen(function* () {
-          const application: Application = {
-            scope: yield* Effect.scope,
-            owner,
-            stores: new Map(),
-            opens: Semaphore.makeUnsafe(1),
-            runs: [],
-          };
+  withStoreScope(
+    (owner) =>
+      Effect.uninterruptibleMask((restore) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const application: Application = {
+              scope: yield* Effect.scope,
+              owner,
+              stores: new Map(),
+              opens: Semaphore.makeUnsafe(1),
+              runs: [],
+            };
 
-          const primary = yield* Effect.exit(
-            restore(
-              use.pipe(
-                Effect.provideService(EvalApplication, application),
-                Effect.provideService(CancellationRegistry, new Map()),
+            const primary = yield* Effect.exit(
+              restore(
+                use.pipe(
+                  Effect.provideService(EvalApplication, application),
+                  Effect.provideService(CancellationRegistry, new Map()),
+                ),
               ),
-            ),
-          );
+            );
 
-          // Business cancellation lets the masked evidence owners finalize before the join.
-          if (Exit.isFailure(primary)) for (const run of application.runs) run.controller.abort();
-          const exits: Exit.Exit<unknown, Error>[] = [];
+            // Business cancellation lets the masked evidence owners finalize before the join.
+            if (Exit.isFailure(primary)) for (const run of application.runs) run.controller.abort();
+            const exits: Exit.Exit<unknown, Error>[] = [];
 
-          for (const run of application.runs) exits.push(yield* Fiber.await(run.fiber));
+            for (const run of application.runs) exits.push(yield* Fiber.await(run.fiber));
 
-          const completed = Exit.isFailure(primary)
-            ? Exit.failCause(
-                Cause.annotate(primary.cause, Context.make(EvalApplicationCompletion, exits), {
-                  overwrite: true,
-                }),
-              )
-            : primary;
+            const completed = Exit.isFailure(primary)
+              ? Exit.failCause(
+                  Cause.annotate(primary.cause, Context.make(EvalApplicationCompletion, exits), {
+                    overwrite: true,
+                  }),
+                )
+              : primary;
 
-          // Each run reports its outcome through admission or its event source. Joining it is not
-          // application cleanup; rethrowing here would duplicate a failure the caller already handled.
-          return yield* completed;
-        }),
+            // Each run reports its outcome through admission or its event source. Joining it is not
+            // application cleanup; rethrowing here would duplicate a failure the caller already handled.
+            return yield* completed;
+          }),
+        ),
       ),
-    ),
+    () => onWarning?.('Attest could not confirm that the run store closed cleanly.'),
   ).pipe(
     Effect.mapError((error) =>
       error instanceof StoreError ? runStoreError(PROJECT_STORE_PATH, error) : error,

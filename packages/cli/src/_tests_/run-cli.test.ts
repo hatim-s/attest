@@ -59,14 +59,15 @@ const expectPrimaryFailure = (
   failure: SerializedCliFailure,
 ): void => {
   expect(run.exitCode).toBe(failure.exitCode);
+  const errors = run.errors.filter((line) => !line.startsWith('Warning:'));
 
   if (output === 'human') {
-    expect(run.errors).toEqual([renderCliError(failure.error)]);
+    expect(errors).toEqual([renderCliError(failure.error)]);
     expect(humanLines(run.output).filter((line) => line.startsWith('Result:'))).toEqual([
       `Result: ERROR (exit ${failure.exitCode})`,
     ]);
   } else {
-    expect(run.errors).toEqual([]);
+    expect(errors).toEqual([]);
 
     const result =
       output === 'json'
@@ -195,7 +196,7 @@ describe('runCli', () => {
     ['human', true],
     ['jsonl', false],
   ] as const)(
-    'reports a shared store close failure once in %s mode with watch=%s',
+    'warns without replacing the run result in %s mode with watch=%s',
     async (output, watch) => {
       const root = await createFixtureProject({
         kind: 'http',
@@ -270,19 +271,21 @@ describe('runCli', () => {
 
       expect(completed).toBe(true);
       expect(released).toBe(true);
-      expect(result.exitCode).toBe(4);
+      expect(result.exitCode).toBe(0);
       expect([...result.output, ...result.errors].join('\n')).not.toContain('LocalError:');
 
       if (output === 'human') {
         const printed = humanLines(result.output);
-        expect(printed.at(-1)).toBe('Result: ERROR (exit 4)');
+        expect(printed.at(-1)).toBe('Result: PASS (exit 0)');
         expect(printed.filter((line) => line.startsWith('Result:'))).toHaveLength(1);
 
         if (!watch) expect(result.output).toHaveLength(1);
         expect(result.errors).toHaveLength(1);
-        expect(result.errors[0]).toContain('run_failed');
+        expect(result.errors[0]).toContain('Warning:');
       } else {
-        expect(result.errors).toEqual([]);
+        expect(result.errors).toEqual([
+          'Warning: Attest could not confirm that the run store closed cleanly.',
+        ]);
 
         const documents = result.output.map((line) =>
           output === 'json'
@@ -293,15 +296,15 @@ describe('runCli', () => {
         if (output === 'json') {
           expect(documents).toHaveLength(1);
           expect(documents[0]).toMatchObject({
-            ok: false,
-            error: { code: 'run_failed', details: { sampled_cases: [{ test_id: 'refund' }] } },
+            ok: true,
+            result: { sampled_cases: [{ test_id: 'refund' }] },
           });
         } else {
           const events = parseWithSchemaSync(evalEventStreamSchema, documents);
           expect(events.filter((event) => event.event === 'result')).toHaveLength(1);
           expect(events.at(-1)).toMatchObject({
             event: 'result',
-            data: { exit_code: 4, result: { ok: false, error: { code: 'run_failed' } } },
+            data: { exit_code: 0, result: { ok: true } },
           });
         }
       }

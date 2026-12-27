@@ -30,6 +30,7 @@ type SettledCase<Payload> = {
 
 type CaseExecutionState<Payload> = {
   records: EvalCaseRecord<Payload>[];
+  durableRecords: EvalCaseRecord<Payload>[];
   persistenceConfirmed: boolean;
 };
 
@@ -139,8 +140,12 @@ const recordSettledCase = <Payload>(
 
     if (Exit.isFailure(stored)) {
       state.persistenceConfirmed = false;
-      recorder.record('case_storage', stored.cause);
-    }
+      recorder.record(
+        'case_storage',
+        stored.cause,
+        `${record.normalized.test_id}/${record.normalized.case_id}`,
+      );
+    } else state.durableRecords.push(record);
 
     const emitted = yield* observe(() =>
       emit({
@@ -151,6 +156,7 @@ const recordSettledCase = <Payload>(
           case_id: record.normalized.case_id,
           configured_index: record.normalized.configured_index,
           completion_index: record.normalized.completion_index,
+          recorded: Exit.isFailure(stored) ? false : undefined,
           outcome: record.normalized.outcome,
           verdict: record.normalized.verdict,
           metrics: toMetricOutcomes(record.normalized.metric_results),
@@ -193,6 +199,7 @@ const executeCases = <Payload>(
 
       const state: CaseExecutionState<Payload> = {
         records: [],
+        durableRecords: [],
         persistenceConfirmed: true,
       };
 

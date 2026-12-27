@@ -231,38 +231,42 @@ describe('executeResolvedEvalPlan', () => {
           Effect.fail(new TestFailure({ message: 'row remains running' })),
         ),
     },
-  ])('fails and retains cancellation ownership when $failure', async (scenario) => {
-    const controller = new AbortController();
-    const persistence = createPersistence();
-    scenario.arrange(persistence);
-    const executeCase = vi.fn(waitForAbort);
-    const runner: EvalCaseRunner<string> = { executeCase, ...scenario.runner };
+  ])(
+    'keeps the primary result and retains cancellation ownership when $failure',
+    async (scenario) => {
+      const controller = new AbortController();
+      const persistence = createPersistence();
+      scenario.arrange(persistence);
+      const executeCase = vi.fn(waitForAbort);
+      const runner: EvalCaseRunner<string> = { executeCase, ...scenario.runner };
 
-    const execution = Effect.runPromise(
-      executeResolvedEvalPlan(createPlan(['case-zero']), runner, persistence.adapter, {
-        signal: controller.signal,
-        now: createClock(),
-      }),
-    );
+      const execution = Effect.runPromise(
+        executeResolvedEvalPlan(createPlan(['case-zero']), runner, persistence.adapter, {
+          signal: controller.signal,
+          now: createClock(),
+        }),
+      );
 
-    await vi.waitFor(() => expect(executeCase).toHaveBeenCalledOnce());
-    controller.abort(new Error('user interrupted'));
-    const result = await execution;
-    expect(result).toMatchObject({
-      status: 'failed',
-      exit_code: 4,
-      can_release_cancellation_ownership: false,
-    });
-    const finalization = persistence.finalizeRun.mock.calls.at(-1);
-    expect(finalization?.slice(0, 3)).toEqual([RUN_ID, 'failed', result.summary]);
-
-    if (scenario.failure === 'after_run reports uncertain cleanup')
-      expect(finalization?.[3]).toEqual({
-        code: 'hook_failed',
-        message: 'The after_run hook failed.',
+      await vi.waitFor(() => expect(executeCase).toHaveBeenCalledOnce());
+      controller.abort(new Error('user interrupted'));
+      const result = await execution;
+      const status = scenario.failure === 'finalization keeps failing' ? 'failed' : 'cancelled';
+      expect(result).toMatchObject({
+        status,
+        exit_code: status === 'failed' ? 4 : 130,
+        can_release_cancellation_ownership: false,
       });
-    expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
-  });
+      const finalization = persistence.finalizeRun.mock.calls.at(-1);
+      expect(finalization?.slice(0, 3)).toEqual([RUN_ID, status, result.summary]);
+
+      if (scenario.failure === 'after_run reports uncertain cleanup')
+        expect(finalization?.[3]).toEqual({
+          code: 'hook_failed',
+          message: 'The after_run hook failed.',
+        });
+      expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
+    },
+  );
   it('fails and retains cancellation ownership when any case record is not durable', async () => {
     const controller = new AbortController();
     const persistence = createPersistence();
@@ -285,6 +289,10 @@ describe('executeResolvedEvalPlan', () => {
     const result = await execution;
     expect(result).toMatchObject({ status: 'failed', can_release_cancellation_ownership: false });
     expect(result.cases).toHaveLength(2);
+    expect(result.summary.total_cases).toBe(0);
+    expect(result.final_result).toMatchObject({
+      result: { error: { message: expect.stringContaining('refund/active') } },
+    });
     expect(persistence.finalizeRun).toHaveBeenLastCalledWith(RUN_ID, 'failed', result.summary);
   });
   it('classifies a whole-run deadline as infrastructure even when runners return cancelled outcomes', async () => {

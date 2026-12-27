@@ -307,25 +307,24 @@ class SqliteRunStore implements RunStore {
       status: Exclude<RunStatus, 'running'>,
       reason?: RunFailureReason,
     ) {
-      yield* storeCall('WRITE_FAILED', 'Could not finalize the run.', async () =>
+      return yield* storeCall('WRITE_FAILED', 'Could not finalize the run.', async () =>
         this.#database.transaction().execute(async (database) => {
-          const run = await database
-            .selectFrom('runs')
-            .select('status')
-            .where('id', '=', runId)
-            .executeTakeFirst();
+          const row = await selectRunRow(database, runId).executeTakeFirst();
 
-          if (!run) throw new StoreError('RUN_NOT_FOUND', `Run ${runId} was not found.`);
+          if (!row) throw new StoreError('RUN_NOT_FOUND', `Run ${runId} was not found.`);
 
-          if (run.status !== 'running') {
-            if (run.status === status) return;
+          if (row.status !== 'running') {
+            if (row.status === status) {
+              const summaryOf = await summarizeRuns(database, [runId]);
+
+              return toRunRecord(row, summaryOf(runId));
+            }
+
             throw new StoreError(
               'RUN_FINALIZED',
-              `Run ${runId} is already finalized as ${run.status}.`,
+              `Run ${runId} is already finalized as ${row.status}.`,
             );
           }
-
-          const row = await selectRunRow(database, runId).executeTakeFirstOrThrow();
 
           const finishedAt = new Date().toISOString();
           await finalizeSuiteTotals(database, {
@@ -337,19 +336,19 @@ class SqliteRunStore implements RunStore {
           const summary = summaryOf(runId);
           const stored = reason === undefined ? summary : { ...summary, reason };
 
-          await database
-            .updateTable('runs')
-            .set({
-              status,
-              finished_at: finishedAt,
-              summary_json: canonicalStringify(stored),
-            })
-            .where('id', '=', runId)
-            .execute();
+          const finalized = {
+            status,
+            finished_at: finishedAt,
+            summary_json: canonicalStringify(stored),
+          };
+
+          // Decode inside the transaction, so a committed finalization needs no extra read-back.
+          const record = toRunRecord({ ...row, ...finalized }, summary);
+          await database.updateTable('runs').set(finalized).where('id', '=', runId).execute();
+
+          return record;
         }),
       ).pipe(Effect.uninterruptible);
-
-      return yield* this.getRun(runId);
     }.bind(this),
   );
 

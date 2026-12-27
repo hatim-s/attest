@@ -127,6 +127,8 @@ const recoverFailedJsonlStream = (
       openCases.set(`${event.data.test_id}\u0000${event.data.case_id}`, event.data);
     } else if (event.event === 'case_completed') {
       openCases.delete(`${event.data.test_id}\u0000${event.data.case_id}`);
+
+      if (event.data.recorded === false) continue;
       summary.total_cases += 1;
 
       if (event.data.verdict === 'pass') summary.passed_cases += 1;
@@ -135,10 +137,12 @@ const recoverFailedJsonlStream = (
     }
   }
 
+  let completionIndex = recovered.filter((event) => event.event === 'case_completed').length;
+
   for (const openCase of openCases.values()) {
     const data = {
       ...openCase,
-      completion_index: summary.total_cases,
+      completion_index: completionIndex++,
       outcome: 'invocation_error',
       verdict: 'error',
       reason: 'run_failed: The eval stopped before this case finished.',

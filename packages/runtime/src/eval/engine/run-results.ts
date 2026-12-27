@@ -44,6 +44,7 @@ type RunResultFacts = {
   grading: ReturnType<typeof evaluatePassGates>;
   /** Absent without a baseline, and when the diff could not be made. */
   comparison: { baseline_comparison: BaselineComparison } | undefined;
+  warnings?: readonly { code: string; message: string }[];
   terminalFailure: EvalTerminalFailureFactory;
 };
 
@@ -58,6 +59,7 @@ const completedResult = ({
   failingCases,
   comparison,
   grading,
+  warnings = [],
 }: RunResultFacts): EvalFinalResultData => {
   const { verdict, passGates } = grading;
 
@@ -67,7 +69,7 @@ const completedResult = ({
     command: 'eval.run' as const,
     project_hash_before: run.snapshot.project_hash,
     project_hash_after: run.snapshot.project_hash,
-    warnings: [],
+    warnings,
   };
 
   let additions: Pick<EvalRun['snapshot'], 'selection'> &
@@ -94,6 +96,7 @@ const completedResult = ({
     additions = { ...additions, junit_path: run.effective_command.resolved.junit_path };
 
   const passResult = { ...payload, ...additions, verdict: 'pass' as const };
+
   const hasFailingCases =
     failingCases.failing_cases.length + failingCases.omitted_failing_cases > 0;
 
@@ -163,7 +166,11 @@ const failureMessage = (
 const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFinalResultData => {
   const { status } = outcome;
 
-  if (status === 'completed') return completedResult(facts);
+  const warnings = outcome.failures.flatMap(({ code, message }) =>
+    code === 'cleanup_warning' ? [{ code, message }] : [],
+  );
+
+  if (status === 'completed') return completedResult({ ...facts, warnings });
 
   const { run, summary, failingCases, comparison, terminalFailure } = facts;
 

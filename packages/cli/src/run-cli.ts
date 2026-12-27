@@ -349,7 +349,9 @@ const runCliApplication = (
     const { withEvalApplication } = yield* localApplication;
 
     // Commander selects the program; its application owner observes the complete command Exit.
-    return yield* withEvalApplication(Effect.flatMap(Effect.exit(execution), settle));
+    return yield* withEvalApplication(Effect.flatMap(Effect.exit(execution), settle), (message) =>
+      io.error(`Warning: ${message}`),
+    );
   });
 
 export { runCli, type RunCliOptions };
