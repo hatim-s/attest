@@ -532,6 +532,42 @@ it('keeps a non-200 status when its response body has already errored', async ()
   }
 });
 
+it('retains a command metric failure when process observation is unavailable', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'attest-metric-no-ps-'));
+  vi.stubEnv('PATH', directory);
+  const warnings = vi.spyOn(process, 'emitWarning');
+
+  try {
+    const context = metricContext();
+    context.execution.output = 'x'.repeat(2 * 1024 * 1024);
+    const result = await Effect.runPromiseExit(
+      executeExecutableMetric(
+        {
+          name: 'pipe',
+          type: 'exec',
+          command: [
+            process.execPath,
+            '-e',
+            'process.stdin.destroy(); setTimeout(() => process.exit(7), 1500)',
+          ],
+        },
+        context,
+      ),
+    ).then(valueFromExit);
+
+    expect(result).toMatchObject({
+      metricName: 'pipe',
+      status: 'error',
+      error: { kind: 'exec_spawn_failed' },
+    });
+    expect(warnings).toHaveBeenCalledWith(expect.stringContaining('ps on PATH'));
+  } finally {
+    warnings.mockRestore();
+    vi.unstubAllEnvs();
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 15_000);
+
 it('observes a closed metric stdin pipe without an uncaught error', async () => {
   const context = metricContext();
   context.execution.output = 'x'.repeat(2 * 1024 * 1024);

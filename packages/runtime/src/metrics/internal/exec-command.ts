@@ -4,7 +4,11 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { MetricRequest } from '@attest/contracts';
-import { killProcessTree, spawnInProcessGroup } from '@attest/executor/invoke';
+import {
+  killProcessTree,
+  processCleanupWarnings,
+  spawnInProcessGroup,
+} from '@attest/executor/invoke';
 import type { CommandMetricDefinition } from '../metric-definitions.js';
 import { abortReasonOf, composeAbortSignal } from './abort-signal.js';
 import {
@@ -14,7 +18,6 @@ import {
   type MetricTransportOptions,
   type MetricTransportOutcome,
 } from './metric-transport.js';
-import { MetricOperationError } from '../errors.js';
 import { foreign, ownOperation, withRelease, releaseAll } from './operation.js';
 
 /** Observes process events without running cleanup from detached Promise callbacks. */
@@ -38,7 +41,17 @@ const runCommand = (
       });
 
       const stop = yield* Effect.cached(
-        killProcessTree(child, { graceMs: 2_000, signalProcessGroup: true }),
+        killProcessTree(child, { graceMs: 2_000, signalProcessGroup: true }).pipe(
+          Effect.tap((cleanup) =>
+            Effect.sync(() => {
+              if (cleanup.cleanupConfirmed) return;
+
+              for (const warning of processCleanupWarnings(cleanup, 'Metric command')) {
+                process.emitWarning(warning.message);
+              }
+            }),
+          ),
+        ),
       );
 
       const chunks: Buffer[] = [];
@@ -112,7 +125,7 @@ const runCommand = (
         const result = yield* Deferred.await(observed);
 
         if (result !== 'output_cap' && result !== 'aborted') return result;
-        const cleanup = yield* stop;
+        yield* stop;
 
         const error =
           result === 'output_cap'
@@ -122,34 +135,23 @@ const runCommand = (
               }
             : abortedMetricError(abortReasonOf(signal), options.timeoutMs);
 
-        return {
-          ok: false as const,
-          error: {
-            ...error,
-            message: cleanup.cleanupConfirmed
-              ? error.message
-              : `${error.message} Process may be unreaped.`,
-          },
-        };
+        return { ok: false as const, error };
       });
 
       return yield* withRelease(
         operation,
-        releaseAll([
-          Effect.gen(function* () {
-            if (closed) return;
-            const cleanup = yield* stop;
-
-            if (!cleanup.cleanupConfirmed)
-              return yield* new MetricOperationError({ reason: 'process_cleanup_unconfirmed' });
-          }),
-          Effect.sync(() => signal.removeEventListener('abort', abort)),
-          Effect.sync(() => child.stdin?.removeListener('error', onError)),
-          Effect.sync(() => child.removeListener('error', onError)),
-          Effect.sync(() => child.removeListener('close', onClose)),
-          Effect.sync(() => child.stdout?.removeListener('data', onData)),
-          Effect.sync(() => child.stderr?.removeListener('data', onStderr)),
-        ]),
+        Effect.suspend(() => (closed ? Effect.void : Effect.asVoid(stop))).pipe(
+          Effect.ensuring(
+            releaseAll([
+              Effect.sync(() => signal.removeEventListener('abort', abort)),
+              Effect.sync(() => child.stdin?.removeListener('error', onError)),
+              Effect.sync(() => child.removeListener('error', onError)),
+              Effect.sync(() => child.removeListener('close', onClose)),
+              Effect.sync(() => child.stdout?.removeListener('data', onData)),
+              Effect.sync(() => child.stderr?.removeListener('data', onStderr)),
+            ]).pipe(Effect.orDie),
+          ),
+        ),
       );
     }),
   );

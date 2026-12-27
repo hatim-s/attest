@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Schema from 'effect/Schema';
 
 import type { AgentInvocation } from '../index.js';
@@ -121,6 +121,23 @@ describe('createPiHandler', () => {
       message: '--mock-fail requested',
     });
   });
+
+  it('preserves a provider failure when process verification is unavailable', async () => {
+    vi.stubEnv('PATH', await temporaryDirectory());
+    const warnings = vi.spyOn(process, 'emitWarning');
+
+    try {
+      const handler = createPiHandler({ argv: [process.execPath, MOCK_PI, '--mock-fail'] });
+      const result = await Effect.runPromise(
+        handler(invocation, { signal: new AbortController().signal }),
+      );
+      expect(result.error).toEqual({ code: 'pi_agent_failed', message: '--mock-fail requested' });
+      expect(warnings).toHaveBeenCalledWith('Pi process cleanup could not be confirmed.');
+    } finally {
+      warnings.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  }, 15_000);
 
   it('keeps runner variables out of Pi and passes the handler env', async () => {
     process.env.ATTEST_CLIENT_RUNNER_SECRET = 'runner-only';
