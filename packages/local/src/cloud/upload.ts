@@ -1,27 +1,11 @@
 import * as Effect from 'effect/Effect';
-import { createBundle, type RunStore } from '@attest/core';
+import { createBundle } from '@attest/core';
 import { withReadonlyRunStore } from '../commands/run-store/readonly-run-store.js';
+import { LATEST_RUN, resolveRunId } from '../commands/run-store/resolve-run-id.js';
 import { LocalError } from '../errors/local-error.js';
 import { discoverProject } from '../project/discover-project.js';
 import { readCloudLink, resolveCloudProject, type CloudProjectOptions } from './link.js';
 import { projectTokenIdentitySchema, uploadedRunResponseSchema } from './protocol.js';
-
-/** Uses the store's stable newest-first paging, skipping unfinished runs across pages. */
-const newestFinishedRun = Effect.fn('newestFinishedRun')(function* (store: RunStore) {
-  let cursor: string | undefined;
-
-  do {
-    const page = yield* store.listRuns({ cursor });
-    const run = page.items.find((item) => item.status !== 'running');
-
-    if (run !== undefined) return run.id;
-    cursor = page.nextCursor;
-  } while (cursor !== undefined);
-
-  return yield* Effect.fail(
-    new LocalError('resource_not_found', 'This project has no finished runs to upload.'),
-  );
-});
 
 /** Resolves CI token identity without making session commands accept an unlinked project. */
 const resolveCloudUploadProject = Effect.fn('resolveCloudUploadProject')(function* (
@@ -66,7 +50,7 @@ const uploadCloudRun = Effect.fn('uploadCloudRun')(function* (
 
   const snapshot = yield* withReadonlyRunStore(root, (store) =>
     Effect.gen(function* () {
-      const runId = options.runId ?? (yield* newestFinishedRun(store));
+      const runId = yield* resolveRunId(store, options.runId ?? LATEST_RUN);
 
       const aggregate = yield* store
         .getRunWithCases(runId)

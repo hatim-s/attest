@@ -118,7 +118,7 @@ const registerRootCommands = ({
   program
     .command('report')
     .description('Write a self-contained HTML report for one persisted run.')
-    .argument('<run-id>', 'run id to export')
+    .argument('<run-id>', 'run id to export, or `latest`')
     .option('--store <path>', 'SQLite run store path', '.attest/runs.db')
     .option('-o, --output <path>', 'HTML output path')
     .option('--force', 'replace an existing report')
@@ -180,8 +180,8 @@ const registerRootCommands = ({
   program
     .command('diff')
     .description('Compare two persisted runs.')
-    .argument('<base-run-id>', 'baseline run id')
-    .argument('<candidate-run-id>', 'candidate run id')
+    .argument('<base-run-id>', 'baseline run id, or `latest`')
+    .argument('<candidate-run-id>', 'candidate run id, or `latest`')
     .option('--store <path>', 'SQLite run store path', '.attest/runs.db')
     .addOption(
       new Option('--format <format>', 'terminal or machine-readable output')
