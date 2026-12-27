@@ -133,7 +133,12 @@ type CasePhaseRequest = {
 };
 
 /** Owns project-authored run/case hooks and stable worker directories for one immutable run. */
-const createEvalLifecycle = (projectRoot: string, run: EvalRun, runWarnings: RunWarnings) => {
+const createEvalLifecycle = (
+  projectRoot: string,
+  run: EvalRun,
+  runWarnings: RunWarnings,
+  secrets: Effect.Effect<readonly string[]>,
+) => {
   const config = run.effective_command.resolved.execution;
   const runEnvironment = { ATTEST_PROJECT_ROOT: projectRoot, ATTEST_RUN_ID: run.run_id };
   let cleanupConfirmed = true;
@@ -157,6 +162,7 @@ const createEvalLifecycle = (projectRoot: string, run: EvalRun, runWarnings: Run
         cwd: options.cwd,
         env: { ...createBaseEnvironment(), ...options.environment },
         phase: options.phase,
+        secrets,
         timeoutMs: DEFAULT_HOOK_TIMEOUT_MS,
         signal: options.signal,
       }),

@@ -17,6 +17,7 @@ import {
   METRIC_RESOURCE_SCHEMA_ID,
   TEST_RESOURCE_SCHEMA_ID,
   evalRunSchema,
+  type EvalRun,
   type MetricResource,
 } from '@attest/contracts';
 import { type CacheStore } from '@attest/core';
@@ -238,6 +239,7 @@ const tokenCase = (
 /** Rebinds a case to the leaky agent, whose `AGENT_KEY` comes from the test process. */
 const leakyCase = (
   resolvedCase: ResolvedEvalCase<ResolvedEvalCaseInput>,
+  variable = 'SCORING_AGENT_KEY',
 ): ResolvedEvalCase<ResolvedEvalCaseInput> => ({
   ...resolvedCase,
   payload: {
@@ -248,7 +250,7 @@ const leakyCase = (
         kind: 'native_cli',
         lifecycle: 'per_case',
         argv: [process.execPath, './leaky.mjs'],
-        env: { AGENT_KEY: { from_env: 'SCORING_AGENT_KEY' } },
+        env: { AGENT_KEY: { from_env: variable } },
       },
     },
   },
@@ -559,6 +561,40 @@ test('a value bound to the agent does not reach the model that writes the next t
   expect(provider.requests).toHaveLength(1);
   expect(provider.requests[0]).toContain('key is [REDACTED]');
   expect(provider.requests[0]).not.toContain(bound);
+});
+
+test('a hook that fails cannot repeat a value bound to an agent of the run', async () => {
+  // The variable name does not look like a secret, so only the binding says the value is one.
+  vi.stubEnv('SHOP_LOGIN', 'shop-login-77');
+  const root = await createRoot('unused');
+  const resolvedCase = leakyCase(tokenCase([]), 'SHOP_LOGIN');
+  const run = await readRun(resolvedCase);
+
+  await writeFile(join(root, 'login.txt'), 'shop-login-77');
+
+  const script =
+    "console.error('login was ' + require('node:fs').readFileSync('login.txt')); process.exit(7)";
+
+  const hooked: EvalRun = {
+    ...run,
+    effective_command: {
+      ...run.effective_command,
+      resolved: {
+        ...run.effective_command.resolved,
+        execution: { hooks: { before_run: { argv: [process.execPath, '-e', script] } } },
+      },
+    },
+  };
+
+  const started = acquireNative(
+    createEvalCaseRunner(root, emptyCache, hooked, { cases: [resolvedCase.payload] }).pipe(
+      Effect.flatMap(
+        (runner) => runner.beforeRun?.(hooked.run_id, new AbortController().signal) ?? Effect.void,
+      ),
+    ),
+  );
+
+  await expect(started).rejects.toThrow('Stderr: login was [REDACTED]');
 });
 
 test('concurrent identical judge cases share one provider call', async () => {

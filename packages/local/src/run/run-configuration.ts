@@ -147,7 +147,9 @@ const runConfiguration = Effect.fn('runConfiguration')(function* (
 
       const primary = yield* Effect.exit(
         Effect.gen(function* () {
-          const runner = yield* createEvalCaseRunner(project.root, store.cache, run);
+          const runner = yield* createEvalCaseRunner(project.root, store.cache, run, {
+            cases: resolved.cases,
+          });
 
           return yield* executeResolvedEvalPlan(
             plan,

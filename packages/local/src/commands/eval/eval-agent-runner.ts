@@ -39,6 +39,7 @@ import { resolveBoundSecrets } from './eval-bound-secrets.js';
 import { generateTurn } from './eval-turn-writer.js';
 import { executeStory, failUnstartedStory } from './eval-story.js';
 import { createEvalLifecycle } from './eval-lifecycle.js';
+import { resolveRunSecrets } from './eval-run-secrets.js';
 
 const LIFECYCLE_ERROR_LIMIT = 4096;
 
@@ -80,18 +81,27 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
   projectRoot: string,
   cacheStore: CacheStore,
   run: EvalRun,
-  transports: { invokeSandbox?: typeof invokeVercelSandboxAgent } = {},
+  {
+    cases = [],
+    invokeSandbox,
+  }: {
+    /** Every case of the run, so a failed hook cannot repeat a value bound to one of them. */
+    cases?: readonly ResolvedEvalCaseInput[];
+    invokeSandbox?: typeof invokeVercelSandboxAgent;
+  } = {},
 ): Effect.fn.Return<EvalCaseRunner<ResolvedEvalCaseInput>, never, Scope.Scope> {
   const runWarnings = createRunWarnings();
 
-  const agentInvocation = yield* createEvalAgentInvocation(
-    projectRoot,
-    transports.invokeSandbox,
-    runWarnings,
-  );
+  const agentInvocation = yield* createEvalAgentInvocation(projectRoot, invokeSandbox, runWarnings);
 
   const metricEvaluator = createEvalMetricEvaluator(projectRoot, cacheStore);
-  const lifecycle = createEvalLifecycle(projectRoot, run, runWarnings);
+
+  const lifecycle = createEvalLifecycle(
+    projectRoot,
+    run,
+    runWarnings,
+    resolveRunSecrets(cases, projectRoot),
+  );
 
   /** Executes one case and retains raw runner evidence alongside its metric evaluations. */
   const executeCase = Effect.fn('executeCase')(function* (
