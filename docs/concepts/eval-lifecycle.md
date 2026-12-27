@@ -75,7 +75,7 @@ metrics in a sandbox instead of on your machine, set `metric_sandbox` in the eva
 
 A case with at least one exec metric then gets one Vercel sandbox, booted from `image` when you
 set one and from `vercel/sandbox/universal` otherwise; other cases get none. Credentials are the
-ones listed in [ENV](../ENV.md). The command runs from the workspace root with the request on
+ones listed in [ENV](https://github.com/hatim-s/attest/blob/main/docs/ENV.md). The command runs from the workspace root with the request on
 stdin. The request is written to `attest/metric-request.json` and the artifacts under
 `attest/artifacts/`.
 
@@ -243,6 +243,8 @@ callback failure in `EvalCaseStageError` to retain the execution and metrics pro
 CLI's built-in runner does this. Project JSON also accepts `after_agent` and `after_evaluation` argv
 hooks with the same timeout and environment rules as existing case hooks. Project command hooks
 execute on the host in the worker directory.
+
+Install the optional `just-bash` package with `npm install just-bash` before using `justBashIsolation`.
 
 ```ts
 import * as Effect from 'effect/Effect';

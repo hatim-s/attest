@@ -7,15 +7,15 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     },
     "./records": {
       "types": "./dist/records/index.d.ts",
-      "import": "./dist/records/index.js"
+      "default": "./dist/records/index.js"
     },
     "./analytics": {
       "types": "./dist/analytics/index.d.ts",
-      "import": "./dist/analytics/index.js"
+      "default": "./dist/analytics/index.js"
     }
   },
   "dependencies": {
@@ -54,5 +54,10 @@
   "engines": {
     "node": ">=22.15.0",
     "bun": ">=1.4"
-  }
+  },
+  "keywords": [
+    "ai-agents",
+    "agent-evaluation",
+    "evaluation"
+  ]
 }

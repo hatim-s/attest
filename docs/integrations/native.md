@@ -129,7 +129,7 @@ retries for the same case.
 
 Set either `VERCEL_OIDC_TOKEN` or the complete `VERCEL_TOKEN`, `VERCEL_TEAM_ID`, and
 `VERCEL_PROJECT_ID` set in the environment that launches Attest. See [Environment
-variables](../ENV.md). Never put their values in the agent resource.
+variables](https://github.com/hatim-s/attest/blob/main/docs/ENV.md). Never put their values in the agent resource.
 
 ## Request and response contract
 

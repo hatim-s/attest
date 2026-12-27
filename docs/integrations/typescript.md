@@ -80,7 +80,7 @@ failure returns `ok: false`. Do not treat every nonzero exit as malformed output
 `@attest/core` exposes domain records, comparison, imports, and case selection.
 `@attest/executor` invokes agents; `@attest/runtime` schedules evaluations and metrics.
 `@attest/local` owns project files, SQLite, reports, and the local dashboard. See the
-[architecture guide](../ARCHITECTURE.md) for package entry points and dependency rules.
+[architecture guide](https://github.com/hatim-s/attest/blob/main/docs/ARCHITECTURE.md) for package entry points and dependency rules.
 These APIs and the in-process CLI API can change during the alpha; pin matching package versions. Discover the
 installed CLI contract with `attest help --output json` when building automation.
 

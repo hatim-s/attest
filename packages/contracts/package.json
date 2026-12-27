@@ -7,7 +7,7 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     }
   },
   "scripts": {
@@ -46,5 +46,10 @@
   "engines": {
     "node": ">=22.15.0",
     "bun": ">=1.4"
-  }
+  },
+  "keywords": [
+    "ai-agents",
+    "agent-evaluation",
+    "protocol"
+  ]
 }
