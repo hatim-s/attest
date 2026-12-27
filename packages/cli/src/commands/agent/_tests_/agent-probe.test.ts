@@ -159,11 +159,15 @@ it('warns in human output when mapped artifacts and an OTLP trace are dropped', 
 it('shows native stdout or stderr failures and treats absent commands as nonretryable', async () => {
   const root = await createEmptyProject();
 
+  const nonExecutable = join(root, 'non-executable');
+  await writeFile(nonExecutable, '', { mode: 0o600 });
+
   for (const [id, argv] of [
     ['plain', [process.execPath, '-e', 'console.log("plain agent reply")']],
     ['stderr', [process.execPath, '-e', 'console.error("explained failure"); process.exit(1)']],
     ['missing-script', [process.execPath, 'missing-agent.cjs']],
     ['missing-command', ['attest-command-absent']],
+    ['permission-denied', [nonExecutable]],
   ] as const) {
     const added = await runJson(root, ['agent', 'add', id, '--argv-json', JSON.stringify(argv)]);
 
@@ -202,4 +206,10 @@ it('shows native stdout or stderr failures and treats absent commands as nonretr
       error: { retryable: false, details: { invocation_code: 'spawn_failed' } },
     });
   }
+
+  const denied = await runJson(root, ['agent', 'test', 'permission-denied']);
+  expect(denied.document).toMatchObject({
+    ok: false,
+    error: { retryable: true, details: { invocation_code: 'spawn_failed' } },
+  });
 }, 30_000);

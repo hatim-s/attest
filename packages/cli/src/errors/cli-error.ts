@@ -1,6 +1,7 @@
 import { stripVTControlCharacters } from 'node:util';
 import {
   AttestError,
+  isString,
   parseWithSchema,
   stripStruct,
   type CliError,
@@ -170,13 +171,13 @@ const invocationEvidenceSchema = stripStruct({
 });
 
 const diagnosticListSchema = stripStruct({
-  diagnostics: Schema.Array(
-    Schema.Union([
-      Schema.String,
-      stripStruct({ message: Schema.String, path: Schema.optional(Schema.String) }),
-    ]),
-  ),
+  diagnostics: Schema.Array(Schema.Unknown),
 });
+
+const diagnosticSchema = Schema.Union([
+  Schema.String,
+  stripStruct({ message: Schema.String, path: Schema.optional(Schema.String) }),
+]);
 
 /** Reads optional invocation excerpts and validation diagnostics from CLI error details. */
 const renderDiagnosticLines = ({ code, details }: CliError): string[] => {
@@ -189,17 +190,24 @@ const renderDiagnosticLines = ({ code, details }: CliError): string[] => {
       const lines = stderr?.trim() ? excerptLines('Agent stderr', stderr) : [];
 
       if (rawExcerpt?.text.trim()) lines.push(...excerptLines('Response excerpt', rawExcerpt.text));
+
       return lines;
     }
   }
 
   const list = parseWithSchema(diagnosticListSchema, details);
+
   if (!list.ok) return [];
 
-  return list.value.diagnostics.slice(0, 10).map((item) => {
-    if (typeof item === 'string') return `  ${item}`;
+  return list.value.diagnostics.slice(0, 10).flatMap((entry) => {
+    const item = parseWithSchema(diagnosticSchema, entry);
 
-    return `  ${item.path === undefined ? '' : `${item.path}: `}${item.message}`;
+    if (!item.ok) return [];
+
+    if (isString(item.value)) return [`  ${item.value}`];
+    const { path, message } = item.value;
+
+    return [`  ${path === undefined ? '' : `${path}: `}${message}`];
   });
 };
 
