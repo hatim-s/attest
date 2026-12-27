@@ -641,7 +641,11 @@ const killProcessTree = Effect.fn('process.killProcessTree')(function* (
 
     if (!snapshotsAvailable) return result([...identitiesByKey.values()], false);
   } else {
-    const normalExit = yield* pollSurvivors(termMatches, graceDeadline, sweepDeadline);
+    // Once grace has elapsed, save the remaining observation budget for the pre-KILL identity check.
+    const normalExit =
+      Date.now() < graceDeadline
+        ? yield* pollSurvivors(termMatches, graceDeadline, sweepDeadline)
+        : { survivors: termMatches, complete: true };
 
     if (!normalExit.complete) return result(termMatches, false);
     identitiesByKey.clear();

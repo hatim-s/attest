@@ -367,6 +367,7 @@ it('retains verified survivors without confirming cleanup', async () => {
     );
 
     expect(cleanup).toEqual({ unreapedProcessIds: [child.pid], cleanupConfirmed: false });
+
     const warning = processCleanupWarnings(cleanup, 'Fixture').find(
       ({ code }) => code === 'process_cleanup_unconfirmed',
     );

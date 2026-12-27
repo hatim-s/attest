@@ -586,7 +586,14 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
       helper = Number(await readFile(ready, 'utf8'));
 
       expect(result.status).toBe('ok');
-      await waitForMissingProcessError(helper);
+      await waitForMissingProcessError(helper).catch((cause: unknown) => {
+        const evidence = JSON.stringify({
+          diagnostics: result.diagnostics,
+          warnings: result.warnings,
+        });
+
+        throw new Error(`Helper ${helper} survived process cleanup. ${evidence}`, { cause });
+      });
     } finally {
       if (helper === undefined) {
         const receipt = await readFile(ready, 'utf8').catch(() => undefined);
