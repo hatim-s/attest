@@ -20,7 +20,7 @@ type MutationCliOptions = CommonCliOptions & {
 
 /**
  * Leaf options that may also be written before the command path. Tracking the Option objects
- * keeps `report -o <path>` and `diff --format` out of the root `--output` inheritance.
+ * keeps `trace convert -o <path>` out of the root `--output` inheritance.
  */
 const commonOptions = new WeakSet<Option>();
 
