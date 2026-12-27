@@ -28,18 +28,17 @@ changing directories. Rebuild after editing source. Follow the
 temporary directory. The evaluation example needs no API keys or network access;
 installing dependencies does.
 
-For an alpha archive supplied by a maintainer, install all supplied `.tgz` files in
-an empty directory:
+## Install the alpha from npm
+
+In your project directory, run:
 
 ```bash
-npm install /absolute/path/to/release/*.tgz
+npm install -D @attest/cli@alpha
 npx attest --help
 ```
 
-Use `npx attest` for each quickstart command when using this installation. Keep the
-example in that directory so `npx` can find the local installation. The
-[release guide](docs/RELEASING.md) covers producing and checking these archives.
-Registry installation becomes available after the maintainer publishes the alpha.
+Use `npx attest` for each [quickstart](docs/quickstart.md) command in that directory.
+For a one-off run outside a project, use `npx @attest/cli@alpha`.
 
 Run `attest web` from a project to open its local dashboard. Use `attest web --all`
 to serve every registered project, or `attest web --no-open` to print the URL without

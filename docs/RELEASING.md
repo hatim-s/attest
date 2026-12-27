@@ -8,8 +8,7 @@ prebuilt dashboard and does not install a frontend toolchain for CLI users.
 
 ## Prepare a candidate
 
-Use Bun 1.4 or newer to develop and build. Published packages require Node.js
-22.15 or newer. The CLI uses Node via its executable shebang; Bun is not required
+Use Bun 1.4 or newer to develop and build. Published packages support Node.js 22.15 through 22.x and Node.js 23.4 or newer. The CLI uses Node via its executable shebang; Bun is not required
 to use the published CLI. Alpha CI checks macOS with the latest Node 22 and Linux with Node 22.15.0. Windows is not yet a
 validated target.
 
@@ -68,6 +67,8 @@ Install all ten archives together because their exact alpha versions may not yet
 exist on npm. The CLI archive alone cannot satisfy unpublished sibling packages.
 
 ## Publish to npm
+
+Keep the root README with the npm install instructions off `main` until the alpha packages are available on npm.
 
 Publishing requires an npm account with permission to publish every `@attest`
 package. A missing package on npm does not establish ownership of its scope.
