@@ -889,3 +889,45 @@ it('reads a finished run an older version stored as incomplete because a case er
     [passed, 'complete'],
   ]);
 });
+
+it('keeps a cancelled run out of the last complete slice, even one stored as complete', async () => {
+  const path = await temporaryPath();
+  const store = (await openStore(path)).runs;
+
+  const record = async (status: 'completed' | 'cancelled' | 'running') => {
+    const run = await runEffect(store.createRun(selectedMetadata({ a: ['one'] })));
+    await runEffect(store.recordCase(run.id, execution(run.id, 'one', 'a'), []));
+
+    if (status !== 'running') await runEffect(store.finalizeRun(run.id, status));
+
+    return run.id;
+  };
+
+  const complete = await record('completed');
+  const cancelled = await record('cancelled');
+  const running = await record('running');
+  const handle = await runEffect(openSqliteHandle(path));
+
+  try {
+    expect(
+      await handle.prepare('SELECT state FROM run_suite_totals WHERE run_id = ?').all(cancelled),
+    ).toEqual([{ state: 'incomplete' }]);
+    await handle.exec(`DROP TRIGGER totals_no_finalized_update;
+      UPDATE run_suite_totals SET state='complete' WHERE run_id='${cancelled}'`);
+  } finally {
+    await handle.close();
+  }
+
+  expect((await runEffect(store.listEvals())).items[0]).toMatchObject({
+    latest: { runId: running, state: 'running' },
+    latestComplete: { runId: complete },
+    latestTerminal: { runId: cancelled, state: 'incomplete' },
+  });
+  expect(
+    (await runEffect(store.listRuns())).items.map(({ id, coverage }) => [id, coverage]),
+  ).toEqual([
+    [running, undefined],
+    [cancelled, { planned: 1, recorded: 1, skipped: 0 }],
+    [complete, { planned: 1, recorded: 1, skipped: 0 }],
+  ]);
+});

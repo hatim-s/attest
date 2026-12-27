@@ -22,6 +22,25 @@ import {
 import type { CasesTable, Database, SuiteTotalsTable, RunsTable } from '../schema.js';
 import { selectRunRow } from './row-mapping.js';
 
+/** How many of an eval's newest rows in one stored state are searched for a complete one. */
+const COMPLETE_LOOKBACK = 50;
+
+/**
+ * The newest complete slice among an eval's newest rows stored in one state. Older versions stored
+ * some slices under a state the rule no longer gives them: an errored case made a slice
+ * `incomplete`, and a cancelled run could be `complete`. Finished rows are immutable, so the counts
+ * and the run's status decide. The lookback keeps the cost fixed however long the history is.
+ */
+const newestCompleteId = (state: 'complete' | 'incomplete') => sql`(
+  SELECT recent.run_id FROM (
+    SELECT run_id, run_created_at, planned, recorded, skipped FROM run_suite_totals
+    WHERE suite_name = keys.suite_name AND is_eval = 1 AND state = ${state}
+    ORDER BY run_created_at DESC, run_id DESC LIMIT ${COMPLETE_LOOKBACK}
+  ) recent JOIN runs ON runs.id = recent.run_id
+  WHERE recent.recorded > 0 AND recent.recorded = recent.planned AND recent.skipped = 0
+    AND runs.status != 'cancelled'
+  ORDER BY recent.run_created_at DESC, recent.run_id DESC LIMIT 1)`;
+
 /** The newest slice in one state, in the stores' run order. */
 const newestSlice = (slices: readonly EvalSlice[], state: EvalSlice['state']): EvalSlice | null =>
   slices
@@ -122,9 +141,9 @@ class DashboardReads {
   }
 
   /**
-   * Catalog paging plus four indexed seeks per key in one statement. Finished runs are immutable
-   * and older versions stored a slice with an errored case as `incomplete`, so `covered` finds the
-   * newest such row by its counts. `toEvalSlice` then decides each row's state again.
+   * Catalog paging plus a fixed number of indexed reads per key in one statement. The newest row
+   * overall and in each stored state give the latest and last finished slices. `toEvalSlice` then
+   * decides each row's state again.
    */
   listEvals = Effect.fn('DashboardReads.listEvals')(
     function* (this: DashboardReads, query: PageQuery = {}) {
@@ -151,11 +170,12 @@ class DashboardReads {
             sql<SuiteTotalsTable & { role: string }>`(
       WITH keys AS (SELECT suite_name FROM eval_suites WHERE suite_name > ${query.cursor ?? ''}
         ORDER BY suite_name LIMIT ${limit + 1}),
-      roles(role) AS (VALUES ('latest'), ('complete'), ('incomplete'), ('covered'))
+      roles(role) AS (VALUES ('latest'), ('complete'), ('incomplete'), ('whole'), ('covered'))
       SELECT t.*, roles.role FROM keys CROSS JOIN roles JOIN run_suite_totals t
       ON t.suite_name = keys.suite_name AND t.run_id = CASE roles.role
       WHEN 'latest' THEN (SELECT run_id FROM run_suite_totals WHERE suite_name = keys.suite_name AND is_eval=1 ORDER BY run_created_at DESC,run_id DESC LIMIT 1)
-      WHEN 'covered' THEN (SELECT run_id FROM run_suite_totals WHERE suite_name = keys.suite_name AND is_eval=1 AND state='incomplete' AND recorded > 0 AND recorded = planned AND skipped = 0 ORDER BY run_created_at DESC,run_id DESC LIMIT 1)
+      WHEN 'whole' THEN ${newestCompleteId('complete')}
+      WHEN 'covered' THEN ${newestCompleteId('incomplete')}
       ELSE (SELECT run_id FROM run_suite_totals WHERE suite_name = keys.suite_name AND is_eval=1 AND state=roles.role ORDER BY run_created_at DESC,run_id DESC LIMIT 1) END
       ORDER BY keys.suite_name,roles.role
     )`.as('page'),
