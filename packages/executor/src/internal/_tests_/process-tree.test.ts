@@ -73,6 +73,24 @@ describe('parseIdentitySnapshot', () => {
 });
 
 describe('killProcessTree', () => {
+  it('signals verified members instead of signalling a reaped leader group', async () => {
+    const program =
+      "const helper = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 7000)'], { stdio: 'ignore' }); helper.unref();";
+    const child = spawnInProcessGroup([process.execPath, '-e', program], {
+      cwd: process.cwd(),
+      env: { PATH: process.env.PATH ?? '' },
+    });
+    await new Promise<void>((resolve) => child.once('exit', () => resolve()));
+    const signal = vi.spyOn(process, 'kill');
+
+    try {
+      await Effect.runPromise(killProcessTree(child, { graceMs: 100, signalProcessGroup: false }));
+      expect(signal).not.toHaveBeenCalledWith(-(child.pid ?? 0), 'SIGTERM');
+    } finally {
+      signal.mockRestore();
+    }
+  }, 15_000);
+
   it('reports no survivors once every tracked descendant is gone', async () => {
     // The parent keeps one child; killing the group must leave nothing for ps -p to report.
     const program = `require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); setInterval(() => {}, 1000);`;

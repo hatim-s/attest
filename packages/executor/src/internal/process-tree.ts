@@ -601,17 +601,13 @@ const killProcessTree = Effect.fn('process.killProcessTree')(function* (
     const observed = yield* readExitedGroup(rootProcessId, exitedAt, sweepDeadline);
     exitedGroupAvailable = observed !== undefined;
 
-    if (observed !== undefined) {
-      mergeIdentities(identitiesByKey, observed);
-
-      if (observed.length > 0) sendSignal(-rootProcessId, 'SIGTERM');
-    }
+    if (observed !== undefined) mergeIdentities(identitiesByKey, observed);
   }
 
   const graceDeadline = Math.min(sweepDeadline, Date.now() + options.graceMs);
   const identities = [...identitiesByKey.values()];
 
-  if (!discoveryAvailable) {
+  if (!discoveryAvailable && identities.length === 0) {
     // Without discovery only the group signal is left. Stop waiting once the group is gone
     // instead of sleeping out the whole grace; a live group is still killed when grace ends.
     while (Date.now() < graceDeadline && isProcessGroupAlive(rootProcessId)) {
@@ -668,7 +664,10 @@ const killProcessTree = Effect.fn('process.killProcessTree')(function* (
   signalIdentities(killMatches, 'SIGKILL');
   const verified = yield* pollSurvivors(killMatches, sweepDeadline, sweepDeadline);
 
-  return result(verified.survivors, verified.complete && exitedGroupAvailable);
+  return result(
+    verified.survivors,
+    verified.complete && discoveryAvailable && exitedGroupAvailable,
+  );
 }, Effect.uninterruptible);
 
 export {
