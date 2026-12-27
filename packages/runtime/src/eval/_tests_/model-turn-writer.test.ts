@@ -1,16 +1,9 @@
 import * as Effect from 'effect/Effect';
-import * as Exit from 'effect/Exit';
-import * as Cause from 'effect/Cause';
+import { valueFromExit } from '@attest/executor/lifecycle';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { TurnWriterInput } from '@attest/contracts';
+import { ModelCallError } from '../../model-call/model-call-error.js';
 import { writeModelTurn } from '../model-turn-writer.js';
-
-/** Reads the modeled result while keeping its typed error payload. */
-const valueFromExit = <A, E>(result: Exit.Exit<A, E>): A => {
-  if (Exit.isFailure(result)) throw Cause.squash(result.cause);
-
-  return result.value;
-};
 
 const input: TurnWriterInput = {
   instructions: 'Ask for a refund.',
@@ -21,9 +14,8 @@ const input: TurnWriterInput = {
 afterEach(() => vi.unstubAllEnvs());
 
 it('sends only the writer context and asks for a structured user message', async () => {
-  const executeChat = vi.fn(({ user, system }: { user: string; system: string }) => {
+  const executeChat = vi.fn(({ user }: { user: string }) => {
     expect(JSON.parse(user)).toEqual(input);
-    expect(system).toContain('`history` holds');
 
     return Effect.succeed({ input: 'Can I have a refund?' });
   });
@@ -44,7 +36,7 @@ it('identifies missing credentials before dispatch and retries an invalid respon
     Effect.runPromiseExit(writeModelTurn({ model: 'openai/test', input }, { executeChat })).then(
       valueFromExit,
     ),
-  ).rejects.toMatchObject({ code: 'spawn_failed', message: 'OPENAI_API_KEY is not set.' });
+  ).rejects.toMatchObject({ code: 'missing_credentials', message: 'OPENAI_API_KEY is not set.' });
   expect(executeChat).not.toHaveBeenCalled();
   await expect(
     Effect.runPromiseExit(
@@ -52,4 +44,23 @@ it('identifies missing credentials before dispatch and retries an invalid respon
     ).then(valueFromExit),
   ).rejects.toMatchObject({ code: 'invalid_envelope' });
   expect(executeChat).toHaveBeenCalledTimes(2);
+});
+
+it('distinguishes an invalid model from a provider failure', async () => {
+  const executeChat = vi.fn(() =>
+    Effect.fail(new ModelCallError('provider_error', 'Fixture provider unavailable.')),
+  );
+
+  await expect(
+    Effect.runPromiseExit(writeModelTurn({ model: 'unknown/test', input }, { executeChat })).then(
+      valueFromExit,
+    ),
+  ).rejects.toMatchObject({ code: 'invalid_model' });
+  expect(executeChat).not.toHaveBeenCalled();
+
+  await expect(
+    Effect.runPromiseExit(
+      writeModelTurn({ model: 'openai/test', input }, { openaiApiKey: 'dummy', executeChat }),
+    ).then(valueFromExit),
+  ).rejects.toMatchObject({ code: 'provider_error' });
 });

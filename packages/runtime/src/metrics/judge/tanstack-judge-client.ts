@@ -1,5 +1,4 @@
 import * as Effect from 'effect/Effect';
-import { ModelCallError } from '../../model-call/model-call-error.js';
 import { AttestMetricError } from '../errors.js';
 import type { JudgeClient } from './judge-client.js';
 import {
@@ -21,9 +20,8 @@ const createTanstackJudgeClient = (options: TanstackJudgeClientOptions = {}): Ju
       },
       options,
     ).pipe(
+      Effect.map(({ value, record }) => ({ verdict: value, record })),
       Effect.mapError((error) => {
-        if (!(error instanceof ModelCallError)) return error;
-
         const code =
           error.code === 'invalid_output'
             ? 'judge_unparseable_response'
@@ -31,10 +29,10 @@ const createTanstackJudgeClient = (options: TanstackJudgeClientOptions = {}): Ju
               ? 'metric_cancelled'
               : 'judge_provider_error';
 
-        const message =
-          error.code === 'missing_credentials' ? error.message : `Judge ${error.message}`;
-
-        return new AttestMetricError(code, message, { cause: error.cause, details: error.details });
+        return new AttestMetricError(code, error.message, {
+          cause: error.cause,
+          details: error.details,
+        });
       }),
     ),
 });

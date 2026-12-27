@@ -3,7 +3,7 @@ import type { MetricRequest } from '@attest/contracts';
 
 import type { MetricErrorInfo } from '../metric-evaluation.js';
 import type { CommandMetricDefinition } from '../metric-definitions.js';
-import type { AbortReason } from './abort-signal.js';
+import type { AbortReason } from '../../internal/abort-signal.js';
 
 /** Limits and cancellation shared by the command and HTTP transports once defaults are applied. */
 type MetricTransportOptions = {

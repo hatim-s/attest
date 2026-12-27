@@ -144,8 +144,8 @@ describe('createTanstackJudgeClient', () => {
 
     await expect(Effect.runPromiseExit(score(execute)).then(valueFromExit)).rejects.toMatchObject({
       code: 'judge_provider_error',
-      message: 'Judge provider call failed: Foreign operation failed.',
-      details: { attempts: [{ error: 'Foreign operation failed.' }] },
+      message: 'The model provider call failed. Unknown error.',
+      details: { attempts: [{ error: 'The model provider call failed. Unknown error.' }] },
     });
   });
 
@@ -189,7 +189,7 @@ describe('createTanstackJudgeClient', () => {
 
     await expect(Effect.runPromiseExit(score(execute)).then(valueFromExit)).rejects.toMatchObject({
       code: 'judge_provider_error',
-      message: 'Judge SDK failed to load: module not found',
+      message: 'The model SDK could not load. module not found',
     });
   });
 
@@ -226,7 +226,7 @@ describe('createTanstackJudgeClient', () => {
 
     await expect(scoring).rejects.toMatchObject({
       code: 'judge_provider_error',
-      message: 'Judge request exceeded 60000 ms.',
+      message: 'The model request exceeded 60000 ms.',
       details: { attempts: [{ rawResponse: 'partial provider bytes' }] },
     });
   });

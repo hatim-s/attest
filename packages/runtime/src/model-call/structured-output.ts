@@ -1,9 +1,7 @@
 import * as Effect from 'effect/Effect';
-import { ownOperation, withRelease } from '../metrics/internal/operation.js';
 import {
   foreignMessage,
   parseWithSchema,
-  parseWithSchemaSync,
   stripStruct,
   tryPromiseClassify,
 } from '@attest/contracts';
@@ -12,7 +10,6 @@ import type * as TanstackAi from '@tanstack/ai';
 import type { AnyTextAdapter, ChatMiddleware } from '@tanstack/ai';
 import * as Schema from 'effect/Schema';
 
-import { MetricOperationError } from '../metrics/errors.js';
 import { ModelCallError } from './model-call-error.js';
 
 /** Adapts a strict output contract for both SDK validation and provider JSON Schema generation. */
@@ -86,7 +83,7 @@ const loadModelSdk = <A>(load: () => Promise<A>) =>
     catch: (cause) =>
       new ModelCallError(
         'sdk_unavailable',
-        `SDK failed to load: ${foreignMessage(cause, 'unknown error')}`,
+        `The model SDK could not load. ${foreignMessage(cause, 'Unknown error.')}`,
         { cause },
       ),
   });
@@ -112,7 +109,11 @@ const callStructuredChat = <A>(
         (cause) =>
           isUnparseableResponse(sdk, cause)
             ? new ModelCallError('invalid_output', cause.message, { cause })
-            : new MetricOperationError({ reason: 'foreign', cause }),
+            : new ModelCallError(
+                'provider_error',
+                `The model provider call failed. ${foreignMessage(cause, 'Unknown error.')}`,
+                { cause },
+              ),
       ),
   );
 
@@ -139,39 +140,42 @@ const createRecordMiddleware = (observation: ModelAttemptObservation): ChatMiddl
 
 /** Runs the real TanStack structured chat, forwarding the caller's signal to the SDK's controller. */
 const executeStructuredChat: StructuredChatExecutor = (request) =>
-  ownOperation((cancelled) =>
-    Effect.gen(function* () {
-      const abortController = new AbortController();
-      const signal = AbortSignal.any([cancelled, request.signal]);
-      const forwardAbort = (): void => abortController.abort(signal.reason);
+  Effect.gen(function* () {
+    const abortController = new AbortController();
+    const { signal } = request;
+    const forwardAbort = (): void => abortController.abort(signal.reason);
 
-      if (signal.aborted) {
-        forwardAbort();
-      }
+    if (signal.aborted) {
+      forwardAbort();
+    }
 
-      signal.addEventListener('abort', forwardAbort, { once: true });
+    signal.addEventListener('abort', forwardAbort, { once: true });
 
-      return yield* withRelease(
-        Effect.gen(function* () {
-          const response = yield* callStructuredChat((sdk) =>
-            sdk.chat({
-              adapter: request.adapter,
-              systemPrompts: [request.system],
-              messages: [{ role: 'user', content: request.user }],
-              outputSchema: request.outputSchema,
-              stream: false,
-              abortController,
-              middleware: [createRecordMiddleware(request.observation)],
-              debug: false,
+    return yield* Effect.gen(function* () {
+      const response = yield* callStructuredChat((sdk) =>
+        sdk.chat({
+          adapter: request.adapter,
+          systemPrompts: [request.system],
+          messages: [{ role: 'user', content: request.user }],
+          outputSchema: request.outputSchema,
+          stream: false,
+          abortController,
+          middleware: [createRecordMiddleware(request.observation)],
+          debug: false,
+        }),
+      );
+
+      const parsed = parseWithSchema(Schema.Json, response);
+
+      return parsed.ok
+        ? parsed.value
+        : yield* Effect.fail(
+            new ModelCallError('invalid_output', 'The model response was not JSON.', {
+              cause: parsed.error,
             }),
           );
-
-          return parseWithSchemaSync(Schema.Json, response);
-        }),
-        Effect.sync(() => signal.removeEventListener('abort', forwardAbort)),
-      );
-    }),
-  );
+    }).pipe(Effect.ensuring(Effect.sync(() => signal.removeEventListener('abort', forwardAbort))));
+  });
 
 export {
   callStructuredChat,

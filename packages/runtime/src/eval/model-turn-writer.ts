@@ -2,7 +2,8 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import type { InvocationErrorCode, TurnWriterInput } from '@attest/contracts';
 import { canonicalStringify } from '@attest/core';
-import { ModelCallError, type ModelCallCode } from '../model-call/model-call-error.js';
+import { AgentInvocationError } from '@attest/executor/invoke';
+import type { ModelCallCode } from '../model-call/model-call-error.js';
 import type { ModelCallOptions } from '../model-call/model-call-policy.js';
 import {
   callStructuredModel,
@@ -20,10 +21,10 @@ const WRITER_SYSTEM_PROMPT = [
 ].join('\n\n');
 
 const WRITER_FAILURE_CODES = {
-  invalid_model: 'spawn_failed',
-  missing_credentials: 'spawn_failed',
-  sdk_unavailable: 'spawn_failed',
-  provider_error: 'network',
+  invalid_model: 'invalid_model',
+  missing_credentials: 'missing_credentials',
+  sdk_unavailable: 'provider_error',
+  provider_error: 'provider_error',
   invalid_output: 'invalid_envelope',
   cancelled: 'cancelled',
   timeout: 'timeout',
@@ -46,12 +47,11 @@ const writeModelTurn = (
     },
     providerOptions,
   ).pipe(
-    Effect.map(({ verdict, record }) => ({ output: verdict.input, usage: record.usage })),
-    Effect.mapError((error) => ({
-      code:
-        error instanceof ModelCallError ? WRITER_FAILURE_CODES[error.code] : ('network' as const),
-      message: error.message,
-    })),
+    Effect.map(({ value, record }) => ({ output: value.input, usage: record.usage })),
+    Effect.mapError(
+      (error) =>
+        new AgentInvocationError(WRITER_FAILURE_CODES[error.code], error.message, { cause: error }),
+    ),
   );
 
 export { writeModelTurn };

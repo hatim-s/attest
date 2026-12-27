@@ -1,7 +1,8 @@
+import * as Cause from 'effect/Cause';
+import { withCancellationOwner } from '@attest/executor/lifecycle';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Result from 'effect/Result';
-import { ownOperation, metricFailure } from '../metrics/internal/operation.js';
 import type * as Schema from 'effect/Schema';
 import { parseWithSchema } from '@attest/contracts';
 import type { AnyTextAdapter } from '@tanstack/ai';
@@ -10,8 +11,7 @@ import type { OpenAIChatModel } from '@tanstack/ai-openai';
 
 import type { JsonValue } from '@attest/contracts';
 
-import { MetricOperationError } from '../metrics/errors.js';
-import { abortReasonOf, composeAbortSignal } from '../metrics/internal/abort-signal.js';
+import { abortReasonOf, composeAbortSignal } from '../internal/abort-signal.js';
 import { ModelCallError, type ModelCallCode } from './model-call-error.js';
 import type { ModelAttempt, ModelRecord, ModelUsage } from './model-record.js';
 import {
@@ -69,7 +69,7 @@ const parseModel = (qualifiedModel: string): ParsedModel => {
   if (provider !== 'anthropic' && provider !== 'openai') {
     throw new ModelCallError(
       'invalid_model',
-      `Provider "${provider}" is unsupported; configure an anthropic/* or openai/* model.`,
+      `Provider "${provider}" is unsupported. Configure an anthropic/* or openai/* model.`,
     );
   }
 
@@ -173,8 +173,8 @@ const abortedFailure = (
   timeoutMs: number | undefined,
 ): { code: ModelCallCode; message: string } =>
   abortReasonOf(signal) === 'cancelled'
-    ? { code: 'cancelled', message: 'request was cancelled.' }
-    : { code: 'timeout', message: `request exceeded ${timeoutMs} ms.` };
+    ? { code: 'cancelled', message: 'The model request was cancelled.' }
+    : { code: 'timeout', message: `The model request exceeded ${timeoutMs} ms.` };
 
 /** Maps a failed attempt to its terminal error, or undefined when the output contract allows a retry. */
 const classifyProviderFailure = (
@@ -191,7 +191,7 @@ const classifyProviderFailure = (
       : { code: cause.code, message: cause.message };
   }
 
-  return { code: 'provider_error', message: `provider call failed: ${cause.message}` };
+  return { code: 'provider_error', message: `The model provider call failed. ${cause.message}` };
 };
 
 /** Runs the structured chat, retrying malformed structured output exactly once. */
@@ -202,89 +202,114 @@ const callWithTanStack = <S extends Schema.ConstraintDecoder<unknown> & Schema.C
   callOptions,
   executeChat,
 }: StructuredRequest<S>) =>
-  ownOperation((cancelled) =>
-    Effect.gen(function* () {
-      const outputSchema = structuredOutputSchema(responseSchema);
+  withCancellationOwner(
+    (cancelled) =>
+      Effect.gen(function* () {
+        const outputSchema = structuredOutputSchema(responseSchema);
 
-      const signal = composeAbortSignal(callOptions.signal, callOptions.timeoutMs, cancelled);
+        const signal = composeAbortSignal(callOptions.signal, callOptions.timeoutMs, cancelled);
 
-      const attempts: ModelAttempt[] = [];
+        const attempts: ModelAttempt[] = [];
 
-      for (let attempt = 1; attempt <= MAXIMUM_STRUCTURED_OUTPUT_ATTEMPTS; attempt += 1) {
-        // The caller can abort while the SDK loads or between attempts. Nothing is sent after that,
-        // so no attempt is recorded.
-        if (signal.aborted) {
-          const failure = abortedFailure(signal, callOptions.timeoutMs);
+        for (let attempt = 1; attempt <= MAXIMUM_STRUCTURED_OUTPUT_ATTEMPTS; attempt += 1) {
+          // The caller can abort while the SDK loads or between attempts. Nothing is sent after that,
+          // so no attempt is recorded.
+          if (signal.aborted) {
+            const failure = abortedFailure(signal, callOptions.timeoutMs);
 
-          return yield* Effect.fail(
-            new ModelCallError(failure.code, failure.message, {
-              cause: signal.reason,
-              details: buildModelRecord(prompt, attempts),
-            }),
-          );
-        }
-
-        const observation: ModelAttemptObservation = {
-          inputTokens: 0,
-          outputTokens: 0,
-          usageObserved: false,
-          rawResponse: undefined,
-        };
-
-        const called = yield* Effect.exit(
-          executeChat({
-            adapter,
-            system: prompt.system,
-            user: prompt.user,
-            signal,
-            observation,
-            outputSchema,
-          }),
-        );
-
-        if (Exit.isFailure(called)) {
-          const failed = metricFailure(called.cause);
-
-          if (Result.isFailure(failed)) return yield* Effect.failCause(failed.failure);
-          const cause = failed.success;
-          recordAttempt(
-            attempts,
-            observation,
-            observation.rawResponse ?? { error: cause.message },
-            cause.message,
-          );
-          const failure = classifyProviderFailure(cause, signal, callOptions.timeoutMs);
-
-          if (failure !== undefined)
             return yield* Effect.fail(
               new ModelCallError(failure.code, failure.message, {
-                cause: signal.aborted ? signal.reason : cause,
+                cause: signal.reason,
                 details: buildModelRecord(prompt, attempts),
               }),
             );
-          continue;
+          }
+
+          const observation: ModelAttemptObservation = {
+            inputTokens: 0,
+            outputTokens: 0,
+            usageObserved: false,
+            rawResponse: undefined,
+          };
+
+          const called = yield* Effect.exit(
+            executeChat({
+              adapter,
+              system: prompt.system,
+              user: prompt.user,
+              signal,
+              observation,
+              outputSchema,
+            }),
+          );
+
+          if (Exit.isFailure(called)) {
+            if (Cause.hasDies(called.cause) || Cause.hasInterrupts(called.cause)) {
+              return yield* Effect.failCause(
+                Cause.map(
+                  called.cause,
+                  (cause) =>
+                    new ModelCallError('provider_error', 'The model provider call failed.', {
+                      cause,
+                    }),
+                ),
+              );
+            }
+
+            const failed = Cause.findError(called.cause);
+
+            if (Result.isFailure(failed))
+              return yield* Effect.fail(
+                new ModelCallError(
+                  'provider_error',
+                  'The model provider call failed without an error.',
+                ),
+              );
+            const cause = failed.success;
+            recordAttempt(
+              attempts,
+              observation,
+              observation.rawResponse ?? { error: cause.message },
+              cause.message,
+            );
+            const failure = classifyProviderFailure(cause, signal, callOptions.timeoutMs);
+
+            if (failure !== undefined)
+              return yield* Effect.fail(
+                new ModelCallError(failure.code, failure.message, {
+                  cause: signal.aborted ? signal.reason : cause,
+                  details: buildModelRecord(prompt, attempts),
+                }),
+              );
+            continue;
+          }
+
+          const rawResponse = called.value;
+
+          const parsed = parseWithSchema(responseSchema, rawResponse);
+          const rawEvidence = observation.rawResponse ?? JSON.stringify(rawResponse);
+
+          if (parsed.ok) {
+            recordAttempt(attempts, observation, rawEvidence);
+
+            return { value: parsed.value, record: buildModelRecord(prompt, attempts) };
+          }
+
+          recordAttempt(attempts, observation, rawEvidence, parsed.error.message);
         }
 
-        const rawResponse = called.value;
-
-        const verdict = parseWithSchema(responseSchema, rawResponse);
-        const rawEvidence = observation.rawResponse ?? JSON.stringify(rawResponse);
-
-        if (verdict.ok) {
-          recordAttempt(attempts, observation, rawEvidence);
-
-          return { verdict: verdict.value, record: buildModelRecord(prompt, attempts) };
-        }
-
-        recordAttempt(attempts, observation, rawEvidence, verdict.error.message);
-      }
-
-      return yield* Effect.fail(
-        new ModelCallError('invalid_output', 'response remained unparseable after one retry.', {
-          details: buildModelRecord(prompt, attempts),
-        }),
-      );
-    }),
+        return yield* Effect.fail(
+          new ModelCallError(
+            'invalid_output',
+            'The model response remained unparseable after one retry.',
+            {
+              details: buildModelRecord(prompt, attempts),
+            },
+          ),
+        );
+      }),
+    () => new ModelCallError('cancelled', 'The model request was cancelled.'),
+    (cause) => cause,
   );
 
 /** Loads the selected provider and executes a structured model call with the shared retry policy. */
@@ -298,7 +323,9 @@ const callStructuredModel = <S extends Schema.ConstraintDecoder<unknown> & Schem
       catch: (cause) =>
         cause instanceof ModelCallError
           ? cause
-          : new MetricOperationError({ reason: 'foreign', cause }),
+          : new ModelCallError('invalid_model', 'The model identifier could not be parsed.', {
+              cause,
+            }),
     });
 
     // The call deadline excludes a cold SDK import.
@@ -309,7 +336,11 @@ const callStructuredModel = <S extends Schema.ConstraintDecoder<unknown> & Schem
       catch: (cause) =>
         cause instanceof ModelCallError
           ? cause
-          : new MetricOperationError({ reason: 'foreign', cause }),
+          : new ModelCallError(
+              'provider_error',
+              'The model provider adapter could not be created.',
+              { cause },
+            ),
     });
 
     return yield* callWithTanStack({

@@ -22,6 +22,9 @@ const caseOutcomeSchema = Schema.Literals([
  */
 const invocationErrorCodeSchema = Schema.Literals([
   'spawn_failed',
+  'missing_credentials',
+  'invalid_model',
+  'provider_error',
   'timeout',
   'output_cap_exceeded',
   'nonzero_exit',
