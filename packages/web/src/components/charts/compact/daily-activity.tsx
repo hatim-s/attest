@@ -109,9 +109,9 @@ function DailyActivity({
   const countLabel = `${resultCounts(counts)}.${counts.skipped > 0 ? ' Skipped cases are not in the bars.' : ''}`;
 
   return (
-    <section ref={ref} className="attest-compact-chart" aria-label={label}>
+    <section ref={ref} className="tasdiq-compact-chart" aria-label={label}>
       <h3>{label}</h3>
-      <div className="attest-chart-readout">
+      <div className="tasdiq-chart-readout">
         <strong>
           {counts.passed + counts.failed + counts.errored}{' '}
           {counts.passed + counts.failed + counts.errored === 1 ? 'case' : 'cases'} ran
@@ -120,8 +120,8 @@ function DailyActivity({
         <span title={countLabel}>{countLabel}</span>
       </div>
       {dense && (
-        <div ref={actionsRef} className="attest-chart-actions" onBlur={inspection.onBlur}>
-          <label className="attest-chart-chooser">
+        <div ref={actionsRef} className="tasdiq-chart-actions" onBlur={inspection.onBlur}>
+          <label className="tasdiq-chart-chooser">
             Inspect day{' '}
             <select {...inspection.chooserProps(actionDay?.day)}>
               <option value="" disabled>
@@ -135,7 +135,7 @@ function DailyActivity({
             </select>
           </label>
           <button
-            className="attest-chart-action"
+            className="tasdiq-chart-action"
             type="button"
             {...inspection.actionProps(actionDay?.day)}
             aria-disabled={!actionDay || actionDay.slices === 0 || actionDay.day === selectedDay}
@@ -226,7 +226,7 @@ function DailyActivity({
           (tick.role !== 'zero' && tick.value === 0) ||
           (tick.value !== 0 && Math.abs(tick.y - zero) < 16) ? null : (
             <g key={tick.role} aria-hidden="true">
-              <line className="attest-chart-grid" x1="44" x2={right} y1={tick.y} y2={tick.y} />
+              <line className="tasdiq-chart-grid" x1="44" x2={right} y1={tick.y} y2={tick.y} />
               <text x="38" y={tick.y + 4} textAnchor="end">
                 {Math.abs(tick.value)}
               </text>
@@ -247,7 +247,7 @@ function DailyActivity({
                 data-chart-mark={inert ? undefined : ''}
                 data-day={day.day}
                 aria-pressed={inert ? undefined : selectedDay === day.day}
-                className={`${dense ? 'attest-chart-dense-mark' : day.slices > 0 ? 'attest-chart-mark' : 'attest-chart-static-mark'} ${active === day ? 'is-active' : ''}`}
+                className={`${dense ? 'tasdiq-chart-dense-mark' : day.slices > 0 ? 'tasdiq-chart-mark' : 'tasdiq-chart-static-mark'} ${active === day ? 'is-active' : ''}`}
                 aria-label={`${day.day}: ${evalRuns(day.slices)}, ${resultCounts(day)}.${day.slices > 0 ? ' Select day.' : ' No runs to select.'}`}
                 onClick={inert ? undefined : () => selectDay(day)}
                 onKeyDown={(event) => {
@@ -261,21 +261,21 @@ function DailyActivity({
                 {...inspection.markProps(day.day, !dense)}
               >
                 <rect
-                  className="attest-chart-hit"
+                  className="tasdiq-chart-hit"
                   x={cx - slot / 2}
                   y="10"
                   width={slot}
                   height="180"
                 />
                 <rect
-                  className="attest-chart-bar-pass"
+                  className="tasdiq-chart-bar-pass"
                   x={cx - width / 2}
                   y={zero - day.passed * scale}
                   width={width}
                   height={day.passed * scale}
                 />
                 <rect
-                  className="attest-chart-bar-fail"
+                  className="tasdiq-chart-bar-fail"
                   x={cx - width / 2}
                   y={zero}
                   width={width}
@@ -286,12 +286,12 @@ function DailyActivity({
                   }
                 />
                 {day.passed + day.failed + day.errored === 0 && (
-                  <line className="attest-chart-grid" x1={cx - 2} x2={cx + 2} y1={zero} y2={zero} />
+                  <line className="tasdiq-chart-grid" x1={cx - 2} x2={cx + 2} y1={zero} y2={zero} />
                 )}
               </g>
               {selectedDay === day.day && (
                 <path
-                  className="attest-chart-selection attest-chart-day-selection"
+                  className="tasdiq-chart-selection tasdiq-chart-day-selection"
                   d={`M${cx - 4},188 h8 l-4,5 Z`}
                 />
               )}
@@ -304,12 +304,12 @@ function DailyActivity({
           );
         })}
         {totals.slices === 0 && (
-          <text className="attest-chart-empty" x={chartWidth / 2} y="100" textAnchor="middle">
+          <text className="tasdiq-chart-empty" x={chartWidth / 2} y="100" textAnchor="middle">
             No runs in this period
           </text>
         )}
       </svg>
-      <p className="attest-chart-key">
+      <p className="tasdiq-chart-key">
         Bars above the line: passed. Below it, in orange: failed or errored. Select a day to keep
         its counts on show; a triangle marks it.
       </p>

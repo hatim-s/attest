@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cliResultSchema, parseWithSchemaSync } from '@attest/contracts';
+import { cliResultSchema, parseWithSchemaSync } from '@tasdiq/contracts';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 /*
@@ -24,7 +24,7 @@ import { registerHooks } from 'node:module';
 import { writeFileSync } from 'node:fs';
 const loaded = new Set();
 registerHooks({ load(url, context, next) { loaded.add(url); return next(url, context); } });
-process.on('exit', () => writeFileSync(process.env.ATTEST_LOAD_LIST, JSON.stringify([...loaded])));
+process.on('exit', () => writeFileSync(process.env.TASDIQ_LOAD_LIST, JSON.stringify([...loaded])));
 `;
 
 /** Fails resolution of one adapter the way Node reports a missing package in a broken install. */
@@ -32,8 +32,8 @@ const MISSING_PROJECT_ADAPTER = `
 import { registerHooks } from 'node:module';
 registerHooks({
   resolve(specifier, context, next) {
-    if (specifier !== '@attest/local/project') return next(specifier, context);
-    const error = new Error("Cannot find package '@attest/local/project'");
+    if (specifier !== '@tasdiq/local/project') return next(specifier, context);
+    const error = new Error("Cannot find package '@tasdiq/local/project'");
     error.code = 'ERR_MODULE_NOT_FOUND';
     throw error;
   },
@@ -43,17 +43,17 @@ registerHooks({
 /** Store, server, dashboard, runtime and provider modules that only a running command needs. */
 const FORBIDDEN_AT_STARTUP: readonly RegExp[] = [
   /\/node_modules\/(?:hono|@hono\/[^/]+|kysely|@libsql\/[^/]+|ajv|openai|@anthropic-ai\/[^/]+)\//u,
-  // Workspace packages resolve to `packages/<name>`; an installed copy to `@attest/<name>`.
-  /\/(?:packages|@attest)\/(?:runtime|api|web)\/dist\//u,
+  // Workspace packages resolve to `packages/<name>`; an installed copy to `@tasdiq/<name>`.
+  /\/(?:packages|@tasdiq)\/(?:runtime|api|web)\/dist\//u,
   // The process-independent lifecycle entry is shared by the error helpers the root renders with.
-  /\/(?:packages|@attest)\/executor\/dist\/(?!lifecycle\.js$)/u,
+  /\/(?:packages|@tasdiq)\/executor\/dist\/(?!lifecycle\.js$)/u,
 ];
 
 type BuiltCliResult = { exitCode: number | null; home: string; stdout: string };
 
 /** Runs the built CLI in a fresh home with one preload module and returns its exit and stdout. */
 const runBuiltCli = async (argv: readonly string[], preload: string): Promise<BuiltCliResult> => {
-  const home = await mkdtemp(join(tmpdir(), 'attest-startup-home-'));
+  const home = await mkdtemp(join(tmpdir(), 'tasdiq-startup-home-'));
   onTestFinished(() => rm(home, { force: true, recursive: true }));
 
   const args = [
@@ -64,7 +64,7 @@ const runBuiltCli = async (argv: readonly string[], preload: string): Promise<Bu
     ...argv,
   ];
 
-  const env = { ...process.env, ATTEST_HOME: home, ATTEST_LOAD_LIST: join(home, 'loaded.json') };
+  const env = { ...process.env, TASDIQ_HOME: home, TASDIQ_LOAD_LIST: join(home, 'loaded.json') };
 
   const child = spawn(process.execPath, args, {
     cwd: home,
@@ -123,8 +123,8 @@ describe('CLI startup imports', () => {
       ok: false,
       error: {
         code: 'internal_error',
-        message: 'Could not load @attest/local/project.',
-        hint: 'Reinstall Attest.',
+        message: 'Could not load @tasdiq/local/project.',
+        hint: 'Reinstall Tasdiq.',
       },
     });
   });

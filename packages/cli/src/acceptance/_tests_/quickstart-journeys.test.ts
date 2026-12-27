@@ -12,7 +12,7 @@ import {
   evalEventSchema,
   evalEventStreamSchema,
   type CliResult,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { describe, expect, inject, it, onTestFinished } from 'vitest';
 
 import { runPackedCommand, type PackedCli, type PackedCommandResult } from './packed-cli.js';
@@ -38,7 +38,7 @@ const runWebReadinessProbe = async (
   workingDirectory: string,
   timeout: number,
 ): Promise<CommandResult> => {
-  const browserBin = await mkdtemp(join(tmpdir(), 'attest-browser-probe-'));
+  const browserBin = await mkdtemp(join(tmpdir(), 'tasdiq-browser-probe-'));
   onTestFinished(() => rm(browserBin, { force: true, recursive: true }));
   const browserMarker = join(browserBin, 'opened');
 
@@ -46,7 +46,7 @@ const runWebReadinessProbe = async (
   for (const opener of ['open', 'xdg-open']) {
     await writeFile(
       join(browserBin, opener),
-      '#!/bin/sh\nprintf opened > "$ATTEST_BROWSER_PROBE"\n',
+      '#!/bin/sh\nprintf opened > "$TASDIQ_BROWSER_PROBE"\n',
       {
         mode: 0o755,
       },
@@ -57,8 +57,8 @@ const runWebReadinessProbe = async (
     cwd: workingDirectory,
     env: {
       ...process.env,
-      ATTEST_HOME: packed.attestHome,
-      ATTEST_BROWSER_PROBE: browserMarker,
+      TASDIQ_HOME: packed.tasdiqHome,
+      TASDIQ_BROWSER_PROBE: browserMarker,
       PATH: `${browserBin}:${process.env.PATH ?? ''}`,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -95,7 +95,7 @@ const runWebReadinessProbe = async (
     });
     child.stdout.on('data', (chunk: string) => {
       stdout += chunk;
-      const match = /Attest web: (http:\/\/127\.0\.0\.1:\d+\/)/u.exec(stdout);
+      const match = /Tasdiq web: (http:\/\/127\.0\.0\.1:\d+\/)/u.exec(stdout);
 
       if (match?.[1] === undefined || ready) return;
       ready = true;
@@ -259,7 +259,7 @@ const runJourney = async (actorId: string): Promise<void> => {
   const actor = journeys.actors.find(({ id }) => id === actorId);
 
   if (actor === undefined) throw new Error(`Acceptance actor ${actorId} is missing.`);
-  const root = await mkdtemp(join(tmpdir(), `attest-quickstart-${actor.id}-`));
+  const root = await mkdtemp(join(tmpdir(), `tasdiq-quickstart-${actor.id}-`));
   onTestFinished(() => rm(root, { force: true, recursive: true }));
   await cp(FIXTURE_ROOT, root, { recursive: true });
   const fixtureSnapshot = await snapshotTree(root);
@@ -302,14 +302,14 @@ describe('quickstart journeys through the packed CLI', () => {
   };
 
   it('serves every project outside a project and stops on SIGINT', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'attest-web-'));
+    const root = await mkdtemp(join(tmpdir(), 'tasdiq-web-'));
     onTestFinished(() => rm(root, { force: true, recursive: true }));
     await serveDashboard(root, ['--all']);
-    await expect(access(join(root, '.attest'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(access(join(root, '.tasdiq'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('serves a named store file and refuses one that does not exist', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'attest-web-'));
+    const root = await mkdtemp(join(tmpdir(), 'tasdiq-web-'));
     onTestFinished(() => rm(root, { force: true, recursive: true }));
 
     const missing = await runPackedCommand(
@@ -331,7 +331,7 @@ describe('quickstart journeys through the packed CLI', () => {
     );
     // The dashboard creates the store of its own project, which then has a path to name.
     await serveDashboard(root, []);
-    await cp(join(root, '.attest', 'runs.db'), join(root, 'custom.db'));
+    await cp(join(root, '.tasdiq', 'runs.db'), join(root, 'custom.db'));
     await serveDashboard(root, ['--store', 'custom.db']);
   });
 

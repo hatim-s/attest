@@ -3,8 +3,8 @@ import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
 import { finishWithRelease } from '../../internal/lifecycle-cause.js';
 
-import type { JsonValue } from '@attest/contracts';
-import { StoreError } from '@attest/core';
+import type { JsonValue } from '@tasdiq/contracts';
+import { StoreError } from '@tasdiq/core';
 
 import { projectStorePath } from '../../project/project-store-path.js';
 import { LocalError, classifyForeignFailure } from '../../errors/index.js';
@@ -98,7 +98,7 @@ const runAgentTestCommand = Effect.fn('runAgentTestCommand')(function* (
                   const created = yield* Effect.exit(
                     store.runs.createRun(
                       {
-                        schemaId: 'attest.agent-test',
+                        schemaId: 'tasdiq.agent-test',
                         configHash: loaded.projectHash,
                         configJson: JSON.stringify({
                           agent_id: agent.id,

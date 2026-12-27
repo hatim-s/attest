@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { parseWithSchema, evalEventStreamSchema } from '@attest/contracts';
+import { parseWithSchema, evalEventStreamSchema } from '@tasdiq/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { deferred, type Deferred } from '../../_tests_/support/deferred.js';
 import { executeResolvedEvalPlan } from '../engine/execute-eval.js';

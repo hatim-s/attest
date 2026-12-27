@@ -1,7 +1,7 @@
 import type * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import { CLI_EVENT_SCHEMA_ID, type EvalEvent } from '@attest/contracts';
+import { CLI_EVENT_SCHEMA_ID, type EvalEvent } from '@tasdiq/contracts';
 import { EvalEngineError } from '../errors.js';
 import { observe } from '../lifecycle.js';
 import type { ExecuteEvalOptions } from '../types.js';

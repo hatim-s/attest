@@ -3,7 +3,7 @@ import {
   PROJECT_SCHEMA_ID,
   TEST_RESOURCE_SCHEMA_ID,
   type ProjectResources,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { expect, it } from 'vitest';
 import { ungradedTestWarnings } from '../ungraded-test-warnings.js';
 

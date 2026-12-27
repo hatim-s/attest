@@ -308,7 +308,7 @@
         },
         "schema": {
           "enum": [
-            "attest.agent"
+            "tasdiq.agent"
           ],
           "type": "string"
         },
@@ -1562,7 +1562,7 @@
                 },
                 "response_mode": {
                   "enum": [
-                    "attest_envelope",
+                    "tasdiq_envelope",
                     "mapped"
                   ],
                   "type": "string"
@@ -2491,7 +2491,7 @@
         },
         "schema": {
           "enum": [
-            "attest.metric"
+            "tasdiq.metric"
           ],
           "type": "string"
         }
@@ -3476,7 +3476,7 @@
         },
         "schema": {
           "enum": [
-            "attest.test"
+            "tasdiq.test"
           ],
           "type": "string"
         },
@@ -3825,7 +3825,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -3878,7 +3878,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -3944,7 +3944,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -4025,7 +4025,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -4404,7 +4404,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -4927,7 +4927,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -5378,7 +5378,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -5536,7 +5536,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -5606,7 +5606,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -5655,7 +5655,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         }
@@ -5849,7 +5849,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -6177,7 +6177,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -6351,7 +6351,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -6426,7 +6426,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -6492,7 +6492,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -6540,7 +6540,7 @@
             },
             "case_schema": {
               "enum": [
-                "attest.case"
+                "tasdiq.case"
               ],
               "type": "string"
             },
@@ -6556,7 +6556,7 @@
             },
             "schema": {
               "enum": [
-                "attest.dataset"
+                "tasdiq.dataset"
               ],
               "type": "string"
             }
@@ -6593,7 +6593,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -6784,7 +6784,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -6855,7 +6855,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -6934,7 +6934,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -7004,7 +7004,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -7064,7 +7064,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -7285,7 +7285,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -7383,7 +7383,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -7443,7 +7443,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -7515,7 +7515,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -7596,7 +7596,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -7650,7 +7650,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         }
@@ -7705,7 +7705,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -7775,7 +7775,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -7951,7 +7951,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -8169,7 +8169,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         },
@@ -8253,7 +8253,7 @@
         },
         "schema": {
           "enum": [
-            "attest.command-request"
+            "tasdiq.command-request"
           ],
           "type": "string"
         }

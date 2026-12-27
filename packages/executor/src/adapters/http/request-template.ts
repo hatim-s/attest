@@ -1,4 +1,4 @@
-import { isString, type AgentRequest, type HttpRequestTemplate } from '@attest/contracts';
+import { isString, type AgentRequest, type HttpRequestTemplate } from '@tasdiq/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
 import { interpolateRequestText, mapRequestBody } from '../../internal/request-template.js';

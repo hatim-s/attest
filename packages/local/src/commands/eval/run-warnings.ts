@@ -1,4 +1,4 @@
-import type { ContractWarning } from '@attest/contracts';
+import type { ContractWarning } from '@tasdiq/contracts';
 
 type RunWarnings = {
   record: (warnings: readonly ContractWarning[]) => ContractWarning[];

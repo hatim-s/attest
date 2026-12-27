@@ -5,7 +5,7 @@ import {
   type AgentResource,
   type MetricResource,
   type TestCase,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { readAgentSecrets, readMetricSecrets } from '../agent/adapter/bound-secrets.js';
 import { sensitiveFieldValues } from '../agent/adapter/evidence-redaction.js';

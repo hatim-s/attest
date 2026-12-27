@@ -7,7 +7,7 @@ import {
   type MetricResource,
   COMMAND_REQUEST_SCHEMA_ID,
   type PortableProjectBundle,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { contentHash } from '../../internal/canonical-json.js';
 import { resolvePortableProject } from '../portable-project.js';
 import { resolveEvalRun } from '../eval-resolver.js';
@@ -53,7 +53,7 @@ const bundle = (): PortableProjectBundle => {
         {
           id: agent.id,
           schema: agent.schema,
-          path: 'attest/agents/agent.json',
+          path: 'tasdiq/agents/agent.json',
           content_hash: contentHash(agent),
         },
       ],
@@ -61,7 +61,7 @@ const bundle = (): PortableProjectBundle => {
         {
           id: test.id,
           schema: test.schema,
-          path: 'attest/tests/test.json',
+          path: 'tasdiq/tests/test.json',
           content_hash: contentHash(test),
         },
       ],
@@ -70,7 +70,7 @@ const bundle = (): PortableProjectBundle => {
         {
           id: metric.id,
           schema: metric.schema,
-          path: 'attest/metrics/present.json',
+          path: 'tasdiq/metrics/present.json',
           content_hash: contentHash(metric),
         },
       ],
@@ -78,13 +78,13 @@ const bundle = (): PortableProjectBundle => {
   };
 
   return {
-    schema: 'attest.project-bundle.v1',
+    schema: 'tasdiq.project-bundle.v1',
     resources: { project, agents: [agent], tests: [test], datasets: [], metrics: [metric] },
     files: {
-      'attest.project.json': JSON.stringify(project),
-      'attest/agents/agent.json': JSON.stringify(agent),
-      'attest/tests/test.json': JSON.stringify(test),
-      'attest/metrics/present.json': JSON.stringify(metric),
+      'tasdiq.project.json': JSON.stringify(project),
+      'tasdiq/agents/agent.json': JSON.stringify(agent),
+      'tasdiq/tests/test.json': JSON.stringify(test),
+      'tasdiq/metrics/present.json': JSON.stringify(metric),
     },
   };
 };
@@ -96,7 +96,7 @@ describe('portable project resolution', () => {
     const run = resolveEvalRun(
       project,
       { schema: COMMAND_REQUEST_SCHEMA_ID, command: 'eval.run', all: true },
-      { argv: ['attest', 'cloud', 'run'] },
+      { argv: ['tasdiq', 'cloud', 'run'] },
     );
 
     expect(run.cases.map(({ case_id }) => case_id)).toEqual(['one']);
@@ -104,7 +104,7 @@ describe('portable project resolution', () => {
   });
   it('rejects resource/source and declared hash mismatches', () => {
     let input = bundle();
-    input = { ...input, files: { ...input.files, ['attest/tests/test.json']: '{}' } };
+    input = { ...input, files: { ...input.files, ['tasdiq/tests/test.json']: '{}' } };
     expect(() => resolvePortableProject(input)).toThrow('differs');
     let changed = bundle();
     changed = {
@@ -126,17 +126,17 @@ describe('portable project resolution', () => {
       ...changed,
       files: {
         ...changed.files,
-        ['attest.project.json']: JSON.stringify(changed.resources.project),
+        ['tasdiq.project.json']: JSON.stringify(changed.resources.project),
       },
     };
     expect(() => resolvePortableProject(changed)).toThrow('differs');
   });
   it.each([
     '../secret',
-    'attest/../secret.json',
-    'attest/.env',
-    'attest/metrics/code/../../x.ts',
-    'attest/agents/unreferenced.json',
+    'tasdiq/../secret.json',
+    'tasdiq/.env',
+    'tasdiq/metrics/code/../../x.ts',
+    'tasdiq/agents/unreferenced.json',
   ])('rejects unsafe or unreferenced file %s', (path) => {
     let input = bundle();
     input = { ...input, files: { ...input.files, [path]: 'secret' } };
@@ -178,11 +178,11 @@ describe('portable project resolution', () => {
     };
     input = {
       ...input,
-      files: { ...input.files, ['attest/agents/agent.json']: JSON.stringify(agent) },
+      files: { ...input.files, ['tasdiq/agents/agent.json']: JSON.stringify(agent) },
     };
     input = {
       ...input,
-      files: { ...input.files, ['attest.project.json']: JSON.stringify(input.resources.project) },
+      files: { ...input.files, ['tasdiq.project.json']: JSON.stringify(input.resources.project) },
     };
     expect(() => resolvePortableProject(input)).toThrow(
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument -- Vitest types asymmetric matchers as any.
@@ -217,7 +217,7 @@ describe('portable metric dependencies', () => {
     ['helper.py', 'from .helper import score'],
   ])('rejects unsupported dependencies in %s', (name, source) => {
     let input = bundle();
-    input = { ...input, files: { ...input.files, [`attest/metrics/code/${name}`]: source } };
+    input = { ...input, files: { ...input.files, [`tasdiq/metrics/code/${name}`]: source } };
     expect(() => resolvePortableProject(input)).toThrow('self-contained');
   });
   it.each([
@@ -225,7 +225,7 @@ describe('portable metric dependencies', () => {
     ['helper.py', 'import json, math'],
   ])('allows built-ins in %s', (name, source) => {
     let input = bundle();
-    input = { ...input, files: { ...input.files, [`attest/metrics/code/${name}`]: source } };
+    input = { ...input, files: { ...input.files, [`tasdiq/metrics/code/${name}`]: source } };
     expect(() => resolvePortableProject(input)).not.toThrow();
   });
 });

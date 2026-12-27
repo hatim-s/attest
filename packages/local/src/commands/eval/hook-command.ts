@@ -11,7 +11,7 @@ import {
   redactCutText,
   processCleanupWarnings,
   spawnInProcessGroup,
-} from '@attest/executor/invoke';
+} from '@tasdiq/executor/invoke';
 
 import { isSensitiveFieldName } from '../../internal/redaction.js';
 import { LocalError } from '../../errors/index.js';

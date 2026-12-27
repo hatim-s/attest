@@ -12,7 +12,7 @@ import {
   storyTurnReceiptsSchema,
   parseWithSchemaSync,
   type AgentRequest,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import type { CaseRecord } from './record-schema.js';
 
 // Read side only. Remove this module once pre-release story databases have been retired.

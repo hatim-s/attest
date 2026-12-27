@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Kysely } from 'kysely';
 import { afterEach, describe, expect, it } from 'vitest';
-import { StoreError } from '@attest/core';
+import { StoreError } from '@tasdiq/core';
 import { openStore, openReadonlyRunStore } from '../run-store.js';
 import { withStoreScope, type StoreScope } from '../internal/store-scope.js';
 import { StoreCleanup, storeCall } from '../internal/store-effect.js';
@@ -22,7 +22,7 @@ import { run } from './store-fixture.js';
 const directories: string[] = [];
 
 const temporaryPath = async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-owner-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-owner-'));
   directories.push(directory);
 
   return join(directory, 'runs.db');

@@ -1,8 +1,8 @@
 import type { RunHistoryNotice } from './reconcile-interrupted-runs.js';
 import * as Effect from 'effect/Effect';
 
-import { parseWithSchemaSync, runComparisonSchema, type RunComparison } from '@attest/contracts';
-import { diffRuns, type RunDiff } from '@attest/core';
+import { parseWithSchemaSync, runComparisonSchema, type RunComparison } from '@tasdiq/contracts';
+import { diffRuns, type RunDiff } from '@tasdiq/core';
 
 import {
   withProjectRunStore,

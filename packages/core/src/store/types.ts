@@ -1,5 +1,5 @@
 import type * as Effect from 'effect/Effect';
-import type { RunFailureReason } from '@attest/contracts';
+import type { RunFailureReason } from '@tasdiq/contracts';
 import type { StoreError } from './store-error.js';
 import type {
   EvalPage,
@@ -136,13 +136,13 @@ interface RunStore extends RunSource {
 }
 
 /** Owns the shared database context for run and cache operations. */
-interface AttestStore {
+interface TasdiqStore {
   runs: RunStore;
   cache: CacheStore;
 }
 
 export {
-  type AttestStore,
+  type TasdiqStore,
   type CaseRecord,
   type CaseSummary,
   type CaseVerdict,

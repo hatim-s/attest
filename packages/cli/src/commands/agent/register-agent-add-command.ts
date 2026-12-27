@@ -5,9 +5,9 @@ import {
   streamIncrementalOutputModeSchema,
   webSocketConnectionModeSchema,
   webSocketTransportSchema,
-} from '@attest/contracts';
-import { agentAddFlagConflicts } from '@attest/local';
-import type { AgentAddFields } from '@attest/local/agent';
+} from '@tasdiq/contracts';
+import { agentAddFlagConflicts } from '@tasdiq/local';
+import type { AgentAddFields } from '@tasdiq/local/agent';
 import { Option, type Command } from 'commander';
 
 import { setMutationHelp } from '../../help/command-help.js';
@@ -49,7 +49,7 @@ type AddOptions = MutationCliOptions &
 
 /** Most people who pass a bare URL have a JSON API, which only the import can map. */
 const URL_HINT =
-  'For a JSON API, save one request as a cURL file and run `attest agent import request.curl --as <agent-id> --map-body /question=`. For a URL that speaks the Attest agent protocol, pass --native-http.';
+  'For a JSON API, save one request as a cURL file and run `tasdiq agent import request.curl --as <agent-id> --map-body /question=`. For a URL that speaks the Tasdiq agent protocol, pass --native-http.';
 
 /** Help-only hints: these WebSocket and stream flags take effect only with the flag they imply. */
 const ADD_IMPLIES = new Map(
@@ -115,19 +115,19 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
       'Connect a text or JSON command, native agent, managed process, stream, WebSocket, or callback.',
     )
     .argument('[agent-id]', 'agent id')
-    .optionsGroup('Choose one transport. For any other JSON API, use `attest agent import`:')
+    .optionsGroup('Choose one transport. For any other JSON API, use `tasdiq agent import`:')
     .option('--argv-json <json>', `command to run, as a JSON array: '["python3","bot.py"]'`)
     .option(
       '--native-command <command>',
-      'command to run, as one string that Attest splits into words',
+      'command to run, as one string that Tasdiq splits into words',
     )
     .option(
       '--native-http <url>',
-      'URL that already speaks the Attest agent protocol; for any other JSON API use `attest agent import`',
+      'URL that already speaks the Tasdiq agent protocol; for any other JSON API use `tasdiq agent import`',
     )
     .option(
       '--background-command <command>',
-      'command that starts an HTTP server; Attest starts it once per run and stops it at the end',
+      'command that starts an HTTP server; Tasdiq starts it once per run and stops it at the end',
     )
     .option(
       '--jsonl-command <command>',
@@ -140,7 +140,7 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
     .addOption(
       new Option(
         '--stdout <mode>',
-        'what the command prints: a reply in the Attest agent protocol (native, the default), plain text, or JSON',
+        'what the command prints: a reply in the Tasdiq agent protocol (native, the default), plain text, or JSON',
       ).choices(cliStdoutSchema.literals),
     )
     .option(
@@ -280,11 +280,11 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
     ],
     urlHint: URL_HINT,
     examples: [
-      `attest agent add bot --stdout text --argv-json '["python3","support_bot.py","{{input}}"]'`,
-      `attest agent add bot --stdout json --argv-json '["node","bot.mjs"]' --response-pointer /answer`,
-      `attest agent add support --argv-json '["node","agent.mjs"]'`,
-      `attest agent add chat --stream-url "$CHAT_URL" --stream-format openai-chat --header-env Authorization=CHAT_AUTHORIZATION --body '{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"{{input}}"}]}'`,
-      'attest agent import request.curl --type curl --as support --map-body /prompt=/question --response-pointer /answer',
+      `tasdiq agent add bot --stdout text --argv-json '["python3","support_bot.py","{{input}}"]'`,
+      `tasdiq agent add bot --stdout json --argv-json '["node","bot.mjs"]' --response-pointer /answer`,
+      `tasdiq agent add support --argv-json '["node","agent.mjs"]'`,
+      `tasdiq agent add chat --stream-url "$CHAT_URL" --stream-format openai-chat --header-env Authorization=CHAT_AUTHORIZATION --body '{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"{{input}}"}]}'`,
+      'tasdiq agent import request.curl --type curl --as support --map-body /prompt=/question --response-pointer /answer',
     ],
     options: addOptionHelp(),
   });

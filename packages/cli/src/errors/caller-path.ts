@@ -1,4 +1,4 @@
-import type { CallerPath } from '@attest/local';
+import type { CallerPath } from '@tasdiq/local';
 import {
   looksLikeToken,
   parseWithSchema,
@@ -6,7 +6,7 @@ import {
   splitJsonPointer,
   toJsonPointer,
   type CliError,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import type { Command, Option } from 'commander';
 

@@ -24,29 +24,29 @@ server.on('connection', (socket) => {
 EOF
 node ws-server.mjs &
 sleep 1
-attest agent add support-ws --websocket-url ws://127.0.0.1:8792 \
+tasdiq agent add support-ws --websocket-url ws://127.0.0.1:8792 \
   --websocket-lifecycle per_run --connection-mode multiplexed \
   --request-template '{"request_id":"{{request_id}}","question":"{{input/question}}"}' \
   --request-id-pointer /request_id \
   --acknowledgement-pointer /type --acknowledgement-value '"acknowledgement"' \
   --response-pointer /output --error-pointer /error \
   --attempt-timeout 30s
-attest agent test support-ws --input '{"question":"Where is my order?"}'
+tasdiq agent test support-ws --input '{"question":"Where is my order?"}'
 kill $!
 ```
 
 ## Messages
 
-Attest sends the template with `{{request_id}}` and the input filled in. It adds `protocol` and the
+Tasdiq sends the template with `{{request_id}}` and the input filled in. It adds `protocol` and the
 [native request](../cli/agents.md#the-native-envelope) as `request`:
 
 ```json
 {
   "request_id": "ws-1",
   "question": "Where is my order?",
-  "protocol": "attest.websocket-request",
+  "protocol": "tasdiq.websocket-request",
   "request": {
-    "protocol": "attest.agent-invocation",
+    "protocol": "tasdiq.agent-invocation",
     "run_id": "...",
     "case_id": "...",
     "input": { "question": "Where is my order?" }
@@ -77,8 +77,8 @@ A message with an unknown, missing or finished id ends the case with an error. E
 | `--attempt-timeout`          | The whole request.                                                                                     |
 | `--close-timeout`            | Closing the connection.                                                                                |
 
-Attest retries only when the connection could not be opened. After it has sent a message, the server may already be
-working, so Attest never sends it again. Ctrl+C closes the connection. Attest sends no cancel message.
+Tasdiq retries only when the connection could not be opened. After it has sent a message, the server may already be
+working, so Tasdiq never sends it again. Ctrl+C closes the connection. Tasdiq sends no cancel message.
 
 A URL cannot contain a credential. `Authorization` must come from `--header-env`, and then the address must be
 `wss://` unless it is on loopback. The [network rules](./curl-and-http.md#network-rules) apply.

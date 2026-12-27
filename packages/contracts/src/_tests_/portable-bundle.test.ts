@@ -9,10 +9,10 @@ import type { AgentTransport, HttpRequestTemplate } from '../project/resources/a
 import { compileGeneratedSchema } from './support/compile-generated-schema.js';
 
 const emptyBundle = {
-  schema: 'attest.project-bundle.v1',
+  schema: 'tasdiq.project-bundle.v1',
   resources: {
     project: {
-      schema: 'attest.project',
+      schema: 'tasdiq.project',
       project_id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
       name: 'Portable',
       resources: { agents: [], tests: [], datasets: [], metrics: [] },
@@ -90,7 +90,7 @@ const transports: AgentTransport[] = [
     trigger: request,
     artifact_fetch: { url: 'https://agent.example/artifacts/{{artifact_id}}', method: 'GET' },
     trace_fetch: { url: 'https://agent.example/traces/{{trace_ref}}', method: 'GET' },
-    receiver: { public_url: 'https://attest.example/hooks' },
+    receiver: { public_url: 'https://tasdiq.example/hooks' },
   },
   { kind: 'native_cli', lifecycle: 'per_case', argv: ['agent'] },
   {
@@ -113,20 +113,20 @@ const withTransport = (transport: AgentTransport): PortableProjectBundle => ({
         agents: [
           {
             id: 'agent',
-            schema: 'attest.agent',
-            path: 'attest/agents/agent.json',
+            schema: 'tasdiq.agent',
+            path: 'tasdiq/agents/agent.json',
             content_hash: 'a'.repeat(64),
           },
         ],
       },
     },
-    agents: [{ schema: 'attest.agent', id: 'agent', name: 'Agent', transport }],
+    agents: [{ schema: 'tasdiq.agent', id: 'agent', name: 'Agent', transport }],
   },
 });
 
 const filesOf = (count: number, value: string) =>
   Object.fromEntries(
-    Array.from({ length: count }, (_, index) => [`attest/metrics/code/file-${index}.ts`, value]),
+    Array.from({ length: count }, (_, index) => [`tasdiq/metrics/code/file-${index}.ts`, value]),
   );
 
 const expectIssue = (
@@ -305,7 +305,7 @@ describe('portable bundle limits and credentials', () => {
         expectIssue(
           withTransport({
             ...transport,
-            receiver: { public_url: 'https://user:pass@attest.example' },
+            receiver: { public_url: 'https://user:pass@tasdiq.example' },
           }),
           ['agents', 0, 'transport', 'receiver', 'public_url'],
           'portable URLs must not contain credentials',
@@ -348,14 +348,14 @@ describe('portable bundle limits and credentials', () => {
             metrics: [
               {
                 id: 'metric',
-                schema: 'attest.metric',
-                path: 'attest/metrics/metric.json',
+                schema: 'tasdiq.metric',
+                path: 'tasdiq/metrics/metric.json',
                 content_hash: 'a'.repeat(64),
               },
             ],
           },
         },
-        metrics: [{ schema: 'attest.metric', id: 'metric', name: 'Metric', definition }],
+        metrics: [{ schema: 'tasdiq.metric', id: 'metric', name: 'Metric', definition }],
       },
     });
 
@@ -451,13 +451,13 @@ describe('portable bundle limits and credentials', () => {
     [
       'UTF-8 per-file overflow',
       filesOf(1, 'é'.repeat(524_289)),
-      ['files', 'attest/metrics/code/file-0.ts'],
+      ['files', 'tasdiq/metrics/code/file-0.ts'],
       'must be UTF-8 text without NUL bytes and at most 1 MiB',
     ],
     [
       'NUL bytes',
       filesOf(1, '\0'),
-      ['files', 'attest/metrics/code/file-0.ts'],
+      ['files', 'tasdiq/metrics/code/file-0.ts'],
       'must be UTF-8 text without NUL bytes and at most 1 MiB',
     ],
     [

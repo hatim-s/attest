@@ -91,7 +91,7 @@ const traceSchema = looseStruct({
   }),
 );
 
-/** Represents a validated attest trace document, including preserved extension fields. */
+/** Represents a validated tasdiq trace document, including preserved extension fields. */
 type Trace = typeof traceSchema.Type;
 
 export {

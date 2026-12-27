@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
-import { valueFromExit } from '@attest/executor/lifecycle';
+import { valueFromExit } from '@tasdiq/executor/lifecycle';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { TurnWriterInput } from '@attest/contracts';
+import type { TurnWriterInput } from '@tasdiq/contracts';
 import { ModelCallError } from '../../model-call/model-call-error.js';
 import { writeModelTurn } from '../model-turn-writer.js';
 
@@ -38,7 +38,7 @@ it('identifies missing credentials before dispatch and retries an invalid respon
     ),
   ).rejects.toMatchObject({
     code: 'missing_credentials',
-    message: 'OPENAI_API_KEY is not set. Set it in the environment that runs Attest.',
+    message: 'OPENAI_API_KEY is not set. Set it in the environment that runs Tasdiq.',
   });
   expect(executeChat).not.toHaveBeenCalled();
   await expect(

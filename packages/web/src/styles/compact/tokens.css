@@ -1,7 +1,7 @@
 /* Approved Compact tokens. The document root takes them too while a shell is mounted, so the
    body, overscroll and native scrollbars follow the shell theme. */
-:root:has(.attest-compact),
-.attest-compact {
+:root:has(.tasdiq-compact),
+.tasdiq-compact {
   --bg: light-dark(#ffffff, #0c0c0d);
   --on-ink: light-dark(#ffffff, #0c0c0d);
   --text: light-dark(#1a1a1a, #e4e4e1);
@@ -52,25 +52,25 @@
   --cg: 2px;
   color-scheme: light;
 }
-:root:has(.attest-compact[data-theme='dark']),
-.attest-compact[data-theme='dark'] {
+:root:has(.tasdiq-compact[data-theme='dark']),
+.tasdiq-compact[data-theme='dark'] {
   color-scheme: dark;
   --shadow-y: 10px;
   --shadow-blur: 32px;
 }
-:root:has(.attest-compact[data-theme='system']),
-.attest-compact[data-theme='system'] {
+:root:has(.tasdiq-compact[data-theme='system']),
+.tasdiq-compact[data-theme='system'] {
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root:has(.attest-compact[data-theme='system']),
-  .attest-compact[data-theme='system'] {
+  :root:has(.tasdiq-compact[data-theme='system']),
+  .tasdiq-compact[data-theme='system'] {
     --shadow-y: 10px;
     --shadow-blur: 32px;
   }
 }
 
-:root:has(.attest-compact) body {
+:root:has(.tasdiq-compact) body {
   background: var(--bg);
   color: var(--text);
 }

@@ -1,4 +1,4 @@
-import type { ChangedResource, ProjectResources } from '@attest/contracts';
+import type { ChangedResource, ProjectResources } from '@tasdiq/contracts';
 
 import { agentTestCommand } from '../agent/authoring/case-input-mapping.js';
 
@@ -7,7 +7,7 @@ const nextForTest = ({ tests, datasets }: ProjectResources, testId: string): str
   const test = tests.find(({ id }) => id === testId);
 
   // The test itself was removed.
-  if (test === undefined) return 'attest list tests';
+  if (test === undefined) return 'tasdiq list tests';
 
   const hasCases =
     test.cases.length > 0 ||
@@ -15,7 +15,7 @@ const nextForTest = ({ tests, datasets }: ProjectResources, testId: string): str
       datasets.some(({ cases, metadata }) => metadata.id === dataset_id && cases.length > 0),
     );
 
-  return hasCases ? `attest eval run ${testId}` : `attest test case import ${testId} <file>`;
+  return hasCases ? `tasdiq eval run ${testId}` : `tasdiq test case import ${testId} <file>`;
 };
 
 /**
@@ -27,15 +27,15 @@ const nextCommand = (project: ProjectResources, resource: ChangedResource): stri
 
   switch (resource.type) {
     case 'project':
-      return 'attest agent add --help';
+      return 'tasdiq agent add --help';
     case 'agent': {
       const agent = agents.find(({ id }) => id === resource.id);
 
-      return agent === undefined ? 'attest list agents' : agentTestCommand(agent);
+      return agent === undefined ? 'tasdiq list agents' : agentTestCommand(agent);
     }
 
     case 'metric': {
-      if (!metrics.some(({ id }) => id === resource.id)) return 'attest list metrics';
+      if (!metrics.some(({ id }) => id === resource.id)) return 'tasdiq list metrics';
 
       const user = tests.find((test) =>
         test.metrics.some(({ metric_id }) => metric_id === resource.id),
@@ -45,25 +45,25 @@ const nextCommand = (project: ProjectResources, resource: ChangedResource): stri
       const [test, otherTest] = tests;
 
       if (test !== undefined)
-        return `attest test edit ${otherTest === undefined ? test.id : '<test-id>'} --add-metric ${resource.id}`;
+        return `tasdiq test edit ${otherTest === undefined ? test.id : '<test-id>'} --add-metric ${resource.id}`;
 
       const agent = agents[0];
 
       return agent === undefined
-        ? 'attest agent add --help'
-        : `attest test add <test-id> --agent ${agent.id} --metric ${resource.id} --cases <file>`;
+        ? 'tasdiq agent add --help'
+        : `tasdiq test add <test-id> --agent ${agent.id} --metric ${resource.id} --cases <file>`;
     }
 
     case 'dataset': {
       if (!datasets.some(({ metadata }) => metadata.id === resource.id))
-        return 'attest list datasets';
+        return 'tasdiq list datasets';
 
       const user = tests.find((test) =>
         test.datasets.some(({ dataset_id }) => dataset_id === resource.id),
       );
 
       return user === undefined
-        ? `attest test dataset attach <test-id> ${resource.id}`
+        ? `tasdiq test dataset attach <test-id> ${resource.id}`
         : nextForTest(project, user.id);
     }
 

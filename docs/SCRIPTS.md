@@ -16,7 +16,7 @@ Run workspace commands from the repository root. To run one package script, use
 | `generate:schemas` | Regenerates JSON schemas from contracts.                                                                                    |
 | `format:check`     | Checks repository formatting with Prettier.                                                                                 |
 | `format`           | Formats repository files with Prettier.                                                                                     |
-| `bench:eval`       | Times `attest eval run` end to end on a generated project. Build first. See [Eval benchmark](#eval-benchmark).              |
+| `bench:eval`       | Times `tasdiq eval run` end to end on a generated project. Build first. See [Eval benchmark](#eval-benchmark).              |
 
 ## Application packages
 
@@ -73,9 +73,9 @@ Runtime also provides `test:node` and `test:bun`. They run the same compiled eva
 
 `bun run bench:eval --cases 200 --runs 3 [--concurrency <n>]` generates a throwaway project in
 a temp dir, then runs `node packages/cli/dist/cli.js eval run` against it. The project has one
-native CLI agent (`/bin/echo` printing a fixed `attest.agent-invocation` response) and three
+native CLI agent (`/bin/echo` printing a fixed `tasdiq.agent-invocation` response) and three
 assertion metrics, so the run needs no network and no LLM. Each timed run starts with an empty
-`.attest/` directory. The script also times `--help` and a one-case eval as the startup floor.
+`.tasdiq/` directory. The script also times `--help` and a one-case eval as the startup floor.
 
 Stdout is one JSON object with min, median and raw samples for each measure, plus ms per case.
 Stderr has a short table. `concurrency` in the report is the value the CLI resolved, read from the
@@ -83,7 +83,7 @@ Stderr has a short table. `concurrency` in the report is the value the CLI resol
 (`DEFAULT_EVAL_CONCURRENCY` in `packages/core/src/eval/eval-resolver.ts`). Timed runs pass
 `--timeout 30m` to bound the benchmark. Project setup is not timed.
 
-Every CLI call runs with `ATTEST_HOME` set inside the temp dir, so the benchmark never writes to
+Every CLI call runs with `TASDIQ_HOME` set inside the temp dir, so the benchmark never writes to
 your project registry. The script deletes its temp dir when it finishes, fails, or receives
 SIGINT or SIGTERM (exit 130 or 143).
 

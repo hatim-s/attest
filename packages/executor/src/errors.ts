@@ -1,10 +1,10 @@
 import type * as Cause from 'effect/Cause';
 import {
-  AttestError,
+  TasdiqError,
   type InvocationErrorCode,
   type RawExcerpt,
   type WebSocketErrorClassification,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import type { CutText } from './internal/cut-text.js';
 
@@ -53,13 +53,13 @@ const EVIDENCE_KEYS = [
 ] as const;
 
 /**
- * Raised when attest could not obtain a valid response envelope from an agent.
+ * Raised when tasdiq could not obtain a valid response envelope from an agent.
  *
  * Per docs/specs/agent-contract.md this is an infrastructure problem (invocation
  * error), distinct from an agent-reported `error` envelope which is a case result.
- * The code union lives in @attest/contracts because the store persists it verbatim.
+ * The code union lives in @tasdiq/contracts because the store persists it verbatim.
  */
-class AgentInvocationError extends AttestError {
+class AgentInvocationError extends TasdiqError {
   declare readonly code: InvocationErrorCode;
   declare readonly httpStatus?: number;
   declare readonly rawExcerpt?: RawExcerpt;

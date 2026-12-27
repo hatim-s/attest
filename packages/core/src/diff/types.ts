@@ -1,4 +1,4 @@
-import { caseVerdictSchema, stripStruct } from '@attest/contracts';
+import { caseVerdictSchema, stripStruct } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
 /** Exhaustive transition classification for a case across two runs. */

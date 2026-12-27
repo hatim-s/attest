@@ -5,9 +5,9 @@ import type {
   ViewScope,
   RunReportCommandOptions,
   RunTraceConvertCommandOptions,
-} from '@attest/local/runs';
+} from '@tasdiq/local/runs';
 
-import { AttestCliError } from '../errors/cli-error.js';
+import { TasdiqCliError } from '../errors/cli-error.js';
 import { createCliErrorCatalog, renderCliErrorCatalog } from '../errors/error-catalog.js';
 import { createCliHelp, setCliCommandHelpMetadata } from '../help/command-help.js';
 import { findCommand } from '../help/command-path.js';
@@ -46,7 +46,7 @@ const parsePort = (value: string): number => {
   const port = Number(value);
 
   if (!Number.isInteger(port) || port < 0 || port > 65_535) {
-    throw new AttestCliError('cli_usage', 'Web port must be an integer from 0 to 65535.', {
+    throw new TasdiqCliError('cli_usage', 'Web port must be an integer from 0 to 65535.', {
       path: '--port',
       hint: 'Pass an integer from 0 to 65535.',
     });
@@ -67,7 +67,7 @@ const viewScope = (options: ViewCommandOptions, registryPath: string): ViewScope
     return { kind: 'store', project: options.project, storePath: options.store };
 
   if (options.store !== undefined) {
-    throw new AttestCliError(
+    throw new TasdiqCliError(
       'cli_usage',
       '`--all` serves every registered project; drop `--store`.',
       {
@@ -108,8 +108,8 @@ const registerWebCommand = ({
             onReady: async ({ url }) => {
               const address =
                 new URL(url).port === '4412' &&
-                process.env.PORTLESS_URL === 'http://attest.localhost'
-                  ? 'http://attest.localhost/'
+                process.env.PORTLESS_URL === 'http://tasdiq.localhost'
+                  ? 'http://tasdiq.localhost/'
                   : url;
 
               io.output(
@@ -117,7 +117,7 @@ const registerWebCommand = ({
                   'web',
                   outputFormat(options),
                   { url: address },
-                  () => `Attest web: ${address}\nPress Ctrl+C to stop.`,
+                  () => `Tasdiq web: ${address}\nPress Ctrl+C to stop.`,
                 ),
               );
 
@@ -130,7 +130,7 @@ const registerWebCommand = ({
           }).pipe(
             Effect.mapError((error) =>
               'code' in error && error.code === 'EADDRINUSE'
-                ? new AttestCliError('web_port_in_use', `Port ${options.port} is already in use.`, {
+                ? new TasdiqCliError('web_port_in_use', `Port ${options.port} is already in use.`, {
                     path: '--port',
                     hint: 'Pass --port 0 to choose a free port.',
                     cause: error,
@@ -144,7 +144,7 @@ const registerWebCommand = ({
     );
 
   setCliCommandHelpMetadata(web, {
-    examples: ['attest web', 'attest web --all --no-open --port 0'],
+    examples: ['tasdiq web', 'tasdiq web --all --no-open --port 0'],
   });
 };
 
@@ -156,7 +156,7 @@ const registerReportCommand = ({ io, program, submit, workingDirectory }: Comman
       .description('Write a self-contained HTML report for one persisted run.'),
   )
     .argument('<run-id>', 'run id to export, or `latest`')
-    .option('--output-file <path>', 'HTML file to write (default: attest-report-<run-id>.html)')
+    .option('--output-file <path>', 'HTML file to write (default: tasdiq-report-<run-id>.html)')
     .option('--force', 'replace an existing report')
     .action((runId: string, options: ReportCommandOptions) =>
       submit(
@@ -197,7 +197,7 @@ const registerReportCommand = ({ io, program, submit, workingDirectory }: Comman
     );
 
   setCliCommandHelpMetadata(report, {
-    examples: ['attest report latest --output-file artifacts/run.html --output json'],
+    examples: ['tasdiq report latest --output-file artifacts/run.html --output json'],
   });
 };
 
@@ -208,7 +208,7 @@ const registerTraceCommands = ({ io, program, submit, workingDirectory }: Comman
   // It reads no project and asks nothing, so of the common options it takes only the format.
   const traceConvert = trace
     .command('convert')
-    .description('Convert OTLP JSON or JSONL exports to attest.trace JSON.')
+    .description('Convert OTLP JSON or JSONL exports to tasdiq.trace JSON.')
     .addOption(commonOption(outputOption()))
     .argument('<input>', 'OTLP JSON or JSONL input path')
     .option('--trace-id <trace-id>', 'trace id to select from a multi-trace export')
@@ -254,10 +254,10 @@ const registerTraceCommands = ({ io, program, submit, workingDirectory }: Comman
     );
 
   setCliCommandHelpMetadata(trace, {
-    examples: ['attest trace convert export.json --output-file trace.json'],
+    examples: ['tasdiq trace convert export.json --output-file trace.json'],
   });
   setCliCommandHelpMetadata(traceConvert, {
-    examples: ['attest trace convert export.json --output-file trace.json'],
+    examples: ['tasdiq trace convert export.json --output-file trace.json'],
   });
 };
 
@@ -283,12 +283,12 @@ const registerDiffCommand = ({ io, program, submit, workingDirectory }: CommandC
           });
 
           if (diff.baseline_run_id === diff.candidate_run_id) {
-            return yield* new AttestCliError(
+            return yield* new TasdiqCliError(
               'cli_usage',
               `Both ids name the run ${diff.candidate_run_id}.`,
               {
                 path: '<candidate-run-id>',
-                hint: 'Pass two different runs. `attest list runs` lists them.',
+                hint: 'Pass two different runs. `tasdiq list runs` lists them.',
               },
             );
           }
@@ -300,8 +300,8 @@ const registerDiffCommand = ({ io, program, submit, workingDirectory }: CommandC
 
   setCliCommandHelpMetadata(diffCommand, {
     examples: [
-      'attest diff 01ARZ3NDEKTSV4RRFFQ69G5FAA latest',
-      'attest diff 01ARZ3NDEKTSV4RRFFQ69G5FAA latest --output json',
+      'tasdiq diff 01ARZ3NDEKTSV4RRFFQ69G5FAA latest',
+      'tasdiq diff 01ARZ3NDEKTSV4RRFFQ69G5FAA latest --output json',
     ],
   });
 };
@@ -327,7 +327,7 @@ const registerProtocolCommands = ({ io, program, submit }: CommandContext): void
     );
 
   setCliCommandHelpMetadata(help, {
-    examples: ['attest help --output json', 'attest help test case import --output json'],
+    examples: ['tasdiq help --output json', 'tasdiq help test case import --output json'],
   });
 
   const errors = program
@@ -345,7 +345,7 @@ const registerProtocolCommands = ({ io, program, submit }: CommandContext): void
     );
 
   setCliCommandHelpMetadata(errors, {
-    examples: ['attest errors --output json'],
+    examples: ['tasdiq errors --output json'],
   });
 };
 

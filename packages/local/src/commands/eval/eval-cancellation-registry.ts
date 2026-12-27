@@ -8,6 +8,6 @@ import * as Context from 'effect/Context';
 class CancellationRegistry extends Context.Service<
   CancellationRegistry,
   Map<string, { controller: AbortController; token: string }>
->()('attest/CancellationRegistry') {}
+>()('tasdiq/CancellationRegistry') {}
 
 export { CancellationRegistry };

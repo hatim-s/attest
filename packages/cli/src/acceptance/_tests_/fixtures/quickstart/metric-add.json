@@ -1,8 +1,8 @@
 {
-  "schema": "attest.command-request",
+  "schema": "tasdiq.command-request",
   "command": "metric.add",
   "metric": {
-    "schema": "attest.metric",
+    "schema": "tasdiq.metric",
     "id": "exact",
     "name": "Exact",
     "definition": {

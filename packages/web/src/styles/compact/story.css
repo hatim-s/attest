@@ -1,46 +1,46 @@
 /* The expected value and a story's turns on the case-in-run page. Scoped to the shell like pages.css. */
 
 /* The output and what was expected share a row. The input above them takes its own. */
-.attest-compact .attest-io[data-expected='true'] {
+.tasdiq-compact .tasdiq-io[data-expected='true'] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.attest-compact .attest-io[data-expected='true'] > :first-child,
-.attest-compact .attest-io > .attest-io-note {
+.tasdiq-compact .tasdiq-io[data-expected='true'] > :first-child,
+.tasdiq-compact .tasdiq-io > .tasdiq-io-note {
   grid-column: 1 / -1;
 }
-.attest-compact .attest-io > .attest-io-note {
+.tasdiq-compact .tasdiq-io > .tasdiq-io-note {
   margin: -10px 0 0;
   font-size: 12.5px;
 }
-.attest-compact .attest-fold mark {
+.tasdiq-compact .tasdiq-fold mark {
   border-radius: 2px;
   background: var(--fail-bg);
   box-shadow: inset 0 -2px 0 var(--fail-text);
   color: inherit;
 }
-.attest-compact .attest-error-value {
+.tasdiq-compact .tasdiq-error-value {
   min-width: 0;
 }
 /* The error of a hook that failed after the agent answered, above the answer. */
-.attest-compact .attest-error-value.attest-io-row {
+.tasdiq-compact .tasdiq-error-value.tasdiq-io-row {
   grid-column: 1 / -1;
 }
-.attest-compact .attest-error-value .attest-fold {
+.tasdiq-compact .tasdiq-error-value .tasdiq-fold {
   border-color: var(--fail-line);
   background: var(--fail-bg);
 }
 
 /* The turn list: every turn in as few lines as fit, so the turns start on the first screen. */
-.attest-compact .attest-turns-h h2 {
+.tasdiq-compact .tasdiq-turns-h h2 {
   margin: 0;
   font: 600 14px/1.3 var(--tight);
   color: var(--ink);
 }
-.attest-compact .attest-turns-h p {
+.tasdiq-compact .tasdiq-turns-h p {
   margin: 4px 0 0;
   font-size: 13px;
 }
-.attest-compact .attest-turns {
+.tasdiq-compact .tasdiq-turns {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -48,10 +48,10 @@
   padding: 0;
   list-style: none;
 }
-.attest-compact .attest-turns li {
+.tasdiq-compact .tasdiq-turns li {
   max-width: 100%;
 }
-.attest-compact .attest-turns a {
+.tasdiq-compact .tasdiq-turns a {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -63,67 +63,67 @@
   font-size: 12.5px;
   text-decoration: none;
 }
-.attest-compact .attest-turns a[data-tone='failing'] {
+.tasdiq-compact .tasdiq-turns a[data-tone='failing'] {
   border-color: var(--fail-line);
 }
-.attest-compact .attest-turns a:hover {
+.tasdiq-compact .tasdiq-turns a:hover {
   background: var(--hover);
 }
-.attest-compact .attest-turns .attest-num {
+.tasdiq-compact .tasdiq-turns .tasdiq-num {
   color: var(--muted);
   font: 11.5px var(--mono);
 }
-.attest-compact .attest-turn-id {
+.tasdiq-compact .tasdiq-turn-id {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* One turn. */
-.attest-compact .attest-turn {
+.tasdiq-compact .tasdiq-turn {
   margin-top: 8px;
   scroll-margin-top: calc(var(--bar-h) + 16px);
 }
-.attest-compact .attest-turns-h + .attest-turn {
+.tasdiq-compact .tasdiq-turns-h + .tasdiq-turn {
   margin-top: 18px;
 }
-.attest-compact .attest-turn > summary {
+.tasdiq-compact .tasdiq-turn > summary {
   flex-wrap: wrap;
   gap: 2px 12px;
   padding-block: 8px;
 }
-.attest-compact .attest-turn > summary h2 {
+.tasdiq-compact .tasdiq-turn > summary h2 {
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
   font: 500 13.5px var(--sans);
   color: var(--ink);
 }
-.attest-compact .attest-turn > summary code {
+.tasdiq-compact .tasdiq-turn > summary code {
   font: 500 12.5px var(--mono);
 }
-.attest-compact .attest-turn > summary .attest-status {
+.tasdiq-compact .tasdiq-turn > summary .tasdiq-status {
   font-size: 12.5px;
 }
-.attest-compact .attest-turn-b {
+.tasdiq-compact .tasdiq-turn-b {
   padding: 0 16px;
   /* Leaves a turn off the screen out of the layout, so a story with long values opens at once. */
   content-visibility: auto;
   contain-intrinsic-size: auto 480px;
 }
-.attest-compact .attest-turn-b > .attest-io {
+.tasdiq-compact .tasdiq-turn-b > .tasdiq-io {
   padding-top: 18px;
 }
-.attest-compact .attest-turn-b > :last-child:not(.attest-disc) {
+.tasdiq-compact .tasdiq-turn-b > :last-child:not(.tasdiq-disc) {
   border-bottom: 0;
 }
-.attest-compact .attest-turn-b > .attest-disc {
+.tasdiq-compact .tasdiq-turn-b > .tasdiq-disc {
   margin: 16px 0;
 }
-.attest-compact .attest-turn ~ .attest-ev-sec {
+.tasdiq-compact .tasdiq-turn ~ .tasdiq-ev-sec {
   margin-top: 12px;
 }
-.attest-compact .attest-corrections {
+.tasdiq-compact .tasdiq-corrections {
   display: grid;
   gap: 10px;
   margin: 0;
@@ -131,17 +131,17 @@
   list-style: none;
   font-size: 13px;
 }
-.attest-compact .attest-corrections p {
+.tasdiq-compact .tasdiq-corrections p {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.attest-compact .attest-corrections span {
+.tasdiq-compact .tasdiq-corrections span {
   font-size: 12.5px;
 }
 
 @media (max-width: 800px) {
-  .attest-compact .attest-io[data-expected='true'] {
+  .tasdiq-compact .tasdiq-io[data-expected='true'] {
     grid-template-columns: minmax(0, 1fr);
   }
 }

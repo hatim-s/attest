@@ -1,17 +1,17 @@
 import * as Effect from 'effect/Effect';
 import { createHash } from 'node:crypto';
 
-import { AGENT_PROTOCOL, EVAL_RUN_SCHEMA_ID, type AgentRequest } from '@attest/contracts';
-import { diffRuns, StoreError, type AttestStore, type StoredCaseExecution } from '@attest/core';
+import { AGENT_PROTOCOL, EVAL_RUN_SCHEMA_ID, type AgentRequest } from '@tasdiq/contracts';
+import { diffRuns, StoreError, type TasdiqStore, type StoredCaseExecution } from '@tasdiq/core';
 import {
   toStoredCaseExecution,
   type EvalArtifactWriter,
   type EvalBaselineAdapter,
   type EvalJUnitPayload,
   type EvalPersistenceAdapter,
-} from '@attest/runtime';
+} from '@tasdiq/runtime';
 
-import { redactTransportText } from '@attest/executor/invoke';
+import { redactTransportText } from '@tasdiq/executor/invoke';
 
 import { LocalError } from '../../errors/index.js';
 import { PROJECT_STORE_PATH } from '../../project/project-store-path.js';
@@ -23,7 +23,7 @@ import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 
 /** Binds immutable eval records and raw runner evidence to the existing SQLite run-store schema. */
 const createEvalPersistenceAdapter = (
-  store: AttestStore,
+  store: TasdiqStore,
   {
     cases,
     projectRoot,
@@ -54,7 +54,7 @@ const createEvalPersistenceAdapter = (
   return {
     createRun: (run) =>
       Effect.gen(function* () {
-        let labels: NonNullable<Parameters<AttestStore['runs']['createRun']>[0]['labels']> = {
+        let labels: NonNullable<Parameters<TasdiqStore['runs']['createRun']>[0]['labels']> = {
           kind: 'eval',
           snapshot_hash: run.snapshot_hash,
         };
@@ -73,7 +73,7 @@ const createEvalPersistenceAdapter = (
           labels = { ...labels, selection_selected: String(run.snapshot.selection.selected_cases) };
         }
 
-        let createdRun: Parameters<AttestStore['runs']['createRun']>[0] = {
+        let createdRun: Parameters<TasdiqStore['runs']['createRun']>[0] = {
           schemaId: EVAL_RUN_SCHEMA_ID,
           configHash: run.snapshot_hash,
           configJson: JSON.stringify(run),
@@ -147,7 +147,7 @@ const createEvalPersistenceAdapter = (
 };
 
 /** Uses the existing run-store diff engine after the candidate run has been fully recorded. */
-const createEvalBaselineAdapter = (store: AttestStore): EvalBaselineAdapter => ({
+const createEvalBaselineAdapter = (store: TasdiqStore): EvalBaselineAdapter => ({
   diffRuns: ({ baselineRunId, candidateRunId }) =>
     Effect.gen(function* () {
       return yield* diffRuns(store.runs, baselineRunId, candidateRunId);

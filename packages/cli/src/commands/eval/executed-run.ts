@@ -11,8 +11,8 @@ import {
   type FailingCaseList,
   type SampledCaseList,
   type SelectionResult,
-} from '@attest/contracts';
-import { toFailingCaseList } from '@attest/core';
+} from '@tasdiq/contracts';
+import { toFailingCaseList } from '@tasdiq/core';
 
 import type { SerializedCliFailure } from '../../errors/cli-error.js';
 

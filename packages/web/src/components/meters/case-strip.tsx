@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { CaseVerdict } from '@attest/core/records';
+import type { CaseVerdict } from '@tasdiq/core/records';
 import { VERDICT_WORDS } from '../marks/verdict-words.js';
 import { arrowIndex } from '../charts/compact/chart-keyboard.js';
 import './meters.css';
@@ -39,7 +39,7 @@ function CaseStrip({ records, label, total = records.length }: CaseStripProps) {
   return (
     <span
       ref={root}
-      className="attest-case-strip"
+      className="tasdiq-case-strip"
       role="group"
       aria-label={label}
       onFocus={() => {
@@ -55,7 +55,7 @@ function CaseStrip({ records, label, total = records.length }: CaseStripProps) {
     >
       {visible.map((record) => {
         const props = {
-          className: `attest-meter-mark ${record.verdict}`,
+          className: `tasdiq-meter-mark ${record.verdict}`,
           tabIndex: activeId === record.id ? 0 : -1,
           'aria-label': `${record.label}: ${VERDICT_WORDS[record.verdict]}${record.verdict === 'not-run' ? ', no recorded result' : ''}`,
           title: `${record.label}: ${VERDICT_WORDS[record.verdict]}`,
@@ -95,12 +95,12 @@ function CaseStrip({ records, label, total = records.length }: CaseStripProps) {
         );
       })}
       {records.length > 0 && (
-        <span className="attest-strip-key">
+        <span className="tasdiq-strip-key">
           {KEY_ORDER.flatMap((mark) =>
             visible.some((record) => record.verdict === mark)
               ? [
                   <span key={mark}>
-                    <i className={`attest-meter-mark ${mark}`} aria-hidden="true" />
+                    <i className={`tasdiq-meter-mark ${mark}`} aria-hidden="true" />
                     {VERDICT_WORDS[mark]}
                   </span>,
                 ]

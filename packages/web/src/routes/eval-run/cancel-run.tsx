@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { RunCancelOutcome, RunRecord } from '@attest/core/records';
+import type { RunCancelOutcome, RunRecord } from '@tasdiq/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { useCancelRun } from '../../api/queries/runs.js';
 import { ErrorNotice } from '../../components/errors/error-notice.js';
@@ -38,7 +38,7 @@ const CancelRun = ({ projectKey, run, evalCount }: CancelRunProps) => {
 
   if (outcome !== undefined)
     return (
-      <p className="attest-dim" role="status">
+      <p className="tasdiq-dim" role="status">
         {OUTCOME_MESSAGES[outcome]}
       </p>
     );
@@ -47,16 +47,16 @@ const CancelRun = ({ projectKey, run, evalCount }: CancelRunProps) => {
 
   if (cancelRun.isPending)
     return (
-      <button type="button" className="attest-btn-2" disabled>
+      <button type="button" className="tasdiq-btn-2" disabled>
         Cancelling...
       </button>
     );
 
   return (
-    <div className="attest-cancel">
+    <div className="tasdiq-cancel">
       {step === 'confirming' ? (
         <div
-          className="attest-confirm"
+          className="tasdiq-confirm"
           role="group"
           aria-label="Cancel this run?"
           onKeyDown={(event) => {
@@ -66,14 +66,14 @@ const CancelRun = ({ projectKey, run, evalCount }: CancelRunProps) => {
           <button
             ref={focusOnMount}
             type="button"
-            className="attest-btn-2"
+            className="tasdiq-btn-2"
             onClick={() => setStep('dismissed')}
           >
             Keep running
           </button>
           <button
             type="button"
-            className="attest-btn-danger"
+            className="tasdiq-btn-danger"
             onClick={() => cancelRun.mutate(undefined, { onError: () => setStep('dismissed') })}
           >
             Confirm cancel
@@ -83,7 +83,7 @@ const CancelRun = ({ projectKey, run, evalCount }: CancelRunProps) => {
         <button
           ref={step === 'dismissed' ? focusOnMount : undefined}
           type="button"
-          className="attest-btn-2"
+          className="tasdiq-btn-2"
           onClick={() => setStep('confirming')}
         >
           {label}

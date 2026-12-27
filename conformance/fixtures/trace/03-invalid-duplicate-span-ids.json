@@ -4,7 +4,7 @@
   "issue_paths": ["spans.1.span_id"],
   "json_schema_valid": true,
   "input": {
-    "schema": "attest.trace",
+    "schema": "tasdiq.trace",
     "trace_id": "trace-duplicate",
     "spans": [
       {

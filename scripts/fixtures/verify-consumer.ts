@@ -1,18 +1,18 @@
 import { Effect } from 'effect';
-import { createApiClient } from '@attest/api/client';
+import { createApiClient } from '@tasdiq/api/client';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { cliResultSchema, parseWithSchema } from '@attest/contracts';
-import { openStore, withStoreScope } from '@attest/local/store';
-import { startViewServer } from '@attest/local/view-server';
-import { invokeAgent, justBashIsolation } from '@attest/executor';
-import { createAgentRunner } from '@attest/client';
-import { collectArtifacts, serveCallbackRunner } from '@attest/client/node';
-import { createPiHandler } from '@attest/client/pi';
-import { executeResolvedEvalPlan } from '@attest/runtime';
-import { createSingleProjectCatalog, selectCases } from '@attest/core';
-import { dashboardHtml } from '@attest/web/embedded';
-import { runCli } from '@attest/cli';
+import { cliResultSchema, parseWithSchema } from '@tasdiq/contracts';
+import { openStore, withStoreScope } from '@tasdiq/local/store';
+import { startViewServer } from '@tasdiq/local/view-server';
+import { invokeAgent, justBashIsolation } from '@tasdiq/executor';
+import { createAgentRunner } from '@tasdiq/client';
+import { collectArtifacts, serveCallbackRunner } from '@tasdiq/client/node';
+import { createPiHandler } from '@tasdiq/client/pi';
+import { executeResolvedEvalPlan } from '@tasdiq/runtime';
+import { createSingleProjectCatalog, selectCases } from '@tasdiq/core';
+import { dashboardHtml } from '@tasdiq/web/embedded';
+import { runCli } from '@tasdiq/cli';
 
 assert(runCli instanceof Function);
 
@@ -71,7 +71,7 @@ assert.equal(parseWithSchema(cliResultSchema, {}).ok, false);
 assert.ok(dashboardHtml.includes('<html'));
 
 const schema: unknown = JSON.parse(
-  await readFile(new URL(import.meta.resolve('@attest/schemas/generated/project.json')), 'utf8'),
+  await readFile(new URL(import.meta.resolve('@tasdiq/schemas/generated/project.json')), 'utf8'),
 );
 
 assert.ok(schema && Object.hasOwn(schema, '$schema'));
@@ -94,7 +94,7 @@ await Effect.runPromise(
           const response = yield* Effect.promise(() => fetch(server.url));
           assert.equal(response.status, 200);
           assert.ok(
-            (yield* Effect.promise(() => response.text())).includes('window.__ATTEST_BOOTSTRAP__='),
+            (yield* Effect.promise(() => response.text())).includes('window.__TASDIQ_BOOTSTRAP__='),
           );
 
           const runs = yield* Effect.promise(() =>

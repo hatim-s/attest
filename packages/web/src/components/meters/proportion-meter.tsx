@@ -9,18 +9,18 @@ function ProportionMeter({ counts, label }: ProportionMeterProps) {
 
   return (
     <span
-      className="attest-meter"
+      className="tasdiq-meter"
       role="img"
       title={`${label}: ${countsLabel(counts)}. Rounded proportions of known counts.`}
       aria-label={`${label}: ${countsLabel(counts)}. Rounded proportions of known counts; failures and errors receive at least one mark.`}
     >
       {segments.flatMap(({ kind, slots }) =>
         Array.from({ length: slots }, (_, index) => (
-          <i key={`${kind}-${index}`} className={`attest-meter-mark ${kind}`} aria-hidden="true" />
+          <i key={`${kind}-${index}`} className={`tasdiq-meter-mark ${kind}`} aria-hidden="true" />
         )),
       )}
       {counts.notRun === null && !segments.every(({ slots }) => slots === 0) && (
-        <span className="attest-meter-unknown">
+        <span className="tasdiq-meter-unknown">
           ? <span>remainder unknown</span>
         </span>
       )}

@@ -7,7 +7,7 @@ const http = require('node:http');
 
 const { spawn } = require('node:child_process');
 
-const protocol = 'attest.agent-invocation';
+const protocol = 'tasdiq.agent-invocation';
 
 const outputChunkBytes = 64 * 1024;
 
@@ -36,7 +36,7 @@ const validTrace = () => {
   const timestamp = utcSecond();
 
   return {
-    schema: 'attest.trace',
+    schema: 'tasdiq.trace',
     trace_id: 'fixture-trace',
     spans: [
       {
@@ -53,7 +53,7 @@ const validTrace = () => {
 };
 
 const malformedTrace = () => ({
-  schema: 'attest.trace',
+  schema: 'tasdiq.trace',
   trace_id: 'fixture-trace',
   spans: [
     {
@@ -114,7 +114,7 @@ const behaviors = {
   hang: () => {},
   'malformed-json': (_request, response) => {
     response.setHeader('content-type', 'application/json');
-    response.end('{"protocol":"attest.agent-invocation","output":');
+    response.end('{"protocol":"tasdiq.agent-invocation","output":');
   },
   'huge-output': async (_request, response) => {
     response.setHeader('content-type', 'application/json');

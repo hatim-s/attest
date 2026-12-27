@@ -18,7 +18,7 @@ const metricRequest = {
       content: 'export const answer = 42;\n',
     },
   ],
-  artifact_dir: '/tmp/attest-metric-abc123',
+  artifact_dir: '/tmp/tasdiq-metric-abc123',
 };
 
 describe('metric schemas', () => {
@@ -90,7 +90,7 @@ describe('metric schemas', () => {
           filter: {
             kind: 'tool',
             status: 'ok',
-            attributes: { 'attest.step.index': 1 },
+            attributes: { 'tasdiq.step.index': 1 },
           },
           count: 1,
           order: ['tool.search'],

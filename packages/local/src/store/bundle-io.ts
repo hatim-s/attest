@@ -12,7 +12,7 @@ import {
   verifyBundleLines,
   type BundleLine,
   type RunStore,
-} from '@attest/core';
+} from '@tasdiq/core';
 import { storeCall, storeDecode } from './internal/store-effect.js';
 import { withReadCleanup } from './internal/read-cleanup.js';
 

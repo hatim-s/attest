@@ -6,7 +6,7 @@ import {
   readJsonPointer,
   type JsonValue,
   type StreamFormat,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { extractRemoteError } from '../../internal/remote-error.js';
 import type { TerminalExtractor } from './stream-terminal.js';

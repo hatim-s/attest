@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { projectManifestSchema } from '@attest/contracts';
+import { projectManifestSchema } from '@tasdiq/contracts';
 
 import { PROJECT_MANIFEST_FILE } from './discover-project.js';
 import { ProjectLoadError } from './project-errors.js';

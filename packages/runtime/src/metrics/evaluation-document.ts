@@ -1,4 +1,4 @@
-import type { JsonValue, MetricRequest, Trace } from '@attest/contracts';
+import type { JsonValue, MetricRequest, Trace } from '@tasdiq/contracts';
 
 import type { CompletedMetricContext } from './metric-evaluation.js';
 import { parsePathSegments, type PathSegment } from './internal/path.js';

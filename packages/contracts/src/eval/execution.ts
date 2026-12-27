@@ -16,7 +16,7 @@ const caseOutcomeSchema = Schema.Literals([
 
 /**
  * Every way a case can end before it has an evaluable envelope. All but `case_runner_failed`, which
- * means that Attest could not run the case, come from the agent invocation
+ * means that Tasdiq could not run the case, come from the agent invocation
  * (docs/specs/agent-contract.md, execution semantics). The store persists these values verbatim,
  * so they are append-only within a contract version.
  */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Trace } from '@attest/contracts';
+import type { Trace } from '@tasdiq/contracts';
 
 import type { JudgeRequest } from '../judge-client.js';
 import { buildJudgePrompt, summarizeTraceForJudge } from '../rubric-prompt.js';
@@ -18,7 +18,7 @@ const request: JudgeRequest = {
 
 /** Creates a trace with predictable durations while avoiding payload evidence. */
 const createTrace = (spanCount: number): Trace => ({
-  schema: 'attest.trace',
+  schema: 'tasdiq.trace',
   trace_id: 'trace-1',
   spans: Array.from({ length: spanCount }, (_, index) => ({
     span_id: `span-${index}`,

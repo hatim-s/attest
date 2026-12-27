@@ -5,7 +5,7 @@ type StatusTone = 'failing' | 'passing' | 'skipped' | 'running' | 'stopped' | 'r
  * prints the words next to it.
  */
 const StatusMark = ({ tone }: { tone: StatusTone }) => (
-  <i className="attest-mark" data-tone={tone} aria-hidden="true" />
+  <i className="tasdiq-mark" data-tone={tone} aria-hidden="true" />
 );
 
 export { StatusMark, type StatusTone };

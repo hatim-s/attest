@@ -1,5 +1,5 @@
 import { createDashboardSource } from '../api/dashboard-source.js';
-import type { ProjectRecord, RunRecord } from '@attest/core/records';
+import type { ProjectRecord, RunRecord } from '@tasdiq/core/records';
 import { QueryClient } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { expect, it } from 'vitest';
@@ -7,7 +7,7 @@ import { createDashboardRouter } from '../router.js';
 
 const run: RunRecord = {
   id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
-  schemaId: 'attest.project',
+  schemaId: 'tasdiq.project',
   configHash: 'hash',
   configJson: '{}',
   createdAt: '2026-10-18T00:00:00.000Z',

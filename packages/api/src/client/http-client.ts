@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
-import { parseWithSchema } from '@attest/contracts';
-import type { PageQuery, RunStartRequest } from '@attest/core/records';
+import { parseWithSchema } from '@tasdiq/contracts';
+import type { PageQuery, RunStartRequest } from '@tasdiq/core/records';
 import type { ApiCapabilities } from '../contract/bootstrap.js';
 import { apiErrorEnvelopeSchema } from '../contract/errors.js';
 import { apiResponses } from '../contract/responses.js';
@@ -98,7 +98,7 @@ const createHttpClient = (
             : new ApiError(
                 response.status,
                 'INVALID_RESPONSE',
-                `Attest API request failed (${response.status}).`,
+                `Tasdiq API request failed (${response.status}).`,
               ),
         );
       }

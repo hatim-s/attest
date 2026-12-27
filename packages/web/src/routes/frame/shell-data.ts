@@ -1,6 +1,6 @@
 import type { UseQueryResult } from '@tanstack/react-query';
-import type { ProjectOverviewList } from '@attest/api/contract';
-import type { EvalPage } from '@attest/core/records';
+import type { ProjectOverviewList } from '@tasdiq/api/contract';
+import type { EvalPage } from '@tasdiq/core/records';
 import type {
   NavigationData,
   RecentLabel,

@@ -12,7 +12,7 @@ import {
   type Artifact,
   type JsonValue,
   type Trace,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { ClientCleanup, ClientCleanupError, withCleanup } from './lifetime.js';
 import { deliverCompletion, type DeliveryOutcome } from './deliver-completion.js';
@@ -36,7 +36,7 @@ type HandlerResult = HandlerOutcome & {
 };
 
 type HandlerContext = {
-  /** Aborts when the runner closes. Attest has no remote cancellation in v1. */
+  /** Aborts when the runner closes. Tasdiq has no remote cancellation in v1. */
   signal: AbortSignal;
 };
 
@@ -96,7 +96,7 @@ type AgentRunner = {
 
 const reportToStderr = (failure: RunnerFailure): void => {
   console.error(
-    `[attest-client] ${failure.kind} run=${failure.runId} case=${failure.caseId}: ${failure.message}`,
+    `[tasdiq-client] ${failure.kind} run=${failure.runId} case=${failure.caseId}: ${failure.message}`,
   );
 };
 
@@ -110,10 +110,10 @@ const parseTrigger = (text: string): ReturnType<typeof parseAgentRequest> | unde
 };
 
 /**
- * Creates a runner that accepts `attest.agent-invocation` triggers carrying a `callback`, answers
- * 202 at once, runs the handler in the background and posts an `attest.agent-completion` to the
+ * Creates a runner that accepts `tasdiq.agent-invocation` triggers carrying a `callback`, answers
+ * 202 at once, runs the handler in the background and posts an `tasdiq.agent-completion` to the
  * callback URL. A typed handler failure becomes an error completion with code `handler_failed`; a result
- * that fails the completion schema becomes one with code `invalid_completion`, so attest always
+ * that fails the completion schema becomes one with code `invalid_completion`, so tasdiq always
  * hears back instead of waiting for its attempt timeout.
  */
 const createAgentRunner = ({

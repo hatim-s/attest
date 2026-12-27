@@ -3,13 +3,13 @@ import {
   reportRunStoreHistory,
   type RunHistoryNotice,
 } from '../run/reconcile-interrupted-runs.js';
-import { tryPromiseClassify } from '@attest/contracts';
+import { tryPromiseClassify } from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 import { stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-import { createSingleProjectCatalog, type RunControl, type ProjectCatalog } from '@attest/core';
-import { dashboardHtml } from '@attest/web/embedded';
+import { createSingleProjectCatalog, type RunControl, type ProjectCatalog } from '@tasdiq/core';
+import { dashboardHtml } from '@tasdiq/web/embedded';
 
 import {
   locateRunStore,
@@ -97,17 +97,17 @@ const openViewCatalog = Effect.fn('openViewCatalog')(function* (
 
 /**
  * The CLI serving the dashboard, so runs it starts use the same version and runtime. `argv[1]`
- * is the script the runtime executes; through the `attest` bin link it is that link, which
+ * is the script the runtime executes; through the `tasdiq` bin link it is that link, which
  * `stat` follows. The runtime's own flags, such as `--import`, come first so the child loads what
  * the server loaded. A program that embeds `runCli` is `argv[1]` itself, so that program is what
- * runs. Only when `argv[1]` is not a file (a compiled binary) is `attest` taken from PATH.
+ * runs. Only when `argv[1]` is not a file (a compiled binary) is `tasdiq` taken from PATH.
  */
 const resolveCliCommand = Effect.fn('resolveCliCommand')(function* () {
   const script = process.argv[1];
 
   return script !== undefined && (yield* isFile(script))
     ? { command: process.execPath, args: [...process.execArgv, script] }
-    : { command: 'attest', args: [] };
+    : { command: 'tasdiq', args: [] };
 });
 
 /** Starts the loopback dashboard and owns abort-driven shutdown. */

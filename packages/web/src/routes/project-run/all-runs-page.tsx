@@ -1,6 +1,6 @@
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import type { RunRecord } from '@attest/core/records';
+import type { RunRecord } from '@tasdiq/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { useLiveProjectOverview } from '../../api/live-updates.js';
 import { projectRunsQueryOptions } from '../../api/queries/runs.js';
@@ -24,7 +24,7 @@ const RunResult = ({ run }: { run: RunRecord }) => {
 
   const passed = run.summary?.passedCases === run.summary?.totalCases;
 
-  return <span className={passed ? undefined : 'attest-hot'}>{result}</span>;
+  return <span className={passed ? undefined : 'tasdiq-hot'}>{result}</span>;
 };
 
 /** Every run of the project across its evals, newest first, a page at a time. */
@@ -39,17 +39,17 @@ const AllRunsPage = () => {
 
   return (
     <>
-      <div className="attest-page-head">
-        <div className="attest-page-title">
+      <div className="tasdiq-page-head">
+        <div className="tasdiq-page-title">
           <h1>All runs</h1>
         </div>
-        <div className="attest-page-end">
+        <div className="tasdiq-page-end">
           <NewRunButton projectKey={projectKey} />
         </div>
       </div>
       {runs.data === undefined ? (
         runs.error === null ? (
-          <p className="attest-loading" role="status">
+          <p className="tasdiq-loading" role="status">
             Loading runs...
           </p>
         ) : (
@@ -62,13 +62,13 @@ const AllRunsPage = () => {
       ) : rows.length === 0 ? (
         <FirstSteps projectKey={projectKey} />
       ) : (
-        <section className="attest-card" aria-label="Runs, newest first">
-          <table className="attest-table">
+        <section className="tasdiq-card" aria-label="Runs, newest first">
+          <table className="tasdiq-table">
             <thead>
               <tr>
                 <th scope="col">Run</th>
                 <th scope="col">Result</th>
-                <th scope="col" className="attest-hide-narrow">
+                <th scope="col" className="tasdiq-hide-narrow">
                   Branch
                 </th>
                 <th scope="col">Started</th>
@@ -80,7 +80,7 @@ const AllRunsPage = () => {
                   <td>
                     <Link
                       {...ROW_LINK}
-                      className="attest-rowlink attest-mono"
+                      className="tasdiq-rowlink tasdiq-mono"
                       to="/projects/$projectKey/runs/$runId"
                       params={{ projectKey, runId: run.id }}
                       title={run.id}
@@ -91,19 +91,19 @@ const AllRunsPage = () => {
                   <td>
                     <RunResult run={run} />
                   </td>
-                  <td className="attest-dim attest-hide-narrow">
+                  <td className="tasdiq-dim tasdiq-hide-narrow">
                     {run.gitBranch !== undefined && <code>{run.gitBranch}</code>}
                   </td>
-                  <td className="attest-nw attest-dim">{formatStarted(run.createdAt)}</td>
+                  <td className="tasdiq-nw tasdiq-dim">{formatStarted(run.createdAt)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           {runs.hasNextPage && (
-            <div className="attest-card-foot">
+            <div className="tasdiq-card-foot">
               <button
                 type="button"
-                className="attest-mini-btn"
+                className="tasdiq-mini-btn"
                 disabled={runs.isFetchingNextPage}
                 onClick={() => void runs.fetchNextPage()}
               >

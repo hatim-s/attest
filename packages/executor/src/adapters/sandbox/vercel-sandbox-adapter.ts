@@ -4,7 +4,7 @@ import {
   ownOperation,
   EnvironmentCleanupError,
 } from '../../isolation/operation.js';
-import { parseWithSchemaSync, tryOwned } from '@attest/contracts';
+import { parseWithSchemaSync, tryOwned } from '@tasdiq/contracts';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
@@ -15,7 +15,7 @@ import {
   NATIVE_CLI_JSON_HINT,
   parseCliOutput,
 } from '../../internal/cli-mapping.js';
-import type { AgentRequest, VercelSandbox } from '@attest/contracts';
+import type { AgentRequest, VercelSandbox } from '@tasdiq/contracts';
 
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import { startTimer } from '../../internal/elapsed.js';
@@ -40,7 +40,7 @@ import type {
   VercelSandboxSdk,
 } from './types.js';
 
-const INTERNAL_ROOT = '/vercel/sandbox/.attest';
+const INTERNAL_ROOT = '/vercel/sandbox/.tasdiq';
 
 const REQUEST_PATH = `${INTERNAL_ROOT}/request.json`;
 
@@ -50,7 +50,7 @@ const STDIN_WRAPPER = 'exec "$@" < "$0"';
 class SandboxAttemptCleanupDiagnostics extends Context.Service<
   SandboxAttemptCleanupDiagnostics,
   { cause: Cause.Cause<never> }
->()('attest/SandboxAttemptCleanupDiagnostics') {}
+>()('tasdiq/SandboxAttemptCleanupDiagnostics') {}
 
 /** Runs one command attempt inside an already prepared case-scoped sandbox. */
 const invokeSandboxAttempt = Effect.fn('invokeSandboxAttempt')(function* (

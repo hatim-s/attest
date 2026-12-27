@@ -156,7 +156,7 @@ for (const code of [
   "import { Schema as S } from 'effect'; S.toStandardSchemaV1(S.String);",
   "import { Schema as S } from 'effect'; const S2 = { decodeUnknownSync: (x: string) => x }; S2.decodeUnknownSync('x');",
   "import { Schema as S } from 'effect'; function use(S: { decodeSync(): void }) { S.decodeSync(); }",
-  "import { parseWithSchema, parseWithSchemaEffect, parseWithSchemaSync } from '@attest/contracts';",
+  "import { parseWithSchema, parseWithSchemaEffect, parseWithSchemaSync } from '@tasdiq/contracts';",
   "export { decodeTo, decode, toStandardSchemaV1 } from 'effect/Schema';",
   "export type * from 'effect/Schema';",
   "import type { decodeUnknownSync } from 'effect/Schema';",

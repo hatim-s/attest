@@ -1,4 +1,4 @@
-import { agentResourceSchema, commandRequestSchema, parseWithSchema } from '@attest/contracts';
+import { agentResourceSchema, commandRequestSchema, parseWithSchema } from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
 
@@ -91,7 +91,7 @@ describe('environment variable names', () => {
 
   it('refuses a pasted secret in an agent file and a JSON request without repeating it', () => {
     const agent = parseWithSchema(agentResourceSchema, {
-      schema: 'attest.agent',
+      schema: 'tasdiq.agent',
       id: 'a',
       name: 'A',
       transport: {
@@ -103,7 +103,7 @@ describe('environment variable names', () => {
     });
 
     const request = parseWithSchema(commandRequestSchema, {
-      schema: 'attest.command-request',
+      schema: 'tasdiq.command-request',
       command: 'agent.import',
       source: 'a.curl',
       source_type: 'curl',

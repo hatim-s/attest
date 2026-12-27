@@ -60,7 +60,7 @@ describe('recent navigation persistence', () => {
   it('isolates malformed entries and retains twenty unique valid identities in order', () => {
     const storage = memoryStorage();
     storage.setItem(
-      'attest-recents',
+      'tasdiq-recents',
       JSON.stringify([
         null,
         run('a'),
@@ -150,7 +150,7 @@ describe('recent navigation persistence', () => {
     const storage = memoryStorage();
     const supplied = { ...run('1'), payload: 'secret', label: 'private', href: 'https://private' };
     recordRecent(storage, [], supplied);
-    expect(storage.getItem('attest-recents')).toBe(JSON.stringify([run('1')]));
+    expect(storage.getItem('tasdiq-recents')).toBe(JSON.stringify([run('1')]));
   });
 
   it('rejects malformed, oversized, extra-field and unbounded stored data', () => {
@@ -164,18 +164,18 @@ describe('recent navigation persistence', () => {
       JSON.stringify(Array.from({ length: 101 }, (_, i) => run(String(i)))),
       JSON.stringify([run('1')]) + ' '.repeat(160000),
     ]) {
-      storage.setItem('attest-recents', invalid);
+      storage.setItem('tasdiq-recents', invalid);
       expect(readRecents(storage)).toEqual([]);
     }
 
-    storage.setItem('attest-recents', JSON.stringify([run('1'), run('1')]));
+    storage.setItem('tasdiq-recents', JSON.stringify([run('1'), run('1')]));
     expect(readRecents(storage)).toEqual([run('1')]);
   });
 
   it('ignores invalid new identities and preserves valid prior history at the write boundary', () => {
     const storage = memoryStorage();
     const prior = [run('valid')];
-    storage.setItem('attest-recents', JSON.stringify(prior));
+    storage.setItem('tasdiq-recents', JSON.stringify(prior));
 
     for (const id of ['', '   ', 'x'.repeat(257)]) {
       for (const target of [
@@ -228,7 +228,7 @@ describe('recent navigation persistence', () => {
 
     let recents: RecentTarget[] = [projectRun, run('old')];
     const storage = memoryStorage();
-    storage.setItem('attest-recents', JSON.stringify(recents));
+    storage.setItem('tasdiq-recents', JSON.stringify(recents));
 
     for (let i = 0; i < 10; i++)
       recents = recordRecent(storage, recents, { ...run(String(i)), evalId: 'other' });
@@ -279,7 +279,7 @@ describe('theme preference', () => {
       expect(readTheme(storage)).toBe(mode);
     }
 
-    storage.setItem('attest-theme', 'sepia');
+    storage.setItem('tasdiq-theme', 'sepia');
     expect(readTheme(storage)).toBe('system');
   });
 

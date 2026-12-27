@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import type { ProjectOverviewEntry } from '@attest/api/contract';
+import type { ProjectOverviewEntry } from '@tasdiq/api/contract';
 import { StatusMark } from '../../components/marks/status-mark.js';
 import { formatStarted } from '../../lib/format.js';
 import { projectStatus } from './directory-status.js';
@@ -20,14 +20,14 @@ const DirectoryRow = ({ entry }: { entry: ProjectOverviewEntry }) => {
     return (
       <tr>
         <td>
-          <span className="attest-rowlink" title={entry.project.root}>
+          <span className="tasdiq-rowlink" title={entry.project.root}>
             {entry.project.name}
           </span>
         </td>
-        <td colSpan={3} className="attest-hot">
+        <td colSpan={3} className="tasdiq-hot">
           {entry.error.message}
         </td>
-        <td className="attest-go" />
+        <td className="tasdiq-go" />
       </tr>
     );
   }
@@ -40,7 +40,7 @@ const DirectoryRow = ({ entry }: { entry: ProjectOverviewEntry }) => {
       <td>
         <Link
           {...ROW_LINK}
-          className="attest-rowlink"
+          className="tasdiq-rowlink"
           to="/projects/$projectKey"
           params={{ projectKey: entry.project.key }}
           title={entry.project.root}
@@ -48,20 +48,20 @@ const DirectoryRow = ({ entry }: { entry: ProjectOverviewEntry }) => {
           {entry.project.name}
         </Link>
       </td>
-      <td className="attest-num attest-hide-narrow">
+      <td className="tasdiq-num tasdiq-hide-narrow">
         {evals.items.length}
         {evals.nextCursor === undefined ? '' : '+'}
       </td>
-      <td className="attest-nw">
-        <span className="attest-status" data-tone={status.tone}>
+      <td className="tasdiq-nw">
+        <span className="tasdiq-status" data-tone={status.tone}>
           {status.tone !== 'none' && <StatusMark tone={status.tone} />}
           {status.text}
         </span>
       </td>
-      <td className="attest-nw attest-dim attest-hide-narrow">
+      <td className="tasdiq-nw tasdiq-dim tasdiq-hide-narrow">
         {lastRunAt === null ? '' : formatStarted(lastRunAt)}
       </td>
-      <td className="attest-go" aria-hidden="true">
+      <td className="tasdiq-go" aria-hidden="true">
         <Chevron />
       </td>
     </tr>

@@ -1,17 +1,17 @@
-import { isString } from '@attest/contracts';
+import { isString } from '@tasdiq/contracts';
 import { createServer } from 'node:http';
 
 type ReceivedCompletion = { authorization: string | undefined; body: string };
 
 type CompletionReceiver = {
-  /** Origin plus the attest completion path, ready to use as `callback.url`. */
+  /** Origin plus the tasdiq completion path, ready to use as `callback.url`. */
   url: string;
   received: ReceivedCompletion[];
   close: () => Promise<void>;
 };
 
 /**
- * Stands in for attest's completion receiver. It answers with `statuses` in order, then 202, and
+ * Stands in for tasdiq's completion receiver. It answers with `statuses` in order, then 202, and
  * records every request so tests can assert retries and the bearer token.
  */
 const startCompletionReceiver = async (statuses: number[] = []): Promise<CompletionReceiver> => {
@@ -36,7 +36,7 @@ const startCompletionReceiver = async (statuses: number[] = []): Promise<Complet
   const port = address === null || isString(address) ? 0 : address.port;
 
   return {
-    url: `http://127.0.0.1:${String(port)}/attest/completions/run/case`,
+    url: `http://127.0.0.1:${String(port)}/tasdiq/completions/run/case`,
     received,
     close: () =>
       new Promise<void>((resolve) => {

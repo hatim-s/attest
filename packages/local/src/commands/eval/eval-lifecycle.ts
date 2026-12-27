@@ -3,7 +3,7 @@ import { recoverOrdinary } from '../agent/adapter/lifecycle-cause.js';
 import * as Effect from 'effect/Effect';
 import { isAbsolute, resolve } from 'node:path';
 
-import type { ContractWarning, EvalRun, EvalEvent } from '@attest/contracts';
+import type { ContractWarning, EvalRun, EvalEvent } from '@tasdiq/contracts';
 
 import { LocalError } from '../../errors/index.js';
 import { isProjectPath, resolveContainedPath } from '../../project/project-path.js';
@@ -126,7 +126,7 @@ type CasePhaseRequest = {
   context: CaseHookContext;
   /** Prepared worker directory; hooks run in the project root when workers are not configured. */
   directory: string | undefined;
-  /** Case outcome exposed to after-phase hooks as ATTEST_CASE_OUTCOME. */
+  /** Case outcome exposed to after-phase hooks as TASDIQ_CASE_OUTCOME. */
   outcome?: string;
   signal?: AbortSignal;
   onWarning?: (warning: ContractWarning) => void;
@@ -140,7 +140,7 @@ const createEvalLifecycle = (
   secrets: Effect.Effect<readonly string[]>,
 ) => {
   const config = run.effective_command.resolved.execution;
-  const runEnvironment = { ATTEST_PROJECT_ROOT: projectRoot, ATTEST_RUN_ID: run.run_id };
+  const runEnvironment = { TASDIQ_PROJECT_ROOT: projectRoot, TASDIQ_RUN_ID: run.run_id };
   let cleanupConfirmed = true;
 
   /** Runs one argv-only hook with an isolated environment and bounded process cleanup. */
@@ -184,17 +184,17 @@ const createEvalLifecycle = (
   ): Effect.Effect<void, Error> => {
     const environment: Parameters<typeof runHook>[0]['environment'] = {
       ...runEnvironment,
-      ATTEST_CASE_ID: request.context.case_id,
-      ATTEST_TEST_ID: request.context.test_id,
-      ATTEST_WORKER_INDEX: String(request.context.worker_index),
+      TASDIQ_CASE_ID: request.context.case_id,
+      TASDIQ_TEST_ID: request.context.test_id,
+      TASDIQ_WORKER_INDEX: String(request.context.worker_index),
     };
 
     if (request.directory !== undefined) {
-      environment.ATTEST_WORKER_DIRECTORY = request.directory;
+      environment.TASDIQ_WORKER_DIRECTORY = request.directory;
     }
 
     if (request.outcome !== undefined) {
-      environment.ATTEST_CASE_OUTCOME = request.outcome;
+      environment.TASDIQ_CASE_OUTCOME = request.outcome;
     }
 
     return runHook({
@@ -239,8 +239,8 @@ const createEvalLifecycle = (
         cwd: projectRoot,
         environment: {
           ...runEnvironment,
-          ATTEST_RUN_STATUS: status,
-          ATTEST_RUN_SUMMARY: JSON.stringify(summary),
+          TASDIQ_RUN_STATUS: status,
+          TASDIQ_RUN_SUMMARY: JSON.stringify(summary),
         },
         phase: 'after_run',
       }),

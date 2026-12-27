@@ -1,8 +1,8 @@
 import * as Console from 'effect/Console';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import { LATEST_RUN, type EvalCancelRequest, type EvalCancelResult } from '@attest/contracts';
-import type { RunStatus } from '@attest/core';
+import { LATEST_RUN, type EvalCancelRequest, type EvalCancelResult } from '@tasdiq/contracts';
+import type { RunStatus } from '@tasdiq/core';
 import { signalRegisteredEvalRun } from '../commands/eval/eval-cancellation.js';
 import { withReadonlyRunStoreFile } from '../commands/run-store/readonly-run-store.js';
 import { findNewestRun } from '../commands/run-store/resolve-run.js';
@@ -58,7 +58,7 @@ const cancelRun = Effect.fn('cancelRun')(function* (
     return yield* Effect.fail(
       new LocalError('run_failed', `Could not confirm the owner of run ${runId}.`, {
         path: '/run_id',
-        hint: `Run \`attest show run ${runId}\` to check its status and inspect .attest/eval-runs for its owner.`,
+        hint: `Run \`tasdiq show run ${runId}\` to check its status and inspect .tasdiq/eval-runs for its owner.`,
       }),
     );
   }

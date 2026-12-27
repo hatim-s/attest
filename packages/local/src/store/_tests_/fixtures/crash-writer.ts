@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { withStoreScope } from '../../internal/store-scope.js';
-import { AGENT_PROTOCOL } from '@attest/contracts';
+import { AGENT_PROTOCOL } from '@tasdiq/contracts';
 
 import { openStore } from '../../run-store.js';
 
@@ -16,7 +16,7 @@ await Effect.runPromiseExit(
       const store = (yield* openStore(databasePath, owner)).runs;
 
       const run = yield* store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'crash',
         configJson: '{}',
       });

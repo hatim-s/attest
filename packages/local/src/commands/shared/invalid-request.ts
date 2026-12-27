@@ -10,7 +10,7 @@ import {
   toJsonPointer,
   type JsonValue,
   type SchemaDiagnostic,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
 import { LocalError, type CallerPath } from '../../errors/index.js';
@@ -151,8 +151,8 @@ const invalidRequest = (request: RejectedRequest): LocalError => {
 
   const fallback =
     source === undefined
-      ? `Run \`attest help ${command.replaceAll('.', ' ')}\` to see what it takes.`
-      : `Run \`attest schema print ${COMMAND_REQUEST_SCHEMA_ID}\` to see the fields.`;
+      ? `Run \`tasdiq help ${command.replaceAll('.', ' ')}\` to see what it takes.`
+      : `Run \`tasdiq schema print ${COMMAND_REQUEST_SCHEMA_ID}\` to see the fields.`;
 
   const place = first === undefined ? undefined : toJsonPointer(first.path);
 

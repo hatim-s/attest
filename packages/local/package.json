@@ -1,5 +1,5 @@
 {
-  "name": "@attest/local",
+  "name": "@tasdiq/local",
   "version": "0.1.0-alpha.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -55,16 +55,16 @@
     }
   },
   "dependencies": {
-    "@attest/contracts": "workspace:*",
-    "@attest/core": "workspace:*",
-    "@attest/runtime": "workspace:*",
-    "@attest/web": "workspace:*",
+    "@tasdiq/contracts": "workspace:*",
+    "@tasdiq/core": "workspace:*",
+    "@tasdiq/runtime": "workspace:*",
+    "@tasdiq/web": "workspace:*",
     "@hono/node-server": "^2.1.0",
     "hono": "^4.13.0",
     "kysely": "^0.29.4",
     "ulid": "^3.0.2",
-    "@attest/executor": "workspace:*",
-    "@attest/api": "workspace:*"
+    "@tasdiq/executor": "workspace:*",
+    "@tasdiq/api": "workspace:*"
   },
   "scripts": {
     "build": "effect-tsgo tsc@7.0.2 --build tsconfig.build.json",

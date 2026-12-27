@@ -1,5 +1,5 @@
 /**
- * End-to-end wall-clock benchmark for `attest eval run`.
+ * End-to-end wall-clock benchmark for `tasdiq eval run`.
  *
  * Builds a throwaway project in a temp dir with one `/bin/echo` agent and three
  * assertion metrics, then times the built CLI. Prints one JSON object on stdout
@@ -27,7 +27,7 @@ const AGENT_OUTPUT = 'ok';
 // The cheapest valid native agent: one exec, no interpreter, fixed response.
 const AGENT_ARGV = [
   '/bin/echo',
-  JSON.stringify({ protocol: 'attest.agent-invocation', output: AGENT_OUTPUT }),
+  JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: AGENT_OUTPUT }),
 ];
 
 const METRICS: ReadonlyArray<{ readonly id: string; readonly flags: readonly string[] }> = [
@@ -53,7 +53,7 @@ type CliRun = {
   readonly stderr: string;
 };
 
-/** Where CLI calls run: the project directory and an environment whose `ATTEST_HOME` is private. */
+/** Where CLI calls run: the project directory and an environment whose `TASDIQ_HOME` is private. */
 type CliContext = { readonly cwd: string; readonly env: NodeJS.ProcessEnv };
 
 type EvalEvent = typeof evalEventSchema.Type;
@@ -94,7 +94,7 @@ async function runCliOk(args: readonly string[], context: CliContext): Promise<C
   const run = await runCli(args, context);
 
   if (run.status !== 0)
-    throw new Error(`attest ${args.join(' ')} exited ${run.status}\n${run.stderr}${run.stdout}`);
+    throw new Error(`tasdiq ${args.join(' ')} exited ${run.status}\n${run.stderr}${run.stdout}`);
 
   return run;
 }
@@ -163,7 +163,7 @@ async function timeEval(
   cases: number,
   concurrency: string | undefined,
 ): Promise<TimedEval> {
-  rmSync(join(context.cwd, '.attest'), { recursive: true, force: true });
+  rmSync(join(context.cwd, '.tasdiq'), { recursive: true, force: true });
   const extra = concurrency === undefined ? [] : ['--concurrency', concurrency];
 
   const run = await runCli(
@@ -242,10 +242,10 @@ async function main(): Promise<void> {
     throw new Error('--cases and --runs must be positive integers');
   }
 
-  const root = mkdtempSync(join(tmpdir(), 'attest-bench-'));
+  const root = mkdtempSync(join(tmpdir(), 'tasdiq-bench-'));
   cleanUpOnSignal(root);
-  // A private ATTEST_HOME keeps `project init` out of the user's global project registry.
-  const env = { ...process.env, NODE_NO_WARNINGS: '1', ATTEST_HOME: join(root, 'home') };
+  // A private TASDIQ_HOME keeps `project init` out of the user's global project registry.
+  const env = { ...process.env, NODE_NO_WARNINGS: '1', TASDIQ_HOME: join(root, 'home') };
 
   try {
     const mainProject = { cwd: join(root, 'main'), env };
@@ -275,7 +275,7 @@ async function main(): Promise<void> {
     const perCase = (ms: number) => Math.round((ms / cases) * 100) / 100;
 
     const report = {
-      schema: 'attest.bench-eval',
+      schema: 'tasdiq.bench-eval',
       node: spawnSync('node', ['--version'], { encoding: 'utf8' }).stdout.trim(),
       platform: `${process.platform}-${process.arch}`,
       cases,
@@ -299,7 +299,7 @@ async function main(): Promise<void> {
       `${name.padEnd(22)}${String(s.min_ms).padStart(9)}${String(s.median_ms).padStart(11)}\n`;
 
     process.stderr.write(
-      `attest eval bench: ${cases} cases, ${runs} runs, concurrency ${String(report.concurrency)} (${report.concurrency_source})\n` +
+      `tasdiq eval bench: ${cases} cases, ${runs} runs, concurrency ${String(report.concurrency)} (${report.concurrency_source})\n` +
         `${'measure'.padEnd(22)}${'min ms'.padStart(9)}${'median ms'.padStart(11)}\n` +
         row('--help', help) +
         row('eval, 1 case', oneCase) +

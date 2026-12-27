@@ -27,13 +27,13 @@ const MoreRows = (props: MoreRowsProps) => {
   if (!read.hasNextPage && matching <= limit) return null;
 
   return (
-    <div className="attest-foot-row" role="status">
+    <div className="tasdiq-foot-row" role="status">
       {read.isFetchNextPageError ? (
         <>
           <span>Could not load the remaining cases.</span>
           <button
             type="button"
-            className="attest-mini-btn"
+            className="tasdiq-mini-btn"
             onClick={() => void read.fetchNextPage()}
           >
             Try again
@@ -43,7 +43,7 @@ const MoreRows = (props: MoreRowsProps) => {
         (matching > limit || !filtering) && (
           <button
             type="button"
-            className="attest-mini-btn"
+            className="tasdiq-mini-btn"
             disabled={read.isFetchingNextPage}
             onClick={onMore}
           >
@@ -51,7 +51,7 @@ const MoreRows = (props: MoreRowsProps) => {
           </button>
         )
       )}
-      <span className="attest-dim">
+      <span className="tasdiq-dim">
         {filtering && read.hasNextPage
           ? `Searched ${loaded}${total === undefined ? '' : ` of ${total}`} cases so far.`
           : total === undefined

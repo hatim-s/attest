@@ -22,10 +22,10 @@ afterEach(async () => {
 });
 
 it('retains failed read cleanup when a writer acquires the post-read lock', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-load-command-cleanup-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-load-command-cleanup-'));
   temporaryDirectories.push(root);
   await writeFixtureProject(root);
-  const probe = await open(join(root, 'attest.project.json'), 'r');
+  const probe = await open(join(root, 'tasdiq.project.json'), 'r');
   // SAFETY: This is the prototype of the real descriptor used by the loader below.
   const prototype = Object.getPrototypeOf(probe) as Pick<FileHandle, 'readFile'>;
   await probe.close();

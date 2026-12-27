@@ -1,4 +1,4 @@
-import type { RawExcerpt } from '@attest/contracts';
+import type { RawExcerpt } from '@tasdiq/contracts';
 
 import type { AgentInvocationError } from '../errors.js';
 import type { InvocationAttempt, InvocationDiagnostics } from '../types.js';

@@ -1,5 +1,5 @@
 import { serve, type ServerType } from '@hono/node-server';
-import { tryClassify } from '@attest/contracts';
+import { tryClassify } from '@tasdiq/contracts';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';

@@ -1,4 +1,4 @@
-import { isAgentErrorResponse, type TestCase, type AgentRequest } from '@attest/contracts';
+import { isAgentErrorResponse, type TestCase, type AgentRequest } from '@tasdiq/contracts';
 import type { CaseExecution } from '../eval/types.js';
 
 import type { MetricContext } from './metric-evaluation.js';

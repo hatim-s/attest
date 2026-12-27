@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import { posix } from 'node:path';
 
-import { getEnvironmentCleanupCause, type CaseEnvironment } from '@attest/executor/invoke';
+import { getEnvironmentCleanupCause, type CaseEnvironment } from '@tasdiq/executor/invoke';
 
 import { abortReasonOf, composeAbortSignal } from '../internal/abort-signal.js';
 import {
@@ -17,11 +17,11 @@ import {
 import { metricFailure, ownOperation } from './internal/operation.js';
 
 /** Workspace-relative locations; the command runs from the workspace root. */
-const ARTIFACT_DIR = 'attest/artifacts';
+const ARTIFACT_DIR = 'tasdiq/artifacts';
 
-const STAGING_DIR = 'attest/staging';
+const STAGING_DIR = 'tasdiq/staging';
 
-const REQUEST_PATH = 'attest/metric-request.json';
+const REQUEST_PATH = 'tasdiq/metric-request.json';
 
 /** Quotes one argument for `sh`; inside single quotes only `'` itself needs escaping. */
 const quote = (argument: string): string => `'${argument.replaceAll("'", `'\\''`)}'`;
@@ -40,7 +40,7 @@ const environmentMetricFailure = <E>(cause: Cause.Cause<E>) =>
 
 /**
  * Runs command metrics inside a case environment such as a Vercel sandbox. The request goes to
- * `attest/metric-request.json`, artifacts go under `attest/artifacts/<path>`, and the command
+ * `tasdiq/metric-request.json`, artifacts go under `tasdiq/artifacts/<path>`, and the command
  * reads the request on stdin. Environments write text files only, so base64 artifacts are staged
  * as text and decoded in the sandbox. Host env and cwd stay on the host; only `options.env`
  * entries are forwarded.

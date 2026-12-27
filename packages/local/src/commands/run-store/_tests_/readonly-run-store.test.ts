@@ -10,7 +10,7 @@ import { withReadonlyRunStore } from '../readonly-run-store.js';
 const temporaryDirectories: string[] = [];
 
 const temporaryDirectory = async (): Promise<string> => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-readonly-run-store-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-readonly-run-store-'));
   temporaryDirectories.push(directory);
 
   return directory;
@@ -32,7 +32,7 @@ const createStoreBytes = async (): Promise<Buffer> => {
   const path = join(await temporaryDirectory(), 'runs.db');
   const store = await openStore(path);
   await executeB1(
-    store.runs.createRun({ schemaId: 'attest.project', configHash: 'hash', configJson: '{}' }),
+    store.runs.createRun({ schemaId: 'tasdiq.project', configHash: 'hash', configJson: '{}' }),
   );
   await store.close();
 
@@ -48,14 +48,14 @@ afterEach(async () => {
 describe('withReadonlyRunStore', () => {
   it('reads committed WAL rows from a live writer without changing source files', async () => {
     const root = await temporaryDirectory();
-    const storeDirectory = join(root, '.attest');
+    const storeDirectory = join(root, '.tasdiq');
     await mkdir(storeDirectory);
     const writer = await openStore(join(storeDirectory, 'runs.db'));
 
     try {
       const run = await executeB1(
         writer.runs.createRun({
-          schemaId: 'attest.project',
+          schemaId: 'tasdiq.project',
           configHash: 'live-wal',
           configJson: '{}',
         }),
@@ -80,10 +80,10 @@ describe('withReadonlyRunStore', () => {
     await writeFile(outsideStore, bytes);
 
     const fileLink = await temporaryDirectory();
-    await mkdir(join(fileLink, '.attest'));
-    await symlink(outsideStore, join(fileLink, '.attest', 'runs.db'));
+    await mkdir(join(fileLink, '.tasdiq'));
+    await symlink(outsideStore, join(fileLink, '.tasdiq', 'runs.db'));
     const directoryLink = await temporaryDirectory();
-    await symlink(outside, join(directoryLink, '.attest'));
+    await symlink(outside, join(directoryLink, '.tasdiq'));
 
     for (const root of [fileLink, directoryLink]) {
       await expect(

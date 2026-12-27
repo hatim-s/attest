@@ -1,4 +1,4 @@
-import type { EvalSlice } from '@attest/core/records';
+import type { EvalSlice } from '@tasdiq/core/records';
 import { expect, it } from 'vitest';
 import { runDestination } from '../run-destination.js';
 

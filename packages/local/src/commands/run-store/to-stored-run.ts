@@ -4,8 +4,8 @@ import {
   resourceIdSchema,
   stripStruct,
   type StoredRun,
-} from '@attest/contracts';
-import type { RunRecord } from '@attest/core';
+} from '@tasdiq/contracts';
+import type { RunRecord } from '@tasdiq/core';
 import * as Schema from 'effect/Schema';
 
 const selectedTestsSchema = Schema.fromJsonString(

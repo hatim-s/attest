@@ -10,16 +10,16 @@ import {
   type AgentRequest,
   type ContractWarning,
   type EvalRun,
-} from '@attest/contracts';
-import type { CacheStore } from '@attest/core';
-import type { invokeVercelSandboxAgent } from '@attest/executor';
+} from '@tasdiq/contracts';
+import type { CacheStore } from '@tasdiq/core';
+import type { invokeVercelSandboxAgent } from '@tasdiq/executor';
 import {
   EvalCaseStageError,
   type CaseExecution,
   type EvalCaseExecutionContext,
   type EvalCaseRunner,
   type EvalCaseRunnerResult,
-} from '@attest/runtime';
+} from '@tasdiq/runtime';
 
 import { recoverOrdinary } from '../agent/adapter/lifecycle-cause.js';
 import { finishWithRelease } from '../../internal/lifecycle-cause.js';

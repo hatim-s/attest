@@ -3,9 +3,9 @@ import * as Exit from 'effect/Exit';
 import * as Cause from 'effect/Cause';
 import { annotateProjectCleanup, confirmLockOwner } from './project-lock.js';
 import * as Effect from 'effect/Effect';
-import { stripStruct } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
 import { utcTimestampSchema } from '../../internal/utc-timestamp.js';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   copyFile,
@@ -31,7 +31,7 @@ import { ProjectTransactionError } from './project-transaction-error.js';
 
 const TRANSACTIONS_DIRECTORY = `${STATE_DIRECTORY}/transactions`;
 
-const TRANSACTION_JOURNAL_SCHEMA = 'attest.project-transaction';
+const TRANSACTION_JOURNAL_SCHEMA = 'tasdiq.project-transaction';
 
 const JOURNAL_FILE = 'journal.json';
 
@@ -57,7 +57,7 @@ const canonicalPathSchema = Schema.String.check(
 );
 
 const authoredPathSchema = canonicalPathSchema.check(
-  Schema.makeFilter((path) => path === 'attest.project.json' || path.startsWith('attest/')),
+  Schema.makeFilter((path) => path === 'tasdiq.project.json' || path.startsWith('tasdiq/')),
 );
 
 const hashSchema = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u));
@@ -101,11 +101,11 @@ const transactionJournalSchema = stripStruct({
   created_at: utcTimestampSchema,
   created_directories: Schema.Array(
     canonicalPathSchema.check(
-      Schema.makeFilter((path) => path === 'attest' || path.startsWith('attest/')),
+      Schema.makeFilter((path) => path === 'tasdiq' || path.startsWith('tasdiq/')),
     ),
   ),
   entries: Schema.Array(transactionJournalEntrySchema).check(Schema.isMinLength(1)),
-  manifest_path: Schema.Literal('attest.project.json'),
+  manifest_path: Schema.Literal('tasdiq.project.json'),
   schema: Schema.Literal(TRANSACTION_JOURNAL_SCHEMA),
   status: Schema.Literals(['committed', 'prepared', 'publishing', 'rolled_back', 'rolling_back']),
   transaction_id: Schema.String.check(Schema.isUUID()),
@@ -316,7 +316,7 @@ const prepareTransaction = Effect.fn('prepareTransaction')(function* (
         transaction_id: transactionId,
         created_at: new Date().toISOString(),
         status: 'prepared',
-        manifest_path: 'attest.project.json',
+        manifest_path: 'tasdiq.project.json',
         created_directories: yield* missingParentDirectories(
           root,
           changes.flatMap(({ type, path }) => (type === 'write' ? [path] : [])),
@@ -565,7 +565,7 @@ const rollbackPreparedTransaction = Effect.fn('rollbackPreparedTransaction')(fun
         );
       }
 
-      const sibling = join(dirname(destination), `.attest-recovery-${randomUUID()}.tmp`);
+      const sibling = join(dirname(destination), `.tasdiq-recovery-${randomUUID()}.tmp`);
       yield* anchoredCall('copyFile', backup, () => copyFile(backup, sibling));
       yield* syncPath(sibling);
       yield* anchoredCall('rename', sibling, () => rename(sibling, destination));

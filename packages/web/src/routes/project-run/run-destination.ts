@@ -1,4 +1,4 @@
-import type { EvalSlice } from '@attest/core/records';
+import type { EvalSlice } from '@tasdiq/core/records';
 
 type RunDestination = { kind: 'eval'; suiteName: string } | { kind: 'evals' };
 

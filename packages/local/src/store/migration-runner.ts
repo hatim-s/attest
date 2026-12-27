@@ -1,9 +1,9 @@
-import { stripStruct } from '@attest/contracts';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import { StoreError } from '@attest/core';
+import { StoreError } from '@tasdiq/core';
 
 import type { SqliteHandle } from './internal/sqlite-handle.js';
 import { migrations } from './migrations/registry.js';
@@ -43,7 +43,7 @@ const validateReadableSchema = Effect.fn('store.validateReadableSchema')(functio
       (cause) =>
         new StoreError(
           'SCHEMA_OUTDATED',
-          'Run store schema is missing or unreadable; open it with a compatible attest writer first.',
+          'Run store schema is missing or unreadable; open it with a compatible tasdiq writer first.',
           { cause },
         ),
     ),
@@ -55,7 +55,7 @@ const validateReadableSchema = Effect.fn('store.validateReadableSchema')(functio
     return yield* Effect.fail(
       new StoreError(
         'SCHEMA_TOO_NEW',
-        `Run store schema version ${newestAppliedVersion} is newer than supported version ${latestKnownVersion}; upgrade attest to open it.`,
+        `Run store schema version ${newestAppliedVersion} is newer than supported version ${latestKnownVersion}; upgrade tasdiq to open it.`,
       ),
     );
   }
@@ -66,13 +66,13 @@ const validateReadableSchema = Effect.fn('store.validateReadableSchema')(functio
     return yield* Effect.fail(
       new StoreError(
         'SCHEMA_OUTDATED',
-        `Run store schema version ${newestAppliedVersion} is older than supported version ${latestKnownVersion}; open it with a compatible attest writer first.`,
+        `Run store schema version ${newestAppliedVersion} is older than supported version ${latestKnownVersion}; open it with a compatible tasdiq writer first.`,
       ),
     );
   }
 });
 
-/** Applies numbered SQL atomically and rejects databases from newer attest versions. */
+/** Applies numbered SQL atomically and rejects databases from newer tasdiq versions. */
 const migrateToLatest = Effect.fn('store.migrateToLatest')(function* (handle: SqliteHandle) {
   yield* storeCall('WRITE_FAILED', 'Could not create the migration table.', () =>
     handle.exec(createMigrationTableSql),
@@ -85,7 +85,7 @@ const migrateToLatest = Effect.fn('store.migrateToLatest')(function* (handle: Sq
     return yield* Effect.fail(
       new StoreError(
         'SCHEMA_TOO_NEW',
-        `Run store schema version ${newestAppliedVersion} is newer than supported version ${latestKnownVersion}; upgrade attest to open it.`,
+        `Run store schema version ${newestAppliedVersion} is newer than supported version ${latestKnownVersion}; upgrade tasdiq to open it.`,
       ),
     );
   }
@@ -109,7 +109,7 @@ const migrateToLatest = Effect.fn('store.migrateToLatest')(function* (handle: Sq
 
         if ((lockedAppliedVersions.at(-1) ?? 0) > latestKnownVersion)
           return yield* Effect.fail(
-            new StoreError('SCHEMA_TOO_NEW', 'A newer writer migrated this store; upgrade attest.'),
+            new StoreError('SCHEMA_TOO_NEW', 'A newer writer migrated this store; upgrade tasdiq.'),
           );
 
         if (!lockedAppliedVersions.includes(migration.version)) {

@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
-import { CONTRACT_JSON_SCHEMAS, serializeContractSchema } from '@attest/contracts';
+import { CONTRACT_JSON_SCHEMAS, serializeContractSchema } from '@tasdiq/contracts';
 
 const outputDirectory = new URL('../generated/', import.meta.url);
 

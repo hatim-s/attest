@@ -7,7 +7,7 @@ import {
   type CliFailureResult,
   type CliSuccessResult,
   type CliWarning,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { omitUndefined } from './omit-undefined.js';
 

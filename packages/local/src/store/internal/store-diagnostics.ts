@@ -1,4 +1,4 @@
-import { StoreError } from '@attest/core';
+import { StoreError } from '@tasdiq/core';
 import { LocalError } from '../../errors/index.js';
 import { errnoCode } from '../../internal/errno-code.js';
 
@@ -70,17 +70,17 @@ const storeProblemMessage = (path: string, cause: Error, operation = 'open'): st
     case 'damaged':
       return `The run store at ${path} is damaged, so restore it from a backup or move it aside.`;
     case 'newer':
-      return `The run store at ${path} was written by a newer version, so upgrade Attest before opening it.`;
+      return `The run store at ${path} was written by a newer version, so upgrade Tasdiq before opening it.`;
     case 'older':
-      return `The run store at ${path} needs a schema update, so open it with a compatible Attest writer.`;
+      return `The run store at ${path} needs a schema update, so open it with a compatible Tasdiq writer.`;
     case 'full':
       return `The disk is full, so free space before retrying the run store at ${path}.`;
     case 'readonly':
-      return `The run store at ${path} is not writable, so give Attest write access to its file and directory.`;
+      return `The run store at ${path} is not writable, so give Tasdiq write access to its file and directory.`;
     case 'busy':
       return `The run store at ${path} is busy, so wait for the other writer and retry the command.`;
     case undefined:
-      return `Could not ${operation} the run store at ${path}, so run attest project validate and retry the command.`;
+      return `Could not ${operation} the run store at ${path}, so run tasdiq project validate and retry the command.`;
   }
 };
 

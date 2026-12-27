@@ -1,8 +1,8 @@
-import { summarizeCaseRecord, StoreError } from '@attest/core';
+import { summarizeCaseRecord, StoreError } from '@tasdiq/core';
 import { Kysely } from 'kysely';
-import { canonicalTime } from '@attest/core/records';
+import { canonicalTime } from '@tasdiq/core/records';
 import { historicalPlan } from './dashboard-boundary.js';
-import { EVAL_RUN_SCHEMA_ID } from '@attest/contracts';
+import { EVAL_RUN_SCHEMA_ID } from '@tasdiq/contracts';
 import type { Database } from '../schema.js';
 import type { SqliteHandle } from './sqlite-handle.js';
 import { createSqliteDialect } from './kysely-sqlite-dialect.js';

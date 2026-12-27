@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
-import { COMMAND_REQUEST_SCHEMA_ID } from '@attest/contracts';
-import type { MetricTestCommandOptions } from '@attest/local/metric';
+import { COMMAND_REQUEST_SCHEMA_ID } from '@tasdiq/contracts';
+import type { MetricTestCommandOptions } from '@tasdiq/local/metric';
 import type { Command } from 'commander';
 
 import { setMutationHelp } from '../../help/command-help.js';
@@ -77,9 +77,9 @@ const registerMetricTestCommand = (metric: Command, context: CommandContext): vo
 
   setMutationHelp(testCommand, {
     examples: [
-      'attest metric test exact --fixture ./fixtures/case-result.json --output json',
-      'attest metric test exact --fixture - --output json',
-      'attest metric test --from-json ./metric-test.json --output json',
+      'tasdiq metric test exact --fixture ./fixtures/case-result.json --output json',
+      'tasdiq metric test exact --fixture - --output json',
+      'tasdiq metric test --from-json ./metric-test.json --output json',
     ],
   });
 };

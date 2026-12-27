@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 
 it('resolves the environment pair ahead of a session and rejects incomplete credentials', async () => {
-  const root = await mkdtemp(join(await realpath(tmpdir()), 'attest-resolution-'));
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'tasdiq-resolution-'));
   directories.push(root);
   const path = join(root, 'private', 'credentials.json');
   await Effect.runPromiseExit(
@@ -33,22 +33,22 @@ it('resolves the environment pair ahead of a session and rejects incomplete cred
       path,
     ),
   ).then(valueFromExit);
-  vi.stubEnv('ATTEST_CLOUD_URL', undefined);
-  vi.stubEnv('ATTEST_CLOUD_TOKEN', undefined);
+  vi.stubEnv('TASDIQ_CLOUD_URL', undefined);
+  vi.stubEnv('TASDIQ_CLOUD_TOKEN', undefined);
   expect(
     (await Effect.runPromiseExit(authenticatedCloudClient(path)).then(valueFromExit)).baseUrl,
   ).toBe('https://session.test');
-  vi.stubEnv('ATTEST_CLOUD_URL', 'https://ci.test');
+  vi.stubEnv('TASDIQ_CLOUD_URL', 'https://ci.test');
   await expect(
     Effect.runPromiseExit(authenticatedCloudClient(path)).then(valueFromExit),
   ).rejects.toMatchObject({
     code: 'cloud_credentials_invalid',
   });
-  vi.stubEnv('ATTEST_CLOUD_TOKEN', 'atp_ci');
+  vi.stubEnv('TASDIQ_CLOUD_TOKEN', 'atp_ci');
   const client = await Effect.runPromiseExit(authenticatedCloudClient(path)).then(valueFromExit);
   expect(client.baseUrl).toBe('https://ci.test');
   expect(client.credentialSource).toBe('project_token');
-  vi.stubEnv('ATTEST_CLOUD_URL', undefined);
+  vi.stubEnv('TASDIQ_CLOUD_URL', undefined);
   await expect(
     Effect.runPromiseExit(authenticatedCloudClient(path)).then(valueFromExit),
   ).rejects.toMatchObject({
@@ -57,11 +57,11 @@ it('resolves the environment pair ahead of a session and rejects incomplete cred
 });
 
 it('gets CI project identity from the token and rejects disagreeing links', async () => {
-  const root = await mkdtemp(join(await realpath(tmpdir()), 'attest-resolution-'));
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'tasdiq-resolution-'));
   directories.push(root);
-  await writeFile(join(root, 'attest.project.json'), '{}');
-  vi.stubEnv('ATTEST_CLOUD_URL', 'https://ci.test');
-  vi.stubEnv('ATTEST_CLOUD_TOKEN', 'atp_ci');
+  await writeFile(join(root, 'tasdiq.project.json'), '{}');
+  vi.stubEnv('TASDIQ_CLOUD_URL', 'https://ci.test');
+  vi.stubEnv('TASDIQ_CLOUD_TOKEN', 'atp_ci');
 
   const fetcher = vi
     .fn<typeof fetch>()
@@ -85,7 +85,7 @@ it('gets CI project identity from the token and rejects disagreeing links', asyn
   );
 
   const link = {
-    schema: 'attest.cloud-link.v1' as const,
+    schema: 'tasdiq.cloud-link.v1' as const,
     base_url: 'https://ci.test',
     project_id: 'p',
     file_hashes: {},

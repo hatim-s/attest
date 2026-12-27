@@ -4,8 +4,8 @@ import * as Context from 'effect/Context';
 import { OperationCleanup } from '../../internal/operation-cleanup.js';
 import { valueFromExit } from '../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
-import { stripStruct } from '@attest/contracts';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import { syncBuiltinESMExports } from 'node:module';
 import { mock as nodeMock } from 'node:test';
@@ -31,7 +31,7 @@ afterEach(async () => {
 });
 
 const temporaryPath = async (): Promise<string> => {
-  const root = await mkdtemp(join(await realpath(tmpdir()), 'attest-cloud-'));
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'tasdiq-cloud-'));
   directories.push(root);
 
   return join(root, 'private', 'credentials.json');
@@ -310,8 +310,8 @@ describe('cloud trust boundaries', () => {
     ).toBe('approved-token');
   });
   it.each([
-    ['expired_token', 'Cloud approval code expired. Run attest cloud login again.'],
-    ['access_denied', 'Cloud login was denied. Run attest cloud login again.'],
+    ['expired_token', 'Cloud approval code expired. Run tasdiq cloud login again.'],
+    ['access_denied', 'Cloud login was denied. Run tasdiq cloud login again.'],
   ])('ends device login on %s with a login repair', async (code, message) => {
     const path = await temporaryPath();
 

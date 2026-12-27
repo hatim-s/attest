@@ -9,7 +9,7 @@ import {
   type InlineArtifact,
   type JsonValue,
   type Trace,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { Readable } from 'node:stream';
 

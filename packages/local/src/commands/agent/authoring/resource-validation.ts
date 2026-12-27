@@ -3,7 +3,7 @@ import {
   parseWithSchema,
   type AgentResource,
   type HttpRequestTemplate,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError, type CallerPath } from '../../../errors/index.js';
@@ -94,7 +94,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
   const kind = transport.kind;
 
   const policyKind: PolicyKind =
-    kind === 'http' && transport.response_mode === 'attest_envelope' ? 'http_envelope' : kind;
+    kind === 'http' && transport.response_mode === 'tasdiq_envelope' ? 'http_envelope' : kind;
 
   const unsupportedTimeout = UNSUPPORTED_TIMEOUTS[policyKind].find(
     (field) => agent.timeouts?.[field] !== undefined,
@@ -133,7 +133,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
         path: '/agent/retry',
         hint:
           kind === 'jsonl_bridge'
-            ? 'Set retries to 0. Attest never sends a request twice to a running process.'
+            ? 'Set retries to 0. Tasdiq never sends a request twice to a running process.'
             : 'Set the kind of the backoff to none.',
       },
     );
@@ -359,7 +359,7 @@ const validateNativeAgentResource = Effect.fn('validateNativeAgentResource')(fun
 
   if (
     transport.kind === 'http' &&
-    transport.response_mode === 'attest_envelope' &&
+    transport.response_mode === 'tasdiq_envelope' &&
     (request.method !== 'POST' ||
       request.body !== undefined ||
       request.query !== undefined ||

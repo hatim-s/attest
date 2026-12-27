@@ -1,5 +1,5 @@
-import { stripStruct } from '@attest/contracts';
-import { cliDiagnosticsSchema } from '@attest/core/records';
+import { stripStruct } from '@tasdiq/contracts';
+import { cliDiagnosticsSchema } from '@tasdiq/core/records';
 import * as Schema from 'effect/Schema';
 
 const API_ERROR_CODES = [

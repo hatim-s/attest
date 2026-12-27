@@ -1,4 +1,4 @@
-import { argvSchema, isJsonArray, isString, parseWithSchema, redactTyped } from '@attest/contracts';
+import { argvSchema, isJsonArray, isString, parseWithSchema, redactTyped } from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError, type CallerPath } from '../../errors/index.js';

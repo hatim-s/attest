@@ -6,7 +6,7 @@ import {
   redactTypedCaseId,
   type CaseDetail,
   type CaseTurn,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import {
   caseReason,
   createMetricNamer,
@@ -19,7 +19,7 @@ import {
   type RunStore,
   type StoredMetricEvaluation,
   type StoredStoryTurn,
-} from '@attest/core';
+} from '@tasdiq/core';
 
 import { LocalError } from '../../errors/index.js';
 import { withReadonlyRunStore } from '../run-store/readonly-run-store.js';
@@ -38,7 +38,7 @@ const missingCase = ({ id, testId }: CaseQuery, runId: string | undefined): Loca
     {
       path: '<id>',
       details: { case_id: shown },
-      hint: `Run \`attest show run ${shellWord(runId ?? 'latest')} --cases all\` to list the cases of a run.`,
+      hint: `Run \`tasdiq show run ${shellWord(runId ?? 'latest')} --cases all\` to list the cases of a run.`,
     },
   );
 };
@@ -223,7 +223,7 @@ const toOutcome = (record: CaseRecord): Pick<CaseDetail, 'error' | 'output' | 't
   };
 };
 
-/** Runs from before Attest stored case definitions cannot show what was expected. */
+/** Runs from before Tasdiq stored case definitions cannot show what was expected. */
 const MISSING_DEFINITION_WARNING = {
   code: 'case_definition_missing',
   message: 'Case definition was not recorded.',

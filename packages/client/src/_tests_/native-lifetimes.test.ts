@@ -1,4 +1,4 @@
-import { AGENT_PROTOCOL } from '@attest/contracts';
+import { AGENT_PROTOCOL } from '@tasdiq/contracts';
 import { Cause, Context, Data, Deferred, Effect, Exit } from 'effect';
 import { describe, expect, it } from 'vitest';
 import { ClientCleanup, ClientCleanupError, withCleanup } from '../runner/lifetime.js';

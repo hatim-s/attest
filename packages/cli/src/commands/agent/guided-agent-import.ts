@@ -1,9 +1,9 @@
 import * as Effect from 'effect/Effect';
-import { isJsonObject } from '@attest/contracts';
-import { LocalError } from '@attest/local';
-import type { CurlImportFields } from '@attest/local/agent';
+import { isJsonObject } from '@tasdiq/contracts';
+import { LocalError } from '@tasdiq/local';
+import type { CurlImportFields } from '@tasdiq/local/agent';
 
-import { AttestCliError } from '../../errors/cli-error.js';
+import { TasdiqCliError } from '../../errors/cli-error.js';
 import {
   promptChoice,
   promptDefault,
@@ -25,7 +25,7 @@ const promptCredentialBindings = Effect.fn('promptCredentialBindings')(function*
   fields: CurlFlags,
   curlSource: string,
   context: PromptContext,
-): Effect.fn.Return<CurlFlags, AttestCliError | LocalError> {
+): Effect.fn.Return<CurlFlags, TasdiqCliError | LocalError> {
   const { findUnboundCurlCredential } = yield* localAgent;
   let headerEnv = [...(fields.headerEnv ?? [])];
   let queryEnv = [...(fields.queryEnv ?? [])];
@@ -67,7 +67,7 @@ const promptCredentialBindings = Effect.fn('promptCredentialBindings')(function*
 const promptPollingFields = Effect.fn('promptPollingFields')(function* (
   fields: CurlFlags,
   context: PromptContext,
-): Effect.fn.Return<CurlFlags, AttestCliError | LocalError> {
+): Effect.fn.Return<CurlFlags, TasdiqCliError | LocalError> {
   const polling: CurlFlags = {
     ...fields,
     pollJobIdPointer: yield* promptDefault(context, {
@@ -138,7 +138,7 @@ const promptCurlImportFields = Effect.fn('promptCurlImportFields')(function* (
   fields: CurlFlags,
   curlSource: string,
   context: PromptContext,
-): Effect.fn.Return<CurlImportFields, AttestCliError | LocalError> {
+): Effect.fn.Return<CurlImportFields, TasdiqCliError | LocalError> {
   if (!context.interactive) {
     return fields;
   }

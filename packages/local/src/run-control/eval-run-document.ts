@@ -1,5 +1,5 @@
-import { COMMAND_REQUEST_SCHEMA_ID, type EvalRunRequest } from '@attest/contracts';
-import type { RunStartRequest } from '@attest/core/records';
+import { COMMAND_REQUEST_SCHEMA_ID, type EvalRunRequest } from '@tasdiq/contracts';
+import type { RunStartRequest } from '@tasdiq/core/records';
 
 /** Maps the dashboard's request to the CLI's `eval.run` document, which the CLI validates. */
 const toEvalRunDocument = ({

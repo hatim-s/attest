@@ -8,7 +8,7 @@ import {
   type MetricPresetId,
   type MetricResource,
   type ToolArgumentMatcher,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
 import { LocalError, type CallerPath } from '../../../errors/index.js';

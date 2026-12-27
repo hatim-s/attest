@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Navigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import type { ProjectOverviewEntry } from '@attest/api/contract';
+import type { ProjectOverviewEntry } from '@tasdiq/api/contract';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { overviewsQueryOptions } from '../../api/queries/projects.js';
 import { overviewPolicy } from '../../api/queries/refresh.js';
@@ -17,13 +17,13 @@ const HOSTS = {
   local: {
     where: 'on this machine',
     description:
-      'A project shows up here once it is registered. Run attest init in a new project, or attest project register <dir> for one that already has a manifest.',
-    command: 'attest init',
+      'A project shows up here once it is registered. Run tasdiq init in a new project, or tasdiq project register <dir> for one that already has a manifest.',
+    command: 'tasdiq init',
   },
   cloud: {
     where: 'in this workspace',
     description: 'A project shows up here after its first revision is pushed from the CLI.',
-    command: 'attest cloud push',
+    command: 'tasdiq cloud push',
   },
 } as const;
 
@@ -61,7 +61,7 @@ const DirectoryPage = () => {
 
   if (overviews.data === undefined) {
     return overviews.error === null ? (
-      <p className="attest-loading" role="status">
+      <p className="tasdiq-loading" role="status">
         Loading projects...
       </p>
     ) : (
@@ -86,20 +86,20 @@ const DirectoryPage = () => {
 
   return (
     <>
-      <div className="attest-page-head">
-        <div className="attest-page-title">
+      <div className="tasdiq-page-head">
+        <div className="tasdiq-page-title">
           <h1>Projects</h1>
-          <p className="attest-sub">
+          <p className="tasdiq-sub">
             {formatCount(entries.length, 'project')} {where}
           </p>
         </div>
-        <div className="attest-page-end">
-          <label className="attest-sr-only" htmlFor={filterId}>
+        <div className="tasdiq-page-end">
+          <label className="tasdiq-sr-only" htmlFor={filterId}>
             Find a project
           </label>
           <input
             id={filterId}
-            className="attest-search"
+            className="tasdiq-search"
             type="search"
             placeholder="Find a project"
             autoComplete="off"
@@ -108,20 +108,20 @@ const DirectoryPage = () => {
           />
         </div>
       </div>
-      <section className="attest-card" aria-label="Projects">
-        <table className="attest-table">
+      <section className="tasdiq-card" aria-label="Projects">
+        <table className="tasdiq-table">
           <thead>
             <tr>
               <th scope="col">Project</th>
-              <th scope="col" className="attest-num attest-hide-narrow">
+              <th scope="col" className="tasdiq-num tasdiq-hide-narrow">
                 Evals
               </th>
               <th scope="col">Latest results</th>
-              <th scope="col" className="attest-hide-narrow">
+              <th scope="col" className="tasdiq-hide-narrow">
                 Last run
               </th>
-              <th scope="col" className="attest-go">
-                <span className="attest-sr-only">Open</span>
+              <th scope="col" className="tasdiq-go">
+                <span className="tasdiq-sr-only">Open</span>
               </th>
             </tr>
           </thead>
@@ -132,11 +132,11 @@ const DirectoryPage = () => {
             {visible.length === 0 && (
               <tr>
                 <td colSpan={5}>
-                  <div className="attest-nores" role="status">
+                  <div className="tasdiq-nores" role="status">
                     <span>No projects match</span>
                     <button
                       type="button"
-                      className="attest-chip-x"
+                      className="tasdiq-chip-x"
                       aria-label={`Remove filter "${filter.trim()}"`}
                       onClick={() => setFilter('')}
                     >

@@ -1,4 +1,4 @@
-import { parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import { readFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 

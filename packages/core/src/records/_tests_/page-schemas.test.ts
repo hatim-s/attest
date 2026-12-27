@@ -1,4 +1,4 @@
-import { parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import { indexedTimestampSchema } from '../dashboard-schemas.js';
 import { expect, it } from 'vitest';
 

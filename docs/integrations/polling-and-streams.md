@@ -8,12 +8,12 @@ its answer in pieces, as server-sent events (SSE) or JSON Lines.
 For the three common chat formats, name the format and give the request body:
 
 ```sh
-attest agent add chat --stream-url https://api.example.com/v1/chat/completions \
+tasdiq agent add chat --stream-url https://api.example.com/v1/chat/completions \
   --stream-format openai-chat --header-env Authorization=CHAT_AUTHORIZATION \
   --body '{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"{{input}}"}]}'
 ```
 
-`CHAT_AUTHORIZATION` holds the complete header value, such as `Bearer abc`. Attest joins the text and ignores
+`CHAT_AUTHORIZATION` holds the complete header value, such as `Bearer abc`. Tasdiq joins the text and ignores
 tool-call events.
 
 | `--stream-format`    | Protocol                                                                              |
@@ -22,7 +22,7 @@ tool-call events.
 | `ai-sdk-ui`          | [AI SDK UI messages](https://ai-sdk.dev/docs/ai-sdk-ui/stream-protocol)               |
 | `anthropic-messages` | [Anthropic Messages](https://platform.claude.com/docs/en/build-with-claude/streaming) |
 
-`attest agent import --type curl` takes `--stream-format` too, and keeps the request of the cURL command.
+`tasdiq agent import --type curl` takes `--stream-format` too, and keeps the request of the cURL command.
 [Connect your agent](../cli/agents.md#a-stream) has an example with a local server.
 
 If the connection closes before the format's final event, the case is an error. The message contains the text
@@ -45,12 +45,12 @@ createServer((request, response) => {
 EOF
 node stream-server.mjs &
 sleep 1
-attest agent add stream-agent --stream-url http://127.0.0.1:8788/events \
+tasdiq agent add stream-agent --stream-url http://127.0.0.1:8788/events \
   --stream-framing sse --event-name message \
   --terminal-pointer /type --terminal-value '"result"' \
   --response-pointer /output --error-pointer /error \
   --incremental-output-pointer /delta --incremental-output-mode text
-attest agent test stream-agent --input hi
+tasdiq agent test stream-agent --input hi
 kill $!
 ```
 
@@ -59,12 +59,12 @@ kill $!
 | `--stream-framing`                       | `sse`, or `jsonl` for one JSON object per line.                                                                           |
 | `--event-name`                           | Read only SSE events with this name.                                                                                      |
 | `--terminal-pointer`, `--terminal-value` | The last event is the one with this value at this place. The default is `"result"` at `/type`. Repeat the value for more. |
-| `--response-pointer`                     | The answer in the last event. When it is missing there, Attest uses the collected pieces.                                 |
+| `--response-pointer`                     | The answer in the last event. When it is missing there, Tasdiq uses the collected pieces.                                 |
 | `--incremental-output-pointer`           | The piece in each event.                                                                                                  |
 | `--incremental-output-mode`              | `text` joins strings. `array` collects JSON values.                                                                       |
-| `--error-pointer`, `--trace-pointer`     | An error or an Attest trace in the last event.                                                                            |
+| `--error-pointer`, `--trace-pointer`     | An error or an Tasdiq trace in the last event.                                                                            |
 
-Without `--body`, Attest posts the [native request](../cli/agents.md#the-native-envelope). Each `data:` value, or
+Without `--body`, Tasdiq posts the [native request](../cli/agents.md#the-native-envelope). Each `data:` value, or
 each line, must be JSON. SSE comment lines keep the connection alive.
 
 ## Polling
@@ -91,14 +91,14 @@ createServer((request, response) => {
 EOF
 node job-server.mjs &
 sleep 1
-attest agent import submit.curl --type curl --as polling-agent \
+tasdiq agent import submit.curl --type curl --as polling-agent \
   --map-body /prompt=/question --response-pointer /answer --error-pointer /error \
   --poll-job-id-pointer /job_id \
   --poll-status-url-template 'http://127.0.0.1:8789/jobs/{{job_id}}' \
   --poll-status-pointer /status --poll-success '"completed"' --poll-failure '"failed"' \
   --poll-minimum-interval 250ms --poll-maximum-interval 2s \
   --idempotency-header Idempotency-Key --attempt-timeout 30s --retries 2
-attest agent test polling-agent --input '{"question":"hello"}'
+tasdiq agent test polling-agent --input '{"question":"hello"}'
 kill $!
 ```
 
@@ -112,8 +112,8 @@ kill $!
 | `--idempotency-header`                               | A header with a stable key per case, so that your service can drop a repeated submission.                                                    |
 
 The answer and the error are read from the last status reply. `--attempt-timeout` covers the submission and all
-waiting. Attest repeats a submission only when `--idempotency-header` is set and no job id has arrived. When a
-run is cancelled, Attest stops asking, but the job goes on.
+waiting. Tasdiq repeats a submission only when `--idempotency-header` is set and no job id has arrived. When a
+run is cancelled, Tasdiq stops asking, but the job goes on.
 
 Credentials, limits and the [network rules](./curl-and-http.md#network-rules) are the same as for other HTTP
 agents.

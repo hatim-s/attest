@@ -1,4 +1,4 @@
-import { formatPassGate, type RunDetail } from '@attest/contracts';
+import { formatPassGate, type RunDetail } from '@tasdiq/contracts';
 
 import { toTerminalLine } from '../commands/shared/terminal-text.js';
 import { renderCaseLine } from './render-case-line.js';
@@ -39,7 +39,7 @@ const renderRun = (run: RunDetail): string => {
     ...(cases.length === 0 ? ['  none'] : cases.map(renderCaseLine)),
     ...(omitted_cases === 0
       ? []
-      : [`  ${omitted_cases} more not shown. attest report ${id} includes them.`]),
+      : [`  ${omitted_cases} more not shown. tasdiq report ${id} includes them.`]),
     ...(stories.length === 0
       ? []
       : [
@@ -54,9 +54,9 @@ const renderRun = (run: RunDetail): string => {
     'Next:',
     ...(problem === undefined
       ? []
-      : [`  attest show case ${problem.case_id} --test ${problem.test_id} --run ${id}`]),
-    ...(case_filter === 'all' ? [] : [`  attest show run ${id} --cases all`]),
-    `  attest report ${id}`,
+      : [`  tasdiq show case ${problem.case_id} --test ${problem.test_id} --run ${id}`]),
+    ...(case_filter === 'all' ? [] : [`  tasdiq show run ${id} --cases all`]),
+    `  tasdiq report ${id}`,
   ].join('\n');
 };
 

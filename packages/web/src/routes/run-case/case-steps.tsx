@@ -12,56 +12,56 @@ const CaseSteps = ({ trace }: { trace: CaseTrace }) => {
   const layout = useMemo(() => createTraceWaterfall(trace), [trace]);
   const [open, setOpen] = useState<ReadonlyMap<string, boolean>>(new Map());
 
-  if (layout.rows.length === 0) return <p className="attest-dim">No steps recorded.</p>;
+  if (layout.rows.length === 0) return <p className="tasdiq-dim">No steps recorded.</p>;
 
   const isOpen = (spanId: string, status: string) => open.get(spanId) ?? status === 'error';
   const allOpen = layout.rows.every((row) => isOpen(row.spanId, row.status));
 
   return (
     <>
-      <div className="attest-steps-tools">
-        <span className="attest-dim">
+      <div className="tasdiq-steps-tools">
+        <span className="tasdiq-dim">
           {layout.rows.length} spans, {formatDuration(layout.durationMs)}
         </span>
         <button
           type="button"
-          className="attest-mini-btn"
+          className="tasdiq-mini-btn"
           onClick={() => setOpen(new Map(layout.rows.map((row) => [row.spanId, !allOpen])))}
         >
           {allOpen ? 'Collapse all' : 'Expand all'}
         </button>
       </div>
-      <ul className="attest-steps" aria-label="Steps of this case">
+      <ul className="tasdiq-steps" aria-label="Steps of this case">
         {layout.rows.map((row) => {
           const expanded = isOpen(row.spanId, row.status);
 
           return (
             <li key={row.spanId} data-status={row.status}>
-              <div className="attest-step-row">
+              <div className="tasdiq-step-row">
                 <button
                   type="button"
-                  className="attest-step-btn"
+                  className="tasdiq-step-btn"
                   aria-expanded={expanded}
                   style={{ paddingLeft: Math.min(row.depth, 6) * 16 }}
                   onClick={() => setOpen(new Map(open).set(row.spanId, !expanded))}
                 >
-                  <i className="attest-caret" aria-hidden="true" />
+                  <i className="tasdiq-caret" aria-hidden="true" />
                   <code>{row.name}</code>
-                  {row.status === 'error' && <span className="attest-hot">Error</span>}
+                  {row.status === 'error' && <span className="tasdiq-hot">Error</span>}
                 </button>
-                <span className="attest-num">{formatDuration(row.durationMs)}</span>
-                <span className="attest-step-tl" aria-hidden="true">
+                <span className="tasdiq-num">{formatDuration(row.durationMs)}</span>
+                <span className="tasdiq-step-tl" aria-hidden="true">
                   <i style={{ left: `${row.offsetPercent}%`, width: `${row.widthPercent}%` }} />
                 </span>
               </div>
               {expanded && (
-                <div className="attest-step-detail">
+                <div className="tasdiq-step-detail">
                   {row.span.status.message !== undefined && (
-                    <p className={row.status === 'error' ? 'attest-hot' : undefined}>
+                    <p className={row.status === 'error' ? 'tasdiq-hot' : undefined}>
                       {row.span.status.message}
                     </p>
                   )}
-                  <dl className="attest-attrs">
+                  <dl className="tasdiq-attrs">
                     <div>
                       <dt>kind</dt>
                       <dd>{row.kind}</dd>

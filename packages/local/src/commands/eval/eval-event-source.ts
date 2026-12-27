@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import type { EvalEvent } from '@attest/contracts';
+import type { EvalEvent } from '@tasdiq/contracts';
 
 type PendingRead = {
   reject: (cause: unknown) => void;

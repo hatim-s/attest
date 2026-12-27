@@ -17,19 +17,19 @@ const EmptyState = ({ title, description, action, command, children }: EmptyStat
   const titleId = useId();
 
   return (
-    <section className="attest-empty" aria-labelledby={titleId}>
-      <h2 className="attest-empty-title" id={titleId}>
+    <section className="tasdiq-empty" aria-labelledby={titleId}>
+      <h2 className="tasdiq-empty-title" id={titleId}>
         {title}
       </h2>
-      <p className="attest-empty-description">{description}</p>
+      <p className="tasdiq-empty-description">{description}</p>
       {command && (
-        <pre className="attest-empty-command">
+        <pre className="tasdiq-empty-command">
           <code>{command}</code>
         </pre>
       )}
       {children}
       {action && (
-        <button className="attest-empty-action" type="button" onClick={action.onAction}>
+        <button className="tasdiq-empty-action" type="button" onClick={action.onAction}>
           {action.label}
         </button>
       )}

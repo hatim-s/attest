@@ -1,4 +1,4 @@
-import type { CaseRecord } from '@attest/core/records';
+import type { CaseRecord } from '@tasdiq/core/records';
 
 type CaseTrace = Extract<CaseRecord, { outcome: 'completed' }>['trace'];
 

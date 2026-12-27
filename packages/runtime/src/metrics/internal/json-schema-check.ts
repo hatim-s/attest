@@ -1,9 +1,9 @@
-import { foreignMessage, isBoolean } from '@attest/contracts';
+import { foreignMessage, isBoolean } from '@tasdiq/contracts';
 import type { ValidateFunction } from 'ajv/dist/2020.js';
 import * as Effect from 'effect/Effect';
 
 import type { PathResolution } from '../evaluation-document.js';
-import { AttestMetricError } from '../errors.js';
+import { TasdiqMetricError } from '../errors.js';
 import type { CheckEvaluation, LeafCheck } from './leaf-check.js';
 import { pathNotFound } from './path.js';
 
@@ -43,7 +43,7 @@ const createJsonSchemaCompiler =
       };
     } catch (error) {
       const message = foreignMessage(error, String(error));
-      throw new AttestMetricError(
+      throw new TasdiqMetricError(
         'invalid_json_schema',
         `JSON Schema could not be compiled: ${message}`,
         {
@@ -60,14 +60,14 @@ const createJsonSchemaCompiler =
  */
 const loadJsonSchemaCompilerFrom = (
   importModule: typeof importAjv,
-): Effect.Effect<JsonSchemaCompiler, AttestMetricError> =>
+): Effect.Effect<JsonSchemaCompiler, TasdiqMetricError> =>
   Effect.map(
     Effect.tryPromise({
       try: importModule,
       catch: (cause) =>
-        new AttestMetricError(
+        new TasdiqMetricError(
           'invalid_json_schema',
-          `Could not load the JSON Schema validator (ajv): ${foreignMessage(cause, String(cause))}. Reinstall Attest.`,
+          `Could not load the JSON Schema validator (ajv): ${foreignMessage(cause, String(cause))}. Reinstall Tasdiq.`,
           { cause },
         ),
     }),

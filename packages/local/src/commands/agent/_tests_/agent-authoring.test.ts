@@ -5,7 +5,7 @@ import * as Exit from 'effect/Exit';
 import { symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { COMMAND_REQUEST_SCHEMA_ID, type AgentResource } from '@attest/contracts';
+import { COMMAND_REQUEST_SCHEMA_ID, type AgentResource } from '@tasdiq/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LocalError } from '../../../errors/index.js';
@@ -59,7 +59,7 @@ const importJson = (root: string, source: string, as: string) =>
 const websocketAgent = (
   transport: Partial<Extract<AgentResource['transport'], { kind: 'websocket' }>>,
 ): AgentResource => ({
-  schema: 'attest.agent',
+  schema: 'tasdiq.agent',
   id: 'source',
   name: 'WebSocket',
   transport: {
@@ -105,7 +105,7 @@ it('rejects unsupported placeholders in authored HTTP bodies', async () => {
   const failure = await rejection(
     Effect.runPromiseExit(
       validateNativeAgentResource({
-        schema: 'attest.agent',
+        schema: 'tasdiq.agent',
         id: 'mapped',
         name: 'Mapped',
         transport: {
@@ -138,7 +138,7 @@ describe('agent import', () => {
     const imported = await importCurl(root, {
       agentId: 'polling-curl',
       source: 'polling.curl',
-      headerEnv: ['Authorization=ATTEST_CURL_POLLING_SECRET'],
+      headerEnv: ['Authorization=TASDIQ_CURL_POLLING_SECRET'],
       mapBody: ['/prompt=/question'],
       responsePointer: '/answer',
       pollJobIdPointer: '/job_id',
@@ -151,7 +151,7 @@ describe('agent import', () => {
     });
 
     expect(imported.result.definition_preview).toMatchObject({
-      request: { headers: { Authorization: '[from_env:ATTEST_CURL_POLLING_SECRET]' } },
+      request: { headers: { Authorization: '[from_env:TASDIQ_CURL_POLLING_SECRET]' } },
     });
     expect(JSON.stringify(imported)).not.toContain(secret);
 
@@ -162,7 +162,7 @@ describe('agent import', () => {
     expect(loaded.agents.find(({ id }) => id === 'polling-curl')?.transport).toMatchObject({
       kind: 'polling',
       submit: {
-        headers: { Authorization: { from_env: 'ATTEST_CURL_POLLING_SECRET' } },
+        headers: { Authorization: { from_env: 'TASDIQ_CURL_POLLING_SECRET' } },
         body: { prompt: '{{input/question}}' },
       },
     });
@@ -227,7 +227,7 @@ describe('agent import', () => {
 
     const { result, warnings } = await importCurl(root, fields);
 
-    const command = `attest agent import 'my chat' --type curl --as chat --project ${root} --bearer-env CHAT_TOKEN --map-body /chat/question= --response-pointer /data/reply --attempt-timeout 120000ms --retries 2 --retry-delay 1000ms --replace`;
+    const command = `tasdiq agent import 'my chat' --type curl --as chat --project ${root} --bearer-env CHAT_TOKEN --map-body /chat/question= --response-pointer /data/reply --attempt-timeout 120000ms --retries 2 --retry-delay 1000ms --replace`;
 
     expect(result.next_command).toBe(command);
     expect(warnings?.at(-1)?.message).toBe(
@@ -242,7 +242,7 @@ describe('agent import', () => {
     });
 
     expect(repaired.warnings?.map(({ code }) => code)).not.toContain('case_input_not_mapped');
-    expect(repaired.result.next_command).toContain('attest agent test chat');
+    expect(repaired.result.next_command).toContain('tasdiq agent test chat');
   });
 
   // `--map-body` splits at the first `=`, and the second body has no field that looks like a text.
@@ -255,7 +255,7 @@ describe('agent import', () => {
       const { result, warnings } = await importCurl(root, { agentId: 'chat', source: 'chat.curl' });
       expect(warnings?.at(-1)?.message).toContain('Write `{{input}}` in the request body or URL');
       // The same import again would change nothing, so a script that follows it would never stop.
-      expect(result.next_command).toContain('attest agent test chat');
+      expect(result.next_command).toContain('tasdiq agent test chat');
     },
   );
 
@@ -277,7 +277,7 @@ describe('agent import', () => {
     });
 
     expect(warnings?.at(-1)?.message).toContain('to `placeholders` in the request');
-    expect(result.next_command).toContain('attest agent test chat');
+    expect(result.next_command).toContain('tasdiq agent test chat');
   });
 
   it('reads a project-contained cURL body file and rejects outside, symlinked, and oversized ones', async () => {
@@ -323,7 +323,7 @@ describe('agent import', () => {
     const root = await createAgentProject();
 
     const remote: AgentResource = {
-      schema: 'attest.agent',
+      schema: 'tasdiq.agent',
       id: 'remote-source',
       name: 'Remote',
       transport: { kind: 'native_cli', lifecycle: 'per_case', argv: ['node', 'agent.mjs'] },
@@ -361,7 +361,7 @@ describe('agent import', () => {
     const http = {
       kind: 'http',
       lifecycle: 'external',
-      response_mode: 'attest_envelope',
+      response_mode: 'tasdiq_envelope',
       request: { url: 'https://agent.example/invoke', method: 'POST' },
       extraction: { result_pointer: '' },
     } as const;
@@ -518,7 +518,7 @@ describe('agent add authoring', () => {
 
 it.each([
   ['?key=url-secret', 'The URL holds a credential after the `?`.', '--query-env'],
-  ['?lang=en', 'The URL has query values after the `?`.', 'attest agent import'],
+  ['?lang=en', 'The URL has query values after the `?`.', 'tasdiq agent import'],
   ['#url-secret', 'The URL has a part after the `#`, which is never sent.', 'Delete'],
 ])('says what is wrong with the end of the URL in %s', async (end, message, repair) => {
   const error = await rejection(
@@ -548,7 +548,7 @@ it('suggests a test input with every field a WebSocket agent reads', () => {
     request_template: { request_id: '{{request_id}}', body: { text: '{{input/question}}' } },
   });
 
-  expect(agentTestCommand(agent)).toBe(`attest agent test source --input '{"question":"hello"}'`);
+  expect(agentTestCommand(agent)).toBe(`tasdiq agent test source --input '{"question":"hello"}'`);
 });
 
 it('suggests a test input with every field a callback trigger reads', () => {
@@ -566,6 +566,6 @@ it('suggests a test input with every field a callback trigger reads', () => {
   };
 
   expect(agentTestCommand(agent)).toBe(
-    `attest agent test source --input '{"zone":"hello","order":"hello"}'`,
+    `tasdiq agent test source --input '{"zone":"hello","order":"hello"}'`,
   );
 });

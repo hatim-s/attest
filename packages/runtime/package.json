@@ -1,5 +1,5 @@
 {
-  "name": "@attest/runtime",
+  "name": "@tasdiq/runtime",
   "version": "0.1.0-alpha.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -11,13 +11,13 @@
     }
   },
   "dependencies": {
-    "@attest/contracts": "workspace:*",
-    "@attest/core": "workspace:*",
+    "@tasdiq/contracts": "workspace:*",
+    "@tasdiq/core": "workspace:*",
     "@tanstack/ai": "0.43.0",
     "@tanstack/ai-anthropic": "0.16.4",
     "@tanstack/ai-openai": "0.18.0",
     "ajv": "^8.20.0",
-    "@attest/executor": "workspace:*"
+    "@tasdiq/executor": "workspace:*"
   },
   "scripts": {
     "build": "effect-tsgo tsc@7.0.2 --build tsconfig.build.json",

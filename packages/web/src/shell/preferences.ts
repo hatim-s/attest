@@ -1,4 +1,4 @@
-import { parseWithSchema } from '@attest/contracts';
+import { parseWithSchema } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import {
   recentTargetSchema,
@@ -10,9 +10,9 @@ import {
   type ShellTarget,
 } from './navigation.js';
 
-const RECENTS_KEY = 'attest-recents';
+const RECENTS_KEY = 'tasdiq-recents';
 
-const THEME_KEY = 'attest-theme';
+const THEME_KEY = 'tasdiq-theme';
 
 const RECENT_STORAGE_LIMIT = 20;
 

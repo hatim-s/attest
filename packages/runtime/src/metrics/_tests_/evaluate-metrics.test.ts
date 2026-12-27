@@ -1,8 +1,8 @@
-import { valueFromExit } from '@attest/executor/lifecycle';
+import { valueFromExit } from '@tasdiq/executor/lifecycle';
 import * as Effect from 'effect/Effect';
 import { fileURLToPath } from 'node:url';
 
-import type { MetricDefinition } from '@attest/contracts';
+import type { MetricDefinition } from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { evaluateMetrics } from '../evaluate-metrics.js';
@@ -203,7 +203,7 @@ describe('evaluateMetrics', () => {
             error: {
               code: 'invalid_json_schema',
               message:
-                'Could not load the JSON Schema validator (ajv): ajv is not installed. Reinstall Attest.',
+                'Could not load the JSON Schema validator (ajv): ajv is not installed. Reinstall Tasdiq.',
               cause: missing,
             },
           },

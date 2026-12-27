@@ -1,11 +1,11 @@
 /* The eval Runs tab, the run page and the case-in-run page. Scoped to the shell like pages.css. */
-.attest-compact .attest-tabs {
+.tasdiq-compact .tasdiq-tabs {
   display: flex;
   gap: 24px;
   margin-bottom: 20px;
   border-bottom: 1px solid var(--line);
 }
-.attest-compact .attest-tabs > * {
+.tasdiq-compact .tasdiq-tabs > * {
   padding: 8px 0 11px;
   margin-bottom: -1px;
   color: var(--muted);
@@ -13,82 +13,82 @@
   text-decoration: none;
   box-shadow: inset 0 -2px 0 transparent;
 }
-.attest-compact .attest-tabs a:hover {
+.tasdiq-compact .tasdiq-tabs a:hover {
   color: var(--text);
 }
-.attest-compact .attest-tabs a[aria-current='page'] {
+.tasdiq-compact .tasdiq-tabs a[aria-current='page'] {
   color: var(--ink);
   box-shadow: inset 0 -2px 0 var(--ink);
 }
-.attest-compact .attest-tabs [aria-disabled='true'] {
+.tasdiq-compact .tasdiq-tabs [aria-disabled='true'] {
   color: var(--faint);
   cursor: not-allowed;
 }
-.attest-compact .attest-trend-panel {
+.tasdiq-compact .tasdiq-trend-panel {
   margin-bottom: 20px;
 }
-.attest-compact .attest-card-foot {
+.tasdiq-compact .tasdiq-card-foot {
   padding: 10px 12px;
   border-top: 1px solid var(--line);
   background: var(--hover);
 }
-.attest-compact .attest-mono {
+.tasdiq-compact .tasdiq-mono {
   font-family: var(--mono);
 }
-.attest-compact .attest-table .attest-rowlink.attest-mono {
+.tasdiq-compact .tasdiq-table .tasdiq-rowlink.tasdiq-mono {
   font-weight: 500;
   font-size: 12.5px;
 }
-.attest-compact .attest-table td .attest-status {
+.tasdiq-compact .tasdiq-table td .tasdiq-status {
   margin-left: 8px;
   font-size: 12.5px;
 }
 
 /* Page heads for a run and a case. */
-.attest-compact .attest-run-title {
+.tasdiq-compact .tasdiq-run-title {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 14px;
 }
-.attest-compact .attest-run-title .attest-status {
+.tasdiq-compact .tasdiq-run-title .tasdiq-status {
   font: 500 13px var(--sans);
   letter-spacing: 0;
 }
-.attest-compact .attest-page-title h1.attest-mono-title {
+.tasdiq-compact .tasdiq-page-title h1.tasdiq-mono-title {
   font: 600 22px/1.25 var(--mono);
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
-.attest-compact .attest-meta {
+.tasdiq-compact .tasdiq-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 16px;
   font-size: 12.5px;
 }
-.attest-compact .attest-meta a {
+.tasdiq-compact .tasdiq-meta a {
   color: var(--text);
 }
-.attest-compact .attest-pager {
+.tasdiq-compact .tasdiq-pager {
   gap: 6px;
 }
 
 /* "22 of 24 passed", its counts and the run's case strip. */
-.attest-compact .attest-verdict h2 {
+.tasdiq-compact .tasdiq-verdict h2 {
   margin: 0;
   font: 600 22px/1.25 var(--tight);
   letter-spacing: -0.02em;
   color: var(--ink);
 }
-.attest-compact .attest-verdict p {
+.tasdiq-compact .tasdiq-verdict p {
   margin: 4px 0 14px;
   color: var(--muted);
   font-size: 13.5px;
 }
 
 /* What changed since the run before, as the control that opens the comparison. */
-.attest-compact .attest-change {
+.tasdiq-compact .tasdiq-change {
   padding: 0;
   border: 0;
   background: none;
@@ -100,23 +100,23 @@
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.attest-compact .attest-change[data-worse='true'] {
+.tasdiq-compact .tasdiq-change[data-worse='true'] {
   color: var(--fail-text);
 }
-.attest-compact .attest-change:hover {
+.tasdiq-compact .tasdiq-change:hover {
   text-decoration-color: currentcolor;
 }
-.attest-compact .attest-compare {
+.tasdiq-compact .tasdiq-compare {
   scroll-margin-top: calc(var(--bar-h) + 16px);
 }
 
 /* The list of cases that did not pass and the comparison's changed cases. */
-.attest-compact .attest-alist {
+.tasdiq-compact .tasdiq-alist {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.attest-compact .attest-alist li {
+.tasdiq-compact .tasdiq-alist li {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1.4fr) 112px;
   gap: 0 14px;
@@ -125,25 +125,25 @@
   border-bottom: 1px solid var(--line);
   font-size: 13px;
 }
-.attest-compact .attest-disc .attest-alist li {
+.tasdiq-compact .tasdiq-disc .tasdiq-alist li {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 120px;
 }
-.attest-compact .attest-alist li[data-row]:hover {
+.tasdiq-compact .tasdiq-alist li[data-row]:hover {
   background: var(--hover);
 }
-.attest-compact .attest-alist li:last-child {
+.tasdiq-compact .tasdiq-alist li:last-child {
   border-bottom: 0;
 }
-.attest-compact .attest-alist li > :last-child {
+.tasdiq-compact .tasdiq-alist li > :last-child {
   justify-self: end;
   white-space: nowrap;
   font-size: 12.5px;
 }
-.attest-compact .attest-pos {
+.tasdiq-compact .tasdiq-pos {
   color: var(--muted);
   font: 11.5px var(--mono);
 }
-.attest-compact .attest-an {
+.tasdiq-compact .tasdiq-an {
   overflow: hidden;
   font-weight: 500;
   color: var(--ink);
@@ -151,11 +151,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.attest-compact a.attest-an:hover {
+.tasdiq-compact a.tasdiq-an:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.attest-compact .attest-alist .attest-why {
+.tasdiq-compact .tasdiq-alist .tasdiq-why {
   overflow: hidden;
   color: var(--muted);
   font-size: 12.5px;
@@ -163,34 +163,34 @@
   white-space: nowrap;
 }
 
-.attest-compact .attest-disc .attest-alist li.attest-answers-row {
+.tasdiq-compact .tasdiq-disc .tasdiq-alist li.tasdiq-answers-row {
   display: block;
   padding: 12px 0 16px;
 }
-.attest-compact .attest-alist li.attest-answers-row > .attest-answers {
+.tasdiq-compact .tasdiq-alist li.tasdiq-answers-row > .tasdiq-answers {
   justify-self: stretch;
   white-space: normal;
   font-size: 13px;
 }
-.attest-compact .attest-io.attest-answers {
+.tasdiq-compact .tasdiq-io.tasdiq-answers {
   padding-bottom: 0;
   border-bottom: 0;
 }
-.attest-compact .attest-answer {
+.tasdiq-compact .tasdiq-answer {
   min-width: 0;
 }
-.attest-compact .attest-answer > .attest-hot {
+.tasdiq-compact .tasdiq-answer > .tasdiq-hot {
   margin-top: 8px;
   overflow-wrap: anywhere;
 }
 
 /* Closed-by-default disclosures: Compare with another run, Artifacts, Warnings, passed checks. */
-.attest-compact .attest-disc {
+.tasdiq-compact .tasdiq-disc {
   margin-top: 28px;
   border: 1px solid var(--line);
   border-radius: 10px;
 }
-.attest-compact .attest-disc > summary {
+.tasdiq-compact .tasdiq-disc > summary {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -202,11 +202,11 @@
   list-style: none;
   cursor: pointer;
 }
-.attest-compact .attest-disc > summary::-webkit-details-marker {
+.tasdiq-compact .tasdiq-disc > summary::-webkit-details-marker {
   display: none;
 }
-.attest-compact .attest-disc > summary::before,
-.attest-compact .attest-caret {
+.tasdiq-compact .tasdiq-disc > summary::before,
+.tasdiq-compact .tasdiq-caret {
   content: '';
   display: inline-block;
   flex: none;
@@ -216,23 +216,23 @@
   border-top: 4px solid transparent;
   border-bottom: 4px solid transparent;
 }
-.attest-compact .attest-disc[open] > summary::before,
-.attest-compact [aria-expanded='true'] > .attest-caret {
+.tasdiq-compact .tasdiq-disc[open] > summary::before,
+.tasdiq-compact [aria-expanded='true'] > .tasdiq-caret {
   transform: rotate(90deg);
   border-left-color: var(--ink);
 }
-.attest-compact .attest-disc > summary:hover {
+.tasdiq-compact .tasdiq-disc > summary:hover {
   background: var(--hover);
 }
-.attest-compact .attest-disc > summary .attest-dim {
+.tasdiq-compact .tasdiq-disc > summary .tasdiq-dim {
   font-weight: 400;
   font-size: 12.5px;
 }
-.attest-compact .attest-disc[open] > summary {
+.tasdiq-compact .tasdiq-disc[open] > summary {
   border-bottom: 1px solid var(--line);
   border-radius: 10px 10px 0 0;
 }
-.attest-compact .attest-disc-b {
+.tasdiq-compact .tasdiq-disc-b {
   display: grid;
   /* A bare column grows with its longest content and pushes the page sideways. */
   grid-template-columns: minmax(0, 1fr);
@@ -241,10 +241,10 @@
   padding: 14px 16px 16px;
   font-size: 13px;
 }
-.attest-compact .attest-disc-b p {
+.tasdiq-compact .tasdiq-disc-b p {
   margin: 0;
 }
-.attest-compact .attest-disc-b select {
+.tasdiq-compact .tasdiq-disc-b select {
   margin-left: 6px;
   padding: 4px 8px;
   border: 1px solid var(--line-2);
@@ -253,7 +253,7 @@
   color: var(--text);
   font: 12.5px var(--sans);
 }
-.attest-compact .attest-field-inline {
+.tasdiq-compact .tasdiq-field-inline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -262,32 +262,32 @@
   font-size: 12.5px;
 }
 /* A select is as wide as its longest option unless told otherwise. */
-.attest-compact .attest-field-inline > select {
+.tasdiq-compact .tasdiq-field-inline > select {
   min-width: 0;
   max-width: 100%;
   margin-left: 0;
 }
-.attest-compact .attest-disc-sm {
+.tasdiq-compact .tasdiq-disc-sm {
   margin-top: 4px;
   border: 0;
 }
-.attest-compact .attest-disc-sm > summary {
+.tasdiq-compact .tasdiq-disc-sm > summary {
   min-height: 36px;
   padding: 0;
   font-weight: 400;
   font-size: 13px;
   color: var(--muted);
 }
-.attest-compact .attest-disc-sm > summary:hover {
+.tasdiq-compact .tasdiq-disc-sm > summary:hover {
   background: none;
   color: var(--text);
 }
-.attest-compact .attest-disc-sm[open] > summary {
+.tasdiq-compact .tasdiq-disc-sm[open] > summary {
   border-bottom: 0;
 }
 
 /* Every case of the run as one linked row. */
-.attest-compact .attest-rlist {
+.tasdiq-compact .tasdiq-rlist {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -295,10 +295,10 @@
   border-radius: 10px;
   overflow: hidden;
 }
-.attest-compact .attest-rlist li + li {
+.tasdiq-compact .tasdiq-rlist li + li {
   border-top: 1px solid var(--line);
 }
-.attest-compact .attest-rlist li > a {
+.tasdiq-compact .tasdiq-rlist li > a {
   display: grid;
   grid-template-columns: 10px 40px minmax(0, 1fr) 72px;
   gap: 10px;
@@ -308,31 +308,31 @@
   color: var(--text);
   text-decoration: none;
 }
-.attest-compact .attest-rlist li > a:hover {
+.tasdiq-compact .tasdiq-rlist li > a:hover {
   background: var(--hover);
 }
-.attest-compact .attest-nm {
+.tasdiq-compact .tasdiq-nm {
   overflow: hidden;
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.attest-compact .attest-rlist li > a:hover .attest-nm {
+.tasdiq-compact .tasdiq-rlist li > a:hover .tasdiq-nm {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.attest-compact .attest-du {
+.tasdiq-compact .tasdiq-du {
   color: var(--muted);
   font: 11.5px var(--mono);
   text-align: right;
   white-space: nowrap;
 }
-.attest-compact .attest-more {
+.tasdiq-compact .tasdiq-more {
   margin-top: 10px;
 }
 
 /* One case in one run. */
-.attest-compact .attest-note {
+.tasdiq-compact .tasdiq-note {
   margin: 0 0 14px;
   padding: 10px 12px;
   border: 1px solid var(--line);
@@ -340,109 +340,109 @@
   background: var(--panel);
   font-size: 13px;
 }
-.attest-compact .attest-note[data-tone='error'] {
+.tasdiq-compact .tasdiq-note[data-tone='error'] {
   border-color: var(--fail-line);
   background: var(--fail-bg);
 }
-.attest-compact .attest-io {
+.tasdiq-compact .tasdiq-io {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: 20px 28px;
   padding-bottom: 18px;
   border-bottom: 1px solid var(--line);
 }
-.attest-compact .attest-value-h h3,
-.attest-compact .attest-ev-sec > h3 {
+.tasdiq-compact .tasdiq-value-h h3,
+.tasdiq-compact .tasdiq-ev-sec > h3 {
   margin: 0 0 8px;
   font: 600 14px/1.3 var(--tight);
   color: var(--ink);
 }
-.attest-compact .attest-ev-sec > h3 .attest-dim {
+.tasdiq-compact .tasdiq-ev-sec > h3 .tasdiq-dim {
   font: 400 12.5px var(--sans);
 }
-.attest-compact .attest-ev-sec {
+.tasdiq-compact .tasdiq-ev-sec {
   padding: 18px 0;
   border-bottom: 1px solid var(--line);
 }
 /* A titled value: Copy beside the title, the value cut short until somebody opens it. */
-.attest-compact .attest-value {
+.tasdiq-compact .tasdiq-value {
   min-width: 0;
 }
-.attest-compact .attest-note ~ .attest-value {
+.tasdiq-compact .tasdiq-note ~ .tasdiq-value {
   margin-bottom: 14px;
 }
-.attest-compact .attest-value-h {
+.tasdiq-compact .tasdiq-value-h {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
 }
-.attest-compact .attest-step-detail .attest-value-h h3,
-.attest-compact .attest-checks .attest-value-h h3 {
+.tasdiq-compact .tasdiq-step-detail .tasdiq-value-h h3,
+.tasdiq-compact .tasdiq-checks .tasdiq-value-h h3 {
   margin-bottom: 4px;
   font: 500 12.5px var(--sans);
 }
-.attest-compact .attest-fold {
+.tasdiq-compact .tasdiq-fold {
   max-height: 420px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--panel);
 }
-.attest-compact .attest-fold[data-open='true'] {
+.tasdiq-compact .tasdiq-fold[data-open='true'] {
   max-height: none;
 }
-.attest-compact .attest-fold[data-long='true'][data-open='false'] {
+.tasdiq-compact .tasdiq-fold[data-long='true'][data-open='false'] {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
   border-bottom-color: transparent;
 }
-.attest-compact .attest-fold-btn {
+.tasdiq-compact .tasdiq-fold-btn {
   margin-top: 6px;
 }
-.attest-compact .attest-json,
-.attest-compact .attest-text {
+.tasdiq-compact .tasdiq-json,
+.tasdiq-compact .tasdiq-text {
   margin: 0;
   padding: 10px 12px;
   color: var(--text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.attest-compact .attest-json {
+.tasdiq-compact .tasdiq-json {
   font: 12px/1.5 var(--mono);
 }
-.attest-compact .attest-text {
+.tasdiq-compact .tasdiq-text {
   font: 13px/1.55 var(--sans);
 }
-.attest-compact .attest-text.attest-dim {
+.tasdiq-compact .tasdiq-text.tasdiq-dim {
   color: var(--muted);
 }
-.attest-compact .attest-msgs {
+.tasdiq-compact .tasdiq-msgs {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.attest-compact .attest-msgs li {
+.tasdiq-compact .tasdiq-msgs li {
   display: grid;
   grid-template-columns: 76px minmax(0, 1fr);
   padding: 2px 0 2px 12px;
 }
-.attest-compact .attest-msgs li + li,
-.attest-compact .attest-fold .attest-json + .attest-msgs {
+.tasdiq-compact .tasdiq-msgs li + li,
+.tasdiq-compact .tasdiq-fold .tasdiq-json + .tasdiq-msgs {
   border-top: 1px solid var(--line);
 }
-.attest-compact .attest-msgs b {
+.tasdiq-compact .tasdiq-msgs b {
   padding-top: 11px;
   overflow-wrap: anywhere;
   color: var(--muted);
   font: 500 12px var(--sans);
 }
-.attest-compact .attest-checks {
+.tasdiq-compact .tasdiq-checks {
   display: grid;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.attest-compact .attest-checks li {
+.tasdiq-compact .tasdiq-checks li {
   display: grid;
   grid-template-columns: 12px minmax(0, 1fr) auto;
   gap: 2px 10px;
@@ -451,46 +451,46 @@
   border-bottom: 1px solid var(--line);
   font-size: 13px;
 }
-.attest-compact .attest-checks li:last-child {
+.tasdiq-compact .tasdiq-checks li:last-child {
   border-bottom: 0;
 }
-.attest-compact .attest-checks li[data-pass='false'] code {
+.tasdiq-compact .tasdiq-checks li[data-pass='false'] code {
   color: var(--fail-text);
 }
-.attest-compact .attest-checks .attest-why {
+.tasdiq-compact .tasdiq-checks .tasdiq-why {
   grid-column: 2 / -1;
   margin: 0;
   color: var(--muted);
   font-size: 12.5px;
 }
-.attest-compact .attest-checks .attest-why.attest-hot {
+.tasdiq-compact .tasdiq-checks .tasdiq-why.tasdiq-hot {
   color: var(--text);
   font-size: 13px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.attest-compact .attest-ev-sec > p {
+.tasdiq-compact .tasdiq-ev-sec > p {
   margin: 0;
 }
-.attest-compact .attest-ev-sec + .attest-io {
+.tasdiq-compact .tasdiq-ev-sec + .tasdiq-io {
   padding-top: 18px;
 }
-.attest-compact .attest-ev-fold {
+.tasdiq-compact .tasdiq-ev-fold {
   padding: 8px 0;
 }
-.attest-compact .attest-ev-fold > .attest-disc {
+.tasdiq-compact .tasdiq-ev-fold > .tasdiq-disc {
   margin-top: 0;
 }
-.attest-compact .attest-checks .attest-value {
+.tasdiq-compact .tasdiq-checks .tasdiq-value {
   margin-top: 8px;
 }
-.attest-compact .attest-ev-sec > .attest-hot {
+.tasdiq-compact .tasdiq-ev-sec > .tasdiq-hot {
   margin: 8px 0 0;
   font-size: 13px;
 }
 
 /* Steps: name, duration and a bar on one timeline. */
-.attest-compact .attest-steps-tools {
+.tasdiq-compact .tasdiq-steps-tools {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -498,13 +498,13 @@
   margin-bottom: 6px;
   font-size: 12.5px;
 }
-.attest-compact .attest-steps {
+.tasdiq-compact .tasdiq-steps {
   margin: 0;
   padding: 0;
   list-style: none;
   font-size: 12.5px;
 }
-.attest-compact .attest-step-row {
+.tasdiq-compact .tasdiq-step-row {
   display: grid;
   grid-template-columns: minmax(0, 2fr) 72px minmax(120px, 3fr);
   gap: 0 14px;
@@ -512,13 +512,13 @@
   padding: 6px 0;
   border-bottom: 1px solid var(--line);
 }
-.attest-compact .attest-step-row .attest-num {
+.tasdiq-compact .tasdiq-step-row .tasdiq-num {
   color: var(--muted);
   font: 11.5px var(--mono);
   text-align: right;
   white-space: nowrap;
 }
-.attest-compact .attest-step-btn {
+.tasdiq-compact .tasdiq-step-btn {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -531,44 +531,44 @@
   text-align: left;
   cursor: pointer;
 }
-.attest-compact .attest-step-btn code {
+.tasdiq-compact .tasdiq-step-btn code {
   overflow: hidden;
   font: 12px var(--mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.attest-compact .attest-steps li[data-status='error'] .attest-step-btn code {
+.tasdiq-compact .tasdiq-steps li[data-status='error'] .tasdiq-step-btn code {
   color: var(--fail-text);
   font-weight: 500;
 }
-.attest-compact .attest-step-tl {
+.tasdiq-compact .tasdiq-step-tl {
   position: relative;
   display: block;
   height: 14px;
   background: linear-gradient(to right, var(--line) 1px, transparent 1px) 0 0 / 25% 100%;
 }
-.attest-compact .attest-step-tl i {
+.tasdiq-compact .tasdiq-step-tl i {
   position: absolute;
   top: 3px;
   height: 8px;
   min-width: 2px;
   background: var(--span);
 }
-.attest-compact .attest-steps li[data-status='error'] .attest-step-tl i {
+.tasdiq-compact .tasdiq-steps li[data-status='error'] .tasdiq-step-tl i {
   background: var(--fail);
 }
-.attest-compact .attest-step-detail {
+.tasdiq-compact .tasdiq-step-detail {
   display: grid;
   gap: 10px;
   padding: 8px 8px 14px;
   border-bottom: 1px solid var(--line);
   background: var(--hover);
 }
-.attest-compact .attest-step-detail p {
+.tasdiq-compact .tasdiq-step-detail p {
   margin: 0;
   font-size: 12.5px;
 }
-.attest-compact .attest-attrs {
+.tasdiq-compact .tasdiq-attrs {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
@@ -576,55 +576,55 @@
   color: var(--muted);
   font: 11.5px var(--mono);
 }
-.attest-compact .attest-attrs div {
+.tasdiq-compact .tasdiq-attrs div {
   display: flex;
   gap: 6px;
 }
-.attest-compact .attest-attrs dd {
+.tasdiq-compact .tasdiq-attrs dd {
   margin: 0;
   color: var(--text);
 }
-.attest-compact .attest-arts {
+.tasdiq-compact .tasdiq-arts {
   display: grid;
   gap: 8px;
   list-style: none;
 }
-.attest-compact .attest-arts li {
+.tasdiq-compact .tasdiq-arts li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 12px;
   align-items: baseline;
 }
-.attest-compact .attest-arts li > details {
+.tasdiq-compact .tasdiq-arts li > details {
   grid-column: 1 / -1;
 }
-.attest-compact .attest-arts summary {
+.tasdiq-compact .tasdiq-arts summary {
   color: var(--muted);
   font-size: 12px;
   cursor: pointer;
 }
 
 @media (max-width: 800px) {
-  .attest-compact .attest-alist li {
+  .tasdiq-compact .tasdiq-alist li {
     grid-template-columns: 34px minmax(0, 1fr) 112px;
   }
-  .attest-compact .attest-disc .attest-alist li {
+  .tasdiq-compact .tasdiq-disc .tasdiq-alist li {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .attest-compact .attest-disc .attest-alist li > :is(.attest-why, :last-child) {
+  .tasdiq-compact .tasdiq-disc .tasdiq-alist li > :is(.tasdiq-why, :last-child) {
     grid-column: auto;
     grid-row: auto;
   }
-  .attest-compact .attest-disc .attest-alist li > .attest-why {
+  .tasdiq-compact .tasdiq-disc .tasdiq-alist li > .tasdiq-why {
     grid-row: 2;
   }
-  .attest-compact .attest-table .attest-meter {
+  .tasdiq-compact .tasdiq-table .tasdiq-meter {
     width: 100%;
     min-width: 72px;
     /* Forty gaps would leave the marks no width of their own. */
     gap: 0;
   }
-  .attest-compact .attest-alist .attest-why {
+  .tasdiq-compact .tasdiq-alist .tasdiq-why {
     display: -webkit-box;
     grid-column: 2 / -1;
     grid-row: 2;
@@ -633,14 +633,14 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
   }
-  .attest-compact .attest-alist li > :last-child {
+  .tasdiq-compact .tasdiq-alist li > :last-child {
     grid-column: 3;
     grid-row: 1;
   }
-  .attest-compact .attest-step-row {
+  .tasdiq-compact .tasdiq-step-row {
     grid-template-columns: minmax(0, 1fr) 64px;
   }
-  .attest-compact .attest-step-tl {
+  .tasdiq-compact .tasdiq-step-tl {
     display: none;
   }
 }

@@ -1,6 +1,6 @@
-import { stripStruct } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
-import { projectRecordSchema, projectRunOverviewSchema } from '@attest/core/records';
+import { projectRecordSchema, projectRunOverviewSchema } from '@tasdiq/core/records';
 import { apiErrorCodeSchema } from './errors.js';
 
 /** One directory row. A project whose store cannot be read carries its error instead of data. */

@@ -1,4 +1,4 @@
-import { type MetricResource } from '@attest/contracts';
+import { type MetricResource } from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 
 /** The most network metrics (judge and HTTP) one case keeps in flight at once. */

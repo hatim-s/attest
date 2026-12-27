@@ -1,5 +1,5 @@
-import { SchemaDecodeError } from '@attest/contracts';
-import { parseWithSchema, isNumber } from '@attest/contracts';
+import { SchemaDecodeError } from '@tasdiq/contracts';
+import { parseWithSchema, isNumber } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
 /** Either the validated record or every structural violation, prefixed with its field path. */

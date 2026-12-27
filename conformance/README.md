@@ -1,6 +1,6 @@
 # Conformance fixtures
 
-These fixtures pin the behavior of the public contract parsers in `@attest/contracts`. Each fixture
+These fixtures pin the behavior of the public contract parsers in `@tasdiq/contracts`. Each fixture
 is one JSON file named `NN-kebab-description.json` with this envelope:
 
 ```json

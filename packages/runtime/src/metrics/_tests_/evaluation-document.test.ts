@@ -1,8 +1,8 @@
-import type { TestCase } from '@attest/contracts';
+import type { TestCase } from '@tasdiq/contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { AttestMetricError } from '../errors.js';
+import { TasdiqMetricError } from '../errors.js';
 import { buildEvaluationDocument, resolveValuePath } from '../evaluation-document.js';
 import type { EvaluationDocument } from '../evaluation-document.js';
 import { generatedDocumentArbitrary } from './support/arbitraries.js';
@@ -38,7 +38,7 @@ describe('resolveValuePath', () => {
   it.each(['input', '$.input.*', '$[x]', '$.input..nested'])(
     'defensively rejects invalid grammar in %s',
     (path) => {
-      expect(() => resolveValuePath(document, path)).toThrowError(AttestMetricError);
+      expect(() => resolveValuePath(document, path)).toThrowError(TasdiqMetricError);
     },
   );
 
@@ -137,7 +137,7 @@ describe('evaluation-document path properties', () => {
         generatedDocumentArbitrary,
         fc.stringMatching(/^[A-Za-z0-9_]{1,12}$/),
         (document, suffix) => {
-          const missingPath = `$.__attest_missing_${suffix}`;
+          const missingPath = `$.__tasdiq_missing_${suffix}`;
           expect(collectDocumentPaths(document).some(({ path }) => path === missingPath)).toBe(
             false,
           );

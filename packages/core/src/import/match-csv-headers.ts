@@ -1,4 +1,4 @@
-import type { DatasetImportMapping } from '@attest/contracts';
+import type { DatasetImportMapping } from '@tasdiq/contracts';
 
 import { importDiagnostic } from './import-diagnostics.js';
 import type { ImportDiagnostic } from './import-types.js';
@@ -58,7 +58,7 @@ const missingCsvMapping = (headers: readonly string[]): ImportDiagnostic => {
 
   return importDiagnostic({
     code: 'mapping_required',
-    message: 'The CSV has no `input` column, so Attest does not know which column holds the input.',
+    message: 'The CSV has no `input` column, so Tasdiq does not know which column holds the input.',
     hint: `Columns: ${headers.join(', ')}. ${choices.join('')}Pass ${flags.join(' ')}.`,
     sourceField: '<header>',
   });

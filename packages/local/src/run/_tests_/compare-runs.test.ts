@@ -8,7 +8,7 @@ import { openTestStore as openStore, run as executeB1 } from '../../store/_tests
 import { compareLocalRuns } from '../compare-runs.js';
 
 it('compares an external store by absolute and parent-relative paths without modifying it', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-diff-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-diff-'));
 
   try {
     const workingDirectory = join(directory, 'project');
@@ -20,7 +20,7 @@ it('compares an external store by absolute and parent-relative paths without mod
 
     const base = await executeB1(
       store.runs.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'base-config',
         configJson: '{}',
       }),
@@ -30,7 +30,7 @@ it('compares an external store by absolute and parent-relative paths without mod
 
     const candidate = await executeB1(
       store.runs.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'candidate-config',
         configJson: '{}',
       }),
@@ -76,7 +76,7 @@ it('compares an external store by absolute and parent-relative paths without mod
 });
 
 it('does not create a missing absolute store outside the working directory', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-diff-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-diff-'));
 
   try {
     const workingDirectory = join(directory, 'project');

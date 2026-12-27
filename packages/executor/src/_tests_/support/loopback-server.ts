@@ -1,4 +1,4 @@
-import { isString } from '@attest/contracts';
+import { isString } from '@tasdiq/contracts';
 import { createServer, type RequestListener, type Server } from 'node:http';
 
 type LoopbackServer = {

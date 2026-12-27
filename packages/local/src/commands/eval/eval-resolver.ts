@@ -1,12 +1,12 @@
 import * as Effect from 'effect/Effect';
 
-import { tryOwned, type EvalRunRequest } from '@attest/contracts';
+import { tryOwned, type EvalRunRequest } from '@tasdiq/contracts';
 import {
   resolveEvalRun as resolve,
   EvalResolutionError,
   type EvalResolverOptions,
   type ResolvedEvalCaseInput,
-} from '@attest/core';
+} from '@tasdiq/core';
 import type { LoadedProject } from '../../project/project-loader/index.js';
 import { missingResources } from '../shared/resource-lookup.js';
 import { LocalError, type LocalErrorOptions } from '../../errors/index.js';

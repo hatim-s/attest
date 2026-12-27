@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import type { MetricAuthoringRequest } from '@attest/local/metric';
+import type { MetricAuthoringRequest } from '@tasdiq/local/metric';
 
 import { outputFormat, type MutationCliOptions } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';

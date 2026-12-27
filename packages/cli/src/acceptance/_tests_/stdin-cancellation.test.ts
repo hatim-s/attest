@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { cliResultSchema, parseWithSchemaSync } from '@attest/contracts';
+import { cliResultSchema, parseWithSchemaSync } from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 // Spawns real Node and Bun processes against the built CLI, so it runs with acceptance after the build.

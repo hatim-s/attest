@@ -1,4 +1,4 @@
-import { escapeJsonPointerSegment, isJsonArray, parseWithSchemaSync } from '@attest/contracts';
+import { escapeJsonPointerSegment, isJsonArray, parseWithSchemaSync } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import type {
   FieldChange,
@@ -7,9 +7,9 @@ import type {
   ResourceReference,
   SemanticOperation,
   TestCase,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
-import { contentHash, canonicalStringify, datasetMetadataForHash } from '@attest/core';
+import { contentHash, canonicalStringify, datasetMetadataForHash } from '@tasdiq/core';
 
 import { caseMetricReferences } from '../case-metric-references.js';
 import type { LoadedProject } from '../project-loader/index.js';

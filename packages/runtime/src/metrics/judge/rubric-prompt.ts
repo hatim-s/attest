@@ -2,8 +2,8 @@ type BuildJudgePromptResult = { system: string; user: string };
 
 import * as Schema from 'effect/Schema';
 
-import type { JsonValue, Trace } from '@attest/contracts';
-import { canonicalStringify } from '@attest/core';
+import type { JsonValue, Trace } from '@tasdiq/contracts';
+import { canonicalStringify } from '@tasdiq/core';
 
 import { MODEL_REQUEST_PARAMS as JUDGE_REQUEST_PARAMS } from '../../model-call/model-call-policy.js';
 import type { JudgeRequest } from './judge-client.js';

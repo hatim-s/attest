@@ -1,4 +1,4 @@
-import type { RunFailureReason } from '@attest/contracts';
+import type { RunFailureReason } from '@tasdiq/contracts';
 import type * as Effect from 'effect/Effect';
 import type {
   AgentRequest,
@@ -15,20 +15,20 @@ import type {
   TestCase,
   Trace,
   MetricOutcomes,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import type {
   CaseVerdict,
   RunDiff,
   RunStatus,
   StoredCaseExecution,
   StoredMetricEvaluation,
-} from '@attest/core';
+} from '@tasdiq/core';
 import type {
   AgentInvocationError,
   CaseEnvironment,
   CaseEnvironmentFactory,
   InvocationAttempt,
-} from '@attest/executor';
+} from '@tasdiq/executor';
 
 /** Fields shared by every terminal case state; layout mirrors the store's persisted shape. */
 type CaseExecutionBase = {

@@ -1,4 +1,4 @@
-import type { CaseRecord, StoredStoryTurn } from '@attest/core/records';
+import type { CaseRecord, StoredStoryTurn } from '@tasdiq/core/records';
 import { expect, it } from 'vitest';
 import { caseExchange, turnExchange } from '../exchange.js';
 import { storyTurns, turnAnchor, turnAtHash } from '../story.js';
@@ -7,7 +7,7 @@ type OutputTurn = Extract<StoredStoryTurn, { ended_by: 'output' }>;
 
 const turnFields = {
   verdict: 'pass',
-  path: '.attest/stories/turn.json',
+  path: '.tasdiq/stories/turn.json',
   input: 'Hello',
   artifacts: [],
   metrics: [],
@@ -33,7 +33,7 @@ const record = (diagnostics: Partial<CaseRecord['diagnostics']>): CaseRecord => 
   caseId: 'basic',
   suiteName: 'refunds',
   request: {
-    protocol: 'attest.agent-invocation',
+    protocol: 'tasdiq.agent-invocation',
     run_id: RUN_ID,
     case_id: 'basic',
     input: 'Hello',
@@ -46,7 +46,7 @@ const record = (diagnostics: Partial<CaseRecord['diagnostics']>): CaseRecord => 
   expectedMetrics: ['0:exact', '1:exact', '1:tone', '10:late'],
   metrics: [],
   outcome: 'completed',
-  response: { protocol: 'attest.agent/1', output: 'Hi' },
+  response: { protocol: 'tasdiq.agent/1', output: 'Hi' },
 });
 
 it('reads a record without saved turns or an expected value as one plain exchange', () => {

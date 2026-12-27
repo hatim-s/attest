@@ -31,7 +31,7 @@ const runAgentRemoveCommand = Effect.fn('runAgentRemoveCommand')(function* (
 
     return flags.length === 0
       ? []
-      : [{ test, command: `attest test edit ${test.id} ${flags.join(' ')}` }];
+      : [{ test, command: `tasdiq test edit ${test.id} ${flags.join(' ')}` }];
   });
 
   if (dependents.length > 0 && request.cascade !== true) {

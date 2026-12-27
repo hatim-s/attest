@@ -8,7 +8,7 @@ import {
   WebSocketCleanupError,
   AgentInvocationError,
   type InvocationAttempt,
-} from '@attest/executor';
+} from '@tasdiq/executor';
 import * as Cause from 'effect/Cause';
 import { startupFailure } from '../adapter/invoke-resolved-agent.js';
 import { redactInvocation } from '../adapter/evidence-redaction.js';
@@ -16,9 +16,9 @@ import { mkdtemp, readFile, writeFile, rm, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import type { StoredCaseExecution } from '@attest/core';
+import type { StoredCaseExecution } from '@tasdiq/core';
 import { testNativeAgentConnection } from '../adapter/test-native-agent.js';
-import { COMMAND_REQUEST_SCHEMA_ID, isString, type AgentResource } from '@attest/contracts';
+import { COMMAND_REQUEST_SCHEMA_ID, isString, type AgentResource } from '@tasdiq/contracts';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { LocalError } from '../../../errors/index.js';
@@ -27,22 +27,22 @@ import { addAgent, createAgentProject, snapshotFiles } from './support/agent-pro
 
 const REDACTED = '[REDACTED]';
 
-const originalSecret = process.env.ATTEST_SOURCE_SECRET;
+const originalSecret = process.env.TASDIQ_SOURCE_SECRET;
 
 const nativeAgent = (
   id: string,
   script: string,
   extra: Partial<AgentResource> = {},
 ): AgentResource => ({
-  schema: 'attest.agent',
+  schema: 'tasdiq.agent',
   id,
   name: id,
   transport: {
     kind: 'native_cli',
     lifecycle: 'per_case',
     argv: [process.execPath, '-e', script],
-    // The script text must not name a credential, so the secret arrives as ATTEST_ECHO_VALUE.
-    env: { ATTEST_ECHO_VALUE: { from_env: 'ATTEST_SOURCE_SECRET' } },
+    // The script text must not name a credential, so the secret arrives as TASDIQ_ECHO_VALUE.
+    env: { TASDIQ_ECHO_VALUE: { from_env: 'TASDIQ_SOURCE_SECRET' } },
   },
   ...extra,
 });
@@ -67,14 +67,14 @@ const HANG = 'process.stdin.resume(); setInterval(() => undefined, 1000);';
 afterEach(() => {
   vi.unstubAllGlobals();
 
-  if (originalSecret === undefined) delete process.env.ATTEST_SOURCE_SECRET;
-  else process.env.ATTEST_SOURCE_SECRET = originalSecret;
+  if (originalSecret === undefined) delete process.env.TASDIQ_SOURCE_SECRET;
+  else process.env.TASDIQ_SOURCE_SECRET = originalSecret;
 });
 
 describe('agent test command', () => {
   it('classifies an attempt timeout and a caller cancellation without writing project bytes', async () => {
     const root = await createAgentProject();
-    process.env.ATTEST_SOURCE_SECRET = 'unused';
+    process.env.TASDIQ_SOURCE_SECRET = 'unused';
     await addAgent(root, nativeAgent('slow', HANG, { timeouts: { attempt_ms: 20 } }));
     await addAgent(root, nativeAgent('stuck', HANG));
     const before = await snapshotFiles(root);
@@ -92,15 +92,15 @@ describe('agent test command', () => {
 
   it('redacts env-bound secrets and declared argv positions from success and failure evidence', async () => {
     const root = await createAgentProject();
-    process.env.ATTEST_SOURCE_SECRET = 'literal-super-secret';
+    process.env.TASDIQ_SOURCE_SECRET = 'literal-super-secret';
     const argvSecret = 's3cr3t-value';
 
     const echo = `
       process.stdin.resume();
       process.stdin.on('end', () => process.stdout.write(JSON.stringify({
-        protocol: 'attest.agent-invocation',
-        output: { value: process.env.ATTEST_ECHO_VALUE, argv: process.argv.slice(1) },
-        trace: { schema: 'attest.trace', trace_id: process.env.ATTEST_ECHO_VALUE, spans: [] },
+        protocol: 'tasdiq.agent-invocation',
+        output: { value: process.env.TASDIQ_ECHO_VALUE, argv: process.argv.slice(1) },
+        trace: { schema: 'tasdiq.trace', trace_id: process.env.TASDIQ_ECHO_VALUE, spans: [] },
       })));
     `;
 
@@ -116,7 +116,7 @@ describe('agent test command', () => {
       root,
       nativeAgent(
         'hostile',
-        "process.stdin.resume(); process.stdin.on('end', () => process.stdout.write('invalid:' + process.env.ATTEST_ECHO_VALUE));",
+        "process.stdin.resume(); process.stdin.on('end', () => process.stdout.write('invalid:' + process.env.TASDIQ_ECHO_VALUE));",
       ),
     );
 
@@ -150,7 +150,7 @@ describe('agent test command', () => {
 
     if (address === null || isString(address)) throw new Error('Expected a TCP port.');
     await addAgent(root, {
-      schema: 'attest.agent',
+      schema: 'tasdiq.agent',
       id: 'chat',
       name: 'Chat',
       transport: {
@@ -172,7 +172,7 @@ describe('agent test command', () => {
   it('sends resolved HTTP header references and redacts them, declared headers, and retries from evidence', async () => {
     const root = await createAgentProject();
     const secret = 'http"\\super-secret';
-    process.env.ATTEST_SOURCE_SECRET = secret;
+    process.env.TASDIQ_SOURCE_SECRET = secret;
     const seen: (string | null)[] = [];
     vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
       const headers = new Headers(init.headers);
@@ -186,24 +186,24 @@ describe('agent test command', () => {
       };
 
       return Promise.resolve(
-        new Response(JSON.stringify({ protocol: 'attest.agent-invocation', output }), {
+        new Response(JSON.stringify({ protocol: 'tasdiq.agent-invocation', output }), {
           status: 200,
         }),
       );
     });
     await addAgent(root, {
-      schema: 'attest.agent',
+      schema: 'tasdiq.agent',
       id: 'http-agent',
       name: 'HTTP',
       transport: {
         kind: 'http',
         lifecycle: 'external',
-        response_mode: 'attest_envelope',
+        response_mode: 'tasdiq_envelope',
         request: {
           url: 'https://agent.example/invoke',
           method: 'POST',
           headers: {
-            Authorization: { from_env: 'ATTEST_SOURCE_SECRET' },
+            Authorization: { from_env: 'TASDIQ_SOURCE_SECRET' },
             'X-Opaque': 'opaque-header-value',
           },
         },
@@ -231,13 +231,13 @@ describe('agent test command', () => {
   it('reports a managed runtime that cannot start as an invocation failure', async () => {
     const root = await createAgentProject();
     await addAgent(root, {
-      schema: 'attest.agent',
+      schema: 'tasdiq.agent',
       id: 'missing-startup',
       name: 'Missing startup',
       transport: {
         kind: 'background_cli',
         lifecycle: 'per_run',
-        start_argv: ['/definitely/missing/attest-agent'],
+        start_argv: ['/definitely/missing/tasdiq-agent'],
         readiness: { kind: 'stderr', pattern: 'READY' },
         invoke: { method: 'POST', url: 'http://127.0.0.1:41989/invoke' },
         extraction: { result_pointer: '/output' },
@@ -254,7 +254,7 @@ describe('agent test command', () => {
 
 it('records completed CLI evidence and a warning when cleanup is unconfirmed', async () => {
   const root = await realpath(await createAgentProject());
-  const directory = await mkdtemp(join(tmpdir(), 'attest-recorded-cleanup-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-recorded-cleanup-'));
   const pidFile = join(directory, 'owned-pids');
   await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
   await writeFile(pidFile, '');
@@ -267,7 +267,7 @@ it('records completed CLI evidence and a warning when cleanup is unconfirmed', a
     const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
     fs.appendFileSync(${JSON.stringify(pidFile)}, child.pid + '\\n');
     child.unref();
-    setTimeout(() => process.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output: 'completed' })), 150);
+    setTimeout(() => process.stdout.write(JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: 'completed' })), 150);
   `,
     { retry: { retries: 1, backoff: { kind: 'none' } } },
   );
@@ -275,7 +275,7 @@ it('records completed CLI evidence and a warning when cleanup is unconfirmed', a
   const recorded: StoredCaseExecution[] = [];
 
   try {
-    process.env.ATTEST_SOURCE_SECRET = 'unused';
+    process.env.TASDIQ_SOURCE_SECRET = 'unused';
     vi.stubEnv('PATH', directory);
     await expect(
       Effect.runPromiseExit(

@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
-import { evalOutputModeSchema, tryPromiseClassify, type CliExitCode } from '@attest/contracts';
+import { evalOutputModeSchema, tryPromiseClassify, type CliExitCode } from '@tasdiq/contracts';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 
@@ -39,7 +39,7 @@ import {
   projectOption,
 } from './commands/shared/cli-options.js';
 import {
-  resolveAttestPaths,
+  resolveTasdiqPaths,
   type CliIo,
   type CommandContext,
   type CommandProgram,
@@ -50,7 +50,7 @@ import { toTerminalText } from './commands/shared/terminal-text.js';
 import { registerTestCommands } from './commands/test/registration/register-test-commands.js';
 import { nameTypedInput } from './errors/caller-path.js';
 import {
-  AttestCliError,
+  TasdiqCliError,
   renderCliError,
   serializeCliCause,
   serializeCliError,
@@ -112,7 +112,7 @@ const createProgram = (
   const packageMetadata = require('../package.json') as PackageMetadata;
 
   const program = new Command()
-    .name('attest')
+    .name('tasdiq')
     .enablePositionalOptions()
     .description('Run reproducible evaluations for CLI and HTTP AI agents.')
     .version(packageMetadata.version)
@@ -123,7 +123,7 @@ const createProgram = (
     .addOption(projectOption())
     .addOption(
       outputOption(
-        'output format; json never prompts, and jsonl is for `attest eval run`',
+        'output format; json never prompts, and jsonl is for `tasdiq eval run`',
         evalOutputModeSchema.literals,
       ),
     )
@@ -147,11 +147,11 @@ const createProgram = (
   registerProtocolCommands(commandContext);
   setCliCommandHelpMetadata(program, {
     examples: [
-      'attest init --name support',
-      'attest agent add bot --argv-json \'["node","agent.mjs"]\'',
-      'attest test add smoke --agent bot --cases cases.csv --check output-contains',
-      'attest eval run smoke',
-      'attest help --output json',
+      'tasdiq init --name support',
+      'tasdiq agent add bot --argv-json \'["node","agent.mjs"]\'',
+      'tasdiq test add smoke --agent bot --cases cases.csv --check output-contains',
+      'tasdiq eval run smoke',
+      'tasdiq help --output json',
     ],
   });
 
@@ -283,8 +283,8 @@ const runCliApplication = (
         io,
         // Path resolution never rejects, so a rejection is a defect.
         ...(yield* Effect.promise(() =>
-          resolveAttestPaths({
-            attestHome: process.env.ATTEST_HOME,
+          resolveTasdiqPaths({
+            tasdiqHome: process.env.TASDIQ_HOME,
             homeDirectory: homedir(),
             workingDirectory,
           }),
@@ -345,13 +345,13 @@ const runCliApplication = (
           await program.parseAsync(argv, { from: 'user' });
         },
         (error) =>
-          error instanceof CommanderError || error instanceof AttestCliError ? error : undefined,
+          error instanceof CommanderError || error instanceof TasdiqCliError ? error : undefined,
       ),
     );
 
-    const cancelled = Effect.callback<never, AttestCliError>((resume) => {
+    const cancelled = Effect.callback<never, TasdiqCliError>((resume) => {
       const abort = () =>
-        resume(Effect.fail(new AttestCliError('cancelled', 'Command cancelled.')));
+        resume(Effect.fail(new TasdiqCliError('cancelled', 'Command cancelled.')));
 
       if (signal.aborted) abort();
       else signal.addEventListener('abort', abort, { once: true });
@@ -371,7 +371,7 @@ const runCliApplication = (
                 if (!signal.aborted) return Effect.failCause(cause);
 
                 return Effect.fail(
-                  new AttestCliError(
+                  new TasdiqCliError(
                     'cancelled',
                     cancellation?.cancellationMessage ?? 'Command cancelled.',
                     { cause: error },

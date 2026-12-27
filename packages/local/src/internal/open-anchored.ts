@@ -38,7 +38,7 @@ class AnchoredCleanupFailure extends Data.TaggedError('AnchoredCleanupFailure')<
 
 /** Attaches cleanup evidence without replacing a primary failure, defect or interruption. */
 class AnchoredCleanup extends Context.Service<AnchoredCleanup, Cause.Cause<AnchoredFileFailure>>()(
-  'attest/AnchoredCleanup',
+  'tasdiq/AnchoredCleanup',
 ) {}
 
 /** Wraps one foreign filesystem call. */

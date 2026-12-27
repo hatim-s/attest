@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Queue from 'effect/Queue';
 import { observe, ordinaryError, retainedCauses } from '../lifecycle.js';
-import { AttestError, type EvalRun } from '@attest/contracts';
+import { TasdiqError, type EvalRun } from '@tasdiq/contracts';
 
 import { EvalEngineError, safeErrorMessage } from '../errors.js';
 import { normalizeCaseResult, normalizeInfrastructureFailure } from '../normalization.js';
@@ -92,8 +92,8 @@ const toCaseRecord = <Payload>(
 
   const message = safeErrorMessage(reason, 'Eval case runner failed.');
 
-  // Attest's own errors are written to be printed. A foreign message can quote a credential.
-  const printable = reason instanceof AttestError || reason instanceof EvalEngineError;
+  // Tasdiq's own errors are written to be printed. A foreign message can quote a credential.
+  const printable = reason instanceof TasdiqError || reason instanceof EvalEngineError;
 
   const error = {
     code: settled.cancelledAtSettlement ? ('cancelled' as const) : ('case_runner_failed' as const),

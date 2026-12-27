@@ -6,7 +6,7 @@ import * as Exit from 'effect/Exit';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 
-import type { ContractWarning } from '@attest/contracts';
+import type { ContractWarning } from '@tasdiq/contracts';
 
 import { errnoCode } from './errno-code.js';
 
@@ -14,7 +14,7 @@ import { errnoCode } from './errno-code.js';
 class ProcessObservationCleanup extends Context.Service<
   ProcessObservationCleanup,
   Cause.Cause<never>
->()('attest/executor/ProcessObservationCleanup') {}
+>()('tasdiq/executor/ProcessObservationCleanup') {}
 
 const PROCESS_EXIT_POLL_INTERVAL_MS = 25;
 
@@ -540,7 +540,7 @@ const spawnInProcessGroup = (
   child.once('exit', () => {
     receipt.at = Date.now();
   });
-  retainRunGroup(options.env.ATTEST_RUN_ID, child);
+  retainRunGroup(options.env.TASDIQ_RUN_ID, child);
 
   return child;
 };
@@ -586,7 +586,7 @@ const processCleanupWarnings = (cleanup: ProcessCleanup, label: string): Contrac
     warnings.push({
       code: 'process_observer_missing',
       path: '/transport',
-      message: 'Attest could not find ps on PATH to verify process cleanup.',
+      message: 'Tasdiq could not find ps on PATH to verify process cleanup.',
     });
 
   if (!cleanup.observerMissing || cleanup.unreapedProcessIds.length > 0) {
@@ -595,12 +595,12 @@ const processCleanupWarnings = (cleanup: ProcessCleanup, label: string): Contrac
     const doubt =
       pids.length > 0
         ? `${label} may have left processes running: ${pids.join(', ')}.`
-        : `${label} may have left a process running. Attest could not list the processes to check, which happens on a busy machine.`;
+        : `${label} may have left a process running. Tasdiq could not list the processes to check, which happens on a busy machine.`;
 
     warnings.push({
       code: 'process_cleanup_unconfirmed',
       path: '/transport',
-      message: `${doubt} Any answer Attest received was kept and is unchanged.`,
+      message: `${doubt} Any answer Tasdiq received was kept and is unchanged.`,
     });
   }
 

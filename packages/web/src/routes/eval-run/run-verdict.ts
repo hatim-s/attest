@@ -1,5 +1,5 @@
-import type { EvalRunPage, EvalSlice, RunRecord, RunStatus } from '@attest/core/records';
-import { isRunComplete } from '@attest/core/analytics';
+import type { EvalRunPage, EvalSlice, RunRecord, RunStatus } from '@tasdiq/core/records';
+import { isRunComplete } from '@tasdiq/core/analytics';
 import {
   resultCounts,
   troubleCounts,

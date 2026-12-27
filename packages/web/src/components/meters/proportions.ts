@@ -1,4 +1,4 @@
-import type { EvalSlice } from '@attest/core/records';
+import type { EvalSlice } from '@tasdiq/core/records';
 
 const segmentOrder = ['error', 'fail', 'skipped', 'notRun', 'pass'] as const;
 

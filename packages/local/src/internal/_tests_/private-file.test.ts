@@ -20,7 +20,7 @@ const roots: string[] = [];
 
 /** Uses a resolved temporary root because macOS tmpdir may itself contain a symlink. */
 const fixture = async () => {
-  const root = await mkdtemp(join(await realpath(tmpdir()), 'attest-private-effect-'));
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'tasdiq-private-effect-'));
   roots.push(root);
 
   return root;

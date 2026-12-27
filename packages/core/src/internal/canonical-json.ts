@@ -1,4 +1,4 @@
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 import { createHash } from 'node:crypto';
 
 import { StoreError } from '../store/store-error.js';

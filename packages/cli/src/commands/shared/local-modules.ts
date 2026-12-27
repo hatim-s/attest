@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 
-import { AttestCliError } from '../../errors/cli-error.js';
+import { TasdiqCliError } from '../../errors/cli-error.js';
 
 /*
  * Lazy loaders for the local application modules. Registration files import these instead of
@@ -17,38 +17,38 @@ const loadLocalModule = <Module>(entry: string, load: () => Promise<Module>) =>
   Effect.tryPromise({
     try: load,
     catch: (cause) =>
-      new AttestCliError('internal_error', `Could not load ${entry}.`, {
+      new TasdiqCliError('internal_error', `Could not load ${entry}.`, {
         cause,
-        hint: 'Reinstall Attest.',
+        hint: 'Reinstall Tasdiq.',
       }),
   });
 
-const localAgent = loadLocalModule('@attest/local/agent', () => import('@attest/local/agent'));
+const localAgent = loadLocalModule('@tasdiq/local/agent', () => import('@tasdiq/local/agent'));
 
 const localApplication = loadLocalModule(
-  '@attest/local/application',
-  () => import('@attest/local/application'),
+  '@tasdiq/local/application',
+  () => import('@tasdiq/local/application'),
 );
 
-const localCloud = loadLocalModule('@attest/local/cloud', () => import('@attest/local/cloud'));
+const localCloud = loadLocalModule('@tasdiq/local/cloud', () => import('@tasdiq/local/cloud'));
 
-const localEval = loadLocalModule('@attest/local/eval', () => import('@attest/local/eval'));
+const localEval = loadLocalModule('@tasdiq/local/eval', () => import('@tasdiq/local/eval'));
 
-const localMetric = loadLocalModule('@attest/local/metric', () => import('@attest/local/metric'));
+const localMetric = loadLocalModule('@tasdiq/local/metric', () => import('@tasdiq/local/metric'));
 
 const localProject = loadLocalModule(
-  '@attest/local/project',
-  () => import('@attest/local/project'),
+  '@tasdiq/local/project',
+  () => import('@tasdiq/local/project'),
 );
 
 const localRegistry = loadLocalModule(
-  '@attest/local/registry',
-  () => import('@attest/local/registry'),
+  '@tasdiq/local/registry',
+  () => import('@tasdiq/local/registry'),
 );
 
-const localRuns = loadLocalModule('@attest/local/runs', () => import('@attest/local/runs'));
+const localRuns = loadLocalModule('@tasdiq/local/runs', () => import('@tasdiq/local/runs'));
 
-const localTest = loadLocalModule('@attest/local/test', () => import('@attest/local/test'));
+const localTest = loadLocalModule('@tasdiq/local/test', () => import('@tasdiq/local/test'));
 
 export {
   localAgent,

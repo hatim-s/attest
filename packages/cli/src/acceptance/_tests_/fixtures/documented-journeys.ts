@@ -1,4 +1,4 @@
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 
 type CommandExpectation = {
   argv: string[];
@@ -25,18 +25,18 @@ type Journey = {
 type Journeys = { journeys: Journey[]; schema: string };
 
 const documentedJourneys: Journeys = {
-  schema: 'attest.acceptance.documentation',
+  schema: 'tasdiq.acceptance.documentation',
   journeys: [
     {
       id: 'native-author-import-evaluate',
       seed_files: {
         'agent.mjs':
-          "let input = '';\nprocess.stdin.setEncoding('utf8');\nfor await (const chunk of process.stdin) input += chunk;\nconst request = JSON.parse(input);\nprocess.stdout.write(\n  JSON.stringify({ protocol: 'attest.agent-invocation', output: request.input }),\n);\n",
+          "let input = '';\nprocess.stdin.setEncoding('utf8');\nfor await (const chunk of process.stdin) input += chunk;\nconst request = JSON.parse(input);\nprocess.stdout.write(\n  JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: request.input }),\n);\n",
         'cases.jsonl': '{"id":"refund-basic","input":"refund policy","expected":"refund policy"}\n',
       },
       commands: [
         {
-          display: 'attest project init . --name support --non-interactive --output json',
+          display: 'tasdiq project init . --name support --non-interactive --output json',
           argv: [
             'project',
             'init',
@@ -51,8 +51,8 @@ const documentedJourneys: Journeys = {
           ok: true,
           command: 'project.init',
           artifact_documents: {
-            'attest.project.json': {
-              schema: 'attest.project',
+            'tasdiq.project.json': {
+              schema: 'tasdiq.project',
               name: 'support',
               resources: {
                 agents: [],
@@ -62,13 +62,13 @@ const documentedJourneys: Journeys = {
               },
             },
           },
-          artifacts_present: ['attest.project.json'],
-          artifacts_absent: ['attest.config.json', '.attest/runs.db'],
-          tree_changes: ['attest.project.json'],
+          artifacts_present: ['tasdiq.project.json'],
+          artifacts_absent: ['tasdiq.config.json', '.tasdiq/runs.db'],
+          tree_changes: ['tasdiq.project.json'],
         },
         {
           display:
-            'attest agent add support --argv-json \'["node","./agent.mjs"]\' --timeout 5s --output json',
+            'tasdiq agent add support --argv-json \'["node","./agent.mjs"]\' --timeout 5s --output json',
           argv: [
             'agent',
             'add',
@@ -84,69 +84,69 @@ const documentedJourneys: Journeys = {
           ok: true,
           command: 'agent.add',
           artifact_documents: {
-            'attest.project.json': {
-              schema: 'attest.project',
+            'tasdiq.project.json': {
+              schema: 'tasdiq.project',
               name: 'support',
             },
-            'attest/agents/support.json': {
-              schema: 'attest.agent',
+            'tasdiq/agents/support.json': {
+              schema: 'tasdiq.agent',
               id: 'support',
             },
           },
-          artifacts_present: ['attest/agents/support.json'],
-          artifacts_absent: ['.attest/runs.db'],
+          artifacts_present: ['tasdiq/agents/support.json'],
+          artifacts_absent: ['.tasdiq/runs.db'],
           tree_changes: [
-            '.attest/',
-            '.attest/.gitignore',
-            '.attest/transactions/',
-            'attest.project.json',
-            'attest/',
-            'attest/agents/',
-            'attest/agents/support.json',
+            '.tasdiq/',
+            '.tasdiq/.gitignore',
+            '.tasdiq/transactions/',
+            'tasdiq.project.json',
+            'tasdiq/',
+            'tasdiq/agents/',
+            'tasdiq/agents/support.json',
           ],
         },
         {
-          display: 'attest agent test support --input \'"ping"\' --output json',
+          display: 'tasdiq agent test support --input \'"ping"\' --output json',
           argv: ['agent', 'test', 'support', '--input', '"ping"', '--output', 'json'],
           exit_code: 0,
           ok: true,
           command: 'agent.test',
           artifact_documents: {
-            'attest.project.json': {
-              schema: 'attest.project',
+            'tasdiq.project.json': {
+              schema: 'tasdiq.project',
               name: 'support',
             },
-            'attest/agents/support.json': {
-              schema: 'attest.agent',
+            'tasdiq/agents/support.json': {
+              schema: 'tasdiq.agent',
               id: 'support',
             },
           },
-          artifacts_present: ['attest/agents/support.json'],
-          artifacts_absent: ['.attest/runs.db'],
+          artifacts_present: ['tasdiq/agents/support.json'],
+          artifacts_absent: ['.tasdiq/runs.db'],
           tree_changes: [],
         },
         {
-          display: 'attest metric add exact --preset output-equals --output json',
+          display: 'tasdiq metric add exact --preset output-equals --output json',
           argv: ['metric', 'add', 'exact', '--preset', 'output-equals', '--output', 'json'],
           exit_code: 0,
           ok: true,
           command: 'metric.add',
           artifact_documents: {
-            'attest.project.json': {
-              schema: 'attest.project',
+            'tasdiq.project.json': {
+              schema: 'tasdiq.project',
               name: 'support',
             },
-            'attest/metrics/exact.json': {
-              schema: 'attest.metric',
+            'tasdiq/metrics/exact.json': {
+              schema: 'tasdiq.metric',
               id: 'exact',
             },
           },
-          artifacts_present: ['attest/metrics/exact.json'],
-          artifacts_absent: ['.attest/runs.db'],
-          tree_changes: ['attest.project.json', 'attest/metrics/', 'attest/metrics/exact.json'],
+          artifacts_present: ['tasdiq/metrics/exact.json'],
+          artifacts_absent: ['.tasdiq/runs.db'],
+          tree_changes: ['tasdiq.project.json', 'tasdiq/metrics/', 'tasdiq/metrics/exact.json'],
         },
         {
-          display: 'attest test add smoke --agent support --metric exact --output json',
+          display: 'tasdiq test add smoke --agent support --metric exact --output json',
           argv: [
             'test',
             'add',
@@ -162,32 +162,32 @@ const documentedJourneys: Journeys = {
           ok: true,
           command: 'test.add',
           artifact_documents: {
-            'attest.project.json': {
-              schema: 'attest.project',
+            'tasdiq.project.json': {
+              schema: 'tasdiq.project',
               name: 'support',
             },
-            'attest/tests/smoke.json': {
-              schema: 'attest.test',
+            'tasdiq/tests/smoke.json': {
+              schema: 'tasdiq.test',
               id: 'smoke',
             },
           },
-          artifacts_present: ['attest/tests/smoke.json'],
-          artifacts_absent: ['.attest/runs.db'],
-          tree_changes: ['attest.project.json', 'attest/tests/', 'attest/tests/smoke.json'],
+          artifacts_present: ['tasdiq/tests/smoke.json'],
+          artifacts_absent: ['.tasdiq/runs.db'],
+          tree_changes: ['tasdiq.project.json', 'tasdiq/tests/', 'tasdiq/tests/smoke.json'],
         },
         {
-          display: 'attest test case import smoke ./cases.jsonl --output json',
+          display: 'tasdiq test case import smoke ./cases.jsonl --output json',
           argv: ['test', 'case', 'import', 'smoke', './cases.jsonl', '--output', 'json'],
           exit_code: 0,
           ok: true,
           command: 'test.case.import',
           artifact_documents: {
-            'attest.project.json': {
-              schema: 'attest.project',
+            'tasdiq.project.json': {
+              schema: 'tasdiq.project',
               name: 'support',
             },
-            'attest/tests/smoke.json': {
-              schema: 'attest.test',
+            'tasdiq/tests/smoke.json': {
+              schema: 'tasdiq.test',
               id: 'smoke',
               cases: [
                 {
@@ -198,20 +198,20 @@ const documentedJourneys: Journeys = {
               ],
             },
           },
-          artifacts_present: ['attest/tests/smoke.json'],
-          artifacts_absent: ['.attest/runs.db'],
-          tree_changes: ['attest.project.json', 'attest/tests/smoke.json'],
+          artifacts_present: ['tasdiq/tests/smoke.json'],
+          artifacts_absent: ['.tasdiq/runs.db'],
+          tree_changes: ['tasdiq.project.json', 'tasdiq/tests/smoke.json'],
         },
         {
-          display: 'attest eval run smoke --output json',
+          display: 'tasdiq eval run smoke --output json',
           argv: ['eval', 'run', 'smoke', '--output', 'json'],
           exit_code: 0,
           ok: true,
           command: 'eval.run',
           artifact_documents: {},
-          artifacts_present: ['.attest/runs.db'],
-          artifacts_absent: ['attest.config.json'],
-          tree_changes: ['.attest/eval-runs/', '.attest/runs.db'],
+          artifacts_present: ['.tasdiq/runs.db'],
+          artifacts_absent: ['tasdiq.config.json'],
+          tree_changes: ['.tasdiq/eval-runs/', '.tasdiq/runs.db'],
           result_verdict: 'pass',
           result_run_id: true,
         },
@@ -222,42 +222,42 @@ const documentedJourneys: Journeys = {
       seed_files: {},
       commands: [
         {
-          display: 'attest help agent add --output json',
+          display: 'tasdiq help agent add --output json',
           argv: ['help', 'agent', 'add', '--output', 'json'],
           exit_code: 0,
           ok: true,
           command: 'help',
-          result_schema: 'attest.cli-help',
+          result_schema: 'tasdiq.cli-help',
           artifact_documents: {},
           artifacts_present: [],
-          artifacts_absent: ['attest.project.json', '.attest/runs.db'],
+          artifacts_absent: ['tasdiq.project.json', '.tasdiq/runs.db'],
           tree_changes: [],
         },
         {
-          display: 'attest schema print attest.command-request --output json',
-          argv: ['schema', 'print', 'attest.command-request', '--output', 'json'],
+          display: 'tasdiq schema print tasdiq.command-request --output json',
+          argv: ['schema', 'print', 'tasdiq.command-request', '--output', 'json'],
           exit_code: 0,
           ok: true,
           command: 'schema.print',
           artifact_documents: {},
           artifacts_present: [],
-          artifacts_absent: ['attest.project.json', '.attest/runs.db'],
+          artifacts_absent: ['tasdiq.project.json', '.tasdiq/runs.db'],
           tree_changes: [],
         },
         {
-          display: 'attest errors --output json',
+          display: 'tasdiq errors --output json',
           argv: ['errors', '--output', 'json'],
           exit_code: 0,
           ok: true,
           command: 'errors',
-          result_schema: 'attest.cli-errors',
+          result_schema: 'tasdiq.cli-errors',
           artifact_documents: {},
           artifacts_present: [],
-          artifacts_absent: ['attest.project.json', '.attest/runs.db'],
+          artifacts_absent: ['tasdiq.project.json', '.tasdiq/runs.db'],
           tree_changes: [],
         },
         {
-          display: 'attest project init . --name repair --non-interactive --output json',
+          display: 'tasdiq project init . --name repair --non-interactive --output json',
           argv: [
             'project',
             'init',
@@ -272,8 +272,8 @@ const documentedJourneys: Journeys = {
           ok: true,
           command: 'project.init',
           artifact_documents: {
-            'attest.project.json': {
-              schema: 'attest.project',
+            'tasdiq.project.json': {
+              schema: 'tasdiq.project',
               name: 'repair',
               resources: {
                 agents: [],
@@ -283,20 +283,20 @@ const documentedJourneys: Journeys = {
               },
             },
           },
-          artifacts_present: ['attest.project.json'],
-          artifacts_absent: ['.attest/runs.db'],
-          tree_changes: ['attest.project.json'],
+          artifacts_present: ['tasdiq.project.json'],
+          artifacts_absent: ['.tasdiq/runs.db'],
+          tree_changes: ['tasdiq.project.json'],
         },
         {
-          display: 'attest agent add incomplete --output json',
+          display: 'tasdiq agent add incomplete --output json',
           argv: ['agent', 'add', 'incomplete', '--output', 'json'],
           exit_code: 2,
           ok: false,
           command: 'agent.add',
           error_code: 'cli_missing_input',
           artifact_documents: {
-            'attest.project.json': {
-              schema: 'attest.project',
+            'tasdiq.project.json': {
+              schema: 'tasdiq.project',
               name: 'repair',
               resources: {
                 agents: [],
@@ -306,8 +306,8 @@ const documentedJourneys: Journeys = {
               },
             },
           },
-          artifacts_present: ['attest.project.json'],
-          artifacts_absent: ['attest/agents/incomplete.json', '.attest/runs.db'],
+          artifacts_present: ['tasdiq.project.json'],
+          artifacts_absent: ['tasdiq/agents/incomplete.json', '.tasdiq/runs.db'],
           tree_changes: [],
         },
       ],

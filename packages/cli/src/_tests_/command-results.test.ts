@@ -14,7 +14,7 @@ import {
   parseWithSchema,
   parseWithSchemaSync,
   type JsonValue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { expect, it, onTestFinished } from 'vitest';
 
 import { createEmptyProject, runJson, temporaryDirectory } from './support/cli-test-support.js';
@@ -57,11 +57,11 @@ const FILES = new Map([
   ['cases.json', JSON.stringify([{ id: 'greeting', input: 'yes', expected: 'yes' }])],
   ['more.json', JSON.stringify([{ id: 'refusal', input: 'no', expected: 'yes' }])],
   ['otlp.json', JSON.stringify(OTLP)],
-  ['metric.json', '{"schema":"attest.metric","id":"tone","name":"Tone","definition":{}}'],
+  ['metric.json', '{"schema":"tasdiq.metric","id":"tone","name":"Tone","definition":{}}'],
   [
     'fixture.json',
     JSON.stringify({
-      schema: 'attest.metric-test-fixture',
+      schema: 'tasdiq.metric-test-fixture',
       expected_pass: true,
       case: { id: 'greeting', input: 'yes', expected: 'yes' },
       output: 'yes',
@@ -273,18 +273,18 @@ const createProject = async (): Promise<string> => {
   return root;
 };
 
-/** Lets a real shell read a suggested command and returns the words that `attest` would get. */
+/** Lets a real shell read a suggested command and returns the words that `tasdiq` would get. */
 const readByShell = (command: string): string[] =>
-  execFileSync('sh', ['-c', `attest() { printf '%s\\0' "$@"; }\n${command}`], { encoding: 'utf8' })
+  execFileSync('sh', ['-c', `tasdiq() { printf '%s\\0' "$@"; }\n${command}`], { encoding: 'utf8' })
     .split('\0')
     .slice(0, -1);
 
 /** Runs a suggested command as printed, on a copy of the project, so it changes nothing here. */
 const followSuggestion = async (root: string, suggestion: string): Promise<string[]> => {
-  if (!suggestion.startsWith('attest ')) return [`${suggestion}: does not start with attest`];
+  if (!suggestion.startsWith('tasdiq ')) return [`${suggestion}: does not start with tasdiq`];
 
   const argv = readByShell(fillIn(suggestion));
-  const copy = join(await temporaryDirectory('attest-next-command-'), 'demo');
+  const copy = join(await temporaryDirectory('tasdiq-next-command-'), 'demo');
   await cp(root, copy, { recursive: true });
   const { document, exitCode } = await runJson(copy, argv);
 
@@ -333,20 +333,20 @@ it('names every result field by the rules, and suggests only commands that run',
   // One per branch of `nextCommand`, so each of them ran.
   expect([...suggestions]).toEqual(
     expect.arrayContaining([
-      'attest agent add --help',
-      'attest agent test support --input hello',
-      `attest agent test wrapped --input '{"question":"hello","history":[{"text":"hello"},{"text":"hello"}]}'`,
-      `attest agent test web-api --input '{"question":"hello"}'`,
-      'attest eval run smoke',
-      'attest list agents',
-      'attest list datasets',
-      'attest list metrics',
-      'attest list tests',
-      'attest test add <test-id> --agent support --metric tone --cases <file>',
-      'attest test case import empty <file>',
-      'attest test dataset attach <test-id> faq',
-      'attest test edit <test-id> --add-metric calm',
-      'attest test edit smoke --add-metric brief',
+      'tasdiq agent add --help',
+      'tasdiq agent test support --input hello',
+      `tasdiq agent test wrapped --input '{"question":"hello","history":[{"text":"hello"},{"text":"hello"}]}'`,
+      `tasdiq agent test web-api --input '{"question":"hello"}'`,
+      'tasdiq eval run smoke',
+      'tasdiq list agents',
+      'tasdiq list datasets',
+      'tasdiq list metrics',
+      'tasdiq list tests',
+      'tasdiq test add <test-id> --agent support --metric tone --cases <file>',
+      'tasdiq test case import empty <file>',
+      'tasdiq test dataset attach <test-id> faq',
+      'tasdiq test edit <test-id> --add-metric calm',
+      'tasdiq test edit smoke --add-metric brief',
     ]),
   );
 

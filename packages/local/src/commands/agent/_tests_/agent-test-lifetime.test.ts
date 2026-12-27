@@ -3,8 +3,8 @@ import * as Deferred from 'effect/Deferred';
 import * as Fiber from 'effect/Fiber';
 import * as Exit from 'effect/Exit';
 import { describe, expect, it, vi } from 'vitest';
-import { AgentInvocationError } from '@attest/executor';
-import type { StoredCaseExecution } from '@attest/core';
+import { AgentInvocationError } from '@tasdiq/executor';
+import type { StoredCaseExecution } from '@tasdiq/core';
 import { testNativeAgentConnection } from '../adapter/test-native-agent.js';
 import { valueFromExit } from '../../../internal/effect-exit.js';
 import * as adapter from '../adapter/invoke-resolved-agent.js';
@@ -13,10 +13,10 @@ import { createAgentProject, addAgent } from './support/agent-project.js';
 import { withStoreScope, openStore } from '../../../store/index.js';
 import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
-import { COMMAND_REQUEST_SCHEMA_ID, type AgentResource } from '@attest/contracts';
+import { COMMAND_REQUEST_SCHEMA_ID, type AgentResource } from '@tasdiq/contracts';
 
 const agent: AgentResource = {
-  schema: 'attest.agent',
+  schema: 'tasdiq.agent',
   id: 'probe',
   name: 'probe',
   transport: {
@@ -155,7 +155,7 @@ describe('native probe lifetime', () => {
 
             const runs = yield* withStoreScope((owner) =>
               Effect.gen(function* () {
-                const store = yield* openStore(join(root, '.attest', 'runs.db'), owner);
+                const store = yield* openStore(join(root, '.tasdiq', 'runs.db'), owner);
 
                 return yield* store.runs.listRuns();
               }),

@@ -1,14 +1,14 @@
 import * as Effect from 'effect/Effect';
-import { isString, mapsInput, parseWithSchemaSync } from '@attest/contracts';
+import { isString, mapsInput, parseWithSchemaSync } from '@tasdiq/contracts';
 import type {
   AgentResource,
   ChangeResult,
   CliWarning,
   JsonValue,
   ProjectResources,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
-import { REDACTED } from '@attest/executor/invoke';
+import { REDACTED } from '@tasdiq/executor/invoke';
 import { dirname, isAbsolute, resolve } from 'node:path';
 
 import { LocalError } from '../../errors/index.js';

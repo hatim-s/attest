@@ -1,4 +1,4 @@
-import type { CaseSummary } from '@attest/core/records';
+import type { CaseSummary } from '@tasdiq/core/records';
 import { expect, it } from 'vitest';
 import { caseWalk } from '../case-walk.js';
 

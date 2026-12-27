@@ -1,4 +1,4 @@
-import { stripStruct, looseStruct } from '@attest/contracts';
+import { stripStruct, looseStruct } from '@tasdiq/contracts';
 import {
   agentErrorSchema,
   agentRequestSchema,
@@ -12,7 +12,7 @@ import {
   traceSchema,
   warningCodeSchema,
   type RawExcerpt,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import * as SchemaGetter from 'effect/SchemaGetter';
 import { recordedAgentRequestSchema, recordedStoryDiagnostics } from './recorded-alpha-runs.js';

@@ -1,4 +1,4 @@
-import type { TestCase } from '@attest/contracts';
+import type { TestCase } from '@tasdiq/contracts';
 
 /** Lists override references by case-relative path for mutation errors and semantic diffs. */
 const caseMetricReferences = (testCase: TestCase) => {

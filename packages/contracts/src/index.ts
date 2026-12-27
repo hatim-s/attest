@@ -1,4 +1,4 @@
-export { AttestError } from './errors/attest-error.js';
+export { TasdiqError } from './errors/tasdiq-error.js';
 
 export {
   foreignMessage,

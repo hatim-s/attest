@@ -1,4 +1,4 @@
-import type { AgentResource, Artifact, InlineArtifact } from '@attest/contracts';
+import type { AgentResource, Artifact, InlineArtifact } from '@tasdiq/contracts';
 
 import { AgentInvocationError } from '../errors.js';
 import type { InvocationAttempt, InvocationResult } from '../types.js';

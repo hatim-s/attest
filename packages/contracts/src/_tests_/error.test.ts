@@ -4,10 +4,10 @@ import * as Exit from 'effect/Exit';
 import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
-import { AttestError } from '../errors/attest-error.js';
+import { TasdiqError } from '../errors/tasdiq-error.js';
 import { tryOwned, tryPromiseClassify } from '../errors/try-owned.js';
 
-class ExampleError extends AttestError {
+class ExampleError extends TasdiqError {
   declare readonly code: 'EXAMPLE_CODE';
   readonly hint: string | undefined;
 
@@ -17,13 +17,13 @@ class ExampleError extends AttestError {
   }
 }
 
-describe('AttestError', () => {
+describe('TasdiqError', () => {
   it('exposes a stable code and the subclass name', () => {
     const error = new ExampleError('something broke');
     expect(error.code).toBe('EXAMPLE_CODE');
     expect(error.name).toBe('ExampleError');
     expect(error.message).toBe('something broke');
-    expect(error).toBeInstanceOf(AttestError);
+    expect(error).toBeInstanceOf(TasdiqError);
     expect(error).toBeInstanceOf(Error);
   });
 

@@ -22,7 +22,7 @@ const writeEmbeddedDashboard = async (html: string): Promise<void> => {
 
 /** Builds in an isolated temporary directory so concurrent workspace commands cannot race. */
 const buildDashboard = async (): Promise<void> => {
-  const temporaryDirectory = await mkdtemp(join(tmpdir(), 'attest-web-build-'));
+  const temporaryDirectory = await mkdtemp(join(tmpdir(), 'tasdiq-web-build-'));
 
   try {
     await build({

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import type { CaseSummary, EvalSlice } from '@attest/core/records';
+import type { CaseSummary, EvalSlice } from '@tasdiq/core/records';
 import { useRemainingPages } from '../../api/queries/remaining-pages.js';
 import { ReadError } from '../../components/errors/read-error.js';
 import { MoreRows, ROW_STEP } from '../../components/more-rows.js';
@@ -37,7 +37,7 @@ const RunCases = (props: RunCasesProps) => {
   const list = () => {
     if (rows.length === 0)
       return read.error === null ? (
-        <p className="attest-dim">
+        <p className="tasdiq-dim">
           {read.isPending ? 'Loading cases...' : 'No case of this eval has a result yet.'}
         </p>
       ) : (
@@ -50,11 +50,11 @@ const RunCases = (props: RunCasesProps) => {
 
     if (matching.length === 0)
       return read.hasNextPage ? null : (
-        <div className="attest-nores" role="status">
+        <div className="tasdiq-nores" role="status">
           <span>No cases match</span>
           <button
             type="button"
-            className="attest-chip-x"
+            className="tasdiq-chip-x"
             aria-label={`Remove "${search}"`}
             onClick={() => onSearch(undefined)}
           >
@@ -75,22 +75,22 @@ const RunCases = (props: RunCasesProps) => {
   };
 
   return (
-    <section aria-labelledby="attest-cases-h">
-      <div className="attest-sec-row">
-        <h2 className="attest-sec-h" id="attest-cases-h">
+    <section aria-labelledby="tasdiq-cases-h">
+      <div className="tasdiq-sec-row">
+        <h2 className="tasdiq-sec-h" id="tasdiq-cases-h">
           All cases{' '}
-          <span className="attest-dim">
+          <span className="tasdiq-dim">
             {query === '' || read.hasNextPage
               ? slice.counts.recorded
               : `${matching.length} of ${slice.counts.recorded}`}
           </span>
         </h2>
-        <label className="attest-sr-only" htmlFor={searchId}>
+        <label className="tasdiq-sr-only" htmlFor={searchId}>
           Search the cases of this run by id
         </label>
         <input
           id={searchId}
-          className="attest-search"
+          className="tasdiq-search"
           type="search"
           placeholder="Search case ids"
           autoComplete="off"

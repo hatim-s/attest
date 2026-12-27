@@ -16,7 +16,7 @@ import {
   type QueryResult,
 } from 'kysely';
 
-import { StoreError } from '@attest/core';
+import { StoreError } from '@tasdiq/core';
 import { createLock } from './promise-lock.js';
 import type { SqliteHandle, SqliteValue } from './sqlite-handle.js';
 

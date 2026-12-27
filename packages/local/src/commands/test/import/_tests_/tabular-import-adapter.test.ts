@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { CaseImportOptions } from '@attest/contracts';
+import type { CaseImportOptions } from '@tasdiq/contracts';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { LocalError } from '../../../../errors/index.js';
@@ -37,7 +37,7 @@ const importFailure = async (options: {
 };
 
 const writeSource = async (name: string, contents: string): Promise<string> => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-import-adapter-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-import-adapter-'));
   onTestFinished(() => rm(directory, { force: true, recursive: true }));
   const path = join(directory, name);
   await writeFile(path, contents);

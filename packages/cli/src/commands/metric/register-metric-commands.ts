@@ -14,10 +14,10 @@ const registerMetricCommands = (context: CommandContext): void => {
   registerMetricLifecycleCommands(metric, context);
   setCliCommandHelpMetadata(metric, {
     examples: [
-      'attest metric add correct --preset output-equals',
-      'attest metric test correct --fixture ./fixtures/result.json',
-      'attest list metrics --output json',
-      'attest show metric correct --output json',
+      'tasdiq metric add correct --preset output-equals',
+      'tasdiq metric test correct --fixture ./fixtures/result.json',
+      'tasdiq list metrics --output json',
+      'tasdiq show metric correct --output json',
     ],
   });
 };

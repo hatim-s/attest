@@ -6,9 +6,9 @@ import {
   type ProjectManifest,
   type TestCase,
   type JsonValue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
-import { hashCanonicalJsonLines } from '@attest/core';
+import { hashCanonicalJsonLines } from '@tasdiq/core';
 import {
   loadJsonResource,
   parseJson,
@@ -82,7 +82,7 @@ const loadDataset = Effect.fn('loadDataset')(function* (
   ) {
     diagnostics.push({
       code: 'content_hash_mismatch',
-      message: `${entry.data_path} was edited outside Attest. Review the change, then run attest project sync to accept it.`,
+      message: `${entry.data_path} was edited outside Tasdiq. Review the change, then run tasdiq project sync to accept it.`,
       source: entry.data_path,
     });
   }

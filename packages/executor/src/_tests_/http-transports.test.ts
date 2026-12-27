@@ -7,7 +7,7 @@ import {
   AGENT_RESOURCE_SCHEMA_ID,
   isString,
   type AgentRequest,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import {

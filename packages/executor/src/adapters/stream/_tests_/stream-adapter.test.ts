@@ -9,7 +9,7 @@ import {
   AGENT_RESOURCE_SCHEMA_ID,
   type AgentRequest,
   type StreamFormat,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {

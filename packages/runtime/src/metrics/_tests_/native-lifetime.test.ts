@@ -3,7 +3,7 @@ import {
   getEnvironmentCleanupCause,
   vercelSandboxIsolation,
   type CaseEnvironment,
-} from '@attest/executor';
+} from '@tasdiq/executor';
 import { createEnvironmentMetricTransport } from '../environment-transport.js';
 import { createTanstackJudgeClient } from '../judge/tanstack-judge-client.js';
 import { resolveThroughJudgeCache } from '../judge/judge-cache.js';

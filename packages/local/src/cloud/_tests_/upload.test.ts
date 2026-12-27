@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createBundle } from '@attest/core';
+import { createBundle } from '@tasdiq/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { openTestStore as openStore, run as executeB2 } from '../../store/_tests_/b1-fixture.js';
 import { createCloudClient } from '../client.js';
@@ -19,19 +19,19 @@ afterEach(async () => {
 });
 
 it('uploads the exact bundle of the newest finished run and leaves the store unchanged', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-upload-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-upload-'));
   directories.push(root);
-  await writeFile(join(root, 'attest.project.json'), '{}');
-  await mkdir(join(root, '.attest'));
+  await writeFile(join(root, 'tasdiq.project.json'), '{}');
+  await mkdir(join(root, '.tasdiq'));
   await Effect.runPromiseExit(
     writeCloudLink(root, {
-      schema: 'attest.cloud-link.v1',
+      schema: 'tasdiq.cloud-link.v1',
       base_url: 'https://cloud.test',
       project_id: 'p',
       file_hashes: {},
     }),
   ).then(valueFromExit);
-  const path = join(root, '.attest/runs.db');
+  const path = join(root, '.tasdiq/runs.db');
   const store = await openStore(path);
   let expected = '';
 
@@ -47,7 +47,7 @@ it('uploads the exact bundle of the newest finished run and leaves the store unc
     ]) {
       const run = await executeB2(
         store.runs.createRun(
-          { schemaId: 'attest.project', configHash: 'hash', configJson: '{}' },
+          { schemaId: 'tasdiq.project', configHash: 'hash', configJson: '{}' },
           { id, createdAt },
         ),
       );
@@ -65,7 +65,7 @@ it('uploads the exact bundle of the newest finished run and leaves the store unc
           startedAt: '2026-10-20T00:00:00Z',
           durationMs: 1,
           request: {
-            protocol: 'attest.agent-invocation',
+            protocol: 'tasdiq.agent-invocation',
             run_id: '01ARZ3NDEKTSV4RRFFQ69G5FAB',
             case_id: 'unicode',
             input: 'café',

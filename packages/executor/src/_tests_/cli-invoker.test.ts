@@ -2,7 +2,7 @@ import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
-import type { AgentRequest } from '@attest/contracts';
+import type { AgentRequest } from '@tasdiq/contracts';
 import { mkdtemp, chmod, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -37,7 +37,7 @@ const HEARTBEAT_SETTLE_MS = 700;
 const FIXTURE_READINESS_TIMEOUT_MS = 30_000;
 
 const request: AgentRequest = {
-  protocol: 'attest.agent-invocation',
+  protocol: 'tasdiq.agent-invocation',
   run_id: '01J9ZK7Q2M5X8W4V3T2R1QPN0M',
   case_id: 'cli-fixture',
   input: { question: 'hello' },
@@ -79,7 +79,7 @@ const createOptions = (overrides: Partial<InvokeOptions> = {}): InvokeOptions =>
 
 /** Runs the deadline check with a process table for fixtures that spawn no children. */
 const withEmptyProcessTable = (check: () => Promise<void>) => async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-cli-deadline-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-cli-deadline-'));
 
   try {
     await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
@@ -166,7 +166,7 @@ const expectHeartbeatStopped = async (heartbeatFile: string): Promise<void> => {
 
 /** Owns one temporary heartbeat directory so every hostile-process test cleans up its files. */
 const withHeartbeatFile = async (run: (heartbeatFile: string) => Promise<void>): Promise<void> => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-runner-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-runner-'));
 
   try {
     await run(join(directory, 'heartbeat.log'));
@@ -199,7 +199,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
   it.skipIf(process.getuid?.() === 0 || process.platform === 'win32')(
     'keeps a valid answer if removing its temporary directory fails',
     async () => {
-      const fixture = await mkdtemp(join(tmpdir(), 'attest-cleanup-fixture-'));
+      const fixture = await mkdtemp(join(tmpdir(), 'tasdiq-cleanup-fixture-'));
       const marker = join(fixture, 'attempt');
       await writeFile(marker, '');
 
@@ -212,7 +212,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
           fs.writeFileSync(path.join(blocked, 'file'), 'owned fixture');
           fs.writeFileSync(${JSON.stringify(marker)}, blocked);
           fs.chmodSync(blocked, 0);
-          console.log('{"protocol":"attest.agent-invocation","output":"done"}');
+          console.log('{"protocol":"tasdiq.agent-invocation","output":"done"}');
         `);
 
         const result = await Effect.runPromise(
@@ -268,7 +268,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
   });
 
   it('settles after a silent root exits while a helper holds the stdout pipe', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-silent-root-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-silent-root-'));
     const marker = join(directory, 'helper-ended');
 
     const target = createInlineTarget(`
@@ -293,7 +293,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
   }, 15_000);
 
   it('retains a valid reply if a helper holds the pipe and ps is absent', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-cli-no-ps-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-cli-no-ps-'));
     const helperFile = join(directory, 'pid');
     vi.stubEnv('PATH', directory);
 
@@ -652,7 +652,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
   );
 
   it('cleans up a helper in the agent group after its parent exits normally', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-agent-group-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-agent-group-'));
     const ready = join(directory, 'pid');
     let helper: number | undefined;
 
@@ -668,7 +668,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
             const wait = setInterval(() => {
               if (!fs.existsSync(process.env.HELPER_READY)) return;
               clearInterval(wait);
-              console.log(JSON.stringify({ protocol: 'attest.agent-invocation', output: helper.pid }));
+              console.log(JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: helper.pid }));
             }, 10);
             process.stdin.resume();
             setTimeout(() => process.exit(0), 60_000).unref();
@@ -825,7 +825,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
         const heartbeat = setInterval(() => {
           if (!fs.existsSync(file)) return;
           clearInterval(heartbeat);
-          process.stdout.write(JSON.stringify({ protocol: 'attest.agent-invocation', output: 'normal' }));
+          process.stdout.write(JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: 'normal' }));
           const snapshot = setInterval(() => {
             if (!fs.existsSync(process.env.SNAPSHOT_FILE)) return;
             clearInterval(snapshot);
@@ -866,7 +866,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
   it.runIf(process.platform === 'darwin')(
     'joins slow macOS snapshots after CLI close without repeating either observation',
     async () => {
-      const directory = await mkdtemp(join(tmpdir(), 'attest-slow-ps-'));
+      const directory = await mkdtemp(join(tmpdir(), 'tasdiq-slow-ps-'));
       const log = join(directory, 'observations');
 
       try {
@@ -930,7 +930,7 @@ it.each([
 ])(
   'retains $status attempt evidence and prohibits retry when descendant observations are unavailable',
   async ({ stdout, status }) => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-unavailable-ps-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-unavailable-ps-'));
     const pidFile = join(directory, 'owned-pids');
     await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
     await writeFile(pidFile, '');

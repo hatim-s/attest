@@ -8,14 +8,14 @@ import {
   type AgentRequest,
   type JsonValue,
   type MappedCliMapping,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { AgentInvocationError } from '../errors.js';
 import { parseJson } from './json-value.js';
 import { extractRemoteError } from './remote-error.js';
 import { interpolateRequestText, mapRequestBody } from './request-template.js';
 
-const REPLY_EXAMPLE = 'For example, {"protocol":"attest.agent-invocation","output":"hello"}.';
+const REPLY_EXAMPLE = 'For example, {"protocol":"tasdiq.agent-invocation","output":"hello"}.';
 
 const NATIVE_CLI_JSON_HINT = `. ${REPLY_EXAMPLE} Use --stdout json when stdout is JSON in another format.`;
 

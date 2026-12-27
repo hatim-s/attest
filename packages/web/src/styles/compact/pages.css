@@ -1,54 +1,54 @@
 /* Page layout shared by every Compact page. Every rule is scoped to the shell, so it outranks the
    element reset in base.css and applies only inside the dashboard. */
-.attest-compact .attest-page-head {
+.tasdiq-compact .tasdiq-page-head {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px 32px;
   padding: 4px 0 24px;
 }
-.attest-compact .attest-page-title {
+.tasdiq-compact .tasdiq-page-title {
   min-width: 0;
   flex: 1 1 420px;
 }
-.attest-compact .attest-page-title h1 {
+.tasdiq-compact .tasdiq-page-title h1 {
   margin: 0;
   font: 600 28px/1.15 var(--tight);
   letter-spacing: -0.03em;
   color: var(--ink);
 }
-.attest-compact .attest-sub {
+.tasdiq-compact .tasdiq-sub {
   color: var(--muted);
   margin: 6px 0 0;
   font-size: 13.5px;
   max-width: 72ch;
 }
-.attest-compact .attest-sub code {
+.tasdiq-compact .tasdiq-sub code {
   color: var(--text);
   font: 12.5px var(--mono);
 }
 /* A project's folder is one long word. */
-.attest-compact .attest-sub > code {
+.tasdiq-compact .tasdiq-sub > code {
   overflow-wrap: anywhere;
 }
-.attest-compact .attest-page-end {
+.tasdiq-compact .tasdiq-page-end {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
-.attest-compact .attest-sec-h {
+.tasdiq-compact .tasdiq-sec-h {
   font: 600 17px/1.3 var(--tight);
   letter-spacing: -0.015em;
   color: var(--ink);
   margin: 40px 0 12px;
 }
 /* The page head already leaves room below itself. */
-.attest-compact .attest-page-head + .attest-sec-h {
+.tasdiq-compact .tasdiq-page-head + .tasdiq-sec-h {
   margin-top: 0;
 }
 /* A section heading with its search box at the other end. */
-.attest-compact .attest-sec-row {
+.tasdiq-compact .tasdiq-sec-row {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -56,10 +56,10 @@
   gap: 0 16px;
   margin-bottom: 12px;
 }
-.attest-compact .attest-sec-row .attest-sec-h {
+.tasdiq-compact .tasdiq-sec-row .tasdiq-sec-h {
   margin-bottom: 0;
 }
-.attest-compact .attest-search {
+.tasdiq-compact .tasdiq-search {
   height: 32px;
   width: 280px;
   max-width: 100%;
@@ -70,21 +70,21 @@
   color: var(--text);
   font: 13px var(--sans);
 }
-.attest-compact .attest-search::placeholder {
+.tasdiq-compact .tasdiq-search::placeholder {
   color: var(--faint);
 }
-.attest-compact .attest-card {
+.tasdiq-compact .tasdiq-card {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--bg);
   overflow-x: auto;
 }
-.attest-compact .attest-table {
+.tasdiq-compact .tasdiq-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
 }
-.attest-compact .attest-table th {
+.tasdiq-compact .tasdiq-table th {
   text-align: left;
   font-weight: 500;
   font-size: 12px;
@@ -93,54 +93,54 @@
   border-bottom: 1px solid var(--line-2);
   white-space: nowrap;
 }
-.attest-compact .attest-table td {
+.tasdiq-compact .tasdiq-table td {
   padding: 13px 14px 13px 0;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
-.attest-compact .attest-table :is(th, td):first-child {
+.tasdiq-compact .tasdiq-table :is(th, td):first-child {
   padding-left: 12px;
 }
-.attest-compact .attest-table :is(th, td):last-child {
+.tasdiq-compact .tasdiq-table :is(th, td):last-child {
   padding-right: 12px;
 }
-.attest-compact .attest-table tbody tr:last-child > td {
+.tasdiq-compact .tasdiq-table tbody tr:last-child > td {
   border-bottom: 0;
 }
-.attest-compact .attest-table tbody tr:hover > td {
+.tasdiq-compact .tasdiq-table tbody tr:hover > td {
   background: var(--hover);
 }
-.attest-compact [data-row] {
+.tasdiq-compact [data-row] {
   cursor: pointer;
 }
-.attest-compact .attest-table .attest-num {
+.tasdiq-compact .tasdiq-table .tasdiq-num {
   text-align: right;
   white-space: nowrap;
 }
-.attest-compact .attest-table .attest-nw {
+.tasdiq-compact .tasdiq-table .tasdiq-nw {
   white-space: nowrap;
 }
-.attest-compact .attest-dim {
+.tasdiq-compact .tasdiq-dim {
   color: var(--muted);
 }
-.attest-compact .attest-hot {
+.tasdiq-compact .tasdiq-hot {
   color: var(--fail-text);
 }
-.attest-compact .attest-rowlink {
+.tasdiq-compact .tasdiq-rowlink {
   font-weight: 600;
   color: var(--ink);
   text-decoration: none;
 }
-.attest-compact .attest-rowlink:hover {
+.tasdiq-compact .tasdiq-rowlink:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.attest-compact .attest-go {
+.tasdiq-compact .tasdiq-go {
   width: 1%;
   padding-left: 0;
   color: var(--faint);
 }
-.attest-compact .attest-go svg {
+.tasdiq-compact .tasdiq-go svg {
   display: block;
   width: 14px;
   height: 14px;
@@ -150,63 +150,63 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.attest-compact .attest-table tr:hover .attest-go {
+.tasdiq-compact .tasdiq-table tr:hover .tasdiq-go {
   color: var(--ink);
 }
-.attest-compact .attest-status {
+.tasdiq-compact .tasdiq-status {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   white-space: nowrap;
 }
-.attest-compact .attest-status[data-tone='failing'] {
+.tasdiq-compact .tasdiq-status[data-tone='failing'] {
   color: var(--fail-text);
   font-weight: 500;
 }
-.attest-compact .attest-table .attest-latest .attest-status {
+.tasdiq-compact .tasdiq-table .tasdiq-latest .tasdiq-status {
   margin-left: 0;
   white-space: normal;
 }
-.attest-compact .attest-status[data-tone='none'] {
+.tasdiq-compact .tasdiq-status[data-tone='none'] {
   color: var(--muted);
 }
 /* Squares for verdicts, circles for lifecycle. Orange only for a failure or an error. */
-.attest-compact .attest-mark {
+.tasdiq-compact .tasdiq-mark {
   display: inline-block;
   flex: none;
   width: 8px;
   height: 8px;
   background: var(--ink);
 }
-.attest-compact .attest-mark[data-tone='failing'] {
+.tasdiq-compact .tasdiq-mark[data-tone='failing'] {
   background: var(--fail);
 }
-.attest-compact .attest-mark[data-tone='skipped'] {
+.tasdiq-compact .tasdiq-mark[data-tone='skipped'] {
   background: repeating-linear-gradient(135deg, transparent 0 2px, var(--skip) 2px 3px);
   box-shadow: inset 0 0 0 1px var(--skip);
 }
-.attest-compact .attest-mark[data-tone='running'] {
+.tasdiq-compact .tasdiq-mark[data-tone='running'] {
   border-radius: 50%;
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--ink);
 }
-.attest-compact .attest-mark[data-tone='stopped'] {
+.tasdiq-compact .tasdiq-mark[data-tone='stopped'] {
   border-radius: 50%;
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--muted);
 }
-.attest-compact .attest-mark[data-tone='run-failed'] {
+.tasdiq-compact .tasdiq-mark[data-tone='run-failed'] {
   border-radius: 50%;
   background: var(--fail);
 }
-.attest-compact .attest-nores {
+.tasdiq-compact .tasdiq-nores {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 10px;
   color: var(--muted);
 }
-.attest-compact .attest-chip-x {
+.tasdiq-compact .tasdiq-chip-x {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -219,25 +219,25 @@
   font: 12px var(--sans);
   cursor: pointer;
 }
-.attest-compact .attest-chip-x:hover {
+.tasdiq-compact .tasdiq-chip-x:hover {
   border-color: var(--ink);
 }
-.attest-compact .attest-loading {
+.tasdiq-compact .tasdiq-loading {
   color: var(--muted);
   margin: 0;
 }
-.attest-compact .attest-status[data-tone='run-failed'] {
+.tasdiq-compact .tasdiq-status[data-tone='run-failed'] {
   color: var(--fail-text);
 }
 
 /* Project page: the evals table, then a period switch over two chart panels side by side. */
-.attest-compact .attest-range {
+.tasdiq-compact .tasdiq-range {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
 }
-.attest-compact .attest-seg {
+.tasdiq-compact .tasdiq-seg {
   display: inline-flex;
   gap: 2px;
   padding: 2px;
@@ -245,8 +245,8 @@
   border-radius: 6px;
   background: var(--bg);
 }
-.attest-compact .attest-seg button,
-.attest-compact .attest-evsw button {
+.tasdiq-compact .tasdiq-seg button,
+.tasdiq-compact .tasdiq-evsw button {
   padding: 3px 10px;
   border: 0;
   border-radius: 4px;
@@ -255,38 +255,38 @@
   font: 500 12.5px var(--sans);
   cursor: pointer;
 }
-.attest-compact .attest-seg button:hover,
-.attest-compact .attest-evsw button:hover {
+.tasdiq-compact .tasdiq-seg button:hover,
+.tasdiq-compact .tasdiq-evsw button:hover {
   color: var(--text);
   background: var(--sel);
 }
-.attest-compact .attest-seg button[aria-pressed='true'] {
+.tasdiq-compact .tasdiq-seg button[aria-pressed='true'] {
   background: var(--ink);
   color: var(--on-ink);
 }
-.attest-compact .attest-evsw {
+.tasdiq-compact .tasdiq-evsw {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
   margin-left: auto;
 }
-.attest-compact .attest-evsw button[aria-pressed='true'] {
+.tasdiq-compact .tasdiq-evsw button[aria-pressed='true'] {
   color: var(--ink);
   background: var(--sel);
 }
-.attest-compact .attest-pcharts {
+.tasdiq-compact .tasdiq-pcharts {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: 20px;
 }
-.attest-compact .attest-panel {
+.tasdiq-compact .tasdiq-panel {
   display: flex;
   flex-direction: column;
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: 10px;
 }
-.attest-compact .attest-panel-h {
+.tasdiq-compact .tasdiq-panel-h {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -294,32 +294,32 @@
   min-height: 44px;
   padding: 14px 20px 0;
 }
-.attest-compact .attest-panel-h h2 {
+.tasdiq-compact .tasdiq-panel-h h2 {
   margin: 0;
   font: 600 15px/1.3 var(--tight);
   letter-spacing: -0.01em;
   color: var(--ink);
 }
-.attest-compact .attest-panel-h > .attest-dim {
+.tasdiq-compact .tasdiq-panel-h > .tasdiq-dim {
   margin-left: auto;
   font-size: 12.5px;
 }
-.attest-compact .attest-panel-b {
+.tasdiq-compact .tasdiq-panel-b {
   flex: 1 1 auto;
   padding: 12px 20px 16px;
 }
-.attest-compact .attest-panel-note {
+.tasdiq-compact .tasdiq-panel-note {
   margin: 8px 0 0;
   color: var(--muted);
   font-size: 12px;
 }
-.attest-compact .attest-card > .attest-panel-note {
+.tasdiq-compact .tasdiq-card > .tasdiq-panel-note {
   margin: 0;
   padding: 10px 12px;
   border-top: 1px solid var(--line);
 }
 /* Holds the place of a chart with nothing to plot, so every project page keeps one shape. */
-.attest-compact .attest-chart-ghost {
+.tasdiq-compact .tasdiq-chart-ghost {
   display: grid;
   place-items: center;
   min-height: 360px;
@@ -333,7 +333,7 @@
     linear-gradient(var(--grid), var(--grid)) 0 48% / 100% 1px no-repeat,
     linear-gradient(var(--line-2), var(--line-2)) 0 78% / 100% 1px no-repeat;
 }
-.attest-compact .attest-chart-ghost p {
+.tasdiq-compact .tasdiq-chart-ghost p {
   max-width: 42ch;
   margin: 0;
   padding: 6px 12px;
@@ -342,31 +342,31 @@
 }
 
 @media (max-width: 1200px) {
-  .attest-compact .attest-pcharts {
+  .tasdiq-compact .tasdiq-pcharts {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 800px) {
-  .attest-compact .attest-panel-h,
-  .attest-compact .attest-panel-b {
+  .tasdiq-compact .tasdiq-panel-h,
+  .tasdiq-compact .tasdiq-panel-b {
     padding-left: 14px;
     padding-right: 14px;
   }
-  .attest-compact .attest-evsw {
+  .tasdiq-compact .tasdiq-evsw {
     width: 100%;
     margin-left: 0;
   }
-  .attest-compact .attest-page-head {
+  .tasdiq-compact .tasdiq-page-head {
     padding-top: 0;
   }
-  .attest-compact .attest-page-end {
+  .tasdiq-compact .tasdiq-page-end {
     width: 100%;
   }
-  .attest-compact .attest-search {
+  .tasdiq-compact .tasdiq-search {
     width: 100%;
   }
-  .attest-compact .attest-hide-narrow {
+  .tasdiq-compact .tasdiq-hide-narrow {
     display: none;
   }
 }

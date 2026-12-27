@@ -7,10 +7,10 @@ import {
   type EvalEvent,
   type EvalOutputMode,
   type EvalRunRequest,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import type { Command } from 'commander';
 import {
-  AttestCliError,
+  TasdiqCliError,
   renderCliError,
   serializeCliError,
   type SerializedCliFailure,
@@ -72,7 +72,7 @@ const readRunRequest = (
     });
 
     if (request.watch === true && (options.output ?? 'human') !== 'human') {
-      return yield* new AttestCliError('cli_usage', '`--watch` requires human output.', {
+      return yield* new TasdiqCliError('cli_usage', '`--watch` requires human output.', {
         path: '/watch',
         hint: 'Remove --watch or use --output human.',
         details: { conflicting_fields: ['--output', '--watch'] },
@@ -165,7 +165,7 @@ const executeEvalRun = (
 
     if (final?.event !== 'result') {
       return yield* Effect.fail(
-        new AttestCliError('run_failed', 'Eval stream did not produce a final result.'),
+        new TasdiqCliError('run_failed', 'Eval stream did not produce a final result.'),
       );
     }
 
@@ -255,7 +255,7 @@ const registerEvalCommands = (context: CommandContext): void => {
       '--junit <path>',
       'JUnit XML file to write, inside or outside the project; replaces an earlier JUnit file',
     )
-    .option('--upload', 'upload the finished run to Attest Cloud')
+    .option('--upload', 'upload the finished run to Tasdiq Cloud')
     .option('--watch', 'render live human progress')
     .option('--from-json <path|->', 'read one eval run request from a file or stdin')
     .addOption(commonOption(projectOption()))
@@ -271,7 +271,7 @@ const registerEvalCommands = (context: CommandContext): void => {
 
           if (signal.aborted) {
             return yield* Effect.fail(
-              new AttestCliError('cancelled', 'Evaluation was cancelled before execution.'),
+              new TasdiqCliError('cancelled', 'Evaluation was cancelled before execution.'),
             );
           }
 
@@ -294,12 +294,12 @@ const registerEvalCommands = (context: CommandContext): void => {
   setCliCommandHelpMetadata(run, {
     readsRequest: true,
     examples: [
-      'attest eval run smoke --agent bot-v2 --baseline 01ARZ3NDEKTSV4RRFFQ69G5FAA',
-      'attest eval run refund --case refund-basic --output human',
-      'attest eval run shipping --case shipping-label --first-turn-only --output jsonl',
-      'attest eval run refund --baseline latest',
-      'attest eval run --all --concurrency 4 --timeout 2m --output json',
-      'attest eval run --from-json ./eval-run.json',
+      'tasdiq eval run smoke --agent bot-v2 --baseline 01ARZ3NDEKTSV4RRFFQ69G5FAA',
+      'tasdiq eval run refund --case refund-basic --output human',
+      'tasdiq eval run shipping --case shipping-label --first-turn-only --output jsonl',
+      'tasdiq eval run refund --baseline latest',
+      'tasdiq eval run --all --concurrency 4 --timeout 2m --output json',
+      'tasdiq eval run --from-json ./eval-run.json',
     ],
     constraints: [
       'Provide one or more test ids or --all; the interactive wizard may supply the selection.',
@@ -370,10 +370,10 @@ const registerEvalCommands = (context: CommandContext): void => {
   setCliCommandHelpMetadata(cancel, {
     readsRequest: true,
     examples: [
-      'attest eval cancel latest',
-      'attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json',
-      'attest eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --force',
-      'attest eval cancel --from-json ./eval-cancel.json',
+      'tasdiq eval cancel latest',
+      'tasdiq eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json',
+      'tasdiq eval cancel 01ARZ3NDEKTSV4RRFFQ69G5FAV --force',
+      'tasdiq eval cancel --from-json ./eval-cancel.json',
     ],
     constraints: ['Provide one run id argument or one complete --from-json request.'],
   });

@@ -29,7 +29,7 @@ class PrivateFileCleanupFailure extends Data.TaggedError('PrivateFileCleanupFail
 class PrivateFileCleanup extends Context.Service<
   PrivateFileCleanup,
   Cause.Cause<PrivateFileFailure>
->()('attest/PrivateFileCleanup') {}
+>()('tasdiq/PrivateFileCleanup') {}
 
 /** Wraps only a foreign filesystem call, never owned orchestration. */
 const privateCall = <A>(operation: string, path: string, call: () => Promise<A>) =>

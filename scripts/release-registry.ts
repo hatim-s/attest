@@ -16,7 +16,7 @@ const startReleaseRegistry = async (releaseDirectory: string) => {
       const upstream = new URL('https://registry.npmjs.org');
       const url = new URL(request.url ?? '/', upstream);
       const name = decodeURIComponent(url.pathname.slice(1));
-      const tarballPrefix = '-/attest/';
+      const tarballPrefix = '-/tasdiq/';
       const tarball = name.startsWith(tarballPrefix);
       const archive = archives.get(tarball ? name.slice(tarballPrefix.length) : name);
 
@@ -28,7 +28,7 @@ const startReleaseRegistry = async (releaseDirectory: string) => {
             'content-type': tarball ? 'application/octet-stream' : 'application/json',
           })
           .end(tarball ? archive.contents : archive.metadata);
-      } else if (name.startsWith('@attest/') || tarball) {
+      } else if (name.startsWith('@tasdiq/') || tarball) {
         response.writeHead(404).end();
       } else {
         const result = await fetch(url, {
@@ -79,7 +79,7 @@ const startReleaseRegistry = async (releaseDirectory: string) => {
       const contents = await readFile(path);
 
       const dist = {
-        tarball: `${url}-/attest/${encodeURIComponent(name)}`,
+        tarball: `${url}-/tasdiq/${encodeURIComponent(name)}`,
         integrity: `sha512-${createHash('sha512').update(contents).digest('base64')}`,
       };
 

@@ -13,7 +13,7 @@ import type {
   RunPage,
   RunRecord,
   RunStartRequest,
-} from '@attest/core/records';
+} from '@tasdiq/core/records';
 import type { ActivityQuery, CaseSummariesQuery, EvalRunsQuery } from '../contract/requests.js';
 import type { ProjectOverviewList } from '../contract/overview.js';
 import type {

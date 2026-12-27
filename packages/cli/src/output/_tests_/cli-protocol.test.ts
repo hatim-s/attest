@@ -34,7 +34,7 @@ describe('CLI protocol serialization', () => {
     expect(serializedSuccess).not.toContain('\n');
     expect(serializedFailure).not.toContain('\n');
     expect(JSON.parse(serializedSuccess)).toEqual({
-      schema: 'attest.cli-result',
+      schema: 'tasdiq.cli-result',
       ok: true,
       command: 'project.show',
       project_hash_before: null,
@@ -43,7 +43,7 @@ describe('CLI protocol serialization', () => {
       warnings: [],
     });
     expect(JSON.parse(serializedFailure)).toEqual({
-      schema: 'attest.cli-result',
+      schema: 'tasdiq.cli-result',
       ok: false,
       command: 'project.show',
       error: { code: 'project_changed', message: 'The project changed.', retryable: true },

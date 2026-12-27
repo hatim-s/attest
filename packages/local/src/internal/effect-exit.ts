@@ -1,1 +1,1 @@
-export { EffectBoundaryFailure, valueFromExit } from '@attest/executor/lifecycle';
+export { EffectBoundaryFailure, valueFromExit } from '@tasdiq/executor/lifecycle';

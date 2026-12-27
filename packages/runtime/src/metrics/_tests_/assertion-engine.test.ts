@@ -1,7 +1,7 @@
-import { stripStruct } from '@attest/contracts';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
-import type { AssertionCheck, Trace } from '@attest/contracts';
+import type { AssertionCheck, Trace } from '@tasdiq/contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -15,7 +15,7 @@ import { generatedDocumentArbitrary, jsonValueArbitrary } from './support/arbitr
 const jsonSchema = createJsonSchemaCompiler(await import('ajv/dist/2020.js'));
 
 const trace: Trace = {
-  schema: 'attest.trace',
+  schema: 'tasdiq.trace',
   trace_id: 'trace-1',
   spans: [
     {
@@ -51,7 +51,7 @@ const trace: Trace = {
       attributes: {
         'gen_ai.tool.name': 'lookup',
         'gen_ai.tool.call.arguments': '{"cities":["Paris","London"]}',
-        'attest.step.index': 1,
+        'tasdiq.step.index': 1,
       },
     },
   ],
@@ -277,7 +277,7 @@ const leafCases: LeafCase[] = [
     name: 'spans filters by kind, status, and partial attributes',
     check: {
       spans: {
-        filter: { kind: 'tool', status: 'ok', attributes: { 'attest.step.index': 1 } },
+        filter: { kind: 'tool', status: 'ok', attributes: { 'tasdiq.step.index': 1 } },
         count: 1,
         order: ['lookup'],
       },
@@ -388,7 +388,7 @@ describe('evaluateAssertionMetric', () => {
   });
 
   it('isolates schemas that share an identifier', () => {
-    const sharedIdentifier = 'https://attest.dev/schema/shared';
+    const sharedIdentifier = 'https://tasdiq.dev/schema/shared';
 
     const first = evaluateAssertionMetric(
       {
@@ -471,7 +471,7 @@ describe('assertion properties', () => {
 describe('tool-call ordering', () => {
   it('orders mixed timestamp precision by parsed instant', () => {
     const mixedPrecisionTrace: Trace = {
-      schema: 'attest.trace',
+      schema: 'tasdiq.trace',
       trace_id: 'trace-mixed-precision',
       spans: [
         {

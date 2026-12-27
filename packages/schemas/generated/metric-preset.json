@@ -1093,7 +1093,7 @@
     },
     "schema": {
       "enum": [
-        "attest.metric-preset"
+        "tasdiq.metric-preset"
       ],
       "type": "string"
     }

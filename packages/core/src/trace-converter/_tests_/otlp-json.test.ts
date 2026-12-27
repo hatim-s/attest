@@ -1,5 +1,5 @@
-import { stripStruct, type JsonValue } from '@attest/contracts';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { stripStruct, type JsonValue } from '@tasdiq/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import { readFile } from 'node:fs/promises';
 

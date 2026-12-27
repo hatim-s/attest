@@ -1,16 +1,16 @@
-# @attest/executor
+# @tasdiq/executor
 
-Agent invocation and case isolation for Node.js 22.15 through 22.x, Node.js 23.4 or newer, and Bun 1.4 or newer. This package has no dependency on Attest's evaluation scheduler, metric providers, database, or CLI.
+Agent invocation and case isolation for Node.js 22.15 through 22.x, Node.js 23.4 or newer, and Bun 1.4 or newer. This package has no dependency on Tasdiq's evaluation scheduler, metric providers, database, or CLI.
 
 ```ts
 import * as Effect from 'effect/Effect';
-import { invokeAgent } from '@attest/executor';
+import { invokeAgent } from '@tasdiq/executor';
 
 const result = await Effect.runPromise(
   invokeAgent(
     { type: 'cli', command: [process.execPath, './agent.mjs'] },
     {
-      protocol: 'attest.agent-invocation',
+      protocol: 'tasdiq.agent-invocation',
       run_id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
       case_id: 'example',
       input: { prompt: 'Implement the requested change.' },
@@ -35,7 +35,7 @@ Install the optional peer with `npm install just-bash` before using `justBashIso
 
 ## HTTP execution on hosted workers
 
-Import `@attest/executor/http` to avoid loading process and sandbox implementations.
+Import `@tasdiq/executor/http` to avoid loading process and sandbox implementations.
 This entry point uses Node crypto, util and Buffer, so Cloudflare Workers require
 `nodejs_compat`. `invokeNativeHttpAgent` validates a native envelope and returns
 one recorded attempt. Supply `httpFetch` for host-guarded network I/O.

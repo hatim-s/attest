@@ -16,7 +16,7 @@ const temporaryDirectories: string[] = [];
 
 /** Creates one isolated valid project for semantic transaction tests. */
 const createProject = async (): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-semantic-diff-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-semantic-diff-'));
   temporaryDirectories.push(root);
   await writeFixtureProject(root);
 
@@ -49,13 +49,13 @@ describe('semantic project candidates', () => {
     const second = prepareProjectCandidate(structuredClone(candidate));
 
     expect(first.projectHash).toBe(second.projectHash);
-    expect(first.files.get('attest/tests/refund.json')?.contents).toBe(
-      second.files.get('attest/tests/refund.json')?.contents,
+    expect(first.files.get('tasdiq/tests/refund.json')?.contents).toBe(
+      second.files.get('tasdiq/tests/refund.json')?.contents,
     );
-    expect(first.files.get('attest/tests/refund.json')?.contents).toMatch(/^\{\n  "agent_id"/u);
-    expect(first.files.get('attest/tests/refund.json')?.contents.endsWith('\n')).toBe(true);
+    expect(first.files.get('tasdiq/tests/refund.json')?.contents).toMatch(/^\{\n  "agent_id"/u);
+    expect(first.files.get('tasdiq/tests/refund.json')?.contents.endsWith('\n')).toBe(true);
     expect(first.project.project.resources.tests[0]?.content_hash).toBe(
-      first.files.get('attest/tests/refund.json')?.canonicalHash,
+      first.files.get('tasdiq/tests/refund.json')?.canonicalHash,
     );
   });
 

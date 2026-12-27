@@ -7,10 +7,10 @@ import {
   type JsonValue,
   type StoryCorrection,
   type TestCase,
-} from '@attest/contracts';
-import { contentHash, type StoredMetricEvaluation, type StoredStoryTurn } from '@attest/core';
-import { AgentInvocationError, redactTransportText } from '@attest/executor/invoke';
-import { EvalCaseStageError, type CaseExecution, type EvalCaseRunnerResult } from '@attest/runtime';
+} from '@tasdiq/contracts';
+import { contentHash, type StoredMetricEvaluation, type StoredStoryTurn } from '@tasdiq/core';
+import { AgentInvocationError, redactTransportText } from '@tasdiq/executor/invoke';
+import { EvalCaseStageError, type CaseExecution, type EvalCaseRunnerResult } from '@tasdiq/runtime';
 
 import { LocalError } from '../../errors/index.js';
 import { redactAgentRequest, redactCaseDefinition } from '../agent/adapter/evidence-redaction.js';

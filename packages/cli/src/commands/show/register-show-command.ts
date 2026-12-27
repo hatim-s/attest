@@ -1,8 +1,8 @@
-import type { ShowResourceType, ShowTarget } from '@attest/local/project';
+import type { ShowResourceType, ShowTarget } from '@tasdiq/local/project';
 import { Argument, Option } from 'commander';
 import * as Effect from 'effect/Effect';
 
-import { AttestCliError } from '../../errors/cli-error.js';
+import { TasdiqCliError } from '../../errors/cli-error.js';
 import { setCliCommandHelpMetadata } from '../../help/command-help.js';
 import { addCommonOptions, outputFormat, type CommonCliOptions } from '../shared/cli-options.js';
 import type { CommandContext } from '../shared/command-context.js';
@@ -32,10 +32,10 @@ const showTarget = Effect.fn('showTarget')(function* (
   );
 
   if (misplaced !== undefined)
-    return yield* new AttestCliError(
+    return yield* new TasdiqCliError(
       'cli_usage',
-      `\`${misplaced.flag}\` works only with \`attest show ${misplaced.resource}\`.`,
-      { path: misplaced.flag, hint: 'Run `attest help show --output json` for its options.' },
+      `\`${misplaced.flag}\` works only with \`tasdiq show ${misplaced.resource}\`.`,
+      { path: misplaced.flag, hint: 'Run `tasdiq help show --output json` for its options.' },
     );
 
   const target: ShowTarget =
@@ -92,10 +92,10 @@ const registerShowCommand = (context: CommandContext): void => {
 
   setCliCommandHelpMetadata(show, {
     examples: [
-      'attest show run latest',
-      'attest show run latest --cases all --output json',
-      'attest show case refund-basic',
-      'attest show case refund-basic --test refund --run 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json',
+      'tasdiq show run latest',
+      'tasdiq show run latest --cases all --output json',
+      'tasdiq show case refund-basic',
+      'tasdiq show case refund-basic --test refund --run 01ARZ3NDEKTSV4RRFFQ69G5FAV --output json',
     ],
     constraints: [
       '--cases works only with `show run`; --run and --test work only with `show case`.',

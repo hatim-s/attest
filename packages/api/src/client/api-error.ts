@@ -1,4 +1,4 @@
-import type { CliDiagnostics } from '@attest/core/records';
+import type { CliDiagnostics } from '@tasdiq/core/records';
 import * as Data from 'effect/Data';
 
 import type { ApiErrorCode } from '../contract/errors.js';

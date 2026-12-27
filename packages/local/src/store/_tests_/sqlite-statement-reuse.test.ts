@@ -27,7 +27,7 @@ const spyOnPrepare = async () => {
 };
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'attest-statement-reuse-'));
+  directory = await mkdtemp(join(tmpdir(), 'tasdiq-statement-reuse-'));
   const opened = await openNodeSqliteHandle(join(directory, 'runs.db'));
 
   if (opened === undefined) throw new Error('This runtime has no native SQLite driver.');

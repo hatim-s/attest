@@ -8,7 +8,7 @@ import {
   COMMAND_REQUEST_SCHEMA_ID,
   METRIC_RESOURCE_SCHEMA_ID,
   type MetricResource,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import { writeFixtureProject } from '../../../_tests_/support/project-transaction.js';
@@ -22,7 +22,7 @@ import {
 } from '../metric-mutation-command.js';
 
 const createProject = async (): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-metric-mutation-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-metric-mutation-'));
   onTestFinished(() => rm(root, { force: true, recursive: true }));
   await writeFixtureProject(root);
 
@@ -176,7 +176,7 @@ describe('runMetricMutationCommand', () => {
       {
         code: 'test_has_no_metrics',
         message: 'Test refund has no metrics, so nothing would be checked.',
-        hint: 'Attach one with attest test edit refund --add-metric <id>.',
+        hint: 'Attach one with tasdiq test edit refund --add-metric <id>.',
       },
     ]);
 
@@ -272,7 +272,7 @@ describe('runMetricMutationCommand', () => {
         metricId: 'exec',
         preset: 'command',
         argvJson: JSON.stringify(['metric']),
-        env: ['METRIC_SECRET=ATTEST_METRIC_SOURCE_SECRET'],
+        env: ['METRIC_SECRET=TASDIQ_METRIC_SOURCE_SECRET'],
         timeout: '5s',
       }),
     ).then((exit) => valueFromExit(exit));
@@ -280,7 +280,7 @@ describe('runMetricMutationCommand', () => {
     expect(exec.definition).toEqual({
       kind: 'exec',
       argv: ['metric'],
-      env: { METRIC_SECRET: { from_env: 'ATTEST_METRIC_SOURCE_SECRET' } },
+      env: { METRIC_SECRET: { from_env: 'TASDIQ_METRIC_SOURCE_SECRET' } },
       timeout_ms: 5_000,
     });
 
@@ -290,7 +290,7 @@ describe('runMetricMutationCommand', () => {
         metricId: 'http',
         preset: 'http',
         url: 'https://metric.example/evaluate',
-        headerEnv: ['Authorization=ATTEST_METRIC_SOURCE_SECRET'],
+        headerEnv: ['Authorization=TASDIQ_METRIC_SOURCE_SECRET'],
         scorePointer: '/verdict/score',
         passPointer: '/verdict/pass',
         correctionsPointer: '/verdict/repairs',
@@ -299,7 +299,7 @@ describe('runMetricMutationCommand', () => {
 
     expect(http.definition).toMatchObject({
       kind: 'http',
-      request: { headers: { Authorization: { from_env: 'ATTEST_METRIC_SOURCE_SECRET' } } },
+      request: { headers: { Authorization: { from_env: 'TASDIQ_METRIC_SOURCE_SECRET' } } },
       extraction: {
         score_pointer: '/verdict/score',
         pass_pointer: '/verdict/pass',

@@ -17,10 +17,10 @@ import {
   type ProjectManifest,
   type TestCase,
   type TestResource,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { contentHash, hashCanonicalJsonLines } from '@attest/core';
+import { contentHash, hashCanonicalJsonLines } from '@tasdiq/core';
 
 import { loadProject } from '../project-loader/index.js';
 import { readProjectSource } from '../project-loader/source-loader.js';
@@ -75,7 +75,7 @@ const test: TestResource = {
 
 /** Creates and tracks an isolated project root for loader integration tests. */
 const createTemporaryDirectory = async (): Promise<string> => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-project-loader-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-project-loader-'));
   temporaryDirectories.push(directory);
 
   return directory;
@@ -99,15 +99,15 @@ const writeValidProject = async (
     formatting === 'pretty' ? JSON.stringify(value, undefined, 2) : JSON.stringify(value);
 
   const dataRecords = [testCase];
-  await writeProjectFile(root, 'attest/agents/support.json', render(agent));
-  await writeProjectFile(root, 'attest/tests/refund.json', render(test));
-  await writeProjectFile(root, 'attest/datasets/refunds.meta.json', render(dataset));
+  await writeProjectFile(root, 'tasdiq/agents/support.json', render(agent));
+  await writeProjectFile(root, 'tasdiq/tests/refund.json', render(test));
+  await writeProjectFile(root, 'tasdiq/datasets/refunds.meta.json', render(dataset));
   await writeProjectFile(
     root,
-    'attest/datasets/refunds.jsonl',
+    'tasdiq/datasets/refunds.jsonl',
     formatting === 'pretty' ? `  ${JSON.stringify(testCase)}  \r\n\r\n` : JSON.stringify(testCase),
   );
-  await writeProjectFile(root, 'attest/metrics/correct.json', render(metric));
+  await writeProjectFile(root, 'tasdiq/metrics/correct.json', render(metric));
 
   const manifest: ProjectManifest = {
     schema: PROJECT_SCHEMA_ID,
@@ -118,7 +118,7 @@ const writeValidProject = async (
         {
           id: agent.id,
           schema: AGENT_RESOURCE_SCHEMA_ID,
-          path: 'attest/agents/support.json',
+          path: 'tasdiq/agents/support.json',
           content_hash: contentHash(agent),
         },
       ],
@@ -126,7 +126,7 @@ const writeValidProject = async (
         {
           id: test.id,
           schema: TEST_RESOURCE_SCHEMA_ID,
-          path: 'attest/tests/refund.json',
+          path: 'tasdiq/tests/refund.json',
           content_hash: contentHash(test),
         },
       ],
@@ -134,9 +134,9 @@ const writeValidProject = async (
         {
           id: dataset.id,
           schema: DATASET_SCHEMA_ID,
-          data_path: 'attest/datasets/refunds.jsonl',
+          data_path: 'tasdiq/datasets/refunds.jsonl',
           data_content_hash: hashCanonicalJsonLines(dataRecords),
-          metadata_path: 'attest/datasets/refunds.meta.json',
+          metadata_path: 'tasdiq/datasets/refunds.meta.json',
           metadata_content_hash: contentHash(dataset),
         },
       ],
@@ -144,14 +144,14 @@ const writeValidProject = async (
         {
           id: metric.id,
           schema: METRIC_RESOURCE_SCHEMA_ID,
-          path: 'attest/metrics/correct.json',
+          path: 'tasdiq/metrics/correct.json',
           content_hash: contentHash(metric),
         },
       ],
     },
   };
 
-  await writeProjectFile(root, 'attest.project.json', render(manifest));
+  await writeProjectFile(root, 'tasdiq.project.json', render(manifest));
 
   return manifest;
 };
@@ -218,9 +218,9 @@ describe('loadProject', () => {
       ],
     };
 
-    await writeProjectFile(root, 'attest/agents/support.json', '{"token":"DO-NOT-LEAK"');
-    await writeProjectFile(root, 'attest/tests/refund.json', JSON.stringify(invalidTest));
-    await unlink(join(root, 'attest/metrics/correct.json'));
+    await writeProjectFile(root, 'tasdiq/agents/support.json', '{"token":"DO-NOT-LEAK"');
+    await writeProjectFile(root, 'tasdiq/tests/refund.json', JSON.stringify(invalidTest));
+    await unlink(join(root, 'tasdiq/metrics/correct.json'));
     manifest = {
       ...manifest,
       resources: {
@@ -232,7 +232,7 @@ describe('loadProject', () => {
         ),
       },
     };
-    await writeProjectFile(root, 'attest.project.json', JSON.stringify(manifest));
+    await writeProjectFile(root, 'tasdiq.project.json', JSON.stringify(manifest));
 
     let failure: unknown;
 
@@ -252,8 +252,8 @@ describe('loadProject', () => {
     const diagnostics = failure.diagnostics;
     expect(diagnostics).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ code: 'json_invalid', source: 'attest/agents/support.json' }),
-        expect.objectContaining({ code: 'source_missing', source: 'attest/metrics/correct.json' }),
+        expect.objectContaining({ code: 'json_invalid', source: 'tasdiq/agents/support.json' }),
+        expect.objectContaining({ code: 'source_missing', source: 'tasdiq/metrics/correct.json' }),
         expect.objectContaining({ message: 'agent is not defined: missing-agent' }),
         expect.objectContaining({ message: 'duplicate resolved case id: refund-basic' }),
         expect.objectContaining({ message: 'duplicate metric reference: correct' }),
@@ -271,8 +271,8 @@ describe('loadProject', () => {
     const root = await createTemporaryDirectory();
     await writeProjectFile(
       root,
-      'attest.project.json',
-      JSON.stringify({ schema: 'not-attest-project', resources: {} }),
+      'tasdiq.project.json',
+      JSON.stringify({ schema: 'not-tasdiq-project', resources: {} }),
     );
 
     const failure = await captureProjectFailure(() =>
@@ -282,7 +282,7 @@ describe('loadProject', () => {
     expect(failure.code).toBe('project_invalid');
     expect(failure.diagnostics).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ code: 'schema_invalid', source: 'attest.project.json' }),
+        expect.objectContaining({ code: 'schema_invalid', source: 'tasdiq.project.json' }),
       ]),
     );
   });
@@ -299,7 +299,7 @@ describe('loadProject', () => {
         ),
       },
     };
-    await writeProjectFile(root, 'attest.project.json', JSON.stringify(manifest));
+    await writeProjectFile(root, 'tasdiq.project.json', JSON.stringify(manifest));
 
     const failure = await captureProjectFailure(() =>
       Effect.runPromiseExit(loadProject({ project: root })).then((exit) => valueFromExit(exit)),
@@ -308,7 +308,7 @@ describe('loadProject', () => {
     expect(failure.code).toBe('project_invalid');
     expect(failure.diagnostics).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ source: 'attest.project.json', code: 'schema_invalid' }),
+        expect.objectContaining({ source: 'tasdiq.project.json', code: 'schema_invalid' }),
       ]),
     );
   });
@@ -317,7 +317,7 @@ describe('loadProject', () => {
     const root = await createTemporaryDirectory();
     const outside = await createTemporaryDirectory();
     await writeValidProject(root);
-    const agentPath = join(root, 'attest/agents/support.json');
+    const agentPath = join(root, 'tasdiq/agents/support.json');
     const outsidePath = join(outside, 'agent.json');
     await writeFile(outsidePath, JSON.stringify(agent));
     await unlink(agentPath);
@@ -329,7 +329,7 @@ describe('loadProject', () => {
 
     expect(failure.diagnostics).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ code: 'path_unsafe', source: 'attest/agents/support.json' }),
+        expect.objectContaining({ code: 'path_unsafe', source: 'tasdiq/agents/support.json' }),
       ]),
     );
   });
@@ -339,7 +339,7 @@ describe('loadProject', () => {
     const manifest = await writeValidProject(root);
     await writeProjectFile(
       root,
-      'attest/datasets/refunds.jsonl',
+      'tasdiq/datasets/refunds.jsonl',
       `${JSON.stringify(testCase)}\n{"token":"DATASET-SECRET"\n{"id":"INVALID ID","input":"x"}\n`,
     );
 
@@ -362,12 +362,12 @@ describe('loadProject', () => {
         expect.objectContaining({
           code: 'json_invalid',
           path: 'line 2',
-          source: 'attest/datasets/refunds.jsonl',
+          source: 'tasdiq/datasets/refunds.jsonl',
         }),
         expect.objectContaining({
           code: 'schema_invalid',
           path: '/line 3/id',
-          source: 'attest/datasets/refunds.jsonl',
+          source: 'tasdiq/datasets/refunds.jsonl',
         }),
       ]),
     );
@@ -380,7 +380,7 @@ describe('loadProject', () => {
     await writeValidProject(root);
     await writeProjectFile(
       root,
-      'attest/metrics/correct.json',
+      'tasdiq/metrics/correct.json',
       JSON.stringify({ ...metric, name: 'Changed' }),
     );
 
@@ -392,7 +392,7 @@ describe('loadProject', () => {
       expect.arrayContaining([
         expect.objectContaining({
           code: 'content_hash_mismatch',
-          source: 'attest/metrics/correct.json',
+          source: 'tasdiq/metrics/correct.json',
         }),
       ]),
     );

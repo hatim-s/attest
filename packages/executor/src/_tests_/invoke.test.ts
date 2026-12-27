@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as Effect from 'effect/Effect';
 
-import { AGENT_PROTOCOL, type AgentRequest } from '@attest/contracts';
+import { AGENT_PROTOCOL, type AgentRequest } from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { invokeAgent } from '../invoke.js';
@@ -51,7 +51,7 @@ describe('invokeAgent', { timeout: 30_000 }, () => {
   });
 
   it('gives every retry attempt a fresh working directory', async () => {
-    const stateDirectory = await mkdtemp(join(tmpdir(), 'attest-marker-probe-'));
+    const stateDirectory = await mkdtemp(join(tmpdir(), 'tasdiq-marker-probe-'));
     const statePath = join(stateDirectory, 'state');
 
     try {

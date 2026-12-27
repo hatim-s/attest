@@ -17,7 +17,7 @@ import {
 
 /** Exercises real request files while keeping all PID and token identities owned by this test. */
 test('fences stale cancellation requests and unregister against the replacement generation', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-cancel-generation-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-cancel-generation-'));
 
   try {
     const exit = await Effect.runPromiseExit(
@@ -60,7 +60,7 @@ test('fences stale cancellation requests and unregister against the replacement 
 });
 
 test('registry publication keeps the base message and relative path', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-registry-failure-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-registry-failure-'));
 
   try {
     const path = join(root, 'blocked.json');
@@ -79,7 +79,7 @@ test('registry publication keeps the base message and relative path', async () =
     expect(Cause.squash(exit.cause)).toMatchObject({
       code: 'run_failed',
       message: 'Could not publish the eval cancellation registry.',
-      details: { file: join('.attest', 'eval-runs') },
+      details: { file: join('.tasdiq', 'eval-runs') },
     });
   } finally {
     vi.restoreAllMocks();
@@ -88,10 +88,10 @@ test('registry publication keeps the base message and relative path', async () =
 });
 
 test('distinguishes a dead registered owner from missing ownership', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-cancel-dead-owner-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-cancel-dead-owner-'));
 
   try {
-    const directory = join(root, '.attest', 'eval-runs');
+    const directory = join(root, '.tasdiq', 'eval-runs');
     const runId = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
     await mkdir(directory, { recursive: true });
     await writeFile(

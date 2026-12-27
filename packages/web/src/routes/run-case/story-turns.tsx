@@ -6,7 +6,7 @@ import {
   storyStop,
   type CaseRecord,
   type StoredStoryTurn,
-} from '@attest/core/records';
+} from '@tasdiq/core/records';
 import { StatusMark } from '../../components/marks/status-mark.js';
 import { didNotPass, VERDICT_TONES, VERDICT_WORDS } from '../../components/marks/verdict-words.js';
 import { ValueBlock } from '../../components/values/value-block.js';
@@ -32,13 +32,13 @@ const TurnWriter = ({ generated, failed }: { generated: Generated; failed: boole
   const [kind, name] = 'model' in writer ? ['model', writer.model] : ['agent', writer.agent_id];
 
   return (
-    <section className="attest-ev-sec attest-ev-fold" aria-label="Turn writer">
-      <details className="attest-disc attest-disc-sm">
+    <section className="tasdiq-ev-sec tasdiq-ev-fold" aria-label="Turn writer">
+      <details className="tasdiq-disc tasdiq-disc-sm">
         <summary>
           <span>
             {failed ? 'Instructions for' : 'Written by'} {kind} <code>{name}</code>
             {!failed && ' from instructions'}{' '}
-            <span className="attest-dim">
+            <span className="tasdiq-dim">
               {failed ? 'failed after' : 'in'}{' '}
               {[formatDuration(duration_ms), ...usageWords(generated)].join(', ')}
             </span>
@@ -65,18 +65,18 @@ const TurnCorrections = ({
   if (asked.length === 0) return null;
 
   return (
-    <section className="attest-ev-sec" aria-label="Corrections">
+    <section className="tasdiq-ev-sec" aria-label="Corrections">
       <h3>
         Corrections{' '}
-        <span className="attest-dim">
+        <span className="tasdiq-dim">
           {correctionRoute(next && { ...next, written: next.generated !== undefined })}
         </span>
       </h3>
-      <ul className="attest-corrections">
+      <ul className="tasdiq-corrections">
         {asked.map(({ id, instruction, metricName, repeated }, index) => (
           <li key={index}>
             <p>{instruction}</p>
-            <span className="attest-dim">
+            <span className="tasdiq-dim">
               <code>{id}</code> asked by <code>{metricName}</code>
               {repeated &&
                 next !== undefined &&
@@ -134,7 +134,7 @@ const StoryTurn = ({ turn, next, record, onOpen }: StoryTurnProps) => {
   return (
     <details
       id={turnAnchor(turn.turn_id)}
-      className="attest-disc attest-turn"
+      className="tasdiq-disc tasdiq-turn"
       open={didNotPass(turn.verdict)}
     >
       <summary
@@ -146,20 +146,20 @@ const StoryTurn = ({ turn, next, record, onOpen }: StoryTurnProps) => {
         <h2>
           Turn {turn.turn_index} <code>{turn.turn_id}</code>
         </h2>
-        <span className="attest-status" data-tone={VERDICT_TONES[turn.verdict]}>
+        <span className="tasdiq-status" data-tone={VERDICT_TONES[turn.verdict]}>
           <StatusMark tone={VERDICT_TONES[turn.verdict]} />
           {VERDICT_WORDS[turn.verdict]}
         </span>
-        <span className="attest-dim">{formatDuration(turn.duration_ms)}</span>
+        <span className="tasdiq-dim">{formatDuration(turn.duration_ms)}</span>
       </summary>
-      <div ref={body} className="attest-turn-b">
+      <div ref={body} className="tasdiq-turn-b">
         {turn.generated !== undefined && (
           <TurnWriter generated={turn.generated} failed={turn.ended_by === 'writer_error'} />
         )}
         <CaseExchange {...turnExchange(turn, record.expectedMetrics)} compared={seen} />
         <TurnCorrections turn={turn} next={next} />
         {stderr !== undefined && stderr.trim() !== '' && (
-          <div className="attest-ev-sec">
+          <div className="tasdiq-ev-sec">
             <ValueBlock
               title={turn.ended_by === 'writer_error' ? 'Turn writer stderr' : 'Agent stderr'}
               value={stderr}
@@ -241,14 +241,14 @@ const StoryTurns = ({
 
   return (
     <section aria-label="Turns">
-      <div className="attest-turns-h">
+      <div className="tasdiq-turns-h">
         <h2>
           {formatCount(turns.length, 'turn')}
           {failures > 0 && `, ${failures} did not pass`}
         </h2>
         {stop !== undefined && <p>{stop}</p>}
         <nav aria-label="Turns">
-          <ol className="attest-turns">
+          <ol className="tasdiq-turns">
             {turns.map((turn) => (
               <li key={turn.turn_index}>
                 {/* The address already names this turn after a first click, so a second one has to
@@ -263,9 +263,9 @@ const StoryTurns = ({
                   data-tone={VERDICT_TONES[turn.verdict]}
                 >
                   <StatusMark tone={VERDICT_TONES[turn.verdict]} />
-                  <span className="attest-num">{turn.turn_index}</span>
-                  <span className="attest-turn-id">{turn.turn_id}</span>
-                  <span className={didNotPass(turn.verdict) ? 'attest-hot' : 'attest-sr-only'}>
+                  <span className="tasdiq-num">{turn.turn_index}</span>
+                  <span className="tasdiq-turn-id">{turn.turn_id}</span>
+                  <span className={didNotPass(turn.verdict) ? 'tasdiq-hot' : 'tasdiq-sr-only'}>
                     {VERDICT_WORDS[turn.verdict]}
                   </span>
                 </Link>

@@ -1,4 +1,4 @@
-.attest-compact-chart {
+.tasdiq-compact-chart {
   --chart-ink: var(--ink, var(--text, CanvasText));
   --chart-fail: var(--fail, #ff5c00);
   --chart-fail-soft: var(--fail-soft, #ffc29c);
@@ -9,19 +9,19 @@
   width: 100%;
   font-family: inherit;
 }
-.attest-compact-chart h3 {
+.tasdiq-compact-chart h3 {
   font-size: 15px;
   font-weight: 600;
   margin: 0;
 }
-.attest-chart-heading {
+.tasdiq-chart-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
 }
-.attest-chart-heading button {
+.tasdiq-chart-heading button {
   background: var(--bg, Canvas);
   font: inherit;
   color: inherit;
@@ -29,11 +29,11 @@
   border: 1px solid var(--chart-line);
   cursor: pointer;
 }
-.attest-chart-heading button[aria-pressed='true'] {
+.tasdiq-chart-heading button[aria-pressed='true'] {
   background: var(--chart-ink);
   color: var(--on-ink, var(--bg, Canvas));
 }
-.attest-chart-readout {
+.tasdiq-chart-readout {
   height: 186px;
   box-sizing: border-box;
   flex-shrink: 0;
@@ -44,7 +44,7 @@
   font-size: 12px;
   overflow: hidden;
 }
-.attest-chart-readout > * {
+.tasdiq-chart-readout > * {
   min-width: 0;
   line-height: 18px;
   overflow: hidden;
@@ -52,158 +52,158 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.attest-chart-readout > .attest-chart-identity {
+.tasdiq-chart-readout > .tasdiq-chart-identity {
   display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.attest-chart-readout strong {
+.tasdiq-chart-readout strong {
   font-size: 26px;
   font-weight: 600;
   line-height: 1.2;
 }
-.attest-compact-chart svg {
+.tasdiq-compact-chart svg {
   display: block;
   width: 100%;
   height: auto;
   overflow: visible;
 }
-.attest-compact-chart svg text {
+.tasdiq-compact-chart svg text {
   fill: var(--muted, GrayText);
   font:
     11px system-ui,
     sans-serif;
 }
-.attest-chart-grid {
+.tasdiq-chart-grid {
   stroke: var(--chart-line);
   stroke-width: 1;
 }
-.attest-chart-line {
+.tasdiq-chart-line {
   fill: none;
   stroke: var(--chart-ink);
   stroke-width: 2;
 }
-.attest-chart-area {
+.tasdiq-chart-area {
   fill: var(--chart-ink);
   opacity: 0.04;
 }
-.attest-chart-down-line {
+.tasdiq-chart-down-line {
   fill: none;
   stroke: var(--chart-fail);
   stroke-width: 2;
 }
-.attest-chart-shortfall {
+.tasdiq-chart-shortfall {
   fill: var(--chart-fail-soft);
 }
-.attest-chart-point,
-.attest-chart-bar-pass {
+.tasdiq-chart-point,
+.tasdiq-chart-bar-pass {
   fill: var(--chart-ink);
 }
-.attest-chart-point.rail-running {
+.tasdiq-chart-point.rail-running {
   fill: var(--bg, Canvas);
   stroke: var(--chart-ink);
   stroke-width: 2;
 }
-.attest-chart-point.rail-incomplete {
+.tasdiq-chart-point.rail-incomplete {
   fill: var(--bg, Canvas);
   stroke: var(--muted, GrayText);
   stroke-width: 2;
 }
-.attest-chart-triangle,
-.attest-chart-bar-fail {
+.tasdiq-chart-triangle,
+.tasdiq-chart-bar-fail {
   fill: var(--chart-fail);
 }
-.attest-chart-halo {
+.tasdiq-chart-halo {
   fill: none;
   stroke: var(--chart-ink);
   stroke-width: 1;
 }
-.attest-chart-hit {
+.tasdiq-chart-hit {
   fill: transparent;
 }
-.attest-chart-mark {
+.tasdiq-chart-mark {
   cursor: pointer;
 }
-.attest-chart-mark.is-active .attest-chart-hit,
-.attest-chart-dense-mark.is-active .attest-chart-hit,
-.attest-chart-native-mark.is-active .attest-chart-hit {
+.tasdiq-chart-mark.is-active .tasdiq-chart-hit,
+.tasdiq-chart-dense-mark.is-active .tasdiq-chart-hit,
+.tasdiq-chart-native-mark.is-active .tasdiq-chart-hit {
   fill: var(--chart-ink);
   fill-opacity: 0.055;
 }
-.attest-chart-mark:focus-visible {
+.tasdiq-chart-mark:focus-visible {
   outline: 2px solid var(--chart-ink);
   outline-offset: 2px;
 }
-.attest-chart-heading button:focus-visible {
+.tasdiq-chart-heading button:focus-visible {
   outline: 2px solid var(--chart-ink);
   outline-offset: 2px;
 }
-.attest-chart-decline {
+.tasdiq-chart-decline {
   color: var(--chart-decline);
 }
-.attest-chart-key {
+.tasdiq-chart-key {
   font-size: 11px;
   color: var(--muted, GrayText);
   margin: 8px 0 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .attest-compact-chart *,
-  .attest-compact-chart *::before,
-  .attest-compact-chart *::after {
+  .tasdiq-compact-chart *,
+  .tasdiq-compact-chart *::before,
+  .tasdiq-compact-chart *::after {
     animation: none;
     transition: none;
   }
 }
 
-.attest-chart-selection {
+.tasdiq-chart-selection {
   fill: none;
   stroke: var(--chart-ink);
   stroke-width: 2;
   stroke-dasharray: 3 2;
   pointer-events: none;
 }
-.attest-chart-shortfall,
-.attest-chart-halo,
-.attest-chart-down-line,
-.attest-chart-line,
-.attest-chart-area,
-.attest-chart-grid,
-.attest-compact-chart svg text {
+.tasdiq-chart-shortfall,
+.tasdiq-chart-halo,
+.tasdiq-chart-down-line,
+.tasdiq-chart-line,
+.tasdiq-chart-area,
+.tasdiq-chart-grid,
+.tasdiq-compact-chart svg text {
   pointer-events: none;
 }
 
 /* Explicit scoped colors also cover engines without light-dark(). */
-.attest-compact[data-theme='dark'] .attest-compact-chart {
+.tasdiq-compact[data-theme='dark'] .tasdiq-compact-chart {
   --chart-fail: var(--fail, #ff6a1a);
   --chart-fail-soft: var(--fail-soft, #9a4619);
   --chart-decline: var(--fail-text, #ffc29c);
 }
-.attest-compact[data-theme='light'] .attest-compact-chart {
+.tasdiq-compact[data-theme='light'] .tasdiq-compact-chart {
   --chart-fail: var(--fail, #ff5c00);
   --chart-fail-soft: var(--fail-soft, #ffc29c);
   --chart-decline: var(--fail-text, #9a4619);
 }
 @media (prefers-color-scheme: dark) {
-  .attest-compact[data-theme='system'] .attest-compact-chart {
+  .tasdiq-compact[data-theme='system'] .tasdiq-compact-chart {
     --chart-fail: var(--fail, #ff6a1a);
     --chart-fail-soft: var(--fail-soft, #9a4619);
     --chart-decline: var(--fail-text, #ffc29c);
   }
 }
 @supports (color: light-dark(white, black)) {
-  .attest-compact-chart {
+  .tasdiq-compact-chart {
     --chart-fail: var(--fail, light-dark(#ff5c00, #ff6a1a));
     --chart-fail-soft: var(--fail-soft, light-dark(#ffc29c, #9a4619));
     --chart-decline: var(--fail-text, light-dark(#9a4619, #ffc29c));
   }
 }
-.attest-chart-day-selection {
+.tasdiq-chart-day-selection {
   fill: var(--chart-ink);
   stroke: none;
 }
-.attest-chart-actions,
-.attest-compact-chart > .attest-chart-chooser {
+.tasdiq-chart-actions,
+.tasdiq-compact-chart > .tasdiq-chart-chooser {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -211,8 +211,8 @@
   margin-bottom: 8px;
   font-size: 12px;
 }
-.attest-chart-chooser label,
-.attest-chart-actions > label {
+.tasdiq-chart-chooser label,
+.tasdiq-chart-actions > label {
   display: grid;
   grid-template-rows: 18px 36px;
   gap: 4px;
@@ -220,20 +220,20 @@
   flex: 1 1 200px;
   min-width: 0;
 }
-.attest-chart-dense-mark {
+.tasdiq-chart-dense-mark {
   pointer-events: none;
 }
-.attest-chart-native-mark {
+.tasdiq-chart-native-mark {
   cursor: pointer;
 }
-.attest-chart-native-mark > :not(.attest-chart-hit) {
+.tasdiq-chart-native-mark > :not(.tasdiq-chart-hit) {
   pointer-events: none;
 }
-.attest-chart-static-mark {
+.tasdiq-chart-static-mark {
   cursor: default;
 }
-.attest-compact-chart .attest-chart-action,
-.attest-chart-chooser select {
+.tasdiq-compact-chart .tasdiq-chart-action,
+.tasdiq-chart-chooser select {
   box-sizing: border-box;
   width: 100%;
   border: 1px solid var(--chart-line);
@@ -245,7 +245,7 @@
   min-width: 0;
   min-height: 36px;
 }
-.attest-compact-chart .attest-chart-action {
+.tasdiq-compact-chart .tasdiq-chart-action {
   flex: 0 0 160px;
   font-size: 12px;
   line-height: 22px;
@@ -254,20 +254,20 @@
   text-decoration: underline;
   cursor: pointer;
 }
-.attest-chart-action:hover:not([aria-disabled='true']) {
+.tasdiq-chart-action:hover:not([aria-disabled='true']) {
   background: var(--chart-line);
 }
-.attest-chart-action[aria-disabled='true'] {
+.tasdiq-chart-action[aria-disabled='true'] {
   cursor: default;
   text-decoration: none;
   color: var(--muted, GrayText);
 }
-.attest-chart-action:focus-visible,
-.attest-chart-chooser select:focus-visible {
+.tasdiq-chart-action:focus-visible,
+.tasdiq-chart-chooser select:focus-visible {
   outline: 2px solid var(--chart-ink);
   outline-offset: 2px;
 }
-.attest-compact-chart svg .attest-chart-empty {
+.tasdiq-compact-chart svg .tasdiq-chart-empty {
   paint-order: stroke;
   stroke: var(--bg, Canvas);
   stroke-width: 5px;

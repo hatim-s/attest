@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import type { ModelCallCode } from '../../model-call/model-call-error.js';
-import { AttestMetricError, type AttestMetricErrorCode } from '../errors.js';
+import { TasdiqMetricError, type TasdiqMetricErrorCode } from '../errors.js';
 import type { JudgeClient } from './judge-client.js';
 import {
   callStructuredModel,
@@ -10,7 +10,7 @@ import { buildJudgePrompt, judgeResponseSchema } from './rubric-prompt.js';
 
 type TanstackJudgeClientOptions = StructuredModelOptions;
 
-const judgeErrorCode = (code: ModelCallCode): AttestMetricErrorCode => {
+const judgeErrorCode = (code: ModelCallCode): TasdiqMetricErrorCode => {
   switch (code) {
     case 'missing_credentials':
       return code;
@@ -37,7 +37,7 @@ const createTanstackJudgeClient = (options: TanstackJudgeClientOptions = {}): Ju
       Effect.map(({ value, record }) => ({ verdict: value, record })),
       Effect.mapError(
         (error) =>
-          new AttestMetricError(judgeErrorCode(error.code), error.message, {
+          new TasdiqMetricError(judgeErrorCode(error.code), error.message, {
             cause: error.cause,
             details: error.details,
           }),

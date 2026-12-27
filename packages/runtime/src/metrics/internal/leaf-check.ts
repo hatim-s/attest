@@ -1,4 +1,4 @@
-import type { JsonValue, LeafAssertionCheck } from '@attest/contracts';
+import type { JsonValue, LeafAssertionCheck } from '@tasdiq/contracts';
 
 /** One leaf check's verdict; the reason explains a failure. */
 type CheckEvaluation = {

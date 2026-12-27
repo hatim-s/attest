@@ -1,9 +1,9 @@
 import * as Effect from 'effect/Effect';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type * as CloudAdapter from '@attest/local/cloud';
-import { parseWithSchemaSync, cliResultSchema } from '@attest/contracts';
-import { contentHash } from '@attest/core';
+import type * as CloudAdapter from '@tasdiq/local/cloud';
+import { parseWithSchemaSync, cliResultSchema } from '@tasdiq/contracts';
+import { contentHash } from '@tasdiq/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runCommand as executeCommand, temporaryDirectory } from './support/cli-test-support.js';
 
@@ -47,7 +47,7 @@ const services = {
         projectId: 'project',
         revisionId: 'revision',
         link: {
-          schema: 'attest.cloud-link.v1' as const,
+          schema: 'tasdiq.cloud-link.v1' as const,
           base_url: 'https://cloud.example.test',
           project_id: 'project',
           revision_id: 'revision',
@@ -74,25 +74,25 @@ afterEach(() => {
 
 describe('cloud command translation', () => {
   it('reports a nonportable metric as project_invalid before sending a cloud push', async () => {
-    const root = await temporaryDirectory('attest-cloud-invalid-metric-');
-    const home = await temporaryDirectory('attest-cloud-invalid-home-');
-    vi.stubEnv('ATTEST_HOME', home);
-    vi.stubEnv('ATTEST_CLOUD_URL', 'https://cloud.example.test');
-    vi.stubEnv('ATTEST_CLOUD_TOKEN', 'atp_fixture');
+    const root = await temporaryDirectory('tasdiq-cloud-invalid-metric-');
+    const home = await temporaryDirectory('tasdiq-cloud-invalid-home-');
+    vi.stubEnv('TASDIQ_HOME', home);
+    vi.stubEnv('TASDIQ_CLOUD_URL', 'https://cloud.example.test');
+    vi.stubEnv('TASDIQ_CLOUD_TOKEN', 'atp_fixture');
 
     const metric = {
-      schema: 'attest.metric',
+      schema: 'tasdiq.metric',
       id: 'custom',
       name: 'Custom',
       definition: { kind: 'exec', argv: ['./score'] },
     };
 
-    await mkdir(join(root, 'attest/metrics'), { recursive: true });
-    await writeFile(join(root, 'attest/metrics/custom.json'), JSON.stringify(metric));
+    await mkdir(join(root, 'tasdiq/metrics'), { recursive: true });
+    await writeFile(join(root, 'tasdiq/metrics/custom.json'), JSON.stringify(metric));
     await writeFile(
-      join(root, 'attest.project.json'),
+      join(root, 'tasdiq.project.json'),
       JSON.stringify({
-        schema: 'attest.project',
+        schema: 'tasdiq.project',
         project_id: '01ARZ3NDEKTSV4RRFFQ69G5FAB',
         name: 'Local',
         resources: {
@@ -103,18 +103,18 @@ describe('cloud command translation', () => {
             {
               id: metric.id,
               schema: metric.schema,
-              path: 'attest/metrics/custom.json',
+              path: 'tasdiq/metrics/custom.json',
               content_hash: contentHash(metric),
             },
           ],
         },
       }),
     );
-    await mkdir(join(root, '.attest'));
+    await mkdir(join(root, '.tasdiq'));
     await writeFile(
-      join(root, '.attest/cloud.json'),
+      join(root, '.tasdiq/cloud.json'),
       JSON.stringify({
-        schema: 'attest.cloud-link.v1',
+        schema: 'tasdiq.cloud-link.v1',
         base_url: 'https://cloud.example.test',
         project_id: 'project',
         file_hashes: {},
@@ -206,9 +206,9 @@ describe('cloud command translation', () => {
     expect(conflict.exitCode).toBe(2);
     expect(cloud.run).toHaveBeenCalledTimes(1);
   });
-  it('keeps cloud credentials under ATTEST_HOME', async () => {
-    const home = await temporaryDirectory('attest-home-');
-    vi.stubEnv('ATTEST_HOME', home);
+  it('keeps cloud credentials under TASDIQ_HOME', async () => {
+    const home = await temporaryDirectory('tasdiq-home-');
+    vi.stubEnv('TASDIQ_HOME', home);
     const credentialPath = join(home, 'cloud', 'credentials.json');
     await mkdir(join(home, 'cloud'), { mode: 0o700 });
     await writeFile(
@@ -230,10 +230,10 @@ describe('cloud command translation', () => {
 it.each([['create', '--name', 'ci'], ['list'], ['revoke', 'token-id']])(
   'refuses cloud token %s with environment credentials before HTTP',
   async (...args) => {
-    const home = await temporaryDirectory('attest-token-home-');
-    vi.stubEnv('ATTEST_HOME', home);
-    vi.stubEnv('ATTEST_CLOUD_URL', 'https://cloud.example.test');
-    vi.stubEnv('ATTEST_CLOUD_TOKEN', 'atp_ci');
+    const home = await temporaryDirectory('tasdiq-token-home-');
+    vi.stubEnv('TASDIQ_HOME', home);
+    vi.stubEnv('TASDIQ_CLOUD_URL', 'https://cloud.example.test');
+    vi.stubEnv('TASDIQ_CLOUD_TOKEN', 'atp_ci');
     const fetcher = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', fetcher);
     const result = await executeCommand(home, ['cloud', 'token', ...args, '--output', 'json']);
@@ -247,17 +247,17 @@ it.each([['create', '--name', 'ci'], ['list'], ['revoke', 'token-id']])(
 );
 
 it('creates, lists and revokes tokens for the linked project without saving the secret', async () => {
-  const root = await temporaryDirectory('attest-token-project-');
-  const home = await temporaryDirectory('attest-token-home-');
-  vi.stubEnv('ATTEST_HOME', home);
-  vi.stubEnv('ATTEST_CLOUD_URL', undefined);
-  vi.stubEnv('ATTEST_CLOUD_TOKEN', undefined);
-  await writeFile(join(root, 'attest.project.json'), '{}');
-  await mkdir(join(root, '.attest'));
+  const root = await temporaryDirectory('tasdiq-token-project-');
+  const home = await temporaryDirectory('tasdiq-token-home-');
+  vi.stubEnv('TASDIQ_HOME', home);
+  vi.stubEnv('TASDIQ_CLOUD_URL', undefined);
+  vi.stubEnv('TASDIQ_CLOUD_TOKEN', undefined);
+  await writeFile(join(root, 'tasdiq.project.json'), '{}');
+  await mkdir(join(root, '.tasdiq'));
   await writeFile(
-    join(root, '.attest/cloud.json'),
+    join(root, '.tasdiq/cloud.json'),
     JSON.stringify({
-      schema: 'attest.cloud-link.v1',
+      schema: 'tasdiq.cloud-link.v1',
       base_url: 'https://cloud.example.test',
       project_id: 'p',
       file_hashes: {},

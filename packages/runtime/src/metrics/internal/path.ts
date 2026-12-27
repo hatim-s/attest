@@ -1,6 +1,6 @@
 type PathNotFoundResult = { passed: false; reason: string };
 
-import { AttestMetricError } from '../errors.js';
+import { TasdiqMetricError } from '../errors.js';
 
 type PathSegment = { kind: 'field'; name: string } | { kind: 'index'; index: number };
 
@@ -13,7 +13,7 @@ const parsePathSegments = (path: string): PathSegment[] => {
   }
 
   if (!path.startsWith('$')) {
-    throw new AttestMetricError('invalid_path', `invalid evaluation path: ${path}`);
+    throw new TasdiqMetricError('invalid_path', `invalid evaluation path: ${path}`);
   }
 
   const segments: PathSegment[] = [];
@@ -24,7 +24,7 @@ const parsePathSegments = (path: string): PathSegment[] => {
     const match = pathSegmentPattern.exec(path);
 
     if (match === null || match.index !== segmentStart) {
-      throw new AttestMetricError('invalid_path', `invalid evaluation path: ${path}`);
+      throw new TasdiqMetricError('invalid_path', `invalid evaluation path: ${path}`);
     }
 
     const fieldName = match[1];
@@ -37,7 +37,7 @@ const parsePathSegments = (path: string): PathSegment[] => {
     const indexText = match[2];
 
     if (indexText === undefined) {
-      throw new AttestMetricError('invalid_path', `invalid evaluation path: ${path}`);
+      throw new TasdiqMetricError('invalid_path', `invalid evaluation path: ${path}`);
     }
 
     segments.push({ kind: 'index', index: Number(indexText) });

@@ -8,7 +8,7 @@ import { openBunSqliteHandle } from '../internal/bun-sqlite-handle.js';
 it.skipIf(process.versions.bun === undefined)(
   'releases cached Bun statements and checkpoints before a standalone copy',
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-bun-statements-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-bun-statements-'));
     const path = join(directory, 'runs.db');
     const handle = await openBunSqliteHandle(path);
 
@@ -45,7 +45,7 @@ it.skipIf(process.versions.bun === undefined)(
 it.skipIf(process.versions.bun === undefined)(
   'rejects a call without values instead of reusing the previous ones',
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-bun-bindings-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-bun-bindings-'));
     const handle = await openBunSqliteHandle(join(directory, 'runs.db'));
 
     try {

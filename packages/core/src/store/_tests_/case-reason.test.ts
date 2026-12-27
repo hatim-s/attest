@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGENT_PROTOCOL, CASE_REASON_LIMIT, INPUT_EXCERPT_LIMIT } from '@attest/contracts';
+import { AGENT_PROTOCOL, CASE_REASON_LIMIT, INPUT_EXCERPT_LIMIT } from '@tasdiq/contracts';
 
 import { caseReason, failedCheckReasons } from '../case-reason.js';
 import { caseInputExcerpt } from '../case-input.js';

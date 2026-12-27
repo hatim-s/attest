@@ -6,15 +6,15 @@ type EvalHeadProps = { projectKey: string; suiteName: string; tab: 'runs' | 'cas
 /** The eval's title, its New run control and the Runs and Test cases tabs. */
 const EvalHead = ({ projectKey, suiteName, tab }: EvalHeadProps) => (
   <>
-    <div className="attest-page-head">
-      <div className="attest-page-title">
+    <div className="tasdiq-page-head">
+      <div className="tasdiq-page-title">
         <h1>{suiteName}</h1>
       </div>
-      <div className="attest-page-end">
+      <div className="tasdiq-page-end">
         <NewRunButton projectKey={projectKey} suiteName={suiteName} />
       </div>
     </div>
-    <nav className="attest-tabs" aria-label={`${suiteName} views`}>
+    <nav className="tasdiq-tabs" aria-label={`${suiteName} views`}>
       <Link
         to="/projects/$projectKey/evals/$suiteName/runs"
         params={{ projectKey, suiteName }}

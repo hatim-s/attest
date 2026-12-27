@@ -17,7 +17,7 @@ import {
   type AgentCompletion,
   type AgentRequest,
   type Artifact,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -601,12 +601,12 @@ describe('callback agent adapter', () => {
 
     expect(trigger?.body).toMatchObject({ run_id: RUN_ID, case_id: 'case-1' });
     expect(trigger?.body.callback?.url).toMatch(
-      new RegExp(`^http://127\\.0\\.0\\.1:\\d+/attest/completions/${RUN_ID}/case-1$`, 'u'),
+      new RegExp(`^http://127\\.0\\.0\\.1:\\d+/tasdiq/completions/${RUN_ID}/case-1$`, 'u'),
     );
   });
 
   it('fetches reference artifacts and the trace reference before handing back the envelope', async () => {
-    const trace = { schema: 'attest.trace', trace_id: 't1', spans: [] };
+    const trace = { schema: 'tasdiq.trace', trace_id: 't1', spans: [] };
 
     const agent = await startAsyncAgent({
       reply: () =>

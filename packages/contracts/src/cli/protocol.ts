@@ -21,7 +21,7 @@ const cliPathSchema = Schema.NonEmptyString;
 /** How a command that returned an error exits. Never 1, so a CI job can tell it from a bad grade. */
 const cliFailureExitCodeSchema = Schema.Literals([2, 3, 4, 130]);
 
-/** Exit 1 means that Attest graded something and it did not pass. */
+/** Exit 1 means that Tasdiq graded something and it did not pass. */
 const cliExitCodeSchema = Schema.Literals([0, 1, ...cliFailureExitCodeSchema.literals]);
 
 /** Carries a stable non-fatal diagnostic alongside a successful result. */
@@ -114,7 +114,7 @@ const cliHelpIndexEntrySchema = Schema.Struct({
 });
 
 /**
- * Describes one command in full. A command group, `attest` itself included, also lists every
+ * Describes one command in full. A command group, `tasdiq` itself included, also lists every
  * command below it. `common_options` holds the options that many commands share.
  */
 const cliHelpSchema = Schema.Struct({
@@ -134,7 +134,7 @@ const cliErrorDefinitionSchema = Schema.Struct({
   repairs: Schema.Array(Schema.NonEmptyString),
 });
 
-/** Defines the error registry returned by `attest errors`. */
+/** Defines the error registry returned by `tasdiq errors`. */
 const cliErrorCatalogSchema = Schema.Struct({
   schema: Schema.Literal(CLI_ERROR_CATALOG_SCHEMA_ID),
   errors: Schema.Array(cliErrorDefinitionSchema),

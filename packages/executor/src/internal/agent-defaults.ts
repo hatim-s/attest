@@ -1,4 +1,4 @@
-import { DEFAULT_REQUEST_BYTES, type AgentResource } from '@attest/contracts';
+import { DEFAULT_REQUEST_BYTES, type AgentResource } from '@tasdiq/contracts';
 
 /** Limits applied when an agent resource leaves the corresponding timeout or cap unset. */
 const DEFAULT_ATTEMPT_MS = 60_000;

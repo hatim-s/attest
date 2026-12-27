@@ -1,4 +1,4 @@
-import { AttestError, type ProjectResources, type JsonValue } from '@attest/contracts';
+import { TasdiqError, type ProjectResources, type JsonValue } from '@tasdiq/contracts';
 import type { JsonObject } from 'effect/Schema';
 
 type EvalResolutionErrorCode =
@@ -12,7 +12,7 @@ type EvalResolutionErrorOptions = ErrorOptions & {
 };
 
 /** Carries pure evaluation resolution failure details without assigning CLI exit behavior. */
-class EvalResolutionError extends AttestError {
+class EvalResolutionError extends TasdiqError {
   readonly code: EvalResolutionErrorCode;
   readonly details: JsonValue | undefined;
   readonly hint: string | undefined;

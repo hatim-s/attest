@@ -1,4 +1,4 @@
-import { valueFromExit } from '@attest/local';
+import { valueFromExit } from '@tasdiq/local';
 import * as Effect from 'effect/Effect';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,8 +10,8 @@ import {
   METRIC_TEST_FIXTURE_SCHEMA_ID,
   type MetricResource,
   type MetricTestFixture,
-} from '@attest/contracts';
-import { loadProject } from '@attest/local/project';
+} from '@tasdiq/contracts';
+import { loadProject } from '@tasdiq/local/project';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -39,7 +39,7 @@ const metricFixture = (answer: string): MetricTestFixture => ({
   case: { id: 'local-case', input: { question: 'Capital?' }, expected: 'Paris' },
   expected_pass: true,
   output: { answer },
-  trace: { schema: 'attest.trace', trace_id: 'trace-local', spans: [] },
+  trace: { schema: 'tasdiq.trace', trace_id: 'trace-local', spans: [] },
 });
 
 /** A TTY that answers each prompt containing a key with its value, and `yes` otherwise. */
@@ -220,8 +220,8 @@ describe('metric commands', { timeout: 30_000 }, () => {
 
     expect(guided.errors).toEqual([]);
     expect(guided.exitCode).toBe(0);
-    expect(questions[1]).toMatch(/^Metric catalog \(attest\.metric-preset\):/u);
-    expect(questions[1]).not.toContain('attest.metric-preset/v1');
+    expect(questions[1]).toMatch(/^Metric catalog \(tasdiq\.metric-preset\):/u);
+    expect(questions[1]).not.toContain('tasdiq.metric-preset/v1');
     expect(questions[1]).toContain('trace-capable fixture');
     expect(questions).toContain('Assertion evidence [output] (input|output|expected|trace): ');
     expect(questions).toContain(

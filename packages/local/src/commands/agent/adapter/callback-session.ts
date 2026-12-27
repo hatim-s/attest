@@ -1,5 +1,5 @@
-import type { AgentRequest } from '@attest/contracts';
-import { AgentInvocationError, type InvocationResult } from '@attest/executor/invoke';
+import type { AgentRequest } from '@tasdiq/contracts';
+import { AgentInvocationError, type InvocationResult } from '@tasdiq/executor/invoke';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as Scope from 'effect/Scope';

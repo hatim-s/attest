@@ -1,4 +1,4 @@
-import type { MappedCliMapping } from '@attest/contracts';
+import type { MappedCliMapping } from '@tasdiq/contracts';
 import type { Sandbox as SandboxSdk } from '@vercel/sandbox';
 
 type VercelSandboxInvocation = {

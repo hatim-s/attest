@@ -1,10 +1,10 @@
-import { parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-import { dashboardBootstrapSchema } from '@attest/api/contract';
+import { dashboardBootstrapSchema } from '@tasdiq/api/contract';
 
 import { DashboardSourceProvider } from './api/api-client-context.js';
 import { createDashboardSource } from './api/dashboard-source.js';
@@ -14,12 +14,12 @@ import { createDashboardRouter } from './router.js';
 
 declare global {
   interface Window {
-    __ATTEST_BOOTSTRAP__?: unknown;
+    __TASDIQ_BOOTSTRAP__?: unknown;
   }
 }
 
 const source = createDashboardSource(
-  parseWithSchemaSync(dashboardBootstrapSchema, window.__ATTEST_BOOTSTRAP__),
+  parseWithSchemaSync(dashboardBootstrapSchema, window.__TASDIQ_BOOTSTRAP__),
 );
 
 const queryClient = new QueryClient({

@@ -1,4 +1,4 @@
-import type { ApiClient } from '@attest/api/client';
+import type { ApiClient } from '@tasdiq/api/client';
 
 const PROJECT_RANGES = [14, 28] as const;
 

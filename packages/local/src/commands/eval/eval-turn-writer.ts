@@ -9,16 +9,16 @@ import {
   type InvocationErrorCode,
   type JsonValue,
   type TurnWriterInput,
-} from '@attest/contracts';
-import type { StoredStoryTurn } from '@attest/core';
+} from '@tasdiq/contracts';
+import type { StoredStoryTurn } from '@tasdiq/core';
 import {
   AgentInvocationError,
   redactSecretJson,
   redactTransportText,
   toStoredDiagnostics,
   type InvocationResult,
-} from '@attest/executor/invoke';
-import { writeModelTurn, type CaseExecution } from '@attest/runtime';
+} from '@tasdiq/executor/invoke';
+import { writeModelTurn, type CaseExecution } from '@tasdiq/runtime';
 
 import { redactInvocation, redactWarnings } from '../agent/adapter/evidence-redaction.js';
 import type { createEvalAgentInvocation } from './eval-agent-invocation.js';

@@ -40,26 +40,26 @@ describe('safe cURL parser', () => {
     const parsed = parseCurlCommand(
       `curl 'https://api.example.test/run?api_key=${secret}' -H 'Authorization: Bearer ${secret}'`,
       {
-        headerSecrets: { Authorization: 'ATTEST_API_TOKEN' },
-        querySecrets: { api_key: 'ATTEST_QUERY_TOKEN' },
+        headerSecrets: { Authorization: 'TASDIQ_API_TOKEN' },
+        querySecrets: { api_key: 'TASDIQ_QUERY_TOKEN' },
       },
     );
 
-    expect(parsed.request.headers).toEqual({ Authorization: { from_env: 'ATTEST_API_TOKEN' } });
-    expect(parsed.request.query).toEqual({ api_key: { from_env: 'ATTEST_QUERY_TOKEN' } });
+    expect(parsed.request.headers).toEqual({ Authorization: { from_env: 'TASDIQ_API_TOKEN' } });
+    expect(parsed.request.query).toEqual({ api_key: { from_env: 'TASDIQ_QUERY_TOKEN' } });
     expect(JSON.stringify(parsed.preview)).not.toContain(secret);
   });
 
   it('adds a bound header and query value that the saved request does not have', () => {
     const parsed = parseCurlCommand(`curl 'https://api.example.test/run?locale=en'`, {
-      headerSecrets: { 'X-Api-Key': 'ATTEST_API_TOKEN' },
-      querySecrets: { api_key: 'ATTEST_QUERY_TOKEN' },
+      headerSecrets: { 'X-Api-Key': 'TASDIQ_API_TOKEN' },
+      querySecrets: { api_key: 'TASDIQ_QUERY_TOKEN' },
     });
 
-    expect(parsed.request.headers).toEqual({ 'X-Api-Key': { from_env: 'ATTEST_API_TOKEN' } });
+    expect(parsed.request.headers).toEqual({ 'X-Api-Key': { from_env: 'TASDIQ_API_TOKEN' } });
     expect(parsed.request.query).toEqual({
       locale: 'en',
-      api_key: { from_env: 'ATTEST_QUERY_TOKEN' },
+      api_key: { from_env: 'TASDIQ_QUERY_TOKEN' },
     });
   });
 
@@ -67,14 +67,14 @@ describe('safe cURL parser', () => {
     const source = `curl -N https://example.test -b "sid=discard-this" --json '{"stream":true}'`;
 
     const parsed = parseCurlCommand(source, {
-      headerSecrets: { Cookie: 'ATTEST_COOKIE' },
-      bearerEnv: 'ATTEST_BEARER',
+      headerSecrets: { Cookie: 'TASDIQ_COOKIE' },
+      bearerEnv: 'TASDIQ_BEARER',
     });
 
     expect(parsed.request).toMatchObject({
       headers: {
-        Cookie: { from_env: 'ATTEST_COOKIE' },
-        Authorization: { from_env: 'ATTEST_BEARER', scheme: 'Bearer' },
+        Cookie: { from_env: 'TASDIQ_COOKIE' },
+        Authorization: { from_env: 'TASDIQ_BEARER', scheme: 'Bearer' },
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },

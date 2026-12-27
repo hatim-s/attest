@@ -1,4 +1,4 @@
-import { controlRunProcessGroups } from '@attest/executor/invoke';
+import { controlRunProcessGroups } from '@tasdiq/executor/invoke';
 import * as Deferred from 'effect/Deferred';
 import { PROJECT_STORE_PATH } from '../project/project-store-path.js';
 import { CancellationRegistry } from '../commands/eval/eval-cancellation-registry.js';
@@ -14,9 +14,9 @@ import {
   type EvalEvent,
   type EvalOutputMode,
   type EvalRunRequest,
-} from '@attest/contracts';
-import type { StoreError } from '@attest/core';
-import { executeResolvedEvalPlan, type EvalTerminalFailureFactory } from '@attest/runtime';
+} from '@tasdiq/contracts';
+import type { StoreError } from '@tasdiq/core';
+import { executeResolvedEvalPlan, type EvalTerminalFailureFactory } from '@tasdiq/runtime';
 
 import * as Exit from 'effect/Exit';
 import { EvalApplication } from '../commands/eval/eval-application.js';

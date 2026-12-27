@@ -13,7 +13,7 @@ import {
   type MetricResource,
   type TestCase,
   type TestResource,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { missingTurnWriter } from './turn-writer.js';
 import { selectCases, CaseSelectionError } from './select-cases.js';
@@ -127,7 +127,7 @@ const resolveEvalRun = (
       'resource_not_found',
       'No tests are defined for `--all` selection.',
       {
-        hint: 'Add one with `attest test add`.',
+        hint: 'Add one with `tasdiq test add`.',
         details: { resource_type: 'test' },
       },
     );
@@ -248,7 +248,7 @@ const resolveEvalRun = (
         : 'None of the selected tests has a case.',
       {
         path: 'test_ids' in request ? '/test_ids' : '/all',
-        hint: `Add one with \`attest test case add ${testId} --input <json>\`, or import a file with \`attest test case import ${testId} <file>\`.`,
+        hint: `Add one with \`tasdiq test case add ${testId} --input <json>\`, or import a file with \`tasdiq test case import ${testId} <file>\`.`,
       },
     );
   }

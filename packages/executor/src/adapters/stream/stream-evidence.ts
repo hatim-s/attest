@@ -1,4 +1,4 @@
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 import { AgentInvocationError } from '../../errors.js';
 import {
   resolveTimeouts,

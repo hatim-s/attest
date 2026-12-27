@@ -6,7 +6,7 @@ import { resolve, join } from 'node:path';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 
-import { AGENT_PROTOCOL, AGENT_RESOURCE_SCHEMA_ID, type AgentRequest } from '@attest/contracts';
+import { AGENT_PROTOCOL, AGENT_RESOURCE_SCHEMA_ID, type AgentRequest } from '@tasdiq/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as processTree from '../../../internal/process-tree.js';
 
@@ -320,7 +320,7 @@ describe('JSONL bridge adapter', () => {
 });
 
 it('handles automatic cleanup rejection before close observes it', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-jsonl-cleanup-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-jsonl-cleanup-'));
   await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
 
   const moduleUrl = new URL('../jsonl-bridge-adapter.ts', import.meta.url).href;
@@ -352,7 +352,7 @@ it('handles automatic cleanup rejection before close observes it', async () => {
 });
 
 it('explains why a bridge cannot restart after an unconfirmed cleanup', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-jsonl-restart-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-jsonl-restart-'));
   await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
 
   try {
@@ -396,7 +396,7 @@ it('explains why a bridge cannot restart after an unconfirmed cleanup', async ()
 });
 
 it('keeps startup cancellation primary when bridge cleanup is unconfirmed', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-jsonl-cancel-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-jsonl-cancel-'));
   await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
   const controller = new AbortController();
 

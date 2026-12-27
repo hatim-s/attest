@@ -1,10 +1,10 @@
-import { stripStruct } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
 import {
   caseSelectionSchema,
   cliFailureResultSchema,
   durationMillisecondsSchema,
   testIdListSchema,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
 /** One authored test a dashboard run can select. Tags are the union of its cases' tags. */

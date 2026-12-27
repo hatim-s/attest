@@ -1,5 +1,5 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { countChanges, type RunDiff } from '@attest/core/records';
+import { countChanges, type RunDiff } from '@tasdiq/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { diffQueryOptions } from '../../api/queries/runs.js';
 

@@ -70,9 +70,9 @@ const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactS
   }, []);
 
   return (
-    <div className="attest-compact" data-theme={theme}>
+    <div className="tasdiq-compact" data-theme={theme}>
       <a
-        className="attest-skip"
+        className="tasdiq-skip"
         href={`#${mainId}`}
         onClick={(event) => {
           event.preventDefault();
@@ -81,23 +81,23 @@ const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactS
       >
         Skip to content
       </a>
-      <aside className="attest-sidebar" aria-label="Workspace navigation">
-        <div className="attest-side-head">
+      <aside className="tasdiq-sidebar" aria-label="Workspace navigation">
+        <div className="tasdiq-side-head">
           <ShellLink
-            className="attest-wordmark"
+            className="tasdiq-wordmark"
             hrefFor={navigation.hrefFor}
             onNavigate={props.onNavigate}
             target={{ kind: 'projects', sourceId: navigation.source.id }}
           >
-            attest
+            tasdiq
           </ShellLink>
         </div>
         <ShellNavigation {...props} />
       </aside>
-      <div className="attest-workspace">
-        <header className="attest-header">
+      <div className="tasdiq-workspace">
+        <header className="tasdiq-header">
           <button
-            className="attest-menu"
+            className="tasdiq-menu"
             type="button"
             aria-label="Open navigation"
             aria-expanded={drawerOpen}
@@ -105,16 +105,16 @@ const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactS
           >
             Menu
           </button>
-          <nav className="attest-breadcrumbs" aria-label="Breadcrumb">
+          <nav className="tasdiq-breadcrumbs" aria-label="Breadcrumb">
             <ol>
               {breadcrumbs.map((crumb, index) => (
                 <li
                   key={index}
                   className={
                     index < breadcrumbs.length - 2
-                      ? 'attest-crumb-far'
+                      ? 'tasdiq-crumb-far'
                       : index === breadcrumbs.length - 2
-                        ? 'attest-crumb-near'
+                        ? 'tasdiq-crumb-near'
                         : undefined
                   }
                 >
@@ -132,7 +132,7 @@ const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactS
           </nav>
           <button
             type="button"
-            className="attest-theme"
+            className="tasdiq-theme"
             title={`Theme: ${theme}. Switch theme (t)`}
             aria-label={`Theme: ${theme}. Switch theme`}
             onClick={cycleTheme}
@@ -140,7 +140,7 @@ const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactS
             {theme === 'system' ? 'System' : theme === 'light' ? 'Light' : 'Dark'}
           </button>
         </header>
-        <main id={mainId} tabIndex={-1} className="attest-content">
+        <main id={mainId} tabIndex={-1} className="tasdiq-content">
           {children}
         </main>
       </div>
@@ -149,12 +149,12 @@ const CompactShell = ({ breadcrumbs, loaded, children, ...navigation }: CompactS
           onClose={closeDrawer}
           wordmark={
             <ShellLink
-              className="attest-wordmark"
+              className="tasdiq-wordmark"
               hrefFor={navigation.hrefFor}
               onNavigate={props.onNavigate}
               target={{ kind: 'projects', sourceId: navigation.source.id }}
             >
-              attest
+              tasdiq
             </ShellLink>
           }
         >

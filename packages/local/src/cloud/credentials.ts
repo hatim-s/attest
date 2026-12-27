@@ -1,7 +1,7 @@
 import { anchoredCall } from '../internal/open-anchored.js';
 import * as Effect from 'effect/Effect';
 import { utcTimestampSchema } from '../internal/utc-timestamp.js';
-import { parseWithSchemaSync, parseWithSchema } from '@attest/contracts';
+import { parseWithSchemaSync, parseWithSchema } from '@tasdiq/contracts';
 import { rm } from 'node:fs/promises';
 import * as Schema from 'effect/Schema';
 import { LocalError } from '../errors/local-error.js';
@@ -64,7 +64,7 @@ const readCloudCredentials = Effect.fn('readCloudCredentials')(function* (
         return yield* new LocalError(
           'cloud_auth_required',
           'Cloud credentials are missing, expired, or unsafe.',
-          { hint: 'Run attest cloud login --url <cloud-origin>.' },
+          { hint: 'Run tasdiq cloud login --url <cloud-origin>.' },
         );
       }),
     ),
@@ -97,8 +97,8 @@ const writeCloudCredentials = Effect.fn('writeCloudCredentials')(function* (
 
 /** Resolves the CI pair before consulting private session state. */
 const resolveCloudCredentials = Effect.fn('resolveCloudCredentials')(function* (path: string) {
-  const baseUrl = process.env.ATTEST_CLOUD_URL;
-  const accessToken = process.env.ATTEST_CLOUD_TOKEN;
+  const baseUrl = process.env.TASDIQ_CLOUD_URL;
+  const accessToken = process.env.TASDIQ_CLOUD_TOKEN;
 
   if (baseUrl === undefined && accessToken === undefined) {
     const credentials = yield* readCloudCredentials(path);
@@ -113,7 +113,7 @@ const resolveCloudCredentials = Effect.fn('resolveCloudCredentials')(function* (
   ) {
     return yield* new LocalError(
       'cloud_credentials_invalid',
-      'Set ATTEST_CLOUD_URL and ATTEST_CLOUD_TOKEN together with valid values.',
+      'Set TASDIQ_CLOUD_URL and TASDIQ_CLOUD_TOKEN together with valid values.',
     );
   }
 
@@ -122,7 +122,7 @@ const resolveCloudCredentials = Effect.fn('resolveCloudCredentials')(function* (
       () =>
         new LocalError(
           'cloud_credentials_invalid',
-          'ATTEST_CLOUD_URL must be a cloud HTTPS origin or HTTP loopback origin.',
+          'TASDIQ_CLOUD_URL must be a cloud HTTPS origin or HTTP loopback origin.',
         ),
     ),
   );

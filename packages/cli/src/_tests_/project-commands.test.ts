@@ -1,13 +1,13 @@
-import { valueFromExit } from '@attest/local';
+import { valueFromExit } from '@tasdiq/local';
 import * as Effect from 'effect/Effect';
 import { access, mkdir, readFile, readdir, readlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { hostname } from 'node:os';
 
-import { isJsonObject, isJsonValue, type JsonValue } from '@attest/contracts';
-import { DEFAULT_PAGE_LIMIT } from '@attest/core/records';
-import { applyProjectMutation, loadProject } from '@attest/local/project';
-import { openStore, withStoreScope } from '@attest/local/store';
+import { isJsonObject, isJsonValue, type JsonValue } from '@tasdiq/contracts';
+import { DEFAULT_PAGE_LIMIT } from '@tasdiq/core/records';
+import { applyProjectMutation, loadProject } from '@tasdiq/local/project';
+import { openStore, withStoreScope } from '@tasdiq/local/store';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -33,17 +33,17 @@ const hasSourceDiagnostics = (
 describe('project commands', () => {
   it('syncs edited, added, and removed resources after a write-free preview', async () => {
     const root = await createFixtureProject();
-    const manifest = join(root, 'attest.project.json');
+    const manifest = join(root, 'tasdiq.project.json');
     const before = await readFile(manifest, 'utf8');
     const agent = fixtureAgent;
-    const edited = JSON.stringify({ ...agent, name: 'Edited outside Attest' });
+    const edited = JSON.stringify({ ...agent, name: 'Edited outside Tasdiq' });
 
-    await writeFile(join(root, 'attest/agents/support.json'), edited);
+    await writeFile(join(root, 'tasdiq/agents/support.json'), edited);
     await writeFile(
-      join(root, 'attest/agents/alternate.json'),
+      join(root, 'tasdiq/agents/alternate.json'),
       JSON.stringify({ ...agent, id: 'alternate' }),
     );
-    await unlink(join(root, 'attest/tests/refund.json'));
+    await unlink(join(root, 'tasdiq/tests/refund.json'));
     const dryRun = await runJson(root, ['project', 'sync', '--dry-run']);
 
     expect(dryRun.document).toMatchObject({
@@ -60,7 +60,7 @@ describe('project commands', () => {
 
     const committed = await runJson(root, ['project', 'sync', '--from-json', '-'], {
       stdin: JSON.stringify({
-        schema: 'attest.command-request',
+        schema: 'tasdiq.command-request',
         command: 'project.sync',
         yes: true,
       }),
@@ -68,13 +68,13 @@ describe('project commands', () => {
 
     expect(committed.exitCode).toBe(0);
     expect((await runJson(root, ['project', 'validate'])).exitCode).toBe(0);
-    expect(await readFile(join(root, 'attest/agents/support.json'), 'utf8')).toBe(edited);
+    expect(await readFile(join(root, 'tasdiq/agents/support.json'), 'utf8')).toBe(edited);
   });
 
   it('binds sync to the reviewed authored hash and diagnoses a missing dataset half', async () => {
     const root = await createFixtureProject();
     const before = await runJson(root, ['project', 'show']);
-    const source = join(root, 'attest/agents/support.json');
+    const source = join(root, 'tasdiq/agents/support.json');
     await writeFile(source, JSON.stringify({ ...fixtureAgent, name: 'First edit' }));
     const preview = await runJson(root, ['project', 'sync', '--dry-run']);
 
@@ -97,16 +97,16 @@ describe('project commands', () => {
     ]);
 
     expect(stale.document).toMatchObject({ error: { code: 'project_changed' } });
-    await unlink(join(root, 'attest/datasets/refunds.jsonl'));
+    await unlink(join(root, 'tasdiq/datasets/refunds.jsonl'));
     const half = await runCommand(root, ['project', 'sync', '--dry-run']);
     expect(half.exitCode).toBe(2);
     expect(half.errors.join('\n')).toContain(
-      'attest/datasets/refunds.jsonl: Dataset file is missing.',
+      'tasdiq/datasets/refunds.jsonl: Dataset file is missing.',
     );
   });
 
   it('initializes, shows, validates, and lists an empty project', async () => {
-    const parent = await temporaryDirectory('attest-project-');
+    const parent = await temporaryDirectory('tasdiq-project-');
     const init = await runJson(parent, ['project', 'init', 'demo', '--name', 'Demo']);
 
     expect(init.exitCode).toBe(0);
@@ -136,7 +136,7 @@ describe('project commands', () => {
   });
 
   it('keeps TTY guidance and non-TTY defaults on the same normalized request path', async () => {
-    const parent = await temporaryDirectory('attest-project-');
+    const parent = await temporaryDirectory('tasdiq-project-');
     const questions: string[] = [];
     await runCommand(parent, ['project', 'init', 'guided'], {
       interaction: {
@@ -169,10 +169,10 @@ describe('project commands', () => {
   });
 
   it('accepts a complete project.init request from stdin and preserves the init alias', async () => {
-    const parent = await temporaryDirectory('attest-project-');
+    const parent = await temporaryDirectory('tasdiq-project-');
 
     const request = JSON.stringify({
-      schema: 'attest.command-request',
+      schema: 'tasdiq.command-request',
       command: 'project.init',
       directory: 'stdin-project',
       name: 'Stdin Project',
@@ -198,7 +198,7 @@ describe('project commands', () => {
   });
 
   it('reports an expected-project-hash conflict without writing', async () => {
-    const parent = await temporaryDirectory('attest-project-');
+    const parent = await temporaryDirectory('tasdiq-project-');
 
     const conflict = await runJson(parent, [
       'project',
@@ -228,12 +228,12 @@ describe('project commands', () => {
   });
 
   it('rejects every overlapping init request source before reading stdin or writing', async () => {
-    const parent = await temporaryDirectory('attest-project-');
+    const parent = await temporaryDirectory('tasdiq-project-');
     const requestPath = join(parent, 'request.json');
     await writeFile(
       requestPath,
       JSON.stringify({
-        schema: 'attest.command-request',
+        schema: 'tasdiq.command-request',
         command: 'project.init',
         directory: 'request-project',
         name: 'Request Project',
@@ -290,7 +290,7 @@ describe('project commands', () => {
     expect(missing.exitCode).toBe(2);
     expect(missing.document).toMatchObject({ error: { code: 'resource_not_found' } });
 
-    for (const path of ['attest/agents/support.json', 'attest/metrics/correct.json']) {
+    for (const path of ['tasdiq/agents/support.json', 'tasdiq/metrics/correct.json']) {
       const resource: unknown = JSON.parse(await readFile(join(root, path), 'utf8'));
 
       if (!isJsonValue(resource) || !isJsonObject(resource))
@@ -316,7 +316,7 @@ describe('project commands', () => {
     const sources = diagnostics.map(({ source }) => source);
     expect(sources).toEqual([...sources].sort());
     expect(sources).toEqual(
-      expect.arrayContaining(['attest/agents/support.json', 'attest/metrics/correct.json']),
+      expect.arrayContaining(['tasdiq/agents/support.json', 'tasdiq/metrics/correct.json']),
     );
   });
 
@@ -385,17 +385,17 @@ describe('project commands', () => {
 
   it('lists runs beyond the first page', async () => {
     const root = await createFixtureProject();
-    await mkdir(join(root, '.attest'));
+    await mkdir(join(root, '.tasdiq'));
     const ids: string[] = [];
     valueFromExit(
       await Effect.runPromiseExit(
         withStoreScope((owner) =>
           Effect.gen(function* () {
-            const store = yield* openStore(join(root, '.attest', 'runs.db'), owner);
+            const store = yield* openStore(join(root, '.tasdiq', 'runs.db'), owner);
 
             for (let index = 0; index <= DEFAULT_PAGE_LIMIT; index += 1) {
               const run = yield* store.runs.createRun({
-                schemaId: 'attest.project',
+                schemaId: 'tasdiq.project',
                 configHash: 'hash',
                 configJson: '{}',
               });
@@ -417,17 +417,17 @@ describe('project commands', () => {
 
   it('repairs a run with a dead owner when listing run history', async () => {
     const root = await createFixtureProject();
-    const registry = join(root, '.attest', 'eval-runs');
+    const registry = join(root, '.tasdiq', 'eval-runs');
     await mkdir(registry, { recursive: true });
 
     const run = valueFromExit(
       await Effect.runPromiseExit(
         withStoreScope((owner) =>
           Effect.gen(function* () {
-            const store = yield* openStore(join(root, '.attest', 'runs.db'), owner);
+            const store = yield* openStore(join(root, '.tasdiq', 'runs.db'), owner);
 
             return yield* store.runs.createRun({
-              schemaId: 'attest.project',
+              schemaId: 'tasdiq.project',
               configHash: 'hash',
               configJson: '{}',
             });
@@ -477,10 +477,10 @@ describe('project commands', () => {
       join(root, 'src', 'agent.mjs'),
       `
       for await (const chunk of process.stdin) {}
-      process.stdout.write(JSON.stringify({protocol: 'attest.agent-invocation', output: 'expected'}));
+      process.stdout.write(JSON.stringify({protocol: 'tasdiq.agent-invocation', output: 'expected'}));
     `,
     );
-    const external = await temporaryDirectory('attest-junit-output-');
+    const external = await temporaryDirectory('tasdiq-junit-output-');
     const path = join(external, 'report.xml');
 
     const result = await runCommand(root, ['eval', 'run', 'refund', '--junit', path]);
@@ -513,7 +513,7 @@ describe('project commands', () => {
     expect(document).toHaveProperty(
       'error.hint',
       expect.stringMatching(
-        /^Another run would fail the same way\. Run `attest show case \S+ --test refund --run \w{26}` /u,
+        /^Another run would fail the same way\. Run `tasdiq show case \S+ --test refund --run \w{26}` /u,
       ),
     );
   });
@@ -521,10 +521,10 @@ describe('project commands', () => {
   it('inspects runs without creating or changing project-local store files', async () => {
     const root = await createFixtureProject();
     expect((await runJson(root, ['list', 'runs'])).exitCode).toBe(0);
-    await expect(access(join(root, '.attest'))).rejects.toBeDefined();
+    await expect(access(join(root, '.tasdiq'))).rejects.toBeDefined();
 
-    const storePath = join(root, '.attest', 'runs.db');
-    await mkdir(join(root, '.attest'));
+    const storePath = join(root, '.tasdiq', 'runs.db');
+    await mkdir(join(root, '.tasdiq'));
 
     const run = valueFromExit(
       await Effect.runPromiseExit(
@@ -533,7 +533,7 @@ describe('project commands', () => {
             const store = yield* openStore(storePath, owner);
 
             return yield* store.runs.createRun({
-              schemaId: 'attest.project',
+              schemaId: 'tasdiq.project',
               configHash: 'safe-hash',
               configJson: '{"secret":"must-not-render"}',
             });

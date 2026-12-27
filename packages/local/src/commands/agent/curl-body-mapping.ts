@@ -4,7 +4,7 @@ import {
   parseJsonPointer,
   isJsonObject,
   type JsonValue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { assertBodyFieldAllowed, type AllowedLiterals } from './curl-credentials.js';
 import { CurlImportError } from './curl-tokenizer.js';

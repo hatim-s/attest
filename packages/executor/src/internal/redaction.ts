@@ -7,7 +7,7 @@ import {
   REDACTED,
   splitJsonPointer,
   type JsonValue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import type { CutText } from './cut-text.js';
 

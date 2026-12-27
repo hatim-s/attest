@@ -2,7 +2,7 @@ import { useId, useMemo } from 'react';
 import { formatDay, formatStarted, shortRunId } from '../../../lib/format.js';
 import { resultCounts } from '../../meters/proportions.js';
 import { moveChartFocus } from './chart-keyboard.js';
-import type { EvalSlice } from '@attest/core/records';
+import type { EvalSlice } from '@tasdiq/core/records';
 import { prepareTrend, type TrendAxis } from './trend-model.js';
 import {
   useChartWidth,
@@ -129,8 +129,8 @@ function PassRateTrend({
   useDenseFocus(dense, ref);
 
   return (
-    <section ref={ref} className="attest-compact-chart" aria-label={label}>
-      <div className="attest-chart-heading">
+    <section ref={ref} className="tasdiq-compact-chart" aria-label={label}>
+      <div className="tasdiq-chart-heading">
         <h3>{label}</h3>
         <div role="group" aria-label="Horizontal axis">
           {(['run', 'date'] as const).map((mode) => (
@@ -145,7 +145,7 @@ function PassRateTrend({
           ))}
         </div>
       </div>
-      <div className="attest-chart-readout">
+      <div className="tasdiq-chart-readout">
         {active ? (
           <>
             <strong>
@@ -155,13 +155,13 @@ function PassRateTrend({
             <span
               title={comparisonLabel}
               className={
-                active.comparison && active.comparison.points < 0 ? 'attest-chart-decline' : ''
+                active.comparison && active.comparison.points < 0 ? 'tasdiq-chart-decline' : ''
               }
             >
               {comparisonLabel}
             </span>
             <span title={countLabel}>{countLabel}</span>
-            <span className="attest-chart-identity" title={active.run.runId}>
+            <span className="tasdiq-chart-identity" title={active.run.runId}>
               Run {runName(active.run)}
             </span>
           </>
@@ -170,7 +170,7 @@ function PassRateTrend({
         )}
       </div>
       {points.length > 0 && (
-        <div className="attest-chart-chooser" onBlur={inspection.onBlur}>
+        <div className="tasdiq-chart-chooser" onBlur={inspection.onBlur}>
           <label>
             Inspect run{' '}
             <select {...inspection.chooserProps(action?.run.runId)}>
@@ -184,7 +184,7 @@ function PassRateTrend({
           </label>
           {action && (
             <a
-              className="attest-chart-action"
+              className="tasdiq-chart-action"
               href={runHref(action.run)}
               title={`Open run ${action.run.runId}`}
               {...inspection.actionProps(action.run.runId)}
@@ -202,7 +202,7 @@ function PassRateTrend({
       >
         {[minimum, (1 + minimum) / 2, 1].map((rate) => (
           <g key={rate} aria-hidden="true">
-            <line className="attest-chart-grid" x1="44" x2={right} y1={y(rate)} y2={y(rate)} />
+            <line className="tasdiq-chart-grid" x1="44" x2={right} y1={y(rate)} y2={y(rate)} />
             <text x="38" y={y(rate) + 4} textAnchor="end">
               {Math.round(rate * 100)}%
             </text>
@@ -210,12 +210,12 @@ function PassRateTrend({
         ))}
         {completed.length > 1 && (
           <path
-            className="attest-chart-area"
+            className="tasdiq-chart-area"
             d={`${path} L${x(completed.at(-1)?.x ?? 0)},168 L${x(completed[0]?.x ?? 0)},168 Z`}
           />
         )}
-        <path className="attest-chart-line" d={path} />
-        <line className="attest-chart-grid" x1="44" x2={right} y1="198" y2="198" />
+        <path className="tasdiq-chart-line" d={path} />
+        <line className="tasdiq-chart-grid" x1="44" x2={right} y1="198" y2="198" />
         {points.map((point, index) => {
           const { x: cx, y: cy } = centers[index]!;
 
@@ -228,7 +228,7 @@ function PassRateTrend({
             <g key={point.run.runId}>
               {decline && previous && (
                 <path
-                  className="attest-chart-down-line"
+                  className="tasdiq-chart-down-line"
                   d={`M${x(previous.x)},${y(previous.rate)} L${cx},${cy}`}
                 />
               )}
@@ -244,7 +244,7 @@ function PassRateTrend({
                     : `Run ${runName(point.run)}, ${formatStarted(point.run.createdAt)}, ${point.rate === null ? lifecycleNote(point.run) : percent(point.rate)}, ${resultCounts(point.run.counts)}. Open run.`
                 }
                 {...inspection.markProps(point.run.runId)}
-                className={`${dense ? 'attest-chart-native-mark' : 'attest-chart-mark'} ${active === point ? 'is-active' : ''}`}
+                className={`${dense ? 'tasdiq-chart-native-mark' : 'tasdiq-chart-mark'} ${active === point ? 'is-active' : ''}`}
               >
                 <title>{point.run.runId}</title>
                 {dense ? (
@@ -253,14 +253,14 @@ function PassRateTrend({
                       <circle cx={cx} cy={cy} r="24" />
                     </clipPath>
                     <path
-                      className="attest-chart-hit"
+                      className="tasdiq-chart-hit"
                       d={hitRegions[index]}
                       clipPath={`url(#${hitId}-${index})`}
                     />
                   </>
                 ) : (
                   <rect
-                    className="attest-chart-hit"
+                    className="tasdiq-chart-hit"
                     x={cx - 12}
                     y={cy - 12}
                     width="24"
@@ -269,19 +269,19 @@ function PassRateTrend({
                 )}
                 {point.rate !== null && point.run.counts.failed + point.run.counts.errored > 0 && (
                   <rect
-                    className="attest-chart-shortfall"
+                    className="tasdiq-chart-shortfall"
                     x={cx - 2}
                     y="18"
                     width="4"
                     height={cy - 18}
                   />
                 )}
-                {active === point && <circle className="attest-chart-halo" cx={cx} cy={cy} r="9" />}
+                {active === point && <circle className="tasdiq-chart-halo" cx={cx} cy={cy} r="9" />}
                 {decline ? (
-                  <path className="attest-chart-triangle" d={`M${cx - 5},${cy - 4} h10 l-5,9 Z`} />
+                  <path className="tasdiq-chart-triangle" d={`M${cx - 5},${cy - 4} h10 l-5,9 Z`} />
                 ) : (
                   <circle
-                    className={`attest-chart-point ${point.rate === null ? `rail-${point.run.state}` : ''}`}
+                    className={`tasdiq-chart-point ${point.rate === null ? `rail-${point.run.state}` : ''}`}
                     cx={cx}
                     cy={cy}
                     r="4"
@@ -298,20 +298,20 @@ function PassRateTrend({
         })}
         {selected && (
           <circle
-            className="attest-chart-selection"
+            className="tasdiq-chart-selection"
             cx={x(selected.x)}
             cy={selected.rate === null ? 198 : y(selected.rate)}
             r="11"
           />
         )}
         {points.length > 0 && completed.length === 0 && (
-          <text className="attest-chart-empty" x={width / 2} y="100" textAnchor="middle">
+          <text className="tasdiq-chart-empty" x={width / 2} y="100" textAnchor="middle">
             No run has a pass rate yet
           </text>
         )}
       </svg>
       {points.length > 0 && (
-        <p className="attest-chart-key">
+        <p className="tasdiq-chart-key">
           {completed.length > 0 && 'Each dot is the pass rate of one run. '}
           {completed.some((point) => point.comparison && point.comparison.points < 0) &&
             'A triangle is a lower rate than the run before. '}

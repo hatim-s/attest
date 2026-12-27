@@ -1,4 +1,4 @@
-# Attest marketing site
+# Tasdiq marketing site
 
 `index.html` contains the page, styles, theme controls, scroll branches, and canvas animation.
 Google Fonts remains its only external asset dependency.

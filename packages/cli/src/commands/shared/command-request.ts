@@ -1,8 +1,8 @@
 import * as Effect from 'effect/Effect';
-import type { CommandRequest } from '@attest/contracts';
+import type { CommandRequest } from '@tasdiq/contracts';
 import type { Command } from 'commander';
 
-import { AttestCliError, type CliCommandFailure } from '../../errors/cli-error.js';
+import { TasdiqCliError, type CliCommandFailure } from '../../errors/cli-error.js';
 import { promptContext, requestOverlaps, type MutationCliOptions } from './cli-options.js';
 import type { CommandContext } from './command-context.js';
 import { localAgent } from './local-modules.js';
@@ -53,7 +53,7 @@ const assertNoRequestOverlap = Effect.fn('assertNoRequestOverlap')(function* (le
 
   if (conflicts.length === 0) return;
 
-  return yield* new AttestCliError('cli_usage', '--from-json already holds the whole request.', {
+  return yield* new TasdiqCliError('cli_usage', '--from-json already holds the whole request.', {
     path: conflicts[0],
     hint: `Remove ${conflicts.join(' and ')}, or put ${conflicts.length === 1 ? 'it' : 'them'} in the file.`,
     details: { conflicting_fields: conflicts },
@@ -85,7 +85,7 @@ const readJsonRequest = <TCommand extends CommandRequest['command']>({
 
     if (fromJson === '-' && requestReadsStdin(request)) {
       return yield* Effect.fail(
-        new AttestCliError('cli_usage', 'The command request and its source cannot share stdin.', {
+        new TasdiqCliError('cli_usage', 'The command request and its source cannot share stdin.', {
           path: '--from-json',
           hint: 'Put either the command request or the source it reads in a file.',
         }),
@@ -142,7 +142,7 @@ const registerMutationAction = <
         });
 
         if (context.signal.aborted)
-          return yield* new AttestCliError('cancelled', 'Command cancelled.');
+          return yield* new TasdiqCliError('cancelled', 'Command cancelled.');
 
         yield* Effect.gen(() => execute({ request, options, prompt }));
       }),

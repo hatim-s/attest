@@ -11,7 +11,7 @@ type AddProjectOptions = {
 };
 
 /**
- * Registers a directory for `attest project register`. The manifest supplies the name and project id
+ * Registers a directory for `tasdiq project register`. The manifest supplies the name and project id
  * when there is one; `name` overrides the manifest name, and a directory without a manifest is
  * named after its basename.
  */

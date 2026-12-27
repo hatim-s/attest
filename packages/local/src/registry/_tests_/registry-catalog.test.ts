@@ -17,7 +17,7 @@ afterEach(async () => {
 });
 
 const temporaryDirectory = async (): Promise<string> => {
-  const directory = await mkdtemp(join(await realpath(tmpdir()), 'attest-registry-catalog-'));
+  const directory = await mkdtemp(join(await realpath(tmpdir()), 'tasdiq-registry-catalog-'));
   directories.push(directory);
 
   return directory;
@@ -71,9 +71,9 @@ describe('createRegistryCatalog', () => {
     const home = await temporaryDirectory();
     const registryPath = join(home, 'projects.json');
     const root = await addProject(home, registryPath, 'pinned');
-    await mkdir(join(root, '.attest'));
+    await mkdir(join(root, '.tasdiq'));
     // An empty file is a valid SQLite database with no tables, so every migration is pending.
-    const storePath = join(root, '.attest', 'runs.db');
+    const storePath = join(root, '.tasdiq', 'runs.db');
     await writeFile(storePath, '');
     const catalog = await openTestCatalog({ registryPath });
     await expect(executeB1(catalog.openProject('pinned'))).rejects.toMatchObject({
@@ -86,12 +86,12 @@ describe('createRegistryCatalog', () => {
     const home = await temporaryDirectory();
     const registryPath = join(home, 'projects.json');
     const root = await addProject(home, registryPath, 'zeta');
-    await mkdir(join(root, '.attest'));
-    const store = await openStore(join(root, '.attest', 'runs.db'));
+    await mkdir(join(root, '.tasdiq'));
+    const store = await openStore(join(root, '.tasdiq', 'runs.db'));
 
     const run = await executeB1(
       store.runs.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'c',
         configJson: '{}',
       }),
@@ -134,11 +134,11 @@ it('does not cache a missing database and shares the database created later', as
     expect(await executeB1((await executeB1(catalog.openProject('later'))).listRuns())).toEqual({
       items: [],
     });
-    await mkdir(join(root, '.attest'));
-    const writer = await openStore(join(root, '.attest', 'runs.db'));
+    await mkdir(join(root, '.tasdiq'));
+    const writer = await openStore(join(root, '.tasdiq', 'runs.db'));
 
     const recorded = await executeB1(
-      writer.runs.createRun({ schemaId: 'attest.project', configHash: 'later', configJson: '{}' }),
+      writer.runs.createRun({ schemaId: 'tasdiq.project', configHash: 'later', configJson: '{}' }),
     );
 
     await writer.close();
@@ -159,8 +159,8 @@ it('retries a failed schema open after repair without caching the failure', asyn
   const home = await temporaryDirectory();
   const registryPath = join(home, 'projects.json');
   const root = await addProject(home, registryPath, 'repair');
-  await mkdir(join(root, '.attest'));
-  const path = join(root, '.attest', 'runs.db');
+  await mkdir(join(root, '.tasdiq'));
+  const path = join(root, '.tasdiq', 'runs.db');
   await writeFile(path, '');
   const catalog = await openTestCatalog({ registryPath });
 
@@ -186,10 +186,10 @@ it('uses a new root when a registry key is removed and reassigned', async () => 
   await mkdir(secondRoot);
 
   for (const root of [firstRoot, secondRoot]) {
-    await mkdir(join(root, '.attest'));
-    const writer = await openStore(join(root, '.attest', 'runs.db'));
+    await mkdir(join(root, '.tasdiq'));
+    const writer = await openStore(join(root, '.tasdiq', 'runs.db'));
     await executeB1(
-      writer.runs.createRun({ schemaId: 'attest.project', configHash: root, configJson: '{}' }),
+      writer.runs.createRun({ schemaId: 'tasdiq.project', configHash: root, configJson: '{}' }),
     );
     await writer.close();
   }

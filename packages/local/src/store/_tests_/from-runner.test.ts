@@ -2,10 +2,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { AGENT_PROTOCOL, TRACE_SCHEMA_ID } from '@attest/contracts';
-import type { CaseRecord, RunStore, StoredCaseExecution } from '@attest/core';
-import { AgentInvocationError } from '@attest/executor';
-import { toStoredCaseExecution, type CaseExecution } from '@attest/runtime';
+import { AGENT_PROTOCOL, TRACE_SCHEMA_ID } from '@tasdiq/contracts';
+import type { CaseRecord, RunStore, StoredCaseExecution } from '@tasdiq/core';
+import { AgentInvocationError } from '@tasdiq/executor';
+import { toStoredCaseExecution, type CaseExecution } from '@tasdiq/runtime';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { openTestStore as openStore, run as executeB2 } from './b1-fixture.js';
@@ -16,7 +16,7 @@ const directories: string[] = [];
 
 /** Opens an isolated database so the adapter is verified through actual persistence. */
 const openTemporaryStore = async (): Promise<RunStore> => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-runner-store-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-runner-store-'));
   const store = (await openStore(join(directory, 'runs.db'))).runs;
   directories.push(directory);
   stores.push(store);
@@ -57,7 +57,7 @@ describe('toStoredCaseExecution', () => {
 
     const run = await executeB2(
       store.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'hash',
         configJson: '{}',
       }),

@@ -3,12 +3,12 @@ import * as Effect from 'effect/Effect';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { MetricRequest } from '@attest/contracts';
+import type { MetricRequest } from '@tasdiq/contracts';
 import {
   killProcessTree,
   processCleanupWarnings,
   spawnInProcessGroup,
-} from '@attest/executor/invoke';
+} from '@tasdiq/executor/invoke';
 import type { CommandMetricDefinition } from '../metric-definitions.js';
 import { abortReasonOf, composeAbortSignal } from '../../internal/abort-signal.js';
 import {
@@ -170,7 +170,7 @@ const invokeCommandMetric = (
     Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
         const signal = composeAbortSignal(options.signal, undefined, cancelled);
-        const directory = yield* foreign(() => mkdtemp(join(tmpdir(), 'attest-metric-')));
+        const directory = yield* foreign(() => mkdtemp(join(tmpdir(), 'tasdiq-metric-')));
 
         return yield* withRelease(
           restore(

@@ -1,10 +1,10 @@
 import { invokeHttpMetric } from '../internal/exec-http.js';
-import { valueFromExit } from '@attest/executor/lifecycle';
+import { valueFromExit } from '@tasdiq/executor/lifecycle';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { evaluateMetrics } from '../evaluate-metrics.js';
-import { stripStruct } from '@attest/contracts';
-import { parseWithSchemaSync, isString } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
+import { parseWithSchemaSync, isString } from '@tasdiq/contracts';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -230,7 +230,7 @@ describe('executeExecutableMetric command metrics', () => {
       evaluation,
     ).details.artifact_dir;
 
-    expect(directory).toContain('attest-metric-');
+    expect(directory).toContain('tasdiq-metric-');
     await expect(access(directory)).rejects.toThrow();
   });
 
@@ -317,7 +317,7 @@ describe('executeExecutableMetric command metrics', () => {
   it('records a missing command without rejecting the evaluation', async () => {
     const evaluation = await Effect.runPromiseExit(
       executeExecutableMetric(
-        { name: 'missing', type: 'exec', command: ['attest-missing-metric-command'] },
+        { name: 'missing', type: 'exec', command: ['tasdiq-missing-metric-command'] },
         metricContext(),
       ),
     ).then(valueFromExit);
@@ -326,7 +326,7 @@ describe('executeExecutableMetric command metrics', () => {
   });
 
   it('kills the process tree and reaps the direct child before resolving a timeout', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-metric-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-metric-'));
     const markerPath = join(directory, 'survival-marker');
     const processIdentifierPath = join(directory, 'process-id');
 
@@ -356,7 +356,7 @@ describe('executeExecutableMetric command metrics', () => {
   }, 15_000);
 
   it('reports caller cancellation distinctly without a synthetic score', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-metric-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-metric-'));
     const controller = new AbortController();
     setTimeout(() => controller.abort(), 50);
 
@@ -400,7 +400,7 @@ describe('executeExecutableMetric HTTP metrics', () => {
       ).then(valueFromExit);
 
       expect(JSON.parse(requestBody)).toEqual({
-        protocol: 'attest.metric-evaluation',
+        protocol: 'tasdiq.metric-evaluation',
         case: {
           id: 'greeting',
           input: { locale: 'en' },
@@ -533,7 +533,7 @@ it('keeps a non-200 status when its response body has already errored', async ()
 });
 
 it('retains a command metric failure when process observation is unavailable', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-metric-no-ps-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-metric-no-ps-'));
   vi.stubEnv('PATH', directory);
   const warnings = vi.spyOn(process, 'emitWarning');
 
@@ -570,7 +570,7 @@ it('retains a command metric failure when process observation is unavailable', a
 }, 15_000);
 
 it('keeps a passing score when a helper survives without process observation', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-metric-score-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-metric-score-'));
   const helperFile = join(directory, 'pid');
   vi.stubEnv('PATH', directory);
   const warnings = vi.spyOn(process, 'emitWarning');

@@ -1,5 +1,5 @@
 import * as Exit from 'effect/Exit';
-import { AttestError } from '../errors/attest-error.js';
+import { TasdiqError } from '../errors/tasdiq-error.js';
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 import { describe, expect, expectTypeOf, it } from 'vitest';
@@ -266,4 +266,4 @@ describe('native diagnostic invariants', () => {
 });
 
 /** Exercises error yielding through the existing contracts test execution root. */
-class YieldableContractError extends AttestError {}
+class YieldableContractError extends TasdiqError {}

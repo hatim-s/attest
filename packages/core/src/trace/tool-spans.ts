@@ -1,4 +1,4 @@
-import { isString, type Span } from '@attest/contracts';
+import { isString, type Span } from '@tasdiq/contracts';
 
 /** Orders spans by start instant, keeping document order for equal or unparseable timestamps. */
 const orderSpans = (spans: readonly Span[]): Span[] =>

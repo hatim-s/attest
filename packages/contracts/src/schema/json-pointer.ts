@@ -6,7 +6,7 @@ type PointerResolution<Value> = { found: true; value: Value } | { found: false }
 
 type ArrayLookup = 'bounded' | 'property';
 
-/** RFC 6901 has only positions from the start. Attest also counts back from the end, as `-1`. */
+/** RFC 6901 has only positions from the start. Tasdiq also counts back from the end, as `-1`. */
 const ARRAY_INDEX = /^(?:0|-?[1-9][0-9]*)$/u;
 
 /** Escapes one RFC 6901 reference token. */

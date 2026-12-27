@@ -1,4 +1,4 @@
-import type { Span } from '@attest/contracts';
+import type { Span } from '@tasdiq/contracts';
 import { expect, it } from 'vitest';
 
 import { summarizeTrace } from '../summarize-trace.js';
@@ -21,7 +21,7 @@ it('names the tools in the order they started and counts the ones it leaves out'
     ...Array.from({ length: 20 }, (_, index) => toolSpan(index + 3, 'lookup')),
   ];
 
-  const summary = summarizeTrace({ schema: 'attest.trace', trace_id: 'trace', spans });
+  const summary = summarizeTrace({ schema: 'tasdiq.trace', trace_id: 'trace', spans });
 
   expect(summary.tool_calls).toHaveLength(20);
   expect(summary.tool_calls.slice(0, 3)).toEqual(['search', 'refund', 'lookup']);

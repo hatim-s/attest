@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import type { AgentResource, CliWarning, JsonValue } from '@attest/contracts';
+import type { AgentResource, CliWarning, JsonValue } from '@tasdiq/contracts';
 
 import { discoverProject } from '../../project/discover-project.js';
 import { redactAgentResource } from '../show/redact-resource.js';

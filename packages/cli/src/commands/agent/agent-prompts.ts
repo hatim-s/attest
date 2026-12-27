@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
-import type { CallerPath } from '@attest/local';
-import { AttestCliError } from '../../errors/cli-error.js';
+import type { CallerPath } from '@tasdiq/local';
+import { TasdiqCliError } from '../../errors/cli-error.js';
 import { ask, requiredInput, type PromptContext } from '../shared/required-input.js';
 
 type DefaultPrompt = {
@@ -55,7 +55,7 @@ const promptChoice = Effect.fn('promptChoice')(function* <const Choice extends s
 
   if (choice !== undefined) return choice;
 
-  return yield* new AttestCliError(
+  return yield* new TasdiqCliError(
     'cli_usage',
     `${question} must be one of ${choices.join(', ')}.`,
     { path },

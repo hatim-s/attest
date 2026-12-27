@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DailyActivity } from '../daily-activity.js';
 import { PassRateTrend } from '../pass-rate-trend.js';
-import type { EvalSlice } from '@attest/core/records';
+import type { EvalSlice } from '@tasdiq/core/records';
 
 const counts = {
   planned: 10,
@@ -107,10 +107,10 @@ it('resolves stale hover and focus separately, keeps selection, and disconnects 
   await settle(() => mounted.render(render([a, b, c])));
   const mark = container.querySelector('svg a');
   await settle(() => mark?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
-  expect(container.querySelector('.attest-chart-readout')?.textContent).toContain('Run a');
+  expect(container.querySelector('.tasdiq-chart-readout')?.textContent).toContain('Run a');
   await settle(() => mounted.render(render([b, c])));
-  expect(container.querySelector('.attest-chart-readout')?.textContent).toContain('Run b');
-  expect(container.querySelector('.attest-chart-selection')).not.toBeNull();
+  expect(container.querySelector('.tasdiq-chart-readout')?.textContent).toContain('Run b');
+  expect(container.querySelector('.tasdiq-chart-selection')).not.toBeNull();
   width = 375;
   await settle(() => resize());
   expect(container.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 375 230');
@@ -154,9 +154,9 @@ it('offers every dense identity including rail slices with real links at unchang
     select.value = '1';
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  expect(container.querySelector('.attest-chart-chooser a')?.getAttribute('href')).toBe('#run/1');
+  expect(container.querySelector('.tasdiq-chart-chooser a')?.getAttribute('href')).toBe('#run/1');
   expect(container.querySelector('.rail-incomplete')).not.toBeNull();
-  expect(container.querySelector('.attest-chart-selection')).not.toBeNull();
+  expect(container.querySelector('.tasdiq-chart-selection')).not.toBeNull();
   await settle(() => mounted.unmount());
 });
 
@@ -187,7 +187,7 @@ it('daily hover beats clicked focus, stale props resolve selection, zero days ar
     marks[1]?.focus();
     marks[0]?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
   });
-  expect(container.querySelector('.attest-chart-readout')?.textContent).toContain('2026-11-01');
+  expect(container.querySelector('.tasdiq-chart-readout')?.textContent).toContain('2026-11-01');
   await settle(() => mounted.render(render([day('2026-11-02'), day('2026-11-03')])));
   // The still-present zero bucket is a valid hover. Removing its calendar window invalidates it.
   await settle(() =>
@@ -200,10 +200,10 @@ it('daily hover beats clicked focus, stale props resolve selection, zero days ar
       />,
     ),
   );
-  expect(container.querySelector('.attest-chart-readout')?.textContent).toContain('2026-11-02');
+  expect(container.querySelector('.tasdiq-chart-readout')?.textContent).toContain('2026-11-02');
   expect(container.querySelectorAll('[data-chart-mark]')).toHaveLength(2);
-  expect(container.querySelector('.attest-chart-bar-fail')?.getAttribute('height')).toBe('2');
-  expect(container.querySelector('.attest-chart-selection')).not.toBeNull();
+  expect(container.querySelector('.tasdiq-chart-bar-fail')?.getAttribute('height')).toBe('2');
+  expect(container.querySelector('.tasdiq-chart-selection')).not.toBeNull();
   await settle(() => mounted.unmount());
 });
 
@@ -240,9 +240,9 @@ it('dense 28-day slots at 500px retain pointer selection and a chooser with exac
 
   const pointer = { bubbles: true, clientX: 44 + ((478 - 44) / 28) * 7.5, clientY: 100 };
   await settle(() => svg.dispatchEvent(new MouseEvent('mousemove', pointer)));
-  expect(container.querySelector('.attest-chart-readout')?.textContent).toContain('2026-11-08');
+  expect(container.querySelector('.tasdiq-chart-readout')?.textContent).toContain('2026-11-08');
   expect(
-    container.querySelector('.attest-chart-actions button')?.getAttribute('aria-disabled'),
+    container.querySelector('.tasdiq-chart-actions button')?.getAttribute('aria-disabled'),
   ).toBe('true');
   await settle(() => svg.dispatchEvent(new MouseEvent('click', pointer)));
   expect(onSelectDay).toHaveBeenCalledWith('2026-11-08');
@@ -276,11 +276,11 @@ it('dense 30-run nearest-point hover works and inspection ends on controlled cha
   const first = container.querySelector<SVGElement>('svg a[href="#id0"]')!;
   await settle(() => first.focus());
   await settle(() => hotspot.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
-  expect(container.querySelector('.attest-chart-readout')?.textContent).toContain('Run id12');
+  expect(container.querySelector('.tasdiq-chart-readout')?.textContent).toContain('Run id12');
   expect(hotspot.getAttribute('href')).toBe('#id12');
   await settle(() => hotspot.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })));
   expect(container.querySelectorAll('svg a')).toHaveLength(runs.length);
-  expect(hotspot.querySelector('.attest-chart-hit')?.getAttribute('d')).toMatch(/^M/);
+  expect(hotspot.querySelector('.tasdiq-chart-hit')?.getAttribute('d')).toMatch(/^M/);
   expect(container.querySelector('svg a[href="#id12"]')).toBe(hotspot);
   await settle(() => svg.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })));
   const select = container.querySelector('select')!;
@@ -289,7 +289,7 @@ it('dense 30-run nearest-point hover works and inspection ends on controlled cha
     select.value = 'id4';
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  const action = container.querySelector<HTMLAnchorElement>('.attest-chart-chooser a')!;
+  const action = container.querySelector<HTMLAnchorElement>('.tasdiq-chart-chooser a')!;
   await settle(() => action.focus());
   expect(action.getAttribute('href')).toBe('#id4');
   await settle(() => mounted.render(render('id8')));
@@ -329,13 +329,13 @@ it('daily inspection survives movement to its action and clears on selection and
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await settle(() =>
-    container.querySelector<HTMLButtonElement>('.attest-chart-actions button')?.focus(),
+    container.querySelector<HTMLButtonElement>('.tasdiq-chart-actions button')?.focus(),
   );
-  expect(container.querySelector('.attest-chart-actions button')?.textContent).toContain(
+  expect(container.querySelector('.tasdiq-chart-actions button')?.textContent).toContain(
     '2026-11-01',
   );
   await settle(() => mounted.render(render('2026-11-02')));
-  expect(container.querySelector('.attest-chart-actions button')?.textContent).toContain(
+  expect(container.querySelector('.tasdiq-chart-actions button')?.textContent).toContain(
     '2026-11-02',
   );
   await settle(() => {
@@ -344,12 +344,12 @@ it('daily inspection survives movement to its action and clears on selection and
     select.dispatchEvent(new Event('change', { bubbles: true }));
     select.blur();
   });
-  expect(container.querySelector('.attest-chart-actions button')?.textContent).toContain(
+  expect(container.querySelector('.tasdiq-chart-actions button')?.textContent).toContain(
     '2026-11-02',
   );
   await settle(() => mounted.render(render(undefined, '2026-11-02')));
   expect(
-    container.querySelector('.attest-chart-actions button')?.getAttribute('aria-disabled'),
+    container.querySelector('.tasdiq-chart-actions button')?.getAttribute('aria-disabled'),
   ).toBe('true');
   await settle(() => mounted.unmount());
 });
@@ -411,7 +411,7 @@ it('keeps a focused run action and chooser fixed across hover and appended polli
     select.value = 'a';
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  const action = container.querySelector<HTMLAnchorElement>('.attest-chart-chooser a')!;
+  const action = container.querySelector<HTMLAnchorElement>('.tasdiq-chart-chooser a')!;
   await settle(() => action.focus());
   await settle(() => mounted.render(render([a, b, c, run('d', 400)])));
   expect(document.activeElement).toBe(action);
@@ -440,7 +440,7 @@ it('pins a default action on focus and expires inspection on removal, departure 
   );
 
   await settle(() => mounted.render(render([a, b])));
-  const action = container.querySelector<HTMLAnchorElement>('.attest-chart-action')!;
+  const action = container.querySelector<HTMLAnchorElement>('.tasdiq-chart-action')!;
   await settle(() => action.focus());
   await settle(() => mounted.render(render([a, b, c])));
   expect(action.getAttribute('href')).toBe('#b');
@@ -483,7 +483,7 @@ it('pins the displayed default when the chooser receives focus without a value c
   await settle(() => select.focus());
   await settle(() => mounted.render(render([a, b, c, run('d', 400)])));
   expect(select.value).toBe('c');
-  expect(container.querySelector('.attest-chart-action')?.getAttribute('href')).toBe('#c');
+  expect(container.querySelector('.tasdiq-chart-action')?.getAttribute('href')).toBe('#c');
   await settle(() => mounted.unmount());
 });
 
@@ -514,7 +514,7 @@ it('commits daily selection once across real controlled updates and retains acti
     select.value = '2026-11-01';
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  const action = container.querySelector<HTMLButtonElement>('.attest-chart-action')!;
+  const action = container.querySelector<HTMLButtonElement>('.tasdiq-chart-action')!;
   await settle(() => action.focus());
   await settle(() => action.click());
   expect(action.disabled).toBe(false);
@@ -560,7 +560,7 @@ it('sparse daily click, Enter and Space do not repeat controlled selection', asy
     await settle(() => mark.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
   await settle(() => mark.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   expect(selected).toHaveBeenCalledTimes(1);
-  expect(container.querySelector('.attest-chart-actions')).toBeNull();
+  expect(container.querySelector('.tasdiq-chart-actions')).toBeNull();
   await settle(() => mounted.unmount());
 });
 
@@ -589,8 +589,8 @@ it('transfers owned sparse focus into the dense chooser on resize without steali
   expect(document.activeElement).toBe(container.querySelector('select'));
   expect(container.querySelector('svg a')).toBe(mark);
   expect(container.querySelector('select')?.value).toBe('id0');
-  expect(container.querySelector('.attest-chart-action')?.getAttribute('href')).toBe('#id0');
-  expect(container.querySelector('.attest-chart-readout')?.textContent).toContain('Run id0');
+  expect(container.querySelector('.tasdiq-chart-action')?.getAttribute('href')).toBe('#id0');
+  expect(container.querySelector('.tasdiq-chart-readout')?.textContent).toContain('Run id0');
   const external = document.createElement('button');
   document.body.append(external);
   await settle(() => external.focus());
@@ -672,7 +672,7 @@ it('moves focus to the staged trend action before pointer activation without cha
     select.value = 'a';
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  const action = container.querySelector<HTMLAnchorElement>('.attest-chart-action')!;
+  const action = container.querySelector<HTMLAnchorElement>('.tasdiq-chart-action')!;
 
   const down = new PointerEvent('pointerdown', {
     bubbles: true,
@@ -711,7 +711,7 @@ it('commits the inspected day without relying on browser click-focus behavior', 
     select.value = '2026-11-01';
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  const action = container.querySelector<HTMLButtonElement>('.attest-chart-action')!;
+  const action = container.querySelector<HTMLButtonElement>('.tasdiq-chart-action')!;
   const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
   await settle(() => action.dispatchEvent(down));
   expect(down.defaultPrevented).toBe(true);
@@ -750,7 +750,7 @@ it.each(['chooser', 'action'])(
 
     if (owner === 'action')
       await settle(() =>
-        container.querySelector<HTMLButtonElement>('.attest-chart-action')!.focus(),
+        container.querySelector<HTMLButtonElement>('.tasdiq-chart-action')!.focus(),
       );
     width = 1000;
     await settle(() => resize());
@@ -794,10 +794,10 @@ it('explains the missing current rate without denying an earlier complete slice'
       />,
     ),
   );
-  expect(container.querySelector('.attest-chart-readout')?.textContent).toContain(
+  expect(container.querySelector('.tasdiq-chart-readout')?.textContent).toContain(
     'No pass rate, because some cases have no result.',
   );
-  expect(container.querySelector('.attest-chart-readout')?.textContent).not.toContain(
+  expect(container.querySelector('.tasdiq-chart-readout')?.textContent).not.toContain(
     'First run with a pass rate',
   );
   await settle(() => mounted.unmount());
@@ -839,7 +839,7 @@ it.each(['trend', 'daily'])(
     );
     expect(document.activeElement).toBe(select);
     expect(select.value).toBe(id);
-    const action = container.querySelector<HTMLElement>('.attest-chart-action')!;
+    const action = container.querySelector<HTMLElement>('.tasdiq-chart-action')!;
 
     if (chart === 'trend') expect(action.getAttribute('href')).toBe('#a');
     else expect(action.getAttribute('aria-disabled')).toBe('false');
@@ -876,8 +876,8 @@ it('transfers a sparse daily mark identity to the new chooser and its action', a
   const select = container.querySelector('select')!;
   expect(document.activeElement).toBe(select);
   expect(select.value).toBe('2026-11-02');
-  expect(container.querySelector('.attest-chart-readout')?.textContent).toContain('2026-11-02');
-  const action = container.querySelector<HTMLButtonElement>('.attest-chart-action')!;
+  expect(container.querySelector('.tasdiq-chart-readout')?.textContent).toContain('2026-11-02');
+  const action = container.querySelector<HTMLButtonElement>('.tasdiq-chart-action')!;
   expect(action.getAttribute('aria-disabled')).toBe('false');
   await settle(() => action.click());
   expect(selected).toHaveBeenCalledExactlyOnceWith('2026-11-02');

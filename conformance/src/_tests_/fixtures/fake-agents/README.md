@@ -4,9 +4,9 @@ These zero-dependency fixtures make runner failures deterministic.
 
 ## Usage
 
-CLI: `printf '%s' '{"protocol":"attest.agent-invocation","run_id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","case_id":"demo","input":{}}' | node conformance/src/_tests_/fixtures/fake-agents/cli-agent.cjs --behavior=happy`
+CLI: `printf '%s' '{"protocol":"tasdiq.agent-invocation","run_id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","case_id":"demo","input":{}}' | node conformance/src/_tests_/fixtures/fake-agents/cli-agent.cjs --behavior=happy`
 
-HTTP: `PORT=3000 node conformance/src/_tests_/fixtures/fake-agents/http-agent.cjs`, then `curl -X POST http://127.0.0.1:3000/happy -H 'content-type: application/json' -d '{"protocol":"attest.agent-invocation","run_id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","case_id":"demo","input":{}}'`
+HTTP: `PORT=3000 node conformance/src/_tests_/fixtures/fake-agents/http-agent.cjs`, then `curl -X POST http://127.0.0.1:3000/happy -H 'content-type: application/json' -d '{"protocol":"tasdiq.agent-invocation","run_id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","case_id":"demo","input":{}}'`
 
 | behavior                | transport availability | what it exercises                                                                                                                                                                    | env knobs               |
 | ----------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- |

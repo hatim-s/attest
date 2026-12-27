@@ -1,16 +1,16 @@
-# Attest
+# Tasdiq
 
-> Attest is a command-line tool that tests AI agents. You connect an agent, give it cases with expected answers, run them, read why a case failed, and compare runs. Runs stay on the local machine.
+> Tasdiq is a command-line tool that tests AI agents. You connect an agent, give it cases with expected answers, run them, read why a case failed, and compare runs. Runs stay on the local machine.
 
-Not on npm yet. Do not run `npm install attest`: that package is another project. Build from source as README.md says. Then `attest` is a shell function around `node <checkout>/packages/cli/dist/cli.js`. Define it again in every new shell, or call that file directly.
+Not on npm yet. Do not run `npm install tasdiq`: that package is another project. Build from source as README.md says. Then `tasdiq` is a shell function around `node <checkout>/packages/cli/dist/cli.js`. Define it again in every new shell, or call that file directly.
 
 The shortest path from nothing to a graded run:
 
-    attest init .
-    attest agent add bot --stdout text --argv-json '["node","bot.mjs","{{input}}"]'
-    attest agent test bot --input 'hello'
-    attest test add faq --agent bot --cases cases.jsonl --check output-contains
-    attest eval run faq
+    tasdiq init .
+    tasdiq agent add bot --stdout text --argv-json '["node","bot.mjs","{{input}}"]'
+    tasdiq agent test bot --input 'hello'
+    tasdiq test add faq --agent bot --cases cases.jsonl --check output-contains
+    tasdiq eval run faq
 
 `cases.jsonl` has one `{"id":"...","input":"...","expected":"..."}` per line.
 
@@ -28,48 +28,48 @@ The shortest path from nothing to a graded run:
 
 ## When you need more
 
-- docs/cli/index.md: every command, options they share, JSON output, editing files by hand with `attest project sync`
-- docs/cli/dashboard.md: `attest web`, several projects, starting runs in the browser
+- docs/cli/index.md: every command, options they share, JSON output, editing files by hand with `tasdiq project sync`
+- docs/cli/dashboard.md: `tasdiq web`, several projects, starting runs in the browser
 - docs/cli/cloud.md: upload runs to a hosted dashboard, project tokens for CI
 - docs/integrations/native.md: the native envelope from Node, Python or HTTP, `runAgent`, `serveAgent`, Vercel Sandbox
-- docs/integrations/cli-processes.md: map the input and output of a command, a process that stays open for all cases (JSONL bridge), a service that Attest starts and stops
+- docs/integrations/cli-processes.md: map the input and output of a command, a process that stays open for all cases (JSONL bridge), a service that Tasdiq starts and stops
 - docs/integrations/curl-and-http.md: map a JSON API, credentials, redirects and private networks
 - docs/integrations/polling-and-streams.md: start a job and ask for its status, SSE and NDJSON streams
 - docs/integrations/callbacks.md: an agent that posts its answer later, with files and traces
 - docs/integrations/websockets.md: an agent behind a WebSocket
-- docs/integrations/attest-client.md: a ready callback runner for slow agents and for Pi
-- docs/integrations/typescript.md: `@attest/contracts` types, and `runCli` inside a program
+- docs/integrations/tasdiq-client.md: a ready callback runner for slow agents and for Pi
+- docs/integrations/typescript.md: `@tasdiq/contracts` types, and `runCli` inside a program
 - docs/concepts/resource-model.md: project files, references, hashes
 - docs/concepts/eval-lifecycle.md: what happens in a run, hooks before and after a case, one folder per worker
 - docs/reference/errors.md: every error code, its meaning and its repair
 - docs/reference/exit-codes.md: exit codes with complete JSON examples
-- docs/reference/file-layout.md: each file in `attest/`, `.attest/` and `~/.attest`
+- docs/reference/file-layout.md: each file in `tasdiq/`, `.tasdiq/` and `~/.tasdiq`
 - docs/reference/schemas.md: every JSON Schema id
 - docs/specs/agent-contract.md: exact request and response of every transport
 - docs/specs/metric-contract.md: exact request and result of a metric script
 - docs/specs/trace-schema.md: spans, tool calls, and converting OpenTelemetry data
 - docs/specs/run-bundle.md: one run as NDJSON
-- docs/TELEMETRY.md: Attest sends no telemetry
+- docs/TELEMETRY.md: Tasdiq sends no telemetry
 - docs/ENV.md: environment variables. In the source repository only.
 
 ## Ask the installed command
 
-- `attest help --output json`: usage of every command, in `result.commands`
-- `attest help <command> --output json`: options, constraints and examples, in `result.command`
-- `attest help metric add --output json`: metric presets, in `result.command.presets`
-- `attest schema list --output json`, then `attest schema print <id> --output json`: a JSON Schema, in `result.schema`
-- `attest errors --output json`: error codes with repairs, in `result.errors`
+- `tasdiq help --output json`: usage of every command, in `result.commands`
+- `tasdiq help <command> --output json`: options, constraints and examples, in `result.command`
+- `tasdiq help metric add --output json`: metric presets, in `result.command.presets`
+- `tasdiq schema list --output json`, then `tasdiq schema print <id> --output json`: a JSON Schema, in `result.schema`
+- `tasdiq errors --output json`: error codes with repairs, in `result.errors`
 
 ## Rules for scripts and agents
 
-- `--output json` works on every command and prints one `attest.cli-result`, also for a usage error. It never asks a question.
+- `--output json` works on every command and prints one `tasdiq.cli-result`, also for a usage error. It never asks a question.
 - Branch on `ok` and `error.code`, not on the message. `error.path` names the wrong input and `error.hint` the fix.
 - `--output` is always a format, never a file. `report` and `trace convert` write to `--output-file`, and `eval run` writes JUnit to `--junit`.
 - `--output jsonl` works only with `eval run`. Its last line is a `result` event with `data.exit_code`.
 - Exit codes: 0 passed, 1 graded and did not pass, 2 wrong command line, project file or id, 3 the project is busy, 4 a case could not be graded or something broke, 130 cancelled.
 - Exit 1 always has `ok: true`. A run with failing cases has `result.verdict: "fail"`, and a metric that does not match its fixture has `result.matched: false`. With exit 4 the run is in `error.details`. Both list `failing_cases` with a one-line `reason`.
-- `attest show run latest --cases all --output json` returns every score. `attest show case <case-id> --output json` returns one case in full.
+- `tasdiq show run latest --cases all --output json` returns every score. `tasdiq show case <case-id> --output json` returns one case in full.
 - `latest` works in place of a run id.
 - `--dry-run` shows a change without writing. `--if-project-hash` stops if someone else changed the project. Removing something needs `--yes`.
-- After you edit a file under `attest/` by hand, run `attest project sync --yes`.
+- After you edit a file under `tasdiq/` by hand, run `tasdiq project sync --yes`.
 - Agents that you test can read the project folder. If they could find the expected answers there, use `--fresh-cwd`.

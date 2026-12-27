@@ -4,7 +4,7 @@ import {
   type EvalRunSummary,
   type FailingCaseList,
   type SelectionResult,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import {
   caseInputExcerpt,
   caseReason,
@@ -14,7 +14,7 @@ import {
   toMetricOutcomes,
   type CaseVerdict,
   type StoredMetricEvaluation,
-} from '@attest/core';
+} from '@tasdiq/core';
 
 import { toStoredCaseExecution } from './store-recording.js';
 import type {

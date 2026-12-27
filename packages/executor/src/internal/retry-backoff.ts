@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import type { AgentResource } from '@attest/contracts';
+import type { AgentResource } from '@tasdiq/contracts';
 
 type RetryBackoff = NonNullable<AgentResource['retry']>['backoff'];
 

@@ -1,4 +1,4 @@
-import type { ActivityQuery, EvalRunsQuery } from '@attest/api/contract';
+import type { ActivityQuery, EvalRunsQuery } from '@tasdiq/api/contract';
 
 /** One project read from one source. */
 type ProjectScope = { sourceId: string; projectKey: string };

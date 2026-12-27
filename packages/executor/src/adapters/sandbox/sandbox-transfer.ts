@@ -7,7 +7,7 @@ import { constants } from 'node:fs';
 import { lstat, mkdir, mkdtemp, open, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, posix, relative, resolve, sep } from 'node:path';
 
-import type { VercelSandbox } from '@attest/contracts';
+import type { VercelSandbox } from '@tasdiq/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
 import { errnoCode } from '../../internal/errno-code.js';
@@ -305,7 +305,7 @@ const publishTerminalArtifacts = Effect.fn(function* (
           });
         }
 
-        const directory = yield* foreign(() => mkdtemp(resolve(parent, '.attest-stage-')));
+        const directory = yield* foreign(() => mkdtemp(resolve(parent, '.tasdiq-stage-')));
         const stagedPath = resolve(directory, 'artifact');
         staged.push({ directory, stagedPath });
         yield* foreign(() => writeFile(stagedPath, content, { flag: 'wx' }));

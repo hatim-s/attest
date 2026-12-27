@@ -32,7 +32,7 @@ type Journeys = {
 };
 
 const quickstartJourneys: Journeys = {
-  schema: 'attest.acceptance.quickstart',
+  schema: 'tasdiq.acceptance.quickstart',
   per_command_timeout_ms: 30000,
   fixture_files: [
     'native-agent.mjs',
@@ -61,7 +61,7 @@ const quickstartJourneys: Journeys = {
           exit_code: 0,
           output: 'human',
           required_stdout: ['support'],
-          artifacts_present: ['attest.project.json'],
+          artifacts_present: ['tasdiq.project.json'],
         },
         {
           id: 'add-agent',
@@ -76,8 +76,8 @@ const quickstartJourneys: Journeys = {
           ],
           exit_code: 0,
           output: 'human',
-          required_stdout: ['support', 'attest agent test support'],
-          artifacts_present: ['attest/agents/support.json'],
+          required_stdout: ['support', 'tasdiq agent test support'],
+          artifacts_present: ['tasdiq/agents/support.json'],
         },
         {
           id: 'probe-agent',
@@ -93,7 +93,7 @@ const quickstartJourneys: Journeys = {
           exit_code: 0,
           output: 'human',
           required_stdout: ['exact'],
-          artifacts_present: ['attest/metrics/exact.json'],
+          artifacts_present: ['tasdiq/metrics/exact.json'],
         },
         {
           id: 'add-test',
@@ -101,7 +101,7 @@ const quickstartJourneys: Journeys = {
           exit_code: 0,
           output: 'human',
           required_stdout: ['smoke'],
-          artifacts_present: ['attest/tests/smoke.json'],
+          artifacts_present: ['tasdiq/tests/smoke.json'],
         },
         {
           id: 'import-dataset',
@@ -124,8 +124,8 @@ const quickstartJourneys: Journeys = {
           output: 'human',
           required_stdout: ['regression', '2'],
           artifacts_present: [
-            'attest/datasets/regression.jsonl',
-            'attest/datasets/regression.meta.json',
+            'tasdiq/datasets/regression.jsonl',
+            'tasdiq/datasets/regression.meta.json',
           ],
         },
         {
@@ -136,11 +136,11 @@ const quickstartJourneys: Journeys = {
           capture_run_id: true,
           required_stdout: [
             'Result: PASS (exit 0)',
-            'attest report $RUN_ID',
-            'attest web --no-open',
+            'tasdiq report $RUN_ID',
+            'tasdiq web --no-open',
             'To compare the next run with this one, pass --baseline latest.',
           ],
-          artifacts_present: ['.attest/runs.db'],
+          artifacts_present: ['.tasdiq/runs.db'],
         },
         {
           id: 'inspect-run',
@@ -157,8 +157,8 @@ const quickstartJourneys: Journeys = {
           exit_code: 0,
           output: 'json',
           command: 'help',
-          result_schema: 'attest.cli-help',
-          help_usage: 'attest diff [options] <baseline-run-id> <candidate-run-id>',
+          result_schema: 'tasdiq.cli-help',
+          help_usage: 'tasdiq diff [options] <baseline-run-id> <candidate-run-id>',
           help_arguments: ['<baseline-run-id>', '<candidate-run-id>'],
           no_write: true,
         },
@@ -167,8 +167,8 @@ const quickstartJourneys: Journeys = {
           argv: ['report', '$RUN_ID'],
           exit_code: 0,
           output: 'human',
-          required_stdout: ['2-case report', 'attest-report-$RUN_ID.html'],
-          artifacts_present: ['attest-report-$RUN_ID.html'],
+          required_stdout: ['2-case report', 'tasdiq-report-$RUN_ID.html'],
+          artifacts_present: ['tasdiq-report-$RUN_ID.html'],
         },
         {
           id: 'open-view',
@@ -176,7 +176,7 @@ const quickstartJourneys: Journeys = {
           exit_code: 0,
           output: 'human',
           readiness_probe: 'web',
-          required_stdout: ['Attest web: http://127.0.0.1:', 'Press Ctrl+C to stop.'],
+          required_stdout: ['Tasdiq web: http://127.0.0.1:', 'Press Ctrl+C to stop.'],
         },
         {
           id: 'structured-failure',
@@ -187,7 +187,7 @@ const quickstartJourneys: Journeys = {
           error_code: 'cli_missing_input',
           required_error_fields: ['hint', 'retryable'],
           no_write: true,
-          artifacts_absent: ['attest/agents/incomplete.json'],
+          artifacts_absent: ['tasdiq/agents/incomplete.json'],
         },
         {
           id: 'identify-repair',
@@ -195,7 +195,7 @@ const quickstartJourneys: Journeys = {
           exit_code: 0,
           output: 'json',
           command: 'errors',
-          result_schema: 'attest.cli-errors',
+          result_schema: 'tasdiq.cli-errors',
           catalog_error_code: 'cli_missing_input',
           no_write: true,
         },
@@ -212,12 +212,12 @@ const quickstartJourneys: Journeys = {
           exit_code: 0,
           output: 'json',
           command: 'help',
-          result_schema: 'attest.cli-help',
+          result_schema: 'tasdiq.cli-help',
           no_write: true,
         },
         {
           id: 'discover-schema',
-          argv: ['schema', 'print', 'attest.command-request', '--output', 'json'],
+          argv: ['schema', 'print', 'tasdiq.command-request', '--output', 'json'],
           exit_code: 0,
           output: 'json',
           command: 'schema.print',
@@ -229,7 +229,7 @@ const quickstartJourneys: Journeys = {
           exit_code: 0,
           output: 'json',
           command: 'errors',
-          result_schema: 'attest.cli-errors',
+          result_schema: 'tasdiq.cli-errors',
           no_write: true,
         },
         {
@@ -247,7 +247,7 @@ const quickstartJourneys: Journeys = {
           exit_code: 0,
           output: 'json',
           command: 'project.init',
-          artifacts_present: ['attest.project.json'],
+          artifacts_present: ['tasdiq.project.json'],
         },
         {
           id: 'add-agent-request',
@@ -255,7 +255,7 @@ const quickstartJourneys: Journeys = {
           exit_code: 0,
           output: 'json',
           command: 'agent.add',
-          artifacts_present: ['attest/agents/support.json'],
+          artifacts_present: ['tasdiq/agents/support.json'],
         },
         {
           id: 'probe-agent',
@@ -271,7 +271,7 @@ const quickstartJourneys: Journeys = {
           exit_code: 0,
           output: 'json',
           command: 'metric.add',
-          artifacts_present: ['attest/metrics/exact.json'],
+          artifacts_present: ['tasdiq/metrics/exact.json'],
         },
         {
           id: 'add-test',
@@ -289,7 +289,7 @@ const quickstartJourneys: Journeys = {
           exit_code: 0,
           output: 'json',
           command: 'test.add',
-          artifacts_present: ['attest/tests/smoke.json'],
+          artifacts_present: ['tasdiq/tests/smoke.json'],
         },
         {
           id: 'import-cases',
@@ -297,7 +297,7 @@ const quickstartJourneys: Journeys = {
           exit_code: 0,
           output: 'json',
           command: 'test.case.import',
-          artifacts_present: ['attest/tests/smoke.json'],
+          artifacts_present: ['tasdiq/tests/smoke.json'],
         },
         {
           id: 'run-eval',
@@ -305,7 +305,7 @@ const quickstartJourneys: Journeys = {
           exit_code: 0,
           output: 'jsonl',
           capture_run_id: true,
-          artifacts_present: ['.attest/runs.db'],
+          artifacts_present: ['.tasdiq/runs.db'],
         },
         {
           id: 'inspect-run',
@@ -333,7 +333,7 @@ const quickstartJourneys: Journeys = {
           error_code: 'cli_missing_input',
           required_error_fields: ['hint', 'retryable'],
           no_write: true,
-          artifacts_absent: ['attest/agents/incomplete.json'],
+          artifacts_absent: ['tasdiq/agents/incomplete.json'],
         },
         {
           id: 'identify-repair',
@@ -341,7 +341,7 @@ const quickstartJourneys: Journeys = {
           exit_code: 0,
           output: 'json',
           command: 'errors',
-          result_schema: 'attest.cli-errors',
+          result_schema: 'tasdiq.cli-errors',
           catalog_error_code: 'cli_missing_input',
           no_write: true,
         },

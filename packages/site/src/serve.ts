@@ -37,5 +37,5 @@ const server = createServer((request, response) => {
 });
 
 server.listen(8735, '127.0.0.1', () => {
-  console.log(`Attest site ${built ? 'preview' : 'dev'}: http://127.0.0.1:8735`);
+  console.log(`Tasdiq site ${built ? 'preview' : 'dev'}: http://127.0.0.1:8735`);
 });

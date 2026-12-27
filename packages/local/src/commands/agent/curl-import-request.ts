@@ -1,4 +1,4 @@
-import { parseJsonPointer, tryOwned, type StreamFormat } from '@attest/contracts';
+import { parseJsonPointer, tryOwned, type StreamFormat } from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 
 import { LocalError, type CallerPath } from '../../errors/index.js';
@@ -220,7 +220,7 @@ const createCurlImportRequest = Effect.fn('createCurlImportRequest')(function* (
   }
 
   let candidate: CurlImportCandidate = {
-    schema: 'attest.command-request',
+    schema: 'tasdiq.command-request',
     command: 'agent.import',
     source: fields.source,
     source_type: 'curl',

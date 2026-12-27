@@ -6,7 +6,7 @@ import { openBunSqliteHandle } from '../../store/internal/bun-sqlite-handle.js';
 import { StoreCleanup } from '../../store/internal/store-effect.js';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
-import { StoreError } from '@attest/core';
+import { StoreError } from '@tasdiq/core';
 import { constants, type BigIntStats } from 'node:fs';
 import { lstat, mkdtemp, open, rm, type FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -155,7 +155,7 @@ const captureAttempt = Effect.fn('captureAttempt')(function* (
   sourcePath: string,
   source: FileHandle,
 ) {
-  const directory = yield* fileCall(() => mkdtemp(join(tmpdir(), 'attest-run-store-snapshot-')));
+  const directory = yield* fileCall(() => mkdtemp(join(tmpdir(), 'tasdiq-run-store-snapshot-')));
 
   const snapshot: RunStoreSnapshot = {
     directory,

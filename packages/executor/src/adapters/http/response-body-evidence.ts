@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { RawExcerpt } from '@attest/contracts';
+import type { RawExcerpt } from '@tasdiq/contracts';
 import { decodeHead } from '../../internal/cut-text.js';
 import { appendEvidencePrefix, createRawExcerpt } from '../../internal/raw-excerpt.js';
 import { redactCutText } from '../../internal/redaction.js';

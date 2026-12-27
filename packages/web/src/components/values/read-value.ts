@@ -1,4 +1,4 @@
-import { isJsonArray, isJsonObject, isString, type JsonValue } from '@attest/contracts';
+import { isJsonArray, isJsonObject, isString, type JsonValue } from '@tasdiq/contracts';
 
 type Message = { role: string; text: string; rest: string | undefined };
 

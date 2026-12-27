@@ -1,5 +1,5 @@
-import { EVAL_RUN_SCHEMA_ID } from '@attest/contracts';
-import { canonicalTime } from '@attest/core/records';
+import { EVAL_RUN_SCHEMA_ID } from '@tasdiq/contracts';
+import { canonicalTime } from '@tasdiq/core/records';
 import { sql, type Kysely } from 'kysely';
 import {
   emptyRunSummary,
@@ -8,14 +8,14 @@ import {
   addCaseToTotals,
   emptySliceTotals,
   toEvalSlice,
-} from '@attest/core/analytics';
+} from '@tasdiq/core/analytics';
 import {
   StoreError,
   type RunRecord,
   type CaseSummary,
   type RunCoverage,
   type RunSummary,
-} from '@attest/core';
+} from '@tasdiq/core';
 import type { Database } from '../schema.js';
 
 /** Seeds participating evals; empty selections do not create slices. */

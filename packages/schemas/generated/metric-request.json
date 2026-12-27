@@ -151,7 +151,7 @@
     "output": {},
     "protocol": {
       "enum": [
-        "attest.metric-evaluation"
+        "tasdiq.metric-evaluation"
       ],
       "type": "string"
     },
@@ -167,7 +167,7 @@
           "properties": {
             "schema": {
               "enum": [
-                "attest.trace"
+                "tasdiq.trace"
               ],
               "type": "string"
             },

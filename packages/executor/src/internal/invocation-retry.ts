@@ -6,7 +6,7 @@ import {
   parseAgentResponse,
   stripStruct,
   type ContractIssue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
@@ -18,7 +18,7 @@ import type { InvocationAttempt, InvocationDiagnostics, InvocationResult } from 
 class InvocationPriorAttempts extends Context.Service<
   InvocationPriorAttempts,
   readonly InvocationAttempt[]
->()('attest/InvocationPriorAttempts') {}
+>()('tasdiq/InvocationPriorAttempts') {}
 
 /** Inspects native retry evidence; this receipt is not a transport or persisted field. */
 const getInvocationPriorAttempts = <E>(cause: Cause.Cause<E>): readonly InvocationAttempt[] =>

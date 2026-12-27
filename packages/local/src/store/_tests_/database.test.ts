@@ -23,7 +23,7 @@ const stores: { close(): Promise<void> }[] = [];
 const directories: string[] = [];
 
 const temporaryDatabasePath = async (): Promise<string> => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-database-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-database-'));
   directories.push(directory);
 
   return join(directory, 'runs.db');
@@ -185,7 +185,7 @@ describe('SQLite store database', () => {
     expect(rows).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }]);
   });
 
-  it('rejects a schema version newer than this attest build', async () => {
+  it('rejects a schema version newer than this tasdiq build', async () => {
     const path = await temporaryDatabasePath();
     const handle = valueFromExit(await Effect.runPromiseExit(openSqliteHandle(path)));
     valueFromExit(await Effect.runPromiseExit(migrateToLatest(handle)));
@@ -204,7 +204,7 @@ describe('SQLite store database', () => {
     const writerFixture = await openFixture(path);
     const writer = writerFixture.store;
     stores.push(writerFixture);
-    const metadata = { schemaId: 'attest.project', configHash: 'hash', configJson: '{}' };
+    const metadata = { schemaId: 'tasdiq.project', configHash: 'hash', configJson: '{}' };
     await runEffect(writer.runs.createRun(metadata));
 
     const readerFixture = await openReadonlyFixture(path);
@@ -246,7 +246,7 @@ describe('SQLite store database', () => {
 
     const run = await runEffect(
       writer.runs.createRun({
-        schemaId: 'attest.project',
+        schemaId: 'tasdiq.project',
         configHash: 'committed-in-wal',
         configJson: '{}',
       }),

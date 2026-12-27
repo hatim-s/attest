@@ -1,4 +1,4 @@
-import { parseWithSchema, parseWithSchemaSync, SchemaDecodeError } from '@attest/contracts';
+import { parseWithSchema, parseWithSchemaSync, SchemaDecodeError } from '@tasdiq/contracts';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { structuredOutputSchema } from '../../../model-call/structured-output.js';

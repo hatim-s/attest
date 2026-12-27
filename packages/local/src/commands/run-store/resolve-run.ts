@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
-import { LATEST_RUN } from '@attest/contracts';
-import { StoreError, type RunPage, type RunStore } from '@attest/core';
+import { LATEST_RUN } from '@tasdiq/contracts';
+import { StoreError, type RunPage, type RunStore } from '@tasdiq/core';
 
 import { LocalError, type CallerPath } from '../../errors/index.js';
 import { missingResource } from '../shared/resource-lookup.js';
@@ -13,7 +13,7 @@ const missingRun = (runId: string, path: CallerPath = '/run_id'): LocalError =>
   runId === LATEST_RUN
     ? new LocalError('resource_not_found', 'This project has no finished runs.', {
         path,
-        hint: 'Run `attest eval run --all` first. `attest list runs` also shows runs that are still going.',
+        hint: 'Run `tasdiq eval run --all` first. `tasdiq list runs` also shows runs that are still going.',
       })
     : missingResource('run', runId, { path });
 

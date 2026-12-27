@@ -40,7 +40,7 @@ const ActivityBody = ({ source, projectKey, window, rangeName }: ActivityPanelPr
         onSelectDay={setSelectedDay}
       />
       {activity.data.truncated && (
-        <p className="attest-panel-note">
+        <p className="tasdiq-panel-note">
           Days before {covered.from} are left out: the period has too many eval runs to count.
         </p>
       )}
@@ -49,12 +49,12 @@ const ActivityBody = ({ source, projectKey, window, rangeName }: ActivityPanelPr
 };
 
 const ActivityPanel = (props: ActivityPanelProps) => (
-  <section className="attest-panel" aria-label="Cases per day">
-    <div className="attest-panel-h">
+  <section className="tasdiq-panel" aria-label="Cases per day">
+    <div className="tasdiq-panel-h">
       <h2>Cases per day</h2>
-      <span className="attest-dim">All evals, UTC</span>
+      <span className="tasdiq-dim">All evals, UTC</span>
     </div>
-    <div className="attest-panel-b">
+    <div className="tasdiq-panel-b">
       <ActivityBody {...props} />
     </div>
   </section>

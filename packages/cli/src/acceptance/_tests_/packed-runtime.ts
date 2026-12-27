@@ -106,8 +106,8 @@ const materializePackedRuntime = async (
 
   const binaryDirectory = join(runtime, 'node_modules', '.bin');
   await mkdir(binaryDirectory, { recursive: true });
-  const cliPath = join(binaryDirectory, 'attest');
-  await symlink('../@attest/cli/dist/cli.js', cliPath);
+  const cliPath = join(binaryDirectory, 'tasdiq');
+  await symlink('../@tasdiq/cli/dist/cli.js', cliPath);
 
   return cliPath;
 };

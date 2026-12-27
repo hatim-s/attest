@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as Effect from 'effect/Effect';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { justBashIsolation } from '@attest/executor';
+import { justBashIsolation } from '@tasdiq/executor';
 import { executeResolvedEvalPlan } from '../../../dist/index.js';
 
 async function createPlan() {
@@ -37,7 +37,7 @@ test('runs isolated agent, hook, evaluation, and persistence stages on the host 
         caseId: resolvedCase.case_id,
         suiteName: resolvedCase.test_id,
         request: {
-          protocol: 'attest.agent-invocation',
+          protocol: 'tasdiq.agent-invocation',
           run_id: plan.run.run_id,
           case_id: resolvedCase.case_id,
           input: 'test',
@@ -50,7 +50,7 @@ test('runs isolated agent, hook, evaluation, and persistence stages on the host 
         startedAt: new Date().toISOString(),
         durationMs: 0,
         outcome: 'completed',
-        response: { protocol: 'attest.agent-invocation', output: 'ok' },
+        response: { protocol: 'tasdiq.agent-invocation', output: 'ok' },
       };
     });
 

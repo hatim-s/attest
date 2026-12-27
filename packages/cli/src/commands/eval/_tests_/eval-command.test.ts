@@ -20,14 +20,14 @@ import {
   evalEventStreamSchema,
   type EvalEvent,
   type EvalRunRequest,
-} from '@attest/contracts';
-import { LocalError } from '@attest/local';
-import { cancelConfiguration, runConfiguration } from '@attest/local/eval';
+} from '@tasdiq/contracts';
+import { LocalError } from '@tasdiq/local';
+import { cancelConfiguration, runConfiguration } from '@tasdiq/local/eval';
 import type {
   authenticatedCloudClient as cloudClient,
   resolveCloudUploadProject as uploadProject,
   uploadCloudRun as uploadRun,
-} from '@attest/local/cloud';
+} from '@tasdiq/local/cloud';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createFixtureProject,
@@ -435,7 +435,7 @@ describe('eval errors and no-write preflight', () => {
     expect(run).not.toHaveBeenCalled();
   });
   it('does not create files or dispatch when validation fails', async () => {
-    const root = await temporaryDirectory('attest-eval-no-write-');
+    const root = await temporaryDirectory('tasdiq-eval-no-write-');
     const harness = await parse(['eval', 'run', '--non-interactive'], {}, root);
     expect(harness.exitCode).toBe(2);
     expect(run).not.toHaveBeenCalled();
@@ -492,9 +492,9 @@ describe('eval output and sequencing', () => {
       '[2] refund/delayed started.',
     ]);
     expect(harness.output.at(-1)).toContain(
-      `Next:\n  attest show run ${RUN_ID}\n  attest report ${RUN_ID}\n  attest web --no-open\nTo compare the next run with this one, pass --baseline latest.`,
+      `Next:\n  tasdiq show run ${RUN_ID}\n  tasdiq report ${RUN_ID}\n  tasdiq web --no-open\nTo compare the next run with this one, pass --baseline latest.`,
     );
-    expect(harness.output.at(-1)).not.toContain('\n  attest diff\n');
+    expect(harness.output.at(-1)).not.toContain('\n  tasdiq diff\n');
     expect(harness.output.at(-1)?.split('\n').at(-1)).toBe('Result: PASS (exit 0)');
   });
   it('streams validated JSONL live and preserves completion order', async () => {
@@ -667,7 +667,7 @@ describe('eval cancellation command', () => {
     expect(harness.exitCode).toBe(0);
   });
   it('accepts one complete cancellation request from JSON', async () => {
-    const root = await temporaryDirectory('attest-eval-cancel-json-');
+    const root = await temporaryDirectory('tasdiq-eval-cancel-json-');
     await writeFile(
       join(root, 'cancel.json'),
       JSON.stringify({
@@ -739,8 +739,8 @@ describe('eval command grammar and terminal behavior', () => {
   it('publishes structured help metadata without registering a top-level run alias', async () => {
     const root = await runHelp(process.cwd(), []);
     const usages = root.commands?.map(({ usage }) => usage) ?? [];
-    expect(usages.some((usage) => usage.startsWith('attest eval run '))).toBe(true);
-    expect(usages.some((usage) => usage.startsWith('attest run '))).toBe(false);
+    expect(usages.some((usage) => usage.startsWith('tasdiq eval run '))).toBe(true);
+    expect(usages.some((usage) => usage.startsWith('tasdiq run '))).toBe(false);
 
     const { command, options } = await runHelp(process.cwd(), ['eval', 'run']);
     expect(command).toMatchObject({
@@ -870,7 +870,7 @@ it.each(['credentials', 'project'] as const)(
 );
 
 it('aborts and joins an admitted run after a stream failure while keeping signals installed', async () => {
-  const { EvalApplication } = await import('@attest/local/application');
+  const { EvalApplication } = await import('@tasdiq/local/application');
   const controller = new AbortController();
   const listeners = process.listenerCount('SIGINT');
   const lines: string[] = [];

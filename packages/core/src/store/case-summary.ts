@@ -1,4 +1,4 @@
-import { isAgentErrorResponse } from '@attest/contracts';
+import { isAgentErrorResponse } from '@tasdiq/contracts';
 import { createMetricNamer } from './metric-names.js';
 
 import type {

@@ -48,7 +48,7 @@ const EvalRunsPage = () => {
   const body = () => {
     if (table.data === undefined)
       return table.error === null ? (
-        <p className="attest-loading" role="status">
+        <p className="tasdiq-loading" role="status">
           Loading runs of {suiteName}...
         </p>
       ) : (
@@ -69,7 +69,7 @@ const EvalRunsPage = () => {
     return (
       <>
         {trend.data === undefined ? (
-          <p className="attest-loading" role="status">
+          <p className="tasdiq-loading" role="status">
             {trend.error?.message ?? 'Loading the pass-rate trend...'}
           </p>
         ) : (
@@ -93,7 +93,7 @@ const EvalRunsPage = () => {
             selectedRunId={inspected}
           />
         )}
-        <section className="attest-card attest-runs-card" aria-label={`Runs of ${suiteName}`}>
+        <section className="tasdiq-card tasdiq-runs-card" aria-label={`Runs of ${suiteName}`}>
           <EvalRunsTable
             projectKey={projectKey}
             suiteName={suiteName}
@@ -101,10 +101,10 @@ const EvalRunsPage = () => {
             onInspect={setInspected}
           />
           {table.hasNextPage && (
-            <div className="attest-card-foot">
+            <div className="tasdiq-card-foot">
               <button
                 type="button"
-                className="attest-mini-btn"
+                className="tasdiq-mini-btn"
                 disabled={table.isFetchingNextPage}
                 onClick={() => void table.fetchNextPage()}
               >

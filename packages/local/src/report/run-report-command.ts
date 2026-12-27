@@ -2,10 +2,10 @@ import type { RunHistoryNotice } from '../run/reconcile-interrupted-runs.js';
 import * as Effect from 'effect/Effect';
 import { resolve } from 'node:path';
 
-import { createDashboardHtml } from '@attest/api';
-import type { ReportSnapshot } from '@attest/api/contract';
-import { summarizeCaseRecord } from '@attest/core';
-import { dashboardHtml } from '@attest/web/embedded';
+import { createDashboardHtml } from '@tasdiq/api';
+import type { ReportSnapshot } from '@tasdiq/api/contract';
+import { summarizeCaseRecord } from '@tasdiq/core';
+import { dashboardHtml } from '@tasdiq/web/embedded';
 
 import { assertNotInputFile, resolveTypedOutputPath } from '../commands/shared/output-path.js';
 import { publishOutputFile } from '../commands/shared/publish-output-file.js';
@@ -74,7 +74,7 @@ const runReportCommand = Effect.fn('runReportCommand')(function* (
 
   const outputPath = yield* resolveTypedOutputPath(
     options.workingDirectory,
-    options.outputPath ?? `attest-report-${runWithCases.run.id}.html`,
+    options.outputPath ?? `tasdiq-report-${runWithCases.run.id}.html`,
     destination,
   );
 

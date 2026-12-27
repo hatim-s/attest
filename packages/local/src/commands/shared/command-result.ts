@@ -11,7 +11,7 @@ import type {
   TestCase,
   TestResource,
   JsonValue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import type { NativeAgentConnectionResult } from '../agent/adapter/test-native-agent.js';
 

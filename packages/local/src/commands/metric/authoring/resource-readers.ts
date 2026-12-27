@@ -4,7 +4,7 @@ import {
   commandRequestSchema,
   metricResourceSchema,
   metricTestFixtureSchema,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { LocalError } from '../../../errors/index.js';
 import { schemaIssueDiagnostics } from '../../../internal/schema-issue-diagnostics.js';
@@ -57,7 +57,7 @@ const readMetricTestFixture = Effect.fn('readMetricTestFixture')(function* (
 
   const value = yield* parseJsonText(text, {
     path: '--fixture',
-    hint: 'Provide one attest.metric-test-fixture document.',
+    hint: 'Provide one tasdiq.metric-test-fixture document.',
   });
 
   const parsed = parseWithSchema(metricTestFixtureSchema, value);

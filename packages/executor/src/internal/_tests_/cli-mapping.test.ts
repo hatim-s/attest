@@ -1,4 +1,4 @@
-import { AGENT_PROTOCOL, type AgentRequest, type MappedCliMapping } from '@attest/contracts';
+import { AGENT_PROTOCOL, type AgentRequest, type MappedCliMapping } from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { decodeCliStdout, materializeCli, parseCliOutput } from '../cli-mapping.js';

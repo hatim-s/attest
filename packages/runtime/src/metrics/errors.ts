@@ -1,11 +1,11 @@
 import * as Data from 'effect/Data';
 
-import { AttestError, foreignMessage, type JsonValue } from '@attest/contracts';
+import { TasdiqError, foreignMessage, type JsonValue } from '@tasdiq/contracts';
 
 import type { MetricErrorCode } from './metric-evaluation.js';
 
 /** Enumerates stable metric-boundary failures without requiring callers to parse messages. */
-type AttestMetricErrorCode = Extract<
+type TasdiqMetricErrorCode = Extract<
   MetricErrorCode,
   | 'invalid_path'
   | 'invalid_json_schema'
@@ -15,19 +15,19 @@ type AttestMetricErrorCode = Extract<
   | 'metric_cancelled'
 >;
 
-/** Carries optional JSON evidence while preserving the shared AttestError cause chain. */
-type AttestMetricErrorOptions = ErrorOptions & { details?: JsonValue };
+/** Carries optional JSON evidence while preserving the shared TasdiqError cause chain. */
+type TasdiqMetricErrorOptions = ErrorOptions & { details?: JsonValue };
 
 /**
  * Thrown inside metric evaluation for failures that end one metric: invalid paths or schemas that
  * bypassed upstream validation, judge provider errors, timeouts, and cancellation. The dispatcher
  * turns it into a metric error result, so it never aborts the rest of the case.
  */
-class AttestMetricError extends AttestError {
-  declare readonly code: AttestMetricErrorCode;
+class TasdiqMetricError extends TasdiqError {
+  declare readonly code: TasdiqMetricErrorCode;
   readonly details: JsonValue | undefined;
 
-  constructor(code: AttestMetricErrorCode, message: string, options?: AttestMetricErrorOptions) {
+  constructor(code: TasdiqMetricErrorCode, message: string, options?: TasdiqMetricErrorOptions) {
     super(code, message, options);
     this.details = options?.details;
   }
@@ -56,7 +56,7 @@ class MetricOperationError extends Data.TaggedError('MetricOperationError')<{
 }
 
 /** Ends one judge evaluation because its caller cancelled it. */
-const judgeCancelled = (): AttestMetricError =>
-  new AttestMetricError('metric_cancelled', 'Judge evaluation was cancelled.');
+const judgeCancelled = (): TasdiqMetricError =>
+  new TasdiqMetricError('metric_cancelled', 'Judge evaluation was cancelled.');
 
-export { AttestMetricError, MetricOperationError, judgeCancelled, type AttestMetricErrorCode };
+export { TasdiqMetricError, MetricOperationError, judgeCancelled, type TasdiqMetricErrorCode };

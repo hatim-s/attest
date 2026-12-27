@@ -1,13 +1,13 @@
-# Attest documentation
+# Tasdiq documentation
 
-Attest tests AI agents from the command line. You connect an agent, give it cases with expected answers,
+Tasdiq tests AI agents from the command line. You connect an agent, give it cases with expected answers,
 run them, and compare the runs.
 
 ## Start here
 
 Read these in order. After the first four you have a graded run of your own agent.
 
-1. [Install](../README.md#install) builds Attest from source.
+1. [Install](../README.md#install) builds Tasdiq from source.
 2. [Quickstart](./quickstart.md) takes you from an empty folder to a failure, a fix and a comparison.
 3. [Connect your agent](./cli/agents.md) has one working example for each kind of agent.
 4. [Write tests](./cli/tests-and-datasets.md) covers cases, files, datasets and multi-turn stories.
@@ -22,10 +22,10 @@ Read these in order. After the first four you have a graded run of your own agen
 [llms.txt](../llms.txt) says which page answers which question. The installed command describes itself:
 
 ```sh
-attest help --output json
-attest help agent add --output json
-attest schema print attest.command-request --output json
-attest errors --output json
+tasdiq help --output json
+tasdiq help agent add --output json
+tasdiq schema print tasdiq.command-request --output json
+tasdiq errors --output json
 ```
 
 [Machine output](./cli/index.md#machine-output) explains the JSON that every command prints.
@@ -38,13 +38,13 @@ attest errors --output json
 
 ## Integrations
 
-- [Native agents](./integrations/native.md): Node and Python agents that speak Attest's own format
+- [Native agents](./integrations/native.md): Node and Python agents that speak Tasdiq's own format
 - [Command-line programs](./integrations/cli-processes.md): long-lived processes and background services
 - [cURL and HTTP](./integrations/curl-and-http.md): mapping, credentials and network rules
 - [Polling and streams](./integrations/polling-and-streams.md): jobs you ask for later, SSE and NDJSON
 - [Callbacks](./integrations/callbacks.md): agents that post their answer when they are done
 - [WebSockets](./integrations/websockets.md)
-- [Attest client](./integrations/attest-client.md): a callback runner, with a handler for Pi
+- [Tasdiq client](./integrations/tasdiq-client.md): a callback runner, with a handler for Pi
 - [TypeScript](./integrations/typescript.md): typed agents, and the CLI inside your own program
 
 ## How it works
@@ -59,7 +59,7 @@ attest errors --output json
 - [Environment variables](https://github.com/hatim-s/attest/blob/main/docs/ENV.md)
 - [Agent contract](./specs/agent-contract.md), [metric contract](./specs/metric-contract.md),
   [trace schema](./specs/trace-schema.md) and [run bundle](./specs/run-bundle.md)
-- [Telemetry](./TELEMETRY.md): Attest sends none
+- [Telemetry](./TELEMETRY.md): Tasdiq sends none
 
 ## Contributors
 

@@ -6,9 +6,9 @@ import {
   parseMetricResult,
   type ContractIssue,
   type MetricResult,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
-import type { StoredMetricEvaluation } from '@attest/core';
+import type { StoredMetricEvaluation } from '@tasdiq/core';
 
 import {
   evaluatedMetric,

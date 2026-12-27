@@ -1,8 +1,8 @@
 import * as Schema from 'effect/Schema';
-import { isString, isNumber, parseWithSchema } from '@attest/contracts';
+import { isString, isNumber, parseWithSchema } from '@tasdiq/contracts';
 import { isDeepStrictEqual } from 'node:util';
 
-import type { LeafAssertionCheck } from '@attest/contracts';
+import type { LeafAssertionCheck } from '@tasdiq/contracts';
 
 import {
   resolveValuePath,

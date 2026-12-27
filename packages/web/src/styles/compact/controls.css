@@ -1,8 +1,8 @@
 /* Buttons, the New run dialog, form fields and request errors in the Compact tokens. Scoped to the
    shell like pages.css. */
-.attest-compact .attest-btn,
-.attest-compact .attest-btn-2,
-.attest-compact .attest-btn-danger {
+.tasdiq-compact .tasdiq-btn,
+.tasdiq-compact .tasdiq-btn-2,
+.tasdiq-compact .tasdiq-btn-danger {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -14,45 +14,45 @@
   text-decoration: none;
   cursor: pointer;
 }
-.attest-compact .attest-btn {
+.tasdiq-compact .tasdiq-btn {
   border: 0;
   background: var(--ink);
   color: var(--on-ink);
 }
-.attest-compact .attest-btn:hover:not(:disabled) {
+.tasdiq-compact .tasdiq-btn:hover:not(:disabled) {
   background: color-mix(in srgb, var(--ink) 82%, var(--bg));
 }
-.attest-compact .attest-btn:disabled {
+.tasdiq-compact .tasdiq-btn:disabled {
   background: var(--sel);
   color: var(--muted);
   cursor: not-allowed;
 }
-.attest-compact .attest-btn-2 {
+.tasdiq-compact .tasdiq-btn-2 {
   padding: 0 12px;
   font-size: 12.5px;
   border: 1px solid var(--line-2);
   background: var(--bg);
   color: var(--text);
 }
-.attest-compact .attest-btn-2:hover:not(:disabled):not([aria-disabled='true']) {
+.tasdiq-compact .tasdiq-btn-2:hover:not(:disabled):not([aria-disabled='true']) {
   border-color: var(--ink);
 }
-.attest-compact .attest-btn-2:disabled,
-.attest-compact .attest-btn-2[aria-disabled='true'] {
+.tasdiq-compact .tasdiq-btn-2:disabled,
+.tasdiq-compact .tasdiq-btn-2[aria-disabled='true'] {
   color: var(--muted);
   border-color: var(--line);
   cursor: not-allowed;
 }
 /* Cancelling stops a run, so the confirming button carries the failure colour. */
-.attest-compact .attest-btn-danger {
+.tasdiq-compact .tasdiq-btn-danger {
   border: 1px solid var(--fail-line);
   background: var(--fail-bg);
   color: var(--fail-text);
 }
-.attest-compact .attest-btn-danger:hover {
+.tasdiq-compact .tasdiq-btn-danger:hover {
   border-color: var(--fail);
 }
-.attest-compact .attest-mini-btn {
+.tasdiq-compact .tasdiq-mini-btn {
   padding: 0;
   border: 0;
   background: none;
@@ -63,21 +63,21 @@
   text-decoration-color: var(--line-2);
   cursor: pointer;
 }
-.attest-compact .attest-mini-btn:hover:not(:disabled) {
+.tasdiq-compact .tasdiq-mini-btn:hover:not(:disabled) {
   color: var(--text);
 }
-.attest-compact .attest-mini-btn:disabled {
+.tasdiq-compact .tasdiq-mini-btn:disabled {
   cursor: progress;
 }
-.attest-compact .attest-cancel,
-.attest-compact .attest-confirm {
+.tasdiq-compact .tasdiq-cancel,
+.tasdiq-compact .tasdiq-confirm {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.attest-compact .attest-error {
+.tasdiq-compact .tasdiq-error {
   padding: 10px 12px;
   border: 1px solid var(--fail-line);
   border-radius: 6px;
@@ -85,27 +85,27 @@
   color: var(--text);
   font-size: 13px;
 }
-.attest-compact .attest-error dl {
+.tasdiq-compact .tasdiq-error dl {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 4px 12px;
   margin: 8px 0 0;
   font-size: 12.5px;
 }
-.attest-compact .attest-error dt {
+.tasdiq-compact .tasdiq-error dt {
   color: var(--muted);
 }
-.attest-compact .attest-error dd {
+.tasdiq-compact .tasdiq-error dd {
   margin: 0;
   min-width: 0;
 }
-.attest-compact .attest-error pre {
+.tasdiq-compact .tasdiq-error pre {
   margin: 0;
   overflow-x: auto;
   font: 11.5px var(--mono);
 }
 
-.attest-compact .attest-diagnostics {
+.tasdiq-compact .tasdiq-diagnostics {
   display: grid;
   gap: 6px;
   width: fit-content;
@@ -116,15 +116,15 @@
   text-align: left;
   font-size: 12.5px;
 }
-.attest-compact .attest-diagnostics li {
+.tasdiq-compact .tasdiq-diagnostics li {
   overflow-wrap: anywhere;
 }
-.attest-compact .attest-error > .attest-diagnostics {
+.tasdiq-compact .tasdiq-error > .tasdiq-diagnostics {
   margin: 8px 0 0;
 }
 
 /* The dialog keeps its own scroll; its height follows the content up to the space it is given. */
-.attest-compact .attest-dialog {
+.tasdiq-compact .tasdiq-dialog {
   width: min(560px, calc(100% - 32px));
   max-height: calc(100% - 64px);
   /* The reset in base.css clears the auto margins a browser centres a dialog with. */
@@ -136,60 +136,60 @@
   color: var(--text);
   box-shadow: var(--shadow);
 }
-.attest-compact .attest-dialog::backdrop {
+.tasdiq-compact .tasdiq-dialog::backdrop {
   background: var(--scrim);
 }
-.attest-compact .attest-dialog-panel {
+.tasdiq-compact .tasdiq-dialog-panel {
   display: flex;
   flex-direction: column;
 }
-.attest-compact .attest-dialog-head,
-.attest-compact .attest-dialog-foot {
+.tasdiq-compact .tasdiq-dialog-head,
+.tasdiq-compact .tasdiq-dialog-foot {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 14px 20px;
 }
-.attest-compact .attest-dialog-head {
+.tasdiq-compact .tasdiq-dialog-head {
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
 }
-.attest-compact .attest-dialog-head h2 {
+.tasdiq-compact .tasdiq-dialog-head h2 {
   margin: 0;
   font: 600 17px/1.3 var(--tight);
   color: var(--ink);
 }
-.attest-compact .attest-dialog-body {
+.tasdiq-compact .tasdiq-dialog-body {
   display: grid;
   gap: 18px;
   padding: 16px 20px;
   overflow-y: auto;
 }
-.attest-compact .attest-dialog-foot {
+.tasdiq-compact .tasdiq-dialog-foot {
   flex-wrap: wrap;
   justify-content: flex-end;
   border-top: 1px solid var(--line);
 }
-.attest-compact .attest-dialog-foot > .attest-error {
+.tasdiq-compact .tasdiq-dialog-foot > .tasdiq-error {
   flex: 1 1 100%;
 }
-.attest-compact .attest-fieldset {
+.tasdiq-compact .tasdiq-fieldset {
   display: grid;
   gap: 6px;
   margin: 0;
   padding: 0;
   border: 0;
 }
-.attest-compact .attest-fieldset legend {
+.tasdiq-compact .tasdiq-fieldset legend {
   margin-bottom: 6px;
   font-weight: 500;
   font-size: 13px;
 }
-.attest-compact .attest-fieldset legend .attest-dim {
+.tasdiq-compact .tasdiq-fieldset legend .tasdiq-dim {
   font-weight: 400;
   font-size: 12.5px;
 }
-.attest-compact .attest-check {
+.tasdiq-compact .tasdiq-check {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   gap: 10px;
@@ -200,29 +200,29 @@
   font-size: 13px;
   cursor: pointer;
 }
-.attest-compact .attest-check:hover {
+.tasdiq-compact .tasdiq-check:hover {
   background: var(--hover);
 }
-.attest-compact .attest-check > span {
+.tasdiq-compact .tasdiq-check > span {
   display: grid;
   gap: 2px;
   min-width: 0;
 }
-.attest-compact .attest-check .attest-dim {
+.tasdiq-compact .tasdiq-check .tasdiq-dim {
   font-size: 12px;
 }
-.attest-compact .attest-check code {
+.tasdiq-compact .tasdiq-check code {
   font: 11.5px var(--mono);
 }
-.attest-compact .attest-field {
+.tasdiq-compact .tasdiq-field {
   display: grid;
   gap: 4px;
   font-size: 13px;
 }
-.attest-compact .attest-field label {
+.tasdiq-compact .tasdiq-field label {
   font-weight: 500;
 }
-.attest-compact .attest-field input {
+.tasdiq-compact .tasdiq-field input {
   height: 32px;
   padding: 0 10px;
   border: 1px solid var(--line-2);
@@ -231,11 +231,11 @@
   color: var(--text);
   font: 13px var(--sans);
 }
-.attest-compact .attest-field small {
+.tasdiq-compact .tasdiq-field small {
   color: var(--muted);
   font-size: 12px;
 }
-.attest-compact .attest-field-row {
+.tasdiq-compact .tasdiq-field-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;

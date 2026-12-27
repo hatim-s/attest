@@ -1,9 +1,9 @@
 import * as Effect from 'effect/Effect';
-import type { CommandRequest } from '@attest/contracts';
-import { COMMAND_REQUEST_SCHEMA_ID } from '@attest/contracts';
+import type { CommandRequest } from '@tasdiq/contracts';
+import { COMMAND_REQUEST_SCHEMA_ID } from '@tasdiq/contracts';
 import type { Command } from 'commander';
 
-import { AttestCliError } from '../../errors/cli-error.js';
+import { TasdiqCliError } from '../../errors/cli-error.js';
 import { setMutationHelp } from '../../help/command-help.js';
 import {
   addCommonOptions,
@@ -46,7 +46,7 @@ const registerAgentTestCommand = (agent: Command, context: CommandContext): void
 
           if (options.watch === true && !interactive) {
             return yield* Effect.fail(
-              new AttestCliError('cli_usage', '--watch requires an interactive human terminal.', {
+              new TasdiqCliError('cli_usage', '--watch requires an interactive human terminal.', {
                 path: '--watch',
               }),
             );
@@ -110,10 +110,10 @@ const registerAgentTestCommand = (agent: Command, context: CommandContext): void
 
   setMutationHelp(test, {
     examples: [
-      'attest agent test support --input \'{"question":"ping"}\' --output json',
-      'attest agent test support --watch',
-      'attest agent test support --record --output json',
-      'attest agent test --from-json ./agent-test.json --output json',
+      'tasdiq agent test support --input \'{"question":"ping"}\' --output json',
+      'tasdiq agent test support --watch',
+      'tasdiq agent test support --record --output json',
+      'tasdiq agent test --from-json ./agent-test.json --output json',
     ],
     options: {
       input: { conflicts: ['input-file'] },

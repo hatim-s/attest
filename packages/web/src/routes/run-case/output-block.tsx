@@ -15,11 +15,11 @@ const OutputBlock = ({
   output.kind === 'value' ? (
     <ValueBlock title={title} value={output.value} marked={marked} />
   ) : (
-    <section className="attest-value" aria-label={title}>
-      <div className="attest-value-h">
+    <section className="tasdiq-value" aria-label={title}>
+      <div className="tasdiq-value-h">
         <h3>{title}</h3>
       </div>
-      <p className="attest-dim">{output.why}</p>
+      <p className="tasdiq-dim">{output.why}</p>
     </section>
   );
 

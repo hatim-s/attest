@@ -4,8 +4,8 @@ import {
   type AgentResource,
   type HttpHeaderValue,
   type MetricResource,
-} from '@attest/contracts';
-import { boundSecretValues } from '@attest/executor/invoke';
+} from '@tasdiq/contracts';
+import { boundSecretValues } from '@tasdiq/executor/invoke';
 
 import { isLiteralTemplateValue } from '../../../internal/template-value.js';
 import { readSecretReference, referenceSecretValues } from './metric-secrets.js';
@@ -63,7 +63,7 @@ const transportArgv = (transport: AgentResource['transport']): readonly string[]
 
 /**
  * Reads each reference by itself. One that cannot be read adds nothing: the agent or metric that
- * needs it reports the failure, and its other values must still be hidden. A file that Attest refuses
+ * needs it reports the failure, and its other values must still be hidden. A file that Tasdiq refuses
  * to use because other users can open it is still read here, since a hook or an agent can open it too.
  */
 const readBindings = (bindings: readonly Binding[], projectRoot: string) =>

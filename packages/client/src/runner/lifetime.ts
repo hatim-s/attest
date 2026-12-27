@@ -2,7 +2,7 @@ import { Cause, Context, Data, Effect, Exit } from 'effect';
 
 /** Annotates a primary Cause with release diagnostics. */
 class ClientCleanup extends Context.Service<ClientCleanup, Cause.Cause<unknown>>()(
-  'attest/client/Cleanup',
+  'tasdiq/client/Cleanup',
 ) {}
 
 /** Cleanup failure after success retains the completed value and every release Cause. */

@@ -1,4 +1,4 @@
-/** Variables the Anthropic and OpenAI SDKs read a credential from when Attest calls a provider. */
+/** Variables the Anthropic and OpenAI SDKs read a credential from when Tasdiq calls a provider. */
 const PROVIDER_CREDENTIAL_VARIABLES = [
   'ANTHROPIC_API_KEY',
   'ANTHROPIC_AUTH_TOKEN',

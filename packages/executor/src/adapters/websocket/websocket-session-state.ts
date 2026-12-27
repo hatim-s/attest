@@ -6,7 +6,7 @@ import {
   tryOwned,
   type AgentRequest,
   type WebSocketErrorClassification,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
 import { DEFAULT_EVENT_BYTES, DEFAULT_REQUEST_BYTES } from '../../internal/agent-defaults.js';
@@ -281,9 +281,9 @@ class WebSocketSessionState {
   ): void {
     if (!this.pending.has(pending.requestId)) return;
     this.pending.delete(pending.requestId);
-    // Late messages for a request attest stopped are expected; after a failure they are not.
-    const stoppedByAttest = classification === 'cancelled' || error.code === 'timeout';
-    remember(stoppedByAttest ? this.ignored : this.completed, pending.requestId);
+    // Late messages for a request tasdiq stopped are expected; after a failure they are not.
+    const stoppedByTasdiq = classification === 'cancelled' || error.code === 'timeout';
+    remember(stoppedByTasdiq ? this.ignored : this.completed, pending.requestId);
     clearPendingTimers(pending);
     pending.resolve(this.evidence.failureResult(pending, error, classification, pending.attempts));
   }

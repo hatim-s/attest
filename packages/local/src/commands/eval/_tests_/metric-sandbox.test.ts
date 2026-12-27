@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { METRIC_RESOURCE_SCHEMA_ID, type MetricResource } from '@attest/contracts';
+import { METRIC_RESOURCE_SCHEMA_ID, type MetricResource } from '@tasdiq/contracts';
 import { afterEach, expect, test } from 'vitest';
 
 import { metricSandboxIsolation } from '../metric-sandbox.js';
@@ -33,7 +33,7 @@ const context = (configuredIndex: number) => ({
 });
 
 test('boots a sandbox only for cases with an exec metric and seeds the scripts their argv names', async () => {
-  const base = await realpath(await mkdtemp(join(tmpdir(), 'attest-metric-sandbox-')));
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'tasdiq-metric-sandbox-')));
   roots.push(base);
   const root = join(base, 'project');
   await mkdir(join(root, 'metrics'), { recursive: true });

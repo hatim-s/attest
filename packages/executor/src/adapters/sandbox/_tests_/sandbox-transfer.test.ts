@@ -15,7 +15,7 @@ const temporaryDirectories: string[] = [];
 
 /** Creates one owned test directory and schedules its removal. */
 const createTemporaryDirectory = async (): Promise<string> => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-sandbox-files-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-sandbox-files-'));
   temporaryDirectories.push(directory);
 
   return directory;

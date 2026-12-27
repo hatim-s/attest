@@ -12,15 +12,15 @@ cat > cases.jsonl <<'EOF'
 {"id":"refund","input":"How long does a refund take?","expected":"5 days"}
 {"id":"shipping","input":"Where do you ship?","expected":"Europe","tags":["smoke"]}
 EOF
-attest test add faq --agent text-bot --cases cases.jsonl --check output-contains
-attest test case list faq
+tasdiq test add faq --agent text-bot --cases cases.jsonl --check output-contains
+tasdiq test case list faq
 ```
 
 `--check output-contains` passes a case when the output contains its `expected` value.
 `--check output-equals` needs an exact match. Both add the metric if the project does not have it. For any other
 way to grade, [write a metric](./metrics.md) and attach it with `--metric <id>`.
 
-The import is all or nothing. One bad row, and Attest changes nothing.
+The import is all or nothing. One bad row, and Tasdiq changes nothing.
 
 ## Fields of a case
 
@@ -28,7 +28,7 @@ The import is all or nothing. One bad row, and Attest changes nothing.
 | ------------------ | -------- | ------------------------------------------------------------------------------------------ |
 | `input`            | yes      | Any JSON value. The agent receives it.                                                     |
 | `expected`         | no       | Any JSON value. Metrics compare with it. The agent never receives it.                      |
-| `id`               | no       | Lower-case letters, digits and `-`. Without it, Attest makes a stable id from the content. |
+| `id`               | no       | Lower-case letters, digits and `-`. Without it, Tasdiq makes a stable id from the content. |
 | `params`           | no       | An object passed to native agents and executable metrics.                                  |
 | `tags`             | no       | A list of words to select cases with `--tag`.                                              |
 | `folder`           | no       | A path such as `billing/refunds` to select cases with `--folder`.                          |
@@ -38,7 +38,7 @@ The import is all or nothing. One bad row, and Attest changes nothing.
 Add one case without a file:
 
 ```sh
-attest test case add faq hours --input 'When are you open?' --expected '9 to 5' \
+tasdiq test case add faq hours --input 'When are you open?' --expected '9 to 5' \
   --tag smoke --folder contact --params '{"locale":"en"}'
 ```
 
@@ -58,7 +58,7 @@ question,answer
 Do you ship to Spain?,Europe
 Can I get a refund?,5 days
 EOF
-attest test case import faq faq.csv --map input=question --map expected=answer
+tasdiq test case import faq faq.csv --map input=question --map expected=answer
 ```
 
 `--map <case field>=<source>` can fill a nested field, such as `input.question=prompt`. The source is a
@@ -86,12 +86,12 @@ project_invalid: Could not import bad.jsonl. Nothing was written.
 Path: <source>
   line 1, /id: must be a lowercase slug
   line 2, /tags: Expected array | undefined
-Hint: Repair this field to match attest.case.
+Hint: Repair this field to match tasdiq.case.
 ```
 
 In JSON, these are the entries of `error.details.diagnostics`, and `location` is the line and the field.
 
-In a terminal, `attest test case import` asks for missing values and proposes a mapping. It shows the
+In a terminal, `tasdiq test case import` asks for missing values and proposes a mapping. It shows the
 change before it writes.
 
 ## Share cases with a dataset
@@ -100,10 +100,10 @@ A dataset is a set of cases that several tests can use. Use one when a test has 
 cases, or when two tests need the same cases.
 
 ```sh
-attest test add nightly --agent text-bot --metric output-contains
-attest test dataset import nightly cases.jsonl --as regression
-attest test add release --agent text-bot --metric output-contains
-attest test dataset attach release regression --tag smoke
+tasdiq test add nightly --agent text-bot --metric output-contains
+tasdiq test dataset import nightly cases.jsonl --as regression
+tasdiq test add release --agent text-bot --metric output-contains
+tasdiq test dataset attach release regression --tag smoke
 ```
 
 `--tag` attaches only the cases that have every named tag. A case id can appear only once in a test, so
@@ -112,18 +112,18 @@ importing a dataset fails when the test already has a direct case with one of it
 To change a dataset, import again under the same id:
 
 ```sh
-attest test dataset import nightly cases.jsonl --as regression --on-conflict update
+tasdiq test dataset import nightly cases.jsonl --as regression --on-conflict update
 ```
 
-When other tests use the dataset, Attest lists them first. `attest test dataset add <test-id>
+When other tests use the dataset, Tasdiq lists them first. `tasdiq test dataset add <test-id>
 <dataset-id>` creates an empty one.
 
 ## Change a test
 
 ```sh
-attest metric add output-equals --preset output-equals
-attest test edit faq --name 'Customer questions' --add-metric output-equals
-attest test edit faq --remove-metric output-equals
+tasdiq metric add output-equals --preset output-equals
+tasdiq test edit faq --name 'Customer questions' --add-metric output-equals
+tasdiq test edit faq --remove-metric output-equals
 ```
 
 `test edit` changes the agent (`--agent`), the name, the metrics or the turn writer, and keeps the
@@ -134,8 +134,8 @@ cases. It accepts several `--add-metric` and `--remove-metric` flags.
 A test passes when every selected case passes. A pass gate allows some failures:
 
 ```sh
-attest test edit faq --min-pass-rate 85% --max-failures 2
-attest test edit faq --clear-pass-gate
+tasdiq test edit faq --min-pass-rate 85% --max-failures 2
+tasdiq test edit faq --clear-pass-gate
 ```
 
 `test add` takes the first two flags as well. With both limits, a run must satisfy both. A case that
@@ -143,20 +143,20 @@ could not be graded still ends the run with exit 4, whatever the gate says.
 
 ## Set limits for one test
 
-The test file `attest/tests/<id>.json` can override the project's settings:
+The test file `tasdiq/tests/<id>.json` can override the project's settings:
 
 ```json
 { "defaults": { "timeout_ms": 120000, "concurrency": 2, "eval_timeout_ms": 600000 } }
 ```
 
 `timeout_ms` limits one call to the agent. `eval_timeout_ms` limits the whole run. After you edit a
-file, run `attest project sync --yes`.
+file, run `tasdiq project sync --yes`.
 
 ## Stories
 
 A story is a case with several turns. The case's `input` is the first turn, with the id `first`. Each
 follow-up has an `id`, and either an `input` or a `generate` instruction that a turn writer follows.
-Attest grades every turn.
+Tasdiq grades every turn.
 
 A native agent gets the earlier turns in `story.history`. This one uses them to answer:
 
@@ -170,13 +170,13 @@ const output = reasonGiven ? `Refund approved for: ${input}` : 'What happened?';
 
 console.log(JSON.stringify({ protocol, output }));
 EOF
-attest agent add story-agent --argv-json '["node","story-agent.mjs"]'
-attest metric add story-check --preset output-equals
-attest test add refunds --agent story-agent --metric story-check
-attest test case add refunds broken-item --input 'I want a refund.' --expected 'What happened?' \
+tasdiq agent add story-agent --argv-json '["node","story-agent.mjs"]'
+tasdiq metric add story-check --preset output-equals
+tasdiq test add refunds --agent story-agent --metric story-check
+tasdiq test case add refunds broken-item --input 'I want a refund.' --expected 'What happened?' \
   --turn '{"id":"reason","input":"broken","expected":"Refund approved for: broken"}'
-attest eval run refunds
-attest show case broken-item
+tasdiq eval run refunds
+tasdiq show case broken-item
 ```
 
 In a file, the same case is one line:
@@ -192,7 +192,7 @@ In a file, the same case is one line:
 }
 ```
 
-A turn may have its own `metric_overrides`. `attest eval run --first-turn-only` grades only the first
+A turn may have its own `metric_overrides`. `tasdiq eval run --first-turn-only` grades only the first
 turn of each story.
 
 ### Let a writer play the user
@@ -216,14 +216,14 @@ const output = [
 
 console.log(JSON.stringify({ protocol, output }));
 EOF
-attest agent add customer --argv-json '["node","writer.mjs"]'
-attest metric add mentions-screen --preset output-contains --value '"screen"'
-attest test add written-refunds --agent story-agent --metric mentions-screen \
+tasdiq agent add customer --argv-json '["node","writer.mjs"]'
+tasdiq metric add mentions-screen --preset output-contains --value '"screen"'
+tasdiq test add written-refunds --agent story-agent --metric mentions-screen \
   --turn-writer-agent customer
-attest test case add written-refunds cracked --input 'I want a refund.' \
+tasdiq test case add written-refunds cracked --input 'I want a refund.' \
   --turn '{"id":"reason","generate":"Say that the screen is cracked."}'
-attest eval run written-refunds || true
-attest show case cracked
+tasdiq eval run written-refunds || true
+tasdiq show case cracked
 ```
 
 The first turn fails, because its answer does not mention the screen. The written turn passes, and
@@ -238,13 +238,13 @@ needs the key of that provider, like a [judge](./metrics.md#grade-with-a-model).
 ### Carry corrections into the next turn
 
 An [executable metric](./metrics.md#grade-with-your-own-code) can return `corrections`, a list of
-`{ "id", "instruction" }`. Attest gives them to the next turn only:
+`{ "id", "instruction" }`. Tasdiq gives them to the next turn only:
 
 - A text `input` gets the instructions added at the end.
 - Any other JSON `input` stays as it is, and the agent finds them in `story.corrections`.
 - A `generate` turn gives them to the writer, not to the agent.
 
-Two metrics may return the same `id`. Attest then keeps the one from the first metric. Return a correction
+Two metrics may return the same `id`. Tasdiq then keeps the one from the first metric. Return a correction
 again on every turn until the agent has followed it.
 
 An error in the agent, the writer, a hook or a metric ends that story, and the run exits 4. Other cases
@@ -253,17 +253,17 @@ continue.
 ## Rename, detach and remove
 
 ```sh
-attest test case show faq refund
-attest test case rename faq refund refund-time
-attest test case remove faq hours --yes
-attest test rename faq questions
-attest test dataset detach release regression
-attest test dataset rename regression shared-faq
-attest test remove release --yes
+tasdiq test case show faq refund
+tasdiq test case rename faq refund refund-time
+tasdiq test case remove faq hours --yes
+tasdiq test rename faq questions
+tasdiq test dataset detach release regression
+tasdiq test dataset rename regression shared-faq
+tasdiq test remove release --yes
 ```
 
 Removing a test or a case asks for confirmation. In a script, `--yes` gives it.
-`attest test dataset remove <dataset-id>` works only when no test uses the dataset. Otherwise the error
+`tasdiq test dataset remove <dataset-id>` works only when no test uses the dataset. Otherwise the error
 lists the detach commands to run.
 
 Next: [choose metrics](./metrics.md), or [run the test](./eval-runs.md).

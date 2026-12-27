@@ -1,5 +1,5 @@
 {
-  "schema": "attest.command-request",
+  "schema": "tasdiq.command-request",
   "command": "eval.run",
   "test_ids": ["refund"],
   "case_ids": ["refund-basic", "refund-delayed"],

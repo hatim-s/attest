@@ -43,7 +43,7 @@ afterEach(async () => {
 
 describe('runTraceConvertCommand', () => {
   it('preserves converter diagnostics for malformed, ambiguous, and missing traces', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-trace-convert-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-trace-convert-'));
     directories.push(directory);
     const path = join(directory, 'export.jsonl');
 
@@ -74,7 +74,7 @@ describe('runTraceConvertCommand', () => {
   });
 
   it('renders stdout JSON and guards file overwrites', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-trace-convert-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-trace-convert-'));
     directories.push(directory);
     await writeFile(join(directory, 'trace.json'), JSON.stringify(createExport()));
 
@@ -114,7 +114,7 @@ describe('runTraceConvertCommand', () => {
     ['no spans', { resourceSpans: [] }],
     ['no export', {}],
   ])('reports a file with %s as a failed conversion', async (_, document) => {
-    const directory = await mkdtemp(join(tmpdir(), 'attest-trace-empty-'));
+    const directory = await mkdtemp(join(tmpdir(), 'tasdiq-trace-empty-'));
     directories.push(directory);
     await writeFile(join(directory, 'trace.json'), JSON.stringify(document));
 

@@ -9,22 +9,22 @@ The exit code is a broad class. The error code or the verdict says exactly what 
 |    2 | Wrong input, or not signed in | An unknown option, an invalid project, a test that does not exist, an output file that exists, an output path that is not allowed, or an expired cloud session. | Fix the command or the file, or sign in.                            |
 |    3 | The project is busy           | Another command changed or locked the project, or an interrupted change needs repair.                                                                           | Reload the project, or follow the repair. Never delete a live lock. |
 |    4 | Something could not be done   | A case could not be graded, an agent or a judge failed, a file could not be written, or the cloud refused the request.                                          | After you fix the cause. Check first what was already done.         |
-|  130 | Cancelled                     | Ctrl+C, SIGTERM, SIGHUP, `attest eval cancel`, or an output pipe that closed during a run.                                                                      | If you still need the result.                                       |
+|  130 | Cancelled                     | Ctrl+C, SIGTERM, SIGHUP, `tasdiq eval cancel`, or an output pipe that closed during a run.                                                                      | If you still need the result.                                       |
 
 Several error codes share an exit code. This lists them:
 
 ```sh
-attest errors --output json | jq '.result.errors[] | {code, exit_code, retryable}'
+tasdiq errors --output json | jq '.result.errors[] | {code, exit_code, retryable}'
 ```
 
 ## An evaluation that failed exits 1
 
-Exit 1 always comes with `ok: true`: Attest did the work, and the answer is no. For an evaluation,
+Exit 1 always comes with `ok: true`: Tasdiq did the work, and the answer is no. For an evaluation,
 `result.verdict` is `fail`:
 
 ```json
 {
-  "schema": "attest.cli-result",
+  "schema": "tasdiq.cli-result",
   "ok": true,
   "command": "eval.run",
   "project_hash_before": "<sha256>",
@@ -61,7 +61,7 @@ Exit 1 always comes with `ok: true`: Attest did the work, and the answer is no. 
 }
 ```
 
-`attest metric test` exits 1 in the same way, with `result.matched: false`. See
+`tasdiq metric test` exits 1 in the same way, with `result.matched: false`. See
 [try a metric](../cli/metrics.md#try-a-metric-without-an-agent).
 
 ## Wrong input exits 2
@@ -70,7 +70,7 @@ Nothing ran. The error names what to fix:
 
 ```json
 {
-  "schema": "attest.cli-result",
+  "schema": "tasdiq.cli-result",
   "ok": false,
   "command": "eval.run",
   "error": {
@@ -90,7 +90,7 @@ At least one case could not be graded. `error.details` has the run and the cases
 
 ```json
 {
-  "schema": "attest.cli-result",
+  "schema": "tasdiq.cli-result",
   "ok": false,
   "command": "eval.run",
   "error": {
@@ -147,11 +147,11 @@ Save the output before `set -e` can end the script:
 ```sh
 result_file="$(mktemp)"
 status=0
-attest eval run smoke --output json > "$result_file" || status=$?
+tasdiq eval run smoke --output json > "$result_file" || status=$?
 jq '.result.verdict // .error.code' "$result_file"
-echo "attest exit code: $status"
+echo "tasdiq exit code: $status"
 ```
 
-A pipe returns the exit code of its last command, so `attest eval run smoke --output jsonl | tee run.jsonl`
+A pipe returns the exit code of its last command, so `tasdiq eval run smoke --output jsonl | tee run.jsonl`
 exits 0 even when the run failed. In Bash and Zsh, run `set -o pipefail` first, or read `data.exit_code`
 from the last line.

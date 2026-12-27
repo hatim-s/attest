@@ -1,4 +1,4 @@
-import { ApiError } from '@attest/api/client';
+import { ApiError } from '@tasdiq/api/client';
 import { expect, it } from 'vitest';
 import { fileDiagnostics, isFinalError } from '../failure.js';
 

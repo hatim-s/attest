@@ -60,7 +60,7 @@ const EvalCasesPage = () => {
   const body = () => {
     if (cases.data === undefined)
       return cases.error === null ? (
-        <p className="attest-loading" role="status">
+        <p className="tasdiq-loading" role="status">
           Loading cases of {suiteName}...
         </p>
       ) : (
@@ -95,7 +95,7 @@ const EvalCasesPage = () => {
         <EmptyState
           title="No cases yet"
           description={`A case shows up here once a run of ${suiteName} records it.`}
-          command={source.kind === 'local' ? `attest eval run ${suiteName}` : undefined}
+          command={source.kind === 'local' ? `tasdiq eval run ${suiteName}` : undefined}
         />
       );
 
@@ -144,13 +144,13 @@ const EvalCasesPage = () => {
 
     return (
       <>
-        <div className="attest-toolbar">
-          <label className="attest-sr-only" htmlFor={searchId}>
+        <div className="tasdiq-toolbar">
+          <label className="tasdiq-sr-only" htmlFor={searchId}>
             Search cases by id
           </label>
           <input
             id={searchId}
-            className="attest-search"
+            className="tasdiq-search"
             type="search"
             placeholder="Search case ids"
             autoComplete="off"
@@ -160,7 +160,7 @@ const EvalCasesPage = () => {
             }
           />
           {runs.length > 0 && (
-            <div className="attest-chips" role="group" aria-label="Show cases">
+            <div className="tasdiq-chips" role="group" aria-label="Show cases">
               {chips.map((key) => (
                 <button
                   key={key}
@@ -177,20 +177,20 @@ const EvalCasesPage = () => {
             </div>
           )}
         </div>
-        <section className="attest-card" aria-label={`Test cases in ${suiteName}`}>
+        <section className="tasdiq-card" aria-label={`Test cases in ${suiteName}`}>
           <CaseWindowTable
             projectKey={projectKey}
             suiteName={suiteName}
             runs={runs}
             rows={rows.slice(0, limit)}
             empty={
-              <div className="attest-nores" role="status">
+              <div className="tasdiq-nores" role="status">
                 <span>{cases.hasNextPage ? 'No match so far' : 'No cases match'}</span>
                 {removals.map((removal) => (
                   <button
                     key={removal.label}
                     type="button"
-                    className="attest-chip-x"
+                    className="tasdiq-chip-x"
                     aria-label={`Remove ${removal.label}`}
                     onClick={removal.remove}
                   >
@@ -201,7 +201,7 @@ const EvalCasesPage = () => {
                 {removals.length > 1 && (
                   <button
                     type="button"
-                    className="attest-link-btn"
+                    className="tasdiq-link-btn"
                     onClick={() => setSearch({ q: undefined, filter: 'all' })}
                   >
                     Clear all
@@ -211,7 +211,7 @@ const EvalCasesPage = () => {
             }
           />
           {(cases.hasNextPage || rows.length > limit) && (
-            <div className="attest-card-foot">
+            <div className="tasdiq-card-foot">
               <MoreRows
                 read={cases}
                 matching={rows.length}

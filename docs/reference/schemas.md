@@ -6,19 +6,19 @@ validates with. When this page and a schema disagree, the schema is right.
 ## Discover and print
 
 ```sh
-attest schema list --output json
-attest schema print attest.command-request --output json
-attest schema print attest.agent --output json
+tasdiq schema list --output json
+tasdiq schema print tasdiq.command-request --output json
+tasdiq schema print tasdiq.agent --output json
 ```
 
-`schema list` returns one `attest.cli-result` whose `result.items` entries contain the `id` and the
-generated `file`. The id is `attest.` and the file name, which is also the `schema` value that most
-documents carry. The schemas of a command's `result` describe data inside an `attest.cli-result`, so
+`schema list` returns one `tasdiq.cli-result` whose `result.items` entries contain the `id` and the
+generated `file`. The id is `tasdiq.` and the file name, which is also the `schema` value that most
+documents carry. The schemas of a command's `result` describe data inside an `tasdiq.cli-result`, so
 that data has no `schema` value of its own. Some schemas share that value with others, so their entry adds it as `document_id`.
-`attest.agent-invocation` documents, for example, have the schemas `attest.agent-request` and
-`attest.agent-response`.
+`tasdiq.agent-invocation` documents, for example, have the schemas `tasdiq.agent-request` and
+`tasdiq.agent-response`.
 
-`schema print` accepts `attest.agent`, `agent.json` or `agent`, and returns
+`schema print` accepts `tasdiq.agent`, `agent.json` or `agent`, and returns
 `result: { id, file, schema }`. A `document_id` that several schemas share fails and names them. In
 human mode, `schema print` writes the raw JSON Schema.
 
@@ -26,14 +26,14 @@ human mode, `schema print` writes the raw JSON Schema.
 
 | Document discriminator | Generated schema                                                                                    |
 | ---------------------- | --------------------------------------------------------------------------------------------------- |
-| `attest.project`       | [project.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/project.json) |
-| `attest.agent`         | [agent.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent.json)     |
-| `attest.test`          | [test.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/test.json)       |
-| `attest.case`          | [case.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/case.json)       |
-| `attest.dataset`       | [dataset.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/dataset.json) |
-| `attest.metric`        | [metric.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric.json)   |
+| `tasdiq.project`       | [project.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/project.json) |
+| `tasdiq.agent`         | [agent.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent.json)     |
+| `tasdiq.test`          | [test.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/test.json)       |
+| `tasdiq.case`          | [case.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/case.json)       |
+| `tasdiq.dataset`       | [dataset.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/dataset.json) |
+| `tasdiq.metric`        | [metric.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric.json)   |
 
-[File layout](./file-layout.md) gives each file's path. An `attest.case` is a direct case in a test
+[File layout](./file-layout.md) gives each file's path. An `tasdiq.case` is a direct case in a test
 file or one row of a dataset's JSONL file.
 
 The manifest contains canonical paths and SHA-256 content hashes. Dataset entries bind both JSONL
@@ -45,21 +45,21 @@ command acts.
 
 | Document discriminator       | Generated schema                                                                                                            | Contract                                                                                |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `attest.command-request`     | [command-request.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/command-request.json)         | Strict `--from-json` union for project, agent, test/dataset, metric, and eval commands. |
-| `attest.cli-result`          | [cli-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/cli-result.json)                   | Exactly one success/failure document for non-streaming machine output.                  |
-| `attest.cli-event`           | [cli-event.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/cli-event.json)                     | One sequenced JSONL event line.                                                         |
-| `attest.cli-help`            | [cli-help.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/cli-help.json)                       | Command tree returned inside a CLI result.                                              |
-| `attest.cli-errors`          | [cli-errors.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/cli-errors.json)                   | Stable error catalog returned inside a CLI result.                                      |
-| `attest.metric-preset`       | [metric-preset.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-preset.json)             | One authoring preset included by metric JSON help.                                      |
-| `attest.metric-test-fixture` | [metric-test-fixture.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-test-fixture.json) | Strict local fixture for `metric test`.                                                 |
+| `tasdiq.command-request`     | [command-request.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/command-request.json)         | Strict `--from-json` union for project, agent, test/dataset, metric, and eval commands. |
+| `tasdiq.cli-result`          | [cli-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/cli-result.json)                   | Exactly one success/failure document for non-streaming machine output.                  |
+| `tasdiq.cli-event`           | [cli-event.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/cli-event.json)                     | One sequenced JSONL event line.                                                         |
+| `tasdiq.cli-help`            | [cli-help.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/cli-help.json)                       | Command tree returned inside a CLI result.                                              |
+| `tasdiq.cli-errors`          | [cli-errors.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/cli-errors.json)                   | Stable error catalog returned inside a CLI result.                                      |
+| `tasdiq.metric-preset`       | [metric-preset.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-preset.json)             | One authoring preset included by metric JSON help.                                      |
+| `tasdiq.metric-test-fixture` | [metric-test-fixture.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-test-fixture.json) | Strict local fixture for `metric test`.                                                 |
 
-### `attest.cli-result`
+### `tasdiq.cli-result`
 
 A success document contains:
 
 ```json
 {
-  "schema": "attest.cli-result",
+  "schema": "tasdiq.cli-result",
   "ok": true,
   "command": "agent.add",
   "project_hash_before": null,
@@ -73,7 +73,7 @@ A failure contains only `schema`, `ok: false`, `command`, and `error`:
 
 ```json
 {
-  "schema": "attest.cli-result",
+  "schema": "tasdiq.cli-result",
   "ok": false,
   "command": "agent.add",
   "error": {
@@ -90,32 +90,32 @@ A failure contains only `schema`, `ok: false`, `command`, and `error`:
 fault, as the [naming rules](../cli/index.md#naming-rules) say. JSON mode
 prints failures to stdout like successes. See [Errors](./errors.md) for every code.
 
-### `attest.cli-event`
+### `tasdiq.cli-event`
 
 Every line has `schema`, non-negative `sequence`, ISO timestamp `time`, lowercase `event`, and
 event-specific `data`. Eval streams narrow the vocabulary to `run_started`, `case_started`,
 `case_completed`, `run_completed`, and final `result`. The nested final CLI result and exit code
 must agree; see [Evaluation runs](../cli/eval-runs.md).
 
-### `attest.command-request`
+### `tasdiq.command-request`
 
 The union is strict: unknown fields, the wrong dotted `command`, incomplete nested resources, and
 mixed request variants fail. Mutation branches may carry `dry_run`, `yes`, and
 `if_project_hash`. A request passed through `--from-json` must be the sole authoring input source.
 
-`attest help <command> --output json` shows the flags of one command. A field that is empty, false or a
+`tasdiq help <command> --output json` shows the flags of one command. A field that is empty, false or a
 default is absent.
 
 ## Agent and metric execution protocols
 
 | Document discriminator     | Generated schema                                                                                                      | Producer to consumer                             |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `attest.agent-invocation`  | [agent-request.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent-request.json)       | Attest to a native or normalized agent adapter.  |
-| `attest.agent-invocation`  | [agent-response.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent-response.json)     | Agent adapter back to Attest.                    |
-| `attest.agent-completion`  | [agent-completion.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent-completion.json) | Async agent to Attest's callback URL.            |
-| `attest.metric-evaluation` | [metric-request.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-request.json)     | Attest to an executable or normalized metric.    |
-| none                       | [metric-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-result.json)       | Metric back to Attest with score/pass evidence.  |
-| `attest.trace`             | [trace.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/trace.json)                       | Normalized trace evidence used by trace metrics. |
+| `tasdiq.agent-invocation`  | [agent-request.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent-request.json)       | Tasdiq to a native or normalized agent adapter.  |
+| `tasdiq.agent-invocation`  | [agent-response.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent-response.json)     | Agent adapter back to Tasdiq.                    |
+| `tasdiq.agent-completion`  | [agent-completion.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/agent-completion.json) | Async agent to Tasdiq's callback URL.            |
+| `tasdiq.metric-evaluation` | [metric-request.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-request.json)     | Tasdiq to an executable or normalized metric.    |
+| none                       | [metric-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/metric-result.json)       | Metric back to Tasdiq with score/pass evidence.  |
+| `tasdiq.trace`             | [trace.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/trace.json)                       | Normalized trace evidence used by trace metrics. |
 
 The shared discriminator names a protocol family; request and response/result schemas remain
 separate generated files. Native processes exchange one JSON document on stdin/stdout. JSONL and
@@ -140,14 +140,14 @@ agent request/response semantics.
 | [eval-cancel-request.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/eval-cancel-request.json) | Run-scoped cancellation request.                                                       |
 | [eval-cancel-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/eval-cancel-result.json)   | Cancellation success/failure result.                                                   |
 | [eval-run.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/eval-run.json)                       | Immutable persisted run snapshot and effective command.                                |
-| [eval-event.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/eval-event.json)                   | Eval-specific `attest.cli-event` union and final result consistency.                   |
+| [eval-event.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/eval-event.json)                   | Eval-specific `tasdiq.cli-event` union and final result consistency.                   |
 
 ## Command result schemas
 
-These describe data inside the `result` of an `attest.cli-result`.
+These describe data inside the `result` of an `tasdiq.cli-result`.
 
 | Generated schema                                                                                                  | Where it appears                                                            |
 | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | [change-result.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/change-result.json)   | `result` of every command that changes authored files, such as `agent add`. |
-| [run-detail.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/run-detail.json)         | `result.resource` of `attest show run`.                                     |
-| [run-comparison.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/run-comparison.json) | `result` of `attest diff`.                                                  |
+| [run-detail.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/run-detail.json)         | `result.resource` of `tasdiq show run`.                                     |
+| [run-comparison.json](https://github.com/hatim-s/attest/blob/main/packages/schemas/generated/run-comparison.json) | `result` of `tasdiq diff`.                                                  |

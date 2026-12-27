@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import type { CaseHistoryPage } from '@attest/core/records';
+import type { CaseHistoryPage } from '@tasdiq/core/records';
 import { StatusMark } from '../../components/marks/status-mark.js';
 import { formatStarted, shortRunId } from '../../lib/format.js';
 import { VERDICT_TONES, VERDICT_WORDS } from '../../components/marks/verdict-words.js';
@@ -15,8 +15,8 @@ type CaseOutcomesProps = {
 
 /** The case's result in each run, each linked to the case in that run. */
 const CaseOutcomes = ({ projectKey, suiteName, caseId, outcomes }: CaseOutcomesProps) => (
-  <table className="attest-table">
-    <caption className="attest-sr-only">Outcomes of {caseId} by run, newest first</caption>
+  <table className="tasdiq-table">
+    <caption className="tasdiq-sr-only">Outcomes of {caseId} by run, newest first</caption>
     <thead>
       <tr>
         <th scope="col">Run</th>
@@ -27,10 +27,10 @@ const CaseOutcomes = ({ projectKey, suiteName, caseId, outcomes }: CaseOutcomesP
     <tbody>
       {outcomes.map((outcome) => (
         <tr key={outcome.runId} {...rowLinkProps}>
-          <td className="attest-nw">
+          <td className="tasdiq-nw">
             <Link
               {...ROW_LINK}
-              className="attest-rowlink attest-mono"
+              className="tasdiq-rowlink tasdiq-mono"
               to="/projects/$projectKey/evals/$suiteName/runs/$runId/cases/$caseId"
               params={{ projectKey, suiteName, runId: outcome.runId, caseId }}
               title={outcome.runId}
@@ -40,12 +40,12 @@ const CaseOutcomes = ({ projectKey, suiteName, caseId, outcomes }: CaseOutcomesP
             </Link>
           </td>
           <td>
-            <span className="attest-status" data-tone={VERDICT_TONES[outcome.cell]}>
+            <span className="tasdiq-status" data-tone={VERDICT_TONES[outcome.cell]}>
               <StatusMark tone={VERDICT_TONES[outcome.cell]} />
               {VERDICT_WORDS[outcome.cell]}
             </span>
           </td>
-          <td className="attest-nw attest-dim">{formatStarted(outcome.createdAt)}</td>
+          <td className="tasdiq-nw tasdiq-dim">{formatStarted(outcome.createdAt)}</td>
         </tr>
       ))}
     </tbody>

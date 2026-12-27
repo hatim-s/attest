@@ -15,8 +15,8 @@ const publishProjectManifest = Effect.fn('publishProjectManifest')(function* (
   root: string,
   contents: string,
 ) {
-  const manifestPath = join(root, 'attest.project.json');
-  const temporaryPath = join(root, `.attest-project-${randomUUID()}.tmp`);
+  const manifestPath = join(root, 'tasdiq.project.json');
+  const temporaryPath = join(root, `.tasdiq-project-${randomUUID()}.tmp`);
   let temporary: FileHandle | undefined;
   let directory: FileHandle | undefined;
   let temporaryExists = false;
@@ -118,7 +118,7 @@ const rollbackPublishedManifest = Effect.fn('rollbackPublishedManifest')(functio
   root: string,
   expectedContents: string,
 ) {
-  const manifestPath = join(root, 'attest.project.json');
+  const manifestPath = join(root, 'tasdiq.project.json');
 
   return yield* Effect.gen(function* () {
     const contents = yield* anchoredCall('readFile', manifestPath, () =>

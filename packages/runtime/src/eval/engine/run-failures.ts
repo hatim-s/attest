@@ -1,6 +1,6 @@
-import { AttestError } from '@attest/contracts';
-import type { RunFailureReason } from '@attest/contracts';
-import { StoreError } from '@attest/core';
+import { TasdiqError } from '@tasdiq/contracts';
+import type { RunFailureReason } from '@tasdiq/contracts';
+import { StoreError } from '@tasdiq/core';
 import type * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -38,8 +38,8 @@ type RunFailure = {
 
 const isHook = (step: RunStep) => step === 'before_run' || step === 'after_run';
 
-const isPublicHookFailure = (error: unknown): error is AttestError =>
-  error instanceof AttestError && error.code === 'run_failed';
+const isPublicHookFailure = (error: unknown): error is TasdiqError =>
+  error instanceof TasdiqError && error.code === 'run_failed';
 
 /** Projects declared diagnostics while keeping foreign errors in private lifecycle evidence. */
 const describeRunFailure = (
@@ -61,14 +61,14 @@ const describeRunFailure = (
     if (isPublicHookFailure(hook)) message = hook.message;
   }
 
-  if (step === 'junit' && error instanceof AttestError && error.code === 'output_write_failed') {
+  if (step === 'junit' && error instanceof TasdiqError && error.code === 'output_write_failed') {
     code = 'output_write_failed';
     message = error.message;
   }
 
   if (step === 'cleanup' && isCleanupUncertain(error, 'all')) {
     code = 'cleanup_warning';
-    message = 'Attest could not confirm runner cleanup.';
+    message = 'Tasdiq could not confirm runner cleanup.';
   }
 
   if (caseKey !== undefined) message = `Could not save case ${caseKey}. ${message}`;

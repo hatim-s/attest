@@ -1,4 +1,4 @@
-import { AGENT_PROTOCOL, type RawExcerpt } from '@attest/contracts';
+import { AGENT_PROTOCOL, type RawExcerpt } from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { caseRecordVerdict } from '../../case-summary.js';
@@ -132,7 +132,7 @@ it('reads a legacy story receipt and request without admitting that request on w
     turn_id: 'create',
     turn_index: 0,
     verdict: 'pass',
-    path: '.attest/stories/0.json',
+    path: '.tasdiq/stories/0.json',
   };
 
   const historical = {
@@ -170,7 +170,7 @@ it('converts alpha writer failure evidence and its receipt into one recorded tur
   const identity = { turn_id: 'retry', turn_index: 1, verdict: 'error' };
   const error = { code: 'invalid_envelope', message: 'Writer returned no prompt.' };
   const writer = { agent_id: 'customer' };
-  const path = '.attest/stories/1.json';
+  const path = '.tasdiq/stories/1.json';
 
   const historical = {
     ...base,

@@ -4,7 +4,7 @@ import {
   type Span,
   type SpanKind,
   type Trace,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { randomUUID } from 'node:crypto';
 
 import { assistantText, toolResultText, type PiRecord } from './pi-records.js';
@@ -85,7 +85,7 @@ const toSpan = (draft: SpanDraft): Span => {
 };
 
 /**
- * Builds an `attest.trace` from Pi RPC records: a root `agent.run` span from `agent_start` to
+ * Builds an `tasdiq.trace` from Pi RPC records: a root `agent.run` span from `agent_start` to
  * `agent_settled`, an `llm.call` span per turn, and a `tool.<name>` span per tool execution under
  * its turn. Retries become events on the root span.
  */
@@ -272,7 +272,7 @@ const createPiTraceBuilder = (requestModel: string | undefined): PiTraceBuilder 
 
       if (failure !== undefined) root.error = failure;
 
-      if (droppedSpans > 0) root.attributes['attest.trace.dropped_spans'] = droppedSpans;
+      if (droppedSpans > 0) root.attributes['tasdiq.trace.dropped_spans'] = droppedSpans;
 
       return { schema: TRACE_SCHEMA_ID, trace_id: randomUUID(), spans: spans.map(toSpan) };
     },

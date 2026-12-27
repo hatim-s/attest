@@ -3,8 +3,8 @@ import {
   DATASET_SCHEMA_ID,
   type DatasetResource,
   type ProjectResources,
-} from '@attest/contracts';
-import type { TabularImportResult } from '@attest/core';
+} from '@tasdiq/contracts';
+import type { TabularImportResult } from '@tasdiq/core';
 import * as Effect from 'effect/Effect';
 
 import { LocalError } from '../../errors/index.js';

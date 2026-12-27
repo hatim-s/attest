@@ -1,15 +1,15 @@
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import { ApiError } from '@attest/api/client';
-import { stripStruct, SchemaDecodeError } from '@attest/contracts';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { ApiError } from '@tasdiq/api/client';
+import { stripStruct, SchemaDecodeError } from '@tasdiq/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import {
   caseHistoryParamsSchema,
   caseParamsSchema,
   evalParamsSchema,
   projectParamsSchema,
   runParamsSchema,
-} from '@attest/api/contract';
+} from '@tasdiq/api/contract';
 import type { QueryClient } from '@tanstack/react-query';
 import {
   createRootRouteWithContext,

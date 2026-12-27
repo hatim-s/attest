@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { parseWithSchema, evalEventStreamSchema } from '@attest/contracts';
+import { parseWithSchema, evalEventStreamSchema } from '@tasdiq/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { deferred } from '../../_tests_/support/deferred.js';
 import { createEventCollector } from '../engine/event-collector.js';

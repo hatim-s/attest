@@ -9,7 +9,7 @@ import {
   type ProjectResources,
   type TestCase,
   type TestResource,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import {
   canonicalStringify,
@@ -17,7 +17,7 @@ import {
   hashCanonicalJsonLines,
   hashProjectManifest,
   serializeCanonicalJsonLines,
-} from '@attest/core';
+} from '@tasdiq/core';
 
 import { schemaIssueDiagnostics } from '../../internal/schema-issue-diagnostics.js';
 import { ProjectTransactionError } from './project-transaction-error.js';
@@ -68,8 +68,8 @@ const addDataset = (
   metadata: DatasetResource,
   cases: readonly TestCase[],
 ) => {
-  const metadataPath = `attest/datasets/${metadata.id}.meta.json`;
-  const dataPath = `attest/datasets/${metadata.id}.jsonl`;
+  const metadataPath = `tasdiq/datasets/${metadata.id}.meta.json`;
+  const dataPath = `tasdiq/datasets/${metadata.id}.jsonl`;
   const metadataIntegrityHash = contentHash(metadata);
   const dataHash = hashCanonicalJsonLines(cases);
   files.set(metadataPath, {
@@ -123,15 +123,15 @@ const prepareProjectCandidate = (
   const agentEntries = agents.map((agent) => ({
     id: agent.id,
     schema: agent.schema,
-    path: `attest/agents/${agent.id}.json`,
-    content_hash: addJsonResource(files, `attest/agents/${agent.id}.json`, agent),
+    path: `tasdiq/agents/${agent.id}.json`,
+    content_hash: addJsonResource(files, `tasdiq/agents/${agent.id}.json`, agent),
   }));
 
   const testEntries = tests.map((test) => ({
     id: test.id,
     schema: test.schema,
-    path: `attest/tests/${test.id}.json`,
-    content_hash: addJsonResource(files, `attest/tests/${test.id}.json`, test),
+    path: `tasdiq/tests/${test.id}.json`,
+    content_hash: addJsonResource(files, `tasdiq/tests/${test.id}.json`, test),
   }));
 
   const datasetEntries = datasets.map(({ cases, metadata }) => {
@@ -140,9 +140,9 @@ const prepareProjectCandidate = (
     return {
       id: metadata.id,
       schema: metadata.schema,
-      data_path: `attest/datasets/${metadata.id}.jsonl`,
+      data_path: `tasdiq/datasets/${metadata.id}.jsonl`,
       data_content_hash: hashes.dataHash,
-      metadata_path: `attest/datasets/${metadata.id}.meta.json`,
+      metadata_path: `tasdiq/datasets/${metadata.id}.meta.json`,
       metadata_content_hash: hashes.metadataIntegrityHash,
     };
   });
@@ -150,8 +150,8 @@ const prepareProjectCandidate = (
   const metricEntries = metrics.map((metric) => ({
     id: metric.id,
     schema: metric.schema,
-    path: `attest/metrics/${metric.id}.json`,
-    content_hash: addJsonResource(files, `attest/metrics/${metric.id}.json`, metric),
+    path: `tasdiq/metrics/${metric.id}.json`,
+    content_hash: addJsonResource(files, `tasdiq/metrics/${metric.id}.json`, metric),
   }));
 
   let manifest: ProjectManifest = {
@@ -178,10 +178,10 @@ const prepareProjectCandidate = (
     validated.datasets.map(({ metadata }) => metadata),
   );
 
-  files.set('attest.project.json', {
+  files.set('tasdiq.project.json', {
     canonicalHash: contentHash(validated.project),
     contents: renderCanonicalJsonFile(validated.project),
-    path: 'attest.project.json',
+    path: 'tasdiq.project.json',
   });
 
   return { files, project: validated, projectHash };

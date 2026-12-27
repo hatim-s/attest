@@ -1,4 +1,4 @@
-import { isString, WEBSOCKET_REQUEST_PROTOCOL, type AgentRequest } from '@attest/contracts';
+import { isString, WEBSOCKET_REQUEST_PROTOCOL, type AgentRequest } from '@tasdiq/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
 import { mapRequestBody } from '../../internal/request-template.js';

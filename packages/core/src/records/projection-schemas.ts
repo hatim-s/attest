@@ -1,4 +1,4 @@
-import { caseOutcomeSchema, caseVerdictSchema, stripStruct } from '@attest/contracts';
+import { caseOutcomeSchema, caseVerdictSchema, stripStruct } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
 /** Validates the blob-free case projection shared by servers, report artifacts and browsers. */

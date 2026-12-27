@@ -1,11 +1,11 @@
 import * as Effect from 'effect/Effect';
 import { observeBodyRead, withHttpCleanup } from './http-effects.js';
 import { parseJson } from '../../internal/json-value.js';
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 
 import type { IncomingMessage } from 'node:http';
 
-import type { RawExcerpt } from '@attest/contracts';
+import type { RawExcerpt } from '@tasdiq/contracts';
 
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import { closePinnedResponse, openPinnedRequest } from './pinned-request.js';

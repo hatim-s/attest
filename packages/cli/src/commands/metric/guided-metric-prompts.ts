@@ -1,8 +1,8 @@
-import type { CallerPath } from '@attest/local';
+import type { CallerPath } from '@tasdiq/local';
 import * as Effect from 'effect/Effect';
-import type { MetricAddFields } from '@attest/local/metric';
+import type { MetricAddFields } from '@tasdiq/local/metric';
 
-import { AttestCliError } from '../../errors/cli-error.js';
+import { TasdiqCliError } from '../../errors/cli-error.js';
 import { ask, requiredInput, type PromptContext } from '../shared/required-input.js';
 
 type GuidedMetricFields = Omit<MetricAddFields, 'metricId' | 'readStdin' | 'workingDirectory'>;
@@ -81,7 +81,7 @@ const promptPresetFields = <Options extends GuidedMetricFields>(
         if (choice === 'path')
           return { ...options, valueFrom: yield* require('--value-from', 'Comparison path: ') };
 
-        return yield* new AttestCliError('cli_usage', 'Choose expected, literal, or path.', {
+        return yield* new TasdiqCliError('cli_usage', 'Choose expected, literal, or path.', {
           path: '--value-from',
         });
       }

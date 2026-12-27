@@ -1,7 +1,7 @@
 # Dashboard
 
 ```sh
-attest web
+tasdiq web
 ```
 
 This opens the runs of the project in your browser. Stop the server with Ctrl+C.
@@ -9,7 +9,7 @@ This opens the runs of the project in your browser. Stop the server with Ctrl+C.
 | Option           | What it does                                                                                                 |
 | ---------------- | ------------------------------------------------------------------------------------------------------------ |
 | `--no-open`      | Prints the address and opens no browser.                                                                     |
-| `--port <port>`  | Uses this port. Without it, Attest uses 4412, or a free port when 4412 is busy. `0` always picks a free one. |
+| `--port <port>`  | Uses this port. Without it, Tasdiq uses 4412, or a free port when 4412 is busy. `0` always picks a free one. |
 | `--all`          | Serves every registered project. Cannot be combined with `--store`.                                          |
 | `--store <path>` | Reads another `runs.db`, such as one from CI.                                                                |
 
@@ -22,13 +22,13 @@ use it on a shared machine.
 ## Every project in one dashboard
 
 ```sh
-attest project list
-attest project register ../another-project
-attest web --all
-attest project unregister another-project
+tasdiq project list
+tasdiq project register ../another-project
+tasdiq web --all
+tasdiq project unregister another-project
 ```
 
-`attest init` adds a project to a registry in `~/.attest/projects.json`, or under `ATTEST_HOME` when that is
+`tasdiq init` adds a project to a registry in `~/.tasdiq/projects.json`, or under `TASDIQ_HOME` when that is
 set. Use `project register [directory]` for a project that is not there yet, such as one you cloned.
 `--name` sets the name to show. `project unregister` takes the id that `project list` shows, or the
 directory. It does not touch the project's files.
@@ -39,13 +39,13 @@ command to run later.
 ## Start and cancel runs
 
 The dashboard can run every test or the tests you pick, with tags, a concurrency and a time limit. It
-starts the same `attest eval run` that you use in a terminal, so the results are the same.
+starts the same `tasdiq eval run` that you use in a terminal, so the results are the same.
 
-- These runs read secrets from the environment of `attest web`. Export `ANTHROPIC_API_KEY`,
+- These runs read secrets from the environment of `tasdiq web`. Export `ANTHROPIC_API_KEY`,
   `OPENAI_API_KEY` and the variables your agents need before you start it.
-- A run goes on when you close the page or stop `attest web`. Cancel it on its page, or with
-  `attest eval cancel <run-id>`. The page can also cancel runs that you started in a terminal.
-- A file from `attest report` shows the same pages for one run. It cannot start anything.
+- A run goes on when you close the page or stop `tasdiq web`. Cancel it on its page, or with
+  `tasdiq eval cancel <run-id>`. The page can also cancel runs that you started in a terminal.
+- A file from `tasdiq report` shows the same pages for one run. It cannot start anything.
 
 ## What the pages show
 
@@ -59,7 +59,7 @@ marks where they differ. A story shows its turns in order. Turns that did not pa
 
 ## Addresses
 
-Page addresses come after `#`, as in `http://127.0.0.1:4412/#/projects/<key>`. `attest project list` shows
+Page addresses come after `#`, as in `http://127.0.0.1:4412/#/projects/<key>`. `tasdiq project list` shows
 each key.
 
 | Address                                                         | Page                                                                   |

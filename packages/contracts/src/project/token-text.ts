@@ -47,7 +47,7 @@ const TOKEN_TEXT = new RegExp(`^(?:${TOKEN_PATTERN})`, 'u');
 /** Decides whether a value a user typed as plain text looks like a credential. */
 const looksLikeToken = (value: string): boolean => TOKEN_TEXT.test(value.trim());
 
-/** Stands for text that Attest does not print or store. */
+/** Stands for text that Tasdiq does not print or store. */
 const REDACTED = '[REDACTED]';
 
 /** What an address, an assignment or an authorization value has and a name does not. */

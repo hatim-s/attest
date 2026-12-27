@@ -1,9 +1,9 @@
-import { tryClassify, type CliWarning } from '@attest/contracts';
+import { tryClassify, type CliWarning } from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { convertOtlpText, selectConvertedTrace, TraceConversionError } from '@attest/core';
+import { convertOtlpText, selectConvertedTrace, TraceConversionError } from '@tasdiq/core';
 
 import { resolveTypedOutputPath } from '../commands/shared/output-path.js';
 import { publishOutputFile } from '../commands/shared/publish-output-file.js';

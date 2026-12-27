@@ -3,7 +3,7 @@
 'use strict';
 
 process.stdout.write(
-  JSON.stringify({ protocol: 'attest.agent-invocation', output: 'valid-before-nonzero-exit' }),
+  JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: 'valid-before-nonzero-exit' }),
 );
 
 process.exitCode = 23;

@@ -4,7 +4,7 @@ import { cliFailureResultSchema, cliSuccessResultSchema } from '../cli/protocol.
 import { evalRunIdSchema, runReferenceSchema } from './run.js';
 import { COMMAND_REQUEST_SCHEMA_ID } from '../schema/identifiers.js';
 
-/** Encodes the only JSON request accepted by `attest eval cancel`. */
+/** Encodes the only JSON request accepted by `tasdiq eval cancel`. */
 const evalCancelRequestSchema = Schema.Struct({
   schema: Schema.Literal(COMMAND_REQUEST_SCHEMA_ID),
   command: Schema.Literal('eval.cancel'),

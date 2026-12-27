@@ -1,16 +1,16 @@
 <!doctype html>
-<!-- Attest sorter variant. The full-height trunk joins the final t; case chips
+<!-- Tasdiq sorter variant. The full-height trunk joins the final t; case chips
      resolve into adjacent pass/fail stacks. Section branches explain saved runs
      and case outcomes. Both the page and terminal follow the selected theme. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>attest: CI for AI agents</title>
-<meta name="description" content="attest is a local-first CLI for evaluating AI agents. Immutable runs, trajectory assertions, run diffs, and a single-file HTML report you can attach to a PR.">
+<title>tasdiq: CI for AI agents</title>
+<meta name="description" content="tasdiq is a local-first CLI for evaluating AI agents. Immutable runs, trajectory assertions, run diffs, and a single-file HTML report you can attach to a PR.">
 <script>
   // Apply a saved theme before first paint so there is no flash.
-  (() => { const t = localStorage.getItem('attest-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
+  (() => { const t = localStorage.getItem('tasdiq-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -379,7 +379,7 @@
 <svg id="spine" aria-hidden="true"></svg>
 
 <div class="top">
-  <a class="wm" href="#top">attest</a>
+  <a class="wm" href="#top">tasdiq</a>
   <nav aria-label="Site">
     <a href="#quickstart">Quickstart</a>
     <a href="https://github.com/hatim-s/attest/tree/main/docs">Docs</a>
@@ -394,7 +394,7 @@
 
 <header class="hero">
   <p class="lede">CI for AI agents. Local, immutable, diffable.</p>
-  <h1 class="mark">attest</h1>
+  <h1 class="mark">tasdiq</h1>
   <div class="start"></div>
 </header>
 
@@ -441,7 +441,7 @@
     <article class="snapshot" aria-label="Example saved run">
       <header><code>run 0413</code><span>Completed · locked</span></header>
       <dl><dt>Snapshot</dt><dd>Agent, tests, dataset, metrics</dd><dt>Results</dt><dd>24 cases · 22 passed · 2 failed</dd><dt>Stored with the run</dt><dd>Inputs, outputs and traces</dd></dl>
-      <footer>Saved locally in <code>.attest/runs.db</code>. Future edits apply to the next run.</footer>
+      <footer>Saved locally in <code>.tasdiq/runs.db</code>. Future edits apply to the next run.</footer>
     </article>
   </div>
 </section>
@@ -460,7 +460,7 @@
 
 <section>
   <h2 class="hang" data-at="{H+12}" data-branch="h-{C+W+12}">One file, attached to the PR.</h2>
-  <p><code>attest web</code> opens a local dashboard. <code>attest report</code> writes one self-contained HTML file with up to 10,000 cases and their traces. Static reports do not include run comparisons.</p>
+  <p><code>tasdiq web</code> opens a local dashboard. <code>tasdiq report</code> writes one self-contained HTML file with up to 10,000 cases and their traces. Static reports do not include run comparisons.</p>
   <div class="hang file" aria-hidden="true" data-at="12"
        data-branch="h-52 v84 h68 v-66 l-16 -18 m0 0 v18 h16"></div>
 </section>
@@ -470,16 +470,16 @@
   <p>Follow the <a href="https://github.com/hatim-s/attest/blob/main/docs/quickstart.md">quickstart</a> to create <code>agent.mjs</code> and <code>cases.jsonl</code>, then run these commands without provider credentials.</p>
   <div class="hang term-wrap" data-at="17" data-branch="h-39">
     <div class="term" role="figure" aria-label="The quickstart commands in a terminal">
-      <div class="tbar" aria-hidden="true"><i></i><i></i><i></i><span>attest quickstart</span></div>
-<pre><span class="p">❯</span> <b>attest</b> project init . <span class="f">--name</span> support <span class="f">--non-interactive</span> <span class="f">--output</span> json
-<span class="p">❯</span> <b>attest</b> agent add support <span class="f">--argv-json</span> <span class="s">'["node","./agent.mjs"]'</span> <span class="f">--timeout</span> 5s <span class="f">--output</span> json
-<span class="p">❯</span> <b>attest</b> agent test support <span class="f">--input</span> <span class="s">'"ping"'</span> <span class="f">--output</span> json
-<span class="p">❯</span> <b>attest</b> metric add exact <span class="f">--preset</span> output-equals <span class="f">--value</span> <span class="s">'"refund policy"'</span> <span class="f">--output</span> json
-<span class="p">❯</span> <b>attest</b> test add smoke <span class="f">--agent</span> support <span class="f">--metric</span> exact <span class="f">--output</span> json
-<span class="p">❯</span> <b>attest</b> test case import smoke ./cases.jsonl <span class="f">--output</span> json
-<span class="p">❯</span> <b>attest</b> eval run smoke <span class="f">--output</span> json
+      <div class="tbar" aria-hidden="true"><i></i><i></i><i></i><span>tasdiq quickstart</span></div>
+<pre><span class="p">❯</span> <b>tasdiq</b> project init . <span class="f">--name</span> support <span class="f">--non-interactive</span> <span class="f">--output</span> json
+<span class="p">❯</span> <b>tasdiq</b> agent add support <span class="f">--argv-json</span> <span class="s">'["node","./agent.mjs"]'</span> <span class="f">--timeout</span> 5s <span class="f">--output</span> json
+<span class="p">❯</span> <b>tasdiq</b> agent test support <span class="f">--input</span> <span class="s">'"ping"'</span> <span class="f">--output</span> json
+<span class="p">❯</span> <b>tasdiq</b> metric add exact <span class="f">--preset</span> output-equals <span class="f">--value</span> <span class="s">'"refund policy"'</span> <span class="f">--output</span> json
+<span class="p">❯</span> <b>tasdiq</b> test add smoke <span class="f">--agent</span> support <span class="f">--metric</span> exact <span class="f">--output</span> json
+<span class="p">❯</span> <b>tasdiq</b> test case import smoke ./cases.jsonl <span class="f">--output</span> json
+<span class="p">❯</span> <b>tasdiq</b> eval run smoke <span class="f">--output</span> json
 <span class="out">{
-  <span class="f">"schema"</span>: <span class="s">"attest.cli-result"</span>,
+  <span class="f">"schema"</span>: <span class="s">"tasdiq.cli-result"</span>,
   <span class="f">"ok"</span>: <span class="n">true</span>,
   <span class="f">"command"</span>: <span class="s">"eval.run"</span>,
   <span class="f">"result"</span>: { <span class="f">"run_id"</span>: <span class="s">"01J9Q4…"</span>, <span class="f">"verdict"</span>: <span class="s">"fail"</span>, <span class="f">"summary"</span>: { <span class="f">"total_cases"</span>: <span class="n">24</span>, <span class="f">"passed_cases"</span>: <span class="n">22</span>, <span class="f">"failed_cases"</span>: <span class="n">2</span> } }
@@ -492,9 +492,9 @@
   <h2 class="hang" data-at="{H+12}" data-branch="h-{C+W+12}">Speaks JSON.</h2>
   <p>Built for coding agents as much as for you.</p>
   <ul class="facts">
-    <li class="hang" data-at="{H/2}" data-branch="h-{W-16} m-3 0 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0">Discovery, resource, and eval commands accept <code>--output json</code> for one <code>attest.cli-result</code> document. Streaming commands also support <code>--output jsonl</code>; artifact commands use separate output options.</li>
-    <li class="hang" data-at="{H/2}" data-branch="h-{W-16} m-3 0 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0"><code>attest help --output json</code> returns the command tree. <code>attest schema print &lt;id&gt;</code> returns the JSON Schema.</li>
-    <li class="hang" data-at="{H/2}" data-branch="h-{W-16} m-3 0 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0"><code>attest errors --output json</code> lists stable error codes, each with a repair command.</li>
+    <li class="hang" data-at="{H/2}" data-branch="h-{W-16} m-3 0 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0">Discovery, resource, and eval commands accept <code>--output json</code> for one <code>tasdiq.cli-result</code> document. Streaming commands also support <code>--output jsonl</code>; artifact commands use separate output options.</li>
+    <li class="hang" data-at="{H/2}" data-branch="h-{W-16} m-3 0 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0"><code>tasdiq help --output json</code> returns the command tree. <code>tasdiq schema print &lt;id&gt;</code> returns the JSON Schema.</li>
+    <li class="hang" data-at="{H/2}" data-branch="h-{W-16} m-3 0 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0"><code>tasdiq errors --output json</code> lists stable error codes, each with a repair command.</li>
     <li class="hang" data-at="{H/2}" data-branch="h-{W-16} m-3 0 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0"><code>--if-project-hash &lt;sha256&gt;</code> guards a mutation when another actor may be editing the project.</li>
   </ul>
 </section>
@@ -512,7 +512,7 @@
 </section>
 
 <footer>
-  <span class="mark">attest</span>
+  <span class="mark">tasdiq</span>
   <a href="https://github.com/hatim-s/attest/tree/main/docs">Docs</a>
   <a href="https://github.com/hatim-s/attest">GitHub</a>
 </footer>
@@ -522,7 +522,7 @@
   (() => {
     const btn = document.querySelector('.theme');
     const root = document.documentElement;
-    const KEY = 'attest-theme';
+    const KEY = 'tasdiq-theme';
     const order = ['system', 'light', 'dark'];
     const label = { system: 'Theme follows the system', light: 'Theme is light', dark: 'Theme is dark' };
     const apply = mode => {

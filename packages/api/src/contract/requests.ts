@@ -1,11 +1,11 @@
 import * as SchemaGetter from 'effect/SchemaGetter';
-import { stripStruct } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import {
   pageQuerySchema as corePageQuerySchema,
   projectKeySchema,
   runStartRequestSchema,
-} from '@attest/core/records';
+} from '@tasdiq/core/records';
 
 const idSchema = Schema.String.check(Schema.isMinLength(1));
 

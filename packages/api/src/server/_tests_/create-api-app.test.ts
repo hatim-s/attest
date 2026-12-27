@@ -9,8 +9,8 @@ import {
   type ProjectCatalog,
   type RunControl,
   type RunSource,
-} from '@attest/core';
-import type { CaseRecord, RunRecord, RunStartRequest } from '@attest/core/records';
+} from '@tasdiq/core';
+import type { CaseRecord, RunRecord, RunStartRequest } from '@tasdiq/core/records';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 
@@ -18,7 +18,7 @@ import { createApiApp } from '../create-api-app.js';
 
 const runs: RunRecord[] = ['candidate', 'base'].map((id) => ({
   id,
-  schemaId: 'attest.project',
+  schemaId: 'tasdiq.project',
   configHash: id,
   configJson: '{}',
   createdAt: '2026-10-18T00:00:00.000Z',
@@ -36,7 +36,7 @@ const cases: CaseRecord[] = [
     startedAt: '2026-10-18T00:00:00.000Z',
     durationMs: 10,
     request: {
-      protocol: 'attest.agent-invocation',
+      protocol: 'tasdiq.agent-invocation',
       run_id: 'candidate',
       case_id: 'one',
       input: {},

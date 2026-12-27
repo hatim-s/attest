@@ -5,7 +5,7 @@ import * as Exit from 'effect/Exit';
 import { mkdtemp, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { StoreError } from '@attest/core';
+import { StoreError } from '@tasdiq/core';
 import { expect, it } from 'vitest';
 import { run } from '../../../store/_tests_/store-fixture.js';
 import { StoreCleanup } from '../../../store/internal/store-effect.js';
@@ -64,7 +64,7 @@ it('fails successful reads when close cannot be confirmed', async () => {
 });
 
 it('rejects an anchor whose pathname now identifies another inode', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-inode-fence-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-inode-fence-'));
   const path = join(root, 'runs.db');
   await writeFile(path, 'old source');
   const source = await open(path, 'r');
@@ -81,7 +81,7 @@ it('rejects an anchor whose pathname now identifies another inode', async () => 
 });
 
 it('retries a real version change and hands off only the stable copied bytes', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-version-change-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-version-change-'));
   const path = join(root, 'runs.db');
   await writeFile(path, 'before');
   const source = await open(path, 'r+');

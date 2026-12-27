@@ -1,4 +1,4 @@
-import type { MetricDefinition } from '@attest/contracts';
+import type { MetricDefinition } from '@tasdiq/contracts';
 
 /** Deterministic assertion metrics, evaluated in-process against the evaluation document. */
 type AssertionMetricDefinition = Extract<MetricDefinition, { type: 'assertion' }>;

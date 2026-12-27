@@ -1,4 +1,4 @@
-import { stripStruct } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import {
   runPageSchema,
@@ -16,7 +16,7 @@ import {
   evalRunPageSchema,
   evalSliceSchema,
   projectRunOverviewSchema,
-} from '@attest/core/records';
+} from '@tasdiq/core/records';
 import type { ApiRoute } from './routes.js';
 import { projectOverviewListSchema } from './overview.js';
 

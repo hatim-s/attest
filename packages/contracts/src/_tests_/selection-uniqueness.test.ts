@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { evalRunRequestSchema } from '../eval/run.js';
 
 const request = {
-  schema: 'attest.command-request',
+  schema: 'tasdiq.command-request',
   command: 'eval.run',
   test_ids: ['smoke'],
 };

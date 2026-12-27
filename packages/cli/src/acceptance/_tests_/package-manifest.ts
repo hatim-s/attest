@@ -1,4 +1,4 @@
-import { isBoolean, isJsonObject, isJsonValue, isString, type JsonValue } from '@attest/contracts';
+import { isBoolean, isJsonObject, isJsonValue, isString, type JsonValue } from '@tasdiq/contracts';
 
 const dependencyEntries = (value: JsonValue | undefined): Record<string, string> | undefined => {
   if (value === undefined) return undefined;

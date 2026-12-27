@@ -1,8 +1,8 @@
-import { isJsonValue, isString } from '@attest/contracts';
+import { isJsonValue, isString } from '@tasdiq/contracts';
 import { isDeepStrictEqual } from 'node:util';
 
-import type { JsonValue, Span, ToolArgumentMatcher, Trace } from '@attest/contracts';
-import { listToolSpans, toolName } from '@attest/core';
+import type { JsonValue, Span, ToolArgumentMatcher, Trace } from '@tasdiq/contracts';
+import { listToolSpans, toolName } from '@tasdiq/core';
 
 import { resolveValuePath } from '../evaluation-document.js';
 import { NO_TRACE_REASON, type CheckEvaluation, type LeafCheck } from './leaf-check.js';

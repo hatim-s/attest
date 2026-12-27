@@ -52,14 +52,14 @@ const ProjectRunPage = () => {
         shown={suites.data?.suites}
         evalCount={evals.length}
       >
-        <p className="attest-sub">
+        <p className="tasdiq-sub">
           {formatStarted(run.data.createdAt)}
           {evals.length > 0 && `, ${formatCount(evals.length, 'eval')}`}
         </p>
       </RunPageHeading>
       {suites.data === undefined ? (
         suites.error === null ? (
-          <p className="attest-loading" role="status">
+          <p className="tasdiq-loading" role="status">
             Loading the evals in this run...
           </p>
         ) : (
@@ -79,8 +79,8 @@ const ProjectRunPage = () => {
           }
         />
       ) : (
-        <section className="attest-card" aria-label="Evals in this run">
-          <table className="attest-table">
+        <section className="tasdiq-card" aria-label="Evals in this run">
+          <table className="tasdiq-table">
             <thead>
               <tr>
                 <th scope="col">Eval</th>
@@ -94,7 +94,7 @@ const ProjectRunPage = () => {
                   <td>
                     <Link
                       {...ROW_LINK}
-                      className="attest-rowlink"
+                      className="tasdiq-rowlink"
                       to="/projects/$projectKey/evals/$suiteName/runs/$runId"
                       params={{ projectKey, suiteName: slice.suiteName, runId }}
                     >

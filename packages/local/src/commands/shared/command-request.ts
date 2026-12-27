@@ -7,7 +7,7 @@ import {
   IDENTIFIER_LIMIT,
   isString,
   type CommandRequest,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { LocalError, type CallerPath } from '../../errors/index.js';
 import { parseJsonText, readSourceText } from '../../internal/source-text.js';
@@ -60,7 +60,7 @@ const assertRequestHeader = (command: string, value: unknown, source: CallerPath
     {
       field: 'command',
       expected: command,
-      elsewhere: ' `attest help` lists every command, and each one reads its own request.',
+      elsewhere: ' `tasdiq help` lists every command, and each one reads its own request.',
     },
   ].find(({ expected, field }) => fields.value[field] !== expected);
 

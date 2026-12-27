@@ -89,13 +89,13 @@ const install = async (
   );
 };
 
-/** Runs a documented shell example with the installed CLI and an isolated Attest home. */
+/** Runs a documented shell example with the installed CLI and an isolated Tasdiq home. */
 const runExample = (directory: string, workingDirectory: string, commands: string): string =>
   execFileSync('sh', ['-e', '-c', commands], {
     cwd: workingDirectory,
     env: {
       ...process.env,
-      ATTEST_HOME: join(directory, 'attest-home'),
+      TASDIQ_HOME: join(directory, 'tasdiq-home'),
       npm_config_cache: join(directory, 'npm-cache'),
       npm_config_offline: 'true',
       npm_config_update_notifier: 'false',
@@ -106,7 +106,7 @@ const runExample = (directory: string, workingDirectory: string, commands: strin
 
 /** Runs the packed README through a passing evaluation. */
 const checkQuickstart = async (directory: string): Promise<void> => {
-  const readme = await readFile(join(directory, 'node_modules/@attest/cli/README.md'), 'utf8');
+  const readme = await readFile(join(directory, 'node_modules/@tasdiq/cli/README.md'), 'utf8');
   const quickstart = /## Quickstart[\s\S]*?```sh\n([\s\S]*?)```/.exec(readme)?.[1];
   assert(quickstart, 'Expected a quickstart in the packed CLI README.');
   const project = join(directory, 'quickstart');
@@ -117,7 +117,7 @@ const checkQuickstart = async (directory: string): Promise<void> => {
 /** Runs the native agent and programmatic CLI examples from the packed TypeScript guide. */
 const checkTypeScriptGuide = async (directory: string): Promise<void> => {
   const guide = await readFile(
-    join(directory, 'node_modules/@attest/cli/docs/integrations/typescript.md'),
+    join(directory, 'node_modules/@tasdiq/cli/docs/integrations/typescript.md'),
     'utf8',
   );
 
@@ -138,15 +138,15 @@ const checkTypeScriptGuide = async (directory: string): Promise<void> => {
 
 /** Exercises project initialization, evaluation and reporting with the installed CLI. */
 const checkCli = async (directory: string, version: string): Promise<void> => {
-  const env = { ...process.env, ATTEST_HOME: join(directory, 'attest-home') };
-  const cli = join(directory, 'node_modules/.bin/attest');
+  const env = { ...process.env, TASDIQ_HOME: join(directory, 'tasdiq-home') };
+  const cli = join(directory, 'node_modules/.bin/tasdiq');
   const projectDirectory = join(directory, 'demo');
 
   const runCli = (...args: string[]): string =>
     execFileSync(cli, args, { cwd: directory, encoding: 'utf8', env, timeout: HANG_LIMIT_MS });
 
   assert.equal(runCli('--version').trim(), version);
-  assert.match(runCli('--help'), /Usage: attest/);
+  assert.match(runCli('--help'), /Usage: tasdiq/);
 
   const initialized = parseCliResult(
     runCli('project', 'init', 'demo', '--name', 'Release check', '--output', 'json'),
@@ -220,7 +220,7 @@ const checkPublicPackages = async (directory: string): Promise<void> => {
 
   await writeFile(
     join(directory, 'verify.cjs'),
-    "require('node:assert/strict').equal(typeof require('@attest/contracts').parseWithSchema, 'function');\n",
+    "require('node:assert/strict').equal(typeof require('@tasdiq/contracts').parseWithSchema, 'function');\n",
   );
   execFileSync('node', ['verify.cjs'], {
     cwd: directory,
@@ -231,7 +231,7 @@ const checkPublicPackages = async (directory: string): Promise<void> => {
 
 /** Checks both clean CLI installs before adding the standalone public packages for SDK checks. */
 const checkRelease = async (): Promise<void> => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-consumer-'));
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-consumer-'));
 
   try {
     const pnpm = spawnSync('pnpm', ['--version'], {
@@ -254,7 +254,7 @@ const checkRelease = async (): Promise<void> => {
         const project = join(directory, manager);
         await mkdir(project);
         await writeFile(join(project, 'package.json'), '{"private":true,"type":"module"}\n');
-        await install(manager, project, registry.url, ['@attest/cli@alpha']);
+        await install(manager, project, registry.url, ['@tasdiq/cli@alpha']);
 
         if (manager === 'npm') await checkQuickstart(project);
         await checkCli(project, version);
@@ -262,9 +262,9 @@ const checkRelease = async (): Promise<void> => {
 
       const npmProject = join(directory, 'npm');
       await install('npm', npmProject, registry.url, [
-        '@attest/client@alpha',
-        '@attest/contracts@alpha',
-        '@attest/schemas@alpha',
+        '@tasdiq/client@alpha',
+        '@tasdiq/contracts@alpha',
+        '@tasdiq/schemas@alpha',
         '@types/node@22',
         'effect@4.1.2',
       ]);
@@ -275,7 +275,7 @@ const checkRelease = async (): Promise<void> => {
       const effect3Project = join(directory, 'npm-effect3');
       await mkdir(effect3Project);
       await writeFile(join(effect3Project, 'package.json'), '{"private":true,"type":"module"}\n');
-      await install('npm', effect3Project, registry.url, ['@attest/cli@alpha', 'effect@3']);
+      await install('npm', effect3Project, registry.url, ['@tasdiq/cli@alpha', 'effect@3']);
       await checkCli(effect3Project, version);
 
       console.log(

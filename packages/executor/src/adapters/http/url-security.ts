@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { tryOwned } from '@attest/contracts';
+import { tryOwned } from '@tasdiq/contracts';
 import { awaitAbort } from './http-effects.js';
 import { isIP } from 'node:net';
 import type { LookupAddress } from 'node:dns';

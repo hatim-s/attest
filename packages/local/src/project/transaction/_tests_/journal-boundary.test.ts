@@ -12,9 +12,9 @@ import { prepareTransaction, recoverProjectTransactions } from '../transaction-j
 const roots: string[] = [];
 
 const createRoot = async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-journal-boundary-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-journal-boundary-'));
   roots.push(root);
-  await writeFile(join(root, 'attest.project.json'), 'old');
+  await writeFile(join(root, 'tasdiq.project.json'), 'old');
 
   return root;
 };
@@ -35,7 +35,7 @@ it.each(['backup', 'directory', 'identity', 'duplicate', 'write', 'remove'])(
 
     try {
       const prepared = await Effect.runPromiseExit(
-        prepareTransaction(root, [{ type: 'write', path: 'attest.project.json', contents: 'new' }]),
+        prepareTransaction(root, [{ type: 'write', path: 'tasdiq.project.json', contents: 'new' }]),
       ).then((exit) => valueFromExit(exit));
 
       const journal = prepared.journal;
@@ -54,7 +54,7 @@ it.each(['backup', 'directory', 'identity', 'duplicate', 'write', 'remove'])(
                   ...entry,
                   backup_path:
                     kind === 'backup'
-                      ? relative(prepared.directory, join(outside, 'attest.project.json'))
+                      ? relative(prepared.directory, join(outside, 'tasdiq.project.json'))
                       : entry.backup_path,
                   staged_path: kind === 'write' ? null : entry.staged_path,
                   type: kind === 'remove' ? 'remove' : entry.type,
@@ -73,8 +73,8 @@ it.each(['backup', 'directory', 'identity', 'duplicate', 'write', 'remove'])(
         message: 'Transaction journal is malformed or has an unsupported shape.',
       });
       expect(await readFile(prepared.journalPath, 'utf8')).toBe(raw);
-      expect(await readFile(join(root, 'attest.project.json'), 'utf8')).toBe('old');
-      expect(await readFile(join(outside, 'attest.project.json'), 'utf8')).toBe('old');
+      expect(await readFile(join(root, 'tasdiq.project.json'), 'utf8')).toBe('old');
+      expect(await readFile(join(outside, 'tasdiq.project.json'), 'utf8')).toBe('old');
       expect(await readdir(empty)).toEqual([]);
     } finally {
       await lock.release();
@@ -82,20 +82,20 @@ it.each(['backup', 'directory', 'identity', 'duplicate', 'write', 'remove'])(
   },
 );
 
-it('rejects symlinked state at .attest', async () => {
+it('rejects symlinked state at .tasdiq', async () => {
   const root = await createRoot();
   const outside = await createRoot();
-  await symlink(outside, join(root, '.attest'));
+  await symlink(outside, join(root, '.tasdiq'));
 
   await expect(holdProjectLock(root)).rejects.toMatchObject({ code: 'project_invalid' });
-  expect(await readdir(outside)).toEqual(['attest.project.json']);
+  expect(await readdir(outside)).toEqual(['tasdiq.project.json']);
 });
 
-it('rejects symlinked state at .attest/transactions', async () => {
+it('rejects symlinked state at .tasdiq/transactions', async () => {
   const root = await createRoot();
   const outside = await createRoot();
-  await mkdir(join(root, '.attest'));
-  await symlink(outside, join(root, '.attest/transactions'));
+  await mkdir(join(root, '.tasdiq'));
+  await symlink(outside, join(root, '.tasdiq/transactions'));
 
   const lock = await holdProjectLock(root);
 
@@ -116,5 +116,5 @@ it('rejects symlinked state at .attest/transactions', async () => {
     await lock.release();
   }
 
-  expect(await readdir(outside)).toEqual(['attest.project.json']);
+  expect(await readdir(outside)).toEqual(['tasdiq.project.json']);
 });

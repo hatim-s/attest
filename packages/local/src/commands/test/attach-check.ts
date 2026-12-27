@@ -4,7 +4,7 @@ import {
   type ProjectResources,
   type TestCheck,
   type TestResource,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -39,7 +39,7 @@ const attachCheck = Effect.fn('attachCheck')(function* (
       `The project has a metric ${check} that does something else.`,
       {
         path: '/check',
-        hint: `Pass --metric ${check} to attach that metric as it is, or rename it with \`attest metric rename\`.`,
+        hint: `Pass --metric ${check} to attach that metric as it is, or rename it with \`tasdiq metric rename\`.`,
       },
     );
   }

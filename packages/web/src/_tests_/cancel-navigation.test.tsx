@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
-import type { RunRecord } from '@attest/core/records';
+import type { RunRecord } from '@tasdiq/core/records';
 import { expect, it, vi } from 'vitest';
 import { DashboardSourceProvider } from '../api/api-client-context.js';
 import { createDashboardSource, type DashboardSource } from '../api/dashboard-source.js';
@@ -25,7 +25,7 @@ it.each(['/projects/demo/runs', '/projects/demo/evals/one/runs'])(
   async (path) => {
     const run: RunRecord = {
       id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
-      schemaId: 'attest.project',
+      schemaId: 'tasdiq.project',
       configHash: 'hash',
       configJson: '{}',
       createdAt: '2026-10-18T00:00:00.000Z',

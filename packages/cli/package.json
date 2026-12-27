@@ -1,5 +1,5 @@
 {
-  "name": "@attest/cli",
+  "name": "@tasdiq/cli",
   "version": "0.1.0-alpha.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -11,12 +11,12 @@
     }
   },
   "bin": {
-    "attest": "./dist/cli.js"
+    "tasdiq": "./dist/cli.js"
   },
   "dependencies": {
-    "@attest/contracts": "workspace:*",
-    "@attest/core": "workspace:*",
-    "@attest/local": "workspace:*",
+    "@tasdiq/contracts": "workspace:*",
+    "@tasdiq/core": "workspace:*",
+    "@tasdiq/local": "workspace:*",
     "commander": "^15.0.0",
     "effect": "4.1.2"
   },
@@ -28,7 +28,7 @@
     "test:acceptance": "vitest run --config vitest.acceptance.config.ts"
   },
   "devDependencies": {
-    "@attest/client": "workspace:*",
+    "@tasdiq/client": "workspace:*",
     "vitest": "^3"
   },
   "files": [

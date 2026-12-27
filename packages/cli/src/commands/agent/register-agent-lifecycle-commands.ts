@@ -57,7 +57,7 @@ const registerAgentLifecycleCommands = (agent: Command, context: CommandContext)
     },
   });
 
-  setMutationHelp(rename, { examples: ['attest agent rename support support-renamed'] });
+  setMutationHelp(rename, { examples: ['tasdiq agent rename support support-renamed'] });
 
   const remove = addMutationOptions(
     agent
@@ -100,8 +100,8 @@ const registerAgentLifecycleCommands = (agent: Command, context: CommandContext)
 
   setMutationHelp(remove, {
     examples: [
-      'attest agent remove support --dry-run',
-      'attest agent remove support --cascade --dry-run',
+      'tasdiq agent remove support --dry-run',
+      'tasdiq agent remove support --cascade --dry-run',
     ],
   });
 };

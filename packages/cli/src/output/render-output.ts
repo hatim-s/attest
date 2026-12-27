@@ -1,5 +1,5 @@
-import type { RunComparison } from '@attest/contracts';
-import { changePhrase } from '@attest/core';
+import type { RunComparison } from '@tasdiq/contracts';
+import { changePhrase } from '@tasdiq/core';
 
 import { renderChangedCases } from './render-changed-cases.js';
 
@@ -30,7 +30,7 @@ const renderRunComparison = (comparison: RunComparison): string => {
       change,
       cases: all.slice(0, LISTED_CASE_LIMIT),
       omitted: Math.max(0, all.length - LISTED_CASE_LIMIT),
-      listCommand: `attest diff ${baseline} ${candidate} --output json`,
+      listCommand: `tasdiq diff ${baseline} ${candidate} --output json`,
     });
   };
 

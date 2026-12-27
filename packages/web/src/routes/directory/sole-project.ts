@@ -1,9 +1,9 @@
-import type { ProjectOverviewList } from '@attest/api/contract';
+import type { ProjectOverviewList } from '@tasdiq/api/contract';
 import type { DashboardSource } from '../../api/dashboard-source.js';
 
 /**
  * The project the dashboard is about when there is nothing to choose from: the one in a report, or
- * the only project `attest web` serves. A store that cannot be read stays in the directory, which
+ * the only project `tasdiq web` serves. A store that cannot be read stays in the directory, which
  * says why. A cloud workspace always lists its projects, since more can appear.
  */
 const soleProject = (

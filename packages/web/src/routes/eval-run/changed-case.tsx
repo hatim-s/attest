@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import type { CaseTransition } from '@attest/core/records';
+import type { CaseTransition } from '@tasdiq/core/records';
 import { ROW_LINK, rowLinkProps } from '../../lib/row-link.js';
 import { CaseAnswers } from './case-answers.js';
 
@@ -39,17 +39,17 @@ const ChangedCase = (props: ChangedCaseProps) => {
         {/* A case that is not in this run opens where it last ran. */}
         <Link
           {...ROW_LINK}
-          className="attest-an"
+          className="tasdiq-an"
           to="/projects/$projectKey/evals/$suiteName/runs/$runId/cases/$caseId"
           params={{ projectKey, suiteName, runId: kind === 'removed' ? baseRunId : runId, caseId }}
           title={caseId}
         >
           {caseId}
         </Link>
-        <span className="attest-why">
+        <span className="tasdiq-why">
           <button
             type="button"
-            className="attest-mini-btn"
+            className="tasdiq-mini-btn"
             aria-expanded={open}
             aria-label={`${open ? 'Hide' : 'Show'} the answers of ${caseId}`}
             onClick={() => setOpen(!open)}
@@ -58,12 +58,12 @@ const ChangedCase = (props: ChangedCaseProps) => {
           </button>
           {transition.flakiness === 'suspected' && ' Scores barely moved; may be flaky.'}
         </span>
-        <span className={kind === 'regressed' ? 'attest-hot' : 'attest-dim'}>
+        <span className={kind === 'regressed' ? 'tasdiq-hot' : 'tasdiq-dim'}>
           {KIND_WORDS[kind]}
         </span>
       </li>
       {open && (
-        <li className="attest-answers-row">
+        <li className="tasdiq-answers-row">
           <CaseAnswers
             projectKey={projectKey}
             suiteName={suiteName}

@@ -1,10 +1,10 @@
 import * as Effect from 'effect/Effect';
-import { parseWithSchemaSync, isString } from '@attest/contracts';
+import { parseWithSchemaSync, isString } from '@tasdiq/contracts';
 import type { CaseExecution } from '../../types.js';
 import { readFileSync } from 'node:fs';
-import { evalRunSchema, type EvalRun } from '@attest/contracts';
-import type { RunDiff, StoredMetricEvaluation } from '@attest/core';
-import { AgentInvocationError, type InvocationErrorCode } from '@attest/executor';
+import { evalRunSchema, type EvalRun } from '@tasdiq/contracts';
+import type { RunDiff, StoredMetricEvaluation } from '@tasdiq/core';
+import { AgentInvocationError, type InvocationErrorCode } from '@tasdiq/executor';
 import { vi } from 'vitest';
 import type {
   EvalCaseRunner,
@@ -83,7 +83,7 @@ const createPlan = (
             : {
                 workers: {
                   count: options.workers,
-                  directory: '.attest/runs/{run_id}/workers/{worker_index}',
+                  directory: '.tasdiq/runs/{run_id}/workers/{worker_index}',
                 },
               },
       },
@@ -108,7 +108,7 @@ const createClock = (): (() => string) => {
 };
 
 const caseRequest = (resolvedCase: ResolvedEvalCase<string>) => ({
-  protocol: 'attest.agent-invocation' as const,
+  protocol: 'tasdiq.agent-invocation' as const,
   run_id: RUN_ID,
   case_id: resolvedCase.case_id,
   input: { prompt: resolvedCase.payload },
@@ -128,7 +128,7 @@ const completedExecution = (
     attempts: [
       {
         status: 'ok',
-        raw: { protocol: 'attest.agent-invocation', output: resolvedCase.payload },
+        raw: { protocol: 'tasdiq.agent-invocation', output: resolvedCase.payload },
         diagnostics: {},
         durationMs: 5,
         warnings: [],
@@ -139,7 +139,7 @@ const completedExecution = (
     startedAt: '2026-08-08T10:00:00.000Z',
     durationMs: 10,
     outcome: 'completed',
-    response: { protocol: 'attest.agent-invocation', output: resolvedCase.payload },
+    response: { protocol: 'tasdiq.agent-invocation', output: resolvedCase.payload },
   } satisfies CaseExecution,
   metrics,
 });

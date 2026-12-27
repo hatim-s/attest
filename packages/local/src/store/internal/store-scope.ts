@@ -4,7 +4,7 @@ import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
 import * as Deferred from 'effect/Deferred';
 import * as Semaphore from 'effect/Semaphore';
-import { StoreError, type AttestStore } from '@attest/core';
+import { StoreError, type TasdiqStore } from '@tasdiq/core';
 import { finishStoreCleanup } from './store-effect.js';
 
 /** Owns store handles and their cleanup receipts for exactly one use operation. */
@@ -12,7 +12,7 @@ class StoreScope {
   readonly #scope: Scope.Closeable;
   readonly #idle = Deferred.makeUnsafe<void>();
   readonly #opens = Semaphore.makeUnsafe(1);
-  readonly #stores = new Map<string, { mode: 'write' | 'readonly'; store: AttestStore }>();
+  readonly #stores = new Map<string, { mode: 'write' | 'readonly'; store: TasdiqStore }>();
   #state: 'open' | 'closing' | 'closed' = 'open';
   #pending = 0;
   #cleanup: Exit.Exit<void, StoreError> = Exit.void;
@@ -45,7 +45,7 @@ class StoreScope {
   }
 
   /** Serializes opens and caches only successful acquisitions, with no mode-changing fallback. */
-  open(path: string, mode: 'write' | 'readonly', acquire: Effect.Effect<AttestStore, StoreError>) {
+  open(path: string, mode: 'write' | 'readonly', acquire: Effect.Effect<TasdiqStore, StoreError>) {
     return this.run(
       this.#opens.withPermit(
         Effect.gen({ self: this }, function* () {

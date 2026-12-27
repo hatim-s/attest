@@ -1,5 +1,5 @@
-import { parseWithSchemaEffect } from '@attest/contracts';
-import type { AgentRequest, SchemaDecodeError } from '@attest/contracts';
+import { parseWithSchemaEffect } from '@tasdiq/contracts';
+import type { AgentRequest, SchemaDecodeError } from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 
 import { NATIVE_CLI_JSON_HINT } from './internal/cli-mapping.js';
@@ -24,7 +24,7 @@ const loadHttpInvoker = Effect.tryPromise({
   catch: (cause) =>
     new AgentInvocationError(
       'spawn_failed',
-      'Could not load the HTTP agent transport. Reinstall Attest.',
+      'Could not load the HTTP agent transport. Reinstall Tasdiq.',
       { cause },
     ),
 });
@@ -54,7 +54,7 @@ const invokeAgent = Effect.fn('invokeAgent')(function* (
   return yield* invokeWithRetries(
     () => invokeHttpAgent(target, request, options),
     retries,
-    '. This endpoint does not speak the Attest envelope. For an existing API use attest agent import --type curl or --stream-format.',
+    '. This endpoint does not speak the Tasdiq envelope. For an existing API use tasdiq agent import --type curl or --stream-format.',
   );
 });
 

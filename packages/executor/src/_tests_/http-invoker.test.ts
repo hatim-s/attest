@@ -5,7 +5,7 @@ import type { ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { AGENT_PROTOCOL, type AgentRequest } from '@attest/contracts';
+import { AGENT_PROTOCOL, type AgentRequest } from '@tasdiq/contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { invokeAgent } from '../invoke.js';

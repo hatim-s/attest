@@ -9,7 +9,7 @@ import {
   type HttpRequestTemplate,
   type InlineArtifact,
   type ReferenceArtifact,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import { withHttpSignal, withHttpCleanup } from '../http/http-effects.js';
@@ -57,7 +57,7 @@ import { keepCompletedReply } from '../../internal/transport-cleanup-warning.js'
 import { CallbackCleanupError } from './callback-cleanup-error.js';
 import type { CompletionReceiver, CompletionRegistration } from './completion-receiver.js';
 
-/** An async agent that is triggered over HTTP and posts its completion back to attest. */
+/** An async agent that is triggered over HTTP and posts its completion back to tasdiq. */
 type CallbackAgentResource = AgentResource & {
   transport: Extract<AgentResource['transport'], { kind: 'callback' }>;
 };

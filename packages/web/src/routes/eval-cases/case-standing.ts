@@ -1,4 +1,4 @@
-import type { EvalCaseWindow, EvalSlice } from '@attest/core/records';
+import type { EvalCaseWindow, EvalSlice } from '@tasdiq/core/records';
 import { didNotPass } from '../../components/marks/verdict-words.js';
 
 /** A case's result in one run; `null` means the case has no row in that run. */

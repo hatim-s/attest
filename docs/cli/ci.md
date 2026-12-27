@@ -1,11 +1,11 @@
 # Run in CI
 
-`attest eval run` exits with a code that fails the job, and `--junit` writes a report that most CI
+`tasdiq eval run` exits with a code that fails the job, and `--junit` writes a report that most CI
 services can show.
 
 ## GitHub Actions
 
-Save this as `.github/workflows/evals.yml` in the repository that has your `attest.project.json`:
+Save this as `.github/workflows/evals.yml` in the repository that has your `tasdiq.project.json`:
 
 ```yaml
 name: evals
@@ -26,30 +26,30 @@ jobs:
         with:
           repository: hatim-s/attest
           ref: main
-          path: attest-source
+          path: tasdiq-source
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.x
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Build Attest
-        working-directory: attest-source
+      - name: Build Tasdiq
+        working-directory: tasdiq-source
         run: |
           bun install --frozen-lockfile
           bun run build
           mkdir -p "$RUNNER_TEMP/bin"
-          printf '#!/bin/sh\nexec node "%s/packages/cli/dist/cli.js" "$@"\n' "$PWD" > "$RUNNER_TEMP/bin/attest"
-          chmod +x "$RUNNER_TEMP/bin/attest"
+          printf '#!/bin/sh\nexec node "%s/packages/cli/dist/cli.js" "$@"\n' "$PWD" > "$RUNNER_TEMP/bin/tasdiq"
+          chmod +x "$RUNNER_TEMP/bin/tasdiq"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Check the project
-        run: attest project validate
+        run: tasdiq project validate
       - name: Run the evaluation
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           status=0
-          attest eval run --all --timeout 20m --junit eval-results/junit.xml || status=$?
+          tasdiq eval run --all --timeout 20m --junit eval-results/junit.xml || status=$?
           if [ "$status" -eq 4 ]; then
             echo "::error::The run could not grade every case. Look at the setup before you look at the answers."
           fi
@@ -61,21 +61,21 @@ jobs:
           name: eval-results
           path: |
             eval-results/junit.xml
-            .attest/runs.db
+            .tasdiq/runs.db
           include-hidden-files: true
           if-no-files-found: warn
 ```
 
 Before you use it:
 
-- Replace `ref: main` with a commit SHA, so that the job always builds the same version of Attest.
+- Replace `ref: main` with a commit SHA, so that the job always builds the same version of Tasdiq.
 - Install what your agent needs, for example with `npm ci`, before the evaluation.
 - List under `env` every variable that your agents and metrics read. Delete `ANTHROPIC_API_KEY` if none
   does. GitHub does not give secrets to pull requests from forks.
 - `runs.db` contains the inputs and outputs of the run. Remove it from `path` if the people who can read
   your artifacts should not see them.
 
-On another CI service, run the same commands. Attest never asks a question when its output is not a
+On another CI service, run the same commands. Tasdiq never asks a question when its output is not a
 terminal.
 
 ## What the exit code means
@@ -100,14 +100,14 @@ prints them for both:
 
 ```sh
 status=0
-attest eval run --all --output json > result.json || status=$?
+tasdiq eval run --all --output json > result.json || status=$?
 jq -r '(.result.failing_cases // .error.details.failing_cases // [])[]
   | "\(.verdict) \(.test_id)/\(.case_id): \(.reason)"' result.json
 exit "$status"
 ```
 
 The list has at most 20 cases. `omitted_failing_cases` next to it says how many more there are, and
-`attest show run latest --cases all --output json` has every case.
+`tasdiq show run latest --cases all --output json` has every case.
 
 ## The JUnit file
 
@@ -124,18 +124,18 @@ The file has one `<testsuite>` per test and one `<testcase>` per case, named by 
 ```
 
 - `<failure>` is a case that failed. `<error>` is a case that could not be graded.
-- When the run ends in an error, times out or is cancelled, the file still has every case that Attest
+- When the run ends in an error, times out or is cancelled, the file still has every case that Tasdiq
   recorded. Cases that the run did not finish have an `<error>` that starts with `cancelled:`.
-- When the command fails before the first case, for example with an invalid project, Attest writes no file.
+- When the command fails before the first case, for example with an invalid project, Tasdiq writes no file.
   It does not delete an old one either.
 - A test that passes its gate can still contain `<failure>` entries. A CI service that reads the file may
   then show failed tests, although the job is green. The gate's result is in the property
-  `attest.pass_gate`.
+  `tasdiq.pass_gate`.
 
-Attest creates missing folders in the path. It replaces an earlier JUnit file. It refuses to replace any
+Tasdiq creates missing folders in the path. It replaces an earlier JUnit file. It refuses to replace any
 other file, and exits 2 before it runs a case.
 
 ## Send results to the dashboard
 
-Add `--upload` to `eval run` to keep the results in a hosted dashboard. It needs `ATTEST_CLOUD_URL` and
-`ATTEST_CLOUD_TOKEN`. See [cloud commands](./cloud.md#project-tokens-and-ci).
+Add `--upload` to `eval run` to keep the results in a hosted dashboard. It needs `TASDIQ_CLOUD_URL` and
+`TASDIQ_CLOUD_TOKEN`. See [cloud commands](./cloud.md#project-tokens-and-ci).

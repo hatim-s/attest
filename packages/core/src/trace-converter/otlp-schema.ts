@@ -1,7 +1,7 @@
 import * as SchemaGetter from 'effect/SchemaGetter';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import { looseStruct } from '@attest/contracts';
+import { looseStruct } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
 const attributesSchema = Schema.optional(Schema.Unknown);
@@ -96,7 +96,7 @@ const scopeSchema = Schema.optional(
 ).pipe(Schema.catchDecoding(() => Effect.succeed(Option.some(undefined))));
 
 /**
- * Accepts the subset of an OTLP/HTTP JSON trace export that Attest converts. Objects stay loose
+ * Accepts the subset of an OTLP/HTTP JSON trace export that Tasdiq converts. Objects stay loose
  * because exporters add vendor fields; attribute and scope metadata degrade instead of failing.
  */
 const otlpExportSchema = looseStruct({

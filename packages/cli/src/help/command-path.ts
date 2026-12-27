@@ -1,15 +1,15 @@
-import { redactTyped } from '@attest/contracts';
-import { didYouMean, findTypos, shellWord, SUGGESTION_LIMIT } from '@attest/local';
+import { redactTyped } from '@tasdiq/contracts';
+import { didYouMean, findTypos, shellWord, SUGGESTION_LIMIT } from '@tasdiq/local';
 import type { Command } from 'commander';
 
-import { AttestCliError } from '../errors/cli-error.js';
+import { TasdiqCliError } from '../errors/cli-error.js';
 
-/** Lists the command names from the root to this command, without `attest` itself. */
+/** Lists the command names from the root to this command, without `tasdiq` itself. */
 const getCommandPath = (command: Command): string[] =>
   command.parent === null ? [] : [...getCommandPath(command.parent), command.name()];
 
 /** Writes a command the way a user types it, without arguments. */
-const commandLine = (command: Command): string => ['attest', ...getCommandPath(command)].join(' ');
+const commandLine = (command: Command): string => ['tasdiq', ...getCommandPath(command)].join(' ');
 
 const listDescendants = (command: Command): Command[] =>
   command.commands.flatMap((child) => [child, ...listDescendants(child)]);
@@ -98,8 +98,8 @@ const takesOperands = (command: Command, operands: readonly string[]): boolean =
 };
 
 /**
- * Finds the command that `attest help` was asked about. The path may come as one word, as in
- * `attest help "test add"`, and the arguments of the command may follow it.
+ * Finds the command that `tasdiq help` was asked about. The path may come as one word, as in
+ * `tasdiq help "test add"`, and the arguments of the command may follow it.
  */
 const findCommand = (program: Command, words: readonly string[]): Command => {
   const path = words.length === 1 ? words.join('').trim().split(/\s+/u) : words;
@@ -117,12 +117,12 @@ const findCommand = (program: Command, words: readonly string[]): Command => {
       const sameKind = commandsForResource(current, segment);
       const suggestions = sameKind.length > 0 ? sameKind : closestCommands(segment, current, rest);
 
-      throw new AttestCliError(
+      throw new TasdiqCliError(
         'cli_usage',
-        `There is no command \`attest ${path.map(redactTyped).join(' ')}\`.`,
+        `There is no command \`tasdiq ${path.map(redactTyped).join(' ')}\`.`,
         {
           path: '<command>',
-          hint: `${didYouMean(suggestions)}Run \`attest help\` to list every command.`,
+          hint: `${didYouMean(suggestions)}Run \`tasdiq help\` to list every command.`,
           details: { unknown: redactTyped(segment), suggestions },
         },
       );

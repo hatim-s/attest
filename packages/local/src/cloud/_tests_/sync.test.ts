@@ -6,9 +6,9 @@ import { valueFromExit } from '../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
-import { stripStruct } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
-import { contentHash, EvalResolutionError } from '@attest/core';
+import { contentHash, EvalResolutionError } from '@tasdiq/core';
 import { LocalError } from '../../errors/local-error.js';
 import { loadProject } from '../../project/project-loader/index.js';
 import { createHash } from 'node:crypto';
@@ -22,7 +22,7 @@ import {
   AGENT_RESOURCE_SCHEMA_ID,
   portableProjectBundleSchema,
   type PortableProjectBundle,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { createCloudClient } from '../client.js';
 
 import {
@@ -40,9 +40,9 @@ const directories: string[] = [];
 const hash = (contents: string) => createHash('sha256').update(contents).digest('hex');
 
 const createDirectory = async () => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-cloud-sync-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-cloud-sync-'));
   directories.push(root);
-  await mkdir(join(root, 'attest'));
+  await mkdir(join(root, 'tasdiq'));
 
   return root;
 };
@@ -56,62 +56,62 @@ afterEach(async () => {
 describe('cloud pull conflict planning', () => {
   it('rejects local edits, deletions and newly occupied remote paths without writing', async () => {
     const root = await createDirectory();
-    await writeFile(join(root, 'attest/edited.json'), 'local edit');
-    await writeFile(join(root, 'attest/new.json'), 'untracked local');
+    await writeFile(join(root, 'tasdiq/edited.json'), 'local edit');
+    await writeFile(join(root, 'tasdiq/new.json'), 'untracked local');
     await expect(
       Effect.runPromiseExit(
         planPullChanges(
           root,
           {
-            'attest/edited.json': hash('base'),
-            'attest/deleted.json': hash('base'),
+            'tasdiq/edited.json': hash('base'),
+            'tasdiq/deleted.json': hash('base'),
           },
           {
-            'attest/edited.json': 'remote',
-            'attest/deleted.json': 'remote',
-            'attest/new.json': 'remote',
+            'tasdiq/edited.json': 'remote',
+            'tasdiq/deleted.json': 'remote',
+            'tasdiq/new.json': 'remote',
           },
         ),
       ).then(valueFromExit),
     ).rejects.toMatchObject({
       code: 'project_changed',
-      details: { conflicts: ['attest/edited.json', 'attest/deleted.json', 'attest/new.json'] },
+      details: { conflicts: ['tasdiq/edited.json', 'tasdiq/deleted.json', 'tasdiq/new.json'] },
     });
-    expect(await readFile(join(root, 'attest/edited.json'), 'utf8')).toBe('local edit');
+    expect(await readFile(join(root, 'tasdiq/edited.json'), 'utf8')).toBe('local edit');
   });
   it('plans removals and updates from the synchronized base with the manifest last', async () => {
     const root = await createDirectory();
-    await writeFile(join(root, 'attest/old.json'), 'old');
-    await writeFile(join(root, 'attest.project.json'), 'manifest');
+    await writeFile(join(root, 'tasdiq/old.json'), 'old');
+    await writeFile(join(root, 'tasdiq.project.json'), 'manifest');
 
     const changes = await Effect.runPromiseExit(
       planPullChanges(
         root,
         {
-          'attest/old.json': hash('old'),
-          'attest.project.json': hash('manifest'),
+          'tasdiq/old.json': hash('old'),
+          'tasdiq.project.json': hash('manifest'),
         },
-        { 'attest.project.json': 'new manifest', 'attest/new.json': 'new' },
+        { 'tasdiq.project.json': 'new manifest', 'tasdiq/new.json': 'new' },
       ),
     ).then(valueFromExit);
 
     expect(changes).toEqual([
-      { path: 'attest/new.json', type: 'write', contents: 'new' },
-      { path: 'attest/old.json', type: 'remove' },
-      { path: 'attest.project.json', type: 'write', contents: 'new manifest' },
+      { path: 'tasdiq/new.json', type: 'write', contents: 'new' },
+      { path: 'tasdiq/old.json', type: 'remove' },
+      { path: 'tasdiq.project.json', type: 'write', contents: 'new manifest' },
     ]);
   });
   it('allows already identical remote files but rejects symlinks and paths outside authored resources', async () => {
     const root = await createDirectory();
-    await writeFile(join(root, 'attest/same.json'), 'same');
+    await writeFile(join(root, 'tasdiq/same.json'), 'same');
     expect(
-      await Effect.runPromiseExit(planPullChanges(root, {}, { 'attest/same.json': 'same' })).then(
+      await Effect.runPromiseExit(planPullChanges(root, {}, { 'tasdiq/same.json': 'same' })).then(
         valueFromExit,
       ),
     ).toEqual([]);
-    await symlink(join(root, 'attest/same.json'), join(root, 'attest/link.json'));
+    await symlink(join(root, 'tasdiq/same.json'), join(root, 'tasdiq/link.json'));
     await expect(
-      Effect.runPromiseExit(planPullChanges(root, {}, { 'attest/link.json': 'remote' })).then(
+      Effect.runPromiseExit(planPullChanges(root, {}, { 'tasdiq/link.json': 'remote' })).then(
         valueFromExit,
       ),
     ).rejects.toMatchObject({ code: 'project_invalid' });
@@ -128,16 +128,16 @@ describe('cloud link state', () => {
     const root = await createDirectory();
 
     const link: CloudLink = {
-      schema: 'attest.cloud-link.v1',
+      schema: 'tasdiq.cloud-link.v1',
       base_url: 'https://cloud.example',
       project_id: 'project-1',
       revision_id: 'revision-1',
-      file_hashes: { 'attest/test.json': hash('test') },
+      file_hashes: { 'tasdiq/test.json': hash('test') },
     };
 
     await Effect.runPromiseExit(writeCloudLink(root, link)).then(valueFromExit);
     expect(await Effect.runPromiseExit(readCloudLink(root)).then(valueFromExit)).toEqual(link);
-    await writeFile(join(root, '.attest/cloud.json'), '{}');
+    await writeFile(join(root, '.tasdiq/cloud.json'), '{}');
     await expect(
       Effect.runPromiseExit(readCloudLink(root)).then(valueFromExit),
     ).rejects.toMatchObject({ code: 'project_invalid' });
@@ -145,7 +145,7 @@ describe('cloud link state', () => {
   it('refuses cloud state beneath a symlink', async () => {
     const root = await createDirectory();
     const outside = await createDirectory();
-    await symlink(outside, join(root, '.attest'));
+    await symlink(outside, join(root, '.tasdiq'));
     await expect(
       Effect.runPromiseExit(readCloudLink(root)).then(valueFromExit),
     ).rejects.toMatchObject({ code: 'project_invalid' });
@@ -155,21 +155,21 @@ describe('cloud link state', () => {
 describe('cloud revision synchronization', () => {
   it('keeps a UTF-8 metric script byte-for-byte in the portable revision', async () => {
     const root = await createDirectory();
-    const script = 'attest/metrics/code/score.ts';
+    const script = 'tasdiq/metrics/code/score.ts';
     const contents = '\uFEFFexport const score = 1;\n';
 
     const metric = {
-      schema: 'attest.metric',
+      schema: 'tasdiq.metric',
       id: 'custom',
       name: 'Custom',
       definition: { kind: 'exec', argv: ['bun', script] },
     };
 
-    await mkdir(join(root, 'attest/metrics/code'), { recursive: true });
+    await mkdir(join(root, 'tasdiq/metrics/code'), { recursive: true });
     await writeFile(join(root, script), contents);
-    await writeFile(join(root, 'attest/metrics/custom.json'), JSON.stringify(metric));
+    await writeFile(join(root, 'tasdiq/metrics/custom.json'), JSON.stringify(metric));
     await writeFile(
-      join(root, 'attest.project.json'),
+      join(root, 'tasdiq.project.json'),
       JSON.stringify({
         schema: PROJECT_SCHEMA_ID,
         project_id: '01ARZ3NDEKTSV4RRFFQ69G5FAB',
@@ -182,7 +182,7 @@ describe('cloud revision synchronization', () => {
             {
               id: metric.id,
               schema: metric.schema,
-              path: 'attest/metrics/custom.json',
+              path: 'tasdiq/metrics/custom.json',
               content_hash: contentHash(metric),
             },
           ],
@@ -199,16 +199,16 @@ describe('cloud revision synchronization', () => {
     const root = await createDirectory();
 
     const metric = {
-      schema: 'attest.metric',
+      schema: 'tasdiq.metric',
       id: 'custom',
       name: 'Custom',
       definition: { kind: 'exec', argv: ['./score'] },
     };
 
-    await mkdir(join(root, 'attest/metrics'));
-    await writeFile(join(root, 'attest/metrics/custom.json'), JSON.stringify(metric));
+    await mkdir(join(root, 'tasdiq/metrics'));
+    await writeFile(join(root, 'tasdiq/metrics/custom.json'), JSON.stringify(metric));
     await writeFile(
-      join(root, 'attest.project.json'),
+      join(root, 'tasdiq.project.json'),
       JSON.stringify({
         schema: PROJECT_SCHEMA_ID,
         project_id: '01ARZ3NDEKTSV4RRFFQ69G5FAB',
@@ -221,7 +221,7 @@ describe('cloud revision synchronization', () => {
             {
               id: metric.id,
               schema: metric.schema,
-              path: 'attest/metrics/custom.json',
+              path: 'tasdiq/metrics/custom.json',
               content_hash: contentHash(metric),
             },
           ],
@@ -230,7 +230,7 @@ describe('cloud revision synchronization', () => {
     );
     await Effect.runPromiseExit(
       writeCloudLink(root, {
-        schema: 'attest.cloud-link.v1',
+        schema: 'tasdiq.cloud-link.v1',
         base_url: 'https://cloud.example',
         project_id: 'project-1',
         file_hashes: {},
@@ -262,7 +262,7 @@ describe('cloud revision synchronization', () => {
     expect(() => valueFromExit(exit)).toThrow('Metric custom needs a script entrypoint.');
     expect(exit.cause.reasons[0]).toMatchObject({ error: { code: 'project_invalid' } });
     expect(dispatches).toBe(0);
-    await expect(readFile(join(root, '.attest/project.lock'))).rejects.toMatchObject({
+    await expect(readFile(join(root, '.tasdiq/project.lock'))).rejects.toMatchObject({
       code: 'ENOENT',
     });
   });
@@ -278,7 +278,7 @@ describe('cloud revision synchronization', () => {
         resources: { agents: [], tests: [], datasets: [], metrics: [] },
       };
 
-      await writeFile(join(root, 'attest.project.json'), JSON.stringify(manifest));
+      await writeFile(join(root, 'tasdiq.project.json'), JSON.stringify(manifest));
 
       const project = await Effect.runPromiseExit(loadProject({ project: root })).then(
         valueFromExit,
@@ -288,7 +288,7 @@ describe('cloud revision synchronization', () => {
 
       await Effect.runPromiseExit(
         writeCloudLink(root, {
-          schema: 'attest.cloud-link.v1',
+          schema: 'tasdiq.cloud-link.v1',
           base_url: 'https://cloud.example',
           project_id: 'project-1',
           file_hashes: {},
@@ -303,7 +303,7 @@ describe('cloud revision synchronization', () => {
               Response.json({
                 revision: { id: 'revision-1', project_id: 'project-1', created_at: '2026-10-01' },
                 bundle: {
-                  schema: 'attest.project-bundle.v1',
+                  schema: 'tasdiq.project-bundle.v1',
                   resources: {
                     project: manifest,
                     agents: [],
@@ -311,15 +311,15 @@ describe('cloud revision synchronization', () => {
                     datasets: [],
                     metrics: [],
                   },
-                  files: { 'attest.project.json': mismatched },
+                  files: { 'tasdiq.project.json': mismatched },
                 },
               }),
             ),
         }),
       ).then(valueFromExit);
 
-      if (direction === 'push') await writeFile(join(root, 'attest.project.json'), mismatched);
-      const before = await readFile(join(root, 'attest.project.json'), 'utf8');
+      if (direction === 'push') await writeFile(join(root, 'tasdiq.project.json'), mismatched);
+      const before = await readFile(join(root, 'tasdiq.project.json'), 'utf8');
 
       const exit =
         direction === 'push'
@@ -339,15 +339,15 @@ describe('cloud revision synchronization', () => {
       expect(exit.cause.reasons[0]).toMatchObject({
         error: {
           code: 'project_invalid',
-          message: 'Bundle resource or hash differs from attest.project.json.',
+          message: 'Bundle resource or hash differs from tasdiq.project.json.',
         },
       });
-      expect(await readFile(join(root, 'attest.project.json'), 'utf8')).toBe(before);
+      expect(await readFile(join(root, 'tasdiq.project.json'), 'utf8')).toBe(before);
     },
   );
   it('preserves the rejected portable credential field path in upload diagnostics', async () => {
     const root = await createDirectory();
-    await mkdir(join(root, 'attest/agents'));
+    await mkdir(join(root, 'tasdiq/agents'));
 
     const agent = {
       schema: AGENT_RESOURCE_SCHEMA_ID,
@@ -362,7 +362,7 @@ describe('cloud revision synchronization', () => {
     };
 
     await writeFile(
-      join(root, 'attest.project.json'),
+      join(root, 'tasdiq.project.json'),
       JSON.stringify({
         schema: PROJECT_SCHEMA_ID,
         project_id: '01ARZ3NDEKTSV4RRFFQ69G5FAB',
@@ -372,7 +372,7 @@ describe('cloud revision synchronization', () => {
             {
               id: agent.id,
               schema: agent.schema,
-              path: 'attest/agents/support.json',
+              path: 'tasdiq/agents/support.json',
               content_hash: contentHash(agent),
             },
           ],
@@ -382,10 +382,10 @@ describe('cloud revision synchronization', () => {
         },
       }),
     );
-    await writeFile(join(root, 'attest/agents/support.json'), JSON.stringify(agent));
+    await writeFile(join(root, 'tasdiq/agents/support.json'), JSON.stringify(agent));
     await Effect.runPromiseExit(
       writeCloudLink(root, {
-        schema: 'attest.cloud-link.v1',
+        schema: 'tasdiq.cloud-link.v1',
         base_url: 'https://cloud.example',
         project_id: 'project-1',
         file_hashes: {},
@@ -425,12 +425,12 @@ describe('cloud revision synchronization', () => {
       resources: { agents: [], tests: [], datasets: [], metrics: [] },
     };
 
-    await writeFile(join(root, 'attest.project.json'), JSON.stringify(manifest));
+    await writeFile(join(root, 'tasdiq.project.json'), JSON.stringify(manifest));
     await writeFile(join(root, '.env'), 'SECRET=never-upload');
-    await writeFile(join(root, 'attest/unreferenced.json'), 'private-data');
+    await writeFile(join(root, 'tasdiq/unreferenced.json'), 'private-data');
     await Effect.runPromiseExit(
       writeCloudLink(root, {
-        schema: 'attest.cloud-link.v1',
+        schema: 'tasdiq.cloud-link.v1',
         base_url: 'https://cloud.example',
         project_id: 'project-1',
         file_hashes: {},
@@ -474,7 +474,7 @@ describe('cloud revision synchronization', () => {
             ...remote,
             files: {
               ...remote.files,
-              ['attest.project.json']: JSON.stringify(remote.resources.project, null, 2),
+              ['tasdiq.project.json']: JSON.stringify(remote.resources.project, null, 2),
             },
           };
 
@@ -501,21 +501,21 @@ describe('cloud revision synchronization', () => {
 
     if (uploaded === undefined) throw new Error('Expected the pushed revision to be captured.');
 
-    expect(Object.keys(uploaded.files)).toEqual(['attest.project.json']);
+    expect(Object.keys(uploaded.files)).toEqual(['tasdiq.project.json']);
     await Effect.runPromiseExit(pushCloudProject({ workingDirectory: root, client })).then(
       valueFromExit,
     );
     await Effect.runPromiseExit(pullCloudProject({ workingDirectory: root, client })).then(
       valueFromExit,
     );
-    expect(JSON.parse(await readFile(join(root, 'attest.project.json'), 'utf8'))).toMatchObject({
+    expect(JSON.parse(await readFile(join(root, 'tasdiq.project.json'), 'utf8'))).toMatchObject({
       name: 'Remote',
     });
     expect(await readFile(join(root, '.env'), 'utf8')).toBe('SECRET=never-upload');
     expect(
       (await Effect.runPromiseExit(readCloudLink(root)).then(valueFromExit))?.revision_id,
     ).toBe('revision-2');
-    await writeFile(join(root, 'attest.project.json'), 'local unsaved edit');
+    await writeFile(join(root, 'tasdiq.project.json'), 'local unsaved edit');
     await expect(
       Effect.runPromiseExit(pullCloudProject({ workingDirectory: root, client })).then(
         valueFromExit,
@@ -523,7 +523,7 @@ describe('cloud revision synchronization', () => {
     ).rejects.toMatchObject({
       code: 'project_changed',
     });
-    expect(await readFile(join(root, 'attest.project.json'), 'utf8')).toBe('local unsaved edit');
+    expect(await readFile(join(root, 'tasdiq.project.json'), 'utf8')).toBe('local unsaved edit');
   });
 });
 
@@ -532,22 +532,22 @@ describe('cloud pull crash recovery', () => {
     'restores code-only revisions interrupted at %s with unchanged manifest bytes',
     async (phase) => {
       const root = await createDirectory();
-      await writeFile(join(root, 'attest.project.json'), 'unchanged manifest');
-      await writeFile(join(root, 'attest/code.ts'), 'old code');
+      await writeFile(join(root, 'tasdiq.project.json'), 'unchanged manifest');
+      await writeFile(join(root, 'tasdiq/code.ts'), 'old code');
 
       const lock = await holdProjectLock(root);
 
       try {
         const transaction = await Effect.runPromiseExit(
           prepareTransaction(root, [
-            { path: 'attest/code.ts', type: 'write', contents: 'new code' },
-            { path: 'attest.project.json', type: 'write', contents: 'unchanged manifest' },
+            { path: 'tasdiq/code.ts', type: 'write', contents: 'new code' },
+            { path: 'tasdiq.project.json', type: 'write', contents: 'unchanged manifest' },
           ]),
         ).then((exit) => valueFromExit(exit));
 
         if (phase === 'partial') {
           await interruptAfterFirstPublish(root, transaction);
-          expect(await readFile(join(root, 'attest/code.ts'), 'utf8')).toBe('new code');
+          expect(await readFile(join(root, 'tasdiq/code.ts'), 'utf8')).toBe('new code');
         } else if (phase === 'published') {
           await Effect.runPromiseExit(publishPreparedTransaction(root, transaction)).then((exit) =>
             valueFromExit(exit),
@@ -559,8 +559,8 @@ describe('cloud pull crash recovery', () => {
             valueFromExit(exit),
           ),
         ).toEqual([{ action: 'rolled_back', transactionId: transaction.journal.transaction_id }]);
-        expect(await readFile(join(root, 'attest/code.ts'), 'utf8')).toBe('old code');
-        expect(await readFile(join(root, 'attest.project.json'), 'utf8')).toBe(
+        expect(await readFile(join(root, 'tasdiq/code.ts'), 'utf8')).toBe('old code');
+        expect(await readFile(join(root, 'tasdiq.project.json'), 'utf8')).toBe(
           'unchanged manifest',
         );
       } finally {
@@ -575,24 +575,24 @@ it.each(['changed', 'unchanged'])(
   async (kind) => {
     const root = await createDirectory();
     const manifest = kind === 'changed' ? 'new manifest' : 'old manifest';
-    await writeFile(join(root, 'attest.project.json'), 'old manifest');
-    await writeFile(join(root, 'attest/code.ts'), 'old code');
+    await writeFile(join(root, 'tasdiq.project.json'), 'old manifest');
+    await writeFile(join(root, 'tasdiq/code.ts'), 'old code');
 
     const before: CloudLink = {
-      schema: 'attest.cloud-link.v1',
+      schema: 'tasdiq.cloud-link.v1',
       base_url: 'https://cloud.example',
       project_id: 'project-1',
       revision_id: 'revision-1',
       file_hashes: {
-        'attest.project.json': hash('old manifest'),
-        'attest/code.ts': hash('old code'),
+        'tasdiq.project.json': hash('old manifest'),
+        'tasdiq/code.ts': hash('old code'),
       },
     };
 
     const after: CloudLink = {
       ...before,
       revision_id: 'revision-2',
-      file_hashes: { 'attest.project.json': hash(manifest), 'attest/code.ts': hash('new code') },
+      file_hashes: { 'tasdiq.project.json': hash(manifest), 'tasdiq/code.ts': hash('new code') },
     };
 
     await Effect.runPromiseExit(writeCloudLink(root, before)).then(valueFromExit);
@@ -604,11 +604,11 @@ it.each(['changed', 'unchanged'])(
         prepareTransaction(
           root,
           [
-            { type: 'write', path: 'attest/code.ts', contents: 'new code' },
-            { type: 'write', path: 'attest.project.json', contents: manifest },
+            { type: 'write', path: 'tasdiq/code.ts', contents: 'new code' },
+            { type: 'write', path: 'tasdiq.project.json', contents: manifest },
           ],
           {
-            completion: { path: '.attest/cloud.json', contents: serializeCloudLink(after) },
+            completion: { path: '.tasdiq/cloud.json', contents: serializeCloudLink(after) },
           },
         ),
       ).then((exit) => valueFromExit(exit));
@@ -629,15 +629,15 @@ it.each(['changed', 'unchanged'])(
         { action: 'completed_commit', transactionId: transaction.journal.transaction_id },
       ]);
       expect(await Effect.runPromiseExit(readCloudLink(root)).then(valueFromExit)).toEqual(after);
-      expect(await readFile(join(root, 'attest/code.ts'), 'utf8')).toBe('new code');
+      expect(await readFile(join(root, 'tasdiq/code.ts'), 'utf8')).toBe('new code');
       expect(
         await Effect.runPromiseExit(
           planPullChanges(root, after.file_hashes, {
-            'attest.project.json': manifest,
-            'attest/code.ts': 'third revision',
+            'tasdiq.project.json': manifest,
+            'tasdiq/code.ts': 'third revision',
           }),
         ).then(valueFromExit),
-      ).toContainEqual({ type: 'write', path: 'attest/code.ts', contents: 'third revision' });
+      ).toContainEqual({ type: 'write', path: 'tasdiq/code.ts', contents: 'third revision' });
     } finally {
       await lock.release();
     }

@@ -1,16 +1,16 @@
 import { sql, type Kysely } from 'kysely';
-import { EVAL_RUN_SCHEMA_ID, parseWithSchemaSync, stripStruct } from '@attest/contracts';
+import { EVAL_RUN_SCHEMA_ID, parseWithSchemaSync, stripStruct } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import * as Effect from 'effect/Effect';
 import { readStore, decodeStore, storeDecode } from './store-effect.js';
-import { canonicalTime, activityBounds } from '@attest/core/records';
+import { canonicalTime, activityBounds } from '@tasdiq/core/records';
 import {
   ACTIVITY_SLICE_LIMIT,
   bucketActivity,
   caseCell,
   summarizeEvalSlices,
   toEvalSlice,
-} from '@attest/core/analytics';
+} from '@tasdiq/core/analytics';
 import {
   StoreError,
   parsePageLimit,
@@ -19,7 +19,7 @@ import {
   type EvalSlice,
   type EvalCaseWindow,
   type CaseHistoryPage,
-} from '@attest/core';
+} from '@tasdiq/core';
 import type { CasesTable, Database, SuiteTotalsTable, RunsTable } from '../schema.js';
 import { selectRunRow } from './row-mapping.js';
 

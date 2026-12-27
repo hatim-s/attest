@@ -1,5 +1,5 @@
-import { parseWithSchema } from '@attest/contracts';
-import { StoreError, type StoreErrorCode } from '@attest/core';
+import { parseWithSchema } from '@tasdiq/contracts';
+import { StoreError, type StoreErrorCode } from '@tasdiq/core';
 import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
 import * as Schema from 'effect/Schema';

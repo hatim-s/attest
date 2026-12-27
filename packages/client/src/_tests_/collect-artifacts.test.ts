@@ -15,7 +15,7 @@ afterEach(async () => {
 });
 
 const workspaceWith = async (files: Record<string, string | Buffer>): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-client-collect-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-client-collect-'));
 
   directories.push(root);
 

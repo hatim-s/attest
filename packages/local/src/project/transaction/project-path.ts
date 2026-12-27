@@ -10,7 +10,7 @@ const PROBLEM_MESSAGES: Readonly<Record<ContainedPathProblem, string>> = {
   wrong_destination_type: 'Transaction destination is not a regular file.',
 };
 
-/** Confines authored transaction writes to the manifest and attest resource directory. */
+/** Confines authored transaction writes to the manifest and tasdiq resource directory. */
 const resolveSafeProjectPath = Effect.fn('resolveSafeProjectPath')(function* (
   root: string,
   path: string,
@@ -18,7 +18,7 @@ const resolveSafeProjectPath = Effect.fn('resolveSafeProjectPath')(function* (
   const problem = (kind: ContainedPathProblem): ProjectTransactionError =>
     new ProjectTransactionError('project_invalid', PROBLEM_MESSAGES[kind], { file: path });
 
-  if (path !== 'attest.project.json' && !path.startsWith('attest/'))
+  if (path !== 'tasdiq.project.json' && !path.startsWith('tasdiq/'))
     return yield* Effect.fail(problem('invalid'));
 
   return yield* resolveContainedPath(root, path, { expect: 'file', problem });

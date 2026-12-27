@@ -1,4 +1,4 @@
-import { tryOwned, type AgentRequest } from '@attest/contracts';
+import { tryOwned, type AgentRequest } from '@tasdiq/contracts';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';

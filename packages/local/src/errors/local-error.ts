@@ -1,4 +1,4 @@
-import { AttestError, isJsonObject, type JsonValue } from '@attest/contracts';
+import { TasdiqError, isJsonObject, type JsonValue } from '@tasdiq/contracts';
 
 type LocalErrorCode =
   | 'cancelled'
@@ -64,7 +64,7 @@ const detailsWithFile = ({ details, file }: LocalErrorOptions = {}): JsonValue |
 };
 
 /** Carries safe local-operation failure details without assigning CLI exit behavior. */
-class LocalError extends AttestError {
+class LocalError extends TasdiqError {
   readonly code: LocalErrorCode;
   readonly details: JsonValue | undefined;
   readonly hint: string | undefined;

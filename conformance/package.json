@@ -1,5 +1,5 @@
 {
-  "name": "@attest/conformance",
+  "name": "@tasdiq/conformance",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -9,7 +9,7 @@
     "typecheck": "effect-tsgo tsc@7.0.2 --noEmit"
   },
   "devDependencies": {
-    "@attest/contracts": "workspace:*",
+    "@tasdiq/contracts": "workspace:*",
     "fast-check": "^4",
     "effect": "4.1.2"
   }

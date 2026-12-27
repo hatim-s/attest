@@ -15,7 +15,7 @@ import {
 } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { parseAgentCompletion, type AgentCompletion } from '@attest/contracts';
+import { parseAgentCompletion, type AgentCompletion } from '@tasdiq/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
 import { parseJson } from '../../internal/json-value.js';
@@ -63,7 +63,7 @@ type Entry = {
   detach: () => void;
 };
 
-const COMPLETION_PATH = /^\/attest\/completions\/(?<runId>[^/]+)\/(?<caseId>[^/]+)$/u;
+const COMPLETION_PATH = /^\/tasdiq\/completions\/(?<runId>[^/]+)\/(?<caseId>[^/]+)$/u;
 
 /** Bounds slow or stalled posts; a completion body arrives in one request. */
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -535,7 +535,7 @@ const createLoopbackCompletionReceiver = Effect.fn('callback.makeReceiver')(func
             );
 
           return {
-            url: `${started.success.base}/attest/completions/${encodeURIComponent(runId)}/${encodeURIComponent(caseId)}`,
+            url: `${started.success.base}/tasdiq/completions/${encodeURIComponent(runId)}/${encodeURIComponent(caseId)}`,
             token,
             completion: Deferred.await(completion),
             release,

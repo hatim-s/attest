@@ -18,7 +18,7 @@ process.stdin.on('end', () => {
   if (mode === 'redact') result.rationale = process.env.METRIC_SECRET;
 
   if (mode === 'ambient')
-    result.rationale = process.env.ATTEST_METRIC_AMBIENT_SECRET ?? 'ambient-absent';
+    result.rationale = process.env.TASDIQ_METRIC_AMBIENT_SECRET ?? 'ambient-absent';
 
   process.stdout.write(JSON.stringify(result));
 });

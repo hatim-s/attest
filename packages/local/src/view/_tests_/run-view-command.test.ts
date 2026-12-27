@@ -5,14 +5,14 @@ import * as Exit from 'effect/Exit';
 import { StoreCleanup } from '../../store/internal/store-effect.js';
 import { valueFromExit } from '../../internal/effect-exit.js';
 import * as Effect from 'effect/Effect';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createServer, type AddressInfo } from 'node:net';
 import { Kysely } from 'kysely';
 
-import { projectListSchema } from '@attest/api/contract';
+import { projectListSchema } from '@tasdiq/api/contract';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { LocalError } from '../../errors/index.js';
@@ -44,7 +44,7 @@ afterEach(async () => {
 
 describe('runViewCommand', () => {
   it('serves the working directory as one project and closes gracefully when aborted', async () => {
-    const directory = await projectDirectory('attest-view-command-');
+    const directory = await projectDirectory('tasdiq-view-command-');
     const abortController = new AbortController();
 
     const server = await Effect.runPromiseExit(
@@ -76,7 +76,7 @@ describe('runViewCommand', () => {
   });
 
   it('closes the listener when aborted during a pending readiness callback', async () => {
-    const directory = await projectDirectory('attest-view-ready-abort-');
+    const directory = await projectDirectory('tasdiq-view-ready-abort-');
     const controller = new AbortController();
     let origin = '';
 
@@ -101,10 +101,10 @@ describe('runViewCommand', () => {
 
   it.each([
     [undefined, true],
-    ['.attest/runs.db', true],
+    ['.tasdiq/runs.db', true],
     ['elsewhere/runs.db', false],
   ])('with --store %s, offers run control: %s', async (storePath, control) => {
-    const directory = await projectDirectory('attest-view-control-');
+    const directory = await projectDirectory('tasdiq-view-control-');
     const abortController = new AbortController();
     let dashboard = '';
 
@@ -126,12 +126,12 @@ describe('runViewCommand', () => {
       }),
     ).then(valueFromExit);
 
-    // Runs the CLI starts are recorded in `.attest/runs.db`, so only that store can show them.
+    // Runs the CLI starts are recorded in `.tasdiq/runs.db`, so only that store can show them.
     expect(/"capabilities":\{"control":(true|false)\}/.exec(dashboard)?.[1]).toBe(String(control));
   });
 
   it('creates no store outside a project or at a missing explicit path', async () => {
-    const directory = await temporaryDirectory('attest-view-no-project-');
+    const directory = await temporaryDirectory('tasdiq-view-no-project-');
 
     const open = (storePath?: string) =>
       Effect.runPromiseExit(
@@ -144,7 +144,7 @@ describe('runViewCommand', () => {
   });
 
   it('rejects a malformed registry before the server starts', async () => {
-    const home = await temporaryDirectory('attest-view-home-');
+    const home = await temporaryDirectory('tasdiq-view-home-');
     const registryPath = join(home, 'projects.json');
     await writeFile(registryPath, '{', { mode: 0o600 });
     const abortController = new AbortController();
@@ -166,7 +166,7 @@ describe('runViewCommand', () => {
     expect(started).toBe(false);
   });
   it('closes the listener and preserves an onReady failure', async () => {
-    const directory = await projectDirectory('attest-view-onready-');
+    const directory = await projectDirectory('tasdiq-view-onready-');
     const primary = new Error('onReady failed');
     let origin = '';
     await expect(
@@ -185,7 +185,7 @@ describe('runViewCommand', () => {
   });
 
   it('keeps an embedder LocalError from onReady as the typed failure', async () => {
-    const directory = await projectDirectory('attest-view-onready-local-');
+    const directory = await projectDirectory('tasdiq-view-onready-local-');
     const primary = new LocalError('project_changed', 'Embedder refused the dashboard.');
 
     const exit = await Effect.runPromiseExit(
@@ -200,7 +200,7 @@ describe('runViewCommand', () => {
   });
 
   it('chooses a free port when the default is busy', async () => {
-    const directory = await projectDirectory('attest-view-fallback-');
+    const directory = await projectDirectory('tasdiq-view-fallback-');
     const blocker = createServer();
     await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));
     onTestFinished(() => new Promise<void>((resolve) => blocker.close(() => resolve())));
@@ -232,7 +232,7 @@ describe('runViewCommand', () => {
   });
 
   it('preserves a listen failure and its store release diagnostic', async () => {
-    const directory = await projectDirectory('attest-view-listen-');
+    const directory = await projectDirectory('tasdiq-view-listen-');
     const blocker = createServer();
     await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));
     // SAFETY: A completed TCP listen on a loopback host returns AddressInfo, never a pipe path.
@@ -282,7 +282,7 @@ describe('runViewCommand', () => {
 });
 
 it('native interruption closes the listener before the view owner returns', async () => {
-  const directory = await projectDirectory('attest-view-interrupt-');
+  const directory = await projectDirectory('tasdiq-view-interrupt-');
   let origin = '';
   let enter = () => {};
 
@@ -311,7 +311,7 @@ it('native interruption closes the listener before the view owner returns', asyn
 });
 
 it('retains readiness failure even when the callback already closed the server', async () => {
-  const directory = await projectDirectory('attest-view-closed-ready-');
+  const directory = await projectDirectory('tasdiq-view-closed-ready-');
   const primary = new Error('readiness failed after close');
   await expect(
     Effect.runPromiseExit(

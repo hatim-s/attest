@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { parseWithSchema, artifactPathSchema, type InlineArtifact } from '@attest/contracts';
+import { parseWithSchema, artifactPathSchema, type InlineArtifact } from '@tasdiq/contracts';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 

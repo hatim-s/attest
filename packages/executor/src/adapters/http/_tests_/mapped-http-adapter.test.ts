@@ -8,7 +8,7 @@ import {
   AGENT_RESOURCE_SCHEMA_ID,
   type AgentRequest,
   type JsonValue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -132,7 +132,7 @@ describe('mapped HTTP adapter', () => {
     expect(result.warnings).toContainEqual(
       expect.objectContaining({
         code: 'invalid_trace',
-        message: 'Dropped an OTLP trace. Expected an attest.trace document.',
+        message: 'Dropped an OTLP trace. Expected an tasdiq.trace document.',
       }),
     );
   });
@@ -189,7 +189,7 @@ describe('mapped HTTP adapter', () => {
       response.end(
         JSON.stringify({
           error: { message: `declined ${secret}`, code: `CODE_${secret}` },
-          trace: { schema: 'attest.trace', trace_id: secret, spans: [] },
+          trace: { schema: 'tasdiq.trace', trace_id: secret, spans: [] },
         }),
       );
     });

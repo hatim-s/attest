@@ -7,7 +7,7 @@ import {
   parseMetricResult,
   parseTrace,
   traceSchema,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 

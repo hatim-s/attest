@@ -15,7 +15,7 @@ import {
   AGENT_RESOURCE_SCHEMA_ID,
   type AgentRequest,
   type WebSocketAttemptEvidence,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -194,7 +194,7 @@ describe('WebSocket adapter', () => {
     let observedAuthorization: string | undefined;
 
     const fixture = await startTestWebSocketServer({
-      subprotocol: 'attest-json',
+      subprotocol: 'tasdiq-json',
       onConnection: (_peer, upgrade) => {
         observedAuthorization = upgrade.headers.authorization;
       },
@@ -218,7 +218,7 @@ describe('WebSocket adapter', () => {
               request_id: message.request_id,
               ack: true,
               result: message.request.input,
-              trace: { schema: 'attest.trace', spans: [] },
+              trace: { schema: 'tasdiq.trace', spans: [] },
               secret: 'transport-secret',
             }),
           delay,
@@ -232,7 +232,7 @@ describe('WebSocket adapter', () => {
       transport: {
         ...agent(fixture.url).transport,
         headers: { Authorization: { from_env: 'AGENT_TOKEN' } },
-        subprotocol: 'attest-json',
+        subprotocol: 'tasdiq-json',
       },
       redaction: { event_pointers: ['/secret'] },
     });

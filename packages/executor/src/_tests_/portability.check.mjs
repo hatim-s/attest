@@ -5,7 +5,7 @@ import * as Effect from 'effect/Effect';
 import { invokeAgent, justBashIsolation } from '../../dist/index.js';
 
 const request = {
-  protocol: 'attest.agent-invocation',
+  protocol: 'tasdiq.agent-invocation',
   run_id: 'run',
   case_id: 'case',
   input: 'hello',
@@ -15,7 +15,7 @@ const options = { timeoutMs: 5000, outputCapBytes: 4096, env: {}, retries: 0 };
 
 test('executes a child with the current host runtime and validates its envelope', async () => {
   const script =
-    'process.stdout.write(JSON.stringify({protocol:"attest.agent-invocation",output:"ok"}))';
+    'process.stdout.write(JSON.stringify({protocol:"tasdiq.agent-invocation",output:"ok"}))';
 
   const result = await Effect.runPromise(
     invokeAgent(
@@ -33,7 +33,7 @@ test('invokes an HTTP agent with bounded response parsing', async () => {
   const server = createServer((req, res) => {
     req.resume();
     res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ protocol: 'attest.agent-invocation', output: 'ok' }));
+    res.end(JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: 'ok' }));
   });
 
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

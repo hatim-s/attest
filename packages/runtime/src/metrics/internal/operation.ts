@@ -10,7 +10,7 @@ import {
   retainReleaseCause,
   withCancellationOwner,
   withReleaseOutcome,
-} from '@attest/executor/lifecycle';
+} from '@tasdiq/executor/lifecycle';
 
 import { MetricOperationError } from '../errors.js';
 
@@ -20,7 +20,7 @@ const CLEANUP_TIMEOUT_MS = 5_000;
 class MetricCleanupDiagnostics extends Context.Service<
   MetricCleanupDiagnostics,
   { cause: Cause.Cause<unknown> }
->()('attest/MetricCleanupDiagnostics') {}
+>()('tasdiq/MetricCleanupDiagnostics') {}
 
 /** Reports release failure after success, retaining the completed operation's evidence. */
 class MetricCleanupError<A = unknown> extends Data.TaggedError('MetricCleanupError')<{
@@ -60,7 +60,7 @@ const foreign = <A>(operation: (signal: AbortSignal) => PromiseLike<A>) =>
 class MetricOperationEvidence extends Context.Service<
   MetricOperationEvidence,
   { exit: Exit.Exit<unknown, Error> }
->()('attest/MetricOperationEvidence') {}
+>()('tasdiq/MetricOperationEvidence') {}
 
 /** Checks direct and joined-operation cleanup before a shared judge call may be retried. */
 const hasMetricCleanupFailure = (cause: Cause.Cause<unknown>): boolean =>

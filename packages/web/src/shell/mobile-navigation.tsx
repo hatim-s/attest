@@ -26,7 +26,7 @@ const MobileNavigation = ({ children, onClose, wordmark }: MobileNavigationProps
       dialog?.close();
 
       if (!breakpoint.matches) {
-        const wordmark = document.querySelector<HTMLElement>('.attest-sidebar .attest-wordmark');
+        const wordmark = document.querySelector<HTMLElement>('.tasdiq-sidebar .tasdiq-wordmark');
 
         if (wordmark) {
           const clearRestoredFocus = () => {
@@ -49,7 +49,7 @@ const MobileNavigation = ({ children, onClose, wordmark }: MobileNavigationProps
   return (
     <dialog
       ref={dialogRef}
-      className="attest-mobile-dialog"
+      className="tasdiq-mobile-dialog"
       aria-label="Navigation"
       onCancel={(event) => {
         event.preventDefault();
@@ -59,8 +59,8 @@ const MobileNavigation = ({ children, onClose, wordmark }: MobileNavigationProps
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="attest-mobile-panel">
-        <div className="attest-side-head">
+      <div className="tasdiq-mobile-panel">
+        <div className="tasdiq-side-head">
           {wordmark}
           <button type="button" onClick={onClose} aria-label="Close navigation">
             Close

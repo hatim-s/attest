@@ -1,14 +1,14 @@
 import { run as runEffect, openFixture } from './store-fixture.js';
 import * as Effect from 'effect/Effect';
 import { valueFromExit } from '../../internal/effect-exit.js';
-import { stripStruct } from '@attest/contracts';
-import { parseWithSchemaSync } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
+import { parseWithSchemaSync } from '@tasdiq/contracts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import * as Schema from 'effect/Schema';
-import type { AttestStore } from '@attest/core';
+import type { TasdiqStore } from '@tasdiq/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { openSqliteHandle } from '../internal/open-sqlite-handle.js';
@@ -17,8 +17,8 @@ const stores: { close(): Promise<void> }[] = [];
 
 const directories: string[] = [];
 
-const openTemporaryStore = async (): Promise<{ path: string; store: AttestStore }> => {
-  const directory = await mkdtemp(join(tmpdir(), 'attest-cache-'));
+const openTemporaryStore = async (): Promise<{ path: string; store: TasdiqStore }> => {
+  const directory = await mkdtemp(join(tmpdir(), 'tasdiq-cache-'));
   const path = join(directory, 'runs.db');
   const fixture = await openFixture(path);
   const store = fixture.store;

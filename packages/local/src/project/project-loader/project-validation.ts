@@ -4,8 +4,8 @@ import {
   projectResourcesSchema,
   toJsonPointer,
   type ProjectResources,
-} from '@attest/contracts';
-import { expandTestCases, missingTurnWriter } from '@attest/core';
+} from '@tasdiq/contracts';
+import { expandTestCases, missingTurnWriter } from '@tasdiq/core';
 
 import { PROJECT_MANIFEST_FILE } from '../discover-project.js';
 import type { ProjectDiagnostic } from '../project-errors.js';
@@ -125,8 +125,8 @@ const findMissingProjectTurnWriter = (project: ProjectResources) => {
           ...issue,
           source:
             source.kind === 'dataset'
-              ? `attest/datasets/${source.dataset_id}.jsonl`
-              : `attest/tests/${test.id}.json`,
+              ? `tasdiq/datasets/${source.dataset_id}.jsonl`
+              : `tasdiq/tests/${test.id}.json`,
         };
     }
   }

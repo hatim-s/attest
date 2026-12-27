@@ -1,14 +1,14 @@
 # Callbacks
 
-Use a callback when one answer takes longer than an HTTP request should stay open. Attest sends the case to your
-service, your service answers `202` at once, and later it posts the result to an address that Attest gave it. The
+Use a callback when one answer takes longer than an HTTP request should stay open. Tasdiq sends the case to your
+service, your service answers `202` at once, and later it posts the result to an address that Tasdiq gave it. The
 result can include a trace and the files that the agent wrote.
 
-If you do not have such a service yet, [`@attest/client`](./attest-client.md) has one you can use.
+If you do not have such a service yet, [`@tasdiq/client`](./tasdiq-client.md) has one you can use.
 
 ## Example
 
-This service waits one second, and then posts an answer with one file inline and one file that Attest must fetch:
+This service waits one second, and then posts an answer with one file inline and one file that Tasdiq must fetch:
 
 ```sh
 cat > agent-server.mjs <<'EOF'
@@ -34,7 +34,7 @@ const server = createServer(async (request, response) => {
           'content-type': 'application/json',
         },
         body: JSON.stringify({
-          protocol: 'attest.agent-completion',
+          protocol: 'tasdiq.agent-completion',
           run_id: invocation.run_id,
           case_id: invocation.case_id,
           output: 'Wrote src/answer.ts',
@@ -61,7 +61,7 @@ EOF
 
 cat > agent.json <<'EOF'
 {
-  "schema": "attest.agent",
+  "schema": "tasdiq.agent",
   "id": "async-coder",
   "name": "Async coder",
   "transport": {
@@ -78,19 +78,19 @@ EOF
 
 node agent-server.mjs &
 sleep 1
-attest agent import ./agent.json --type json --as async-coder
-attest agent test async-coder --input 'write answer.ts' --output json
+tasdiq agent import ./agent.json --type json --as async-coder
+tasdiq agent test async-coder --input 'write answer.ts' --output json
 kill $!
 ```
 
-`response.artifacts` in the output has both files. Attest fetched `notes.md` from `/artifacts/notes-1`.
+`response.artifacts` in the output has both files. Tasdiq fetched `notes.md` from `/artifacts/notes-1`.
 
 ## Use flags instead of a file
 
 This writes the same agent without the `retry` block:
 
 ```sh
-attest agent add async-coder-2 \
+tasdiq agent add async-coder-2 \
   --callback-trigger-url http://127.0.0.1:8790/runs \
   --callback-artifact-url 'http://127.0.0.1:8790/artifacts/{{artifact_id}}' \
   --idempotency-header Idempotency-Key --timeout 10m
@@ -112,12 +112,12 @@ There is no flag for retries. Set [`retry`](../cli/agents.md#the-agent-file) in 
 
 The [agent contract](../specs/agent-contract.md#callback-transport) defines both messages.
 
-1. Attest registers a callback for the case, then sends the request envelope plus
+1. Tasdiq registers a callback for the case, then sends the request envelope plus
    `callback: { "url", "token" }` to `trigger`. Any `2xx` is accepted. A `3xx` or `4xx` ends the
    case as an `http_status` invocation error. A `5xx`, `408` or `429` is retried within
-   `retry.retries`, but only when `idempotency_header` is set: Attest then sends the same
+   `retry.retries`, but only when `idempotency_header` is set: Tasdiq then sends the same
    SHA-256 key of the run and case ids on every try, so your service can drop a duplicate.
-   Attest does not retry when it cannot tell whether your service got the request, for example
+   Tasdiq does not retry when it cannot tell whether your service got the request, for example
    after a timeout or a dropped connection.
 2. Your service posts the completion to `callback.url` with `Authorization: Bearer <token>` and
    `Content-Type: application/json`. The receiver answers:
@@ -134,7 +134,7 @@ The [agent contract](../specs/agent-contract.md#callback-transport) defines both
 
    Retry a post on network errors and `5xx`. Do not retry `4xx`.
 
-3. Attest fetches reference artifacts through `artifact_fetch` and a `trace_ref` through
+3. Tasdiq fetches reference artifacts through `artifact_fetch` and a `trace_ref` through
    `trace_fetch`, enforces the artifact caps, and records an ordinary response envelope with
    inline artifacts only. Text that decodes as UTF-8 is stored with `encoding: "utf8"`; anything
    else is stored as base64.
@@ -145,7 +145,7 @@ Metrics then see the artifacts in the metric request. A command metric reads the
 ## Security and limits
 
 - The token is 32 random bytes, valid for one accepted completion, compared in constant time, and
-  never logged. Attest hides it from stored evidence.
+  never logged. Tasdiq hides it from stored evidence.
 - The local receiver binds `127.0.0.1` only. It listens while at least one case is waiting and
   stops otherwise.
 - The trigger carries the token and the agent sends it back to `receiver.public_url`, so both
@@ -164,7 +164,7 @@ Metrics then see the artifacts in the metric request. A command metric reads the
 `timeouts.attempt_ms` (default 60 seconds) bounds the whole case: trigger, the wait for the
 completion, and the fetches. Raise it for long agent turns. When it passes the case is a `timeout`
 invocation error; Ctrl-C makes it `cancelled`. Either way the registration is released, so a late
-post gets `404`. Attest cannot stop the remote work; your service should time out on its own.
+post gets `404`. Tasdiq cannot stop the remote work; your service should time out on its own.
 
 See [Agent transport failures](../reference/errors.md#agent-transport-failures) for the
 `details.invocation_code` values.

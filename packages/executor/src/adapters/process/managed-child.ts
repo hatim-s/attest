@@ -5,7 +5,7 @@ import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import * as Option from 'effect/Option';
 import { ProcessCleanupError, ProcessConfirmationError } from './process-cleanup.js';
-import type { AgentRequest } from '@attest/contracts';
+import type { AgentRequest } from '@tasdiq/contracts';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { Readable } from 'node:stream';
 

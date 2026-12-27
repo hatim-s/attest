@@ -1,6 +1,6 @@
 import { createLock } from './internal/promise-lock.js';
-import { canonicalTime } from '@attest/core/records';
-import { parseWithSchemaSync, type RunFailureReason } from '@attest/contracts';
+import { canonicalTime } from '@tasdiq/core/records';
+import { parseWithSchemaSync, type RunFailureReason } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -25,14 +25,14 @@ import {
   isMetricError,
   type PageQuery,
   StoreError,
-  type AttestStore,
+  type TasdiqStore,
   type CaseSummary,
   type RunIdentity,
   type RunMetadata,
   type RunRecord,
   type RunStatus,
   type RunStore,
-} from '@attest/core';
+} from '@tasdiq/core';
 
 import {
   seedSuiteTotals,
@@ -745,7 +745,7 @@ const acquireStore = (path: string, owner: StoreScope, mode: 'write' | 'readonly
   });
 
 /** Opens one shared run/cache handle per resolved path in the explicit owner. */
-const openStore = (path: string, owner: StoreScope): Effect.Effect<AttestStore, StoreError> => {
+const openStore = (path: string, owner: StoreScope): Effect.Effect<TasdiqStore, StoreError> => {
   const resolvedPath = resolve(path);
   const lock = migrationLocks.get(resolvedPath) ?? Semaphore.makeUnsafe(1);
   migrationLocks.set(resolvedPath, lock);

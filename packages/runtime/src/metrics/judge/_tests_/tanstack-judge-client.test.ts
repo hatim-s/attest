@@ -1,7 +1,7 @@
-import { valueFromExit } from '@attest/executor/lifecycle';
+import { valueFromExit } from '@tasdiq/executor/lifecycle';
 import { foreign } from '../../internal/operation.js';
 import * as Effect from 'effect/Effect';
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 import { StandardSchemaValidationError } from '@tanstack/ai';
 import { describe, expect, it, vi } from 'vitest';
 

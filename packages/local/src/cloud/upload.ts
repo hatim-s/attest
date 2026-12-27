@@ -1,7 +1,7 @@
 import { reportRunHistory, type RunHistoryNotice } from '../run/reconcile-interrupted-runs.js';
 import * as Effect from 'effect/Effect';
-import { LATEST_RUN } from '@attest/contracts';
-import { createBundle } from '@attest/core';
+import { LATEST_RUN } from '@tasdiq/contracts';
+import { createBundle } from '@tasdiq/core';
 import { withReadonlyRunStore } from '../commands/run-store/readonly-run-store.js';
 import { missingRun, resolveRun } from '../commands/run-store/resolve-run.js';
 import { LocalError } from '../errors/local-error.js';

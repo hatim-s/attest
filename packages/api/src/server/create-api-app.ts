@@ -4,7 +4,7 @@ import {
   type ProjectCatalog,
   type RunControl,
   type RunSource,
-} from '@attest/core';
+} from '@tasdiq/core';
 import * as Effect from 'effect/Effect';
 import { Hono } from 'hono';
 
@@ -26,7 +26,7 @@ import {
 import { parseInput, parseJsonBody, toErrorEnvelope, readExitValue } from './error-response.js';
 import { readOverviews } from './read-overviews.js';
 
-/** `control` is present only on hosts that can start and cancel runs, such as `attest web`. */
+/** `control` is present only on hosts that can start and cancel runs, such as `tasdiq web`. */
 type ApiAppDeps = { catalog: ProjectCatalog; control?: RunControl };
 
 type ProjectScope = { Variables: { source: RunSource } };

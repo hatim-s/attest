@@ -31,7 +31,7 @@ type MetricPreset = typeof metricPresetSchema.Type;
 
 type MetricPresetId = typeof metricPresetIdSchema.Type;
 
-/** Built-in metric starting points shown by `attest metric add`. */
+/** Built-in metric starting points shown by `tasdiq metric add`. */
 const METRIC_PRESETS = [
   {
     schema: METRIC_PRESET_SCHEMA_ID,

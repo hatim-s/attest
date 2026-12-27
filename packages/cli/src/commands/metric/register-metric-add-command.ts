@@ -4,7 +4,7 @@ import {
   metricPresetIdSchema,
   spanKindSchema,
   spanStatusSchema,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import { Option, type Command } from 'commander';
 
 import { setMutationHelp } from '../../help/command-help.js';
@@ -166,9 +166,9 @@ const registerMetricAddCommand = (metric: Command, context: CommandContext): voi
 
   setMutationHelp(add, {
     examples: [
-      'attest metric add exact --preset output-equals',
-      'attest metric add safe --assert-json \'{"not":{"tool_calls":{"status":"error"}}}\'',
-      'attest metric add --from-json ./metric-add.json --output json',
+      'tasdiq metric add exact --preset output-equals',
+      'tasdiq metric add safe --assert-json \'{"not":{"tool_calls":{"status":"error"}}}\'',
+      'tasdiq metric add --from-json ./metric-add.json --output json',
     ],
     presets: METRIC_PRESETS,
   });

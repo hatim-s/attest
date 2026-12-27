@@ -1,4 +1,4 @@
-import type { RunStatus } from '@attest/core/records';
+import type { RunStatus } from '@tasdiq/core/records';
 import { StatusMark, type StatusTone } from './status-mark.js';
 
 const LIFECYCLE = {
@@ -17,7 +17,7 @@ const RunLifecycle = ({ status }: { status: RunStatus }) => {
   const { word, tone } = LIFECYCLE[status];
 
   return (
-    <span className="attest-status" data-tone={tone}>
+    <span className="tasdiq-status" data-tone={tone}>
       <StatusMark tone={tone} />
       {word}
     </span>

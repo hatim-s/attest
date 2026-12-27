@@ -36,14 +36,14 @@ or `undefined` for a deleted, unavailable or unauthorized target. Do not fetch p
 row. Context belongs in the tooltip/accessibility name, e.g. eval name and run identity.
 A recent is scoped by source, project and eval where selected, excludes the open page,
 and distinguishes every run/case combination. Storage retains at most twenty identities
-across all contexts under `attest-recents`. Context and availability filtering precede the four-row display cap. Names, URLs, timestamps, payloads and auth never
+across all contexts under `tasdiq-recents`. Context and availability filtering precede the four-row display cap. Names, URLs, timestamps, payloads and auth never
 enter this store. Each read bounds the outer payload and isolates malformed entries, preserving valid ones.
 Recording merges fresh storage with session history before promoting the current target.
 Blocked storage retains session history. This reduces stale-tab overwrites; localStorage
 provides no atomic transaction for simultaneous cross-tab writes.
 
-Theme cycles system/light/dark, persists under `attest-theme`, and applies `data-theme`
-to `.attest-compact` only. CSS media queries keep system mode live as OS settings change.
+Theme cycles system/light/dark, persists under `tasdiq-theme`, and applies `data-theme`
+to `.tasdiq-compact` only. CSS media queries keep system mode live as OS settings change.
 The document-level `t` shortcut works with body focus and skips editors/modifiers/composition and repeats.
 Mobile navigation uses native `dialog.showModal()` for focus trapping/background isolation,
 Escape, close and backdrop dismissal, scroll locking and opener focus restoration.
@@ -51,7 +51,7 @@ At widths above 960px, the drawer closes and focus moves to the visible sidebar 
 
 ## Chart tokens
 
-Charts are SVG styled with these tokens from CSS inside **`.attest-compact`**, so they follow the
+Charts are SVG styled with these tokens from CSS inside **`.tasdiq-compact`**, so they follow the
 shell theme, including the OS media query in system mode. No root token mutation is included.
 
 Approved tokens include `--bg`, `--text`, `--ink`, `--muted`, `--line`, `--line-2`, `--panel`,

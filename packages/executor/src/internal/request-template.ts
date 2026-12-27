@@ -9,7 +9,7 @@ import {
   type AgentRequest,
   type JsonValue,
   type RequestPlaceholder,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { AgentInvocationError } from '../errors.js';
 import { parseJson } from './json-value.js';

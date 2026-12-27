@@ -4,7 +4,7 @@ import {
   parseWithSchema,
   type JsonValue,
   type MetricResource,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 

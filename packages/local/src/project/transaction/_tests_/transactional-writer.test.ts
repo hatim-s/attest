@@ -33,7 +33,7 @@ const temporaryDirectories: string[] = [];
 
 /** Creates one isolated project for transactional mutation tests. */
 const createProject = async (): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), 'attest-transaction-writer-'));
+  const root = await mkdtemp(join(tmpdir(), 'tasdiq-transaction-writer-'));
   temporaryDirectories.push(root);
   await writeFixtureProject(root);
 
@@ -137,7 +137,7 @@ describe('transactional project writer', () => {
     ).then((exit) => valueFromExit(exit));
 
     expectSnapshotsEqual(await snapshotProjectFiles(dryRoot), before);
-    await expect(stat(join(dryRoot, '.attest'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(stat(join(dryRoot, '.tasdiq'))).rejects.toMatchObject({ code: 'ENOENT' });
     expect(preview.committed).toBe(false);
     expect(committed.committed).toBe(true);
     expect(preview.diff).toEqual(committed.diff);
@@ -172,10 +172,10 @@ describe('transactional project writer', () => {
       code: 'project_changed',
       details: { current_hash: loaded.projectHash, expected_hash: '0'.repeat(64) },
     });
-    // Taking the lock creates `.attest`, which git must ignore. Nothing else may change.
+    // Taking the lock creates `.tasdiq`, which git must ignore. Nothing else may change.
     expectSnapshotsEqual(
       await snapshotProjectFiles(root),
-      new Map([['.attest/.gitignore', Buffer.from('*\n')], ...before]),
+      new Map([['.tasdiq/.gitignore', Buffer.from('*\n')], ...before]),
     );
   });
 
@@ -247,8 +247,8 @@ describe('transactional project writer', () => {
       valueFromExit(exit),
     );
 
-    const agentBytes = await readFile(join(root, 'attest/agents/support.json'), 'utf8');
-    const metricBytes = await readFile(join(root, 'attest/metrics/correct.json'), 'utf8');
+    const agentBytes = await readFile(join(root, 'tasdiq/agents/support.json'), 'utf8');
+    const metricBytes = await readFile(join(root, 'tasdiq/metrics/correct.json'), 'utf8');
 
     expect(verified.projectHash).toBe(result.projectHashAfter);
     expect(verified.agents[0]?.name).toBe('Updated support');
@@ -444,7 +444,7 @@ describe('transactional project writer', () => {
       valueFromExit(exit),
     );
 
-    const externalBytes = '{"authored":"outside-attest"}\n';
+    const externalBytes = '{"authored":"outside-tasdiq"}\n';
 
     try {
       await interruptAfterFirstPublish(root, prepared);

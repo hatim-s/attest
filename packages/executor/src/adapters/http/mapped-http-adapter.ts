@@ -8,7 +8,7 @@ import {
   tryOwned,
   type AgentRequest,
   type AgentResource,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import {
@@ -49,7 +49,7 @@ type MappedHttpInvokeOptions = {
   deadlineSignal?: AbortSignal;
 };
 
-/** Invokes a direct or polling mapped HTTP resource as one bounded Attest attempt. */
+/** Invokes a direct or polling mapped HTTP resource as one bounded Tasdiq attempt. */
 const invokeMappedHttpAgent = Effect.fn('http.invokeMapped')(function* (
   agent: HttpAgentResource,
   request: AgentRequest,
@@ -148,7 +148,7 @@ const invokeMappedHttpAgent = Effect.fn('http.invokeMapped')(function* (
           if (
             agent.transport.extraction.trace_pointer === undefined &&
             isJsonObject(trace) &&
-            trace.schema !== 'attest.trace'
+            trace.schema !== 'tasdiq.trace'
           ) {
             const warning = droppedOtlpTraceWarning(trace);
 

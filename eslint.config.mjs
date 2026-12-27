@@ -2,16 +2,16 @@ import antiSlopConfig from './tools/anti-slop/config.mjs';
 import tseslint from 'typescript-eslint';
 
 const apiForbidden = [
-  '@attest/executor',
-  '@attest/executor/*',
-  '@attest/runtime',
-  '@attest/runtime/*',
-  '@attest/local',
-  '@attest/local/*',
-  '@attest/cli',
-  '@attest/cli/*',
-  '@attest/web',
-  '@attest/web/*',
+  '@tasdiq/executor',
+  '@tasdiq/executor/*',
+  '@tasdiq/runtime',
+  '@tasdiq/runtime/*',
+  '@tasdiq/local',
+  '@tasdiq/local/*',
+  '@tasdiq/cli',
+  '@tasdiq/cli/*',
+  '@tasdiq/web',
+  '@tasdiq/web/*',
   'node:*',
   'bun:*',
   '@hono/*',
@@ -20,18 +20,18 @@ const apiForbidden = [
 ];
 
 const coreForbidden = [
-  '@attest/api',
-  '@attest/api/*',
-  '@attest/executor',
-  '@attest/executor/*',
-  '@attest/runtime',
-  '@attest/runtime/*',
-  '@attest/local',
-  '@attest/local/*',
-  '@attest/cli',
-  '@attest/cli/*',
-  '@attest/web',
-  '@attest/web/*',
+  '@tasdiq/api',
+  '@tasdiq/api/*',
+  '@tasdiq/executor',
+  '@tasdiq/executor/*',
+  '@tasdiq/runtime',
+  '@tasdiq/runtime/*',
+  '@tasdiq/local',
+  '@tasdiq/local/*',
+  '@tasdiq/cli',
+  '@tasdiq/cli/*',
+  '@tasdiq/web',
+  '@tasdiq/web/*',
   'node:fs',
   'node:fs/*',
   'node:child_process',
@@ -645,7 +645,7 @@ export default tseslint.config(
         'error',
         {
           paths: [
-            { name: '@attest/core', message: 'Browser code imports browser-safe core entries.' },
+            { name: '@tasdiq/core', message: 'Browser code imports browser-safe core entries.' },
           ],
           patterns: [
             {
@@ -666,7 +666,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['@attest/local', '@attest/local/*', '@attest/cli', '@attest/cli/*'],
+              group: ['@tasdiq/local', '@tasdiq/local/*', '@tasdiq/cli', '@tasdiq/cli/*'],
               message: 'Runtime must work without the local application or CLI.',
             },
           ],
@@ -683,18 +683,18 @@ export default tseslint.config(
           patterns: [
             {
               group: [
-                '@attest/core',
-                '@attest/core/*',
-                '@attest/runtime',
-                '@attest/runtime/*',
-                '@attest/local',
-                '@attest/local/*',
-                '@attest/cli',
-                '@attest/cli/*',
-                '@attest/web',
-                '@attest/web/*',
+                '@tasdiq/core',
+                '@tasdiq/core/*',
+                '@tasdiq/runtime',
+                '@tasdiq/runtime/*',
+                '@tasdiq/local',
+                '@tasdiq/local/*',
+                '@tasdiq/cli',
+                '@tasdiq/cli/*',
+                '@tasdiq/web',
+                '@tasdiq/web/*',
               ],
-              message: 'Executor imports only @attest/contracts.',
+              message: 'Executor imports only @tasdiq/contracts.',
             },
           ],
         },
@@ -709,8 +709,8 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['@attest/*', '!@attest/contracts'],
-              message: 'Client imports only @attest/contracts.',
+              group: ['@tasdiq/*', '!@tasdiq/contracts'],
+              message: 'Client imports only @tasdiq/contracts.',
             },
           ],
         },
@@ -725,9 +725,9 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['@attest/*', '!@attest/contracts', 'node:*', 'bun:*'],
+              group: ['@tasdiq/*', '!@tasdiq/contracts', 'node:*', 'bun:*'],
               message:
-                'The root @attest/client entry runs on Workers; Node code lives under /node and /pi.',
+                'The root @tasdiq/client entry runs on Workers; Node code lives under /node and /pi.',
             },
           ],
         },
@@ -743,7 +743,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['@attest/cli', '@attest/cli/*', 'commander'],
+              group: ['@tasdiq/cli', '@tasdiq/cli/*', 'commander'],
               message: 'Local application code must not depend on terminal commands.',
             },
           ],
@@ -759,23 +759,23 @@ export default tseslint.config(
         {
           paths: [
             {
-              name: '@attest/api',
+              name: '@tasdiq/api',
               message:
-                'The dashboard uses @attest/api/client and @attest/api/contract, never the server app.',
+                'The dashboard uses @tasdiq/api/client and @tasdiq/api/contract, never the server app.',
             },
-            { name: '@attest/core', message: 'The dashboard imports browser-safe core entries.' },
+            { name: '@tasdiq/core', message: 'The dashboard imports browser-safe core entries.' },
           ],
           patterns: [
             {
               group: [
-                '@attest/executor',
-                '@attest/executor/*',
-                '@attest/runtime',
-                '@attest/runtime/*',
-                '@attest/local',
-                '@attest/local/*',
-                '@attest/cli',
-                '@attest/cli/*',
+                '@tasdiq/executor',
+                '@tasdiq/executor/*',
+                '@tasdiq/runtime',
+                '@tasdiq/runtime/*',
+                '@tasdiq/local',
+                '@tasdiq/local/*',
+                '@tasdiq/cli',
+                '@tasdiq/cli/*',
                 'node:*',
                 'hono',
                 'hono/*',

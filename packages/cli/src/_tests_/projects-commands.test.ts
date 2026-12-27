@@ -1,9 +1,9 @@
-import { valueFromExit } from '@attest/local';
+import { valueFromExit } from '@tasdiq/local';
 import * as Effect from 'effect/Effect';
 import { access, mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { loadProject } from '@attest/local/project';
+import { loadProject } from '@tasdiq/local/project';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { runCommand, runJson, temporaryDirectory } from './support/cli-test-support.js';
@@ -12,19 +12,19 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Points ATTEST_HOME at a fresh directory for one test and returns it. */
-const useAttestHome = async (): Promise<string> => {
-  const home = await temporaryDirectory('attest-home-');
-  vi.stubEnv('ATTEST_HOME', home);
+/** Points TASDIQ_HOME at a fresh directory for one test and returns it. */
+const useTasdiqHome = async (): Promise<string> => {
+  const home = await temporaryDirectory('tasdiq-home-');
+  vi.stubEnv('TASDIQ_HOME', home);
 
   return home;
 };
 
 describe('project registry commands', () => {
   it('registers initialized projects and lists, registers and unregisters entries', async () => {
-    await useAttestHome();
+    await useTasdiqHome();
     // The registry stores each root's realpath.
-    const parent = await realpath(await temporaryDirectory('attest-projects-'));
+    const parent = await realpath(await temporaryDirectory('tasdiq-projects-'));
 
     expect((await runJson(parent, ['project', 'init', 'demo', '--name', 'Demo'])).exitCode).toBe(0);
 
@@ -65,8 +65,8 @@ describe('project registry commands', () => {
   });
 
   it('prints a hostile folder name without its escape sequences', async () => {
-    await useAttestHome();
-    const parent = await realpath(await temporaryDirectory('attest-projects-'));
+    await useTasdiqHome();
+    const parent = await realpath(await temporaryDirectory('tasdiq-projects-'));
     const hostile = 'x\u001b]0;PWNED\u0007\nResult: PASS';
     const shown = String.raw`x\u001b]0;PWNED\u0007\u000aResult: PASS`;
     await mkdir(join(parent, hostile));
@@ -87,12 +87,12 @@ describe('project registry commands', () => {
     expect(failed.errors.join('\n')).not.toContain('\u001b');
   });
 
-  it('follows symbolic links in an ATTEST_HOME that does not exist yet', async () => {
-    const real = await realpath(await temporaryDirectory('attest-home-'));
-    const linked = join(await temporaryDirectory('attest-link-'), 'home');
+  it('follows symbolic links in an TASDIQ_HOME that does not exist yet', async () => {
+    const real = await realpath(await temporaryDirectory('tasdiq-home-'));
+    const linked = join(await temporaryDirectory('tasdiq-link-'), 'home');
     await symlink(real, linked);
-    vi.stubEnv('ATTEST_HOME', join(linked, 'first-run'));
-    const parent = await temporaryDirectory('attest-projects-');
+    vi.stubEnv('TASDIQ_HOME', join(linked, 'first-run'));
+    const parent = await temporaryDirectory('tasdiq-projects-');
     await mkdir(join(parent, 'plain'));
 
     expect((await runJson(parent, ['project', 'register', 'plain'])).exitCode).toBe(0);
@@ -100,11 +100,11 @@ describe('project registry commands', () => {
   });
 
   it('keeps the manifest when init cannot write the registry', async () => {
-    const home = await useAttestHome();
+    const home = await useTasdiqHome();
     // A file where the registry directory should be makes every registry write fail.
     await writeFile(join(home, 'blocked'), '');
-    vi.stubEnv('ATTEST_HOME', join(home, 'blocked'));
-    const parent = await temporaryDirectory('attest-projects-');
+    vi.stubEnv('TASDIQ_HOME', join(home, 'blocked'));
+    const parent = await temporaryDirectory('tasdiq-projects-');
 
     const run = await runCommand(parent, ['project', 'init', 'second', '--output', 'json']);
 
@@ -113,12 +113,12 @@ describe('project registry commands', () => {
       ok: false,
       error: { code: 'registry_write_failed' },
     });
-    await expect(access(join(parent, 'second', 'attest.project.json'))).resolves.not.toThrow();
+    await expect(access(join(parent, 'second', 'tasdiq.project.json'))).resolves.not.toThrow();
   });
 
   it('rejects web --all together with --store', async () => {
-    await useAttestHome();
-    const parent = await temporaryDirectory('attest-projects-');
+    await useTasdiqHome();
+    const parent = await temporaryDirectory('tasdiq-projects-');
 
     const run = await runCommand(parent, ['web', '--all', '--store', 'x.db', '--no-open']);
 
@@ -129,8 +129,8 @@ describe('project registry commands', () => {
   });
 
   it('rejects invalid web ports before opening a store', async () => {
-    await useAttestHome();
-    const root = await temporaryDirectory('attest-web-invalid-');
+    await useTasdiqHome();
+    const root = await temporaryDirectory('tasdiq-web-invalid-');
 
     for (const port of ['-1', '65536', '1.5', 'invalid']) {
       const run = await runCommand(root, ['web', '--port', port, '--no-open']);
@@ -139,15 +139,15 @@ describe('project registry commands', () => {
       expect(run.errors.join('\n')).toContain('Web port must be an integer from 0 to 65535.');
     }
 
-    await expect(access(join(root, '.attest'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(access(join(root, '.tasdiq'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('rejects an unknown command without opening a store', async () => {
-    await useAttestHome();
-    const root = await temporaryDirectory('attest-web-only-');
+    await useTasdiqHome();
+    const root = await temporaryDirectory('tasdiq-web-only-');
     const run = await runCommand(root, ['not-a-command']);
 
     expect(run.exitCode).toBe(2);
-    await expect(access(join(root, '.attest'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(access(join(root, '.tasdiq'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });

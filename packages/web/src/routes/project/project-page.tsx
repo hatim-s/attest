@@ -1,6 +1,6 @@
 import { getRouteApi } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import type { EvalSummary } from '@attest/core/records';
+import type { EvalSummary } from '@tasdiq/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { useLiveProjectOverview } from '../../api/live-updates.js';
 import { evalsQueryOptions } from '../../api/queries/evals.js';
@@ -71,11 +71,11 @@ const ProjectPage = () => {
 
   return (
     <>
-      <div className="attest-page-head">
-        <div className="attest-page-title">
+      <div className="tasdiq-page-head">
+        <div className="tasdiq-page-title">
           <h1>{project?.name ?? projectKey}</h1>
           {(project?.root !== undefined || running) && (
-            <p className="attest-sub">
+            <p className="tasdiq-sub">
               {project?.root !== undefined && <code>{project.root}</code>}
               {project?.root !== undefined && running && ' '}
               {running &&
@@ -84,13 +84,13 @@ const ProjectPage = () => {
             </p>
           )}
         </div>
-        <div className="attest-page-end">
+        <div className="tasdiq-page-end">
           <NewRunButton projectKey={projectKey} />
         </div>
       </div>
       {evals.data === undefined ? (
         evals.error === null ? (
-          <p className="attest-loading" role="status">
+          <p className="tasdiq-loading" role="status">
             Loading evals...
           </p>
         ) : (
@@ -104,13 +104,13 @@ const ProjectPage = () => {
         <FirstSteps projectKey={projectKey} />
       ) : (
         <>
-          <h2 className="attest-sec-h">Evals</h2>
+          <h2 className="tasdiq-sec-h">Evals</h2>
           <EvalsTable projectKey={projectKey} evals={evals.data} />
-          <div className="attest-sec-row">
-            <h2 className="attest-sec-h">Trends</h2>
-            <div className="attest-range">
-              <span className="attest-dim">{rangeLabel(window)}</span>
-              <div className="attest-seg" role="group" aria-label="Period">
+          <div className="tasdiq-sec-row">
+            <h2 className="tasdiq-sec-h">Trends</h2>
+            <div className="tasdiq-range">
+              <span className="tasdiq-dim">{rangeLabel(window)}</span>
+              <div className="tasdiq-seg" role="group" aria-label="Period">
                 {PROJECT_RANGES.map((range) => (
                   <button
                     type="button"
@@ -129,7 +129,7 @@ const ProjectPage = () => {
               </div>
             </div>
           </div>
-          <div className="attest-pcharts">
+          <div className="tasdiq-pcharts">
             <PassRatePanel
               source={source}
               projectKey={projectKey}

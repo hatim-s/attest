@@ -3,10 +3,10 @@
   "expect": "invalid",
   "issue_paths": ["trace.trace_id"],
   "input": {
-    "protocol": "attest.metric-evaluation",
+    "protocol": "tasdiq.metric-evaluation",
     "case": { "id": "greeting", "input": {} },
     "output": "Paris",
-    "trace": { "schema": "attest.trace", "spans": [] },
+    "trace": { "schema": "tasdiq.trace", "spans": [] },
     "artifacts": [],
     "artifact_dir": null
   }

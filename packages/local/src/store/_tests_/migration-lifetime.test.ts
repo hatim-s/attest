@@ -5,7 +5,7 @@ import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import { describe, expect, it } from 'vitest';
 
-import { StoreError } from '@attest/core';
+import { StoreError } from '@tasdiq/core';
 
 import { migrateToLatest } from '../migration-runner.js';
 import { migrations } from '../migrations/registry.js';

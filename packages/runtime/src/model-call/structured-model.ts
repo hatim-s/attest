@@ -1,15 +1,15 @@
 import * as Cause from 'effect/Cause';
-import { withCancellationOwner } from '@attest/executor/lifecycle';
+import { withCancellationOwner } from '@tasdiq/executor/lifecycle';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Result from 'effect/Result';
 import type * as Schema from 'effect/Schema';
-import { parseWithSchema } from '@attest/contracts';
+import { parseWithSchema } from '@tasdiq/contracts';
 import type { AnyTextAdapter } from '@tanstack/ai';
 import type { AnthropicChatModel } from '@tanstack/ai-anthropic';
 import type { OpenAIChatModel } from '@tanstack/ai-openai';
 
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 
 import { abortReasonOf, composeAbortSignal } from '../internal/abort-signal.js';
 import { ModelCallError, type ModelCallCode } from './model-call-error.js';
@@ -82,7 +82,7 @@ const requireApiKey = (name: 'ANTHROPIC_API_KEY' | 'OPENAI_API_KEY'): void => {
   if (process.env[name] === undefined || process.env[name] === '')
     throw new ModelCallError(
       'missing_credentials',
-      `${name} is not set. Set it in the environment that runs Attest.`,
+      `${name} is not set. Set it in the environment that runs Tasdiq.`,
     );
 };
 

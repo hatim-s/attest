@@ -12,7 +12,7 @@ import {
   type CliWarning,
   type CommandRequest,
   type HttpRequestTemplate,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import { LocalError, type CallerPath } from '../../../errors/index.js';
 import { withAnchored, anchoredCall } from '../../../internal/open-anchored.js';

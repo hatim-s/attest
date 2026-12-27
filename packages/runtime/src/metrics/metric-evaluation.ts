@@ -6,8 +6,8 @@ import type {
   MetricRequest,
   TestCase,
   Trace,
-} from '@attest/contracts';
-import type { StoredMetricEvaluation } from '@attest/core';
+} from '@tasdiq/contracts';
+import type { StoredMetricEvaluation } from '@tasdiq/core';
 
 /** Names the stable failure classes a metric may report without parsing messages. */
 type MetricErrorCode =

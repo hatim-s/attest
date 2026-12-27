@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import type { ProjectResources } from '@attest/contracts';
+import type { ProjectResources } from '@tasdiq/contracts';
 
 import { LocalError } from '../../errors/index.js';
 import { type LoadedProject } from '../../project/project-loader/index.js';
@@ -38,7 +38,7 @@ const assertNewCase = Effect.fn('assertNewCase')(function* (
       path: '/case/id',
       hint: generated
         ? 'The id comes from the content, so the same case is there already. To keep both, pass a case id after the test id.'
-        : `Choose another case id, or remove the old case first with \`attest test case remove ${test.id} ${caseId} --yes\`.`,
+        : `Choose another case id, or remove the old case first with \`tasdiq test case remove ${test.id} ${caseId} --yes\`.`,
     },
   );
 });
@@ -196,7 +196,7 @@ const buildMutation = Effect.fn('buildMutation')(function* (
           `Dataset ${request.dataset_id} is already attached to test ${test.id}.`,
           {
             path: '/dataset_id',
-            hint: `To change its tags, run \`attest test dataset detach ${test.id} ${request.dataset_id}\` first.`,
+            hint: `To change its tags, run \`tasdiq test dataset detach ${test.id} ${request.dataset_id}\` first.`,
           },
         );
       }

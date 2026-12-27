@@ -70,7 +70,7 @@
         "output": {},
         "schema": {
           "enum": [
-            "attest.metric-test-fixture"
+            "tasdiq.metric-test-fixture"
           ],
           "type": "string"
         },
@@ -86,7 +86,7 @@
               "properties": {
                 "schema": {
                   "enum": [
-                    "attest.trace"
+                    "tasdiq.trace"
                   ],
                   "type": "string"
                 },

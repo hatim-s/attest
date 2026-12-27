@@ -1,4 +1,4 @@
-import type { ImportDedupePolicy } from '@attest/contracts';
+import type { ImportDedupePolicy } from '@tasdiq/contracts';
 
 import { importDiagnostic } from './import-diagnostics.js';
 import type {

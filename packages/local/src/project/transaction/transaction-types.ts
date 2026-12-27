@@ -1,4 +1,4 @@
-import type { ProjectResources, SemanticOperation } from '@attest/contracts';
+import type { ProjectResources, SemanticOperation } from '@tasdiq/contracts';
 
 type ProjectResourceKind = SemanticOperation['resource']['type'];
 

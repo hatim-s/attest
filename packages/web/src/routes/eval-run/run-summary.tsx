@@ -1,5 +1,5 @@
-import { caseCell } from '@attest/core/analytics';
-import { changePhrase, type CaseSummary, type EvalSlice } from '@attest/core/records';
+import { caseCell } from '@tasdiq/core/analytics';
+import { changePhrase, type CaseSummary, type EvalSlice } from '@tasdiq/core/records';
 import { CaseStrip } from '../../components/meters/case-strip.js';
 import type { CountPart } from '../../components/meters/proportions.js';
 import { shortRunId } from '../../lib/format.js';
@@ -28,7 +28,7 @@ const PARTIAL_NOTES = {
 } as const satisfies Record<EvalSlice['state'], string>;
 
 /**
- * What changed since the last complete run, in the words `attest eval run --baseline` prints. It
+ * What changed since the last complete run, in the words `tasdiq eval run --baseline` prints. It
  * is the control that opens the comparison. The counts come from the comparison itself: totals
  * alone cannot tell seven regressions and one fix from six regressions.
  */
@@ -57,7 +57,7 @@ const ChangeSince = ({
   return (
     <button
       type="button"
-      className="attest-change"
+      className="tasdiq-change"
       data-worse={worse}
       onClick={() => onCompare(baseRunId)}
     >
@@ -69,7 +69,7 @@ const ChangeSince = ({
 /** The counts as one comma-separated phrase, with failures and errors in the hot colour. */
 const Counts = ({ parts }: { parts: readonly CountPart[] }) =>
   parts.map((part, index) => (
-    <span key={part.text} className={part.hot ? 'attest-hot' : undefined}>
+    <span key={part.text} className={part.hot ? 'tasdiq-hot' : undefined}>
       {index > 0 && ', '}
       {part.text}
     </span>
@@ -86,7 +86,7 @@ const RunSummary = ({ projectKey, slice, change, cases, onCompare }: RunSummaryP
   const complete = slice.state === 'complete';
 
   return (
-    <section className="attest-verdict" aria-label="Result">
+    <section className="tasdiq-verdict" aria-label="Result">
       <h2>
         {runHeadline(slice)}
         {complete && counts.length > 0 && ', '}

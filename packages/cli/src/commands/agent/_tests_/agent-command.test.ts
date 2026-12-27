@@ -1,4 +1,4 @@
-import { valueFromExit } from '@attest/local';
+import { valueFromExit } from '@tasdiq/local';
 import * as Effect from 'effect/Effect';
 import { access, mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,9 +10,9 @@ import {
   isString,
   type AgentResource,
   type JsonValue,
-} from '@attest/contracts';
-import { applyProjectMutation, loadProject } from '@attest/local/project';
-import { openStore, withStoreScope } from '@attest/local/store';
+} from '@tasdiq/contracts';
+import { applyProjectMutation, loadProject } from '@tasdiq/local/project';
+import { openStore, withStoreScope } from '@tasdiq/local/store';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -28,7 +28,7 @@ import type { CliInteraction } from '../../shared/cli-interaction.js';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/native-agent.cjs', import.meta.url));
 
-const originalWebSocketToken = process.env.ATTEST_WS_TOKEN;
+const originalWebSocketToken = process.env.TASDIQ_WS_TOKEN;
 
 const isRecordedProbe = (value: JsonValue | undefined): value is { recorded_run_id: string } =>
   isJsonObject(value) && typeof value.recorded_run_id === 'string';
@@ -49,8 +49,8 @@ const canonicalTransport = (): Extract<AgentResource['transport'], { kind: 'webs
   connection_mode: 'multiplexed',
   framing: 'text_json',
   url: 'wss://agent.example/socket',
-  headers: { Authorization: { from_env: 'ATTEST_WS_TOKEN' } },
-  subprotocol: 'attest',
+  headers: { Authorization: { from_env: 'TASDIQ_WS_TOKEN' } },
+  subprotocol: 'tasdiq',
   request_template: { request_id: '{{request_id}}', request: '{{request}}' },
   request_id_pointer: '/request_id',
   acknowledgement_pointer: '/type',
@@ -68,7 +68,7 @@ const canonicalTransport = (): Extract<AgentResource['transport'], { kind: 'webs
 });
 
 const canonicalWebSocketAgent = (id: string): AgentResource => ({
-  schema: 'attest.agent',
+  schema: 'tasdiq.agent',
   id,
   name: id,
   transport: canonicalTransport(),
@@ -77,8 +77,8 @@ const canonicalWebSocketAgent = (id: string): AgentResource => ({
 });
 
 afterEach(() => {
-  if (originalWebSocketToken === undefined) delete process.env.ATTEST_WS_TOKEN;
-  else process.env.ATTEST_WS_TOKEN = originalWebSocketToken;
+  if (originalWebSocketToken === undefined) delete process.env.TASDIQ_WS_TOKEN;
+  else process.env.TASDIQ_WS_TOKEN = originalWebSocketToken;
 });
 
 it('leads from a URL to the import, and says which field each option names', async () => {
@@ -91,7 +91,7 @@ it('leads from a URL to the import, and says which field each option names', asy
   ])
     expect((await runJson(root, argv)).document).toHaveProperty(
       'error.hint',
-      expect.stringContaining('attest agent import request.curl'),
+      expect.stringContaining('tasdiq agent import request.curl'),
     );
 
   await writeFile(join(root, 'api.curl'), `curl ${url} --json '{"model":"x","question":"old"}'`);
@@ -107,7 +107,7 @@ it('leads from a URL to the import, and says which field each option names', asy
   expect(document).toHaveProperty(
     'warnings.0.message',
     expect.stringContaining(
-      '`attest agent import api.curl --as api --map-body /question= --replace`',
+      '`tasdiq agent import api.curl --as api --map-body /question= --replace`',
     ),
   );
 
@@ -165,7 +165,7 @@ it('names the field of an imported file that the agent cannot have', async () =>
   await writeFile(
     join(root, 'agent.json'),
     JSON.stringify({
-      schema: 'attest.agent',
+      schema: 'tasdiq.agent',
       id: 'bot',
       name: 'Bot',
       transport: { kind: 'native_cli', argv: ['cat'], lifecycle: 'per_case' },
@@ -202,7 +202,7 @@ it('names the field to send when a test input lacks it', async () => {
     (await runJson(root, ['agent', 'test', 'bot', '--input', 'hello'])).document,
   ).toMatchObject({
     error: {
-      hint: `The agent reads the field \`question\`. Run \`attest agent test bot --input '{"question":"hello"}'\`.`,
+      hint: `The agent reads the field \`question\`. Run \`tasdiq agent test bot --input '{"question":"hello"}'\`.`,
     },
   });
 });
@@ -211,7 +211,7 @@ it.each([
   [
     'add',
     [
-      'Choose one transport. For any other JSON API, use `attest agent import`',
+      'Choose one transport. For any other JSON API, use `tasdiq agent import`',
       'Running a command',
       'Environment and secrets',
       'Reading the reply',
@@ -322,9 +322,9 @@ describe('agent commands', () => {
     expect(JSON.stringify(incompatible.document)).toContain('--response-pointer');
 
     await writeFile(
-      join(root, 'attest/agents/mapped.json'),
+      join(root, 'tasdiq/agents/mapped.json'),
       JSON.stringify({
-        schema: 'attest.agent',
+        schema: 'tasdiq.agent',
         id: 'mapped',
         name: 'Mapped',
         transport: {
@@ -396,7 +396,7 @@ describe('agent commands', () => {
       if (fs.existsSync('policy.txt')) policy = fs.readFileSync('policy.txt', 'utf8');
       process.stdin.resume();
       console.log(JSON.stringify({
-        protocol: 'attest.agent-invocation',
+        protocol: 'tasdiq.agent-invocation',
         output: { cwd: process.cwd(), home: process.env.HOME, tmp: process.env.TMPDIR, policy }
       }));
     `;
@@ -450,7 +450,7 @@ describe('agent commands', () => {
       'add',
       'missing-command',
       '--argv-json',
-      '["attest-missing-executable","literal.py"]',
+      '["tasdiq-missing-executable","literal.py"]',
     ]);
 
     expect(executable.exitCode).toBe(0);
@@ -480,7 +480,7 @@ describe('agent commands', () => {
       const fs = require('node:fs');
       process.stdin.resume();
       console.log(JSON.stringify({
-        protocol: 'attest.agent-invocation',
+        protocol: 'tasdiq.agent-invocation',
         output: {
           cwd: process.cwd(),
           entries: fs.readdirSync('.'),
@@ -539,7 +539,7 @@ describe('agent commands', () => {
       `
       process.stdin.resume();
       if (process.cwd() !== ${JSON.stringify(worker)}) process.exit(1);
-      console.log(JSON.stringify({ protocol: 'attest.agent-invocation', output: 'expected' }));
+      console.log(JSON.stringify({ protocol: 'tasdiq.agent-invocation', output: 'expected' }));
     `,
     );
 
@@ -612,7 +612,7 @@ describe('agent commands', () => {
       '--callback-artifact-url',
       'http://127.0.0.1:8790/artifacts/{{artifact_id}}',
       '--header',
-      'X-Client=attest',
+      'X-Client=tasdiq',
       '--header-env',
       'X-Secret=CALLBACK_TOKEN',
       '--query',
@@ -630,7 +630,7 @@ describe('agent commands', () => {
     // docs/integrations/callbacks.md agent.json without `retry`, plus the header and query flags.
     expect(loaded.agents).toEqual([
       {
-        schema: 'attest.agent',
+        schema: 'tasdiq.agent',
         id: 'async-coder',
         name: 'Async coder',
         transport: {
@@ -639,7 +639,7 @@ describe('agent commands', () => {
           trigger: {
             url: 'http://127.0.0.1:8790/runs',
             method: 'POST',
-            headers: { 'X-Client': 'attest', 'X-Secret': { from_env: 'CALLBACK_TOKEN' } },
+            headers: { 'X-Client': 'tasdiq', 'X-Secret': { from_env: 'CALLBACK_TOKEN' } },
             query: { region: 'us' },
           },
           idempotency_header: 'Idempotency-Key',
@@ -681,14 +681,14 @@ describe('agent commands', () => {
     expect(questions[3]).toContain('Apply these changes? [y/N]');
 
     const agent = (id: string): AgentResource => ({
-      schema: 'attest.agent',
+      schema: 'tasdiq.agent',
       id,
       name: id,
       transport: { kind: 'native_cli', lifecycle: 'per_case', argv: ['node', 'agent.mjs'] },
     });
 
     const request = JSON.stringify({
-      schema: 'attest.command-request',
+      schema: 'tasdiq.command-request',
       command: 'agent.add',
       agent: agent('requested'),
     });
@@ -731,7 +731,7 @@ describe('agent commands', () => {
     });
 
     const request = JSON.stringify({
-      schema: 'attest.command-request',
+      schema: 'tasdiq.command-request',
       command: 'agent.import',
       source: '-',
       source_type: 'json',
@@ -757,7 +757,7 @@ describe('agent commands', () => {
     await writeFile(join(root, 'existing.js'), '');
 
     const program =
-      'process.stdin.resume(); process.stdin.on("end", () => console.log(JSON.stringify({ protocol: "attest.agent-invocation", output: process.argv[1] })));';
+      'process.stdin.resume(); process.stdin.on("end", () => console.log(JSON.stringify({ protocol: "tasdiq.agent-invocation", output: process.argv[1] })));';
 
     for (const [id, argument] of [
       ['literal', 'report'],
@@ -814,7 +814,7 @@ describe('agent commands', () => {
       image: 'node:22',
       files: [{ source: 'src/agent.mjs', destination: 'workspace/agent.mjs', mode: 0o755 }],
       artifacts: [{ source: 'workspace/output.json', destination: 'artifacts/output.json' }],
-      artifact_directory: '.attest/artifacts',
+      artifact_directory: '.tasdiq/artifacts',
     };
 
     const added = await runJson(root, [
@@ -910,7 +910,7 @@ describe('agent commands', () => {
     });
     expect(blocked.document).toHaveProperty(
       'error.hint',
-      expect.stringMatching(/`attest test edit refund --agent <other>`.*`--cascade`/u),
+      expect.stringMatching(/`tasdiq test edit refund --agent <other>`.*`--cascade`/u),
     );
 
     const humanPreview = await runCommand(root, [
@@ -982,7 +982,7 @@ describe('agent commands', () => {
     await writeFile(
       join(root, 'prefix-import.json'),
       JSON.stringify({
-        schema: 'attest.agent',
+        schema: 'tasdiq.agent',
         id: 'source',
         name: 'Prefix import',
         transport: {
@@ -1058,8 +1058,8 @@ describe('agent commands', () => {
     const questions: string[] = [];
 
     const responses = [
-      'ATTEST_GUIDED_AUTH',
-      'ATTEST_GUIDED_TOKEN',
+      'TASDIQ_GUIDED_AUTH',
+      'TASDIQ_GUIDED_TOKEN',
       '/missing=/question',
       '',
       '',
@@ -1092,7 +1092,7 @@ describe('agent commands', () => {
     expect(confirmation).toContain(String.raw`plain text: "a\nResult: PASS".`);
     expect(confirmation).not.toMatch(/^Result: PASS/mu);
     expect(confirmation).toContain('Redacted definition preview:');
-    expect(confirmation).toContain('[from_env:ATTEST_GUIDED_TOKEN]');
+    expect(confirmation).toContain('[from_env:TASDIQ_GUIDED_TOKEN]');
     expect(confirmation).toContain('{{input/question}}');
     expect(confirmation).not.toContain(secret);
     expect(await snapshotTree(root)).toEqual(before);
@@ -1147,7 +1147,7 @@ describe('agent commands', () => {
     expect((await runJson(root, ['agent', 'add', 'probe', '--argv-json', echoArgv])).exitCode).toBe(
       0,
     );
-    const store = join(root, '.attest', 'runs.db');
+    const store = join(root, '.tasdiq', 'runs.db');
 
     const jsonWatch = await runJson(root, ['agent', 'test', 'probe', '--watch']);
     expect(jsonWatch.exitCode).toBe(2);
@@ -1327,7 +1327,7 @@ describe('agent commands', () => {
 describe('WebSocket agent commands', () => {
   it('builds one resource shape from flags, --from-json, JSON import, and the wizard', async () => {
     const root = await createEmptyProject();
-    process.env.ATTEST_WS_TOKEN = 'websocket-super-secret';
+    process.env.TASDIQ_WS_TOKEN = 'websocket-super-secret';
 
     const flags = await runJson(root, [
       'agent',
@@ -1336,9 +1336,9 @@ describe('WebSocket agent commands', () => {
       '--websocket-url',
       'wss://agent.example/socket',
       '--header-env',
-      'Authorization=ATTEST_WS_TOKEN',
+      'Authorization=TASDIQ_WS_TOKEN',
       '--subprotocol',
-      'attest',
+      'tasdiq',
       '--websocket-lifecycle',
       'per_run',
       '--connection-mode',
@@ -1374,7 +1374,7 @@ describe('WebSocket agent commands', () => {
     expect(flags.output.join('')).not.toContain('websocket-super-secret');
 
     const request = JSON.stringify({
-      schema: 'attest.command-request',
+      schema: 'tasdiq.command-request',
       command: 'agent.add',
       agent: canonicalWebSocketAgent('json'),
     });
@@ -1405,9 +1405,9 @@ describe('WebSocket agent commands', () => {
       ['WebSocket URL: ', 'wss://agent.example/socket'],
       [
         'Header environment references HEADER=ENV, comma-separated [none]: ',
-        'Authorization=ATTEST_WS_TOKEN',
+        'Authorization=TASDIQ_WS_TOKEN',
       ],
-      ['WebSocket subprotocol [none]: ', 'attest'],
+      ['WebSocket subprotocol [none]: ', 'tasdiq'],
       ['Trace JSON Pointer [none]: ', '/trace'],
       ['Open timeout [10s]: ', '1s'],
       ['Message idle timeout [30s]: ', '4s'],
@@ -1442,7 +1442,7 @@ describe('WebSocket agent commands', () => {
     const configured = canonicalWebSocketAgent('bad-template');
 
     const request = {
-      schema: 'attest.command-request',
+      schema: 'tasdiq.command-request',
       command: 'agent.add',
       agent: {
         ...configured,
@@ -1459,7 +1459,7 @@ describe('WebSocket agent commands', () => {
 
     expect(result.exitCode).toBe(2);
     expect(JSON.stringify(result.document)).toContain('unsupported placeholder');
-    await expect(access(join(root, 'attest', 'agents', 'bad-template.json'))).rejects.toThrow();
+    await expect(access(join(root, 'tasdiq', 'agents', 'bad-template.json'))).rejects.toThrow();
   }, 15_000);
 
   it('derives a serial connection for per-case flags when the mode is omitted', async () => {
@@ -1536,7 +1536,7 @@ describe('WebSocket agent commands', () => {
     });
     expect(conflicting.document).toHaveProperty(
       'error.hint',
-      expect.stringContaining('attest agent import <file> --as <agent-id>'),
+      expect.stringContaining('tasdiq agent import <file> --as <agent-id>'),
     );
     expect(await snapshotTree(root)).toEqual(before);
   });

@@ -52,7 +52,7 @@ import {
 type JsonSchemaFragment = JsonSchema.JsonSchema;
 
 type ContractJsonSchemaDefinition = {
-  /** The id its documents carry, when that differs from `attest.` and the file name. */
+  /** The id its documents carry, when that differs from `tasdiq.` and the file name. */
   documentId?: string;
   schema: Schema.ConstraintDecoder<unknown>;
   /** Keywords overlaid on the generated schema, including a $comment for runtime-only rules. */
@@ -92,7 +92,7 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
   [
     'project-bundle.json',
     {
-      documentId: 'attest.project-bundle.v1',
+      documentId: 'tasdiq.project-bundle.v1',
       schema: portableProjectBundleSchema,
       invariants: {
         ...runtimeOnly(

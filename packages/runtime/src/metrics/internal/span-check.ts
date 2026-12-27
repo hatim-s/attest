@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import type { Span, SpanFilter, Trace } from '@attest/contracts';
-import { orderSpans } from '@attest/core';
+import type { Span, SpanFilter, Trace } from '@tasdiq/contracts';
+import { orderSpans } from '@tasdiq/core';
 
 import { NO_TRACE_REASON, type CheckEvaluation, type LeafCheck } from './leaf-check.js';
 

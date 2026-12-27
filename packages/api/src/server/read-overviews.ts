@@ -1,4 +1,4 @@
-import type { ProjectCatalog } from '@attest/core';
+import type { ProjectCatalog } from '@tasdiq/core';
 import * as Effect from 'effect/Effect';
 import type { ProjectOverviewEntry } from '../contract/overview.js';
 import { toErrorEnvelope } from './error-response.js';

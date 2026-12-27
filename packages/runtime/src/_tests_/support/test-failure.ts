@@ -1,6 +1,6 @@
 import * as Data from 'effect/Data';
 
-import { foreignMessage } from '@attest/contracts';
+import { foreignMessage } from '@tasdiq/contracts';
 
 /** A tagged failure tests use wherever a host callback, store or foreign call should fail. */
 class TestFailure extends Data.TaggedError('TestFailure')<{

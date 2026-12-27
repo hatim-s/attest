@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { basename, delimiter, extname, isAbsolute, resolve } from 'node:path';
-import type { Argv } from '@attest/contracts';
+import type { Argv } from '@tasdiq/contracts';
 
 const SCRIPT_INTERPRETER =
   /^(?:node|bun|python(?:\d+(?:\.\d+)?)?|ruby|sh|bash|zsh|fish|perl|php|lua)$/u;

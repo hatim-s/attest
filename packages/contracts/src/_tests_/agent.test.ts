@@ -119,17 +119,17 @@ describe('agent envelopes with artifacts and callbacks', () => {
   });
 
   it.each([
-    { url: 'https://attest.example/attest/completions/run/case', token: 'secret' },
-    { url: 'http://127.0.0.1:4100/attest/completions/run/case', token: 'secret' },
+    { url: 'https://tasdiq.example/tasdiq/completions/run/case', token: 'secret' },
+    { url: 'http://127.0.0.1:4100/tasdiq/completions/run/case', token: 'secret' },
   ])('accepts the callback $url', (callback) => {
     expect(parseWithSchema(agentRequestSchema, { ...request, callback }).ok).toBe(true);
   });
 
   it.each([
-    { url: 'ftp://attest.example/completions', token: 'secret' },
+    { url: 'ftp://tasdiq.example/completions', token: 'secret' },
     { url: 'not a url', token: 'secret' },
-    { url: 'https://attest.example/completions', token: '' },
-    { url: 'https://attest.example/completions', token: 'secret', extra: true },
+    { url: 'https://tasdiq.example/completions', token: '' },
+    { url: 'https://tasdiq.example/completions', token: 'secret', extra: true },
   ])('rejects the callback %j', (callback) => {
     expect(parseWithSchema(agentRequestSchema, { ...request, callback }).ok).toBe(false);
   });

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { caseReason } from '@attest/core/records';
+import { caseReason } from '@tasdiq/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { caseRecordQueryOptions } from '../../api/queries/runs.js';
 import type { CaseIdentity } from '../../api/query-keys.js';
@@ -50,7 +50,7 @@ const FailureReasonCell = ({
       : caseReason(record.data);
 
   return (
-    <span ref={cell} className="attest-why" title={reason}>
+    <span ref={cell} className="tasdiq-why" title={reason}>
       {reason}
     </span>
   );

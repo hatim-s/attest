@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it, vi } from 'vitest';
 
-import { parseWithSchemaSync, projectManifestSchema } from '@attest/contracts';
+import { parseWithSchemaSync, projectManifestSchema } from '@tasdiq/contracts';
 import {
   createFixtureProject,
   runJson,
@@ -52,7 +52,7 @@ it.each([
   'records $status when $runtime loses its $output output pipe',
   async ({ runtime, output, code, status }) => {
     const root = await createFixtureProject();
-    const home = await temporaryDirectory('attest-stdout-home-');
+    const home = await temporaryDirectory('tasdiq-stdout-home-');
     const release = join(root, 'release');
     const ready = join(root, 'ready');
     await mkdir(join(root, 'src'));
@@ -64,13 +64,13 @@ it.each([
     for await (const chunk of process.stdin) {}
     writeFileSync(${JSON.stringify(ready)}, '');
     while (!existsSync(${JSON.stringify(release)})) await pause(20);
-    process.stdout.write(JSON.stringify({protocol: 'attest.agent-invocation', output: 'expected'}));
+    process.stdout.write(JSON.stringify({protocol: 'tasdiq.agent-invocation', output: 'expected'}));
   `,
     );
 
     const child = spawn(runtime, [entry, 'eval', 'run', 'refund', '--output', output], {
       cwd: root,
-      env: { ...process.env, ATTEST_HOME: home },
+      env: { ...process.env, TASDIQ_HOME: home },
       stdio: 'pipe',
     });
 
@@ -112,8 +112,8 @@ it.each([
 
 it('force-stops a run hook group after its leader exits on the second Ctrl+C', async () => {
   const root = await createFixtureProject();
-  const home = await temporaryDirectory('attest-force-home-');
-  const manifestPath = join(root, 'attest.project.json');
+  const home = await temporaryDirectory('tasdiq-force-home-');
+  const manifestPath = join(root, 'tasdiq.project.json');
   const receipt = join(root, 'hook-pids');
 
   const manifest = parseWithSchemaSync(
@@ -133,7 +133,7 @@ it('force-stops a run hook group after its leader exits on the second Ctrl+C', a
                 '/bin/sh',
                 '-c',
                 'sleep 120 & printf "%s %s\\n" "$$" "$!" > "$1"',
-                'attest-hook',
+                'tasdiq-hook',
                 receipt,
               ],
               timeout_ms: 30_000,
@@ -148,7 +148,7 @@ it('force-stops a run hook group after its leader exits on the second Ctrl+C', a
 
   const child = spawn('node', [entry, 'eval', 'run', 'refund', '--output', 'jsonl'], {
     cwd: root,
-    env: { ...process.env, ATTEST_HOME: home },
+    env: { ...process.env, TASDIQ_HOME: home },
     stdio: 'pipe',
   });
 

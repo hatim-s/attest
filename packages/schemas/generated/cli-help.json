@@ -1299,7 +1299,7 @@
                   },
                   "schema": {
                     "enum": [
-                      "attest.metric-preset"
+                      "tasdiq.metric-preset"
                     ],
                     "type": "string"
                   }
@@ -1479,7 +1479,7 @@
     },
     "schema": {
       "enum": [
-        "attest.cli-help"
+        "tasdiq.cli-help"
       ],
       "type": "string"
     }

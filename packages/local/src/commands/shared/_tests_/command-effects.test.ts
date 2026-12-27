@@ -251,15 +251,15 @@ describe('output paths', () => {
   const read = <A, E extends Error>(operation: Effect.Effect<A, E>) =>
     Effect.runPromiseExit(operation).then(valueFromExit);
 
-  it.each(['.attest/new/junit.xml', 'attest/new/junit.xml', 'results/new/junit.xml'])(
+  it.each(['.tasdiq/new/junit.xml', 'tasdiq/new/junit.xml', 'results/new/junit.xml'])(
     'refuses %s without leaving a folder behind',
     async (path) => {
-      const root = await mkdtemp(join(tmpdir(), 'attest-output-path-'));
+      const root = await mkdtemp(join(tmpdir(), 'tasdiq-output-path-'));
       onTestFinished(() => rm(root, { force: true, recursive: true }));
-      await writeFile(join(root, 'attest.project.json'), '{}');
-      await mkdir(join(root, '.attest'));
+      await writeFile(join(root, 'tasdiq.project.json'), '{}');
+      await mkdir(join(root, '.tasdiq'));
       // A link into the run store must not hide where a path leads.
-      await symlink('.attest', join(root, 'results'));
+      await symlink('.tasdiq', join(root, 'results'));
       const options = { label: 'JUnit', source: '--junit' } as const;
 
       for (const resolved of [
@@ -273,15 +273,15 @@ describe('output paths', () => {
       }
 
       expect((await readdir(root, { recursive: true })).toSorted()).toEqual([
-        '.attest',
-        'attest.project.json',
+        '.tasdiq',
         'results',
+        'tasdiq.project.json',
       ]);
     },
   );
 
   it('refuses a path that goes through a file, and one that is no regular file', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'attest-output-path-'));
+    const root = await mkdtemp(join(tmpdir(), 'tasdiq-output-path-'));
     onTestFinished(() => rm(root, { force: true, recursive: true }));
     await writeFile(join(root, 'report.xml'), '');
 
@@ -293,7 +293,7 @@ describe('output paths', () => {
   });
 
   it('reports a folder that cannot be written as a failed write, not as a wrong path', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'attest-output-path-'));
+    const root = await mkdtemp(join(tmpdir(), 'tasdiq-output-path-'));
     onTestFinished(() => rm(root, { force: true, recursive: true }));
     await mkdir(join(root, 'locked'), { mode: 0o500 });
 

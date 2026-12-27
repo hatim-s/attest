@@ -6,7 +6,7 @@ import { LocalError } from '../../errors/index.js';
 
 /** Retains failed releases on a primary failure, defect, or interruption. */
 class CommandCleanup extends Context.Service<CommandCleanup, readonly Cause.Cause<unknown>[]>()(
-  'attest/CommandCleanup',
+  'tasdiq/CommandCleanup',
 ) {}
 
 /** Attempts every release and preserves the primary outcome and successful read evidence. */

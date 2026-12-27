@@ -4,7 +4,7 @@ import type {
   ContractWarning,
   ParseReport,
   RawExcerpt,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 
 import type { AgentInvocationError } from './errors.js';
 import type { CutText } from './internal/cut-text.js';

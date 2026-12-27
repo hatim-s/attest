@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import type { CaseRecord } from '@attest/core/records';
+import type { CaseRecord } from '@tasdiq/core/records';
 
 import { createTraceWaterfall } from '../trace-waterfall.js';
 
 describe('trace waterfall projection', () => {
   it('sorts spans, computes hierarchy depth, and aligns the shared timeline', () => {
     const trace = {
-      schema: 'attest.trace',
+      schema: 'tasdiq.trace',
       trace_id: 'trace-one',
       spans: [
         {
@@ -40,7 +40,7 @@ describe('trace waterfall projection', () => {
 
   it('bounds cyclic parents', () => {
     const trace = {
-      schema: 'attest.trace',
+      schema: 'tasdiq.trace',
       trace_id: 'trace-one',
       spans: [
         {

@@ -1,4 +1,4 @@
-import { valueFromExit } from '@attest/local';
+import { valueFromExit } from '@tasdiq/local';
 import * as Effect from 'effect/Effect';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -9,8 +9,8 @@ import {
   TEST_RESOURCE_SCHEMA_ID,
   cliResultSchema,
   type CommandRequest,
-} from '@attest/contracts';
-import { loadProject } from '@attest/local/project';
+} from '@tasdiq/contracts';
+import { loadProject } from '@tasdiq/local/project';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -239,7 +239,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
     expect((await runJson(root, [...addFaq, '--cases', 'faq.csv'])).document).toMatchObject({
       result: {
         import: { counts: { inserted: 2 } },
-        next_command: 'attest eval run faq',
+        next_command: 'tasdiq eval run faq',
         resource: { id: 'faq', type: 'test' },
       },
       warnings: [{ code: 'columns_ignored' }],
@@ -249,7 +249,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
     const shared = await runJson(root, ['test', 'add', 'faq-2', ...addFaq.slice(3)]);
 
     expect(shared.document).toMatchObject({
-      result: { next_command: 'attest test case import faq-2 <file>' },
+      result: { next_command: 'tasdiq test case import faq-2 <file>' },
     });
 
     const { metrics, tests } = valueFromExit(
@@ -450,7 +450,7 @@ describe('CLI test, case, dataset, and import authoring', { timeout: 20_000 }, (
 
     expect(removed.exitCode).toBe(2);
     expect(promptCount).toBe(0);
-    expect(removed.errors.join('\n')).toContain('attest test dataset detach refund refunds');
+    expect(removed.errors.join('\n')).toContain('tasdiq test dataset detach refund refunds');
   });
 
   it('supports stdin and --from-json parity for generalized import options', async () => {

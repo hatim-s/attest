@@ -1,5 +1,5 @@
 import type * as Effect from 'effect/Effect';
-import type * as CloudAdapter from '@attest/local/cloud';
+import type * as CloudAdapter from '@tasdiq/local/cloud';
 
 type CloudOperation =
   | 'createCloudProject'

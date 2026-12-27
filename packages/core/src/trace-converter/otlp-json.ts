@@ -1,12 +1,12 @@
-import { SchemaDecodeError } from '@attest/contracts';
-import { parseWithSchema, isNumber, isString } from '@attest/contracts';
+import { SchemaDecodeError } from '@tasdiq/contracts';
+import { parseWithSchema, isNumber, isString } from '@tasdiq/contracts';
 import {
   traceSchema,
   type JsonValue,
   type Span,
   type SpanKind,
   type Trace,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
 import { otlpExportSchema, type OtlpScopeSpans, type OtlpSpan } from './otlp-schema.js';
@@ -98,7 +98,7 @@ const normalizeGenAiAttributes = (attributes: Attributes) => {
   return normalized;
 };
 
-/** Maps common GenAI framework signals into Attest's intentionally small span-kind vocabulary. */
+/** Maps common GenAI framework signals into Tasdiq's intentionally small span-kind vocabulary. */
 const inferSpanKind = (name: string, attributes: Attributes): SpanKind => {
   const frameworkKind = String(
     attributes['openinference.span.kind'] ?? attributes['langsmith.span.kind'] ?? '',
@@ -256,7 +256,7 @@ const scopeAttributes = (
 };
 
 const toTrace = (traceId: string, spans: Span[]): Trace => {
-  const parsed = parseWithSchema(traceSchema, { schema: 'attest.trace', trace_id: traceId, spans });
+  const parsed = parseWithSchema(traceSchema, { schema: 'tasdiq.trace', trace_id: traceId, spans });
 
   if (!parsed.ok) {
     throw new TraceConversionError(
@@ -312,7 +312,7 @@ const convertExports = (
   return [...spansByTrace].map(([traceId, spans]) => toTrace(traceId, [...spans.values()]));
 };
 
-/** Converts one OTLP/HTTP export into Attest traces grouped by trace ID. */
+/** Converts one OTLP/HTTP export into Tasdiq traces grouped by trace ID. */
 // BOUNDARY: The public converter accepts raw export JSON and validates it in convertExports.
 const convertOtlpJson = (document: unknown, warn: Warn = () => {}): Trace[] =>
   convertExports([{ document }], warn);

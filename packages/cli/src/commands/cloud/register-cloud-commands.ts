@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { randomUUID } from 'node:crypto';
-import type * as CloudAdapter from '@attest/local/cloud';
+import type * as CloudAdapter from '@tasdiq/local/cloud';
 import { createEvalRunRequest, type EvalRunRequestFields } from '../eval/eval-request.js';
 import {
   addEvalSelectionOptions,
@@ -9,7 +9,7 @@ import {
 } from '../eval/eval-selection-options.js';
 import type { Command } from 'commander';
 import { setCliCommandHelpMetadata } from '../../help/command-help.js';
-import { AttestCliError } from '../../errors/cli-error.js';
+import { TasdiqCliError } from '../../errors/cli-error.js';
 import { renderResult } from '../shared/command-result.js';
 import { addCommonOptions, promptContext, type CommonCliOptions } from '../shared/cli-options.js';
 import {
@@ -131,7 +131,7 @@ const registerCloudCommands = ({
     });
 
   command('upload', 'Upload a finished local run and print its dashboard URL.', {
-    example: 'attest cloud upload latest --output json',
+    example: 'tasdiq cloud upload latest --output json',
   })
     .argument('[run-id]', 'run id, or `latest` (the default)')
     .action((runId: string | undefined, options: CommonCliOptions) =>
@@ -158,7 +158,7 @@ const registerCloudCommands = ({
     .description('Manage project upload tokens with a device session.');
 
   command('create', 'Print a new upload token once.', {
-    example: 'attest cloud token create --name ci',
+    example: 'tasdiq cloud token create --name ci',
     parent: tokens,
   })
     .requiredOption('--name <name>', 'token name')
@@ -175,7 +175,7 @@ const registerCloudCommands = ({
       ),
     );
   command('list', 'List project token metadata.', {
-    example: 'attest cloud token list --output json',
+    example: 'tasdiq cloud token list --output json',
     parent: tokens,
   }).action(
     action('token.list', (options: CommonCliOptions) =>
@@ -185,10 +185,10 @@ const registerCloudCommands = ({
     ),
   );
   command('revoke', 'Revoke a project upload token.', {
-    example: 'attest cloud token revoke <token-id>',
+    example: 'tasdiq cloud token revoke <token-id>',
     parent: tokens,
   })
-    .argument('<token-id>', 'id from `attest cloud token list`')
+    .argument('<token-id>', 'id from `tasdiq cloud token list`')
     .action(
       argumentAction('token.revoke', (tokenId: string, options: CommonCliOptions) =>
         Effect.flatMap(projectContext(options), (context) =>
@@ -200,7 +200,7 @@ const registerCloudCommands = ({
   const projects = cloud.command('project').description('List or create cloud projects.');
 
   command('list', 'List projects available to this account.', {
-    example: 'attest cloud project list --output json',
+    example: 'tasdiq cloud project list --output json',
     parent: projects,
   }).action(
     action('project.list', () =>
@@ -210,7 +210,7 @@ const registerCloudCommands = ({
     ),
   );
   command('create', 'Create a project before linking a local directory.', {
-    example: 'attest cloud project create Support',
+    example: 'tasdiq cloud project create Support',
     parent: projects,
   })
     .argument('<name>', 'display name of the new project')
@@ -224,7 +224,7 @@ const registerCloudCommands = ({
       ),
     );
   command('login', 'Approve a revocable CLI session in your cloud account.', {
-    example: 'attest cloud login --url https://attest.example.com',
+    example: 'tasdiq cloud login --url https://tasdiq.example.com',
   })
     .requiredOption('--url <origin>', 'cloud HTTPS origin')
     .action(
@@ -241,12 +241,12 @@ const registerCloudCommands = ({
       ),
     );
   command('logout', 'Revoke the cloud session and remove its local token.', {
-    example: 'attest cloud logout',
+    example: 'tasdiq cloud logout',
   }).action(action('logout', () => withAdapter((cloud) => cloud.logoutCloud(credentialPath))));
   command('link', 'Link this local project to a cloud project.', {
-    example: 'attest cloud link <project-id>',
+    example: 'tasdiq cloud link <project-id>',
   })
-    .argument('<project-id>', 'id from `attest cloud project list`')
+    .argument('<project-id>', 'id from `tasdiq cloud project list`')
     .action(
       argumentAction('link', (projectId: string, options: CommonCliOptions) =>
         Effect.flatMap(projectContext(options), (context) =>
@@ -257,7 +257,7 @@ const registerCloudCommands = ({
   command(
     'push',
     'Upload an immutable revision. Project definitions and datasets persist until deleted.',
-    { example: 'attest cloud push --confirm-no-secrets' },
+    { example: 'tasdiq cloud push --confirm-no-secrets' },
   )
     .option('--confirm-no-secrets', 'confirm that the project files contain no secrets')
     .action(
@@ -273,7 +273,7 @@ const registerCloudCommands = ({
       ),
     );
   command('pull', 'Pull a cloud revision with local conflict checks.', {
-    example: 'attest cloud pull',
+    example: 'tasdiq cloud pull',
   })
     .option('--revision <id>', 'specific immutable revision; default current')
     .action(
@@ -287,7 +287,7 @@ const registerCloudCommands = ({
     );
   addEvalSelectionOptions(
     command('run', 'Submit a hosted evaluation against the linked revision.', {
-      example: 'attest cloud run --all --output json',
+      example: 'tasdiq cloud run --all --output json',
     })
       .argument('[test-id...]', 'test ids to run')
       .option('--all', 'run all tests'),
@@ -305,18 +305,18 @@ const registerCloudCommands = ({
       argumentAction('run', (testIds: string[], options: RunOptions) =>
         Effect.gen(function* () {
           if (options.all && testIds.length)
-            return yield* Effect.fail(new AttestCliError('cli_usage', 'Pass --all or test ids.'));
+            return yield* Effect.fail(new TasdiqCliError('cli_usage', 'Pass --all or test ids.'));
 
           if (!options.all && !testIds.length)
             return yield* Effect.fail(
-              new AttestCliError('cli_missing_input', 'Pass --all or test ids.'),
+              new TasdiqCliError('cli_missing_input', 'Pass --all or test ids.'),
             );
           const { client, projectId, revisionId: linkedRevision } = yield* linkedProject(options);
           const revisionId = options.revision ?? linkedRevision;
 
           if (!revisionId)
             return yield* Effect.fail(
-              new AttestCliError(
+              new TasdiqCliError(
                 'cli_missing_input',
                 'Push the project before running it in the cloud.',
               ),
@@ -366,7 +366,7 @@ const registerCloudCommands = ({
   } as const;
 
   for (const [action, { description, operation }] of Object.entries(runActions)) {
-    command(action, description, { example: `attest cloud ${action} <run-id> --output json` })
+    command(action, description, { example: `tasdiq cloud ${action} <run-id> --output json` })
       .argument('<run-id>', 'hosted run id')
       .action(
         argumentAction(action, (runId: string, options: CommonCliOptions) =>
@@ -382,7 +382,7 @@ const registerCloudCommands = ({
   }
 
   command('events', 'Read persisted events and a cursor for reconnection.', {
-    example: 'attest cloud events <run-id> --after 42 --output json',
+    example: 'tasdiq cloud events <run-id> --after 42 --output json',
   })
     .argument('<run-id>', 'hosted run id')
     .option('--after <sequence>', 'last received sequence', '0')

@@ -4,12 +4,12 @@ import type {
   ImportSummary,
   SemanticOperation,
   StoredRun,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import type {
   ApplicationCommandResult,
   ResourceListResult,
   ResourceShowResult,
-} from '@attest/local';
+} from '@tasdiq/local';
 
 import { createCliSuccessResult, serializeCliResult } from '../../output/cli-protocol.js';
 import { toTerminalBlock, toTerminalLine } from './terminal-text.js';
@@ -240,7 +240,7 @@ const renderHumanCommandResult = (
     case 'project-init': {
       const { dry_run: dryRun, next_command: next, project } = commandResult.result;
 
-      return `${dryRun ? 'Dry run: would initialize' : 'Initialized'} Attest project "${toTerminalLine(project.name)}" in ${toTerminalLine(project.root)}.\nProject hash: ${commandResult.projectHashAfter ?? ''}${next === undefined ? '' : `\nNext: ${next}`}`;
+      return `${dryRun ? 'Dry run: would initialize' : 'Initialized'} Tasdiq project "${toTerminalLine(project.name)}" in ${toTerminalLine(project.root)}.\nProject hash: ${commandResult.projectHashAfter ?? ''}${next === undefined ? '' : `\nNext: ${next}`}`;
     }
 
     case 'project-show': {

@@ -164,7 +164,7 @@
             },
             "schema": {
               "enum": [
-                "attest.command-request"
+                "tasdiq.command-request"
               ],
               "type": "string"
             },
@@ -382,7 +382,7 @@
             },
             "schema": {
               "enum": [
-                "attest.command-request"
+                "tasdiq.command-request"
               ],
               "type": "string"
             },

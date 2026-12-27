@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
-import { StoreError, type ProjectCatalog, type RunSource } from '@attest/core';
-import type { ProjectRecord } from '@attest/core/records';
+import { StoreError, type ProjectCatalog, type RunSource } from '@tasdiq/core';
+import type { ProjectRecord } from '@tasdiq/core/records';
 import { describe, expect, it } from 'vitest';
 
 import { createApiApp } from '../create-api-app.js';

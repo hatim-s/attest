@@ -1,8 +1,8 @@
 import * as Effect from 'effect/Effect';
-import type { DatasetImportMapping } from '@attest/contracts';
-import type { TestAuthoringCommand } from '@attest/local/test';
+import type { DatasetImportMapping } from '@tasdiq/contracts';
+import type { TestAuthoringCommand } from '@tasdiq/local/test';
 
-import { AttestCliError } from '../../../errors/cli-error.js';
+import { TasdiqCliError } from '../../../errors/cli-error.js';
 import { outputFormat, promptContext, type MutationCliOptions } from '../../shared/cli-options.js';
 import type { CommandContext } from '../../shared/command-context.js';
 import { localTest } from '../../shared/local-modules.js';
@@ -52,7 +52,7 @@ const runConfirmedDatasetImport = (
       projectHashAfter === undefined
     ) {
       return yield* Effect.fail(
-        new AttestCliError('internal_error', 'Dataset import preview returned no project hash.'),
+        new TasdiqCliError('internal_error', 'Dataset import preview returned no project hash.'),
       );
     }
 

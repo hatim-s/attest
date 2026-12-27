@@ -1,28 +1,28 @@
 /**
- * A Pi extension that posts the attest completion from inside Pi once the run settles. Use it
- * when something other than `@attest/client` starts Pi for an attest callback trigger: pass the
+ * A Pi extension that posts the tasdiq completion from inside Pi once the run settles. Use it
+ * when something other than `@tasdiq/client` starts Pi for an tasdiq callback trigger: pass the
  * trigger's callback and ids through the environment and load the extension explicitly.
  *
- *   ATTEST_CALLBACK_URL=... ATTEST_CALLBACK_TOKEN=... ATTEST_RUN_ID=... ATTEST_CASE_ID=... \
- *     pi --no-session -e ./pi-extension-attest-hook.ts -p "the case prompt"
+ *   TASDIQ_CALLBACK_URL=... TASDIQ_CALLBACK_TOKEN=... TASDIQ_RUN_ID=... TASDIQ_CASE_ID=... \
+ *     pi --no-session -e ./pi-extension-tasdiq-hook.ts -p "the case prompt"
  *
  * It reports the last assistant message's text, or its error. Artifacts and traces are left to
- * the `@attest/client` runner, which sees the whole RPC stream and the workspace.
+ * the `@tasdiq/client` runner, which sees the whole RPC stream and the workspace.
  */
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 
-export default function attestCompletionHook(pi: ExtensionAPI): void {
-  const url = process.env.ATTEST_CALLBACK_URL;
-  const token = process.env.ATTEST_CALLBACK_TOKEN;
+export default function tasdiqCompletionHook(pi: ExtensionAPI): void {
+  const url = process.env.TASDIQ_CALLBACK_URL;
+  const token = process.env.TASDIQ_CALLBACK_TOKEN;
 
   // Pi's shell inherits this environment; the agent under test must not post its own completion.
-  delete process.env.ATTEST_CALLBACK_TOKEN;
-  const runId = process.env.ATTEST_RUN_ID;
-  const caseId = process.env.ATTEST_CASE_ID;
+  delete process.env.TASDIQ_CALLBACK_TOKEN;
+  const runId = process.env.TASDIQ_RUN_ID;
+  const caseId = process.env.TASDIQ_CASE_ID;
 
   if (!url || !token || !runId || !caseId) {
     console.error(
-      '[attest-hook] ATTEST_CALLBACK_URL, _TOKEN, ATTEST_RUN_ID and ATTEST_CASE_ID are required.',
+      '[tasdiq-hook] TASDIQ_CALLBACK_URL, _TOKEN, TASDIQ_RUN_ID and TASDIQ_CASE_ID are required.',
     );
 
     return;
@@ -58,7 +58,7 @@ export default function attestCompletionHook(pi: ExtensionAPI): void {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
         body: JSON.stringify({
-          protocol: 'attest.agent-completion',
+          protocol: 'tasdiq.agent-completion',
           run_id: runId,
           case_id: caseId,
           ...outcome,
@@ -67,9 +67,9 @@ export default function attestCompletionHook(pi: ExtensionAPI): void {
         signal: AbortSignal.timeout(10_000),
       });
 
-      if (!response.ok) console.error(`[attest-hook] receiver answered ${response.status}`);
+      if (!response.ok) console.error(`[tasdiq-hook] receiver answered ${response.status}`);
     } catch (error) {
-      console.error('[attest-hook] completion not delivered:', error);
+      console.error('[tasdiq-hook] completion not delivered:', error);
     }
   });
 }

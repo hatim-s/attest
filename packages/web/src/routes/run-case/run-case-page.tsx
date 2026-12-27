@@ -1,8 +1,8 @@
-import { isJsonValue } from '@attest/contracts';
+import { isJsonValue } from '@tasdiq/contracts';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import type { CaseRecord, CaseSummary } from '@attest/core/records';
-import { caseRecordVerdict, quotedTurn } from '@attest/core/records';
+import type { CaseRecord, CaseSummary } from '@tasdiq/core/records';
+import { caseRecordVerdict, quotedTurn } from '@tasdiq/core/records';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { useLiveProjectOverview } from '../../api/live-updates.js';
 import {
@@ -18,7 +18,7 @@ import { StatusMark } from '../../components/marks/status-mark.js';
 import { ValueBlock } from '../../components/values/value-block.js';
 import { formatDuration, shortRunId } from '../../lib/format.js';
 import { didNotPass, VERDICT_TONES, VERDICT_WORDS } from '../../components/marks/verdict-words.js';
-import { caseCell } from '@attest/core/analytics';
+import { caseCell } from '@tasdiq/core/analytics';
 import { CaseArtifacts } from './case-artifacts.js';
 import { CaseExchange } from './case-exchange.js';
 import { failedChecks } from './case-checks.js';
@@ -60,7 +60,7 @@ const CaseEvidence = ({ record }: { record: CaseRecord }) => {
   const lastTurn = turns?.at(-1);
 
   const ofLastTurn = lastTurn !== undefined && (
-    <span className="attest-dim">from turn {quotedTurn(lastTurn)}, the last to run</span>
+    <span className="tasdiq-dim">from turn {quotedTurn(lastTurn)}, the last to run</span>
   );
 
   // A failed agent's stderr is the evidence, so it is open at the top. Otherwise it is a detail.
@@ -78,12 +78,12 @@ const CaseEvidence = ({ record }: { record: CaseRecord }) => {
       ) : (
         <StoryTurns record={record} turns={turns} />
       )}
-      <section className="attest-ev-sec" aria-labelledby="attest-steps-h">
-        <h3 id="attest-steps-h">Steps {ofLastTurn}</h3>
+      <section className="tasdiq-ev-sec" aria-labelledby="tasdiq-steps-h">
+        <h3 id="tasdiq-steps-h">Steps {ofLastTurn}</h3>
         {trace !== undefined ? (
           <CaseSteps trace={trace} />
         ) : (
-          <p className="attest-dim">No steps recorded.</p>
+          <p className="tasdiq-dim">No steps recorded.</p>
         )}
       </section>
       {turns === undefined &&
@@ -92,29 +92,29 @@ const CaseEvidence = ({ record }: { record: CaseRecord }) => {
           <CaseArtifacts artifacts={record.response.artifacts ?? []} />
         )}
       {extras.length > 0 && (
-        <details className="attest-disc">
+        <details className="tasdiq-disc">
           <summary>
-            Other response fields <span className="attest-dim">{extras.length}</span> {ofLastTurn}
+            Other response fields <span className="tasdiq-dim">{extras.length}</span> {ofLastTurn}
           </summary>
-          <div className="attest-disc-b">
+          <div className="tasdiq-disc-b">
             <ValueBlock title="Fields" value={Object.fromEntries(extras)} />
           </div>
         </details>
       )}
       {stderr !== undefined && stderr.trim() !== '' && (
-        <details className="attest-disc">
+        <details className="tasdiq-disc">
           <summary>Agent stderr {ofLastTurn}</summary>
-          <div className="attest-disc-b">
+          <div className="tasdiq-disc-b">
             <ValueBlock title="What the agent printed" value={stderr} format="log" />
           </div>
         </details>
       )}
       {record.warnings.length > 0 && (
-        <details className="attest-disc">
+        <details className="tasdiq-disc">
           <summary>
-            Warnings <span className="attest-dim">{record.warnings.length}</span>
+            Warnings <span className="tasdiq-dim">{record.warnings.length}</span>
           </summary>
-          <ul className="attest-disc-b attest-arts">
+          <ul className="tasdiq-disc-b tasdiq-arts">
             {record.warnings.map((warning) => (
               <li key={`${warning.path}:${warning.code}`}>
                 <code>{warning.path}</code>
@@ -172,12 +172,12 @@ const RunCasePage = () => {
 
   const pagerLink = (summary: CaseSummary | undefined, label: string, keys?: string) =>
     summary === undefined ? (
-      <span className="attest-btn-2" aria-disabled="true">
+      <span className="tasdiq-btn-2" aria-disabled="true">
         {label}
       </span>
     ) : (
       <Link
-        className="attest-btn-2"
+        className="tasdiq-btn-2"
         to="/projects/$projectKey/evals/$suiteName/runs/$runId/cases/$caseId"
         params={{ projectKey, suiteName, runId, caseId: summary.caseId }}
         aria-keyshortcuts={keys}
@@ -213,12 +213,12 @@ const RunCasePage = () => {
 
   return (
     <>
-      <div className="attest-page-head">
-        <div className="attest-page-title">
-          <h1 className="attest-mono-title">{caseId}</h1>
-          <p className="attest-sub attest-meta">
+      <div className="tasdiq-page-head">
+        <div className="tasdiq-page-title">
+          <h1 className="tasdiq-mono-title">{caseId}</h1>
+          <p className="tasdiq-sub tasdiq-meta">
             {verdict !== undefined && (
-              <span className="attest-status" data-tone={VERDICT_TONES[verdict]}>
+              <span className="tasdiq-status" data-tone={VERDICT_TONES[verdict]}>
                 <StatusMark tone={VERDICT_TONES[verdict]} />
                 {VERDICT_WORDS[verdict]}
               </span>
@@ -233,7 +233,7 @@ const RunCasePage = () => {
             <span>
               in run{' '}
               <Link
-                className="attest-mono"
+                className="tasdiq-mono"
                 to="/projects/$projectKey/evals/$suiteName/runs/$runId"
                 params={{ projectKey, suiteName, runId }}
                 title={runId}
@@ -252,7 +252,7 @@ const RunCasePage = () => {
             {running && <RunLifecycle status="running" />}
           </p>
         </div>
-        <nav className="attest-page-end attest-pager" aria-label="Cases in this run">
+        <nav className="tasdiq-page-end tasdiq-pager" aria-label="Cases in this run">
           {pagerLink(walk.previous, 'Previous', 'k')}
           {pagerLink(walk.next, 'Next', 'j')}
           {pagerLink(walk.nextFailure, 'Next failure')}
@@ -260,7 +260,7 @@ const RunCasePage = () => {
       </div>
       {record.data === undefined ? (
         record.error === null ? (
-          <p className="attest-loading" role="status">
+          <p className="tasdiq-loading" role="status">
             Loading case {caseId}...
           </p>
         ) : (

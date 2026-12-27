@@ -1,6 +1,6 @@
 import type { Command, CommanderError } from 'commander';
-import { redactTyped, type CliError } from '@attest/contracts';
-import { didYouMean, findTypos, SUGGESTION_LIMIT } from '@attest/local';
+import { redactTyped, type CliError } from '@tasdiq/contracts';
+import { didYouMean, findTypos, SUGGESTION_LIMIT } from '@tasdiq/local';
 
 import { optionFlag, optionWords, typedOptionName } from '../errors/caller-path.js';
 import { urlHint } from './command-help.js';

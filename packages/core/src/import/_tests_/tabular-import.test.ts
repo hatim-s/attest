@@ -1,8 +1,8 @@
-import { parseWithSchemaSync, testCaseSchema } from '@attest/contracts';
+import { parseWithSchemaSync, testCaseSchema } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 import { readFileSync } from 'node:fs';
 
-import type { DatasetImportMapping, TestCase } from '@attest/contracts';
+import type { DatasetImportMapping, TestCase } from '@tasdiq/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { createContentCaseId, createKeyedCaseId } from '../canonical-import.js';

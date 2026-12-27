@@ -57,9 +57,9 @@ const registerMetricImportCommand = (metric: Command, context: CommandContext): 
 
   setMutationHelp(importCommand, {
     examples: [
-      'attest metric import ./metric.json --type json --as correct',
-      'attest metric import - --type json --as correct',
-      'attest metric import --from-json ./metric-import.json --output json',
+      'tasdiq metric import ./metric.json --type json --as correct',
+      'tasdiq metric import - --type json --as correct',
+      'tasdiq metric import --from-json ./metric-import.json --output json',
     ],
   });
 };

@@ -5,7 +5,7 @@ import * as Effect from 'effect/Effect';
 import * as Deferred from 'effect/Deferred';
 import { createHash } from 'node:crypto';
 
-import { canonicalStringify } from '@attest/core';
+import { canonicalStringify } from '@tasdiq/core';
 
 import { judgeCancelled } from '../errors.js';
 

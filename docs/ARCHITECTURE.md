@@ -1,6 +1,6 @@
 # Package architecture
 
-Attest separates domain logic from execution and local application state. Package ownership follows what a caller needs to do. A hosted application can evaluate agents without importing a loopback server, a project directory, or Commander.
+Tasdiq separates domain logic from execution and local application state. Package ownership follows what a caller needs to do. A hosted application can evaluate agents without importing a loopback server, a project directory, or Commander.
 
 ```mermaid
 graph TD
@@ -29,12 +29,12 @@ graph TD
 
 ## Domain and protocols
 
-`@attest/contracts` defines the versioned data exchanged with agents, metrics, projects, and machine clients. Native Effect 4.1.2 schemas own these types. Validate untyped input when it enters the system; typed application code should use the resulting discriminated unions directly.
+`@tasdiq/contracts` defines the versioned data exchanged with agents, metrics, projects, and machine clients. Native Effect 4.1.2 schemas own these types. Validate untyped input when it enters the system; typed application code should use the resulting discriminated unions directly.
 
-`@attest/core` owns run records and storage interfaces, comparison rules, tabular import transformations, trace conversion, and case selection. The core `selectCases` function applies case/tag/folder/dataset
+`@tasdiq/core` owns run records and storage interfaces, comparison rules, tabular import transformations, trace conversion, and case selection. The core `selectCases` function applies case/tag/folder/dataset
 filters and seeded sampling before runtime scheduling. Contracts own selection schemas; local
 expands authored cases and freezes the selected identities and coverage in each run. Core owns
-partial-run comparison rules. It does not open databases, spawn processes, call providers, or start HTTP servers. Synchronous content hashing uses the standard crypto implementation. Core is reusable on compatible server runtimes; the browser imports only the types it needs. The browser-safe `@attest/core/analytics` entry folds case results into eval slice totals and run summaries.
+partial-run comparison rules. It does not open databases, spawn processes, call providers, or start HTTP servers. Synchronous content hashing uses the standard crypto implementation. Core is reusable on compatible server runtimes; the browser imports only the types it needs. The browser-safe `@tasdiq/core/analytics` entry folds case results into eval slice totals and run summaries.
 
 Comparisons read `RunSource.listDiffCases`, which returns each case's identity, input hash, verdict
 and metric outcomes without its request, response or trace. `toDiffCase` defines that projection for
@@ -44,13 +44,13 @@ Storage interfaces describe existing operations, not a proposed cloud repository
 
 ## Execution
 
-`@attest/executor` invokes agents through CLI, HTTP, streaming, persistent sessions, and Vercel Sandbox. It owns invocation retries, transport deadlines, output limits, process cleanup, and case environments. It imports contracts, never runtime, core, local, or CLI. Its compiled ESM runs on Node 22+ and Bun 1.4+.
+`@tasdiq/executor` invokes agents through CLI, HTTP, streaming, persistent sessions, and Vercel Sandbox. It owns invocation retries, transport deadlines, output limits, process cleanup, and case environments. It imports contracts, never runtime, core, local, or CLI. Its compiled ESM runs on Node 22+ and Bun 1.4+.
 
-The process-independent `@attest/executor/lifecycle` entry shares cancellation and
+The process-independent `@tasdiq/executor/lifecycle` entry shares cancellation and
 release sequencing with runtime and local. Each owner supplies its error and
 evidence policy.
 
-The `@attest/executor/invoke` entry holds `invokeAgent`, invocation errors, cleanup
+The `@tasdiq/executor/invoke` entry holds `invokeAgent`, invocation errors, cleanup
 error classes, process trees, artifact limits and redaction, without importing any
 transport adapter. `invokeAgent` imports the HTTP invoker only for an HTTP target.
 The root entry still exports everything. Local imports the root entry with one
@@ -58,34 +58,34 @@ The root entry still exports everything. Local imports the root entry with one
 sandbox agent, or starts a sandbox case environment; a failed import fails that
 invocation with `spawn_failed`. A CLI agent's eval never loads the transport adapters.
 
-`@attest/client` is the agent side of the callback transport, hosted by the consumer next to its agent. It accepts a trigger, runs a handler and posts the `attest.agent-completion`. It imports contracts and portable Effect modules directly. It never imports evaluator packages, so hosted agents do not install them. The root entry is a Web-standard `fetch` handler with no Node imports (ESLint enforces this) and runs on Node, Bun and Workers. `/node` adds `runAgent` for native CLI handlers, `serveAgent` for native HTTP handlers, `serveCallbackRunner` for callbacks, and workspace artifact collection. `/pi` drives `pi --mode rpc`.
+`@tasdiq/client` is the agent side of the callback transport, hosted by the consumer next to its agent. It accepts a trigger, runs a handler and posts the `tasdiq.agent-completion`. It imports contracts and portable Effect modules directly. It never imports evaluator packages, so hosted agents do not install them. The root entry is a Web-standard `fetch` handler with no Node imports (ESLint enforces this) and runs on Node, Bun and Workers. `/node` adds `runAgent` for native CLI handlers, `serveAgent` for native HTTP handlers, `serveCallbackRunner` for callbacks, and workspace artifact collection. `/pi` drives `pi --mode rpc`.
 
-`@attest/runtime` evaluates metrics and schedules evaluation cases. It owns eval lifecycle hooks and case environment lifetime, and imports executor for invocation types. An `EvalCaseRunner` awaits stage callbacks between agent work and evaluation. Ordered hook arrays and injected environment factories let applications add behavior without replacing the scheduler. Runtime receives persistence and artifact behavior through the existing evaluation interfaces.
+`@tasdiq/runtime` evaluates metrics and schedules evaluation cases. It owns eval lifecycle hooks and case environment lifetime, and imports executor for invocation types. An `EvalCaseRunner` awaits stage callbacks between agent work and evaluation. Ordered hook arrays and injected environment factories let applications add behavior without replacing the scheduler. Runtime receives persistence and artifact behavior through the existing evaluation interfaces.
 
 Runtime must not import local or CLI. A hosted worker can supply its own persistence and resource setup while retaining the same execution rules. A process-based agent still requires a host capable of running processes; package separation does not make it executable inside a Cloudflare Worker.
 
 ## Local application
 
-`@attest/local` discovers and loads project files, applies transactional resource changes, resolves local execution configuration, records runs in SQLite, writes artifacts, and serves the dashboard on loopback. It composes core and runtime with the filesystem and database. The dashboard's `RunControl` spawns the running `attest` CLI as a detached child process for each run and cancels through the eval cancellation registry. That is a process boundary, not an import of the CLI package.
+`@tasdiq/local` discovers and loads project files, applies transactional resource changes, resolves local execution configuration, records runs in SQLite, writes artifacts, and serves the dashboard on loopback. It composes core and runtime with the filesystem and database. The dashboard's `RunControl` spawns the running `tasdiq` CLI as a detached child process for each run and cancels through the eval cancellation registry. That is a process boundary, not an import of the CLI package.
 
 Application errors carry typed codes and context. The CLI owns terminal rendering and exit presentation. Local must not import Commander or the CLI package. Paths, locks, cancellation registries, and the SQLite driver stay here rather than leaking into core types.
 
-Local exposes focused entry points: `/application`, `/agent`, `/metric`, `/test`, `/project`, `/eval`, `/runs`, `/store`, `/registry`, `/cloud`, and `/view-server`. Its root exports application errors, result types and the `agent add` flag conflict matrix, which CLI help needs while it registers commands. `/application` holds only the eval application scope and cancellation registry, so the CLI root can open it without loading the store driver or the runtime; `/eval` holds the run and cancel operations. `/registry` owns the global project registry under `~/.attest`; the view server reads its catalog rather than one store path.
+Local exposes focused entry points: `/application`, `/agent`, `/metric`, `/test`, `/project`, `/eval`, `/runs`, `/store`, `/registry`, `/cloud`, and `/view-server`. Its root exports application errors, result types and the `agent add` flag conflict matrix, which CLI help needs while it registers commands. `/application` holds only the eval application scope and cancellation registry, so the CLI root can open it without loading the store driver or the runtime; `/eval` holds the run and cancel operations. `/registry` owns the global project registry under `~/.tasdiq`; the view server reads its catalog rather than one store path.
 
-`@attest/cli` translates flags and interactive answers into application requests. Its public entry point runs the CLI. It is not the SDK for project loading, eval execution, or persistence.
+`@tasdiq/cli` translates flags and interactive answers into application requests. Its public entry point runs the CLI. It is not the SDK for project loading, eval execution, or persistence.
 
 ## Read and run control API
 
-`@attest/api` owns the read contract, the run control contract, fetch server app, typed client and dashboard bootstrap injection. Hosts inject core's read-only `RunSource` through a `ProjectCatalog`, which lists projects and opens the run source of one project key. A host that can run evals also injects core's `RunControl`, which lists a project's tests, starts a run and cancels one. Without it the control routes answer `CONTROL_UNAVAILABLE` and the bootstrap reports `capabilities.control: false`; the cloud host and static reports inject none. An HTTP bootstrap also names its `host` (`local` or `cloud`), because a local host without run control reports the same capabilities as the cloud host. Every API route is project scoped; an unknown key fails with `PROJECT_NOT_FOUND`. API and web import the public decoder directly from browser-safe `@attest/contracts`. The package owns no storage driver, socket, process spawning, authentication or tenant policy. Contract and client subpaths use browser-safe core records. The server imports core's root for comparisons and store errors, so Cloudflare Workers hosts need `nodejs_compat`.
+`@tasdiq/api` owns the read contract, the run control contract, fetch server app, typed client and dashboard bootstrap injection. Hosts inject core's read-only `RunSource` through a `ProjectCatalog`, which lists projects and opens the run source of one project key. A host that can run evals also injects core's `RunControl`, which lists a project's tests, starts a run and cancels one. Without it the control routes answer `CONTROL_UNAVAILABLE` and the bootstrap reports `capabilities.control: false`; the cloud host and static reports inject none. An HTTP bootstrap also names its `host` (`local` or `cloud`), because a local host without run control reports the same capabilities as the cloud host. Every API route is project scoped; an unknown key fails with `PROJECT_NOT_FOUND`. API and web import the public decoder directly from browser-safe `@tasdiq/contracts`. The package owns no storage driver, socket, process spawning, authentication or tenant policy. Contract and client subpaths use browser-safe core records. The server imports core's root for comparisons and store errors, so Cloudflare Workers hosts need `nodejs_compat`.
 
 ## Browser and artifacts
 
-`@attest/web` supplies the same dashboard for the live local server and static reports. Web imports its client from `@attest/api/client`, parses bootstrap data through `@attest/api/contract`, and imports domain types from core. Dashboard routes use hash history so file-based reports can link to runs, cases and comparisons without a server rewrite. `/` indexes every project in the catalog, or leads on to the only one, and the remaining routes start with `/projects/$projectKey`. Browser code must not import runtime, local, CLI, or Node modules. The browser-safe
-`@attest/core/records` entry point exposes record, summary and comparison schemas
+`@tasdiq/web` supplies the same dashboard for the live local server and static reports. Web imports its client from `@tasdiq/api/client`, parses bootstrap data through `@tasdiq/api/contract`, and imports domain types from core. Dashboard routes use hash history so file-based reports can link to runs, cases and comparisons without a server rewrite. `/` indexes every project in the catalog, or leads on to the only one, and the remaining routes start with `/projects/$projectKey`. Browser code must not import runtime, local, CLI, or Node modules. The browser-safe
+`@tasdiq/core/records` entry point exposes record, summary and comparison schemas
 without importing persistence, hashing or execution code. Servers and browsers
 validate their shared response projections through these owner schemas.
 
-`@attest/schemas` publishes generated JSON Schema files. Its validation command checks both the file set and exact content against contracts. `@attest/site` remains a separate marketing page with no application dependencies.
+`@tasdiq/schemas` publishes generated JSON Schema files. Its validation command checks both the file set and exact content against contracts. `@tasdiq/site` remains a separate marketing page with no application dependencies.
 
 ## Cloud integration
 
@@ -95,16 +95,16 @@ Authentication, tenant boundaries, queues, and object storage belong to that dep
 
 ## Checking boundaries
 
-ESLint rejects runtime/application dependencies in executor, any attest import other than contracts in client, Node imports in the client root entry, execution and local infrastructure imports in core, local or CLI imports in runtime, CLI or Commander imports in local, and server imports in web. Workspace manifests and TypeScript references make the dependency graph explicit. Run the root build, typecheck, lint, and tests after moving an API across packages.
+ESLint rejects runtime/application dependencies in executor, any tasdiq import other than contracts in client, Node imports in the client root entry, execution and local infrastructure imports in core, local or CLI imports in runtime, CLI or Commander imports in local, and server imports in web. Workspace manifests and TypeScript references make the dependency graph explicit. Run the root build, typecheck, lint, and tests after moving an API across packages.
 
-Executor APIs such as `invokeAgent`, transport sessions, and process cleanup are imported from `@attest/executor`. Local and runtime import executor values from `@attest/executor/invoke` and import the root entry only for types or through local's single on-demand loader. Runtime does not re-export them. Consumers using their former runtime exports must update imports and add the executor dependency. `CaseExecution` is imported from `@attest/runtime`, which assembles it from invocation results.
+Executor APIs such as `invokeAgent`, transport sessions, and process cleanup are imported from `@tasdiq/executor`. Local and runtime import executor values from `@tasdiq/executor/invoke` and import the root entry only for types or through local's single on-demand loader. Runtime does not re-export them. Consumers using their former runtime exports must update imports and add the executor dependency. `CaseExecution` is imported from `@tasdiq/runtime`, which assembles it from invocation results.
 
 ## Portable projects
 
 `PortableProjectBundle` carries the existing `ProjectResources` snapshot plus UTF-8 authored
 files. `resolvePortableProject` checks source/resource equality and manifest hashes before a host
-persists a revision. Paths are limited to the canonical `attest.project.json` and `attest/` layout;
-extra source files belong under `attest/metrics/code/`. Bundles allow at most 100 files, 1 MiB per
+persists a revision. Paths are limited to the canonical `tasdiq.project.json` and `tasdiq/` layout;
+extra source files belong under `tasdiq/metrics/code/`. Bundles allow at most 100 files, 1 MiB per
 file and 5 MiB total. Credential-bearing HTTP fields require environment secret references.
 Arbitrary dataset text and source code are user content; these checks do not detect embedded
 secrets in arbitrary strings. Static source checks reject direct third-party and relative imports. TypeScript accepts node-prefixed
@@ -123,7 +123,7 @@ files. Persist a full-bundle content hash and revision ID in cloud run provenanc
 
 ## Hosted transport injection
 
-`@attest/executor/http` exports HTTP-only invocation and host transport hooks.
+`@tasdiq/executor/http` exports HTTP-only invocation and host transport hooks.
 It does not eagerly import process or sandbox implementations. Hosted callers
 supply guarded fetch through `createFetchHttpTransports` and set `retries: 0` for
 mapped and streaming invocations. Native `invokeNativeHttpAgent` always records
@@ -147,7 +147,7 @@ attached boundary comment preserves unknown inputs only where a parser checks
 untrusted representations.
 
 Core owns the stored execution and evaluation schemas through its browser-safe
-`@attest/core/records` entry point. Local validates records before database writes
+`@tasdiq/core/records` entry point. Local validates records before database writes
 and validates hydrated rows before returning them. Undefined optional fields are
 normalized before schema parsing. Runtime owns the judge outcome schema. CLI decodes response contracts after bounded JSON parsing. The read API contract owns live response and static snapshot validation.
 
@@ -177,9 +177,9 @@ that each declared binary target is present.
 
 ## Dashboard storage projections, schema v2
 
-Core owns dashboard DTO schemas in `@attest/core/records`, planned selection
+Core owns dashboard DTO schemas in `@tasdiq/core/records`, planned selection
 identity derivation in `deriveSelectedCases` and strict live decoding in `plannedCaseSelection`, and the pure slice helpers in
-`@attest/core/analytics`. RunSource adds eval pages, eval run/trend pages, stored
+`@tasdiq/core/analytics`. RunSource adds eval pages, eval run/trend pages, stored
 case windows, case history, UTC activity and run suites.
 
 Local schema v2 freezes case verdicts and run creation order and maintains one
@@ -191,7 +191,7 @@ An errored case is a result that did not pass; a skipped case has none. A failed
 therefore hold complete slices, whether one or several evals ran. A cancelled run holds none.
 Run reads carry the same coverage, added up over the run's slices, as the optional
 `RunRecord.coverage`. Whole-run completeness comes from it, never from the stored config.
-Unknown historical plans remain incomplete with null pass rate and unknown failing state. Zero-selected eval slices are omitted. Only attest.eval-run schema identities enter eval discovery, windows, history and activity; generic run suites and summaries retain probe and legacy evidence.
+Unknown historical plans remain incomplete with null pass rate and unknown failing state. Zero-selected eval slices are omitted. Only tasdiq.eval-run schema identities enter eval discovery, windows, history and activity; generic run suites and summaries retain probe and legacy evidence.
 Over-recorded plans fail rather than hiding a negative not-run count.
 
 Earlier versions stored a slice with an errored case as `incomplete` and could store one of a
@@ -252,7 +252,7 @@ unreleased; earlier disposable v2 fixtures must be recreated rather than reopene
 Migration v2 to v3 removes the list of error codes from `cases.error_code`, because core's record
 schema already owns it. SQLite cannot alter a check, so v3 rebuilds `cases` in one transaction, with
 foreign keys off so that dropping the old table keeps metric results and spans. Readers accept a v2
-store, because only writes met the check. An older Attest rejects a v3 store with SCHEMA_TOO_NEW.
+store, because only writes met the check. An older Tasdiq rejects a v3 store with SCHEMA_TOO_NEW.
 No user store was migrated while developing v3.
 
 These measurements and JSON batching describe the local SQLite adapter. D1 needs its
@@ -273,7 +273,7 @@ their original classification. Empty registry activity uses the same bounds pars
 Dashboard storage uses transactional per-suite totals and indexed bounded reads in local.
 Core owns the projection schemas, exact selected-case derivation and synchronous eval analytics.
 RunSource exposes native Effect reads with StoreError failures; a dashboard query shares one
-SQLite read snapshot across its statements. The `attest web` command composes this catalog and
+SQLite read snapshot across its statements. The `tasdiq web` command composes this catalog and
 run control under the CLI application scope. Migration SQL and driver callbacks stay in local.
 
 ## Native Effect ownership

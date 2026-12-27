@@ -6,7 +6,7 @@ import { agentOutcomeFields, refineSingleOutcome } from './protocol.js';
 import { artifactSchema } from './artifact.js';
 
 /**
- * Encodes the flat `attest.agent-completion` an async agent posts to its callback URL. The
+ * Encodes the flat `tasdiq.agent-completion` an async agent posts to its callback URL. The
  * callback adapter resolves `trace_ref` and reference artifacts, then hands the parser an ordinary
  * response envelope, so no other transport sees this shape.
  */

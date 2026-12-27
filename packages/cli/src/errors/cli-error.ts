@@ -1,19 +1,19 @@
 import {
-  AttestError,
+  TasdiqError,
   isString,
   parseWithSchema,
   stripStruct,
   type CliError,
   type CliFailureExitCode,
   type JsonValue,
-} from '@attest/contracts';
+} from '@tasdiq/contracts';
 import {
   LocalError,
   classifyForeignFailure,
   type CallerPath,
   type LocalInfrastructureFailure,
-} from '@attest/local';
-import { StoreError } from '@attest/core';
+} from '@tasdiq/local';
+import { StoreError } from '@tasdiq/core';
 import { CommanderError } from 'commander';
 import * as Cause from 'effect/Cause';
 import * as Result from 'effect/Result';
@@ -26,7 +26,7 @@ import {
   toTerminalText,
 } from '../commands/shared/terminal-text.js';
 
-type AttestCliErrorOptions = ErrorOptions & {
+type TasdiqCliErrorOptions = ErrorOptions & {
   path?: CallerPath;
   hint?: string;
   details?: JsonValue;
@@ -40,14 +40,14 @@ type SerializedCliFailure = {
 };
 
 /** A failure the CLI expects, carrying only fields that are safe to print or serialize. */
-class AttestCliError extends AttestError {
+class TasdiqCliError extends TasdiqError {
   readonly code: CliErrorCode;
   readonly path: CallerPath | undefined;
   readonly hint: string | undefined;
   readonly details: JsonValue | undefined;
   readonly retryable: false | undefined;
 
-  constructor(code: CliErrorCode, message: string, options?: AttestCliErrorOptions) {
+  constructor(code: CliErrorCode, message: string, options?: TasdiqCliErrorOptions) {
     super(code, message, options);
     this.code = code;
     this.path = options?.path;
@@ -58,18 +58,18 @@ class AttestCliError extends AttestError {
 }
 
 /**
- * Every failure a command program can end with. Any `AttestError` subclass, including a future
+ * Every failure a command program can end with. Any `TasdiqError` subclass, including a future
  * one, renders by design as `unclassified` with its `cause_code`. Only the tagged members outside
- * `AttestError` are checked at compile time: a new one fails `serializeCliFailure`'s exhaustive
+ * `TasdiqError` are checked at compile time: a new one fails `serializeCliFailure`'s exhaustive
  * switch until it gets a rendering.
  */
 type CliCommandFailure =
   /** CLI flag, prompt and output failures with catalog codes. */
-  | AttestCliError
+  | TasdiqCliError
   /** Local application failures with catalog codes, including project load and transactions. */
   | LocalError
   /** Coded errors from core, executor and runtime that the CLI catalog does not name. */
-  | AttestError
+  | TasdiqError
   | StoreError
   /** Uncoded filesystem, process and listener failures inside local operations. */
   | LocalInfrastructureFailure
@@ -97,14 +97,14 @@ const internalFailure = (message: string, details?: JsonValue): SerializedCliFai
 
 /** A coded error outside the CLI catalog keeps only its code, under `details.cause_code`. */
 const unclassifiedFailure = (code: string): SerializedCliFailure =>
-  internalFailure('The command failed with an unclassified Attest error.', { cause_code: code });
+  internalFailure('The command failed with an unclassified Tasdiq error.', { cause_code: code });
 
 /**
  * Maps one typed failure to its catalog error and exit code. An uncoded failure loses its
  * message because it can carry paths, secrets, or stack details.
  */
 const serializeCliFailure = (failure: CliFailure): SerializedCliFailure => {
-  if (failure instanceof AttestCliError || failure instanceof LocalError) {
+  if (failure instanceof TasdiqCliError || failure instanceof LocalError) {
     const definition = getCliErrorDefinition(failure.code);
 
     return {
@@ -134,7 +134,7 @@ const serializeCliFailure = (failure: CliFailure): SerializedCliFailure => {
     };
   }
 
-  if (failure instanceof AttestError) return unclassifiedFailure(failure.code);
+  if (failure instanceof TasdiqError) return unclassifiedFailure(failure.code);
 
   switch (failure._tag) {
     case 'StoreError':
@@ -271,7 +271,7 @@ const renderCliError = (error: CliError): string => {
 };
 
 export {
-  AttestCliError,
+  TasdiqCliError,
   renderCliError,
   serializeCliCause,
   serializeCliError,

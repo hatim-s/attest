@@ -1,4 +1,4 @@
-import type { EvalSlice } from '@attest/core/records';
+import type { EvalSlice } from '@tasdiq/core/records';
 import { nativeHitRegions } from '../chart-layout.js';
 import { describe, expect, it } from 'vitest';
 import { prepareTrend, TREND_LIMIT } from '../trend-model.js';

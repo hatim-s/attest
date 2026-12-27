@@ -1,5 +1,5 @@
 {
-  "name": "@attest/web",
+  "name": "@tasdiq/web",
   "version": "0.1.0-alpha.0",
   "type": "module",
   "exports": {
@@ -15,7 +15,7 @@
     "prepublishOnly": "node ../../scripts/block-source-publish.mjs"
   },
   "devDependencies": {
-    "@attest/contracts": "workspace:*",
+    "@tasdiq/contracts": "workspace:*",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^6.0.5",
@@ -23,12 +23,12 @@
     "diff": "^8.0.4",
     "vite-plugin-singlefile": "^2.3.3",
     "vitest": "^3",
-    "@attest/core": "workspace:*",
+    "@tasdiq/core": "workspace:*",
     "@tanstack/react-query": "^5.101.4",
     "happy-dom": "^21.0.3",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "@attest/api": "workspace:*",
+    "@tasdiq/api": "workspace:*",
     "@tanstack/react-router": "^1.170.45",
     "effect": "4.1.2"
   },
@@ -37,7 +37,7 @@
     "LICENSE",
     "NOTICE"
   ],
-  "description": "Embedded local dashboard for the Attest CLI.",
+  "description": "Embedded local dashboard for the Tasdiq CLI.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

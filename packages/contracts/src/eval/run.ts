@@ -41,7 +41,7 @@ const evalRunCommonRequestFields = {
 };
 
 /**
- * Encodes the normalized `attest eval run` request produced by flags or JSON input. Strict branches
+ * Encodes the normalized `tasdiq eval run` request produced by flags or JSON input. Strict branches
  * make test/all selection exclusive. The output format is a flag of the call, not of the request.
  */
 const evalRunRequestSchema = Schema.Union([

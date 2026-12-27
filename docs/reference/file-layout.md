@@ -1,11 +1,11 @@
 # File layout
 
-A project has files you write and commit, and local files that Attest keeps in `.attest/`:
+A project has files you write and commit, and local files that Tasdiq keeps in `.tasdiq/`:
 
 ```text
 project/
-├── attest.project.json
-├── attest/
+├── tasdiq.project.json
+├── tasdiq/
 │   ├── agents/
 │   │   └── <agent-id>.json
 │   ├── tests/
@@ -15,7 +15,7 @@ project/
 │   └── datasets/
 │       ├── <dataset-id>.jsonl
 │       └── <dataset-id>.meta.json
-└── .attest/
+└── .tasdiq/
     ├── .gitignore
     ├── cloud.json
     ├── runs.db
@@ -29,33 +29,33 @@ project/
         └── <run-id>.cancel.json
 ```
 
-Attest creates a file or folder when it first needs it.
+Tasdiq creates a file or folder when it first needs it.
 
 ## Files you commit
 
 | File                             | Holds                                                                                      |
 | -------------------------------- | ------------------------------------------------------------------------------------------ |
-| `attest.project.json`            | The project's id, name and defaults, and the path and hash of every file below. Generated. |
-| `attest/agents/<id>.json`        | One agent. Secrets appear only as names of environment variables.                          |
-| `attest/tests/<id>.json`         | One test: its agent, its metrics with thresholds, its own cases and its datasets.          |
-| `attest/metrics/<id>.json`       | One metric.                                                                                |
-| `attest/datasets/<id>.jsonl`     | The cases of a dataset, one per line.                                                      |
-| `attest/datasets/<id>.meta.json` | The dataset's name, case count, and where its cases were imported from.                    |
+| `tasdiq.project.json`            | The project's id, name and defaults, and the path and hash of every file below. Generated. |
+| `tasdiq/agents/<id>.json`        | One agent. Secrets appear only as names of environment variables.                          |
+| `tasdiq/tests/<id>.json`         | One test: its agent, its metrics with thresholds, its own cases and its datasets.          |
+| `tasdiq/metrics/<id>.json`       | One metric.                                                                                |
+| `tasdiq/datasets/<id>.jsonl`     | The cases of a dataset, one per line.                                                      |
+| `tasdiq/datasets/<id>.meta.json` | The dataset's name, case count, and where its cases were imported from.                    |
 
 The names are fixed. After you edit one of these files, run
-[`attest project sync`](../cli/index.md#edit-files-by-hand).
+[`tasdiq project sync`](../cli/index.md#edit-files-by-hand).
 
-Attest looks for `attest.project.json` in the current folder and its parents. `--project <dir>` names the
+Tasdiq looks for `tasdiq.project.json` in the current folder and its parents. `--project <dir>` names the
 folder instead.
 
 A generated case id comes from the content of the case. It stays the same when you move the case to a
 dataset, change its `folder` or rename the dataset.
 
-## Local files in `.attest/`
+## Local files in `.tasdiq/`
 
-Do not commit this folder. Runs hold what your agents answered. When Attest creates it, it adds a
+Do not commit this folder. Runs hold what your agents answered. When Tasdiq creates it, it adds a
 `.gitignore` with `*`, and never replaces one that you wrote. If git already tracks files in it, run
-`git rm -r --cached .attest`.
+`git rm -r --cached .tasdiq`.
 
 | Path                             | Holds                                                                              |
 | -------------------------------- | ---------------------------------------------------------------------------------- |
@@ -63,7 +63,7 @@ Do not commit this folder. Runs hold what your agents answered. When Attest crea
 | `cloud.json`                     | The link to a [cloud project](../cli/cloud.md) and the state of the last sync.     |
 | `project.lock/`                  | The command that is changing the project now: its host, process id and a token.    |
 | `transactions/<id>/journal.json` | A change in progress, with backups. The next command finishes it or takes it back. |
-| `eval-runs/<run-id>.json`        | A run in progress. `attest eval cancel` writes `<run-id>.cancel.json` beside it.   |
+| `eval-runs/<run-id>.json`        | A run in progress. `tasdiq eval cancel` writes `<run-id>.cancel.json` beside it.   |
 
 - Commands that read runs take `--store <path>` to read another `runs.db`.
 - A command waits about two seconds for the lock. It removes a lock only when it can prove that the owner is
@@ -75,8 +75,8 @@ Do not commit this folder. Runs hold what your agents answered. When Attest crea
 
 ## Files in your home folder
 
-`~/.attest` holds what Attest keeps for you and not for one project. Set
-[`ATTEST_HOME`](https://github.com/hatim-s/attest/blob/main/docs/ENV.md#attest-home-directory) to use
+`~/.tasdiq` holds what Tasdiq keeps for you and not for one project. Set
+[`TASDIQ_HOME`](https://github.com/hatim-s/attest/blob/main/docs/ENV.md#tasdiq-home-directory) to use
 another folder. `cloud/credentials.json` holds your cloud session.
 
 ### Project registry
@@ -86,7 +86,7 @@ can show:
 
 ```json
 {
-  "schema": "attest.projects.v1",
+  "schema": "tasdiq.projects.v1",
   "projects": [
     {
       "key": "support-bot",
@@ -102,7 +102,7 @@ can show:
 `root` is the real path of the project and appears only once. `key` comes from the name, in lower case with
 `-` for other characters. A second project with the same name gets `-2`. A key never changes.
 
-Only you can read the file. Attest refuses it with `registry_invalid` when it is malformed, when other users
+Only you can read the file. Tasdiq refuses it with `registry_invalid` when it is malformed, when other users
 can read or write it, or when a folder in its path is a symbolic link. If the file is missing, the registry
 is empty.
 
@@ -110,9 +110,9 @@ is empty.
 
 | Option                                        | Writes                                                     |
 | --------------------------------------------- | ---------------------------------------------------------- |
-| `attest eval run --junit <path>`              | A JUnit file. Replaces an existing one.                    |
-| `attest report <run-id> --output-file <path>` | An HTML report. Needs `--force` to replace a file.         |
-| `attest trace convert --output-file <path>`   | An `attest.trace` file. Needs `--force` to replace a file. |
+| `tasdiq eval run --junit <path>`              | A JUnit file. Replaces an existing one.                    |
+| `tasdiq report <run-id> --output-file <path>` | An HTML report. Needs `--force` to replace a file.         |
+| `tasdiq trace convert --output-file <path>`   | An `tasdiq.trace` file. Needs `--force` to replace a file. |
 
 A path in an option can point anywhere and starts from the current folder. A path inside a request file, such
-as `junit_path`, must stay in the project. Attest refuses a path whose last part is a symbolic link.
+as `junit_path`, must stay in the project. Tasdiq refuses a path whose last part is a symbolic link.

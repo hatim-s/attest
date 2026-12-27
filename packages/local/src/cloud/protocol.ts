@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
-import { stripStruct } from '@attest/contracts';
-import { parseWithSchema, portableProjectBundleSchema } from '@attest/contracts';
+import { stripStruct } from '@tasdiq/contracts';
+import { parseWithSchema, portableProjectBundleSchema } from '@tasdiq/contracts';
 import * as Schema from 'effect/Schema';
 
 import { LocalError } from '../errors/local-error.js';

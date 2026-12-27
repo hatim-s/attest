@@ -171,7 +171,7 @@ const evalFinalResultDataSchema = Schema.Union([
 
 const evalResultEventSchema = evalEventVariant('result', evalFinalResultDataSchema);
 
-/** Narrows `attest.cli-event` to the append-only eval orchestration vocabulary. */
+/** Narrows `tasdiq.cli-event` to the append-only eval orchestration vocabulary. */
 const evalEventSchema = Schema.Union([
   evalRunStartedEventSchema,
   evalCaseStartedEventSchema,

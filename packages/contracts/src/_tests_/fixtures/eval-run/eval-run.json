@@ -1,5 +1,5 @@
 {
-  "schema": "attest.eval-run",
+  "schema": "tasdiq.eval-run",
   "run_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
   "created_at": "2026-08-08T10:00:00.000Z",
   "snapshot_hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
@@ -75,7 +75,7 @@
       "jsonl"
     ],
     "request": {
-      "schema": "attest.command-request",
+      "schema": "tasdiq.command-request",
       "command": "eval.run",
       "test_ids": ["refund"],
       "case_ids": ["refund-basic", "refund-delayed"],
@@ -93,7 +93,7 @@
       "execution": {
         "workers": {
           "count": 4,
-          "directory": ".attest/runs/{run_id}/workers/{worker_index}"
+          "directory": ".tasdiq/runs/{run_id}/workers/{worker_index}"
         },
         "hooks": {
           "before_run": {

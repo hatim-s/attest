@@ -1,6 +1,6 @@
 # Managed processes
 
-Use these when starting a process for every case is too slow. Attest starts one process per run and stops it at
+Use these when starting a process for every case is too slow. Tasdiq starts one process per run and stops it at
 the end:
 
 - A [JSONL bridge](#jsonl-bridge) reads one request per line on stdin and writes one reply per line on stdout.
@@ -23,27 +23,27 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
 
   if (type === 'cancel') send({ type: 'cancelled', request_id });
   else {
-    const response = { protocol: 'attest.agent-invocation', output: request.input };
+    const response = { protocol: 'tasdiq.agent-invocation', output: request.input };
     send({ type: 'response', request_id, response });
   }
 }
 EOF
-attest agent add jsonl-echo --jsonl-command 'node ./bridge.mjs' \
+tasdiq agent add jsonl-echo --jsonl-command 'node ./bridge.mjs' \
   --bridge-concurrency serial --cancel-grace 1s --timeout 30s
-attest agent test jsonl-echo --input hello
+tasdiq agent test jsonl-echo --input hello
 ```
 
-Attest writes these lines:
+Tasdiq writes these lines:
 
 ```json
-{ "type": "request", "request_id": "req-1", "request": { "protocol": "attest.agent-invocation", "run_id": "...", "case_id": "...", "input": "hello" } }
+{ "type": "request", "request_id": "req-1", "request": { "protocol": "tasdiq.agent-invocation", "run_id": "...", "case_id": "...", "input": "hello" } }
 { "type": "cancel", "request_id": "req-1" }
 ```
 
 Answer each with the same `request_id`:
 
 ```json
-{ "type": "response", "request_id": "req-1", "response": { "protocol": "attest.agent-invocation", "output": "hello" } }
+{ "type": "response", "request_id": "req-1", "response": { "protocol": "tasdiq.agent-invocation", "output": "hello" } }
 { "type": "cancelled", "request_id": "req-1" }
 ```
 
@@ -51,11 +51,11 @@ Answer each with the same `request_id`:
   id ends the session.
 - `--bridge-concurrency serial` sends one request at a time. With `multiplexed`, several can be open, and you may
   answer in any order.
-- After a timeout or Ctrl+C, Attest sends `cancel` and waits for `--cancel-grace`. If the bridge does not answer,
-  Attest stops the process.
-- A line over the size limit fails the open requests and stops the process, because Attest cannot tell which
+- After a timeout or Ctrl+C, Tasdiq sends `cancel` and waits for `--cancel-grace`. If the bridge does not answer,
+  Tasdiq stops the process.
+- A line over the size limit fails the open requests and stops the process, because Tasdiq cannot tell which
   request it belonged to. The next case starts a new one. If the new process does it again before it accepts a
-  request, Attest does not start it again in this run.
+  request, Tasdiq does not start it again in this run.
 - Requests are never retried.
 
 ## Background service
@@ -74,15 +74,15 @@ createServer(async (request, response) => {
   response.setHeader('content-type', 'application/json').end(JSON.stringify({ output: input }));
 }).listen(8787, '127.0.0.1');
 EOF
-attest agent add local-service --background-command 'node ./server.mjs' \
+tasdiq agent add local-service --background-command 'node ./server.mjs' \
   --readiness-http http://127.0.0.1:8787/ready \
   --invoke-url http://127.0.0.1:8787/invoke \
   --shutdown-url http://127.0.0.1:8787/shutdown \
   --response-pointer /output --stop-timeout 5s --timeout 30s
-attest agent test local-service --input hello
+tasdiq agent test local-service --input hello
 ```
 
-Attest starts the command, waits until it is ready, and posts the
+Tasdiq starts the command, waits until it is ready, and posts the
 [request envelope](../cli/agents.md#the-native-envelope) to `--invoke-url` for each case. At the end it calls
 `--shutdown-url`, if you set one, and then stops the process with its children. `--stop-timeout` is how long the
 process gets to exit.

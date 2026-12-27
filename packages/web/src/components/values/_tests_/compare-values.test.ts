@@ -1,4 +1,4 @@
-import type { JsonValue } from '@attest/contracts';
+import type { JsonValue } from '@tasdiq/contracts';
 import { expect, it } from 'vitest';
 import { compareValues, type MarkedValue } from '../compare-values.js';
 
