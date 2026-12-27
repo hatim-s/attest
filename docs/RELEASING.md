@@ -34,10 +34,11 @@ bun run release:check
 archives and their `SHA256SUMS` file in `dist/release/`. It serves the archives from a
 temporary loopback registry and installs `@attest/cli@alpha` with npm and pnpm in separate
 projects. It checks for dependency install scripts, runs the installed CLI's quickstart
-and evaluation, and verifies its persisted HTML report. A second npm install adds the
-standalone SDK and schemas for checks of public declarations, CommonJS, SQLite,
+and evaluation, and verifies its persisted HTML report. It also runs the CLI with npm
+beside Effect 3. A separate npm install adds the standalone SDK and schemas for
+checks of public declarations, CommonJS, SQLite,
 JSON Schemas, and the dashboard HTTP response. Have npm and pnpm on PATH. The check
-stops the registry and removes both projects when finished. The
+stops the registry and removes the temporary projects when finished. The
 archives remain available for inspection and distribution.
 
 `release:pack` performs only the build, schema generation, and packaging. Packaging
