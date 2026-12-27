@@ -22,6 +22,7 @@ import {
   canonicalStringify,
   plannedCaseSelection,
   parsePageLimit,
+  isMetricError,
   type PageQuery,
   StoreError,
   type AttestStore,
@@ -625,7 +626,8 @@ class SqliteRunStore implements RunStore {
               passed: caseMetrics.filter(
                 (metric) => metric.status === 'evaluated' && metric.pass === 1,
               ).length,
-              errors: caseMetrics.filter((metric) => metric.status === 'error').length,
+              errors: caseMetrics.filter((metric) => isMetricError(toMetricEvaluation(metric)))
+                .length,
             },
           };
 

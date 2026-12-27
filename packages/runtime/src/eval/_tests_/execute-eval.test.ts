@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { deferred } from '../../_tests_/support/deferred.js';
 import { createEventCollector } from '../engine/event-collector.js';
 import { executeResolvedEvalPlan } from '../engine/execute-eval.js';
+import { summarizeEvalCases } from '../normalization.js';
 import type { EvalArtifactWriter, EvalCaseRunner } from '../types.js';
 import {
   BASELINE_RUN_ID,
@@ -24,6 +25,64 @@ import { TestFailure, toTestFailure } from '../../_tests_/support/test-failure.j
 type Persistence = ReturnType<typeof createPersistence>;
 
 describe('executeResolvedEvalPlan', () => {
+  it('lists failing cases when a pass gate still passes the run', async () => {
+    const plan = createPlan(['matching', 'mismatch']);
+    const effectiveCommand = plan.run.effective_command;
+
+    const run = {
+      ...plan.run,
+      effective_command: {
+        ...effectiveCommand,
+        resolved: {
+          ...effectiveCommand.resolved,
+          pass_gates: [{ test_id: 'refund', gate: { minimum_pass_rate: 0.5 } }],
+        },
+      },
+    };
+
+    const result = await Effect.runPromise(
+      executeResolvedEvalPlan(
+        { ...plan, run },
+        {
+          executeCase: (_runId, resolvedCase) =>
+            Effect.succeed(
+              completedExecution(resolvedCase, [
+                resolvedCase.case_id === 'matching' ? passingMetric() : failingMetric(),
+              ]),
+            ),
+        },
+        createPersistence().adapter,
+        { now: createClock() },
+      ),
+    );
+
+    expect(result.final_result).toMatchObject({
+      exit_code: 0,
+      result: { ok: true, result: { verdict: 'pass', failing_cases: [{ case_id: 'mismatch' }] } },
+    });
+    expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
+  });
+
+  it('counts an executed metric error and omits a metric skipped without agent output', () => {
+    const summary = summarizeEvalCases([
+      {
+        verdict: 'fail',
+        metric_results: [
+          {
+            metricName: 'correct',
+            kind: 'assertion',
+            status: 'error',
+            durationMs: 0,
+            error: { kind: 'skipped_no_output', message: 'The agent supplied no output.' },
+          },
+        ],
+      },
+      { verdict: 'error', metric_results: [errorMetric()] },
+    ]);
+
+    expect(summary.metric_error_count).toBe(1);
+  });
+
   it.each([false, true])(
     'returns a failed result when the start event exceeds its cap, with finalization failure %s',
     async (finalizationFails) => {

@@ -131,7 +131,12 @@ const evalRunResultPayloadFields = {
 const passingEvalRunResultSchema = Schema.Struct({
   ...cliSuccessResultSchema.fields,
   command: Schema.Literal('eval.run'),
-  result: Schema.Struct({ ...evalRunResultPayloadFields, verdict: Schema.Literal('pass') }),
+  result: Schema.Struct({
+    ...evalRunResultPayloadFields,
+    failing_cases: Schema.optional(failingCaseListSchema.fields.failing_cases),
+    omitted_failing_cases: Schema.optional(failingCaseListSchema.fields.omitted_failing_cases),
+    verdict: Schema.Literal('pass'),
+  }),
 });
 
 const failingEvalRunResultSchema = Schema.Struct({

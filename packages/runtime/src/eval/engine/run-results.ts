@@ -93,10 +93,17 @@ const completedResult = ({
   if (run.effective_command.resolved.junit_path !== undefined)
     additions = { ...additions, junit_path: run.effective_command.resolved.junit_path };
 
+  const passResult = { ...payload, ...additions, verdict: 'pass' as const };
+  const hasFailingCases =
+    failingCases.failing_cases.length + failingCases.omitted_failing_cases > 0;
+
   return verdict === 'pass'
     ? {
         exit_code: 0,
-        result: { ...sharedResult, result: { ...payload, ...additions, verdict: 'pass' } },
+        result: {
+          ...sharedResult,
+          result: hasFailingCases ? { ...passResult, ...failingCases } : passResult,
+        },
       }
     : {
         exit_code: 1,

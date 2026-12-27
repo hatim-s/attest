@@ -10,6 +10,7 @@ export {
 
 export {
   computeCaseVerdict,
+  isMetricError,
   summarizeCaseRecord,
   summarizeVerdicts,
   toDiffCase,
