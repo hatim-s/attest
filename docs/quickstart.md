@@ -32,6 +32,9 @@ attest test case import smoke ./cases.jsonl --output json
 attest eval run smoke --output json
 ```
 
+The agent starts in the project root, even if you run `attest agent test` from a subfolder.
+Add it with `--fresh-cwd` if it needs a new empty folder for each attempt.
+
 ## Prerequisites
 
 - Node.js 22.15 through 22.x or Node.js 23.4 or newer.

@@ -188,15 +188,21 @@ Exactly one of `output` and `error` is required. An `error` envelope is an agent
 
 ## Native CLI working directory
 
-Each invocation starts in a fresh temporary directory by default. Attest resolves arguments
-starting with `./` or `../` against the project root. With no `--cwd`, it also resolves existing
-project files with an extension or a slash in their name, such as `bot.py` and `src/bot`.
+Native and mapped CLI agents start in the project root by default. This is the folder that
+contains `.attest`, even when you run Attest from a subfolder. Use `--cwd support` to start in
+the project's `support` directory. An eval worker directory takes precedence.
 
-Use `--cwd .` to start in the project root or `--cwd support` to start in `support`. With
-`--cwd` set, the process receives other relative arguments as written. An eval worker directory
-takes precedence. Use a project-relative argument such as `./support/bot.py` when the script must
-stay anchored to the project while the process runs in a worker folder. Attest sets the default
-`HOME` and `TMPDIR` inside the fresh attempt directory.
+Attest resolves arguments starting with `./` or `../` against the project root. With the
+default working directory or `--fresh-cwd`, it also resolves existing project files with an
+extension or a slash in their name, such as `bot.py` and `src/bot`. With an explicit `--cwd`,
+Attest passes other relative arguments as written. The default `HOME` and `TMPDIR` are in a
+temporary directory for each attempt.
+
+Use `--fresh-cwd` for agents that write files, especially when cases run at the same time.
+Each attempt gets its own empty folder, which Attest removes afterwards. This also helps
+keep coding agents from finding expected answers under `.attest` from their starting folder.
+Use a sandbox if the agent needs filesystem isolation. A sandbox already supplies its own
+workspace, so it cannot be combined with `--fresh-cwd`.
 
 ## Native HTTP
 
