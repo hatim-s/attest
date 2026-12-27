@@ -41,7 +41,12 @@ const runCommand = (
       });
 
       const stop = yield* Effect.cached(
-        killProcessTree(child, { graceMs: 2_000, signalProcessGroup: true }).pipe(
+        Effect.suspend(() =>
+          killProcessTree(child, {
+            graceMs: 2_000,
+            signalProcessGroup: child.exitCode === null && child.signalCode === null,
+          }),
+        ).pipe(
           Effect.tap((cleanup) =>
             Effect.sync(() => {
               if (cleanup.cleanupConfirmed) return;
@@ -57,7 +62,6 @@ const runCommand = (
       const chunks: Buffer[] = [];
       let bytes = 0;
       let stderr = '';
-      let closed = false;
 
       const abort = () => {
         Deferred.doneUnsafe(observed, Effect.succeed('aborted'));
@@ -93,7 +97,6 @@ const runCommand = (
       };
 
       const onClose = (code: number | null) => {
-        closed = true;
         Deferred.doneUnsafe(
           observed,
           Effect.succeed(
@@ -140,16 +143,16 @@ const runCommand = (
 
       return yield* withRelease(
         operation,
-        Effect.suspend(() => (closed ? Effect.void : Effect.asVoid(stop))).pipe(
+        stop.pipe(
           Effect.ensuring(
-            releaseAll([
-              Effect.sync(() => signal.removeEventListener('abort', abort)),
-              Effect.sync(() => child.stdin?.removeListener('error', onError)),
-              Effect.sync(() => child.removeListener('error', onError)),
-              Effect.sync(() => child.removeListener('close', onClose)),
-              Effect.sync(() => child.stdout?.removeListener('data', onData)),
-              Effect.sync(() => child.stderr?.removeListener('data', onStderr)),
-            ]).pipe(Effect.orDie),
+            Effect.sync(() => {
+              signal.removeEventListener('abort', abort);
+              child.stdin?.removeListener('error', onError);
+              child.removeListener('error', onError);
+              child.removeListener('close', onClose);
+              child.stdout?.removeListener('data', onData);
+              child.stderr?.removeListener('data', onStderr);
+            }),
           ),
         ),
       );
