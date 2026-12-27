@@ -20,7 +20,7 @@ The examples below import Effect directly. In a new runner project, run
 ```ts
 import { Effect } from 'effect';
 import { createAgentRunner } from '@attest/client';
-import { serveAgentRunner } from '@attest/client/node';
+import { serveCallbackRunner } from '@attest/client/node';
 import { createPiHandler } from '@attest/client/pi';
 
 /** Owns the listener and accepted invocations until an operator requests shutdown. */
@@ -40,7 +40,7 @@ const program = Effect.scoped(
       triggerToken,
     });
 
-    const served = yield* serveAgentRunner(runner, { port: 8790 });
+    const served = yield* serveCallbackRunner(runner, { port: 8790 });
     console.log(`Pi runner listening on ${served.url}`);
     yield* Effect.callback<void>((resume) => {
       const stop = () => resume(Effect.void);
@@ -107,7 +107,7 @@ Runnable copies of the runner and a Pi extension live in `packages/client/exampl
 | Import                | Runs on            | Exports                                    |
 | --------------------- | ------------------ | ------------------------------------------ |
 | `@attest/client`      | Node, Bun, Workers | `createAgentRunner` and the handler types. |
-| `@attest/client/node` | Node, Bun          | `serveAgentRunner`, `collectArtifacts`.    |
+| `@attest/client/node` | Node, Bun          | `serveCallbackRunner`, `collectArtifacts`. |
 | `@attest/client/pi`   | Node, Bun          | `createPiHandler`.                         |
 
 The root entry imports no Node modules, and lint enforces that.
@@ -309,7 +309,7 @@ final text or error only; the runner is the way to get artifacts and a trace.
 ## Security
 
 - A trigger makes the handler run a prompt, and Pi has a shell tool. That is why `triggerToken` is
-  required. Binding to loopback (the `serveAgentRunner` default) keeps other machines out but not
+  required. Binding to loopback (the `serveCallbackRunner` default) keeps other machines out but not
   a web page that uses DNS rebinding to reach `127.0.0.1`.
 - Triggers must be `application/json`. A cross-origin page cannot send that without a CORS
   preflight, and the runner answers the preflight with `405`.

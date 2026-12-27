@@ -4,16 +4,22 @@ Use the native `attest.agent-invocation` envelope when you control the agent pro
 
 ## Run a command that already has a text or JSON interface
 
-Use `--io text` to take the command's trimmed stdout as its answer. This example
+Use `--stdout text` to take the command's trimmed stdout as its answer. This example
 passes the case input as one argument to a Python script in the project.
 
 ```sh
-attest agent add bot --io text --argv-json '["python3","support_bot.py","{{input}}"]'
+cat > support_bot.py <<'PY'
+import sys
+
+print(f"support: {sys.argv[1]}")
+PY
+attest agent add bot --stdout text --argv-json '["python3","support_bot.py","{{input}}"]'
 attest agent test bot --input '"Where is my order?"'
 ```
 
-Use `--io json` if the command prints JSON. Attest reads the whole document or
-the last line that parses as JSON. Set `--response-pointer` to select the answer
+Use `--stdout json` if the command prints JSON. Attest reads the whole document or
+a trailing JSON object or array. If log lines follow the reply, the last complete
+object or array on a line starting at column zero wins. Set `--response-pointer` to select the answer
 from that document. Optional `--error-pointer` and `--trace-pointer` select an
 error or an Attest trace.
 
@@ -256,7 +262,7 @@ attest agent test echo --input '"hello"'
 ```
 
 For an HTTP agent, `serveAgent` resolves with its URL and an async `close()` method. The server
-defaults to loopback. A thrown handler error becomes an agent error response.
+defaults to loopback on an available port. A thrown handler error becomes an agent error response.
 
 `server.mjs`
 
@@ -264,7 +270,6 @@ defaults to loopback. A thrown handler error becomes an agent error response.
 import { serveAgent } from '@attest/client/node';
 
 const server = await serveAgent({
-  port: 0,
   handler: async (input) => ({ output: input }),
 });
 console.log(server.url);

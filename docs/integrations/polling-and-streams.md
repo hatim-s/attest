@@ -128,11 +128,16 @@ Test terminal success, configured failure, retryable status, `Retry-After`, idle
 
 Select a provider event format to join streamed text automatically. Tool-call events are ignored.
 The preset controls SSE framing and response extraction. Custom framing and response mappings are
-available when `--stream-format` is omitted. An early close reports the text received so far.
+available when `--stream-format` is omitted. The saved resource uses `format: custom`.
+An early close can report the text received so far. With event-pointer redaction, the error omits that text.
+
+Set `CHAT_URL` to the chat endpoint and `CHAT_AUTHORIZATION` to its complete authorization
+header value, including the scheme.
 
 ```sh
 attest agent add chat --stream-url "$CHAT_URL" --stream-format openai-chat \
-  --body '{"stream":true,"messages":[{"role":"user","content":"{{input}}"}]}'
+  --header-env Authorization=CHAT_AUTHORIZATION \
+  --body '{"model":"gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"{{input}}"}]}'
 attest agent test chat --input '"hello"'
 ```
 

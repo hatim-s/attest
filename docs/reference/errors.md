@@ -102,13 +102,15 @@ response is kept and the attempt is left complete. A failed exit, timeout, or in
 still fails. A probe warning appears in human output and in `result.warnings` in JSON. Eval case
 warnings are stored with the case evidence.
 
-| Warning code                  | Meaning                                                                                                   |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `process_cleanup_unconfirmed` | Attest could not verify that the process tree stopped. The message lists any known surviving process IDs. |
-| `process_observer_missing`    | Attest could not find `ps` on `PATH`. An eval run prints the warning once.                                |
-| `unmapped_input`              | The connection test sent a request with no mapping from the supplied case input.                          |
-| `dropped_artifacts`           | The mapped HTTP response included artifacts that Attest could not preserve.                               |
-| `invalid_trace`               | The response trace was dropped. Attest expects an `attest.trace` document in this field.                  |
+| Warning code                    | Meaning                                                                                                   |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `process_cleanup_unconfirmed`   | Attest could not verify that the process tree stopped. The message lists any known surviving process IDs. |
+| `transport_cleanup_unconfirmed` | Attest kept the response. A connection, sandbox, or temporary directory may remain.                       |
+| `output_truncated`              | Attest kept the output received before the provider reached its token limit.                              |
+| `process_observer_missing`      | Attest could not find `ps` on `PATH`. An eval run prints the warning once.                                |
+| `unmapped_input`                | The connection test sent a request with no mapping from the supplied case input.                          |
+| `dropped_artifacts`             | The mapped HTTP response included artifacts that Attest could not preserve.                               |
+| `invalid_trace`                 | The response trace was dropped. Attest expects an `attest.trace` document in this field.                  |
 
 Ctrl-C or SIGTERM returns the top-level `cancelled` error with exit 130. List the installed
 grammar and catalog with `attest help agent add --output json` and `attest errors --output json`.

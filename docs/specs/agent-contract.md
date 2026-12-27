@@ -10,10 +10,10 @@ The runner invokes your agent once per ordinary case or once per turn in a [stor
 
 `mapped_cli` runs a command for each case or story turn. Its project definition
 sets `lifecycle: per_case` and lists the command and arguments in `argv`.
-The `cwd`, `env`, `sandbox`, and `stdin` fields are optional. Use `output: { mode: text }`
-for trimmed stdout or `output: { mode: json }` for a complete JSON document or
-the last valid JSON line. JSON mode can select values with `output.pointer`,
-`error_pointer`, and `trace_pointer`. Empty stdout is an invocation error.
+The `cwd`, `env`, `sandbox`, and `stdin` fields are optional. Use `stdout: text`
+for trimmed stdout or `stdout: json` for a complete JSON document or
+a trailing JSON object or array. JSON mode can use the optional `extraction` object
+with `result_pointer`, `error_pointer`, and `trace_pointer`. Empty stdout is an invocation error.
 
 Argv entries and stdin template values accept `{{input}}` and
 `{{input/<pointer>}}`. Missing fields and unknown placeholders produce errors.
@@ -83,7 +83,7 @@ trace evidence fail because no valid trace is available; output assertions can s
 
 When a CLI attempt directory, callback registration, or streaming connection
 cannot be cleaned up after a valid response, Attest keeps the response and
-records a `transport_cleanup_unconfirmed` warning.
+records a `transport_cleanup_unconfirmed` warning with the cleanup operation that failed.
 
 ## Artifacts
 

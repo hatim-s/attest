@@ -102,6 +102,14 @@ Import supports one URL, one method from `GET`, `POST`, `PUT`, `PATCH`, or `DELE
 
 Unsupported or unsafe flags are reported together before any project write. This includes redirects, proxies, cookies, netrc, client certificates, uploads, multipart forms, binary data, user/password flags, and shell control or expansion syntax.
 
+Use `--bearer-env OPENAI_API_KEY` on `agent import` when the environment stores a bare
+token. Attest adds `Bearer ` when it sends the request. For a captured `curl -b` or
+`--cookie` flag, bind the full Cookie header with `--header-env Cookie=COOKIE_ENV`.
+
+The importer accepts `--json`, `--data-binary`, and `-N` (or `--no-buffer`). Use
+`--stream-format` to read a chat stream. A `--data-binary @file` body is read as UTF-8
+from a project-contained file. It stays byte-for-byte intact when used without a body mapping.
+
 ## Security and redaction
 
 - Import never executes cURL or a shell. Semicolons, pipes, redirects, backticks, `$()` and `${}` are rejected.
