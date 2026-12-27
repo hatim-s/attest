@@ -1,12 +1,14 @@
 import { openProcessSession } from './support/retained-process.js';
 import { execFile } from 'node:child_process';
+import * as Effect from 'effect/Effect';
 import { promisify } from 'node:util';
 import { resolve, join } from 'node:path';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 
 import { AGENT_PROTOCOL, AGENT_RESOURCE_SCHEMA_ID, type AgentRequest } from '@attest/contracts';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as processTree from '../../../internal/process-tree.js';
 
 import {
   startJsonlBridgeAgent as nativeStart,
@@ -47,6 +49,22 @@ const agent = (overrides: Partial<JsonlBridgeAgentResource> = {}): JsonlBridgeAg
 });
 
 describe('JSONL bridge adapter', () => {
+  beforeAll(() => {
+    // These fixture programs have no descendants. Process-tree tests exercise host observation.
+    vi.spyOn(processTree, 'listDescendantProcesses').mockReturnValue(
+      Effect.succeed({ identities: [], available: true }),
+    );
+    vi.spyOn(processTree, 'killProcessTree').mockImplementation((child) =>
+      Effect.sync(() => {
+        if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+
+        return { unreapedProcessIds: [], cleanupConfirmed: true };
+      }),
+    );
+  });
+
+  afterAll(() => vi.restoreAllMocks());
+
   it.each(['before', 'during'] as const)(
     'rejects cancellation %s bridge startup',
     async (timing) => {
@@ -329,6 +347,50 @@ it('handles automatic cleanup rejection before close observes it', async () => {
 
     expect(stdout).toContain('cleanup rejection observed by close');
   } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('explains why a bridge cannot restart after an unconfirmed cleanup', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'attest-jsonl-restart-'));
+  await writeFile(join(directory, 'ps'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
+
+  try {
+    vi.stubEnv('PATH', directory);
+    const configured = agent();
+
+    const session = await startJsonlBridgeAgent(
+      {
+        ...configured,
+        transport: { ...configured.transport, concurrency: 'serial' },
+        limits: { event_bytes: 512 },
+      },
+      { cwd: process.cwd(), env: { PATH: directory }, terminationGraceMs: 0 },
+    );
+
+    try {
+      expect(
+        await session.invoke(request('oversized', { value: 'x'.repeat(4_096) })),
+      ).toMatchObject({
+        status: 'invocation_error',
+        error: { code: 'output_cap_exceeded' },
+      });
+
+      for (const id of ['next', 'last']) {
+        expect(await session.invoke(request(id, { value: 'small' }))).toMatchObject({
+          status: 'invocation_error',
+          error: {
+            code: 'network',
+            message:
+              'JSONL bridge could not restart because cleanup of the previous process was not confirmed.',
+          },
+        });
+      }
+    } finally {
+      await expect(session.close()).rejects.toMatchObject({ cleanupConfirmed: false });
+    }
+  } finally {
+    vi.unstubAllEnvs();
     await rm(directory, { recursive: true, force: true });
   }
 });

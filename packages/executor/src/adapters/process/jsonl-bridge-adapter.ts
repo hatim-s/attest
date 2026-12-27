@@ -742,6 +742,7 @@ const startJsonlBridgeAgent = Effect.fn('startJsonlBridgeAgent')(function* (
   const serial = Semaphore.makeUnsafe(1);
   const restartLock = Semaphore.makeUnsafe(1);
   let closed = false;
+  let restartFailure: AgentInvocationError | undefined;
 
   const closeProcess = (process: JsonlBridgeProcess) =>
     Effect.gen(function* () {
@@ -762,10 +763,12 @@ const startJsonlBridgeAgent = Effect.fn('startJsonlBridgeAgent')(function* (
           return current.failure(new AgentInvocationError('network', 'JSONL bridge is closed.'), 0);
 
         if (current.needsRestart) {
-          const overflow = yield* restartLock.withPermit(
+          const failure = yield* restartLock.withPermit(
             Effect.uninterruptible(
               Effect.gen(function* () {
                 if (closed || aborted() || !current.needsRestart) return;
+
+                if (restartFailure !== undefined) return current.failure(restartFailure, 0);
 
                 if (!current.allowRestart()) {
                   return current.failure(
@@ -774,15 +777,25 @@ const startJsonlBridgeAgent = Effect.fn('startJsonlBridgeAgent')(function* (
                   );
                 }
 
-                // Start the replacement only after the old process and its readers have settled.
-                yield* closeProcess(current);
+                // The old bridge may still have descendants with access to the same workspace.
+                const release = yield* Effect.result(closeProcess(current));
+
+                if (release._tag === 'Failure') {
+                  restartFailure = new AgentInvocationError(
+                    'network',
+                    'JSONL bridge could not restart because cleanup of the previous process was not confirmed.',
+                    { cause: release.failure },
+                  );
+
+                  return current.failure(restartFailure, 0);
+                }
 
                 if (!aborted()) current = yield* start();
               }),
             ),
           );
 
-          if (overflow !== undefined) return overflow;
+          if (failure !== undefined) return failure;
           continue;
         }
 
