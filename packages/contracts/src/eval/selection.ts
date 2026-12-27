@@ -2,7 +2,7 @@ import { positiveIntegerSchema, nonnegativeIntegerSchema } from '../schema/scala
 import * as Schema from 'effect/Schema';
 
 import { reportDuplicates } from '../internal/duplicates.js';
-import { caseFolderSchema, resourceIdSchema } from '../project/shared.js';
+import { caseFolderSchema, identifierLengthCheck, resourceIdSchema } from '../project/shared.js';
 
 /**
  * A non-empty filter list that rejects repeats. A repeated value selects nothing new, so it is a
@@ -23,10 +23,12 @@ const uniqueValuesSchema = (item: Schema.Codec<string>, label: string) =>
 /** The test ids one run selects, as `eval.run` and the dashboard's start request accept them. */
 const testIdListSchema = uniqueValuesSchema(resourceIdSchema, 'test id');
 
+const sampleSeedSchema = Schema.NonEmptyString.check(identifierLengthCheck);
+
 /** Requests a seeded sample; the resolved seed is recorded in the run's selection summary. */
 const sampleRequestSchema = Schema.Struct({
   count: positiveIntegerSchema,
-  seed: Schema.optional(Schema.NonEmptyString),
+  seed: Schema.optional(sampleSeedSchema),
 });
 
 /** Filters intersect; sampling applies once to the combined matching population. */
@@ -46,7 +48,7 @@ const caseSelectionSummarySchema = Schema.Struct({
   sample: Schema.optional(
     Schema.Struct({
       ...sampleRequestSchema.fields,
-      seed: Schema.NonEmptyString,
+      seed: sampleSeedSchema,
       algorithm: Schema.Literal('hash-rank-v1'),
     }),
   ),

@@ -147,7 +147,8 @@ counts as a failure after a repair. If an agent, writer or required metric error
 turn, stops that story and continues the other cases. These runs exit 4.
 
 The JSONL event `case_completed.data.story_turns` lists verdicts and receipt paths. The same
-index appears at `result.resource.stories[].story_turns` in `show run --output json`.
+index appears at `result.resource.stories[].story_turns` in `show run --output json`, for the stories
+among the listed cases. Add `--cases all` for the stories that passed.
 `attest show case <case-id>` prints each turn's effective input, output or error, writer and
 metrics, and the case reason names the turn that failed. The database holds this evidence. Attest
 also saves each turn, with its inline artifacts, under

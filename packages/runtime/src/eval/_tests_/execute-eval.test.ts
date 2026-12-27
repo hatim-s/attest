@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { parseWithSchema, evalEventStreamSchema, evalRunSchema } from '@attest/contracts';
+import { parseWithSchema, evalEventStreamSchema } from '@attest/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { deferred } from '../../_tests_/support/deferred.js';
 import { createEventCollector } from '../engine/event-collector.js';
@@ -15,6 +15,7 @@ import {
   failedExecution,
   failingMetric,
   passingMetric,
+  regressionDiff,
   RUN_ID,
   waitForAbort,
 } from './support/eval-fixtures.js';
@@ -42,7 +43,6 @@ describe('executeResolvedEvalPlan', () => {
           },
         },
       };
-      expect(parseWithSchema(evalRunSchema, plan.run).ok).toBe(true);
       const persistence = createPersistence();
 
       if (finalizationFails) {
@@ -334,7 +334,7 @@ describe('executeResolvedEvalPlan', () => {
                 case_id: 'case-zero',
                 verdict: 'error',
                 reason:
-                  'invalid_envelope: The case runner failed. The stored case has its message.',
+                  'case_runner_failed: The case runner failed. The stored case has its message.',
               },
             ],
             omitted_failing_cases: 0,
@@ -442,7 +442,7 @@ describe('executeResolvedEvalPlan', () => {
     ]);
   });
   it('returns the baseline diff and atomically publishes deterministic JUnit payload bytes', async () => {
-    const diff = { summary: { regressions: 0 } };
+    const diff = regressionDiff();
     const diffRuns = vi.fn(() => Effect.succeed(diff));
     const writeJUnitAtomically = vi.fn(() => Effect.void);
 
@@ -468,6 +468,66 @@ describe('executeResolvedEvalPlan', () => {
     });
     expect(writeJUnitAtomically).toHaveBeenCalledWith('artifacts/results.xml', result.junit);
   });
+  it('fits the final result in one event when every id, seed and reason has its longest size', async () => {
+    const testId = 't'.repeat(200);
+    const caseIds = Array.from({ length: 30 }, (_, index) => `c${index}-`.padEnd(200, 'c'));
+
+    const plan = createPlan(
+      caseIds.map((caseId) => ({ caseId, testId })),
+      { baseline: true },
+    );
+
+    const total = caseIds.length;
+
+    plan.run = {
+      ...plan.run,
+      snapshot: {
+        ...plan.run.snapshot,
+        selection: {
+          total_cases: total,
+          matched_cases: total,
+          selected_cases: total,
+          sample: { count: total, seed: '界'.repeat(200), algorithm: 'hash-rank-v1' },
+        },
+      },
+    };
+
+    const result = await Effect.runPromise(
+      executeResolvedEvalPlan(
+        plan,
+        {
+          executeCase: (_runId, resolvedCase) =>
+            Effect.succeed(
+              completedExecution(resolvedCase, [
+                { ...failingMetric(), rationale: '界'.repeat(1000) },
+              ]),
+            ),
+        },
+        createPersistence().adapter,
+        {
+          now: createClock(),
+          baseline: { diffRuns: () => Effect.succeed(regressionDiff(caseIds, testId)) },
+        },
+      ),
+    );
+
+    expect(result).toMatchObject({ status: 'completed', exit_code: 1 });
+    expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
+
+    if (!result.final_result.result.ok) throw new Error('Expected a completed run.');
+
+    // Each list names what fits and counts the rest.
+    const lists = result.final_result.result.result;
+
+    if (lists.verdict !== 'fail') throw new Error('Expected a failing verdict.');
+    expect(lists.failing_cases.length + lists.omitted_failing_cases).toBe(total);
+    expect(lists.sampled_cases!.length + lists.omitted_sampled_cases!).toBe(total);
+    const comparison = lists.baseline_comparison!;
+    expect(comparison.regressed_cases.length + comparison.omitted_regressed_cases).toBe(total);
+
+    for (const listed of [lists.failing_cases, lists.sampled_cases!, comparison.regressed_cases])
+      expect(listed.length).toBeGreaterThan(0);
+  });
   it('classifies an atomic JUnit write failure as infrastructure and still emits one final result', async () => {
     const persistence = createPersistence();
 
@@ -481,7 +541,7 @@ describe('executeResolvedEvalPlan', () => {
         persistence.adapter,
         {
           now: createClock(),
-          baseline: { diffRuns: () => Effect.succeed({ stable: true }) },
+          baseline: { diffRuns: () => Effect.succeed(regressionDiff()) },
           artifacts: {
             writeJUnitAtomically: () => Effect.fail(new TestFailure({ message: 'rename failed' })),
           },
@@ -512,13 +572,29 @@ describe('executeResolvedEvalPlan', () => {
         createPersistence().adapter,
         {
           now: createClock(),
-          baseline: { diffRuns: () => Effect.succeed({ stable: true }) },
+          baseline: { diffRuns: () => Effect.succeed(regressionDiff(['fails'])) },
           artifacts: { writeJUnitAtomically },
         },
       ),
     );
 
-    expect(result).toMatchObject({ exit_code: 4, baseline_diff: { stable: true } });
+    expect(result).toMatchObject({
+      exit_code: 4,
+      final_result: {
+        result: {
+          error: {
+            details: {
+              baseline_comparison: {
+                baseline_run_id: BASELINE_RUN_ID,
+                counts: { regressed: 1 },
+                newly_errored_count: 0,
+                regressed_cases: [{ test_id: 'refund', case_id: 'fails' }],
+              },
+            },
+          },
+        },
+      },
+    });
     expect(writeJUnitAtomically).toHaveBeenCalledWith('artifacts/results.xml', result.junit);
     expect(result.junit?.contents).toContain('<error message="network: crashes invocation_error">');
     expect(result.junit?.contents).toContain(

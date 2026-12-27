@@ -114,6 +114,7 @@ export { metricTestFixtureSchema } from './metric/test-fixture.js';
 export type { MetricTestFixture } from './metric/test-fixture.js';
 
 export {
+  IDENTIFIER_LIMIT,
   caseFolderSchema,
   durationMillisecondsSchema,
   isJsonArray,
@@ -282,11 +283,13 @@ export type {
 export {
   CASE_REASON_LIMIT,
   FAILING_CASE_LIMIT,
+  REGRESSED_CASE_LIMIT,
   caseDetailSchema,
   caseResultSchema,
 } from './eval/case-result.js';
 
 export type {
+  BaselineComparison,
   CaseDetail,
   CaseResult,
   CaseTurn,

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { StoreError } from '@attest/core';
 
 import { migrateToLatest } from '../migration-runner.js';
+import { migrations } from '../migrations/registry.js';
 import { StoreCleanup, finishStoreCleanup } from '../internal/store-effect.js';
 import type { SqliteHandle } from '../internal/sqlite-handle.js';
 
@@ -100,7 +101,7 @@ describe('migration lifetime', () => {
     expect(events).toEqual(['committing']);
     releaseCommit();
     await result;
-    expect(events).toEqual(['committing', 'committed', 'committing', 'committed', 'closed']);
+    expect(events).toEqual([...migrations.flatMap(() => ['committing', 'committed']), 'closed']);
   });
 
   it('surfaces failed cleanup after success and preserves primary defects', async () => {

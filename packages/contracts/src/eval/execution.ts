@@ -15,7 +15,8 @@ const caseOutcomeSchema = Schema.Literals([
 ]);
 
 /**
- * Every way an agent invocation can fail before producing an evaluable envelope
+ * Every way a case can end before it has an evaluable envelope. All but `case_runner_failed`, which
+ * means that Attest could not run the case, come from the agent invocation
  * (docs/specs/agent-contract.md, execution semantics). The store persists these values verbatim,
  * so they are append-only within a contract version.
  */
@@ -28,6 +29,7 @@ const invocationErrorCodeSchema = Schema.Literals([
   'network',
   'invalid_envelope',
   'cancelled',
+  'case_runner_failed',
 ]);
 
 /** Recoverable problems reported alongside a successfully parsed agent response. */

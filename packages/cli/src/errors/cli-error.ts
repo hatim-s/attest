@@ -1,4 +1,12 @@
-import { AttestError, type CliError, type CliExitCode, type JsonValue } from '@attest/contracts';
+import {
+  AttestError,
+  isJsonArray,
+  isJsonObject,
+  isString,
+  type CliError,
+  type CliExitCode,
+  type JsonValue,
+} from '@attest/contracts';
 import { LocalError, classifyForeignFailure, type LocalInfrastructureFailure } from '@attest/local';
 import { StoreError } from '@attest/core';
 import { CommanderError } from 'commander';
@@ -142,9 +150,23 @@ const serializeCliCause = (cause: Cause.Cause<CliFailure>): SerializedCliFailure
     : serializeCliError(Cause.squash(cause));
 };
 
-/** Renders an error for stderr as code, message, path, and hint lines, never a stack. */
+/** Names each field a schema rejected and why. Without them the message says only that one was. */
+const renderDiagnostics = ({ details }: CliError): string[] => {
+  if (!isJsonObject(details) || !isJsonArray(details.diagnostics)) return [];
+
+  const lines = details.diagnostics.flatMap((entry) =>
+    isJsonObject(entry) && isString(entry.path) && isString(entry.message)
+      ? [`  ${entry.path || '/'}: ${entry.message}`]
+      : [],
+  );
+
+  // A union reports the same field once per variant.
+  return [...new Set(lines)];
+};
+
+/** Renders an error for stderr as code, message, field, path, and hint lines, never a stack. */
 const renderCliError = (error: CliError): string => {
-  const lines = [`${error.code}: ${error.message}`];
+  const lines = [`${error.code}: ${error.message}`, ...renderDiagnostics(error)];
 
   if (error.path !== undefined) lines.push(`Path: ${error.path}`);
 

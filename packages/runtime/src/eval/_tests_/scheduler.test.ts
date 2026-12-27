@@ -199,6 +199,7 @@ describe('case scheduling', () => {
     expect(skipped).toMatchObject({
       kind: 'infrastructure_error',
       error: {
+        code: 'case_runner_failed',
         message: 'An earlier case on this worker failed, so this case did not run.',
       },
     });

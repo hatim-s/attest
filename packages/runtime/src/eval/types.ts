@@ -11,12 +11,12 @@ import type {
   EvalRunSelectedCase,
   EvalRunSummary,
   InvocationErrorCode,
-  JsonValue,
   TestCase,
   Trace,
 } from '@attest/contracts';
 import type {
   CaseVerdict,
+  RunDiff,
   RunStatus,
   StoredCaseExecution,
   StoredMetricEvaluation,
@@ -97,7 +97,7 @@ type NormalizedEvalCaseResult = {
  * the one the store persists, so a live reason reads like a stored one.
  */
 type EvalCaseInfrastructureFailure = {
-  code: Extract<InvocationErrorCode, 'cancelled' | 'invalid_envelope'>;
+  code: Extract<InvocationErrorCode, 'cancelled' | 'case_runner_failed'>;
   message: string;
   /** What events and results may print. A foreign error's own text stays in `message`. */
   public_message: string;
@@ -198,11 +198,8 @@ type EvalPersistenceAdapter<Payload = unknown> = {
 };
 
 /** Computes a persisted comparison after the candidate cases have been recorded. */
-type EvalBaselineAdapter<BaselineDiff = JsonValue> = {
-  diffRuns(input: {
-    baselineRunId: string;
-    candidateRunId: string;
-  }): Effect.Effect<BaselineDiff, Error>;
+type EvalBaselineAdapter = {
+  diffRuns(input: { baselineRunId: string; candidateRunId: string }): Effect.Effect<RunDiff, Error>;
 };
 
 /** Carries deterministic JUnit bytes and their integrity hash to an atomic writer. */
@@ -235,19 +232,19 @@ type EvalCaseIsolation = (
 ) => Effect.Effect<CaseEnvironment | undefined, Error>;
 
 /** Injects deterministic time and optional event delivery without changing stored results. */
-type ExecuteEvalOptions<BaselineDiff = JsonValue, Payload = unknown> = {
+type ExecuteEvalOptions<Payload = unknown> = {
   hooks?: readonly EvalHooks<Payload>[];
   isolation?: EvalCaseIsolation;
   signal?: AbortSignal;
   now?: () => string;
   onEvent?: (event: EvalEvent) => Effect.Effect<void, Error>;
-  baseline?: EvalBaselineAdapter<BaselineDiff>;
+  baseline?: EvalBaselineAdapter;
   artifacts?: EvalArtifactWriter;
   terminalFailure?: EvalTerminalFailureFactory;
 };
 
 /** Returns all auditable outputs needed by the CLI adapter without performing CLI rendering. */
-type EvalExecutionResult<Payload = unknown, BaselineDiff = JsonValue> = {
+type EvalExecutionResult<Payload = unknown> = {
   run: Readonly<EvalRun>;
   status: EvalRunStatus;
   exit_code: EvalFinalResultData['exit_code'];
@@ -257,7 +254,7 @@ type EvalExecutionResult<Payload = unknown, BaselineDiff = JsonValue> = {
   final_result: EvalFinalResultData;
   /** Allows the CLI to remove its live-run registry only after cleanup and durability are confirmed. */
   can_release_cancellation_ownership: boolean;
-  baseline_diff?: BaselineDiff;
+  baseline_diff?: RunDiff;
   junit?: EvalJUnitPayload;
 };
 
