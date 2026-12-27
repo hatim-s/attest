@@ -15,6 +15,8 @@ export {
 
 export { redactTransportText } from './adapters/http/redaction.js';
 
+export { STDERR_CUT_END } from './internal/stderr-cut.js';
+
 export { CallbackCleanupError } from './adapters/callback/callback-cleanup-error.js';
 
 export { ProcessCleanupError } from './adapters/process/process-cleanup.js';

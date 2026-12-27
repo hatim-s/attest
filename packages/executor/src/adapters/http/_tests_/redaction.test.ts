@@ -83,6 +83,20 @@ describe('transport event redaction', () => {
     expect(Buffer.from(redacted, 'base64').toString('latin1')).not.toContain('fake');
   });
 
+  it('drops the part of a secret that a stderr cut left at the edge', () => {
+    const secrets = ['tt-fake-0123456789ABCDEFGHIJ'];
+    expect(redactTransportText('[stderr truncated]\n89ABCDEFGHIJ yyyy', secrets)).toBe(
+      '[stderr truncated]\n yyyy',
+    );
+    expect(redactTransportText('yyyy tt-fake-0123\n[stderr truncated]', secrets)).toBe(
+      'yyyy \n[stderr truncated]',
+    );
+    expect(redactTransportText('yyyy tt-fake-0123', secrets, { cutEnd: true })).toBe('yyyy ');
+    expect(redactTransportText('89ABCDEFGHIJ yyyy tt-fake-0123', secrets)).toBe(
+      '89ABCDEFGHIJ yyyy tt-fake-0123',
+    );
+  });
+
   it('redacts object and array properties', () => {
     const redacted = redactEventEvidence(
       { own: { token: 'own-secret' }, items: [{ token: 'array-secret' }, 'item-secret'] },

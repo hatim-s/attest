@@ -342,3 +342,19 @@ describe('names an agent chooses', () => {
     expect(JSON.stringify(redacted)).not.toContain('fake');
   });
 });
+
+describe('cut stdout excerpts', () => {
+  it('drops the start of a secret that the excerpt cap split', () => {
+    const attempt: InvocationResult['attempts'][number] = {
+      status: 'ok',
+      raw: null,
+      diagnostics: {},
+      durationMs: 1,
+      rawExcerpt: { text: 'xxxx sk-fake-aa', truncated: true, sha256: 'a'.repeat(64) },
+      warnings: [],
+    };
+
+    const redacted = redactInvocation({ ...attempt, attempts: [attempt] }, ['sk-fake-aaaa1111']);
+    expect(redacted.rawExcerpt?.text).toBe('xxxx ');
+  });
+});

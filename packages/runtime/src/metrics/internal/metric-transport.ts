@@ -1,5 +1,6 @@
 import type * as Effect from 'effect/Effect';
 import type { MetricRequest } from '@attest/contracts';
+import { STDERR_CUT_END } from '@attest/executor/invoke';
 
 import type { MetricErrorInfo } from '../metric-evaluation.js';
 import type { CommandMetricDefinition } from '../metric-definitions.js';
@@ -29,15 +30,18 @@ type CommandMetricTransport = (
 
 const MAXIMUM_STDERR_BYTES = 4 * 1024;
 
-/** Appends only the remaining stderr capacity so a single chunk cannot bypass the cap. */
+/**
+ * Appends only the remaining stderr capacity so a single chunk cannot bypass the cap. The first
+ * dropped byte adds the shared cut marker, which redaction needs to find a half-kept secret.
+ */
 const appendStderr = (value: string, chunk: Buffer): string => {
   const remainingBytes = MAXIMUM_STDERR_BYTES - Buffer.byteLength(value);
 
-  if (remainingBytes <= 0) {
-    return value;
-  }
+  // Only the marker makes a value longer than the cap, so a marked value never grows again.
+  if (remainingBytes < 0 || chunk.length === 0) return value;
+  const kept = `${value}${chunk.subarray(0, remainingBytes).toString()}`;
 
-  return `${value}${chunk.subarray(0, remainingBytes).toString()}`;
+  return chunk.length > remainingBytes ? `${kept}${STDERR_CUT_END}` : kept;
 };
 
 /** Drops unset variables because spawners and case environments take a plain string record. */

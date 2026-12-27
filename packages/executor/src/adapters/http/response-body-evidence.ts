@@ -8,8 +8,8 @@ const createResponseBodyCollector = (capBytes: number, secrets: readonly string[
   const chunks: Uint8Array[] = [];
   let bytes = 0;
 
-  const excerpt = (text: string): RawExcerpt =>
-    createRawExcerpt(redactTransportText(text, secrets));
+  const excerpt = (text: string, cutEnd = false): RawExcerpt =>
+    createRawExcerpt(redactTransportText(text, secrets, { cutEnd }));
 
   /** Returns truncated evidence once the response crosses its cap. */
   const append = (chunk: Uint8Array): RawExcerpt | undefined => {
@@ -29,7 +29,7 @@ const createResponseBodyCollector = (capBytes: number, secrets: readonly string[
       prefixBytes = appendEvidencePrefix(prefix, prefixBytes, chunk);
 
       return {
-        ...excerpt(Buffer.concat(prefix, prefixBytes).toString('utf8')),
+        ...excerpt(Buffer.concat(prefix, prefixBytes).toString('utf8'), true),
         truncated: true,
         sha256: hash.update(chunk).digest('hex'),
       };

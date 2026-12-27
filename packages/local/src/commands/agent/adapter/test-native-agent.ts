@@ -18,6 +18,7 @@ import { validateNativeAgentResource } from '../authoring/resource-validation.js
 import {
   redactAgentRequest,
   redactAgentResponse,
+  redactInvocation,
   redactInvocationDiagnostics,
   redactProbeValue,
   redactStoredAttempt,
@@ -156,6 +157,9 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
     },
   );
 
+  // Excerpt cuts are only known while attempts keep their own shape, so redact before projecting.
+  const redacted = redactInvocation(invocation, resolved.secrets);
+
   if (invocation.status === 'invocation_error') {
     const code = invocation.error.code === 'cancelled' ? 'cancelled' : 'invocation_failed';
     yield* options.onExecution?.({
@@ -186,10 +190,10 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
         details: redactProbeValue(
           {
             attempt_count: invocation.attempts.length,
-            attempts: invocationAttempts(invocation.attempts),
-            diagnostics: invocation.diagnostics,
+            attempts: invocationAttempts(redacted.attempts),
+            diagnostics: redacted.diagnostics,
             invocation_code: invocation.error.code,
-            raw_excerpt: invocation.rawExcerpt,
+            raw_excerpt: redacted.rawExcerpt,
           },
           resolved.secrets,
         ),
@@ -222,7 +226,7 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
   const result: NativeAgentConnectionResult = {
     agent_id: redactTransportText(options.agent.id, resolved.secrets),
     attempt_count: invocation.attempts.length,
-    attempts: redactProbeValue(invocationAttempts(invocation.attempts), resolved.secrets),
+    attempts: invocationAttempts(redacted.attempts),
     response: redactProbeValue(invocation.report.value, resolved.secrets),
     transport: options.agent.transport.kind,
     warnings: redactProbeValue(invocation.report.warnings, resolved.secrets),

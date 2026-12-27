@@ -14,6 +14,7 @@ import {
   listDescendantProcesses,
   type ProcessIdentity,
 } from '../../internal/process-tree.js';
+import { STDERR_CUT_END } from '../../internal/stderr-cut.js';
 
 type ManagedChildOptions = {
   argv: readonly [string, ...string[]];
@@ -208,7 +209,7 @@ class ManagedChild {
   /** Returns bounded stderr text; callers redact runtime secrets before persistence. */
   stderrExcerpt(): string | undefined {
     if (this.stderrBytes === 0) return undefined;
-    const suffix = this.stderrTruncated ? '\n[stderr truncated]' : '';
+    const suffix = this.stderrTruncated ? STDERR_CUT_END : '';
 
     return `${Buffer.concat(this.stderrChunks, this.stderrBytes).toString('utf8')}${suffix}`;
   }

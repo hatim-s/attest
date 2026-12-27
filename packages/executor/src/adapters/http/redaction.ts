@@ -6,6 +6,8 @@ import {
   type JsonValue,
 } from '@attest/contracts';
 
+import { STDERR_CUT_END, STDERR_CUT_START } from '../../internal/stderr-cut.js';
+
 const REDACTED = '[REDACTED]';
 
 /** Normalizes escape digits while preserving case-sensitive credential characters. */
@@ -111,7 +113,35 @@ const cachedSecretReplacements = (secrets: readonly string[]): readonly string[]
   return replacements;
 };
 
+/** Removes the longest end of a known secret that a cut left at the start of the text. */
+const dropSecretTail = (text: string, replacements: readonly string[]): string => {
+  let dropped = 0;
+
+  for (const secret of replacements) {
+    for (let size = Math.min(secret.length - 1, text.length); size > dropped; size -= 1) {
+      if (text.startsWith(secret.slice(-size))) dropped = size;
+    }
+  }
+
+  return text.slice(dropped);
+};
+
+/** Removes the longest start of a known secret that a cut left at the end of the text. */
+const dropSecretHead = (text: string, replacements: readonly string[]): string => {
+  let dropped = 0;
+
+  for (const secret of replacements) {
+    for (let size = Math.min(secret.length - 1, text.length); size > dropped; size -= 1) {
+      if (text.endsWith(secret.slice(0, size))) dropped = size;
+    }
+  }
+
+  return text.slice(0, text.length - dropped);
+};
+
 type RedactTextOptions = {
+  /** The text lost its end to a size cap, as a truncated raw excerpt did. */
+  cutEnd?: boolean;
   /**
    * The text is a name, such as an object key or an error code. A short secret is then hidden only
    * as the whole name, or a field value of `ok` would turn the key `token` into `t[REDACTED]en`.
@@ -121,6 +151,8 @@ type RedactTextOptions = {
 
 /**
  * Redacts literal, escaped, percent/form encoded, and common byte encodings of runtime secrets.
+ * A cut can leave part of a secret at the edge of an excerpt, which no whole-value match finds.
+ * Stderr excerpts carry a marker at their cut edge, so the partial secret beside it is dropped.
  */
 const redactTransportText = (
   value: string,
@@ -140,7 +172,17 @@ const redactTransportText = (
     redacted = redacted.replaceAll(secret, REDACTED);
   }
 
-  return redacted;
+  if (redacted.startsWith(STDERR_CUT_START)) {
+    const kept = redacted.slice(STDERR_CUT_START.length);
+    redacted = `${STDERR_CUT_START}${dropSecretTail(kept, replacements)}`;
+  }
+
+  if (redacted.endsWith(STDERR_CUT_END)) {
+    const kept = redacted.slice(0, -STDERR_CUT_END.length);
+    redacted = `${dropSecretHead(kept, replacements)}${STDERR_CUT_END}`;
+  }
+
+  return options.cutEnd === true ? dropSecretHead(redacted, replacements) : redacted;
 };
 
 /** Copies the path to an existing redaction target without mutating decoded JSON. */

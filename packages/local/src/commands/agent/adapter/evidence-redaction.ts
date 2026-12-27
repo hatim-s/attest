@@ -339,7 +339,7 @@ const redactWarnings = (
 
 const redactRawExcerpt = (excerpt: RawExcerpt, secrets: readonly string[]): RawExcerpt => {
   const redacted: Draft<RawExcerpt> = {
-    text: redactTransportText(excerpt.text, secrets),
+    text: redactTransportText(excerpt.text, secrets, { cutEnd: excerpt.truncated }),
     truncated: excerpt.truncated,
   };
 

@@ -422,6 +422,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(attempt.status).toBe('ok');
     expect(stderrExcerpt).not.toContain('\uFFFD');
     expect(Buffer.byteLength(stderrExcerpt)).toBeLessThanOrEqual(4096);
+    expect(stderrExcerpt).toMatch(/^\[stderr truncated\]\n€/u);
   });
 
   it('joins child cleanup on fiber interruption without interrupting a sibling attempt', async () => {
