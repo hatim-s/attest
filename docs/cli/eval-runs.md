@@ -245,7 +245,8 @@ definitions live in authored files, not in runs, so the tab and the case page sh
 
 The dashboard pages read precomputed per-eval totals, so no page pages through case rows to draw
 a chart. An "eval" is a test id; one run can hold slices of several evals. Only a complete slice
-(terminal run, every planned case recorded, nothing errored or skipped) has a pass rate.
+(finished run, a result for every planned case) has a pass rate. An errored case has a result and
+counts as not passed.
 
 | Route                                                          | Answer                                                                                                                  |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |

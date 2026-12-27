@@ -45,7 +45,11 @@ const addCaseToTotals = (totals: SliceTotals, summary: CaseSummary): SliceTotals
   scoreSum: totals.scoreSum + (summary.score ?? 0),
 });
 
-/** Derives slice completeness independently of the enclosing multi-eval run's verdict. */
+/**
+ * Derives slice completeness from the counts alone, so the enclosing run's status and its other
+ * evals never decide it. A slice is complete once every planned case has a result. An errored case
+ * is a result that did not pass; a skipped one was cancelled before it had a result.
+ */
 const toEvalSlice = (
   totals: SliceTotals,
   run: Pick<RunRecord, 'id' | 'createdAt' | 'finishedAt' | 'status' | 'gitBranch' | 'gitSha'>,
@@ -60,11 +64,7 @@ const toEvalSlice = (
     throw new RangeError('Slice counts disagree.');
 
   const complete =
-    run.status !== 'running' &&
-    totals.recorded > 0 &&
-    totals.errored === 0 &&
-    totals.skipped === 0 &&
-    notRun === 0;
+    run.status !== 'running' && totals.recorded > 0 && totals.skipped === 0 && notRun === 0;
 
   const common = {
     runId: run.id,
@@ -104,7 +104,7 @@ const summarizeEvalSlices = (
     failing:
       terminal === null || terminal.counts.planned === null
         ? null
-        : terminal.state !== 'complete' || terminal.counts.failed > 0,
+        : terminal.state !== 'complete' || terminal.counts.failed + terminal.counts.errored > 0,
   };
 };
 

@@ -22,6 +22,13 @@ import {
 import type { CasesTable, Database, SuiteTotalsTable, RunsTable } from '../schema.js';
 import { selectRunRow } from './row-mapping.js';
 
+/** The newest slice in one state, in the stores' run order. */
+const newestSlice = (slices: readonly EvalSlice[], state: EvalSlice['state']): EvalSlice | null =>
+  slices
+    .filter((slice) => slice.state === state)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.runId.localeCompare(a.runId))[0] ??
+  null;
+
 /** Bounded dashboard queries; no method counts history to produce pagination metadata. */
 class DashboardReads {
   readonly #db: Kysely<Database>;
@@ -114,7 +121,11 @@ class DashboardReads {
     }
   }
 
-  /** Catalog paging plus three indexed seeks per key in one statement, independent of history. */
+  /**
+   * Catalog paging plus four indexed seeks per key in one statement. Finished runs are immutable
+   * and older versions stored a slice with an errored case as `incomplete`, so `covered` finds the
+   * newest such row by its counts. `toEvalSlice` then decides each row's state again.
+   */
   listEvals = Effect.fn('DashboardReads.listEvals')(
     function* (this: DashboardReads, query: PageQuery = {}) {
       const limit = yield* decodeStore(() => parsePageLimit(query));
@@ -140,10 +151,11 @@ class DashboardReads {
             sql<SuiteTotalsTable & { role: string }>`(
       WITH keys AS (SELECT suite_name FROM eval_suites WHERE suite_name > ${query.cursor ?? ''}
         ORDER BY suite_name LIMIT ${limit + 1}),
-      roles(role) AS (VALUES ('latest'), ('complete'), ('incomplete'))
+      roles(role) AS (VALUES ('latest'), ('complete'), ('incomplete'), ('covered'))
       SELECT t.*, roles.role FROM keys CROSS JOIN roles JOIN run_suite_totals t
       ON t.suite_name = keys.suite_name AND t.run_id = CASE roles.role
       WHEN 'latest' THEN (SELECT run_id FROM run_suite_totals WHERE suite_name = keys.suite_name AND is_eval=1 ORDER BY run_created_at DESC,run_id DESC LIMIT 1)
+      WHEN 'covered' THEN (SELECT run_id FROM run_suite_totals WHERE suite_name = keys.suite_name AND is_eval=1 AND state='incomplete' AND recorded > 0 AND recorded = planned AND skipped = 0 ORDER BY run_created_at DESC,run_id DESC LIMIT 1)
       ELSE (SELECT run_id FROM run_suite_totals WHERE suite_name = keys.suite_name AND is_eval=1 AND state=roles.role ORDER BY run_created_at DESC,run_id DESC LIMIT 1) END
       ORDER BY keys.suite_name,roles.role
     )`.as('page'),
@@ -160,15 +172,15 @@ class DashboardReads {
         grouped.set(row.suite_name, roles);
       });
 
-      const items = [...grouped.values()]
-        .slice(0, limit)
-        .map((roles) =>
-          summarizeEvalSlices(
-            roles.get('latest')!,
-            roles.get('complete') ?? null,
-            roles.get('incomplete') ?? null,
-          ),
+      const items = [...grouped.values()].slice(0, limit).map((roles) => {
+        const found = [...roles.values()];
+
+        return summarizeEvalSlices(
+          roles.get('latest')!,
+          newestSlice(found, 'complete'),
+          newestSlice(found, 'incomplete'),
         );
+      });
 
       return grouped.size > limit ? { items, nextCursor: items.at(-1)?.suiteName } : { items };
     }.bind(this),

@@ -21,10 +21,20 @@ describe('eval completeness', () => {
       passRate: 0.5,
       runStatus: 'failed',
     });
-    expect(toEvalSlice({ ...recorded, failed: 0, errored: 1 }, run, 'bad')).toMatchObject({
-      state: 'incomplete',
-      passRate: null,
-    });
+  });
+  it('completes a slice whose cases errored and counts them as not passed', () => {
+    const errored = toEvalSlice({ ...recorded, failed: 0, errored: 1 }, run, 'bad');
+
+    expect(errored).toMatchObject({ state: 'complete', passRate: 0.5 });
+    expect(summarizeEvalSlices(errored, errored, null).failing).toBe(true);
+    expect(
+      toEvalSlice({ ...recorded, passed: 0, failed: 0, errored: 2 }, run, 'bad'),
+    ).toMatchObject({ state: 'complete', passRate: 0 });
+  });
+  it('keeps a slice incomplete when a case errored and another never ran', () => {
+    expect(
+      toEvalSlice({ ...recorded, planned: 3, failed: 0, errored: 1 }, run, 'bad'),
+    ).toMatchObject({ state: 'incomplete', passRate: null });
   });
   it('keeps partial, skipped, unknown and empty coverage honest', () => {
     for (const totals of [

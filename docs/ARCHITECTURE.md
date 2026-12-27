@@ -186,13 +186,18 @@ Local schema v2 freezes case verdicts and run creation order and maintains one
 totals row per run/eval in the case transaction. Identical replay returns before
 updates; conflicts and child insert failures roll back every projection.
 Finalization materializes slice state before terminal immutability takes effect.
-A complete slice needs known positive planned coverage, all planned cases recorded,
-and no errors or skipped rows. A failed multi-eval run can contain complete slices.
+A complete slice needs known positive planned coverage and a result for every planned case.
+An errored case is a result that did not pass; a skipped case has none. A failed run can
+therefore hold complete slices, whether one or several evals ran.
 Unknown historical plans remain incomplete with null pass rate and unknown failing state. Zero-selected eval slices are omitted. Only attest.eval-run schema identities enter eval discovery, windows, history and activity; generic run suites and summaries retain probe and legacy evidence.
 Over-recorded plans fail rather than hiding a negative not-run count.
 
+Earlier versions stored a slice with an errored case as `incomplete`, and finished runs are
+immutable. Reads derive the state from the counts again, and eval discovery also looks up the
+newest slice stored as `incomplete` whose counts cover its plan. No migration is needed.
+
 The eval/state/time index makes latest-complete lookup independent of incomplete
-history length. Eval discovery pages a persisted eval catalog and uses indexed correlated latest/state seeks in one statement. Metadata hydration is batched with one JSON parameter. Pages use limit plus one,
+history length; the lookup by counts visits only the partial slices newer than its match. Eval discovery pages a persisted eval catalog and uses indexed correlated latest/state seeks in one statement. Metadata hydration is batched with one JSON parameter. Pages use limit plus one,
 never exact history counts. Stored case identity pages precede the ten-run outcome
 window, so each page loads at most 1,000 identities and 10,000 cells. An opaque, bounded cursor carries the original ten run identities across pages; all recorded identities remain pageable. Null cells indicate absent evidence, not a selected case. Identities cover
 recorded cases only; authored definitions and never-run cases belong to a separate
