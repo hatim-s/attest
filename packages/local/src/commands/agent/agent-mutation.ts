@@ -29,6 +29,7 @@ type AgentMutationOptions = {
   renames?: readonly { from: string; to: string; type: 'agent' }[];
   request: Pick<AgentMutationRequest, 'command' | 'dry_run' | 'if_project_hash' | 'yes'>;
   warnings?: readonly string[];
+  notes?: readonly string[];
 };
 
 /** Previews, confirms, and publishes one agent mutation with the rendered semantic diff. */
@@ -39,6 +40,7 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
   renames,
   request,
   warnings,
+  notes,
 }: AgentMutationOptions) {
   const renderPreview = (
     preview: Effect.Success<ReturnType<typeof executeProjectMutation>>,
@@ -60,6 +62,7 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
     return [
       `${request.command} ${request.dry_run === true ? 'preview' : 'changes'}:`,
       ...(operationLines.length === 0 ? ['- no semantic changes'] : operationLines),
+      ...(notes ?? []).map((note) => `Note: ${note}`),
       ...preview.diff.warnings.map((warning) => `Warning: ${warning}`),
       ...(confirmation.definitionPreview === undefined
         ? []
@@ -107,6 +110,8 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
     warnings: result.diff.warnings,
   };
 
+  if (notes !== undefined && notes.length > 0) mutationPayload.notes = notes;
+
   if (confirmation.definitionPreview !== undefined) {
     mutationPayload.import_preview = confirmation.definitionPreview;
   }
@@ -127,31 +132,37 @@ const mutationResult = Effect.fn('mutationResult')(function* ({
 const nativeStartupNotes = Effect.fn('agent.nativeStartupNotes')(function* (
   transport: Extract<AgentResource['transport'], { kind: 'native_cli' }>,
   projectRoot: string,
+  redactedPositions: readonly number[] = [],
 ) {
   const cwd = resolve(projectRoot, transport.cwd ?? '.');
   const { argv, missingScripts } = yield* inspectNativeCommand(transport.argv, cwd);
 
-  const folder =
+  const notes =
     transport.cwd === undefined
-      ? 'a fresh temporary directory'
-      : `project directory ${JSON.stringify(transport.cwd)}`;
+      ? [
+          'The native agent starts in a fresh temporary directory. Use --cwd . to run in the project root.',
+        ]
+      : [];
 
-  const notes = [`The native agent starts in ${folder}. Use --cwd . to run in the project root.`];
+  const warnings: string[] = [];
 
   if (isAbsolute(argv[0]) || transport.env?.PATH === undefined) {
     const found = yield* Effect.promise(() =>
       executableExists(argv[0], createBaseEnvironment().PATH),
     );
 
-    if (!found) notes.push('The executable could not be found at its path or on PATH.');
+    if (!found) warnings.push('The executable could not be found at its path or on PATH.');
   }
 
-  for (const position of missingScripts)
-    notes.push(
-      `The script at argv index ${position} could not be found relative to the configured project directory.`,
-    );
+  for (const position of missingScripts) {
+    const script = redactedPositions.includes(position) ? '[REDACTED]' : transport.argv[position];
 
-  return notes;
+    warnings.push(
+      `The script ${JSON.stringify(script)} could not be found from ${JSON.stringify(cwd)}.`,
+    );
+  }
+
+  return { notes, warnings };
 });
 
 /** Adds a validated agent to the candidate shared by add and import commands. */
@@ -171,12 +182,12 @@ const insertAgentResource = Effect.fn('insertAgentResource')(function* (
   yield* assertNewId('agent', loaded.agents, agent.id);
   const candidate = candidateFromLoadedProject(loaded);
 
-  const warnings =
+  const { notes, warnings } =
     request.command === 'agent.add' &&
     agent.transport.kind === 'native_cli' &&
     agent.transport.sandbox === undefined
-      ? yield* nativeStartupNotes(agent.transport, loaded.root)
-      : [];
+      ? yield* nativeStartupNotes(agent.transport, loaded.root, agent.redaction?.argv_positions)
+      : { notes: [], warnings: [] };
 
   const mappingWarning = caseInputMappingWarning(agent.transport);
 
@@ -187,6 +198,7 @@ const insertAgentResource = Effect.fn('insertAgentResource')(function* (
     candidate: { ...candidate, agents: [...candidate.agents, agent] },
     request,
     warnings,
+    notes,
     confirmation: {
       definitionPreview,
       interactive: options.interactive,

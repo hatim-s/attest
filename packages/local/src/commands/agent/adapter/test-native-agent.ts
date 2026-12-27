@@ -77,6 +77,17 @@ const invocationAttempts = (attempts: InvocationResult['attempts']): JsonValue =
     return evidence;
   });
 
+/** Explains the foreground working directory when a probe fails. */
+const probeFailureHint = (transport: AgentResource['transport']): string => {
+  if (transport.kind === 'native_cli' && transport.sandbox === undefined) {
+    return transport.cwd === undefined
+      ? 'The agent ran in a fresh temporary directory. If it reads project files, set --cwd . when adding the agent.'
+      : `The agent's working directory was project directory ${JSON.stringify(transport.cwd)}.`;
+  }
+
+  return 'Repair the agent mapping or transport and retry `attest agent test`.';
+};
+
 /** Runs one supported adapter probe and returns only bounded, redacted evidence. */
 const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(function* (
   options: NativeAgentTestOptions,
@@ -204,7 +215,7 @@ const testNativeAgentConnection = Effect.fn('testNativeAgentConnection')(functio
         hint:
           code === 'cancelled'
             ? 'Retry when cancellation is no longer required.'
-            : 'Repair the agent mapping or transport and retry `attest agent test`.',
+            : redactTransportText(probeFailureHint(options.agent.transport), resolved.secrets),
         details: redactProbeValue(
           {
             attempt_count: invocation.attempts.length,

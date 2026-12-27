@@ -173,6 +173,23 @@ it('shows native stdout or stderr failures and treats absent commands as nonretr
   const plain = await runCommand(root, ['agent', 'test', 'plain']);
   expect(plain.errors.join('\n')).toContain('plain agent reply');
   expect(plain.errors.join('\n')).toContain('attest.agent-invocation');
+  expect(plain.errors.join('\n')).toContain('The agent ran in a fresh temporary directory.');
+  expect(plain.errors.join('\n')).toContain('--cwd .');
+
+  const explicit = await runJson(root, [
+    'agent',
+    'add',
+    'explicit',
+    '--cwd',
+    '.',
+    '--argv-json',
+    JSON.stringify([process.execPath, '-e', 'process.exit(1)']),
+  ]);
+
+  expect(explicit.exitCode).toBe(0);
+
+  const explicitProbe = await runCommand(root, ['agent', 'test', 'explicit']);
+  expect(explicitProbe.errors.join('\n')).toContain('project directory "."');
 
   const stderr = await runCommand(root, ['agent', 'test', 'stderr']);
   expect(stderr.errors.join('\n')).toContain('explained failure');

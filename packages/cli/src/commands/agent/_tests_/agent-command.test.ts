@@ -109,7 +109,10 @@ describe('agent commands', () => {
     ]);
 
     expect(isolated.exitCode).toBe(0);
-    expect(isolated.output.join(' ')).toContain('fresh temporary directory');
+    expect(isolated.output.join(' ')).toContain(
+      'Note: The native agent starts in a fresh temporary directory',
+    );
+    expect(isolated.output.join(' ')).not.toContain('Warning:');
     expect(isolated.output.join(' ')).toContain('--cwd .');
 
     const configured = await runCommand(root, [
@@ -123,7 +126,7 @@ describe('agent commands', () => {
     ]);
 
     expect(configured.exitCode).toBe(0);
-    expect(configured.output.join(' ')).toContain('support');
+    expect(configured.output.join(' ')).not.toContain('Note:');
 
     const defaultProbe = await runJson(root, ['agent', 'test', 'isolated']);
     expect(defaultProbe.exitCode).toBe(0);
@@ -150,7 +153,9 @@ describe('agent commands', () => {
 
     expect(missing.exitCode).toBe(0);
     expect(missing.output.join(' ')).toMatch(/executable.*could not be found/i);
-    expect(missing.output.join(' ')).toMatch(/script.*could not be found/i);
+    expect(missing.output.join(' ')).toContain(
+      `The script "missing.py" could not be found from ${JSON.stringify(root)}`,
+    );
   }, 45_000);
 
   it('builds the callback guide resource from flags', async () => {

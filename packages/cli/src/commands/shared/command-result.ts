@@ -58,6 +58,7 @@ const renderMutation = (
 
   const lines = [
     mutationHeader(command, result),
+    ...(result.notes ?? []).map((note) => `Note: ${note}`),
     ...(result.warnings ?? []).map((warning) => `Warning: ${warning}`),
     ...(result.affected_tests === undefined
       ? []
