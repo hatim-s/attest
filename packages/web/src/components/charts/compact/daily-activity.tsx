@@ -129,7 +129,7 @@ function DailyActivity({
               </option>
               {ordered.map((day) => (
                 <option key={day.day} value={day.day} disabled={day.slices === 0}>
-                  {day.day}: {evalRuns(day.slices)}, {resultCounts(day)}
+                  {day.day}, {evalRuns(day.slices)}
                 </option>
               ))}
             </select>
@@ -145,7 +145,7 @@ function DailyActivity({
           >
             {actionDay && actionDay.slices > 0
               ? `${actionDay.day === selectedDay ? 'Selected day' : 'Select day'} ${actionDay.day}`
-              : 'Choose a day to select'}
+              : 'Select day'}
           </button>
         </div>
       )}

@@ -176,7 +176,7 @@ function PassRateTrend({
             <select {...inspection.chooserProps(action?.run.runId)}>
               {points.map(({ run }) => (
                 <option key={run.runId} value={run.runId}>
-                  {formatStarted(run.createdAt)}, run {runName(run)},{' '}
+                  {formatStarted(run.createdAt)}, run {shortRunId(run.runId)},{' '}
                   {run.state === 'complete' ? percent(run.passRate) : lifecycleNote(run)}
                 </option>
               ))}
