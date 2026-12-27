@@ -17,11 +17,12 @@ type TurnIdentity = Pick<NonNullable<AgentRequest['story']>, 'turn_id' | 'turn_i
 /** Keeps the redacted turn in the case record and writes its crash receipt before continuing. */
 const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
   projectRoot: string,
+  runId: string,
   identity: TurnIdentity,
   { execution, metrics }: EvalCaseRunnerResult,
   generated?: WriterResult,
 ) {
-  const path = `.attest/stories/${execution.request.run_id}/${execution.suiteName}/${execution.caseId}/${identity.turn_index}.json`;
+  const path = `.attest/stories/${runId}/${execution.suiteName}/${execution.caseId}/${identity.turn_index}.json`;
   const message = 'Could not store story turn evidence.';
 
   const file = yield* prepareEvalProjectFile(projectRoot, path, {
@@ -37,7 +38,7 @@ const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
     ...identity,
     verdict,
     path,
-    input: execution.request.input,
+    input: execution.request?.input,
     expected: execution.diagnostics.caseDefinition?.expected,
     artifacts: response?.artifacts ?? [],
     metrics,
@@ -70,6 +71,7 @@ const recordStoryTurn = Effect.fn('recordStoryTurn')(function* (
     evidence.outcome === 'writer_failed'
       ? {
           ...evidence,
+          warnings: execution.warnings,
           diagnostics:
             generated && 'error' in generated ? generated.evidence.diagnostics : undefined,
         }

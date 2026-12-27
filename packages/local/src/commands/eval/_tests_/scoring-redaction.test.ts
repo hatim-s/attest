@@ -416,7 +416,7 @@ test('a case that never started is stored as redacted as one that ran', async ()
     );
 
     const stored = await executeB2(store.runs.getCase(run.run_id, 'token-test', 'token-case'));
-    expect(stored.request.input).toEqual({ token: REDACTED, note: `use ${REDACTED}` });
+    expect(stored.request?.input).toEqual({ token: REDACTED, note: `use ${REDACTED}` });
     expect(stored).toMatchObject({ errorMessage: `Rejected ${REDACTED} and ${REDACTED}.` });
   } finally {
     await store.close();

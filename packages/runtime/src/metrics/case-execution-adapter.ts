@@ -11,7 +11,7 @@ type CaseExecutionView =
 /** Maps the runner's terminal case shape to the narrow context every metric consumes. */
 const caseExecutionToMetricContext = (
   caseDefinition: TestCase,
-  execution: CaseExecutionView & { request?: AgentRequest },
+  execution: CaseExecutionView & { request?: AgentRequest | null },
 ): MetricContext => {
   if (execution.outcome !== 'completed') {
     return { caseDefinition, execution: { outcome: execution.outcome, trace: null } };

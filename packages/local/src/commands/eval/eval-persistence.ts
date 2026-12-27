@@ -68,9 +68,12 @@ const createEvalPersistenceAdapter = (
   recordCase: (runId, record) =>
     Effect.gen(function* () {
       if (record.kind === 'executed') {
-        yield* store.runs.recordCase(runId, toStoredCaseExecution(record.execution), [
-          ...record.metrics,
-        ]);
+        yield* store.runs.recordCase(
+          runId,
+          toStoredCaseExecution(record.execution),
+          record.metrics,
+          record.execution.effectiveInputHash,
+        );
 
         return;
       }

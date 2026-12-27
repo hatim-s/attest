@@ -8,10 +8,11 @@ import {
   type TestCase,
   type TurnWriterInput,
 } from '@attest/contracts';
-import type { StoredMetricEvaluation, StoredStoryTurn } from '@attest/core';
-import type { EvalCaseRunnerResult } from '@attest/runtime';
+import { contentHash, type StoredMetricEvaluation, type StoredStoryTurn } from '@attest/core';
+import { EvalCaseStageError, type EvalCaseRunnerResult } from '@attest/runtime';
 
 import { redactCaseDefinition } from '../agent/adapter/evidence-redaction.js';
+import { recoverOrdinary } from '../agent/adapter/lifecycle-cause.js';
 import { recordStoryTurn } from './eval-story-evidence.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 import type { WriterResult } from './eval-turn-writer.js';
@@ -26,6 +27,7 @@ type TurnResult = EvalCaseRunnerResult & {
 
 type ExecuteStoryOptions = {
   projectRoot: string;
+  runId: string;
   payload: ResolvedEvalCaseInput;
   turns: NonNullable<TestCase['story']>['turns'];
   /** Values bound to the turn writer. Turns recorded before it first runs must hide them too. */
@@ -82,7 +84,16 @@ const resolveTurnInput = Effect.fn('resolveTurnInput')(function* ({
   writeTurn: ExecuteStoryOptions['writeTurn'];
   secrets: readonly string[];
 }) {
-  if (followup === undefined) return { generated: undefined, current: first, metadata: story };
+  if (followup === undefined) {
+    return {
+      status: 'ready' as const,
+      generated: undefined,
+      current: first,
+      metadata: story,
+      definition: redactCaseDefinition(first, secrets),
+    };
+  }
+
   const withoutExpected = Struct.omit(first, ['expected']);
 
   const base =
@@ -92,6 +103,8 @@ const resolveTurnInput = Effect.fn('resolveTurnInput')(function* ({
 
   if ('input' in followup) {
     return {
+      status: 'ready' as const,
+      definition: redactCaseDefinition(base, secrets),
       generated: undefined,
       current: { ...base, input: authoredInput(followup.input, corrections) },
       metadata: isString(followup.input) ? story : { ...story, corrections },
@@ -105,14 +118,59 @@ const resolveTurnInput = Effect.fn('resolveTurnInput')(function* ({
     secrets,
   );
 
-  if ('error' in generated) return { generated, current: undefined, metadata: story };
+  const definition = redactCaseDefinition(base, generated.secrets);
 
-  return { generated, current: { ...base, input: generated.output }, metadata: story };
+  if ('error' in generated) return { status: 'writer_failed' as const, generated, definition };
+
+  return {
+    status: 'ready' as const,
+    generated,
+    current: { ...base, input: generated.output },
+    metadata: story,
+    definition,
+  };
 });
+
+/** Records a writer failure without fabricating a request for the tested agent. */
+const failedWriterTurn = (
+  payload: ResolvedEvalCaseInput,
+  resolved: Extract<
+    Effect.Success<ReturnType<typeof resolveTurnInput>>,
+    { status: 'writer_failed' }
+  >,
+  startedAt: string,
+  durationMs: number,
+): TurnResult => {
+  const { definition, generated } = resolved;
+  const { error, evidence, secrets } = generated;
+  const outcome =
+    error.code === 'timeout' || error.code === 'cancelled' ? error.code : 'invocation_error';
+
+  return {
+    execution: {
+      caseId: payload.case_id,
+      suiteName: payload.test_id,
+      caseDefinition: payload.case,
+      request: null,
+      outcome,
+      invocationError: error,
+      ...evidence,
+      diagnostics: { ...evidence.diagnostics, caseDefinition: definition },
+      warnings: [...generated.warnings],
+      expectedMetrics: [],
+      startedAt,
+      durationMs,
+    },
+    metrics: [],
+    corrections: [],
+    secrets,
+  };
+};
 
 /** One worker owns the whole story, including generation and durable per-turn evidence. */
 const executeStory = Effect.fn('executeStory')(function* ({
   projectRoot,
+  runId,
   payload,
   turns,
   writerSecrets,
@@ -126,7 +184,7 @@ const executeStory = Effect.fn('executeStory')(function* ({
   const first = Struct.omit(payload.case, ['story']);
   const started = performance.now();
   const startedAt = new Date().toISOString();
-  let lastRequest: AgentRequest | undefined;
+  const inputs: JsonValue[] = [];
   let corrections: StoryCorrection[] = [];
   let secrets = writerSecrets;
 
@@ -144,7 +202,7 @@ const executeStory = Effect.fn('executeStory')(function* ({
     const turnStartedAt = new Date().toISOString();
     const turnStarted = performance.now();
 
-    const { generated, current, metadata } = yield* resolveTurnInput({
+    const resolved = yield* resolveTurnInput({
       first,
       followup,
       story,
@@ -153,48 +211,63 @@ const executeStory = Effect.fn('executeStory')(function* ({
       secrets,
     });
 
+    const { generated } = resolved;
+
     if (generated) secrets = generated.secrets;
+
     const turnMetrics = payload.storyMetrics?.[turnIndex - 1] ?? payload.metrics;
-    let result: TurnResult;
 
-    if (current === undefined) {
-      if (lastRequest === undefined)
-        return yield* Effect.die(new Error('Writer ran before the first turn.'));
+    if (resolved.status === 'ready') inputs.push(resolved.current.input);
 
-      result = {
-        execution: {
-          caseId: payload.case_id,
-          suiteName: payload.test_id,
-          caseDefinition: first,
-          request: lastRequest,
-          outcome: 'invocation_error',
-          invocationError: generated.error,
-          ...generated.evidence,
-          diagnostics: {
-            ...generated.evidence.diagnostics,
-            caseDefinition: redactCaseDefinition(Struct.omit(first, ['expected']), secrets),
-          },
-          warnings: [],
-          expectedMetrics: [],
-          startedAt: turnStartedAt,
-          durationMs: performance.now() - turnStarted,
-        },
-        metrics: [],
-        corrections: [],
-        secrets,
-      };
-    } else {
-      result = yield* runTurn(
-        { ...payload, case: current, metrics: turnMetrics },
-        metadata,
-        secrets,
-      );
-    }
+    const result =
+      resolved.status === 'writer_failed'
+        ? failedWriterTurn(payload, resolved, turnStartedAt, performance.now() - turnStarted)
+        : yield* recoverOrdinary(
+            runTurn(
+              { ...payload, case: resolved.current, metrics: turnMetrics },
+              resolved.metadata,
+              secrets,
+            ),
+            (error) => {
+              if (!(error instanceof EvalCaseStageError)) return Effect.fail(error);
 
-    const { execution, output } = result;
+              const execution = {
+                ...error.execution,
+                startedAt,
+                durationMs: performance.now() - started,
+                effectiveInputHash: contentHash(inputs),
+                diagnostics: { ...error.execution.diagnostics, storyTurns },
+              };
+
+              return Effect.fail(
+                new EvalCaseStageError(
+                  error.stage,
+                  execution,
+                  [
+                    ...metrics,
+                    ...error.metrics.map((metric) => ({
+                      ...metric,
+                      metricName: `${turnIndex}:${metric.metricName}`,
+                    })),
+                  ],
+                  error.cause,
+                ),
+              );
+            },
+          );
+
+    const { output } = result;
+    const execution = {
+      ...result.execution,
+      warnings: [
+        ...result.execution.warnings,
+        ...(resolved.status === 'ready' ? (generated?.warnings ?? []) : []),
+      ],
+    };
 
     const evidence = yield* recordStoryTurn(
       projectRoot,
+      runId,
       { turn_id: turnId, turn_index: turnIndex },
       {
         execution: {
@@ -208,7 +281,6 @@ const executeStory = Effect.fn('executeStory')(function* ({
     );
 
     storyTurns.push(evidence);
-    lastRequest = execution.request;
     const name = (id: string) => `${turnIndex}:${id}`;
     expectedMetrics.push(...execution.expectedMetrics.map(name));
     metrics.push(
@@ -220,7 +292,7 @@ const executeStory = Effect.fn('executeStory')(function* ({
 
     if (
       turnIndex === turns.length ||
-      current === undefined ||
+      resolved.status === 'writer_failed' ||
       output === undefined ||
       evidence.verdict === 'error'
     ) {
@@ -230,13 +302,14 @@ const executeStory = Effect.fn('executeStory')(function* ({
           startedAt,
           durationMs: performance.now() - started,
           expectedMetrics,
+          effectiveInputHash: contentHash(inputs),
           diagnostics: { ...execution.diagnostics, storyTurns },
         },
         metrics,
       };
     }
 
-    transcript.push({ turn_id: turnId, input: current.input, output });
+    transcript.push({ turn_id: turnId, input: resolved.current.input, output });
     corrections = storyCorrections(result.corrections);
     secrets = result.secrets;
   }

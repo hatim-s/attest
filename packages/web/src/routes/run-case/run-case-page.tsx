@@ -73,7 +73,7 @@ const CaseEvidence = ({ record }: { record: CaseRecord }) => {
       <div className="attest-io">
         <section aria-label="Input">
           <h3>Input</h3>
-          <JsonBlock label="Input" text={JSON.stringify(record.request.input, null, 2)} />
+          <JsonBlock label="Input" text={JSON.stringify(record.request?.input, null, 2)} />
         </section>
         <section aria-label="Output">
           <h3>Output</h3>

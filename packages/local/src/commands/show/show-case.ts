@@ -201,7 +201,7 @@ const showCase = Effect.fn('showCase')(function* (root: string, query: CaseQuery
             started_at: record.startedAt,
             duration_ms: record.durationMs,
             attempt_count: record.attempts.length,
-            input: record.request.input,
+            input: record.request?.input,
             expected: caseDefinition?.expected,
             tags: caseDefinition?.tags,
             folder: caseDefinition?.folder,

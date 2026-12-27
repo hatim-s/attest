@@ -187,6 +187,7 @@ const completedExecutionFields = {
 
 const failedExecutionFields = {
   ...executionBase,
+  request: Schema.NullOr(agentRequestSchema),
   outcome: Schema.Literals(['invocation_error', 'timeout', 'cancelled']),
   errorCode: invocationErrorCodeSchema,
   errorMessage: Schema.String,
@@ -237,7 +238,6 @@ const runRecordSchema = Schema.Union([
 
 const caseRecordFields = {
   verdict: Schema.optional(caseVerdictSchema),
-  request: recordedAgentRequestSchema,
   diagnostics: recordedCaseDiagnosticsSchema,
   rowId: nonemptyStringSchema,
   runId: nonemptyStringSchema,
@@ -247,8 +247,16 @@ const caseRecordFields = {
 };
 
 const caseRecordSchema = Schema.Union([
-  Schema.Struct({ ...completedExecutionFields, ...caseRecordFields }),
-  Schema.Struct({ ...failedExecutionFields, ...caseRecordFields }),
+  Schema.Struct({
+    ...completedExecutionFields,
+    ...caseRecordFields,
+    request: recordedAgentRequestSchema,
+  }),
+  Schema.Struct({
+    ...failedExecutionFields,
+    ...caseRecordFields,
+    request: Schema.NullOr(recordedAgentRequestSchema),
+  }),
 ]);
 
 const [evaluatedMetricSchema, erroredMetricSchema] = storedMetricEvaluationSchema.members;

@@ -5,6 +5,7 @@ import {
   isAgentErrorResponse,
   isString,
   type AgentRequest,
+  type ContractWarning,
   type InvocationErrorCode,
   type JsonValue,
   type TurnWriterInput,
@@ -17,7 +18,7 @@ import {
 } from '@attest/executor/invoke';
 import { writeModelTurn } from '@attest/runtime';
 
-import { redactInvocation } from '../agent/adapter/evidence-redaction.js';
+import { redactInvocation, redactWarnings } from '../agent/adapter/evidence-redaction.js';
 import { recoverOrdinary } from '../agent/adapter/lifecycle-cause.js';
 import { resolveNativeAgent } from '../agent/adapter/resolve-native-agent.js';
 import type { createEvalAgentInvocation } from './eval-agent-invocation.js';
@@ -28,6 +29,7 @@ type GeneratedTurn = NonNullable<StoredStoryTurn['generated']>;
 type WriterResult = {
   generated: GeneratedTurn;
   secrets: readonly string[];
+  warnings: readonly ContractWarning[];
 } & (
   | { output: JsonValue }
   | { error: AgentInvocationError; evidence: Pick<InvocationResult, 'attempts' | 'diagnostics'> }
@@ -78,6 +80,7 @@ const generateTurn = Effect.fn('generateTurn')(function* (
   const identity = 'model' in writer ? writer.model : writer.agent.id;
   const secrets = [...options.secrets];
   let usage: GeneratedTurn['usage'];
+  let warnings: ContractWarning[] = [];
 
   const evidence = (): GeneratedTurn => ({
     writer: agent ? { agent_id: identity } : { model: identity },
@@ -99,6 +102,7 @@ const generateTurn = Effect.fn('generateTurn')(function* (
     return {
       generated: evidence(),
       secrets,
+      warnings,
       evidence: { attempts, diagnostics },
       error: new AgentInvocationError(
         code,
@@ -135,6 +139,7 @@ const generateTurn = Effect.fn('generateTurn')(function* (
 
     secrets.push(...result.secrets);
     const invocation = result.invocation;
+    warnings = redactWarnings(invocation.warnings, secrets);
 
     if (invocation.status === 'invocation_error')
       return failure(
@@ -155,7 +160,7 @@ const generateTurn = Effect.fn('generateTurn')(function* (
   if (isString(output) && output.trim() === '')
     return failure('invalid_envelope', 'Writer returned a blank prompt.');
 
-  return { generated: evidence(), output, secrets };
+  return { generated: evidence(), output, secrets, warnings };
 });
 
 export { generateTurn, resolveWriterSecrets, type WriterResult };

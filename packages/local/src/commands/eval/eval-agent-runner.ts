@@ -276,6 +276,7 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
 
               const story = yield* executeStory({
                 projectRoot,
+                runId,
                 payload,
                 turns: run.snapshot.first_turn_only ? [] : payload.case.story.turns,
                 writerSecrets: yield* resolveWriterSecrets(payload.turnWriter, projectRoot),

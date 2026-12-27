@@ -162,7 +162,7 @@ const caseDetailSchema = Schema.Struct({
   started_at: timestampSchema,
   duration_ms: durationSchema,
   attempt_count: nonnegativeIntegerSchema,
-  input: jsonValueSchema,
+  input: Schema.optional(jsonValueSchema),
   warnings: Schema.Array(Schema.String),
   tags: Schema.optional(Schema.Array(Schema.String)),
   folder: Schema.optional(Schema.String),

@@ -99,8 +99,9 @@ const renderTurn = (turn: CaseTurn): string[] => [
 const renderEvidence = (detail: CaseDetail): string[] =>
   detail.turns === undefined
     ? [
-        'Input:',
-        ...renderValue(detail.input),
+        ...(detail.input === undefined
+          ? ['Input: none']
+          : ['Input:', ...renderValue(detail.input)]),
         ...renderExpected(detail),
         ...renderOutcome(detail),
         ...renderMetrics(detail.metrics),

@@ -211,6 +211,7 @@ it('stores a writer error on its turn while a concurrent story passes', async ()
 
   expect(receipt).toMatchObject({
     outcome: 'writer_failed',
+    expected: 'private-2',
     generated: { writer: { agent_id: 'customer' } },
     error: {
       code: 'invalid_envelope',
@@ -220,6 +221,11 @@ it('stores a writer error on its turn while a concurrent story passes', async ()
   });
 
   expect(receipt).not.toHaveProperty('execution.request');
+  expect(receipt).not.toHaveProperty('input');
+  const detail = await runJson(root, ['show', 'case', 'writer-broken']);
+
+  expect(detail.document).toHaveProperty('result.resource.expected', 'private-2');
+  expect(detail.document).not.toHaveProperty('result.resource.input');
 
   const reason =
     'turn "keep": invalid_envelope: Turn writer customer failed for turn keep: Scripted writer outage (stderr: customer model is offline)';

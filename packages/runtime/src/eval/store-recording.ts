@@ -7,7 +7,6 @@ const toStoredCaseExecution = (execution: CaseExecution): StoredCaseExecution =>
   const base = {
     caseId: execution.caseId,
     suiteName: execution.suiteName,
-    request: execution.request,
     startedAt: execution.startedAt,
     durationMs: execution.durationMs,
     warnings: execution.warnings,
@@ -40,6 +39,7 @@ const toStoredCaseExecution = (execution: CaseExecution): StoredCaseExecution =>
       return {
         ...base,
         outcome: 'completed',
+        request: execution.request,
         response: execution.response,
         trace: execution.trace,
       };
@@ -49,6 +49,7 @@ const toStoredCaseExecution = (execution: CaseExecution): StoredCaseExecution =>
       return {
         ...base,
         outcome: execution.outcome,
+        request: execution.request,
         errorCode: execution.invocationError.code,
         errorMessage: execution.invocationError.message,
       };
