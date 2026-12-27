@@ -1,6 +1,8 @@
 import * as Effect from 'effect/Effect';
 import { withHttpSignal } from './http-effects.js';
 import {
+  isJsonArray,
+  isJsonObject,
   parseAgentResponse,
   tryOwned,
   type AgentRequest,
@@ -141,6 +143,22 @@ const invokeMappedHttpAgent = Effect.fn('http.invokeMapped')(function* (
             );
           }
 
+          const warnings = [...report.warnings];
+          const artifacts = isJsonObject(response.raw) ? response.raw.artifacts : undefined;
+
+          if (
+            artifacts !== undefined &&
+            artifacts !== null &&
+            (!isJsonArray(artifacts) || artifacts.length > 0)
+          ) {
+            warnings.push({
+              path: '/artifacts',
+              code: 'dropped_artifacts',
+              message:
+                'Mapped HTTP dropped the response artifacts. Use a native agent response to keep artifacts.',
+            });
+          }
+
           const attempt: InvocationAttempt = {
             status: 'ok',
             raw: normalized,
@@ -150,7 +168,7 @@ const invokeMappedHttpAgent = Effect.fn('http.invokeMapped')(function* (
             },
             durationMs: completed.durationMs,
             rawExcerpt: response.rawExcerpt,
-            warnings: report.warnings,
+            warnings,
           };
 
           if (remoteJobId !== undefined) attempt.diagnostics.remoteJobId = remoteJobId;

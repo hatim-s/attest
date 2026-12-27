@@ -90,6 +90,72 @@ it('shows a bounded output and warns about a fixed request imported from cURL', 
   }
 }, 20_000);
 
+it('warns in human output when mapped artifacts and an OTLP trace are dropped', async () => {
+  const server = createServer((_request, response) => {
+    response.setHeader('content-type', 'application/json');
+    response.end(
+      JSON.stringify({
+        answer: 'still usable',
+        artifacts: [
+          { kind: 'inline', path: 'answer.txt', encoding: 'utf8', content: 'still usable' },
+        ],
+        trace: { resourceSpans: [] },
+      }),
+    );
+  });
+
+  server.listen(0, '127.0.0.1');
+
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+
+    if (address === null || isString(address)) throw new Error('Missing loopback port.');
+
+    const root = await createEmptyProject();
+    await writeFile(
+      join(root, 'evidence.curl'),
+      `curl http://127.0.0.1:${address.port}/reply -H 'Content-Type: application/json' -d '{"prompt":"fixed"}'`,
+    );
+
+    const added = await runJson(root, [
+      'agent',
+      'import',
+      'evidence.curl',
+      '--type',
+      'curl',
+      '--as',
+      'evidence',
+      '--map-body',
+      '/prompt=/message',
+      '--response-pointer',
+      '/answer',
+      '--trace-pointer',
+      '/trace',
+    ]);
+
+    expect(added.exitCode).toBe(0);
+
+    const result = await runCommand(root, [
+      'agent',
+      'test',
+      'evidence',
+      '--input',
+      '{"message":"probe"}',
+    ]);
+
+    const output = result.output.join('\n');
+
+    expect(result.exitCode).toBe(0);
+    expect(output).toContain('Output: "still usable"');
+    expect(output).toContain('Mapped HTTP dropped the response artifacts');
+    expect(output).toContain('Dropped an OTLP trace');
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}, 20_000);
+
 it('shows native stdout or stderr failures and treats absent commands as nonretryable', async () => {
   const root = await createEmptyProject();
 

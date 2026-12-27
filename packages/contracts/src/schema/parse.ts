@@ -1,3 +1,4 @@
+import * as Predicate from 'effect/Predicate';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Cause from 'effect/Cause';
@@ -96,9 +97,12 @@ const reportUnknownAgentResponseFields = (candidate: unknown): ContractWarning[]
     }));
 };
 
-const reportInvalidTrace = (issues: ContractIssue[]): ContractWarning => ({
+/** Names OTLP exports explicitly when the agent used the Attest trace slot. */
+const reportInvalidTrace = (issues: ContractIssue[], otlp: boolean): ContractWarning => ({
   path: 'trace',
-  message: `invalid trace: ${issues.map((issue) => `${issue.path}: ${issue.message}`).join('; ')}`,
+  message: otlp
+    ? 'Dropped an OTLP trace. Expected an attest.trace document.'
+    : `Dropped an invalid trace. ${issues.map((issue) => `${issue.path}: ${issue.message}`).join('; ')}`,
   code: 'invalid_trace',
 });
 
@@ -134,10 +138,14 @@ const parseAgentResponse = (candidate: unknown): ParseReport<AgentResponse> => {
   const parsedTrace = parseTrace(trace);
 
   if (!parsedTrace.ok) {
+    const otlp =
+      Predicate.isObject(trace) &&
+      (Object.hasOwn(trace, 'resourceSpans') || Object.hasOwn(trace, 'resource_spans'));
+
     return {
       ok: true,
       value: response,
-      warnings: [...warnings, reportInvalidTrace(parsedTrace.error)],
+      warnings: [...warnings, reportInvalidTrace(parsedTrace.error, otlp)],
     };
   }
 

@@ -34,6 +34,7 @@ const invocationErrorCodeSchema = Schema.Literals([
 const warningCodeSchema = Schema.Literals([
   'unknown_field',
   'invalid_trace',
+  'dropped_artifacts',
   'process_cleanup_unconfirmed',
   'process_observer_missing',
 ]);
