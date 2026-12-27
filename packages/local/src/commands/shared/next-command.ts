@@ -42,6 +42,11 @@ const nextCommand = (project: ProjectResources, resource: ChangedResource): stri
       );
 
       if (user !== undefined) return nextForTest(project, user.id);
+      const [test, otherTest] = tests;
+
+      if (test !== undefined)
+        return `attest test edit ${otherTest === undefined ? test.id : '<test-id>'} --add-metric ${resource.id}`;
+
       const agent = agents[0];
 
       return agent === undefined

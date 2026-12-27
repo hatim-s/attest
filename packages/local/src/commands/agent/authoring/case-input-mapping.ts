@@ -35,6 +35,8 @@ const mappedInputPointers = (transport: Transport): string[] => {
   if (transport.kind === 'mapped_cli')
     return caseInputPointers([...transport.argv, transport.stdin ?? null]);
 
+  if (transport.kind === 'websocket') return caseInputPointers(transport.request_template);
+
   const request = mappedRequest(transport);
 
   if (request === undefined) return [];
@@ -58,9 +60,13 @@ const exampleAt = (paths: readonly (readonly string[])[]): JsonValue => {
   if (byField.size === 0) return 'hello';
   const fields = new Map([...byField].map(([field, rest]) => [field, exampleAt(rest)]));
 
-  const items = Array.from(fields, (_, index) => fields.get(String(index)));
+  const fromEnd = [...fields.keys()].filter((name) => name.startsWith('-')).length;
 
-  // Fields named 0, 1 and so on are the items of a list.
+  // Fields named 0, 1 and so on are the items of a list, and -1 is its last item.
+  const items = Array.from(fields, (_, index) =>
+    fields.get(String(index < fields.size - fromEnd ? index : index - fields.size)),
+  );
+
   return items.every((item) => item !== undefined) ? items : Object.fromEntries(fields);
 };
 

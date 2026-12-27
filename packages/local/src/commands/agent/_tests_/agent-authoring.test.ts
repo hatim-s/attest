@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LocalError } from '../../../errors/index.js';
 import { loadProject } from '../../../project/index.js';
+import { agentTestCommand } from '../authoring/case-input-mapping.js';
 import { createAgentResource } from '../authoring/resource-builder.js';
 import { validateNativeAgentResource } from '../authoring/resource-validation.js';
 import { createCurlImportRequest, type CurlImportFields } from '../curl-import-request.js';
@@ -439,4 +440,12 @@ describe('agent add authoring', () => {
     });
     expect(error.hint).toContain('--header-env');
   });
+});
+
+it('suggests a test input with every field a WebSocket agent reads', () => {
+  const agent = websocketAgent({
+    request_template: { request_id: '{{request_id}}', body: { text: '{{input/question}}' } },
+  });
+
+  expect(agentTestCommand(agent)).toBe(`attest agent test source --input '{"question":"hello"}'`);
 });

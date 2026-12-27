@@ -6,7 +6,8 @@ type PointerResolution<Value> = { found: true; value: Value } | { found: false }
 
 type ArrayLookup = 'bounded' | 'property';
 
-const ARRAY_INDEX = /^(?:0|[1-9][0-9]*)$/u;
+/** RFC 6901 has only positions from the start. Attest also counts back from the end, as `-1`. */
+const ARRAY_INDEX = /^(?:0|-?[1-9][0-9]*)$/u;
 
 /** Escapes one RFC 6901 reference token. */
 const escapeJsonPointerSegment = (segment: PropertyKey): string =>
@@ -69,9 +70,11 @@ function resolvePointerSegments(
     if (Array.isArray(current)) {
       if (!ARRAY_INDEX.test(token)) return { found: false };
 
-      const index = Number(token);
+      const position = Number(token);
+      const index = position < 0 ? current.length + position : position;
 
-      if (arrayLookup === 'bounded' && index >= current.length) return { found: false };
+      if (index < 0 || (arrayLookup === 'bounded' && index >= current.length))
+        return { found: false };
 
       current = current[index];
     } else {
