@@ -7,12 +7,17 @@ type CaseStripRecord = { id: string; label: string } & (
   { verdict: CaseVerdict | 'skipped'; href: string } | { verdict: 'not-run'; href?: never }
 );
 
-type CaseStripProps = { records: readonly CaseStripRecord[]; label: string };
+type CaseStripProps = {
+  records: readonly CaseStripRecord[];
+  label: string;
+  /** How many records exist when `records` holds only the first of them. */
+  total?: number;
+};
 
 const EXACT_STRIP_LIMIT = 40;
 
 /** One tab stop explores actual case records; unrecorded cases never fabricate trace links. */
-function CaseStrip({ records, label }: CaseStripProps) {
+function CaseStrip({ records, label, total = records.length }: CaseStripProps) {
   const visible = records.slice(0, EXACT_STRIP_LIMIT);
   const root = useRef<HTMLSpanElement>(null);
   const ownsFocus = useRef(false);
@@ -92,9 +97,9 @@ function CaseStrip({ records, label }: CaseStripProps) {
         </span>
       )}
       {records.length === 0 && <span>No records</span>}
-      {records.length > EXACT_STRIP_LIMIT && (
+      {total > EXACT_STRIP_LIMIT && (
         <span>
-          Showing {EXACT_STRIP_LIMIT} of {records.length}
+          Showing {visible.length} of {total}
         </span>
       )}
     </span>

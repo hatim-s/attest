@@ -69,6 +69,13 @@ const evalCasesSearchSchema = stripStruct({
     .pipe(Schema.catchDecoding(() => Effect.succeed(Option.some(CASE_FILTERS[0])))),
 });
 
+/** `q` searches the run's case ids. */
+const evalRunSearchSchema = stripStruct({
+  q: Schema.optional(Schema.String.check(Schema.isMinLength(1))).pipe(
+    Schema.catchDecoding(() => Effect.succeed(Option.some(undefined))),
+  ),
+});
+
 const NotFound = () => (
   <EmptyState
     title="This page does not exist"
@@ -191,6 +198,7 @@ const evalRunRoute = createRoute({
     parse: (params) =>
       parseWithSchemaSync(stripStruct({ runId: runParamsSchema.from.schema.fields.runId }), params),
   },
+  validateSearch: Schema.toStandardSchemaV1(evalRunSearchSchema, strictSearch),
   component: EvalRunPage,
 });
 

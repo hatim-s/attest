@@ -9,14 +9,16 @@ import { shownLifecycle } from '../eval-run/run-verdict.js';
 type RunPageHeadingProps = {
   projectKey: string;
   run: RunRecord;
-  /** Every eval in the run; undefined while they load. */
-  evals: readonly EvalSlice[] | undefined;
+  /** The evals whose results the page shows; undefined while they load. */
+  shown: readonly EvalSlice[] | undefined;
+  /** How many evals the run has. Cancelling stops all of them. */
+  evalCount: number;
   children: ReactNode;
 };
 
 /** Shares the run identity and actions while each route supplies its own metadata. */
-const RunPageHeading = ({ projectKey, run, evals, children }: RunPageHeadingProps) => {
-  const lifecycle = shownLifecycle(run.status, evals);
+const RunPageHeading = ({ projectKey, run, shown, evalCount, children }: RunPageHeadingProps) => {
+  const lifecycle = shownLifecycle(run.status, shown);
 
   return (
     <div className="attest-page-head">
@@ -34,7 +36,7 @@ const RunPageHeading = ({ projectKey, run, evals, children }: RunPageHeadingProp
           key={`${projectKey}/${run.id}`}
           projectKey={projectKey}
           run={run}
-          evalCount={evals?.length ?? 1}
+          evalCount={evalCount}
         />
       </div>
     </div>

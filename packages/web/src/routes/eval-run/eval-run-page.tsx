@@ -10,17 +10,11 @@ import {
   runSuitesQueryOptions,
 } from '../../api/queries/runs.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
-import {
-  formatCount,
-  formatDuration,
-  formatStarted,
-  shortRunId,
-  shortSha,
-} from '../../lib/format.js';
+import { formatDuration, formatStarted, shortRunId, shortSha } from '../../lib/format.js';
 import { RunPageHeading, RunPagePending } from '../project-run/run-page-heading.js';
 import { CompareRuns } from './compare-runs.js';
 import { FailedCases } from './failed-cases.js';
-import { RunCaseList } from './run-case-list.js';
+import { RunCases } from './run-cases.js';
 import { RunSummary } from './run-summary.js';
 import '../../styles/compact/pages.css';
 import '../../styles/compact/runs.css';
@@ -59,6 +53,8 @@ const RunMeta = ({ run }: { run: RunRecord }) => {
  */
 const EvalRunPage = () => {
   const { projectKey, suiteName, runId } = route.useParams();
+  const { q } = route.useSearch();
+  const navigate = route.useNavigate();
   const source = useDashboardSource();
 
   useLiveProjectOverview(source, projectKey);
@@ -83,7 +79,6 @@ const EvalRunPage = () => {
 
   const slice = suites.data?.suites.find((item) => item.suiteName === suiteName);
   const rows = cases.data?.pages.flatMap((page) => page.items) ?? [];
-  const failed = rows.filter((summary) => summary.verdict !== 'pass');
   const positions = new Map(rows.map((summary, index) => [summary.caseId, index + 1]));
 
   return (
@@ -91,7 +86,8 @@ const EvalRunPage = () => {
       <RunPageHeading
         projectKey={projectKey}
         run={run.data}
-        evals={slice === undefined ? suites.data?.suites : [slice]}
+        shown={slice === undefined ? suites.data?.suites : [slice]}
+        evalCount={suites.data?.suites.length ?? 1}
       >
         <RunMeta run={run.data} />
       </RunPageHeading>
@@ -115,55 +111,30 @@ const EvalRunPage = () => {
       {slice !== undefined && (
         <>
           <RunSummary projectKey={projectKey} slice={slice} earlier={earlier.data} cases={rows} />
-          {failed.length > 0 && (
-            <section aria-labelledby="attest-failed-h">
-              <h2 className="attest-sec-h" id="attest-failed-h">
-                {running ? 'Failed so far' : 'Failed'}{' '}
-                <span className="attest-dim">{failed.length}</span>
-              </h2>
-              <FailedCases
-                projectKey={projectKey}
-                runId={runId}
-                failed={failed}
-                positions={positions}
-              />
-            </section>
-          )}
+          <FailedCases
+            key={`failed:${runId}`}
+            projectKey={projectKey}
+            slice={slice}
+            read={cases}
+            rows={rows}
+            positions={positions}
+          />
           <CompareRuns
             projectKey={projectKey}
             suiteName={suiteName}
             runId={runId}
             earlier={earlier.data?.items.filter((item) => item.state !== 'running') ?? []}
           />
-          <section aria-labelledby="attest-cases-h">
-            <h2 className="attest-sec-h" id="attest-cases-h">
-              All cases <span className="attest-dim">{rows.length}</span>
-            </h2>
-            {cases.error !== null && rows.length === 0 ? (
-              <EmptyState title="Could not load the cases" description={cases.error.message} />
-            ) : rows.length === 0 ? (
-              <p className="attest-dim">
-                {cases.isPending ? 'Loading cases...' : 'No case of this eval has a result yet.'}
-              </p>
-            ) : (
-              <RunCaseList projectKey={projectKey} runId={runId} cases={rows} />
-            )}
-            {cases.hasNextPage && (
-              <button
-                type="button"
-                className="attest-mini-btn attest-more"
-                disabled={cases.isFetchingNextPage}
-                onClick={() => void cases.fetchNextPage()}
-              >
-                Show more cases
-              </button>
-            )}
-            {cases.hasNextPage && failed.length > 0 && (
-              <p className="attest-dim">
-                The failed list covers the first {formatCount(rows.length, 'case')}.
-              </p>
-            )}
-          </section>
+          <RunCases
+            key={`cases:${runId}`}
+            projectKey={projectKey}
+            slice={slice}
+            read={cases}
+            rows={rows}
+            positions={positions}
+            search={q}
+            onSearch={(next) => void navigate({ search: { q: next }, replace: true })}
+          />
         </>
       )}
     </>

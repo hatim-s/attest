@@ -91,6 +91,7 @@ const RunSummary = ({ projectKey, slice, earlier, cases }: RunSummaryProps) => {
       </p>
       {cases.length > 0 && (
         <CaseStrip
+          total={slice.counts.recorded}
           label={`Cases of run ${shortRunId(slice.runId)}, in run order`}
           records={cases.map((summary) => ({
             id: summary.caseId,

@@ -33,7 +33,12 @@ const ProjectRunPage = () => {
 
   return (
     <>
-      <RunPageHeading projectKey={projectKey} run={run.data} evals={suites.data?.suites}>
+      <RunPageHeading
+        projectKey={projectKey}
+        run={run.data}
+        shown={suites.data?.suites}
+        evalCount={evals.length}
+      >
         <p className="attest-sub">
           {formatStarted(run.data.createdAt)}
           {evals.length > 0 && `, ${formatCount(evals.length, 'eval')}`}

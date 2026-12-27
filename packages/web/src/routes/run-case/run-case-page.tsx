@@ -9,7 +9,9 @@ import {
   caseRecordQueryOptions,
   caseSummariesQueryOptions,
   runQueryOptions,
+  runSuitesQueryOptions,
 } from '../../api/queries/runs.js';
+import { useRemainingPages } from '../../api/queries/remaining-pages.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
 import { RunLifecycle } from '../../components/marks/run-lifecycle.js';
 import { StatusMark } from '../../components/marks/status-mark.js';
@@ -128,6 +130,15 @@ const RunCasePage = () => {
   const rows = cases.data?.pages.flatMap((page) => page.items) ?? [];
   const walk = caseWalk(rows, caseId);
   const position = rows.findIndex((summary) => summary.caseId === caseId) + 1;
+  const suites = useQuery(runSuitesQueryOptions(source, projectKey, runId, running));
+
+  const total = suites.data?.suites.find((slice) => slice.suiteName === suiteName)?.counts.recorded;
+
+  // Next and Next failure can lie on a page that is not loaded yet, and so can this case.
+  useRemainingPages(
+    cases,
+    position === 0 || !rows.slice(position).some((summary) => summary.verdict !== 'pass'),
+  );
 
   const open = (summary: CaseSummary | undefined) => {
     if (summary !== undefined)
@@ -176,7 +187,8 @@ const RunCasePage = () => {
             {record.data !== undefined && <span>{formatDuration(record.data.durationMs)}</span>}
             {position > 0 && (
               <span>
-                Case {position} of {rows.length}
+                Case {position}
+                {total !== undefined && ` of ${total}`}
               </span>
             )}
             <span>

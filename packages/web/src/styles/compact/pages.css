@@ -39,6 +39,18 @@
   color: var(--ink);
   margin: 40px 0 12px;
 }
+/* A section heading with its search box at the other end. */
+.attest-compact .attest-sec-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0 16px;
+  margin-bottom: 12px;
+}
+.attest-compact .attest-sec-row .attest-sec-h {
+  margin-bottom: 0;
+}
 .attest-compact .attest-search {
   height: 32px;
   width: 280px;
