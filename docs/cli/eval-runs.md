@@ -314,7 +314,8 @@ as in `http://127.0.0.1:4412/#/projects/<key>`. The local server sends the same 
 the right page. Dashboard routes:
 
 - `/`: every project. With a single project it opens that project, and in a report the run.
-- `/projects/<key>`: the project's pass-rate trend, cases per day and evals.
+- `/projects/<key>`: the project's evals, then the pass-rate trend and cases per day. `range=14|28`
+  sets the days and `eval` picks the eval on the trend.
 - `/projects/<key>/runs`: every run of the project.
 - `/projects/<key>/runs/<run-id>`: opens the eval run page when the run has one eval, otherwise
   lists its evals.
@@ -323,7 +324,8 @@ the right page. Dashboard routes:
 - `/projects/<key>/evals/<eval>/cases`: the Test cases tab. `q` searches case ids and
   `filter=all|failing|flaky` picks a chip.
 - `/projects/<key>/evals/<eval>/cases/<case-id>`: one case across the eval's runs.
-- `/projects/<key>/evals/<eval>/runs/<run-id>`: one run of the eval. `q` searches its case ids.
+- `/projects/<key>/evals/<eval>/runs/<run-id>`: one run of the eval. `q` searches its case ids
+  and `compare=<run-id>` opens the comparison with that run.
 - `/projects/<key>/evals/<eval>/runs/<run-id>/cases/<case-id>`: one case in one run.
 
 The read API mirrors them under `/api/projects` and `/api/projects/<key>/runs`. An unknown key
@@ -339,7 +341,7 @@ definitions live in authored files, not in runs, so the tab and the case page sh
 The dashboard pages read precomputed per-eval totals, so no page pages through case rows to draw
 a chart. An "eval" is a test id; one run can hold slices of several evals. Only a complete slice
 (finished run, a result for every planned case) has a pass rate. An errored case has a result and
-counts as not passed.
+counts as not passed. A cancelled run is never complete, even when every case was recorded.
 
 | Route                                                          | Answer                                                                                                                  |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
