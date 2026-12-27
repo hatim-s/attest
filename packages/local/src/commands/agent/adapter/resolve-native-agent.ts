@@ -12,6 +12,7 @@ import { boundSecretValues } from '@attest/executor/invoke';
 
 import { LocalError } from '../../../errors/index.js';
 import { isProjectPath } from '../../../project/project-path.js';
+import { inspectNativeCommand } from './native-command-paths.js';
 import type { ResolvedNativeAgent } from './types.js';
 
 /** Resolves an authored cwd through realpath and rejects symlink escapes from the project. */
@@ -110,18 +111,28 @@ const resolveProcessAgent = Effect.fn('resolveProcessAgent')(function* (
   }
 
   const cwd = yield* resolveProcessCwd(projectRoot, transport.cwd);
+
+  if (transport.kind === 'native_cli') {
+    const authoredCwd = transport.cwd === undefined ? undefined : cwd;
+
+    const { argv, missingScript } = yield* inspectNativeCommand(
+      transport.argv,
+      projectRoot,
+      authoredCwd,
+    );
+
+    return {
+      env: { PATH: env.PATH ?? '', ...variables },
+      kind: 'direct',
+      missingScriptPosition: missingScript === undefined ? undefined : 1,
+      secrets: [...secrets, ...(yield* redactedArgvValues(agent, argv))],
+      target: { type: 'cli', command: argv, cwd: authoredCwd },
+    };
+  }
+
   const authoredArgv = transport.kind === 'background_cli' ? transport.start_argv : transport.argv;
   const argv = resolveProcessArgv(authoredArgv, cwd);
   const processSecrets = [...secrets, ...(yield* redactedArgvValues(agent, argv))];
-
-  if (transport.kind === 'native_cli') {
-    return {
-      env,
-      kind: 'direct',
-      secrets: processSecrets,
-      target: { type: 'cli', command: argv },
-    };
-  }
 
   if (transport.kind === 'jsonl_bridge') {
     return {

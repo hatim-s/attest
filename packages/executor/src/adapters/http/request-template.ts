@@ -1,17 +1,7 @@
-import {
-  isJsonArray,
-  readJsonPointer,
-  isBoolean,
-  isJsonObject,
-  isNumber,
-  isString,
-  type AgentRequest,
-  type HttpRequestTemplate,
-  type JsonValue,
-} from '@attest/contracts';
+import { isString, type AgentRequest, type HttpRequestTemplate } from '@attest/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
-import { parseJson } from '../../internal/json-value.js';
+import { interpolateRequestText, mapRequestBody } from '../../internal/request-template.js';
 
 type ResolvedHttpRequestTemplate = Omit<HttpRequestTemplate, 'headers' | 'query'> & {
   headers?: Record<string, string>;
@@ -29,13 +19,6 @@ type MaterializedHttpRequest = {
   method: HttpRequestTemplate['method'];
   url: string;
 };
-
-/** `{{input/...}}` or `{{request/...}}` followed by an RFC 6901 pointer into that document. */
-const PLACEHOLDER_SOURCE = String.raw`\{\{(?<root>input|request)(?<pointer>(?:/(?:[^~/]|~[01])*)*)\}\}`;
-
-const PLACEHOLDER = new RegExp(PLACEHOLDER_SOURCE, 'gu');
-
-const EXACT_PLACEHOLDER = new RegExp(`^${PLACEHOLDER_SOURCE}$`, 'u');
 
 /** Rejects case-controlled URL origins before any placeholder materialization occurs. */
 const assertStaticUrlAuthority = (template: string): void => {
@@ -58,81 +41,6 @@ const assertStaticUrlAuthority = (template: string): void => {
       'HTTP URL placeholders are allowed only in path or query components.',
     );
   }
-};
-
-/** Resolves one placeholder; static requests have no case request, so any placeholder is an error. */
-const placeholderValue = (
-  request: AgentRequest | undefined,
-  root: string,
-  pointer: string,
-): JsonValue | undefined => {
-  if (request === undefined) {
-    throw new AgentInvocationError(
-      'invalid_envelope',
-      'This HTTP request is sent outside a case and cannot use placeholders.',
-    );
-  }
-
-  if (root === 'input') return readJsonPointer(request.input, pointer);
-
-  // AgentRequest is a loose object whose extra fields are typed unknown. Its JSON form is the
-  // request document the agent receives, so pointers read that form.
-  return readJsonPointer(parseJson(JSON.stringify(request)), pointer);
-};
-
-const scalarText = (value: JsonValue | undefined): string => {
-  if (isString(value)) return value;
-
-  if (isNumber(value) || isBoolean(value)) return String(value);
-  throw new AgentInvocationError(
-    'invalid_envelope',
-    'HTTP path, query, and header placeholders must resolve to JSON scalars.',
-  );
-};
-
-const interpolateText = (
-  template: string,
-  request: AgentRequest | undefined,
-  encode: boolean,
-): string =>
-  template.replaceAll(PLACEHOLDER, (_match, root: string, pointer: string) => {
-    const value = placeholderValue(request, root, pointer);
-
-    if (value === undefined) {
-      throw new AgentInvocationError('invalid_envelope', 'An HTTP request placeholder is missing.');
-    }
-
-    const text = scalarText(value);
-
-    return encode ? encodeURIComponent(text) : text;
-  });
-
-const mapBodyValue = (value: JsonValue, request: AgentRequest | undefined): JsonValue => {
-  if (isString(value)) {
-    const exact = EXACT_PLACEHOLDER.exec(value)?.groups;
-
-    if (exact?.root !== undefined && exact.pointer !== undefined) {
-      const mapped = placeholderValue(request, exact.root, exact.pointer);
-
-      if (mapped === undefined) {
-        throw new AgentInvocationError('invalid_envelope', 'An HTTP body placeholder is missing.');
-      }
-
-      return mapped;
-    }
-
-    return interpolateText(value, request, false);
-  }
-
-  if (isJsonArray(value)) return value.map((entry) => mapBodyValue(entry, request));
-
-  if (isJsonObject(value)) {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [key, mapBodyValue(entry, request)]),
-    );
-  }
-
-  return value;
 };
 
 /** Replaces authored secret references with their runtime values; a missing value is an error. */
@@ -205,24 +113,26 @@ const materialize = (
   requestCapBytes: number,
 ): MaterializedHttpRequest => {
   assertStaticUrlAuthority(template.url);
-  const url = new URL(interpolateText(template.url, request, true));
+  const url = new URL(interpolateRequestText(template.url, request, true));
 
   for (const [name, value] of Object.entries(template.query ?? {})) {
     if (url.searchParams.has(name)) {
       throw new AgentInvocationError('invalid_envelope', 'HTTP query mapping is ambiguous.');
     }
 
-    url.searchParams.set(name, interpolateText(value, request, false));
+    url.searchParams.set(name, interpolateRequestText(value, request, false));
   }
 
   const headers = Object.fromEntries(
     Object.entries(template.headers ?? {}).map(([name, value]) => [
       name,
-      interpolateText(value, request, false),
+      interpolateRequestText(value, request, false),
     ]),
   );
 
-  const bodyValue = template.body === undefined ? undefined : mapBodyValue(template.body, request);
+  const bodyValue =
+    template.body === undefined ? undefined : mapRequestBody(template.body, request);
+
   let body: string | undefined;
 
   if (bodyValue !== undefined) {

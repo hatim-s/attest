@@ -7,6 +7,7 @@ export { CliCleanupError } from './cli-invoker.js';
 export {
   killProcessTree,
   listDescendantProcesses,
+  processCleanupWarnings,
   spawnInProcessGroup,
   type ProcessIdentity,
   type ProcessSnapshot,
@@ -57,3 +58,5 @@ export { type CaseEnvironment, type CaseEnvironmentFactory } from './isolation/t
 export { EnvironmentCleanupError, getEnvironmentCleanupCause } from './isolation/operation.js';
 
 export { getInvocationPriorAttempts } from './internal/invocation-retry.js';
+
+export { resolveTimeouts } from './internal/agent-defaults.js';

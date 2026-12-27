@@ -28,6 +28,7 @@ import {
   WebSocketCleanup,
 } from '../websocket-lifetime.js';
 import { WebSocketSessionState } from '../websocket-session-state.js';
+import { materializeRequest } from '../websocket-request.js';
 import { AgentInvocationError } from '../../../errors.js';
 import { startTestWebSocketServer } from './support/test-websocket-server.js';
 
@@ -120,6 +121,32 @@ afterEach(async () => {
 });
 
 describe('WebSocket adapter', () => {
+  it('fills WebSocket body placeholders with typed case input and the request id', () => {
+    const base = agent('ws://127.0.0.1');
+
+    const configured = {
+      ...base,
+      transport: {
+        ...base.transport,
+        request_template: {
+          correlation_id: '{{request_id}}',
+          payload: '{{input}}',
+          messages: [{ text: 'Question: {{input/question}}', tags: '{{input/tags}}' }],
+        },
+      },
+    };
+
+    const input = { question: 'Where is Paris?', tags: ['geography'] };
+    const rendered = materializeRequest(configured, request('template', input), 'request-1');
+
+    expect(JSON.parse(rendered)).toMatchObject({
+      request_id: 'request-1',
+      correlation_id: 'request-1',
+      payload: input,
+      messages: [{ text: 'Question: Where is Paris?', tags: ['geography'] }],
+    });
+  });
+
   it('keeps invalid auth configuration in the typed error channel', async () => {
     const url = 'ws://127.0.0.1:1/invoke';
 

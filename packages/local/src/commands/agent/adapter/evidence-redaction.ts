@@ -379,6 +379,7 @@ const redactAttempt = (
       error: new AgentInvocationError(
         attempt.error.code,
         redactTransportText(attempt.error.message, secrets),
+        { retryable: attempt.error.retryable },
       ),
     };
   }

@@ -1,4 +1,5 @@
 import type { EvalCaseWindow, EvalSlice } from '@attest/core/records';
+import { didNotPass } from '../../components/marks/verdict-words.js';
 
 /** A case's result in one run; `null` means the case has no row in that run. */
 type WindowCell = EvalCaseWindow['items'][number]['cells'][number];
@@ -10,21 +11,31 @@ const CASE_FILTERS = ['all', 'failing', 'flaky'] as const;
 
 type CaseFilter = (typeof CASE_FILTERS)[number];
 
-const CELL_WORDS = {
-  pass: 'Passed',
-  fail: 'Failed',
-  error: 'Error',
-  skipped: 'Skipped',
-} as const satisfies Record<CaseCell, string>;
+/**
+ * Whether a verdict changed and changed back on the next result, in either direction. A change
+ * that lasted, such as a regression or its fix, is not flaky. Skipped and missing results carry no
+ * verdict, so they neither make nor break a change.
+ */
+const isFlaky = (cells: readonly WindowCell[]): boolean => {
+  const passes = cells.flatMap((cell) =>
+    cell === 'pass' ? [true] : didNotPass(cell) ? [false] : [],
+  );
+
+  return passes.some(
+    (passed, index) =>
+      index > 0 &&
+      index < passes.length - 1 &&
+      passes[index - 1] !== passed &&
+      passes[index + 1] !== passed,
+  );
+};
 
 /** How a case stands across the window's runs. */
 type CaseStanding = { failing: boolean; flaky: boolean; passed: number; recorded: number };
 
-const isBad = (cell: WindowCell) => cell === 'fail' || cell === 'error';
-
 /**
- * The run whose cells decide Failing: the newest slice that completed. A running or partial slice
- * has no verdict for the eval, so it never decides whether a case is failing. Runs are newest first.
+ * The run whose cells decide Failing: the newest slice with a result for every planned case. A
+ * running or partial slice never decides whether a case is failing. Runs are newest first.
  */
 const verdictRunIndex = (runs: readonly Pick<EvalSlice, 'state'>[]): number =>
   runs.findIndex((run) => run.state === 'complete');
@@ -36,8 +47,8 @@ const passedCount = (cells: readonly WindowCell[]) => ({
 });
 
 /**
- * Failing: the case failed or errored in the newest complete run. Flaky: the window holds both a
- * pass and a failure or error. `cells[i]` lines up with `runs[i]`.
+ * Failing: the case failed or errored in the newest complete run. Flaky: its verdict went back and
+ * forth without a lasting change. `cells[i]` lines up with `runs[i]`.
  */
 const caseStanding = (
   runs: readonly Pick<EvalSlice, 'state'>[],
@@ -46,8 +57,8 @@ const caseStanding = (
   const verdictIndex = verdictRunIndex(runs);
 
   return {
-    failing: verdictIndex !== -1 && isBad(cells[verdictIndex] ?? null),
-    flaky: cells.includes('pass') && cells.some(isBad),
+    failing: verdictIndex !== -1 && didNotPass(cells[verdictIndex] ?? null),
+    flaky: isFlaky(cells),
     ...passedCount(cells),
   };
 };
@@ -58,7 +69,6 @@ const matchesFilter = (standing: CaseStanding, filter: CaseFilter): boolean =>
 
 export {
   CASE_FILTERS,
-  CELL_WORDS,
   caseStanding,
   matchesFilter,
   passedCount,

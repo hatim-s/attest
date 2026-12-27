@@ -1,8 +1,8 @@
 import {
   AttestError,
-  isJsonArray,
-  isJsonObject,
   isString,
+  parseWithSchema,
+  stripStruct,
   type CliError,
   type CliExitCode,
   type JsonValue,
@@ -12,9 +12,14 @@ import { StoreError } from '@attest/core';
 import { CommanderError } from 'commander';
 import * as Cause from 'effect/Cause';
 import * as Result from 'effect/Result';
+import * as Schema from 'effect/Schema';
 
 import { getCliErrorDefinition, type CliErrorCode } from './error-catalog.js';
-import { toTerminalBlock, toTerminalLine } from '../commands/shared/terminal-text.js';
+import {
+  toTerminalBlock,
+  toTerminalLine,
+  toTerminalText,
+} from '../commands/shared/terminal-text.js';
 
 type AttestCliErrorOptions = ErrorOptions & {
   path?: string;
@@ -99,7 +104,10 @@ const serializeCliFailure = (failure: CliFailure): SerializedCliFailure => {
         message: failure.message,
         path: failure.path,
         hint: failure.hint,
-        retryable: definition.retryable,
+        retryable:
+          failure instanceof LocalError && failure.retryable === false
+            ? false
+            : definition.retryable,
         details: failure.details,
       },
       exitCode: definition.exit_code,
@@ -151,25 +159,87 @@ const serializeCliCause = (cause: Cause.Cause<CliFailure>): SerializedCliFailure
     : serializeCliError(Cause.squash(cause));
 };
 
-/** Names each field a schema rejected and why. Without them the message says only that one was. */
-const renderDiagnostics = ({ details }: CliError): string[] => {
-  if (!isJsonObject(details) || !isJsonArray(details.diagnostics)) return [];
+/** Formats an already redacted excerpt for human terminals. */
+const excerptLines = (label: string, excerpt: string): string[] => [
+  `${label}:`,
+  ...toTerminalText(excerpt)
+    .trim()
+    .split('\n')
+    .map((line) => `  ${line}`),
+];
 
-  const lines = details.diagnostics.flatMap((entry) =>
-    isJsonObject(entry) && isString(entry.path) && isString(entry.message)
-      ? [`  ${toTerminalLine(entry.path || '/')}: ${toTerminalLine(entry.message)}`]
-      : [],
+const invocationEvidenceSchema = stripStruct({
+  diagnostics: Schema.optional(stripStruct({ stderrExcerpt: Schema.optional(Schema.String) })),
+  raw_excerpt: Schema.optional(stripStruct({ text: Schema.String })),
+});
+
+const diagnosticListSchema = stripStruct({
+  diagnostics: Schema.Array(Schema.Unknown),
+});
+
+const diagnosticSchema = Schema.Union([
+  Schema.String,
+  stripStruct({
+    message: Schema.String,
+    path: Schema.optional(Schema.String),
+    source: Schema.optional(Schema.String),
+  }),
+]);
+
+const MAXIMUM_DIAGNOSTIC_LINES = 10;
+
+/** Reads optional invocation excerpts and validation diagnostics from CLI error details. */
+const renderDiagnosticLines = ({ code, message: summary, details }: CliError): string[] => {
+  if (code === 'invocation_failed') {
+    const evidence = parseWithSchema(invocationEvidenceSchema, details);
+
+    if (evidence.ok) {
+      const { diagnostics, raw_excerpt: rawExcerpt } = evidence.value;
+      const stderr = diagnostics?.stderrExcerpt;
+      const lines = stderr?.trim() ? excerptLines('Agent stderr', stderr) : [];
+
+      if (rawExcerpt?.text.trim()) lines.push(...excerptLines('Response excerpt', rawExcerpt.text));
+
+      return lines;
+    }
+  }
+
+  const list = parseWithSchema(diagnosticListSchema, details);
+
+  if (!list.ok) return [];
+
+  const lines = new Set(
+    list.value.diagnostics.flatMap((entry) => {
+      const item = parseWithSchema(diagnosticSchema, entry);
+
+      if (!item.ok) return [];
+
+      if (isString(item.value)) return [`  ${toTerminalLine(item.value)}`];
+      const { source, path, message } = item.value;
+
+      // A single issue often repeats the summary line above it.
+      if (message === summary) return [];
+      const address = toTerminalLine([source, path].filter(Boolean).join(':'));
+      const text = toTerminalLine(message);
+
+      return [address.length === 0 ? `  ${text}` : `  ${address}: ${text}`];
+    }),
   );
 
-  // A union reports the same field once per variant.
-  return [...new Set(lines)];
+  const omitted = lines.size - MAXIMUM_DIAGNOSTIC_LINES;
+
+  return [
+    ...[...lines].slice(0, MAXIMUM_DIAGNOSTIC_LINES),
+    ...(omitted > 0 ? [`  ${omitted} more diagnostics.`] : []),
+  ];
 };
 
-/** Renders an error for stderr as code, message, field, path, and hint lines, never a stack. */
+/** Renders the error message, path, available evidence, and hint for stderr. */
 const renderCliError = (error: CliError): string => {
-  const lines = [`${error.code}: ${toTerminalBlock(error.message)}`, ...renderDiagnostics(error)];
+  const lines = [`${error.code}: ${toTerminalBlock(error.message)}`];
 
   if (error.path !== undefined) lines.push(`Path: ${toTerminalLine(error.path)}`);
+  lines.push(...renderDiagnosticLines(error));
 
   if (error.hint !== undefined) lines.push(`Hint: ${toTerminalBlock(error.hint)}`);
 

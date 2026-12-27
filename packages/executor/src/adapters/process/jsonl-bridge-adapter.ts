@@ -22,7 +22,7 @@ import {
 
 import { AgentInvocationError } from '../../errors.js';
 import {
-  DEFAULT_ATTEMPT_MS,
+  resolveTimeouts,
   DEFAULT_EVENT_BYTES,
   DEFAULT_EVENT_COUNT,
   DEFAULT_REQUEST_BYTES,
@@ -289,11 +289,8 @@ class JsonlBridgeSession {
           };
 
           {
-            const requestDeadline = Math.min(
-              this.agent.timeouts?.first_byte_ms ?? DEFAULT_ATTEMPT_MS,
-              this.agent.timeouts?.idle_ms ?? DEFAULT_ATTEMPT_MS,
-              this.agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS,
-            );
+            const { attemptMs, firstByteMs, idleMs } = resolveTimeouts(this.agent.timeouts);
+            const requestDeadline = Math.min(attemptMs, firstByteMs, idleMs);
 
             const timeoutTimer = setTimeout(
               () => this.cancel(requestId, 'timeout'),
@@ -427,7 +424,7 @@ class JsonlBridgeSession {
       return new AgentInvocationError(
         'invalid_envelope',
         'JSONL bridge stdout contains non-JSON data.',
-        { cause: error },
+        { cause: error, rawExcerpt: createRawExcerpt(redactTransportText(line, this.secrets)) },
       );
     }
 
@@ -437,6 +434,7 @@ class JsonlBridgeSession {
       return new AgentInvocationError(
         'invalid_envelope',
         'JSONL bridge emitted an invalid output envelope.',
+        { rawExcerpt: this.frameExcerpt(raw) },
       );
     }
 
@@ -485,9 +483,11 @@ class JsonlBridgeSession {
       return;
     }
 
+    const excerpt = this.frameExcerpt(raw);
+
     // After attest cancels, both the acknowledgement and a late response settle as cancelled.
     if (output.type === 'cancelled' || pending.cancellation !== undefined) {
-      this.settleCancellation(output.request_id, pending, line);
+      this.settleCancellation(output.request_id, pending, excerpt);
 
       return;
     }
@@ -503,7 +503,7 @@ class JsonlBridgeSession {
             'JSONL bridge response is not a valid native envelope.',
           ),
           pending.duration(),
-          line,
+          excerpt,
         ),
       );
 
@@ -516,22 +516,31 @@ class JsonlBridgeSession {
       report,
       diagnostics: this.diagnostics(),
       durationMs: pending.duration(),
-      rawExcerpt: createRawExcerpt(
-        redactEventEvidence(raw, this.agent.redaction?.event_pointers ?? [], this.secrets),
-      ),
+      rawExcerpt: excerpt,
       warnings: report.warnings,
     };
 
     this.settle(output.request_id, { ...attempt, attempts: [attempt] });
   }
 
-  private settleCancellation(requestId: string, pending: PendingInvocation, line: string): void {
+  /** Redacts every parsed frame before it can enter an attempt excerpt. */
+  private frameExcerpt(raw: JsonValue) {
+    return createRawExcerpt(
+      redactEventEvidence(raw, this.agent.redaction?.event_pointers ?? [], this.secrets),
+    );
+  }
+
+  private settleCancellation(
+    requestId: string,
+    pending: PendingInvocation,
+    excerpt: ReturnType<typeof createRawExcerpt>,
+  ): void {
     this.settle(
       requestId,
       this.failure(
         cancellationError(pending.cancellation ?? 'cancelled'),
         pending.duration(),
-        line,
+        excerpt,
       ),
     );
   }
@@ -595,14 +604,14 @@ class JsonlBridgeSession {
   private failure(
     error: AgentInvocationError,
     durationMs: number,
-    evidence = '',
+    excerpt?: ReturnType<typeof createRawExcerpt>,
   ): InvocationResult {
     const attempt: InvocationAttempt = {
       status: 'invocation_error',
       error,
       diagnostics: this.diagnostics(),
       durationMs,
-      rawExcerpt: createRawExcerpt(redactTransportText(evidence, this.secrets)),
+      rawExcerpt: error.rawExcerpt ?? excerpt ?? createRawExcerpt(''),
       warnings: [],
     };
 

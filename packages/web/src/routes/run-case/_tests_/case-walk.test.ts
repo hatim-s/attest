@@ -45,3 +45,11 @@ it('starts from the first failure when the case is not among the loaded rows', (
     nextFailure: 'a',
   });
 });
+
+it('passes over a case the run cancelled, because it has no result', () => {
+  const cancelled = { ...summary('b', 'error'), outcome: 'cancelled' } as const;
+
+  expect(
+    caseWalk([summary('a', 'pass'), cancelled, summary('c', 'fail')], 'a').nextFailure,
+  ).toMatchObject({ caseId: 'c' });
+});

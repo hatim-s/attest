@@ -79,7 +79,7 @@ never prompts. Supply missing values explicitly for automation.
 
 ```text
 attest agent rename <id> <new-id>
-attest agent remove <id>
+attest agent remove <id> [--cascade]
 attest metric rename <id> <new-id>
 attest metric remove <id> [--detach]
 attest test rename <id> <new-id>
@@ -90,11 +90,16 @@ attest test dataset rename <id> <new-id>
 attest test dataset remove <id>
 ```
 
-Renames update references atomically. Removal rejects referenced agents, metrics,
-and datasets with reference blockers. Read the returned detach commands; metric
-removal also supports explicit `--detach`. These commands share the mutation
-controls below. A dry-run does not rename anything, so subsequent commands must
-still use the original id until the rename is committed.
+Renames update references atomically. Use `test edit` to reassign an agent before
+removing it. Agent removal with `--cascade` deletes dependent tests and their direct
+cases and requires confirmation, including for a turn-writer-only dependency.
+Metric removal uses `--detach` because it removes references while preserving the
+tests and cases. For an attached dataset, run the detach commands returned by
+the removal error.
+
+Use `--replace` with `agent add`, `agent import`, `metric add`, or `metric import`
+to replace a definition under its existing id. Use `eval run --agent <id>` to choose
+another agent for one run.
 
 ## Mutation controls
 
@@ -112,11 +117,27 @@ A dry-run's `project_hash_after` describes the proposed state; use its
 `project_hash_before` when committing that proposal. A mismatch returns `project_changed`
 and exit code `3`; refresh the project state and rebuild the request before retrying.
 
+## Accept edits made outside Attest
+
+After editing resource files by hand or resolving a Git merge that touches the
+manifest, review the resource changes with `attest project sync --dry-run`.
+Run `attest project sync --yes` to accept them. Sync validates the authored files,
+adds valid new resource files to the manifest, and drops entries for missing
+files. For changed resources, the preview compares their recorded and current
+hashes. The previous field values are unavailable on disk.
+
+The JSON request uses `command: "project.sync"`. If you use `--if-project-hash`,
+pass `result.sync_preview.authored_project_hash` from the preview. The preview
+also returns `manifest_hash_before` for the file it read. The top-level
+`project_hash_before` uses the ordinary project hash and is null when old
+dataset metadata is unavailable.
+
 ## Project and inspection commands
 
 ```text
 attest project init [directory] [--name <name>]
 attest project show
+attest project sync [--dry-run] [--yes]
 attest project validate
 attest list agents|tests|datasets|metrics|runs
 attest show agent|test|dataset|metric <id>

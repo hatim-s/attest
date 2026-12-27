@@ -8,6 +8,7 @@ import { dashboardBootstrapSchema } from '@attest/api/contract';
 
 import { DashboardSourceProvider } from './api/api-client-context.js';
 import { createDashboardSource } from './api/dashboard-source.js';
+import { isFinalError } from './components/errors/failure.js';
 import { RouterProvider, createHashHistory } from '@tanstack/react-router';
 import { createDashboardRouter } from './router.js';
 
@@ -22,7 +23,13 @@ const source = createDashboardSource(
 );
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, staleTime: 1_000 } },
+  defaultOptions: {
+    queries: {
+      staleTime: 1_000,
+      // The server's answer about a missing run or a broken project is the same a second later.
+      retry: (failures, error) => failures < 1 && !isFinalError(error),
+    },
+  },
 });
 
 const router = createDashboardRouter(createHashHistory(), { source, queryClient });

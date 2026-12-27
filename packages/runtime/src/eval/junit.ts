@@ -1,3 +1,4 @@
+import { formatPassGate, type EvalPassGateResult } from '@attest/contracts';
 import { createHash } from 'node:crypto';
 
 import type { EvalJUnitPayload, NormalizedEvalCaseResult } from './types.js';
@@ -48,12 +49,18 @@ const serializeCase = (evalCase: NormalizedEvalCaseResult): string => {
 const createEvalJUnitPayload = (
   runId: string,
   cases: readonly NormalizedEvalCaseResult[],
+  passGates: readonly EvalPassGateResult[] = [],
 ): EvalJUnitPayload => {
   const configuredCases = [...cases].sort(
     (left, right) => left.configured_index - right.configured_index,
   );
 
-  const testIds = [...new Set(configuredCases.map((evalCase) => evalCase.test_id))].sort();
+  const testIds = [
+    ...new Set([
+      ...configuredCases.map((evalCase) => evalCase.test_id),
+      ...passGates.map(({ test_id }) => test_id),
+    ]),
+  ].sort();
 
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -64,11 +71,18 @@ const createEvalJUnitPayload = (
     const testCases = configuredCases.filter((evalCase) => evalCase.test_id === testId);
     const failures = testCases.filter(({ verdict }) => verdict === 'fail').length;
     const errors = testCases.filter(({ verdict }) => verdict === 'error').length;
+    const gate = passGates.find(({ test_id }) => test_id === testId);
+
     lines.push(
       `  <testsuite name="${escapeXml(testId)}" tests="${String(testCases.length)}" failures="${String(failures)}" errors="${String(errors)}">`,
-      ...testCases.map(serializeCase),
-      '  </testsuite>',
     );
+
+    if (gate !== undefined)
+      lines.push(
+        `    <properties><property name="attest.pass_gate" value="${escapeXml(formatPassGate(gate))}"/></properties>`,
+      );
+
+    lines.push(...testCases.map(serializeCase), '  </testsuite>');
   }
 
   lines.push('</testsuites>');

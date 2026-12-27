@@ -1,31 +1,31 @@
 import { useId, useState } from 'react';
+import { Navigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import type { ProjectOverviewEntry } from '@attest/api/contract';
 import { useDashboardSource } from '../../api/api-client-context.js';
-import type { DashboardSource } from '../../api/dashboard-source.js';
 import { overviewsQueryOptions } from '../../api/queries/projects.js';
+import { overviewPolicy } from '../../api/queries/refresh.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
+import { ReadError } from '../../components/errors/read-error.js';
 import { formatCount } from '../../lib/format.js';
 import { DirectoryRow } from './directory-row.js';
+import { soleProject } from './sole-project.js';
 import '../../styles/compact/pages.css';
 
-const WHERE = { local: 'on this machine', cloud: 'in this workspace', report: 'in this report' };
-
-/** The commands that add a project differ by host; a report always has exactly one. */
-const WELCOME = {
+/** The place and the commands that add a project differ by host. */
+const HOSTS = {
   local: {
+    where: 'on this machine',
     description:
       'A project shows up here once it is registered. Run attest init in a new project, or attest projects add <dir> for one that already has a manifest.',
     command: 'attest init',
   },
   cloud: {
+    where: 'in this workspace',
     description: 'A project shows up here after its first revision is pushed from the CLI.',
     command: 'attest cloud push',
   },
-} satisfies Record<
-  Exclude<DashboardSource['kind'], 'report'>,
-  { description: string; command: string }
->;
+} as const;
 
 /** Matches the filter against what the row shows: name, key and local root. */
 const matches = (entry: ProjectOverviewEntry, query: string) =>
@@ -33,12 +33,31 @@ const matches = (entry: ProjectOverviewEntry, query: string) =>
     value.toLowerCase().includes(query),
   );
 
-/** All projects: find one and open it. Each row reads only the precomputed overview. */
+/**
+ * All projects: find one and open it. Each row reads only the precomputed overview. With a single
+ * project there is nothing to find, so the address leads on to it, and a report to its run.
+ */
 const DirectoryPage = () => {
   const source = useDashboardSource();
-  const overviews = useQuery(overviewsQueryOptions(source));
+  const overviews = useQuery({ ...overviewsQueryOptions(source), ...overviewPolicy(source) });
   const [filter, setFilter] = useState('');
   const filterId = useId();
+
+  const { mode } = source.client;
+
+  if (mode.kind === 'snapshot')
+    return (
+      <Navigate
+        to="/projects/$projectKey/runs/$runId"
+        params={{ projectKey: mode.projectKey, runId: mode.runId }}
+        replace
+      />
+    );
+
+  const sole = soleProject(source, overviews.data);
+
+  if (sole !== undefined)
+    return <Navigate to="/projects/$projectKey" params={{ projectKey: sole }} replace />;
 
   if (overviews.data === undefined) {
     return overviews.error === null ? (
@@ -46,19 +65,21 @@ const DirectoryPage = () => {
         Loading projects...
       </p>
     ) : (
-      <EmptyState
+      <ReadError
         title="Could not load projects"
-        description={overviews.error.message}
-        action={{ label: 'Try again', onAction: () => void overviews.refetch() }}
+        error={overviews.error}
+        onRetry={() => void overviews.refetch()}
       />
     );
   }
 
   const entries = overviews.data.items;
 
-  if (entries.length === 0 && source.kind !== 'report') {
-    return <EmptyState title="No projects yet" {...WELCOME[source.kind]} />;
-  }
+  // A report never gets here: it has already led on to its run.
+  const { where, description, command } = HOSTS[source.kind === 'cloud' ? 'cloud' : 'local'];
+
+  if (entries.length === 0)
+    return <EmptyState title="No projects yet" description={description} command={command} />;
 
   const query = filter.trim().toLowerCase();
   const visible = entries.filter((entry) => matches(entry, query));
@@ -69,7 +90,7 @@ const DirectoryPage = () => {
         <div className="attest-page-title">
           <h1>Projects</h1>
           <p className="attest-sub">
-            {formatCount(entries.length, 'project')} {WHERE[source.kind]}
+            {formatCount(entries.length, 'project')} {where}
           </p>
         </div>
         <div className="attest-page-end">

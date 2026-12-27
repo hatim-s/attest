@@ -4,7 +4,11 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { MetricRequest } from '@attest/contracts';
-import { killProcessTree, spawnInProcessGroup } from '@attest/executor/invoke';
+import {
+  killProcessTree,
+  processCleanupWarnings,
+  spawnInProcessGroup,
+} from '@attest/executor/invoke';
 import type { CommandMetricDefinition } from '../metric-definitions.js';
 import { abortReasonOf, composeAbortSignal } from './abort-signal.js';
 import {
@@ -15,8 +19,7 @@ import {
   type MetricTransportOptions,
   type MetricTransportOutcome,
 } from './metric-transport.js';
-import { MetricOperationError } from '../errors.js';
-import { foreign, ownOperation, withRelease, releaseAll } from './operation.js';
+import { foreign, ownOperation, withRelease } from './operation.js';
 
 /** Observes process events without running cleanup from detached Promise callbacks. */
 const runCommand = (
@@ -39,13 +42,27 @@ const runCommand = (
       });
 
       const stop = yield* Effect.cached(
-        killProcessTree(child, { graceMs: 2_000, signalProcessGroup: true }),
+        Effect.suspend(() =>
+          killProcessTree(child, {
+            graceMs: 2_000,
+            signalProcessGroup: child.exitCode === null && child.signalCode === null,
+          }),
+        ).pipe(
+          Effect.tap((cleanup) =>
+            Effect.sync(() => {
+              if (cleanup.cleanupConfirmed) return;
+
+              for (const warning of processCleanupWarnings(cleanup, 'Metric command')) {
+                process.emitWarning(warning.message);
+              }
+            }),
+          ),
+        ),
       );
 
       const chunks: Buffer[] = [];
       let bytes = 0;
       const stderr = createStderrHead();
-      let closed = false;
 
       const abort = () => {
         Deferred.doneUnsafe(observed, Effect.succeed('aborted'));
@@ -81,7 +98,6 @@ const runCommand = (
       };
 
       const onClose = (code: number | null) => {
-        closed = true;
         Deferred.doneUnsafe(
           observed,
           Effect.succeed(
@@ -113,7 +129,7 @@ const runCommand = (
         const result = yield* Deferred.await(observed);
 
         if (result !== 'output_cap' && result !== 'aborted') return result;
-        const cleanup = yield* stop;
+        yield* stop;
 
         const error =
           result === 'output_cap'
@@ -123,34 +139,23 @@ const runCommand = (
               }
             : abortedMetricError(abortReasonOf(signal), options.timeoutMs);
 
-        return {
-          ok: false as const,
-          error: {
-            ...error,
-            message: cleanup.cleanupConfirmed
-              ? error.message
-              : `${error.message} Process may be unreaped.`,
-          },
-        };
+        return { ok: false as const, error };
       });
 
       return yield* withRelease(
         operation,
-        releaseAll([
-          Effect.gen(function* () {
-            if (closed) return;
-            const cleanup = yield* stop;
-
-            if (!cleanup.cleanupConfirmed)
-              return yield* new MetricOperationError({ reason: 'process_cleanup_unconfirmed' });
-          }),
-          Effect.sync(() => signal.removeEventListener('abort', abort)),
-          Effect.sync(() => child.stdin?.removeListener('error', onError)),
-          Effect.sync(() => child.removeListener('error', onError)),
-          Effect.sync(() => child.removeListener('close', onClose)),
-          Effect.sync(() => child.stdout?.removeListener('data', onData)),
-          Effect.sync(() => child.stderr?.removeListener('data', onStderr)),
-        ]),
+        stop.pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              signal.removeEventListener('abort', abort);
+              child.stdin?.removeListener('error', onError);
+              child.removeListener('error', onError);
+              child.removeListener('close', onClose);
+              child.stdout?.removeListener('data', onData);
+              child.stderr?.removeListener('data', onStderr);
+            }),
+          ),
+        ),
       );
     }),
   );

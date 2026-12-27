@@ -8,6 +8,7 @@ type EmptyStateProps = {
   action?: { label: string; onAction: () => void };
   /** Optional authored CLI command, never constructed from an assumed endpoint. */
   command?: string;
+  /** Details or links, above the action. */
   children?: ReactNode;
 };
 
@@ -26,12 +27,12 @@ const EmptyState = ({ title, description, action, command, children }: EmptyStat
           <code>{command}</code>
         </pre>
       )}
+      {children}
       {action && (
         <button className="attest-empty-action" type="button" onClick={action.onAction}>
           {action.label}
         </button>
       )}
-      {children}
     </section>
   );
 };

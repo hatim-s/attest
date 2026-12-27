@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type MouseEvent } from 'react';
+import { resultCounts } from '../../meters/proportions.js';
 import { moveChartFocus } from './chart-keyboard.js';
 import { prepareActivity, type ActivityDay, type ActivityWindow } from './daily-model.js';
 import {
@@ -104,8 +105,8 @@ function DailyActivity({
     return ordered[Math.floor((pointer.x - 44) / slot)];
   };
 
-  const dayLabel = `${active?.day ?? 'Window total'}, ${evalRuns(counts.slices)}. UTC.`;
-  const countLabel = `${counts.passed} passed, ${counts.failed} failed, ${counts.errored} errored, ${counts.skipped} skipped. Skipped cases are excluded from bars.`;
+  const dayLabel = `${active?.day ?? 'Whole period'}, ${evalRuns(counts.slices)}. Days are in UTC.`;
+  const countLabel = `${resultCounts(counts)}.${counts.skipped > 0 ? ' Skipped cases are not in the bars.' : ''}`;
 
   return (
     <section ref={ref} className="attest-compact-chart" aria-label={label}>
@@ -128,8 +129,7 @@ function DailyActivity({
               </option>
               {ordered.map((day) => (
                 <option key={day.day} value={day.day} disabled={day.slices === 0}>
-                  {day.day}: {evalRuns(day.slices)}, {day.passed} passed, {day.failed} failed,{' '}
-                  {day.errored} errored, {day.skipped} skipped
+                  {day.day}, {evalRuns(day.slices)}
                 </option>
               ))}
             </select>
@@ -145,7 +145,7 @@ function DailyActivity({
           >
             {actionDay && actionDay.slices > 0
               ? `${actionDay.day === selectedDay ? 'Selected day' : 'Select day'} ${actionDay.day}`
-              : 'Choose a day to select'}
+              : 'Select day'}
           </button>
         </div>
       )}
@@ -216,7 +216,7 @@ function DailyActivity({
               : undefined,
         }}
         role="group"
-        aria-label={`${label}. Passed above zero; failed and errored below zero, on the same count scale.`}
+        aria-label={`${label}. Passed cases above the line; failed and errored cases below it, on the same scale.`}
       >
         {[
           { role: 'up', y: 18, value: up },
@@ -248,7 +248,7 @@ function DailyActivity({
                 data-day={day.day}
                 aria-pressed={inert ? undefined : selectedDay === day.day}
                 className={`${dense ? 'attest-chart-dense-mark' : day.slices > 0 ? 'attest-chart-mark' : 'attest-chart-static-mark'} ${active === day ? 'is-active' : ''}`}
-                aria-label={`${day.day}: ${evalRuns(day.slices)}, ${day.passed} passed, ${day.failed} failed, ${day.errored} errored, ${day.skipped} skipped.${day.slices > 0 ? ' Select day.' : ' No runs to select.'}`}
+                aria-label={`${day.day}: ${evalRuns(day.slices)}, ${resultCounts(day)}.${day.slices > 0 ? ' Select day.' : ' No runs to select.'}`}
                 onClick={inert ? undefined : () => selectDay(day)}
                 onKeyDown={(event) => {
                   moveChartFocus(event);
@@ -305,14 +305,13 @@ function DailyActivity({
         })}
         {totals.slices === 0 && (
           <text className="attest-chart-empty" x={chartWidth / 2} y="100" textAnchor="middle">
-            No activity in this window
+            No runs in this period
           </text>
         )}
       </svg>
       <p className="attest-chart-key">
-        Ink: passed. Orange below zero: failed or errored. Select a day to view its runs. Nonzero
-        failures have a 2px minimum for visibility; readout gives exact counts. Triangle marks the
-        selected day.
+        Bars above the line: passed. Below it, in orange: failed or errored. Select a day to keep
+        its counts on show; a triangle marks it.
       </p>
     </section>
   );

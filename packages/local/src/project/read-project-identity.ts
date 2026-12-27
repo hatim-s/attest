@@ -33,11 +33,7 @@ const readProjectIdentity = Effect.fn('readProjectIdentity')(function* (
   if (manifest.diagnostics.every(({ code }) => code === 'source_missing')) return undefined;
 
   return yield* Effect.fail(
-    new ProjectLoadError(
-      'project_invalid',
-      `Project manifest validation failed with ${manifest.diagnostics.length} diagnostic(s).`,
-      manifest.diagnostics,
-    ),
+    new ProjectLoadError('project_invalid', 'Project manifest is invalid.', manifest.diagnostics),
   );
 });
 

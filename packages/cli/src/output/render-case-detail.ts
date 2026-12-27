@@ -1,4 +1,5 @@
 import { isString, type CaseDetail, type CaseTurn, type JsonValue } from '@attest/contracts';
+import { formatScore } from '@attest/core';
 
 import { toTerminalLine, toTerminalText } from '../commands/shared/terminal-text.js';
 
@@ -63,7 +64,7 @@ const renderMetric = (metric: CaseDetail['metrics'][number]): string[] => {
   }
 
   return [
-    `  ${metric.pass ? 'PASS ' : 'FAIL '}  ${toTerminalLine(metric.name)} (${metric.kind})  score ${metric.score}`,
+    `  ${metric.pass ? 'PASS ' : 'FAIL '}  ${toTerminalLine(metric.name)} (${metric.kind})  score ${formatScore(metric.score)}`,
     ...metric.failed_checks.flatMap((reason) => indent(`failed check: ${clipHead(reason)}`, 4)),
     ...rationale,
   ];

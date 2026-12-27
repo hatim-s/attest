@@ -167,6 +167,13 @@ const summarySchema = stripStruct({
   metricErrorCount: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
 });
 
+/** Case counts across a run's evals. `planned` is null when any eval's plan is unknown. */
+const runCoverageSchema = stripStruct({
+  planned: Schema.NullOr(Schema.Finite.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
+  recorded: Schema.Finite.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+  skipped: Schema.Finite.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+});
+
 const runMetadataSchema = stripStruct({
   schemaId: nonemptyStringSchema,
   configHash: nonemptyStringSchema,
@@ -181,6 +188,8 @@ const runRecordBaseSchema = stripStruct({
   id: nonemptyStringSchema,
   createdAt: indexedTimestampSchema,
   summary: Schema.optional(summarySchema),
+  /** Read from the stored per-eval totals, like `summary`; absent when the run has none. */
+  coverage: Schema.optional(runCoverageSchema),
 });
 
 const runRecordSchema = Schema.Union([
@@ -197,6 +206,7 @@ const runRecordSchema = Schema.Union([
 ]);
 
 const caseRecordFields = {
+  verdict: Schema.optional(caseVerdictSchema),
   request: recordedAgentRequestSchema,
   rowId: nonemptyStringSchema,
   runId: nonemptyStringSchema,
@@ -246,6 +256,8 @@ type RunRecord = typeof runRecordSchema.Type;
 
 type RunSummary = typeof summarySchema.Type;
 
+type RunCoverage = typeof runCoverageSchema.Type;
+
 type StoredAttempt = typeof storedAttemptSchema.Type;
 
 type StoredStoryTurn = typeof storedStoryTurnSchema.Type;
@@ -266,6 +278,7 @@ export {
   type RunMetadata,
   type RunRecord,
   type RunSummary,
+  type RunCoverage,
   type StoredAttempt,
   type StoredCaseExecution,
   type StoredMetricEvaluation,

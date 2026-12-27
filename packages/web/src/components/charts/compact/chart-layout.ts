@@ -43,11 +43,6 @@ function resolveActive<T>(
   return undefined;
 }
 
-/** Both charts label calendar days in UTC, the zone the backend buckets activity in. */
-function calendarDate(timestamp: number) {
-  return new Date(timestamp).toISOString().slice(0, 10);
-}
-
 /** Inspection survives Tab to the associated action, but ends on departure or new controlled data. */
 function useInspection(
   selection: string | undefined,
@@ -205,24 +200,11 @@ function plotPointer(event: MouseEvent<SVGSVGElement>, width: number, height: nu
   };
 }
 
-/** Bound long identities only on the axis; all actions and readouts retain the full ID. */
-function axisIdentity(id: string) {
-  return id.length > 12 ? `${id.slice(0, 5)}…${id.slice(-5)}` : id;
-}
-
-/** Include milliseconds so adjacent same-day runs remain distinguishable. */
-function calendarTime(timestamp: number) {
-  return `${new Date(timestamp).toISOString().replace('T', ' ').slice(0, -1)} UTC`;
-}
-
 export {
   useChartWidth,
   useDenseFocus,
   nativeHitRegions,
   resolveActive,
-  calendarDate,
-  calendarTime,
   useInspection,
   plotPointer,
-  axisIdentity,
 };

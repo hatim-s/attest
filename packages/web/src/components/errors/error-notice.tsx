@@ -1,4 +1,6 @@
 import { ApiError } from '@attest/api/client';
+import { fileDiagnostics } from './failure.js';
+import { FileDiagnostics, FILE_ERRORS_TITLE } from './file-diagnostics.js';
 import '../../styles/compact/controls.css';
 
 /**
@@ -6,6 +8,16 @@ import '../../styles/compact/controls.css';
  * reported when the API sent diagnostics.
  */
 const ErrorNotice = ({ error }: { error: Error }) => {
+  const files = fileDiagnostics(error);
+
+  if (files.length > 0)
+    return (
+      <div className="attest-error" role="alert">
+        <p>{FILE_ERRORS_TITLE}</p>
+        <FileDiagnostics diagnostics={files} />
+      </div>
+    );
+
   const diagnostics = error instanceof ApiError ? error.details : undefined;
 
   return (

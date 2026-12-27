@@ -24,6 +24,8 @@ export {
   type CaseReasonEvidence,
 } from './case-reason.js';
 
+export { formatScore } from '../records/format-score.js';
+
 export { toFailingCaseList, toMetricOutcomes, toSampledCaseList } from './case-lists.js';
 
 export { type CacheKind, type CacheStore } from './cache.js';
@@ -50,6 +52,7 @@ export {
   type RunRecord,
   type RunStatus,
   type RunSummary,
+  type RunCoverage,
   type RunSource,
   type RunStore,
   type StoredCaseExecution,
@@ -98,3 +101,5 @@ export {
   type EvalCaseWindow,
   type Activity,
 } from '../records/dashboard-schemas.js';
+
+export { readRecordedEvalRun } from './internal/recorded-story.js';

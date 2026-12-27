@@ -8,7 +8,7 @@ import {
   readCurlDocument,
   readImportedAgentResource,
 } from './authoring/resource-import.js';
-import { insertAgentResource } from './agent-mutation.js';
+import { saveAgentResource } from './agent-mutation.js';
 import type { CurlImportPreview } from './curl-parser.js';
 import type { AgentImportCommandOptions, AgentRequest } from './types.js';
 
@@ -79,7 +79,7 @@ const runAgentImportCommand = Effect.fn('runAgentImportCommand')(function* (
   const { request } = options;
   const { agent, preview, warnings } = yield* importAgentResource(request, options);
 
-  return yield* insertAgentResource(options, agent, preview, warnings);
+  return yield* saveAgentResource(options, agent, preview, warnings);
 });
 
 export { runAgentImportCommand };

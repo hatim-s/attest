@@ -26,6 +26,7 @@ const cliExitCodeSchema = Schema.Literals([0, ...cliFailureExitCodes]);
 
 /** Carries a stable non-fatal diagnostic alongside a successful result. */
 const cliWarningSchema = Schema.Struct({
+  hint: Schema.optional(Schema.String),
   code: Schema.NonEmptyString,
   message: Schema.NonEmptyString,
   path: Schema.optional(cliPathSchema),

@@ -20,6 +20,7 @@ import {
 
 const agentAddRequestSchema = mutationRequestSchema('agent.add', {
   agent: agentResourceSchema,
+  replace: Schema.optional(Schema.Boolean),
 });
 
 /** Encodes the optional asynchronous polling mapping selected during one cURL import. */
@@ -32,6 +33,7 @@ const curlPollingImportSchema = Schema.Struct({
 const agentImportFields = {
   ...mutationRequestFields('agent.import'),
   source: Schema.NonEmptyString,
+  replace: Schema.optional(Schema.Boolean),
   as: resourceIdSchema,
   name: Schema.optional(displayNameSchema),
 };
@@ -68,7 +70,7 @@ const agentRenameRequestSchema = mutationRequestSchema('agent.rename', {
 
 const agentRemoveRequestSchema = mutationRequestSchema('agent.remove', {
   agent_id: resourceIdSchema,
-  detach: Schema.optional(Schema.Boolean),
+  cascade: Schema.optional(Schema.Boolean),
 });
 
 const agentTestRequestSchema = Schema.Struct({

@@ -31,6 +31,7 @@ const toStoredProjection = (record: CaseRecord): StoredCaseExecution => {
     runId: _runId,
     inputHash: _inputHash,
     metrics: _metrics,
+    verdict: _verdict,
     ...projection
   } = record;
 
@@ -38,6 +39,7 @@ const toStoredProjection = (record: CaseRecord): StoredCaseExecution => {
   void _runId;
   void _inputHash;
   void _metrics;
+  void _verdict;
 
   return projection;
 };

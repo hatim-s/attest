@@ -4,6 +4,7 @@ import { finishWithRelease } from '../../internal/lifecycle-cause.js';
 import {
   killProcessTree,
   listDescendantProcesses,
+  processCleanupWarnings,
   spawnInProcessGroup,
   type ProcessSnapshot,
 } from '@attest/executor/invoke';
@@ -123,9 +124,13 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
 
       yield* Effect.promise(() => close);
 
-      if (Exit.isFailure(primary)) return yield* finishWithRelease(primary, [cleanupExit]);
+      if (Exit.isFailure(primary)) {
+        yield* finishWithRelease(primary, [cleanupExit]);
 
-      if (Exit.isFailure(cleanupExit)) return yield* cleanupExit;
+        return;
+      }
+
+      if (Exit.isFailure(cleanupExit)) return yield* Effect.failCause(cleanupExit.cause);
       const cleanupConfirmed = cleanupExit.value.cleanupConfirmed;
 
       const cleanupSuffix = cleanupConfirmed ? '' : ' Process cleanup could not be confirmed.';
@@ -161,12 +166,7 @@ const runHookCommand = Effect.fn('runHookCommand')(function* (options: {
       }
 
       if (!cleanupConfirmed)
-        return yield* Effect.fail(
-          new HookCommandError(
-            `Eval ${options.phase} hook process cleanup could not be confirmed.`,
-            false,
-          ),
-        );
+        return processCleanupWarnings(cleanupExit.value, `Eval ${options.phase} hook`);
     }),
   );
 });

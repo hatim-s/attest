@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { caseStanding, passedCount } from '../case-standing.js';
+import { caseStanding, passedCount, type WindowCell } from '../case-standing.js';
 
 const complete = { state: 'complete' } as const;
 
@@ -33,19 +33,29 @@ describe('Failing', () => {
 });
 
 describe('Flaky', () => {
-  it('needs a pass and a failure or error in the window', () => {
-    expect(caseStanding([complete, incomplete], ['pass', 'fail']).flaky).toBe(true);
-    expect(caseStanding([complete, complete], ['error', 'pass']).flaky).toBe(true);
+  const flaky = (...cells: WindowCell[]) =>
+    caseStanding(
+      cells.map(() => complete),
+      cells,
+    ).flaky;
+
+  it('needs a verdict that changed and changed back on the next result', () => {
+    expect(flaky('pass', 'fail', 'pass')).toBe(true);
+    expect(flaky('fail', 'pass', 'error')).toBe(true);
+    expect(flaky('pass', 'pass', 'error', 'pass', 'pass')).toBe(true);
   });
 
-  it('ignores missing rows and skipped results', () => {
-    expect(caseStanding([complete, complete, complete], ['pass', null, 'skipped']).flaky).toBe(
-      false,
-    );
-    expect(caseStanding([complete, complete, complete], ['fail', null, 'skipped']).flaky).toBe(
-      false,
-    );
-    expect(caseStanding([complete, complete], ['fail', 'error']).flaky).toBe(false);
+  it('leaves out a regression, a fix, and a regression that was fixed', () => {
+    expect(flaky('fail', 'fail', 'pass', 'pass')).toBe(false);
+    expect(flaky('fail', 'pass')).toBe(false);
+    expect(flaky('pass', 'fail')).toBe(false);
+    expect(flaky('pass', 'pass', 'fail', 'fail', 'pass', 'pass')).toBe(false);
+  });
+
+  it('reads through missing rows and skipped results, and a failure and an error are one verdict', () => {
+    expect(flaky('pass', null, 'fail', 'skipped', 'pass')).toBe(true);
+    expect(flaky('pass', null, 'skipped', 'pass')).toBe(false);
+    expect(flaky('fail', 'error', 'fail')).toBe(false);
   });
 });
 

@@ -1,6 +1,6 @@
 import { valueFromExit } from '@attest/local';
 import * as Effect from 'effect/Effect';
-import { access, writeFile } from 'node:fs/promises';
+import { access, mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -81,6 +81,137 @@ afterEach(() => {
 });
 
 describe('agent commands', () => {
+  it('replaces complete agent definitions and keeps the tests that use them', async () => {
+    const root = await createFixtureProject();
+    const add = ['agent', 'add', 'support', '--argv-json', echoArgv, '--trace'];
+    const refused = await runJson(root, add);
+
+    expect(refused.document).toMatchObject({
+      error: {
+        message: 'Agent support already exists.',
+        hint: 'Choose a new agent id or pass --replace (replace: true in JSON).',
+      },
+    });
+    const before = await snapshotTree(root);
+    const preview = await runJson(root, [...add, '--replace', '--dry-run']);
+
+    expect(preview.document).toMatchObject({
+      result: {
+        committed: false,
+        operations: [
+          {
+            op: 'update',
+            resource: { type: 'agent', id: 'support' },
+            references_removed: [],
+          },
+        ],
+      },
+    });
+    expect(JSON.stringify(preview.document)).toContain('"path":"/transport/argv/1"');
+    expect(await snapshotTree(root)).toEqual(before);
+    expect((await runJson(root, [...add, '--replace'])).exitCode).toBe(0);
+    await writeFile(join(root, 'replacement.curl'), 'curl https://agent.example/invoke');
+    expect(
+      (await runJson(root, ['agent', 'import', 'replacement.curl', '--as', 'support', '--replace']))
+        .exitCode,
+    ).toBe(0);
+
+    const loaded = await Effect.runPromiseExit(loadProject({ project: root })).then(valueFromExit);
+    expect(loaded.tests).toMatchObject([{ id: 'refund', agent_id: 'support' }]);
+    expect(loaded.agents).toMatchObject([{ id: 'support', transport: { kind: 'http' } }]);
+    expect(loaded.agents[0]?.capabilities).toBeUndefined();
+  });
+
+  it('runs bare project script arguments with isolated defaults and honors an explicit cwd', async () => {
+    const root = await realpath(await createEmptyProject());
+    const workspace = join(root, 'support');
+    await mkdir(workspace);
+    await writeFile(join(workspace, 'policy.txt'), 'ships to Canada');
+
+    const script = `
+      const fs = require('node:fs');
+      let policy = null;
+      if (fs.existsSync('policy.txt')) policy = fs.readFileSync('policy.txt', 'utf8');
+      process.stdin.resume();
+      console.log(JSON.stringify({
+        protocol: 'attest.agent-invocation',
+        output: { cwd: process.cwd(), home: process.env.HOME, tmp: process.env.TMPDIR, policy }
+      }));
+    `;
+
+    await writeFile(join(workspace, 'bot.cjs'), script);
+
+    const isolated = await runCommand(root, [
+      'agent',
+      'add',
+      'isolated',
+      '--argv-json',
+      JSON.stringify([process.execPath, 'support/bot.cjs']),
+    ]);
+
+    expect(isolated.exitCode).toBe(0);
+    expect(isolated.output.join(' ')).toContain(
+      'Note: The native agent starts in a fresh temporary directory',
+    );
+    expect(isolated.output.join(' ')).not.toContain('Warning:');
+    expect(isolated.output.join(' ')).toContain('--cwd .');
+
+    const configured = await runCommand(root, [
+      'agent',
+      'add',
+      'configured',
+      '--argv-json',
+      JSON.stringify([process.execPath, 'bot.cjs']),
+      '--cwd',
+      'support',
+    ]);
+
+    expect(configured.exitCode).toBe(0);
+    expect(configured.output.join(' ')).not.toContain('Note:');
+
+    const defaultProbe = await runJson(root, ['agent', 'test', 'isolated']);
+    expect(defaultProbe.exitCode).toBe(0);
+    expect(defaultProbe.document).toMatchObject({
+      result: { response: { output: { policy: null } } },
+    });
+    expect(JSON.stringify(defaultProbe.document)).not.toContain(root);
+
+    const cwdProbe = await runJson(root, ['agent', 'test', 'configured']);
+    expect(cwdProbe.exitCode).toBe(0);
+    expect(cwdProbe.document).toMatchObject({
+      result: { response: { output: { cwd: workspace, policy: 'ships to Canada' } } },
+    });
+    expect(JSON.stringify(cwdProbe.document)).not.toContain(join(workspace, 'home'));
+    expect(JSON.stringify(cwdProbe.document)).not.toContain(join(workspace, 'tmp'));
+
+    const executable = await runCommand(root, [
+      'agent',
+      'add',
+      'missing-command',
+      '--argv-json',
+      '["attest-missing-executable","literal.py"]',
+    ]);
+
+    expect(executable.exitCode).toBe(0);
+    expect(executable.output.join(' ')).toMatch(/executable.*could not be found/i);
+    expect(executable.output.join(' ')).not.toContain('literal.py');
+
+    const missingScript = await runCommand(root, [
+      'agent',
+      'add',
+      'missing-script',
+      '--argv-json',
+      JSON.stringify([process.execPath, 'missing.py']),
+    ]);
+
+    expect(missingScript.exitCode).toBe(0);
+    expect(missingScript.output).toContainEqual(
+      expect.stringContaining(
+        `The script "missing.py" could not be found from ${JSON.stringify(root)}`,
+      ),
+    );
+  }, 45_000);
+
   it('builds the callback guide resource from flags', async () => {
     const root = await createEmptyProject();
 
@@ -236,6 +367,38 @@ describe('agent commands', () => {
     });
   });
 
+  it('keeps literal filename-like arguments and interpreter option values unchanged', async () => {
+    const root = await createEmptyProject();
+    await writeFile(join(root, 'report'), '');
+    await writeFile(join(root, 'existing.js'), '');
+
+    const program =
+      'process.stdin.resume(); process.stdin.on("end", () => console.log(JSON.stringify({ protocol: "attest.agent-invocation", output: process.argv[1] })));';
+
+    for (const [id, argument] of [
+      ['literal', 'report'],
+      ['filename', 'existing.js'],
+    ] as const) {
+      const added = await runJson(root, [
+        'agent',
+        'add',
+        id,
+        '--cwd',
+        '.',
+        '--argv-json',
+        JSON.stringify([process.execPath, '--conditions', 'fixture.js', '-e', program, argument]),
+      ]);
+
+      expect(added.exitCode).toBe(0);
+
+      const tested = await runJson(root, ['agent', 'test', id]);
+      expect(tested.document).toMatchObject({
+        ok: true,
+        result: { response: { output: argument } },
+      });
+    }
+  }, 20_000);
+
   it('passes --argv-json elements literally without shell semantics', async () => {
     const root = await createEmptyProject();
     const marker = join(root, 'must-not-exist');
@@ -344,47 +507,93 @@ describe('agent commands', () => {
     });
   });
 
-  it('renames references and removes a referenced agent only with --detach and --yes', async () => {
+  it('renames references and removes a referenced agent only with --cascade and --yes', async () => {
     const root = await createFixtureProject();
+    expect(
+      (
+        await runJson(root, [
+          'test',
+          'case',
+          'add',
+          'refund',
+          '--id',
+          'direct',
+          '--input',
+          '"example"',
+        ])
+      ).exitCode,
+    ).toBe(0);
+
     const renamed = await runJson(root, ['agent', 'rename', 'support', 'support-renamed']);
     expect(renamed.exitCode).toBe(0);
 
     const blocked = await runJson(root, ['agent', 'remove', 'support-renamed']);
     expect(blocked.exitCode).toBe(1);
-    expect(blocked.document).toMatchObject({ error: { code: 'project_invalid' } });
+    expect(blocked.document).toMatchObject({
+      error: {
+        code: 'project_invalid',
+        hint: 'Reassign the agent with `attest test edit refund --agent <other>`, then retry. Pass `--cascade` (`cascade: true` in JSON) to delete the dependent tests.',
+      },
+    });
 
     const humanPreview = await runCommand(root, [
       'agent',
       'remove',
       'support-renamed',
-      '--detach',
+      '--cascade',
       '--dry-run',
     ]);
 
     expect(humanPreview.exitCode).toBe(0);
-    expect(humanPreview.output.join('\n')).toContain('Warning: Removed dependent tests: refund');
+    const deletion = 'Cascade deletes test refund with 1 direct case and 1 dataset attachment.';
+
+    expect(humanPreview.output.join('\n')).toContain(deletion);
 
     const before = await snapshotTree(root);
-    const unconfirmed = await runJson(root, ['agent', 'remove', 'support-renamed', '--detach']);
+    const unconfirmed = await runJson(root, ['agent', 'remove', 'support-renamed', '--cascade']);
     expect(unconfirmed.exitCode).toBe(2);
     expect(unconfirmed.document).toMatchObject({ error: { code: 'cli_usage', path: '--yes' } });
+    const questions: string[] = [];
+
+    const denied = await runCommand(root, ['agent', 'remove', 'support-renamed', '--cascade'], {
+      interaction: tty((question) => {
+        questions.push(question);
+
+        return 'n';
+      }),
+    });
+
+    expect(denied.exitCode).toBe(130);
+    expect(questions.join('\n')).toContain(deletion);
     expect(await snapshotTree(root)).toEqual(before);
 
     const removed = await runJson(root, [
       'agent',
       'remove',
       'support-renamed',
-      '--detach',
+      '--cascade',
       '--yes',
     ]);
 
     expect(removed.exitCode).toBe(0);
     expect(removed.document).toMatchObject({
-      result: { warnings: ['Removed dependent tests: refund'] },
+      result: {
+        warnings: [deletion],
+        operations: [
+          { op: 'remove', resource: { type: 'agent', id: 'support-renamed' } },
+          { op: 'detach', resource: { type: 'dataset', id: 'refunds' } },
+          { op: 'detach', resource: { type: 'metric', id: 'correct' } },
+          { op: 'remove', resource: { type: 'test', id: 'refund' } },
+        ],
+      },
     });
     await expect(
       Effect.runPromiseExit(loadProject({ project: root })).then((exit) => valueFromExit(exit)),
-    ).resolves.toMatchObject({ agents: [], tests: [] });
+    ).resolves.toMatchObject({
+      agents: [],
+      tests: [],
+      datasets: [{ metadata: { id: 'refunds' } }],
+    });
   });
 
   it('accepts common options before the namespace and rejects a repeated --output', async () => {
@@ -853,6 +1062,31 @@ describe('WebSocket agent commands', () => {
       expect(agent.capabilities).toEqual({ trace: true });
     }
   }, 10_000);
+
+  it('rejects unknown WebSocket placeholders before saving the agent', async () => {
+    const root = await createEmptyProject();
+    const configured = canonicalWebSocketAgent('bad-template');
+
+    const request = {
+      schema: 'attest.command-request',
+      command: 'agent.add',
+      agent: {
+        ...configured,
+        transport: {
+          ...canonicalTransport(),
+          request_template: { request_id: '{{request_id}}', text: '{{case/question}}' },
+        },
+      },
+    };
+
+    const result = await runJson(root, ['agent', 'add', '--from-json', '-'], {
+      stdin: JSON.stringify(request),
+    });
+
+    expect(result.exitCode).toBe(2);
+    expect(JSON.stringify(result.document)).toContain('unsupported placeholder');
+    await expect(access(join(root, 'attest', 'agents', 'bad-template.json'))).rejects.toThrow();
+  }, 15_000);
 
   it('derives a serial connection for per-case flags when the mode is omitted', async () => {
     const root = await createEmptyProject();

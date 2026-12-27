@@ -8,7 +8,7 @@ import {
 } from '@attest/contracts';
 
 import { AgentInvocationError } from '../../errors.js';
-import { DEFAULT_ATTEMPT_MS, DEFAULT_REQUEST_BYTES } from '../../internal/agent-defaults.js';
+import { resolveTimeouts, DEFAULT_REQUEST_BYTES } from '../../internal/agent-defaults.js';
 import { startTimer } from '../../internal/elapsed.js';
 import { createFailedAttempt } from '../../internal/failed-attempt.js';
 import { createRawExcerpt } from '../../internal/raw-excerpt.js';
@@ -43,8 +43,7 @@ const invokeStreamingAgent = Effect.fn('stream.invoke')(function* (
   options: StreamInvokeOptions = {},
 ) {
   let completedResult: InvocationResult | undefined;
-  const runMs = agent.timeouts?.run_ms;
-  const attemptMs = agent.timeouts?.attempt_ms ?? DEFAULT_ATTEMPT_MS;
+  const { runMs, attemptMs } = resolveTimeouts(agent.timeouts);
   const overallDeadline = runMs === undefined ? undefined : Date.now() + runMs;
 
   return yield* withHttpSignal(

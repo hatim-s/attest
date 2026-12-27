@@ -437,16 +437,6 @@
                       "not": {}
                     }
                   ]
-                },
-                "require_all_metrics": {
-                  "anyOf": [
-                    {
-                      "type": "boolean"
-                    },
-                    {
-                      "not": {}
-                    }
-                  ]
                 }
               },
               "type": "object"

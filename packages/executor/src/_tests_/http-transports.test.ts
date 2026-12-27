@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import * as Effect from 'effect/Effect';
 import * as Cause from 'effect/Cause';
 // EFFECT-ROOT: owned HTTP fixture execution.
-import { AGENT_PROTOCOL, AGENT_RESOURCE_SCHEMA_ID, type AgentRequest } from '@attest/contracts';
+import {
+  AGENT_PROTOCOL,
+  AGENT_RESOURCE_SCHEMA_ID,
+  isString,
+  type AgentRequest,
+} from '@attest/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -197,6 +202,63 @@ describe('host HTTP transports', () => {
     expect(timeout.status === 'invocation_error' && timeout.error.code).toBe('timeout');
     expect(idle.cancelled).toHaveBeenCalledOnce();
     expect(idleFetch).toHaveBeenCalledOnce();
+  });
+
+  it('frames guarded request bodies using their encoded byte length', async () => {
+    const guarded = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
+      Promise.resolve(Response.json({ answer: 'ok' })),
+    );
+
+    const configured: HttpAgentResource = {
+      ...mapped,
+      transport: {
+        kind: 'http',
+        lifecycle: 'external',
+        response_mode: 'mapped',
+        extraction: { result_pointer: '/answer' },
+        request: {
+          method: 'POST',
+          url: 'https://agent.example/run',
+          body: 'héllo',
+          headers: { 'Content-Length': '1', 'Transfer-Encoding': 'chunked' },
+        },
+      },
+    };
+
+    const attempt = await Effect.runPromise(
+      invokeMappedHttpAgent(configured, request, createFetchHttpTransports(guarded)),
+    );
+
+    expect(attempt.status).toBe('ok');
+    const init = guarded.mock.calls[0]?.[1];
+    const headers = new Headers(init?.headers);
+    const body = init?.body;
+
+    if (!isString(body)) throw new Error('Expected a serialized request body.');
+    expect(headers.get('content-length')).toBe(String(Buffer.byteLength(body)));
+    expect(headers.has('transfer-encoding')).toBe(false);
+  });
+
+  it('does not replay a POST after a redirected connection fails before dispatch', async () => {
+    const guarded = vi.fn((url: string) =>
+      url.endsWith('/run')
+        ? Promise.resolve(new Response(null, { status: 307, headers: { location: '/finish' } }))
+        : Promise.reject(Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' })),
+    );
+
+    const failure = await Effect.runPromise(
+      invokeMappedHttpAgent(mapped, request, createFetchHttpTransports(guarded)),
+    );
+
+    expect(failure).toMatchObject({
+      status: 'invocation_error',
+      error: { code: 'network', applicationStarted: true },
+    });
+    expect(failure.attempts).toHaveLength(1);
+    expect(guarded.mock.calls.map(([url]) => url)).toEqual([
+      'https://agent.example/run',
+      'https://agent.example/finish',
+    ]);
   });
 
   it('rejects redirects to a different origin before a second guarded fetch', async () => {

@@ -40,6 +40,7 @@ import {
   createEnvironmentMetricTransport,
   createTanstackJudgeClient,
   evaluateMetrics,
+  skippedNoOutput,
   type JudgeCache,
   judgeOutcomeSchema,
   type MetricContext,
@@ -361,16 +362,11 @@ const evaluateHttpMetric = ({
   Effect.gen(function* () {
     const { definition } = metric;
 
-    if (context.execution.outcome !== 'completed') {
-      // Runtime exports no skipped-metric builder, so a URL exec definition borrows its skip rule.
-      const evaluation = yield* evaluateOne(
-        { name: metric.id, type: 'exec', url: definition.request.url },
-        context,
-        {},
-      );
-
-      return { evaluation, secrets: [] };
-    }
+    if (context.execution.outcome !== 'completed')
+      return {
+        evaluation: skippedNoOutput({ name: metric.id, type: 'exec' }, context.execution),
+        secrets: [],
+      };
 
     // The body is the same metric request command metrics get. Trace extensions are open, so the
     // request is checked as JSON before it becomes the mapped request's input.
@@ -510,6 +506,18 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
   }: EvaluateCaseMetricsOptions): Effect.Effect<StoredMetricEvaluation[], Error> =>
     Effect.gen(function* () {
       const context = caseExecutionToMetricContext(payload.case, original);
+      const execution = context.execution;
+
+      if (execution.outcome !== 'completed')
+        return payload.metrics.map(({ metric }) =>
+          skippedNoOutput(
+            {
+              name: metric.id,
+              type: metric.definition.kind === 'http' ? 'exec' : metric.definition.kind,
+            },
+            execution,
+          ),
+        );
 
       let request: AgentRequest = {
         protocol: AGENT_PROTOCOL,

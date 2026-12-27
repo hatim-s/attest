@@ -16,6 +16,8 @@ type AgentInvocationErrorDetails = {
   rawExcerpt?: RawExcerpt;
   /** Server-requested delay parsed from Retry-After. */
   retryAfterMs?: number;
+  /** Set when the transport knows another attempt cannot resolve the failure. */
+  retryable?: false;
   /** Replay is unsafe after application evidence or uncertain dispatch/cleanup.
    * This conservative flag does not prove that remote application execution started. */
   applicationStarted?: boolean;
@@ -62,6 +64,7 @@ class AgentInvocationError extends AttestError {
   declare readonly httpStatus?: number;
   declare readonly rawExcerpt?: RawExcerpt;
   declare readonly retryAfterMs?: number;
+  declare readonly retryable?: false;
   declare readonly applicationStarted?: boolean;
   declare readonly classification?: WebSocketErrorClassification;
   declare readonly diagnostics?: { exitCode?: number; stderrExcerpt?: CutText };
@@ -85,6 +88,8 @@ class AgentInvocationError extends AttestError {
     if (options.httpStatus !== undefined) this.httpStatus = options.httpStatus;
 
     if (options.rawExcerpt !== undefined) this.rawExcerpt = options.rawExcerpt;
+
+    if (options.retryable === false) this.retryable = false;
 
     if (options.retryAfterMs !== undefined) this.retryAfterMs = options.retryAfterMs;
 

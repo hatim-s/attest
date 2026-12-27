@@ -13,7 +13,7 @@ import { renderCommandResult } from '../shared/command-result.js';
 import { localAgent } from '../shared/local-modules.js';
 import { localPrompt, requiredInput } from '../shared/required-input.js';
 
-type RemoveOptions = MutationCliOptions & { detach?: boolean };
+type RemoveOptions = MutationCliOptions & { cascade?: boolean };
 
 /** Registers agent rename and removal commands that update project references atomically. */
 const registerAgentLifecycleCommands = (agent: Command, context: CommandContext): void => {
@@ -64,7 +64,10 @@ const registerAgentLifecycleCommands = (agent: Command, context: CommandContext)
       .command('remove')
       .description('Remove an agent resource.')
       .argument('[agent-id]', 'agent id'),
-  ).option('--detach', 'also remove tests that require this agent');
+  ).option(
+    '--cascade',
+    'delete tests and their direct cases, including tests that use this agent only as a turn writer',
+  );
 
   registerMutationAction(remove, context, {
     command: 'agent.remove',
@@ -78,7 +81,7 @@ const registerAgentLifecycleCommands = (agent: Command, context: CommandContext)
         ),
       };
 
-      return options.detach === undefined ? request : { ...request, detach: options.detach };
+      return options.cascade === undefined ? request : { ...request, cascade: options.cascade };
     },
     execute: function* ({ request, options, prompt }) {
       const { runAgentRemoveCommand } = yield* localAgent;
@@ -95,7 +98,12 @@ const registerAgentLifecycleCommands = (agent: Command, context: CommandContext)
     },
   });
 
-  setMutationHelp(remove, { examples: ['attest agent remove support --dry-run'] });
+  setMutationHelp(remove, {
+    examples: [
+      'attest agent remove support --dry-run',
+      'attest agent remove support --cascade --dry-run',
+    ],
+  });
 };
 
 export { registerAgentLifecycleCommands };

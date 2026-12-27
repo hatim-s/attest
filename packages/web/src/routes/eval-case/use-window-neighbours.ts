@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import type { DashboardSource } from '../../api/dashboard-source.js';
 import { caseWindowQueryOptions } from '../../api/queries/cases.js';
+import { useRemainingPages } from '../../api/queries/remaining-pages.js';
 
 type WindowNeighbours = {
   /** The case's place in case id order; undefined until a loaded page holds it. */
@@ -27,13 +27,10 @@ const useWindowNeighbours = (
   const ids = cases.data?.pages.flatMap((page) => page.items.map((item) => item.caseId)) ?? [];
   const index = ids.indexOf(caseId);
   const walk = cases.data !== undefined && (index === -1 || index === ids.length - 1);
-  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = cases;
 
-  useEffect(() => {
-    if (walk && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
-  }, [walk, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+  useRemainingPages(cases, walk);
 
-  const total = cases.data === undefined || hasNextPage ? undefined : ids.length;
+  const total = cases.data === undefined || cases.hasNextPage ? undefined : ids.length;
 
   if (index === -1) return { position: undefined, total, previous: undefined, next: undefined };
 

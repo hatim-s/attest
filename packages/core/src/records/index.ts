@@ -16,6 +16,8 @@ export {
   type CaseTransitionKind,
 } from '../diff/types.js';
 
+export { changePhrase, countChanges } from '../diff/change-counts.js';
+
 export {
   pageQuerySchema,
   parsePageLimit,
@@ -45,6 +47,7 @@ export {
   type RunRecord,
   type RunStatus,
   type RunSummary,
+  type RunCoverage,
   type CaseRecord,
   type CaseSummary,
   type CaseVerdict,
@@ -54,7 +57,9 @@ export {
 
 export { caseRecordVerdict } from '../store/case-summary.js';
 
-export { caseReason } from '../store/case-reason.js';
+export { caseReason, metricReasons, metricStderr } from '../store/case-reason.js';
+
+export { formatScore } from './format-score.js';
 
 export type { InlineArtifact } from '@attest/contracts';
 

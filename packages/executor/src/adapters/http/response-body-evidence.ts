@@ -44,7 +44,13 @@ const createResponseBodyCollector = (capBytes: number, secrets: readonly string[
   /** Joins the accepted bytes after EOF so UTF-8 decoding can cross chunk boundaries. */
   const finish = (): Buffer => Buffer.concat(chunks, bytes);
 
-  return { append, finish, excerpt };
+  /** Returns evidence of a body that was abandoned before its end, which can split a secret too. */
+  const interrupted = (): RawExcerpt => ({
+    ...excerpt(decodeHead(finish()), 'end'),
+    truncated: true,
+  });
+
+  return { append, finish, excerpt, interrupted };
 };
 
 export { createResponseBodyCollector };

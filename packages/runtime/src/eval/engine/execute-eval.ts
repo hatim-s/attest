@@ -1,13 +1,14 @@
+import { toBaselineComparison, type RunDiff } from '@attest/core';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { withCancellationOwner } from '@attest/executor/lifecycle';
 import { observe, ordinaryError, withEvidence } from '../lifecycle.js';
 import type { EvalEvent } from '@attest/contracts';
-import { toBaselineComparison, type RunDiff } from '@attest/core';
 
 import { EvalEngineError, isCleanupUncertain, safeErrorMessage } from '../errors.js';
 import { withEvalHooks } from '../hooks.js';
+import { evaluatePassGates } from '../pass-gates.js';
 import { createEvalJUnitPayload } from '../junit.js';
 import { failingCasesOf, summarizeEvalCases } from '../normalization.js';
 import type {
@@ -241,6 +242,14 @@ const executeOwned = <Payload>(
       stepFailureCount: stepFailures.length,
     });
 
+    const grade = (status: EvalRunStatus) =>
+      evaluatePassGates({
+        cases: normalized,
+        selected: run.snapshot.selected_cases,
+        gates: run.effective_command.resolved.pass_gates,
+        completed: status === 'completed',
+      });
+
     let baselineDiff: RunDiff | undefined;
     let junit: EvalJUnitPayload | undefined;
 
@@ -267,16 +276,30 @@ const executeOwned = <Payload>(
       }
     }
 
-    // CI reads this file most when a run went wrong, and skipping it would leave an older report.
-    if (junitPath !== undefined && normalized.length > 0) {
-      const artifacts = options.artifacts;
+    const publishJUnit = (status: EvalRunStatus) =>
+      Effect.gen(function* () {
+        if (
+          junitPath === undefined ||
+          (normalized.length === 0 && !run.effective_command.resolved.pass_gates?.length)
+        )
+          return;
+        const artifacts = options.artifacts;
 
-      if (!artifacts) stepFailures.push('JUnit artifact writer is not configured.');
-      else {
+        if (!artifacts) {
+          stepFailures.push('JUnit artifact writer is not configured.');
+
+          return;
+        }
+
         const published = yield* attempt(
           () =>
             Effect.gen(function* () {
-              const payload = createEvalJUnitPayload(run.run_id, normalized);
+              const payload = createEvalJUnitPayload(
+                run.run_id,
+                normalized,
+                grade(status).passGates,
+              );
+
               yield* artifacts.writeJUnitAtomically(junitPath, payload);
 
               return payload;
@@ -285,8 +308,10 @@ const executeOwned = <Payload>(
         );
 
         if (Exit.isSuccess(published)) junit = published.value;
-      }
-    }
+      });
+
+    const artifactStatus = classifyRunStatus(statusInputs());
+    yield* publishJUnit(artifactStatus);
 
     if (collector.sinkFailure()) stepFailures.push('Eval event delivery failed.');
     let status = classifyRunStatus(statusInputs());
@@ -324,10 +349,20 @@ const executeOwned = <Payload>(
       yield* reconcile();
     }
 
+    // Run hooks and finalization may fail after the first JUnit write. Refresh its gates
+    // with the terminal status while retaining the same case evidence.
+    if (
+      junit !== undefined &&
+      status !== artifactStatus &&
+      run.effective_command.resolved.pass_gates?.length
+    )
+      yield* publishJUnit(status);
+
     const facts: RunResultFacts = {
       run,
       summary,
       failingCases: failingCasesOf(normalized),
+      grading: grade(status),
       comparison:
         baselineDiff === undefined
           ? undefined
