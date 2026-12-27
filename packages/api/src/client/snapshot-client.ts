@@ -144,6 +144,9 @@ const createSnapshotClient = (snapshot: ReportSnapshot): ApiClient => {
       generatedAt: snapshot.generatedAt,
       includedCases: snapshot.cases.length,
       truncated: snapshot.truncated,
+      projectKey: snapshot.project.key,
+      runId: snapshot.run.id,
+      runCreatedAt,
     },
     capabilities: { control: false },
     listOverviews: () =>

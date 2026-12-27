@@ -89,11 +89,18 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
   notFoundComponent: NotFound,
 });
 
-/** Every project in the catalog; a single-project catalog lists its one row too. */
+/** Every project in the catalog. With one project, or in a report, it leads on to that. */
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   component: DirectoryPage,
+});
+
+/** Someone who shortens an address to `/projects` means the list. */
+const projectsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/projects',
+  beforeLoad: () => redirect({ to: '/', replace: true }),
 });
 
 const projectRoute = createRoute({
@@ -221,6 +228,7 @@ const runCaseRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  projectsRoute,
   projectRoute.addChildren([
     projectIndexRoute,
     projectRunsRoute,

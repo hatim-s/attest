@@ -16,7 +16,7 @@ import {
   RANGE_NAMES,
   projectWindow,
   rangeLabel,
-  utcToday,
+  lastDay,
 } from './project-range.js';
 import '../../styles/compact/pages.css';
 
@@ -46,7 +46,7 @@ const ProjectPage = () => {
     (entry) => entry.project.key === projectKey,
   )?.project;
 
-  const window = projectWindow(search.range, utcToday());
+  const window = projectWindow(search.range, lastDay(source.client));
   const rangeName = RANGE_NAMES[search.range];
   const items = evals.data?.items ?? [];
 

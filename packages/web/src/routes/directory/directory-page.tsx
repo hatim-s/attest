@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { Navigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import type { ProjectOverviewEntry } from '@attest/api/contract';
 import { useDashboardSource } from '../../api/api-client-context.js';
@@ -8,6 +9,7 @@ import { overviewPolicy } from '../../api/queries/refresh.js';
 import { EmptyState } from '../../components/empty/empty-state.js';
 import { formatCount } from '../../lib/format.js';
 import { DirectoryRow } from './directory-row.js';
+import { soleProject } from './sole-project.js';
 import '../../styles/compact/pages.css';
 
 const WHERE = { local: 'on this machine', cloud: 'in this workspace', report: 'in this report' };
@@ -34,12 +36,31 @@ const matches = (entry: ProjectOverviewEntry, query: string) =>
     value.toLowerCase().includes(query),
   );
 
-/** All projects: find one and open it. Each row reads only the precomputed overview. */
+/**
+ * All projects: find one and open it. Each row reads only the precomputed overview. With a single
+ * project there is nothing to find, so the address leads on to it, and a report to its run.
+ */
 const DirectoryPage = () => {
   const source = useDashboardSource();
   const overviews = useQuery({ ...overviewsQueryOptions(source), ...overviewPolicy(source) });
   const [filter, setFilter] = useState('');
   const filterId = useId();
+
+  const { mode } = source.client;
+
+  if (mode.kind === 'snapshot')
+    return (
+      <Navigate
+        to="/projects/$projectKey/runs/$runId"
+        params={{ projectKey: mode.projectKey, runId: mode.runId }}
+        replace
+      />
+    );
+
+  const sole = soleProject(source, overviews.data);
+
+  if (sole !== undefined)
+    return <Navigate to="/projects/$projectKey" params={{ projectKey: sole }} replace />;
 
   if (overviews.data === undefined) {
     return overviews.error === null ? (

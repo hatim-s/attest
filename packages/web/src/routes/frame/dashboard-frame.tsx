@@ -1,9 +1,12 @@
-import { Outlet, useRouter } from '@tanstack/react-router';
+import { useEffect } from 'react';
+import { Outlet, rootRouteId, useRouter, useRouterState } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useDashboardSource } from '../../api/api-client-context.js';
 import { overviewsQueryOptions } from '../../api/queries/projects.js';
 import { evalsQueryOptions } from '../../api/queries/evals.js';
 import { CompactShell } from '../../shell/compact-shell.js';
+import { soleProject } from '../directory/sole-project.js';
+import { pageTitle } from './page-title.js';
 import { breadcrumbsFor, targetLink } from './shell-targets.js';
 import { navigationData, recentLabel, shellEvals, shellProjects } from './shell-data.js';
 import { useCurrentTarget } from './use-current-target.js';
@@ -19,6 +22,11 @@ const DashboardFrame = () => {
   const hrefFor = useTargetHref();
   const current = useCurrentTarget(source.id);
   const projectKey = current.kind === 'projects' ? undefined : current.projectKey;
+
+  const notFound = useRouterState({
+    select: (state) => state.matches.at(-1)?.routeId === rootRouteId,
+  });
+
   const overviews = useQuery(overviewsQueryOptions(source));
 
   const entry = overviews.data?.items.find((item) => item.project.key === projectKey);
@@ -31,6 +39,19 @@ const DashboardFrame = () => {
     ...evalsQueryOptions(source, projectKey ?? '', running),
     enabled: projectKey !== undefined && !unreadable,
   });
+
+  const showAllProjects = soleProject(source, overviews.data) === undefined;
+
+  const trail = breadcrumbsFor(current, {
+    project: (key) =>
+      overviews.data?.items.find((item) => item.project.key === key)?.project.name ?? key,
+  });
+
+  const title = pageTitle(notFound ? null : current, trail);
+
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
 
   return (
     <CompactShell
@@ -49,10 +70,8 @@ const DashboardFrame = () => {
             }
       }
       current={current}
-      breadcrumbs={breadcrumbsFor(current, {
-        project: (key) =>
-          overviews.data?.items.find((item) => item.project.key === key)?.project.name ?? key,
-      })}
+      breadcrumbs={showAllProjects || current.kind === 'projects' ? trail : trail.slice(1)}
+      showAllProjects={showAllProjects}
       hrefFor={hrefFor}
       onNavigate={(target) => void router.navigate(targetLink(target))}
       // One source per host: there is nothing to switch to.

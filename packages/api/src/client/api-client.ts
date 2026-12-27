@@ -33,7 +33,17 @@ type RequestOptions = { signal?: AbortSignal };
 
 type ApiClientMode =
   | { kind: 'live' }
-  | { kind: 'snapshot'; generatedAt: string; includedCases: number; truncated: boolean };
+  | {
+      kind: 'snapshot';
+      generatedAt: string;
+      includedCases: number;
+      truncated: boolean;
+      /** The one run the report holds. Its start stands in for "now", so a saved report keeps
+       * showing its run however old the file is. */
+      projectKey: string;
+      runId: string;
+      runCreatedAt: string;
+    };
 
 type ApiClient = {
   mode: ApiClientMode;

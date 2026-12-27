@@ -24,6 +24,8 @@ type NavigationProps = {
     state: NavigationData<ShellEval>;
   } | null;
 
+  /** False when the source has a single project, so a link to all of them would lead back to it. */
+  showAllProjects: boolean;
   hrefFor: (target: ShellTarget) => string;
   current: ShellTarget;
   recents: readonly RecentTarget[];
@@ -45,6 +47,7 @@ const ShellNavigation = ({
   sources,
   projects,
   evals,
+  showAllProjects,
   current,
   recents,
   resolveRecent,
@@ -96,7 +99,9 @@ const ShellNavigation = ({
     <>
       <nav className="attest-tree" aria-label="Projects">
         <ul>
-          <li>{item({ kind: 'projects', sourceId: source.id }, 'All projects')}</li>
+          {showAllProjects && (
+            <li>{item({ kind: 'projects', sourceId: source.id }, 'All projects')}</li>
+          )}
           {projectData.status === 'ready' &&
             projectData.items.map((project) => {
               const open =
