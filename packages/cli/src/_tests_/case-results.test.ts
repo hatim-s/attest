@@ -274,7 +274,17 @@ it('compares a run with the baseline it was given', async () => {
   expect(printed).toContain(
     `Compared with ${baseline}: 1 regressed, 0 fixed\n  regressed: first/answer\n`,
   );
-  expect(printed).not.toContain('Compare with a baseline run');
+  expect(printed).not.toContain('--baseline latest');
+
+  const compared = await runCommand(root, ['diff', baseline, 'latest']);
+  expect(compared.output.join('\n')).toMatch(
+    /^Diff \w{26} → \w{26}: 1 regressed, 0 fixed\n {2}regressed: first\/answer\n {2}pass rate/u,
+  );
+
+  const same = await runJson(root, ['diff', 'latest', 'latest']);
+  expect(same.document).toMatchObject({
+    error: { code: 'cli_usage', path: '<candidate-run-id>' },
+  });
 
   await writeFile(join(root, 'agent.mjs'), 'process.exit(1);');
   const errored = await runJson(root, ['eval', 'run', 'first', '--baseline', baseline]);
@@ -299,7 +309,7 @@ it('says which field is too long', async () => {
   const added = await runCommand(root, ['test', 'case', 'add', 'first', long, '--input', '1']);
 
   expect(added.exitCode).toBe(2);
-  expect(added.errors.join('\n')).toContain('/case/id: must have at most 200 characters');
+  expect(added.errors.join('\n')).toContain('<case-id>: must have at most 200 characters');
 
   await writeFile(join(root, 'long.json'), JSON.stringify([{ id: long, input: 1 }]));
 

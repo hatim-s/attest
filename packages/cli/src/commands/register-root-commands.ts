@@ -275,13 +275,27 @@ const registerRootCommands = ({
             workingDirectory,
           });
 
+          if (diff.baseline_run_id === diff.candidate_run_id) {
+            return yield* new AttestCliError(
+              'cli_usage',
+              `Both ids name the run ${diff.candidate_run_id}.`,
+              {
+                path: '<candidate-run-id>',
+                hint: 'Pass two different runs. `attest list runs` lists them.',
+              },
+            );
+          }
+
           io.output(renderResult('diff', outputFormat(options), diff, renderRunComparison));
         }),
       ),
     );
 
   setCliCommandHelpMetadata(diffCommand, {
-    examples: ['attest diff <baseline-run-id> latest --output json'],
+    examples: [
+      'attest diff 01ARZ3NDEKTSV4RRFFQ69G5FAA latest',
+      'attest diff 01ARZ3NDEKTSV4RRFFQ69G5FAA latest --output json',
+    ],
   });
 
   const help = program

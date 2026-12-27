@@ -206,7 +206,11 @@ it('keeps structured inputs intact and applies a metric override for just one tu
     },
   });
 
-  const compared = await runJson(root, ['diff', 'latest', 'latest']);
+  const started = parseWithSchemaSync(evalEventSchema, JSON.parse(run.output[0] ?? ''));
+
+  if (started.event !== 'run_started') throw new Error('Expected the run to start.');
+  await runJson(root, ['eval', 'run', 'refund', '--concurrency', '1']);
+  const compared = await runJson(root, ['diff', started.data.run_id, 'latest']);
   expect(compared.document).toMatchObject({
     result: {
       cases: [

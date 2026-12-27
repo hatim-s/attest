@@ -17,6 +17,7 @@ import {
 import { createCliFailureResult } from '../../output/cli-protocol.js';
 import { toTerminalLine } from '../shared/terminal-text.js';
 import { renderCaseLine } from '../../output/render-case-line.js';
+import { renderChangedCases } from '../../output/render-changed-cases.js';
 import { evalEvent, serializeEvalEvent } from './eval-event-stream.js';
 import type { ExecutedRun } from './executed-run.js';
 
@@ -90,23 +91,24 @@ const renderComparison = ({ comparison, runId }: ExecutedRun): string[] => {
 
   return [
     `Compared with ${baseline_run_id}: ${changePhrase({ counts, newlyErrored: newly_errored_count })}`,
-    ...regressed_cases.map(({ test_id, case_id }) => `  regressed: ${test_id}/${case_id}`),
-    ...(omitted_regressed_cases === 0
-      ? []
-      : [
-          `  ${omitted_regressed_cases} more not shown. attest diff ${baseline_run_id} ${runId} --output json lists them.`,
-        ]),
+    ...renderChangedCases({
+      change: 'regressed',
+      cases: regressed_cases,
+      omitted: omitted_regressed_cases,
+      listCommand: `attest diff ${baseline_run_id} ${runId} --output json`,
+    }),
   ];
 };
 
 /**
- * Suggests a comparison. A run that had a baseline already has its id. Otherwise the baseline is a
- * placeholder, because a finished eval knows only its own id.
+ * Suggests a comparison: the full one with the baseline this run had, or a baseline for the next
+ * run. `latest` finds completed runs only, so a run that did not complete is no baseline.
  */
-const renderDiffHint = ({ comparison, runId }: ExecutedRun): string[] =>
-  comparison === undefined
-    ? ['Compare with a baseline run:', `  attest diff <baseline-run-id> ${runId}`]
-    : [`  attest diff ${comparison.baseline_run_id} ${runId}`];
+const renderDiffHint = ({ comparison, runId }: ExecutedRun, completed: boolean): string[] => {
+  if (comparison !== undefined) return [`  attest diff ${comparison.baseline_run_id} ${runId}`];
+
+  return completed ? ['To compare the next run with this one, pass --baseline latest.'] : [];
+};
 
 /**
  * Renders a run that executed: its id, counts, the cases that did not pass, and the commands to
@@ -151,7 +153,7 @@ const renderHumanFinalResult = (
     `  attest show run ${runId}`,
     `  attest report ${runId}`,
     '  attest web --no-open',
-    ...renderDiffHint(run),
+    ...renderDiffHint(run, completed !== undefined),
     resultLine,
   ].join('\n');
 };

@@ -120,7 +120,7 @@ const COMMANDS: readonly (readonly string[])[] = [
   words('list runs'),
   words('show run latest --cases all'),
   words('show case greeting --test smoke'),
-  words('diff latest latest'),
+  words('diff <first-run-id> latest'),
   words('report latest'),
   words('trace convert otlp.json'),
   words('project show'),
@@ -294,7 +294,10 @@ it('names every result field by the rules, and suggests only commands that run',
   const covered = new Set(NOT_COVERED.keys());
   const suggestions = new Set<string>();
 
-  for (const argv of COMMANDS) {
+  let firstRunId = '';
+
+  for (const line of COMMANDS) {
+    const argv = line.map((word) => (word === '<first-run-id>' ? firstRunId : word));
     const { document } = await runJson(root, argv);
     const typed = argv.join(' ');
 
@@ -305,6 +308,10 @@ it('names every result field by the rules, and suggests only commands that run',
 
     const { command, result } = document;
     covered.add(command);
+
+    if (firstRunId === '' && isJsonObject(result) && isString(result.run_id))
+      firstRunId = result.run_id;
+
     problems.push(
       ...[...namingProblems(result), ...contractProblems(command, result)].map(
         (problem) => `${typed}: ${problem}`,
