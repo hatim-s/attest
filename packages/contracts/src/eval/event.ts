@@ -6,6 +6,12 @@ import {
 import * as Schema from 'effect/Schema';
 
 import { cliFailureResultSchema, cliSuccessResultSchema } from '../cli/protocol.js';
+import {
+  caseReasonSchema,
+  failingCaseListSchema,
+  metricOutcomesSchema,
+  sampledCaseFields,
+} from './case-result.js';
 import { caseOutcomeSchema, storyTurnsSchema } from './execution.js';
 import { evalRunIdSchema } from './run.js';
 import { caseSelectionSummarySchema } from './selection.js';
@@ -18,6 +24,18 @@ const evalRunSummarySchema = Schema.Struct({
   failed_cases: nonnegativeIntegerSchema,
   error_cases: nonnegativeIntegerSchema,
   metric_error_count: nonnegativeIntegerSchema,
+});
+
+/**
+ * What `error.details` holds when an executed run ends in a failure envelope. A failure before the
+ * run starts has other details, or none.
+ */
+const evalRunFailureDetailsSchema = Schema.Struct({
+  run_id: evalRunIdSchema,
+  status: Schema.Literals(['failed', 'cancelled']),
+  summary: evalRunSummarySchema,
+  ...sampledCaseFields,
+  ...failingCaseListSchema.fields,
 });
 
 const evalEventBaseFields = {
@@ -65,6 +83,10 @@ const evalCaseCompletedEventSchema = evalEventVariant(
     story_turns: storyTurnsSchema,
     outcome: caseOutcomeSchema,
     verdict: Schema.Literals(['pass', 'fail', 'error']),
+    // Absent when the metrics do not fit the event.
+    metrics: Schema.optional(metricOutcomesSchema),
+    // Absent on a passing case.
+    reason: Schema.optional(caseReasonSchema),
   }),
 );
 
@@ -84,6 +106,7 @@ const evalRunResultPayloadFields = {
   status: Schema.Literal('completed'),
   summary: evalRunSummarySchema,
   selection: Schema.optional(caseSelectionSummarySchema),
+  ...sampledCaseFields,
   baseline_run_id: Schema.optional(evalRunIdSchema),
   junit_path: Schema.optional(Schema.NonEmptyString),
 };
@@ -97,7 +120,11 @@ const passingEvalRunResultSchema = Schema.Struct({
 const failingEvalRunResultSchema = Schema.Struct({
   ...cliSuccessResultSchema.fields,
   command: Schema.Literal('eval.run'),
-  result: Schema.Struct({ ...evalRunResultPayloadFields, verdict: Schema.Literal('fail') }),
+  result: Schema.Struct({
+    ...evalRunResultPayloadFields,
+    ...failingCaseListSchema.fields,
+    verdict: Schema.Literal('fail'),
+  }),
 });
 
 const failedEvalRunResultSchema = Schema.Struct({
@@ -131,6 +158,8 @@ type EvalEvent = typeof evalEventSchema.Type;
 
 type EvalFinalResultData = typeof evalFinalResultDataSchema.Type;
 
+type EvalRunFailureDetails = typeof evalRunFailureDetailsSchema.Type;
+
 type EvalRunSummary = typeof evalRunSummarySchema.Type;
 
 export {
@@ -140,9 +169,11 @@ export {
   evalFinalResultDataSchema,
   evalResultEventSchema,
   evalRunCompletedEventSchema,
+  evalRunFailureDetailsSchema,
   evalRunStartedEventSchema,
   evalRunSummarySchema,
   type EvalEvent,
   type EvalFinalResultData,
+  type EvalRunFailureDetails,
   type EvalRunSummary,
 };

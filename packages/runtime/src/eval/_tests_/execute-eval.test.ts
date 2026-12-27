@@ -2,8 +2,9 @@ import * as Effect from 'effect/Effect';
 import { parseWithSchema, evalEventStreamSchema, evalRunSchema } from '@attest/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { deferred } from '../../_tests_/support/deferred.js';
+import { createEventCollector } from '../engine/event-collector.js';
 import { executeResolvedEvalPlan } from '../engine/execute-eval.js';
-import type { EvalCaseRunner } from '../types.js';
+import type { EvalArtifactWriter, EvalCaseRunner } from '../types.js';
 import {
   BASELINE_RUN_ID,
   completedExecution,
@@ -324,11 +325,24 @@ describe('executeResolvedEvalPlan', () => {
         ok: false,
         error: {
           code: 'run_failed',
-          message: 'Eval run encountered an invocation, metric, persistence, or artifact error.',
+          message: '1 of 1 cases errored.',
+          details: {
+            status: 'failed',
+            summary: { total_cases: 1, error_cases: 1 },
+            failing_cases: [
+              {
+                case_id: 'case-zero',
+                verdict: 'error',
+                reason:
+                  'invalid_envelope: The case runner failed. The stored case has its message.',
+              },
+            ],
+            omitted_failing_cases: 0,
+          },
         },
       },
     });
-    expect(JSON.stringify(result.final_result)).not.toContain('secret');
+    expect(JSON.stringify(result.events)).not.toContain('secret');
   });
   it.each([
     ['evaluated metric failure', failingMetric(), 'completed', 1, 1, 0],
@@ -356,6 +370,77 @@ describe('executeResolvedEvalPlan', () => {
       });
     },
   );
+  it('says why each case did not pass, in configured order, in events and the final result', async () => {
+    const result = await Effect.runPromise(
+      executeResolvedEvalPlan(
+        createPlan(['passes', 'fails', 'fails-later']),
+        {
+          executeCase: (_runId, resolvedCase) =>
+            Effect.sleep(resolvedCase.case_id === 'fails' ? 20 : 0).pipe(
+              Effect.as(
+                completedExecution(resolvedCase, [
+                  resolvedCase.case_id === 'passes' ? passingMetric() : failingMetric(),
+                ]),
+              ),
+            ),
+        },
+        createPersistence().adapter,
+        { now: createClock() },
+      ),
+    );
+
+    const reasons = result.events.flatMap((event) =>
+      event.event === 'case_completed' ? [[event.data.case_id, event.data.reason]] : [],
+    );
+
+    expect(reasons).toEqual([
+      ['passes', undefined],
+      ['fails-later', 'correct failed: expected mismatch'],
+      ['fails', 'correct failed: expected mismatch'],
+    ]);
+    expect(result.final_result).toMatchObject({
+      exit_code: 1,
+      result: {
+        result: {
+          failing_cases: [
+            { case_id: 'fails', verdict: 'fail', reason: 'correct failed: expected mismatch' },
+            { case_id: 'fails-later' },
+          ],
+          omitted_failing_cases: 0,
+        },
+      },
+    });
+    expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
+  });
+  it('keeps the reason of a case whose story turns do not fit the event', async () => {
+    const collector = createEventCollector(createClock(), undefined);
+
+    await Effect.runPromise(
+      collector.emit({
+        event: 'case_completed',
+        data: {
+          run_id: RUN_ID,
+          test_id: 'test-one',
+          case_id: 'case-zero',
+          configured_index: 0,
+          completion_index: 0,
+          outcome: 'completed',
+          verdict: 'fail',
+          reason: 'correct: expected mismatch',
+          story_turns: Array.from({ length: 200 }, (_, turn_index) => ({
+            turn_id: `turn-${turn_index}`,
+            turn_index,
+            verdict: 'fail',
+            path: `artifacts/${'x'.repeat(100)}`,
+          })),
+        },
+      }),
+    );
+
+    expect(collector.events).toMatchObject([
+      { data: { reason: 'correct: expected mismatch', story_turns: undefined } },
+    ]);
+  });
   it('returns the baseline diff and atomically publishes deterministic JUnit payload bytes', async () => {
     const diff = { summary: { regressions: 0 } };
     const diffRuns = vi.fn(() => Effect.succeed(diff));
@@ -410,4 +495,72 @@ describe('executeResolvedEvalPlan', () => {
     expect(persistence.finalizeRun).toHaveBeenCalledWith(RUN_ID, 'failed', result.summary);
     expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
   });
+  it('writes JUnit and the baseline diff when a case crashed, with the reason of each case', async () => {
+    const writeJUnitAtomically = vi.fn(() => Effect.void);
+
+    const result = await Effect.runPromise(
+      executeResolvedEvalPlan(
+        createPlan(['crashes', 'fails'], { baseline: true, junit: true }),
+        {
+          executeCase: (_runId, resolvedCase) =>
+            Effect.succeed(
+              resolvedCase.case_id === 'crashes'
+                ? failedExecution(resolvedCase)
+                : completedExecution(resolvedCase, [failingMetric()]),
+            ),
+        },
+        createPersistence().adapter,
+        {
+          now: createClock(),
+          baseline: { diffRuns: () => Effect.succeed({ stable: true }) },
+          artifacts: { writeJUnitAtomically },
+        },
+      ),
+    );
+
+    expect(result).toMatchObject({ exit_code: 4, baseline_diff: { stable: true } });
+    expect(writeJUnitAtomically).toHaveBeenCalledWith('artifacts/results.xml', result.junit);
+    expect(result.junit?.contents).toContain('<error message="network: crashes invocation_error">');
+    expect(result.junit?.contents).toContain(
+      '<failure message="correct failed: expected mismatch">',
+    );
+  });
+  it.each([
+    { ending: 'timed out', cancel: false, message: 'Eval run deadline exceeded.' },
+    { ending: 'cancelled', cancel: true, message: 'Eval run was cancelled.' },
+  ])(
+    'reports every case of a $ending run in JUnit and puts a failed write after that error',
+    async ({ cancel, message }) => {
+      const controller = new AbortController();
+
+      const writeJUnitAtomically = vi.fn<EvalArtifactWriter['writeJUnitAtomically']>(() =>
+        Effect.fail(new TestFailure({ message: 'rename failed' })),
+      );
+
+      const result = await Effect.runPromise(
+        executeResolvedEvalPlan(
+          createPlan(['active', 'queued'], {
+            junit: true,
+            concurrency: 1,
+            timeoutMs: cancel ? 60_000 : 1,
+          }),
+          {
+            executeCase: (...input) => {
+              if (cancel) controller.abort();
+
+              return waitForAbort(...input);
+            },
+          },
+          createPersistence().adapter,
+          { now: createClock(), signal: controller.signal, artifacts: { writeJUnitAtomically } },
+        ),
+      );
+
+      expect(writeJUnitAtomically.mock.calls[0]?.[1].contents).toContain('tests="2"');
+      expect(result.junit).toBeUndefined();
+      expect(result.final_result.result).toMatchObject({
+        error: { message: `${message} JUnit publication failed.` },
+      });
+    },
+  );
 });

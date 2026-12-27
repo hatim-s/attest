@@ -3,12 +3,12 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { withCancellationOwner } from '@attest/executor/lifecycle';
 import { observe, ordinaryError, withEvidence } from '../lifecycle.js';
-import type { EvalEvent, EvalFinalResultData } from '@attest/contracts';
+import type { EvalEvent } from '@attest/contracts';
 
 import { EvalEngineError, isCleanupUncertain, safeErrorMessage } from '../errors.js';
 import { withEvalHooks } from '../hooks.js';
 import { createEvalJUnitPayload } from '../junit.js';
-import { summarizeEvalCases } from '../normalization.js';
+import { failingCasesOf, summarizeEvalCases } from '../normalization.js';
 import type {
   EvalCaseRecord,
   EvalCaseRunner,
@@ -26,6 +26,8 @@ import {
   defaultTerminalFailure,
   preOrchestrationFailure,
   terminalResultFor,
+  undeliveredResult,
+  type RunResultFacts,
 } from './run-results.js';
 
 /** Reads abort state through a call so earlier narrowing of `signal.aborted` does not stick. */
@@ -39,7 +41,7 @@ type RunStatusInputs = {
   hasCaseError: boolean;
   casePersistenceConfirmed: boolean;
   cleanupConfirmed: boolean;
-  infrastructureErrorCount: number;
+  stepFailureCount: number;
 };
 
 /**
@@ -51,7 +53,7 @@ const classifyRunStatus = (inputs: RunStatusInputs): EvalRunStatus => {
 
   if (inputs.callerCancelled || (!inputs.timedOut && inputs.hasCancelledCase)) return 'cancelled';
 
-  if (inputs.timedOut || inputs.hasCaseError || inputs.infrastructureErrorCount > 0) {
+  if (inputs.timedOut || inputs.hasCaseError || inputs.stepFailureCount > 0) {
     return 'failed';
   }
 
@@ -120,15 +122,15 @@ const executeOwned = <Payload, BaselineDiff>(
 
     const collector = createEventCollector(now, options.onEvent);
     const causes: Cause.Cause<Error>[] = [];
-    const errors: string[] = [];
+    const stepFailures: string[] = [];
 
-    const attempt = <A>(operation: () => Effect.Effect<A, Error>, fallback: string) =>
+    const attempt = <A>(operation: () => Effect.Effect<A, Error>, failure: string) =>
       Effect.gen(function* () {
         const exit = yield* observe(operation);
 
         if (Exit.isFailure(exit)) {
           causes.push(exit.cause);
-          errors.push(safeErrorMessage(ordinaryError(exit.cause), fallback));
+          stepFailures.push(failure);
         }
 
         return exit;
@@ -211,7 +213,7 @@ const executeOwned = <Payload, BaselineDiff>(
 
             records = state.records;
             causes.push(...state.causes);
-            errors.push(...state.infrastructureErrors);
+            stepFailures.push(...state.stepFailures);
             casePersistenceConfirmed = state.persistenceConfirmed;
           }),
         ),
@@ -235,51 +237,57 @@ const executeOwned = <Payload, BaselineDiff>(
       hasCaseError: normalized.some((c) => c.verdict === 'error'),
       casePersistenceConfirmed,
       cleanupConfirmed,
-      infrastructureErrorCount: errors.length,
+      stepFailureCount: stepFailures.length,
     });
 
     let baselineDiff: BaselineDiff | undefined;
     let junit: EvalJUnitPayload | undefined;
 
-    if (classifyRunStatus(statusInputs()) === 'completed') {
-      const baselineRunId = run.effective_command.resolved.baseline_run_id;
+    const { baseline_run_id: baselineRunId, junit_path: junitPath } =
+      run.effective_command.resolved;
+
+    // The diff reads the stored run, so it needs every case on disk. A cancelled run ends without it.
+    if (
+      baselineRunId !== undefined &&
+      casePersistenceConfirmed &&
+      normalized.length > 0 &&
+      classifyRunStatus(statusInputs()) !== 'cancelled'
+    ) {
       const baseline = options.baseline;
 
-      if (baselineRunId !== undefined) {
-        if (!baseline) errors.push('Baseline adapter is not configured.');
-        else {
-          const diff = yield* attempt(
-            () => baseline.diffRuns({ baselineRunId, candidateRunId: run.run_id }),
-            'Baseline diff failed.',
-          );
+      if (!baseline) stepFailures.push('Baseline adapter is not configured.');
+      else {
+        const diff = yield* attempt(
+          () => baseline.diffRuns({ baselineRunId, candidateRunId: run.run_id }),
+          'Baseline diff failed.',
+        );
 
-          if (Exit.isSuccess(diff)) baselineDiff = diff.value;
-        }
-      }
-
-      const path = run.effective_command.resolved.junit_path;
-      const artifacts = options.artifacts;
-
-      if (path !== undefined && errors.length === 0) {
-        if (!artifacts) errors.push('JUnit artifact writer is not configured.');
-        else {
-          const published = yield* attempt(
-            () =>
-              Effect.gen(function* () {
-                const payload = createEvalJUnitPayload(run.run_id, normalized);
-                yield* artifacts.writeJUnitAtomically(path, payload);
-
-                return payload;
-              }),
-            'JUnit publication failed.',
-          );
-
-          if (Exit.isSuccess(published)) junit = published.value;
-        }
+        if (Exit.isSuccess(diff)) baselineDiff = diff.value;
       }
     }
 
-    if (collector.sinkFailure()) errors.push(collector.sinkFailure()!.message);
+    // CI reads this file most when a run went wrong, and skipping it would leave an older report.
+    if (junitPath !== undefined && normalized.length > 0) {
+      const artifacts = options.artifacts;
+
+      if (!artifacts) stepFailures.push('JUnit artifact writer is not configured.');
+      else {
+        const published = yield* attempt(
+          () =>
+            Effect.gen(function* () {
+              const payload = createEvalJUnitPayload(run.run_id, normalized);
+              yield* artifacts.writeJUnitAtomically(junitPath, payload);
+
+              return payload;
+            }),
+          'JUnit publication failed.',
+        );
+
+        if (Exit.isSuccess(published)) junit = published.value;
+      }
+    }
+
+    if (collector.sinkFailure()) stepFailures.push('Eval event delivery failed.');
     let status = classifyRunStatus(statusInputs());
     let finalizationConfirmed = true;
 
@@ -315,11 +323,14 @@ const executeOwned = <Payload, BaselineDiff>(
       yield* reconcile();
     }
 
-    let finalResult: EvalFinalResultData = terminalResultFor(run, summary, {
-      status,
-      timedOut,
+    const facts: RunResultFacts = {
+      run,
+      summary,
+      failingCases: failingCasesOf(normalized),
       terminalFailure,
-    });
+    };
+
+    let finalResult = terminalResultFor(facts, { status, timedOut, stepFailures });
 
     const terminal = () =>
       Effect.gen(function* () {
@@ -333,8 +344,8 @@ const executeOwned = <Payload, BaselineDiff>(
     const emitted = yield* attempt(terminal, 'Eval terminal event emission failed.');
 
     if (Exit.isFailure(emitted)) {
-      finalResult = terminalFailure('run_failed', 'Eval terminal event emission failed.');
       yield* reconcile();
+      finalResult = undeliveredResult(facts);
 
       if (collector.events.at(-1)?.event === 'run_completed') collector.events.pop();
       yield* attempt(terminal, 'Eval terminal event emission failed.');

@@ -8,7 +8,11 @@ import {
   type EvalFinalResultData,
   type EvalRun,
   type EvalRunSummary,
+  type FailingCaseList,
+  type SampledCaseList,
 } from '@attest/contracts';
+
+import { toSampledCaseList } from '@attest/core';
 
 import { summarizeEvalCases } from '../normalization.js';
 import type {
@@ -19,18 +23,30 @@ import type {
 } from '../types.js';
 
 /** Builds the shared failure envelope without leaking raw adapter evidence. */
-const defaultTerminalFailure: EvalTerminalFailureFactory = (code, message) => ({
+const defaultTerminalFailure: EvalTerminalFailureFactory = (code, message, details) => ({
   exit_code: code === 'cancelled' ? 130 : 4,
   result: {
     schema: CLI_RESULT_SCHEMA_ID,
     ok: false,
     command: 'eval.run',
-    error: { code, message, retryable: true },
+    error: { code, message, retryable: true, details },
   },
 });
 
+/** What every terminal envelope of one executed run reads. */
+type RunResultFacts = {
+  run: Readonly<EvalRun>;
+  summary: EvalRunSummary;
+  failingCases: FailingCaseList;
+  terminalFailure: EvalTerminalFailureFactory;
+};
+
+/** Names the cases a sample picked, because its seed alone does not say which ones ran. */
+const sampledCasesOf = ({ snapshot }: Readonly<EvalRun>): SampledCaseList | undefined =>
+  snapshot.selection?.sample === undefined ? undefined : toSampledCaseList(snapshot.selected_cases);
+
 /** Builds the completed pass/fail envelope shared by JSON and the final JSONL event. */
-const completedResult = (run: Readonly<EvalRun>, summary: EvalRunSummary): EvalFinalResultData => {
+const completedResult = ({ run, summary, failingCases }: RunResultFacts): EvalFinalResultData => {
   const verdict = summary.failed_cases === 0 ? 'pass' : 'fail';
 
   const sharedResult = {
@@ -54,6 +70,7 @@ const completedResult = (run: Readonly<EvalRun>, summary: EvalRunSummary): EvalF
     snapshot_hash: run.snapshot_hash,
     status: 'completed' as const,
     summary,
+    ...sampledCasesOf(run),
   };
 
   if (run.snapshot.selection !== undefined)
@@ -72,37 +89,65 @@ const completedResult = (run: Readonly<EvalRun>, summary: EvalRunSummary): EvalF
       }
     : {
         exit_code: 1,
-        result: { ...sharedResult, result: { ...payload, ...additions, verdict: 'fail' } },
+        result: {
+          ...sharedResult,
+          result: { ...payload, ...additions, ...failingCases, verdict: 'fail' },
+        },
       };
 };
 
+type RunOutcome = { status: EvalRunStatus; timedOut: boolean; stepFailures: readonly string[] };
+
+/**
+ * Says what failed from counts and fixed step text, so no raw error message reaches the output. The
+ * run's own failure comes first, so a later one, such as the JUnit file, cannot hide it.
+ */
+const failureMessage = (
+  { error_cases, total_cases }: EvalRunSummary,
+  { status, timedOut, stepFailures }: RunOutcome,
+): string => {
+  const errored = error_cases === 0 ? [] : [`${error_cases} of ${total_cases} cases errored.`];
+
+  const own =
+    status === 'cancelled'
+      ? ['Eval run was cancelled.']
+      : timedOut
+        ? ['Eval run deadline exceeded.']
+        : errored;
+
+  return [...own, ...new Set(stepFailures)].join(' ') || 'Eval run failed.';
+};
+
 /** Picks the terminal result envelope for a finished run. */
-const terminalResultFor = (
-  run: Readonly<EvalRun>,
-  summary: EvalRunSummary,
-  outcome: {
-    status: EvalRunStatus;
-    timedOut: boolean;
-    terminalFailure: EvalTerminalFailureFactory;
-  },
-): EvalFinalResultData => {
-  if (outcome.status === 'completed') {
-    return completedResult(run, summary);
-  }
+const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFinalResultData => {
+  const { status } = outcome;
 
-  if (outcome.status === 'cancelled') {
-    return outcome.terminalFailure('cancelled', 'Eval run was cancelled.');
-  }
+  if (status === 'completed') return completedResult(facts);
 
-  if (outcome.timedOut) {
-    return outcome.terminalFailure('run_failed', 'Eval run deadline exceeded.');
-  }
+  const { run, summary, failingCases, terminalFailure } = facts;
+  const details = { run_id: run.run_id, status, summary, ...sampledCasesOf(run), ...failingCases };
 
-  return outcome.terminalFailure(
-    'run_failed',
-    'Eval run encountered an invocation, metric, persistence, or artifact error.',
+  return terminalFailure(
+    status === 'cancelled' ? 'cancelled' : 'run_failed',
+    failureMessage(summary, outcome),
+    details,
   );
 };
+
+/** Replaces a terminal result that could not be emitted, without the list that may have been why. */
+const undeliveredResult = ({
+  run,
+  summary,
+  failingCases,
+  terminalFailure,
+}: RunResultFacts): EvalFinalResultData =>
+  terminalFailure('run_failed', 'Eval terminal event emission failed.', {
+    run_id: run.run_id,
+    status: 'failed',
+    summary,
+    failing_cases: [],
+    omitted_failing_cases: failingCases.failing_cases.length + failingCases.omitted_failing_cases,
+  });
 
 /** Creates a contract-shaped result-only response for failures before orchestration starts. */
 const preOrchestrationFailure = <Payload, BaselineDiff>(
@@ -140,4 +185,10 @@ const preOrchestrationFailure = <Payload, BaselineDiff>(
     };
   });
 
-export { defaultTerminalFailure, preOrchestrationFailure, terminalResultFor };
+export {
+  defaultTerminalFailure,
+  preOrchestrationFailure,
+  terminalResultFor,
+  undeliveredResult,
+  type RunResultFacts,
+};

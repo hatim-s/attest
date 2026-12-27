@@ -38,7 +38,17 @@ A normal evaluated failure is a successful protocol result with a failing verdic
       "error_cases": 0,
       "metric_error_count": 0
     },
-    "verdict": "fail"
+    "verdict": "fail",
+    "failing_cases": [
+      {
+        "test_id": "smoke",
+        "case_id": "refund",
+        "verdict": "fail",
+        "metrics": [{ "name": "answer", "status": "evaluated", "score": 0, "pass": false }],
+        "reason": "answer failed: value at $.output did not equal the expected value"
+      }
+    ],
+    "omitted_failing_cases": 0
   },
   "warnings": []
 }
@@ -46,6 +56,47 @@ A normal evaluated failure is a successful protocol result with a failing verdic
 
 That document exits 1. Other exit-1 conditions may be `ok: false`, such as `project_invalid`.
 Therefore automation must inspect both `ok` and, for successful eval results, `result.verdict`.
+
+## Eval error at exit 4
+
+A run that executed but had a case error, a timeout or a failed write returns a failure envelope. Its
+`error.details` identifies the run and lists the cases that did not pass:
+
+```json
+{
+  "schema": "attest.cli-result",
+  "ok": false,
+  "command": "eval.run",
+  "error": {
+    "code": "run_failed",
+    "message": "1 of 3 cases errored.",
+    "retryable": true,
+    "details": {
+      "run_id": "<ulid>",
+      "status": "failed",
+      "summary": {
+        "total_cases": 3,
+        "passed_cases": 2,
+        "failed_cases": 0,
+        "error_cases": 1,
+        "metric_error_count": 1
+      },
+      "failing_cases": [
+        {
+          "test_id": "smoke",
+          "case_id": "refund",
+          "verdict": "error",
+          "metrics": [{ "name": "answer", "status": "error" }],
+          "reason": "nonzero_exit: CLI agent exited with code 1 (stderr: KeyError: 'boom')"
+        }
+      ],
+      "omitted_failing_cases": 0
+    }
+  }
+}
+```
+
+A failure before the run starts has no `run_id` in `error.details`.
 
 ## JSON and JSONL
 

@@ -87,7 +87,7 @@ const createEvalPersistenceAdapter = (
         caseId: payload.case_id,
         diagnostics: {},
         durationMs: record.normalized.duration_ms,
-        errorCode: record.normalized.outcome === 'cancelled' ? 'cancelled' : 'invalid_envelope',
+        errorCode: record.error.code,
         errorMessage: record.error.message,
         expectedMetrics: payload.metrics.map(({ metric }) => metric.id),
         outcome: record.normalized.outcome === 'cancelled' ? 'cancelled' : 'invocation_error',

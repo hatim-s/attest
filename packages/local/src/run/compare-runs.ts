@@ -5,6 +5,7 @@ import { diffRuns } from '@attest/core';
 
 import { PROJECT_STORE_PATH } from '../project/project-store-path.js';
 import { withReadonlyRunStoreFile } from '../commands/run-store/readonly-run-store.js';
+import { resolveRunId } from '../commands/run-store/resolve-run-id.js';
 import { withRunNotFound } from '../commands/run-store/run-not-found.js';
 import { LocalError } from '../errors/index.js';
 
@@ -25,7 +26,12 @@ const compareLocalRuns = Effect.fn('compareLocalRuns')(function* (
   const diff = yield* withRunNotFound(
     () =>
       withReadonlyRunStoreFile(storePath, (store) =>
-        diffRuns(store, options.baseRunId, options.candidateRunId),
+        Effect.gen(function* () {
+          const baseRunId = yield* resolveRunId(store, options.baseRunId);
+          const candidateRunId = yield* resolveRunId(store, options.candidateRunId);
+
+          return yield* diffRuns(store, baseRunId, candidateRunId);
+        }),
       ),
     (error) => new LocalError('resource_not_found', error.message, { cause: error }),
   );

@@ -32,6 +32,7 @@ import {
   type EvalSelectionOptions,
 } from './eval-selection-options.js';
 import { collectEvalEvents } from './eval-event-stream.js';
+import { executedRun, withRunDetails } from './executed-run.js';
 import { failedRunResult, renderHumanFinalResult } from './eval-output.js';
 import {
   createEvalCancelRequest,
@@ -121,8 +122,8 @@ const executeEvalRun = (
       argv: context.argv,
       project,
       signal,
-      terminalFailure: (code, message) =>
-        failedRunResult(serializeCliError(new AttestCliError(code, message))),
+      terminalFailure: (code, message, details) =>
+        failedRunResult(serializeCliError(new AttestCliError(code, message, { details }))),
       workingDirectory: context.workingDirectory,
     });
 
@@ -151,7 +152,10 @@ const executeEvalRun = (
       // A terminal infrastructure failure stays primary; pass/fail/cancel outcomes may still
       // become cleanup failures when the application closes its shared store.
       const primaryFailed = !final.data.result.ok && final.data.result.error.code !== 'cancelled';
-      const cleanupFailure = primaryFailed ? undefined : failure;
+
+      const cleanupFailure =
+        primaryFailed || failure === undefined ? undefined : withRunDetails(failure, events);
+
       publishTerminal(cleanupFailure);
       const result = cleanupFailure === undefined ? final.data : failedRunResult(cleanupFailure);
 
@@ -159,7 +163,7 @@ const executeEvalRun = (
 
       if (request.output === 'human') {
         if (!result.result.ok) context.io.error(renderCliError(result.result.error));
-        context.io.output(renderHumanFinalResult(result));
+        context.io.output(renderHumanFinalResult(result, executedRun(result, events)));
       }
 
       if (uploadNotice !== undefined) context.io.error(uploadNotice);

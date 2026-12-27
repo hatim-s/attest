@@ -1,0 +1,227 @@
+import { describe, expect, it } from 'vitest';
+import { CASE_REASON_LIMIT } from '@attest/contracts';
+
+import { caseReason } from '../case-reason.js';
+import { toFailingCaseList } from '../case-lists.js';
+import type { StoredMetricEvaluation } from '../types.js';
+
+const completed = (
+  metrics: StoredMetricEvaluation[],
+  expectedMetrics = metrics.map(({ metricName }) => metricName),
+) =>
+  caseReason({
+    outcome: 'completed',
+    response: { output: 'x' },
+    diagnostics: {},
+    expectedMetrics,
+    metrics,
+  });
+
+const crashed = (stderrExcerpt: string, errorMessage = 'CLI agent exited with code 1') =>
+  caseReason({
+    outcome: 'invocation_error',
+    errorCode: 'nonzero_exit',
+    errorMessage,
+    diagnostics: { stderrExcerpt },
+    expectedMetrics: ['answer'],
+    metrics: [
+      {
+        metricName: 'answer',
+        kind: 'assertion',
+        status: 'error',
+        error: { kind: 'skipped_no_output', message: 'No output.' },
+      },
+    ],
+  });
+
+describe('caseReason', () => {
+  it.each([
+    [
+      'Python',
+      'Traceback (most recent call last):\n  File "agent.py", line 3, in <module>\n    raise KeyError("boom")\nKeyError: \'boom\'\n',
+      "KeyError: 'boom'",
+    ],
+    [
+      'Node.js',
+      "file:///agent.js:1\nthrow new Error('boom')\n^\n\nError: boom\n    at file:///agent.js:1:7\n\nNode.js v24.14.1\n",
+      'Error: boom',
+    ],
+    ['colored', '\u001b[31mError: boom\u001b[0m\n\n', 'Error: boom'],
+  ])('names the error a %s crash printed', (_runtime, stderr, line) => {
+    expect(crashed(stderr)).toBe(`nonzero_exit: CLI agent exited with code 1 (stderr: ${line})`);
+  });
+
+  it('keeps the stderr line when the error message is long', () => {
+    const reason = crashed('Error: boom', 'm'.repeat(5000));
+
+    expect(reason).toContain('(stderr: Error: boom)');
+    expect(crashed('e'.repeat(5000), 'm'.repeat(5000))).toHaveLength(CASE_REASON_LIMIT);
+  });
+
+  it('names the error envelope of an agent that answered', () => {
+    expect(
+      caseReason({
+        outcome: 'completed',
+        response: { error: { message: 'no such order' } },
+        diagnostics: {},
+        expectedMetrics: ['answer'],
+        metrics: [],
+      }),
+    ).toBe('agent_error: no such order');
+  });
+
+  it('names a hook failure around a completed agent call', () => {
+    expect(
+      caseReason({
+        outcome: 'completed',
+        response: { output: 'x' },
+        diagnostics: { lifecycleError: 'after_agent hook failed' },
+        expectedMetrics: [],
+        metrics: [],
+      }),
+    ).toBe('lifecycle: after_agent hook failed');
+  });
+
+  it('prefers failed checks, then the rationale, then the score', () => {
+    const metric = { kind: 'assertion', status: 'evaluated', score: 0.5, pass: false } as const;
+
+    expect(
+      completed([
+        {
+          ...metric,
+          metricName: 'checks',
+          rationale: 'half passed',
+          details: { checks: [{ passed: true }, { passed: false, reason: 'missing name' }] },
+        },
+        { ...metric, metricName: 'judge', rationale: 'too long' },
+        { ...metric, metricName: 'bare' },
+        { ...metric, metricName: 'fine', pass: true },
+      ]),
+    ).toBe('checks failed: missing name; judge failed: too long; bare failed: scored 0.5');
+  });
+
+  it('puts metric errors and missing metrics before failed checks', () => {
+    expect(
+      completed(
+        [
+          { metricName: 'low', kind: 'judge', status: 'evaluated', score: 0, pass: false },
+          {
+            metricName: 'broken',
+            kind: 'exec',
+            status: 'error',
+            error: { kind: 'nonzero_exit', message: 'exited with code 2' },
+          },
+        ],
+        ['low', 'broken', 'absent'],
+      ),
+    ).toBe(
+      'broken error: nonzero_exit: exited with code 2; absent did not evaluate; low failed: scored 0',
+    );
+  });
+});
+
+describe('caseReason of a story', () => {
+  const failed = {
+    metricName: 'exact',
+    kind: 'assertion',
+    status: 'evaluated',
+    score: 0,
+    pass: false,
+    rationale: 'not equal',
+  } as const;
+
+  const turn = (turn_index: number, turn_id: string) => ({
+    turn_id,
+    turn_index,
+    artifacts: [],
+    startedAt: '2026-01-01T00:00:00.000Z',
+    durationMs: 1,
+  });
+
+  const passedTurn = { ...turn(0, 'first'), verdict: 'pass', output: 'a', metrics: [] } as const;
+
+  it('names the turn whose metric failed', () => {
+    expect(
+      caseReason({
+        outcome: 'completed',
+        response: { output: 'b' },
+        diagnostics: {
+          storyEvidence: [
+            passedTurn,
+            { ...turn(1, 'reason'), verdict: 'fail', output: 'b', metrics: [failed] },
+          ],
+        },
+        expectedMetrics: ['1:exact'],
+        metrics: [{ ...failed, metricName: '1:exact' }],
+      }),
+    ).toBe('turn "reason": exact failed: not equal');
+  });
+
+  it('names the turn that errored before an earlier turn that only failed', () => {
+    expect(
+      caseReason({
+        outcome: 'invocation_error',
+        errorCode: 'nonzero_exit',
+        errorMessage: 'exited with code 1',
+        diagnostics: {
+          stderrExcerpt: 'Error: boom',
+          storyEvidence: [
+            { ...passedTurn, verdict: 'fail', metrics: [failed] },
+            {
+              ...turn(1, 'reason'),
+              verdict: 'error',
+              error: { code: 'nonzero_exit', message: 'exited with code 1' },
+              metrics: [],
+            },
+          ],
+        },
+        expectedMetrics: ['0:exact'],
+        metrics: [{ ...failed, metricName: '0:exact' }],
+      }),
+    ).toBe(
+      'turn "reason": nonzero_exit: exited with code 1 (stderr: Error: boom); turn "first": exact failed: not equal',
+    );
+  });
+});
+
+describe('toFailingCaseList', () => {
+  const failing = (count: number, reason: string, metricCount = 0) =>
+    toFailingCaseList(
+      Array.from({ length: count }, (_, index) => ({
+        test_id: 't',
+        case_id: `c-${index}`,
+        verdict: 'fail',
+        metrics: Array.from({ length: metricCount }, (_unused, metric) => ({
+          name: `metric-${metric}`,
+          status: 'evaluated',
+          score: 0,
+          pass: false,
+        })),
+        reason,
+      })),
+    );
+
+  it('caps the count and says how many it left out', () => {
+    const list = failing(50, 'wrong');
+
+    expect(list.failing_cases.map(({ case_id }) => case_id).slice(0, 2)).toEqual(['c-0', 'c-1']);
+    expect(list.failing_cases).toHaveLength(20);
+    expect(list.omitted_failing_cases).toBe(30);
+  });
+
+  it('drops the scores before it drops a case', () => {
+    expect(failing(2, 'wrong', 3).failing_cases[0]?.metrics).toHaveLength(3);
+
+    const crowded = failing(20, 'wrong', 60);
+    expect(crowded).toMatchObject({ omitted_failing_cases: 0 });
+    expect(crowded.failing_cases[0]).not.toHaveProperty('metrics');
+  });
+
+  it('stays under half an event when reasons need several bytes per character', () => {
+    const list = failing(20, '界'.repeat(CASE_REASON_LIMIT));
+
+    expect(Buffer.byteLength(JSON.stringify(list.failing_cases))).toBeLessThan(8 * 1024 + 32);
+    expect(list.failing_cases.length + list.omitted_failing_cases).toBe(20);
+    expect(list.omitted_failing_cases).toBeGreaterThan(0);
+  });
+});

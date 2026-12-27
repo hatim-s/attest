@@ -154,40 +154,38 @@ it('keeps structured inputs intact and applies a metric override for just one tu
   ]);
 
   expect(run.exitCode).toBe(1);
-  const [completed] = completedCases(run.output);
-  const show = await runJson(root, ['show', 'run', completed!.data.run_id]);
+  const structured = await runJson(root, ['show', 'case', 'structured']);
+  const corrected = await runJson(root, ['show', 'case', 'writer-correction']);
 
-  expect(show.document).toMatchObject({
+  expect(structured.document).toMatchObject({
     result: {
       resource: {
-        stories: [
+        turns: [
+          { turn_id: 'first', metrics: [{ name: 'first' }, { name: 'second' }] },
           {
-            case_id: 'structured',
-            story_evidence: [
-              { metrics: [{ metricName: 'first' }, { metricName: 'second' }] },
-              {
-                input: { edit: 'paint' },
-                metrics: [{ metricName: 'first' }, { metricName: 'second' }],
-              },
-              {
-                input: 'Keep it',
-                metrics: [{ metricName: 'first' }],
-                generated: {
-                  writer: { agent_id: 'customer' },
-                  instructions: 'Keep it',
-                  status: 'completed',
-                },
-              },
-            ],
+            turn_id: 'paint',
+            input: { edit: 'paint' },
+            expected: 'private-1',
+            output: 'fixed',
+            metrics: [{ name: 'first' }, { name: 'second' }],
           },
           {
-            case_id: 'writer-correction',
-            story_evidence: [
-              { verdict: 'fail' },
-              { verdict: 'fail' },
-              { input: 'Keep it Restore size', verdict: 'pass' },
-            ],
+            turn_id: 'keep',
+            input: 'Keep it',
+            metrics: [{ name: 'first' }],
+            generated_by: { writer: { agent_id: 'customer' }, instructions: 'Keep it' },
           },
+        ],
+      },
+    },
+  });
+  expect(corrected.document).toMatchObject({
+    result: {
+      resource: {
+        turns: [
+          { verdict: 'fail' },
+          { verdict: 'fail' },
+          { input: 'Keep it Restore size', verdict: 'pass' },
         ],
       },
     },
@@ -214,7 +212,17 @@ it('stores a writer error on its turn while a concurrent story passes', async ()
       code: 'invalid_envelope',
       message: 'Turn writer customer failed for turn keep: Scripted writer outage',
     },
+    execution: { diagnostics: { stderrExcerpt: 'customer model is offline\n' } },
   });
+
+  const reason =
+    'turn "keep": invalid_envelope: Turn writer customer failed for turn keep: Scripted writer outage (stderr: customer model is offline)';
+
+  expect(failed?.reason?.startsWith(reason)).toBe(true);
+  const shown = await runCommand(root, ['show', 'case', 'writer-broken']);
+  expect(shown.output.join('\n')).toMatch(
+    /Turn 2 "keep": error.*\n {2}Written by agent customer from:\n {4}Keep it/u,
+  );
 });
 
 it('rejects a missing writer before dispatch and accepts the repair as a command request', async () => {

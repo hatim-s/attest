@@ -17,6 +17,10 @@ export {
   type MetricVerdictEvidence,
 } from './case-summary.js';
 
+export { caseReason, failedCheckReasons, type CaseReasonEvidence } from './case-reason.js';
+
+export { toFailingCaseList, toMetricOutcomes, toSampledCaseList } from './case-lists.js';
+
 export { type CacheKind, type CacheStore } from './cache.js';
 
 export { canonicalStringify, contentHash } from '../internal/canonical-json.js';
