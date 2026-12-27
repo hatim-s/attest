@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Result from 'effect/Result';
-import { ownOperation, metricFailure } from '../../internal/operation.js';
+import { ownOperation, metricFailure } from '../metrics/internal/operation.js';
 import type * as Schema from 'effect/Schema';
 import { parseWithSchema } from '@attest/contracts';
 import type { AnyTextAdapter } from '@tanstack/ai';
@@ -10,22 +10,22 @@ import type { OpenAIChatModel } from '@tanstack/ai-openai';
 
 import type { JsonValue } from '@attest/contracts';
 
-import {
-  AttestMetricError,
-  MetricOperationError,
-  type AttestMetricErrorCode,
-} from '../../errors.js';
-import { abortReasonOf, composeAbortSignal } from '../../internal/abort-signal.js';
-import type { JudgeCallOptions } from '../judge-client.js';
-import type { JudgeAttempt, JudgeRecord, JudgeUsage } from '../judge-outcome-schema.js';
+import { MetricOperationError } from '../metrics/errors.js';
+import { abortReasonOf, composeAbortSignal } from '../metrics/internal/abort-signal.js';
+import { ModelCallError, type ModelCallCode } from './model-call-error.js';
+import type { ModelAttempt, ModelRecord, ModelUsage } from './model-record.js';
 import {
   executeStructuredChat,
-  loadJudgeSdk,
+  loadModelSdk,
   structuredOutputSchema,
-  type JudgeAttemptObservation,
+  type ModelAttemptObservation,
   type StructuredChatExecutor,
 } from './structured-output.js';
-import { JUDGE_REQUEST_PARAMS, MAXIMUM_STRUCTURED_OUTPUT_ATTEMPTS } from '../rubric-prompt.js';
+import {
+  MODEL_REQUEST_PARAMS,
+  MAXIMUM_STRUCTURED_OUTPUT_ATTEMPTS,
+  type ModelCallOptions,
+} from './model-call-policy.js';
 
 /** Supplies optional explicit credentials while leaving undefined keys to provider environment detection. */
 type StructuredModelOptions = {
@@ -38,13 +38,13 @@ type StructuredModelOptions = {
 /** Represents the only provider prefixes supported by the installed TanStack adapter set. */
 type ParsedModel = { provider: 'anthropic' | 'openai'; model: string };
 
-/** Everything one scoring loop needs; the adapter is already bound to the parsed model. */
+/** Everything one model call needs; the adapter is already bound to the parsed model. */
 type ModelPrompt = { model: string; system: string; user: string };
 
 type ModelCall<S> = {
   prompt: ModelPrompt;
   responseSchema: S;
-  callOptions: JudgeCallOptions;
+  callOptions: ModelCallOptions;
 };
 
 type StructuredRequest<S> = ModelCall<S> & {
@@ -57,9 +57,9 @@ const parseModel = (qualifiedModel: string): ParsedModel => {
   const separatorIndex = qualifiedModel.indexOf('/');
 
   if (separatorIndex <= 0 || separatorIndex === qualifiedModel.length - 1) {
-    throw new AttestMetricError(
-      'judge_provider_error',
-      `Judge model "${qualifiedModel}" must use provider/model form, for example anthropic/claude-sonnet-5.`,
+    throw new ModelCallError(
+      'invalid_model',
+      `Model "${qualifiedModel}" must use provider/model form, for example anthropic/claude-sonnet-5.`,
     );
   }
 
@@ -67,9 +67,9 @@ const parseModel = (qualifiedModel: string): ParsedModel => {
   const model = qualifiedModel.slice(separatorIndex + 1);
 
   if (provider !== 'anthropic' && provider !== 'openai') {
-    throw new AttestMetricError(
-      'judge_provider_error',
-      `Judge provider "${provider}" is unsupported; configure an anthropic/* or openai/* model.`,
+    throw new ModelCallError(
+      'invalid_model',
+      `Provider "${provider}" is unsupported; configure an anthropic/* or openai/* model.`,
     );
   }
 
@@ -79,7 +79,7 @@ const parseModel = (qualifiedModel: string): ParsedModel => {
 /** Names the variable to set. The SDK's own message goes through a generic wrapper and is lost. */
 const requireApiKey = (name: 'ANTHROPIC_API_KEY' | 'OPENAI_API_KEY'): void => {
   if (process.env[name] === undefined || process.env[name] === '')
-    throw new AttestMetricError('judge_provider_error', `${name} is not set.`);
+    throw new ModelCallError('missing_credentials', `${name} is not set.`);
 };
 
 /**
@@ -93,7 +93,7 @@ const loadAdapterFactory = async (
   if (parsedModel.provider === 'anthropic') {
     const { anthropicText, createAnthropicChat } = await import('@tanstack/ai-anthropic');
 
-    // SDK model unions age faster than provider APIs; runtime provider failures retain their judge record.
+    // SDK model unions age faster than provider APIs; runtime provider failures retain their call record.
     // SAFETY: The provider prefix was validated above; the SDK sends this model identifier to Anthropic, which resolves supported identifiers at request time.
     const model = parsedModel.model as AnthropicChatModel;
 
@@ -120,8 +120,8 @@ const loadAdapterFactory = async (
 };
 
 /** Sums token usage across attempts, staying undefined when no attempt reported any. */
-const totalUsage = (attempts: readonly JudgeAttempt[]): JudgeUsage | undefined => {
-  let total: Required<JudgeUsage> | undefined;
+const totalUsage = (attempts: readonly ModelAttempt[]): ModelUsage | undefined => {
+  let total: Required<ModelUsage> | undefined;
 
   for (const { usage } of attempts) {
     if (usage === undefined) {
@@ -139,13 +139,13 @@ const totalUsage = (attempts: readonly JudgeAttempt[]): JudgeUsage | undefined =
 };
 
 /** Builds persisted call evidence without provider credentials or SDK-specific objects. */
-const buildJudgeRecord = (prompt: ModelPrompt, attempts: JudgeAttempt[]): JudgeRecord => {
+const buildModelRecord = (prompt: ModelPrompt, attempts: ModelAttempt[]): ModelRecord => {
   return {
     request: {
       model: prompt.model,
       system: prompt.system,
       user: prompt.user,
-      params: JUDGE_REQUEST_PARAMS,
+      params: MODEL_REQUEST_PARAMS,
     },
     rawResponse: attempts.at(-1)?.rawResponse ?? null,
     usage: totalUsage(attempts),
@@ -155,8 +155,8 @@ const buildJudgeRecord = (prompt: ModelPrompt, attempts: JudgeAttempt[]): JudgeR
 
 /** Appends one attempt, carrying token usage only when the provider reported it. */
 const recordAttempt = (
-  attempts: JudgeAttempt[],
-  observation: JudgeAttemptObservation,
+  attempts: ModelAttempt[],
+  observation: ModelAttemptObservation,
   rawResponse: JsonValue,
   error?: string,
 ): void => {
@@ -167,31 +167,31 @@ const recordAttempt = (
   attempts.push({ rawResponse, usage, error });
 };
 
-/** The terminal error for an aborted judge signal: caller cancellation, or the elapsed deadline. */
+/** The terminal error for an aborted model signal: caller cancellation, or the elapsed deadline. */
 const abortedFailure = (
   signal: AbortSignal,
   timeoutMs: number | undefined,
-): { code: AttestMetricErrorCode; message: string } =>
+): { code: ModelCallCode; message: string } =>
   abortReasonOf(signal) === 'cancelled'
-    ? { code: 'metric_cancelled', message: 'Judge request was cancelled.' }
-    : { code: 'judge_provider_error', message: `Judge request exceeded ${timeoutMs} ms.` };
+    ? { code: 'cancelled', message: 'request was cancelled.' }
+    : { code: 'timeout', message: `request exceeded ${timeoutMs} ms.` };
 
-/** Maps a failed attempt to its terminal error, or undefined when the metric contract allows a retry. */
+/** Maps a failed attempt to its terminal error, or undefined when the output contract allows a retry. */
 const classifyProviderFailure = (
   cause: Error,
   signal: AbortSignal,
   timeoutMs: number | undefined,
-): { code: AttestMetricErrorCode; message: string } | undefined => {
+): { code: ModelCallCode; message: string } | undefined => {
   if (signal.aborted) return abortedFailure(signal, timeoutMs);
 
-  if (cause instanceof AttestMetricError) {
-    // Already worded as a judge error, such as a failed SDK load, so it is not prefixed again.
-    return cause.code === 'judge_unparseable_response'
+  if (cause instanceof ModelCallError) {
+    // Already worded as a model error, such as a failed SDK load, so it is not prefixed again.
+    return cause.code === 'invalid_output'
       ? undefined
       : { code: cause.code, message: cause.message };
   }
 
-  return { code: 'judge_provider_error', message: `Judge provider call failed: ${cause.message}` };
+  return { code: 'provider_error', message: `provider call failed: ${cause.message}` };
 };
 
 /** Runs the structured chat, retrying malformed structured output exactly once. */
@@ -208,7 +208,7 @@ const callWithTanStack = <S extends Schema.ConstraintDecoder<unknown> & Schema.C
 
       const signal = composeAbortSignal(callOptions.signal, callOptions.timeoutMs, cancelled);
 
-      const attempts: JudgeAttempt[] = [];
+      const attempts: ModelAttempt[] = [];
 
       for (let attempt = 1; attempt <= MAXIMUM_STRUCTURED_OUTPUT_ATTEMPTS; attempt += 1) {
         // The caller can abort while the SDK loads or between attempts. Nothing is sent after that,
@@ -216,13 +216,15 @@ const callWithTanStack = <S extends Schema.ConstraintDecoder<unknown> & Schema.C
         if (signal.aborted) {
           const failure = abortedFailure(signal, callOptions.timeoutMs);
 
-          return yield* new AttestMetricError(failure.code, failure.message, {
-            cause: signal.reason,
-            details: buildJudgeRecord(prompt, attempts),
-          });
+          return yield* Effect.fail(
+            new ModelCallError(failure.code, failure.message, {
+              cause: signal.reason,
+              details: buildModelRecord(prompt, attempts),
+            }),
+          );
         }
 
-        const observation: JudgeAttemptObservation = {
+        const observation: ModelAttemptObservation = {
           inputTokens: 0,
           outputTokens: 0,
           usageObserved: false,
@@ -254,10 +256,12 @@ const callWithTanStack = <S extends Schema.ConstraintDecoder<unknown> & Schema.C
           const failure = classifyProviderFailure(cause, signal, callOptions.timeoutMs);
 
           if (failure !== undefined)
-            return yield* new AttestMetricError(failure.code, failure.message, {
-              cause: signal.aborted ? signal.reason : cause,
-              details: buildJudgeRecord(prompt, attempts),
-            });
+            return yield* Effect.fail(
+              new ModelCallError(failure.code, failure.message, {
+                cause: signal.aborted ? signal.reason : cause,
+                details: buildModelRecord(prompt, attempts),
+              }),
+            );
           continue;
         }
 
@@ -269,18 +273,16 @@ const callWithTanStack = <S extends Schema.ConstraintDecoder<unknown> & Schema.C
         if (verdict.ok) {
           recordAttempt(attempts, observation, rawEvidence);
 
-          return { verdict: verdict.value, record: buildJudgeRecord(prompt, attempts) };
+          return { verdict: verdict.value, record: buildModelRecord(prompt, attempts) };
         }
 
         recordAttempt(attempts, observation, rawEvidence, verdict.error.message);
       }
 
       return yield* Effect.fail(
-        new AttestMetricError(
-          'judge_unparseable_response',
-          'Judge response remained unparseable after one retry.',
-          { details: buildJudgeRecord(prompt, attempts) },
-        ),
+        new ModelCallError('invalid_output', 'response remained unparseable after one retry.', {
+          details: buildModelRecord(prompt, attempts),
+        }),
       );
     }),
   );
@@ -294,18 +296,18 @@ const callStructuredModel = <S extends Schema.ConstraintDecoder<unknown> & Schem
     const parsedModel = yield* Effect.try({
       try: () => parseModel(call.prompt.model),
       catch: (cause) =>
-        cause instanceof AttestMetricError
+        cause instanceof ModelCallError
           ? cause
           : new MetricOperationError({ reason: 'foreign', cause }),
     });
 
     // The call deadline excludes a cold SDK import.
-    const createAdapter = yield* loadJudgeSdk(() => loadAdapterFactory(parsedModel, options));
+    const createAdapter = yield* loadModelSdk(() => loadAdapterFactory(parsedModel, options));
 
     const adapter = yield* Effect.try({
       try: createAdapter,
       catch: (cause) =>
-        cause instanceof AttestMetricError
+        cause instanceof ModelCallError
           ? cause
           : new MetricOperationError({ reason: 'foreign', cause }),
     });

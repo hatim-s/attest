@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { ownOperation, withRelease } from '../../internal/operation.js';
+import { ownOperation, withRelease } from '../metrics/internal/operation.js';
 import {
   foreignMessage,
   parseWithSchema,
@@ -12,7 +12,8 @@ import type * as TanstackAi from '@tanstack/ai';
 import type { AnyTextAdapter, ChatMiddleware } from '@tanstack/ai';
 import * as Schema from 'effect/Schema';
 
-import { AttestMetricError, MetricOperationError } from '../../errors.js';
+import { MetricOperationError } from '../metrics/errors.js';
+import { ModelCallError } from './model-call-error.js';
 
 /** Adapts a strict output contract for both SDK validation and provider JSON Schema generation. */
 const structuredOutputSchema = <S extends Schema.ConstraintDecoder<unknown>>(schema: S) => {
@@ -55,7 +56,7 @@ const structuredOutputCompleteSchema = stripStruct({
 });
 
 /** Captures one provider attempt without conflating its evidence with an earlier structured-output retry. */
-type JudgeAttemptObservation = {
+type ModelAttemptObservation = {
   inputTokens: number;
   outputTokens: number;
   usageObserved: boolean;
@@ -68,7 +69,7 @@ type StructuredChatRequest = {
   system: string;
   user: string;
   signal: AbortSignal;
-  observation: JudgeAttemptObservation;
+  observation: ModelAttemptObservation;
   outputSchema: ReturnType<typeof structuredOutputSchema>;
 };
 
@@ -76,16 +77,16 @@ type StructuredChatRequest = {
 type StructuredChatExecutor = (request: StructuredChatRequest) => Effect.Effect<JsonValue, Error>;
 
 /**
- * Imports one judge SDK module on first use, so a run without a judge never pays for provider SDKs.
- * A module that fails to load ends only the judge call that needed it.
+ * Imports one provider SDK module on first use, so a run without a model call never pays for provider SDKs.
+ * A module that fails to load ends only the call that needed it.
  */
-const loadJudgeSdk = <A>(load: () => Promise<A>) =>
+const loadModelSdk = <A>(load: () => Promise<A>) =>
   Effect.tryPromise({
     try: load,
     catch: (cause) =>
-      new AttestMetricError(
-        'judge_provider_error',
-        `Judge SDK failed to load: ${foreignMessage(cause, 'unknown error')}`,
+      new ModelCallError(
+        'sdk_unavailable',
+        `SDK failed to load: ${foreignMessage(cause, 'unknown error')}`,
         { cause },
       ),
   });
@@ -98,26 +99,26 @@ const isUnparseableResponse = (sdk: typeof TanstackAi, cause: unknown): cause is
 
 /**
  * Calls the structured chat SDK and classifies its rejection at the call: unparseable output
- * becomes a retryable `judge_unparseable_response`, anything else a foreign operation failure.
+ * becomes a retryable `invalid_output`, anything else a foreign operation failure.
  */
 const callStructuredChat = <A>(
   evaluate: (sdk: typeof TanstackAi, signal: AbortSignal) => PromiseLike<A>,
 ) =>
   Effect.flatMap(
-    loadJudgeSdk(() => import('@tanstack/ai')),
+    loadModelSdk(() => import('@tanstack/ai')),
     (sdk) =>
       tryPromiseClassify(
         (signal) => evaluate(sdk, signal),
         (cause) =>
           isUnparseableResponse(sdk, cause)
-            ? new AttestMetricError('judge_unparseable_response', cause.message, { cause })
+            ? new ModelCallError('invalid_output', cause.message, { cause })
             : new MetricOperationError({ reason: 'foreign', cause }),
       ),
   );
 
 /** Captures one attempt's provider bytes and token deltas without exposing SDK objects to persistence. */
-const createRecordMiddleware = (observation: JudgeAttemptObservation): ChatMiddleware => ({
-  name: 'attest-judge-record',
+const createRecordMiddleware = (observation: ModelAttemptObservation): ChatMiddleware => ({
+  name: 'attest-model-record',
   onChunk: (_context, chunk) => {
     if (chunk.type !== 'CUSTOM') {
       return;
@@ -176,7 +177,7 @@ export {
   callStructuredChat,
   executeStructuredChat,
   structuredOutputSchema,
-  loadJudgeSdk,
-  type JudgeAttemptObservation,
+  loadModelSdk,
+  type ModelAttemptObservation,
   type StructuredChatExecutor,
 };

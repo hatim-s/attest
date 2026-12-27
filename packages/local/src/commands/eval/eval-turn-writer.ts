@@ -113,7 +113,9 @@ const generateTurn = Effect.fn('generateTurn')(function* (
   let output: JsonValue;
 
   if ('model' in writer) {
-    const result = yield* Effect.result(writeModelTurn(writer.model, input, { signal, timeoutMs }));
+    const result = yield* Effect.result(
+      writeModelTurn({ model: writer.model, input, signal, timeoutMs }),
+    );
 
     if (Result.isFailure(result)) return failure(result.failure.code, result.failure.message);
     output = result.success.output;

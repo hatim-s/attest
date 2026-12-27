@@ -134,6 +134,7 @@ manual recovery.
 
 For a generated story turn, the recorded invocation code describes the writer failure. Agent
 writers keep their transport error code. An error envelope, a malformed prompt or a blank
-string uses `invalid_envelope`. Model provider failures use `timeout` or `network`.
+string uses `invalid_envelope`. A missing model credential uses `spawn_failed`. Provider
+request failures use `timeout` or `network`.
 Look at the turn's `outcome: "writer_failed"` to identify a writer failure. Other stories continue
 and the run exits 4.

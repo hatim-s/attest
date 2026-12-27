@@ -8,9 +8,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { JudgeCallOptions, JudgeRequest } from '../judge-client.js';
 import {
   callStructuredChat,
-  loadJudgeSdk,
+  loadModelSdk,
   type StructuredChatExecutor,
-} from '../internal/structured-output.js';
+} from '../../../model-call/structured-output.js';
 import { createTanstackJudgeClient } from '../tanstack-judge-client.js';
 import { deferred } from '../../../_tests_/support/deferred.js';
 import { TestFailure } from '../../../_tests_/support/test-failure.js';
@@ -185,7 +185,7 @@ describe('createTanstackJudgeClient', () => {
 
   it('reports a failed SDK load once, as a provider error', async () => {
     const execute: StructuredChatExecutor = () =>
-      loadJudgeSdk(() => Promise.reject(new TestFailure({ message: 'module not found' })));
+      loadModelSdk(() => Promise.reject(new TestFailure({ message: 'module not found' })));
 
     await expect(Effect.runPromiseExit(score(execute)).then(valueFromExit)).rejects.toMatchObject({
       code: 'judge_provider_error',

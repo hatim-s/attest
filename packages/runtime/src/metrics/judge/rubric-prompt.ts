@@ -5,6 +5,7 @@ import * as Schema from 'effect/Schema';
 import type { JsonValue, Trace } from '@attest/contracts';
 import { canonicalStringify } from '@attest/core';
 
+import { MODEL_REQUEST_PARAMS as JUDGE_REQUEST_PARAMS } from '../../model-call/model-call-policy.js';
 import type { JudgeRequest } from './judge-client.js';
 
 const MAXIMUM_TRACE_SPANS = 50;
@@ -14,15 +15,6 @@ const MAXIMUM_TRACE_SPANS = 50;
  * Bump whenever either changes so stale verdicts cannot replay.
  */
 const JUDGE_PROMPT_VERSION = 3;
-
-const MAXIMUM_STRUCTURED_OUTPUT_ATTEMPTS = 2;
-
-/** Records the generation policy shared by cache keys and persisted judge requests. */
-const JUDGE_REQUEST_PARAMS = {
-  stream: false,
-  structuredOutput: true,
-  maximumAttempts: MAXIMUM_STRUCTURED_OUTPUT_ATTEMPTS,
-} as const satisfies Record<string, JsonValue>;
 
 /** Constrains the provider response while allowing every finite score. */
 const judgeResponseSchema = Schema.Struct({
@@ -91,6 +83,5 @@ export {
   JUDGE_PROMPT_VERSION,
   JUDGE_REQUEST_PARAMS,
   judgeResponseSchema,
-  MAXIMUM_STRUCTURED_OUTPUT_ATTEMPTS,
   summarizeTraceForJudge,
 };
