@@ -182,6 +182,38 @@ describe('JSONL bridge adapter', () => {
     await session.close();
   });
 
+  it('restarts a serial bridge after an oversized line without retrying that request', async () => {
+    const configured = agent();
+
+    const session = await startJsonlBridgeAgent(
+      {
+        ...configured,
+        transport: { ...configured.transport, concurrency: 'serial' },
+        limits: { event_bytes: 512 },
+      },
+      {
+        cwd: process.cwd(),
+        env: { PATH: process.env.PATH ?? '' },
+        terminationGraceMs: 50,
+      },
+    );
+
+    try {
+      const [oversized, next] = await Promise.all([
+        session.invoke(request('oversized', { value: 'x'.repeat(4_096) })),
+        session.invoke(request('next', { value: 'small' })),
+      ]);
+
+      expect(oversized).toMatchObject({
+        status: 'invocation_error',
+        error: { code: 'output_cap_exceeded' },
+      });
+      expect(next).toMatchObject({ status: 'ok', raw: { output: { value: 'small' } } });
+    } finally {
+      await session.close();
+    }
+  });
+
   it('derives a bounded correlation id from a valid unbounded case id', async () => {
     const session = await startJsonlBridgeAgent(agent(), {
       cwd: process.cwd(),

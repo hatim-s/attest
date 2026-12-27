@@ -87,6 +87,12 @@ Only one transport selector may be supplied to `agent add`:
 | WebSocket | `--websocket-url` | Plain `ws://` or `wss://` text JSON; per-case or per-run lifecycle. |
 | Callback | `--callback-trigger-url` | External POST or PUT trigger; callback receiver accepts a later completion. |
 
+If a JSONL bridge emits a line over its byte limit, Attest fails the affected
+requests and closes that process. Later cases start a fresh bridge once cleanup
+is confirmed. A multiplexed bridge can have several requests in flight when
+this happens. Attest fails those requests because it cannot safely match the
+oversized line to a request or replay work the process may have performed.
+
 The callback flags also set the fetch templates and the receiver:
 
 ```sh
