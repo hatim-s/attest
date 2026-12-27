@@ -30,6 +30,8 @@ type ExecuteStoryOptions = {
   runId: string;
   payload: ResolvedEvalCaseInput;
   turns: NonNullable<TestCase['story']>['turns'];
+  /** Values bound to the turn writer. Turns recorded before it first runs must hide them too. */
+  writerSecrets: readonly string[];
   runTurn: (
     current: ResolvedEvalCaseInput,
     story: Story,
@@ -82,6 +84,7 @@ const executeStory = Effect.fn('executeStory')(function* ({
   runId,
   payload,
   turns,
+  writerSecrets,
   runTurn,
   writeTurn,
 }: ExecuteStoryOptions): Effect.fn.Return<EvalCaseRunnerResult, Error> {
@@ -94,7 +97,7 @@ const executeStory = Effect.fn('executeStory')(function* ({
   const started = performance.now();
   const startedAt = new Date().toISOString();
   let corrections: StoryCorrection[] = [];
-  let secrets: readonly string[] = [];
+  let secrets = writerSecrets;
 
   for (let turnIndex = 0; ; turnIndex++) {
     const followup = turns[turnIndex - 1];
@@ -159,10 +162,15 @@ const executeStory = Effect.fn('executeStory')(function* ({
           ? { ...story, corrections }
           : story;
 
-      const current =
-        followup === undefined
-          ? first
-          : { ...first, input: effectiveInput, expected: followup.expected };
+      let current: TestCase = { ...first, input: effectiveInput };
+
+      // A follow-up never inherits the first turn's expectation. Absent stays absent, because the
+      // case is parsed as strict JSON and an explicit undefined is not JSON.
+      if (followup !== undefined) {
+        current = Struct.omit(current, ['expected']);
+
+        if (followup.expected !== undefined) current = { ...current, expected: followup.expected };
+      }
 
       result = yield* runTurn(
         { ...payload, case: current, metrics: turnMetrics },
