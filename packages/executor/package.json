@@ -7,19 +7,19 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     },
     "./invoke": {
       "types": "./dist/invoke.d.ts",
-      "import": "./dist/invoke.js"
+      "default": "./dist/invoke.js"
     },
     "./http": {
       "types": "./dist/http.d.ts",
-      "import": "./dist/http.js"
+      "default": "./dist/http.js"
     },
     "./lifecycle": {
       "types": "./dist/lifecycle.d.ts",
-      "import": "./dist/lifecycle.js"
+      "default": "./dist/lifecycle.js"
     }
   },
   "dependencies": {

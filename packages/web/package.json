@@ -5,7 +5,7 @@
   "exports": {
     "./embedded": {
       "types": "./dist/embedded-dashboard.d.ts",
-      "import": "./dist/embedded-dashboard.js"
+      "default": "./dist/embedded-dashboard.js"
     }
   },
   "scripts": {
