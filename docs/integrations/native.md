@@ -235,7 +235,9 @@ See [Agent transport failures](../reference/errors.md#agent-transport-failures) 
 ## Connect a Promise handler
 
 Install `@attest/client` in the agent's Node project. A command owns stdout for its reply, so
-`runAgent` sends handler logs and other stdout writes to stderr.
+`runAgent` sends handler logs and other stdout writes to stderr. It exits the process once the reply
+is flushed, even if a timer or connection pool is still open. Finish any required writes and
+await any required cleanup before returning from the handler.
 
 `agent.mjs`
 

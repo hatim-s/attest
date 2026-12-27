@@ -73,7 +73,7 @@ const respond = async (
   }
 };
 
-/** Owns stdout for a one-shot CLI agent and sends handler logs to stderr. */
+/** Owns stdout for a one-shot CLI agent and exits after flushing its reply. */
 const runAgent = async (handler: Handler): Promise<void> => {
   const writeReply = process.stdout.write.bind(process.stdout);
   process.stdout.write = process.stderr.write.bind(process.stderr);
@@ -83,18 +83,26 @@ const runAgent = async (handler: Handler): Promise<void> => {
   process.once('SIGINT', cancel);
   process.once('SIGTERM', cancel);
 
+  let reply: string;
+  let code = 0;
+
   try {
     const request = await readInvocation(process.stdin);
-    const reply = await respond(request, handler, controller.signal);
-    writeReply(`${reply}\n`);
-    process.exitCode = 0;
+
+    reply = await respond(request, handler, controller.signal);
   } catch (cause) {
-    writeReply(`${JSON.stringify(errorEnvelope(cause))}\n`);
-    process.exitCode = 1;
+    reply = JSON.stringify(errorEnvelope(cause));
+    code = 1;
   } finally {
     process.off('SIGINT', cancel);
     process.off('SIGTERM', cancel);
   }
+
+  const written = await new Promise<boolean>((resolve) => {
+    writeReply(`${reply}\n`, (error) => resolve(error === undefined || error === null));
+  });
+
+  process.exit(written ? code : 1);
 };
 
 /** Answers one native HTTP POST and aborts the handler when the caller disconnects. */

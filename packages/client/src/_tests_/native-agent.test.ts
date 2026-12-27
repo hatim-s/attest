@@ -12,7 +12,7 @@ const input = {
   input: 'hello',
 };
 
-it('keeps a noisy handler out of the CLI envelope', async () => {
+it('flushes the CLI envelope and exits even when a noisy handler leaves a handle open', async () => {
   const moduleUrl = new URL('../../dist/node.js', import.meta.url).href;
 
   const entry = `
@@ -20,11 +20,14 @@ it('keeps a noisy handler out of the CLI envelope', async () => {
     await runAgent(async (input) => {
       console.log('noisy console');
       process.stdout.write('noisy write\\n');
+      setInterval(() => {}, 60_000);
       return { output: input };
     });
   `;
 
-  const result = promisify(execFile)(process.execPath, ['--input-type=module', '-e', entry]);
+  const result = promisify(execFile)(process.execPath, ['--input-type=module', '-e', entry], {
+    timeout: 8_000,
+  });
 
   result.child.stdin?.end(JSON.stringify(input));
   const { stdout, stderr } = await result;
@@ -32,7 +35,7 @@ it('keeps a noisy handler out of the CLI envelope', async () => {
   expect(stdout.trim()).toBe(JSON.stringify({ protocol: AGENT_PROTOCOL, output: 'hello' }));
   expect(stderr).toContain('noisy console');
   expect(stderr).toContain('noisy write');
-});
+}, 12_000);
 
 it('answers later HTTP invocations after a rejected handler call', async () => {
   const server = await serveAgent({
