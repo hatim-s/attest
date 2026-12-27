@@ -8,8 +8,9 @@ import { getEnvironmentCleanupCause, type CaseEnvironment } from '@attest/execut
 import { abortReasonOf, composeAbortSignal } from './internal/abort-signal.js';
 import {
   abortedMetricError,
-  appendStderr,
+  createStderrHead,
   definedEnvironment,
+  stderrDetails,
   type CommandMetricTransport,
   type MetricTransportOutcome,
 } from './internal/metric-transport.js';
@@ -24,6 +25,14 @@ const REQUEST_PATH = 'attest/metric-request.json';
 
 /** Quotes one argument for `sh`; inside single quotes only `'` itself needs escaping. */
 const quote = (argument: string): string => `'${argument.replaceAll("'", `'\\''`)}'`;
+
+/** Bounds stderr an environment returned as one string, like the stderr of a host command. */
+const environmentStderr = (stderr: string, secrets: readonly string[] | undefined) => {
+  const head = createStderrHead();
+  head.append(Buffer.from(stderr));
+
+  return stderrDetails(head, secrets);
+};
 
 /** Selects a metric failure only after confirming the environment has no cleanup receipt. */
 const environmentMetricFailure = <E>(cause: Cause.Cause<E>) =>
@@ -63,7 +72,7 @@ const createEnvironmentMetricTransport = (environment: CaseEnvironment): Command
               error: {
                 code: 'exec_spawn_failed' as const,
                 message: 'Could not prepare the metric sandbox workspace.',
-                details: { stderr: appendStderr('', Buffer.from(prepared.stderr)) },
+                details: environmentStderr(prepared.stderr, options.secrets),
               },
             };
           }
@@ -99,10 +108,7 @@ const createEnvironmentMetricTransport = (environment: CaseEnvironment): Command
               error: {
                 code: 'exec_nonzero_exit' as const,
                 message: `Metric command exited with code ${result.exitCode}.`,
-                details:
-                  result.stderr.length === 0
-                    ? undefined
-                    : { stderr: appendStderr('', Buffer.from(result.stderr)) },
+                details: environmentStderr(result.stderr, options.secrets),
               },
             };
           }

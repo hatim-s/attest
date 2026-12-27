@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { invokeAgent } from '../invoke.js';
 import { invokeCliAgent } from '../cli-invoker.js';
+import { markCut } from '../internal/cut-text.js';
 import type { NativeAgentTarget } from '../types.js';
 import type { InvocationAttempt, InvokeOptions } from '../types.js';
 
@@ -235,7 +236,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
 
       expect(attempt.error.code).toBe('timeout');
       expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
-      const processId = parseStderrProcessId(attempt.diagnostics.stderrExcerpt);
+      const processId = parseStderrProcessId(attempt.diagnostics.stderrExcerpt?.text);
       await expectHeartbeatStopped(heartbeatFile);
       expect(await waitForMissingProcessError(processId)).toMatchObject({ code: 'ESRCH' });
     });
@@ -282,7 +283,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
       );
 
       const elapsedMs = performance.now() - startedAt;
-      const processId = parseStderrProcessId(attempt.diagnostics.stderrExcerpt);
+      const processId = parseStderrProcessId(attempt.diagnostics.stderrExcerpt?.text);
 
       expect(attempt.error.code).toBe('timeout');
       expect(attempt.diagnostics.unreapedProcessIds).toBeUndefined();
@@ -376,7 +377,7 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
       status: 'ok',
       raw: { protocol: request.protocol, output: 'ok:cli-fixture' },
     });
-    expect(attempt.diagnostics.stderrExcerpt).toContain('fixture stderr noise 50');
+    expect(attempt.diagnostics.stderrExcerpt?.text).toContain('fixture stderr noise 50');
   });
 
   it('reports the canonical non-zero exit code before parsing its valid envelope', async () => {
@@ -417,7 +418,8 @@ describe('invokeCliAgent', { timeout: TEST_TIMEOUT_MS }, () => {
   it('decodes a 4096-byte stderr tail on a UTF-8 code-point boundary', async () => {
     const program = `process.stderr.write('€'.repeat(2000)); process.stdout.write(JSON.stringify({ protocol: '${request.protocol}', output: 'ok' }));`;
     const attempt = await runCliAgent(createInlineTarget(program), request, createOptions());
-    const stderrExcerpt = attempt.diagnostics.stderrExcerpt ?? '';
+    const tail = attempt.diagnostics.stderrExcerpt;
+    const stderrExcerpt = tail === undefined ? '' : markCut(tail);
 
     expect(attempt.status).toBe('ok');
     expect(stderrExcerpt).not.toContain('\uFFFD');

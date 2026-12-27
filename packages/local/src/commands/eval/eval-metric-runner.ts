@@ -31,7 +31,7 @@ import {
 } from '@attest/contracts';
 import { type CacheStore, type StoredMetricEvaluation } from '@attest/core';
 import type { HttpAgentResource } from '@attest/executor';
-import type { CaseEnvironment } from '@attest/executor/invoke';
+import { redactSecretJson, type CaseEnvironment } from '@attest/executor/invoke';
 import { loadExecutorAdapters } from '../../internal/executor-adapters.js';
 import {
   buildMetricRequest,
@@ -50,16 +50,9 @@ import { assertSafeEnvironment } from '../shared/process-credentials.js';
 import { LocalError } from '../../errors/index.js';
 import { anchoredCall, openAnchored, type AnchoredEntry } from '../../internal/open-anchored.js';
 import { resolveContainedPath } from '../../project/project-path.js';
-import {
-  redactJudgeContext,
-  redactMetricEvaluation,
-  redactProbeValue,
-} from '../agent/adapter/evidence-redaction.js';
-import {
-  providerCredentials,
-  resolveHttpSecrets,
-  resolveProcessEnvironment,
-} from '../agent/adapter/metric-secrets.js';
+import { redactJudgeRecord, redactMetricEvaluation } from '../agent/adapter/evidence-redaction.js';
+import { resolveHttpSecrets, resolveProcessEnvironment } from '../agent/adapter/metric-secrets.js';
+import { providerCredentials } from '../agent/adapter/provider-credentials.js';
 import type { ResolvedEvalCaseInput } from './eval-resolver.js';
 import { evaluateInLanes } from './metric-lanes.js';
 
@@ -75,20 +68,19 @@ const createJudgeCache = (cacheStore: CacheStore, secrets: readonly string[]): J
       if (entry === undefined) return undefined;
       const parsed = parseWithSchema(judgeOutcomeSchema, entry);
 
-      if (!parsed.ok)
-        return yield* Effect.fail(
-          new LocalError(
-            'metric_infrastructure_failed',
-            'Cached judge outcome did not match its contract.',
-            { cause: parsed.error },
-          ),
-        );
-
-      return parsed.value;
+      // The cache only saves provider calls, so an entry it cannot read costs one more call.
+      return parsed.ok ? parsed.value : undefined;
     }),
   set: (key, entry) =>
     Effect.gen(function* () {
-      return yield* cacheStore.put('judge', key, redactProbeValue(entry, secrets));
+      return yield* cacheStore.put(
+        'judge',
+        key,
+        redactJudgeRecord(
+          parseWithSchemaSync(Schema.Json, JSON.parse(JSON.stringify(entry))),
+          secrets,
+        ),
+      );
     }),
 });
 
@@ -209,6 +201,8 @@ type EvaluateMetricResourceOptions = {
   environment?: CaseEnvironment;
   id: string;
   projectRoot: string;
+  /** Values of the case to hide in stderr, beside the metric's own secrets. */
+  secrets?: readonly string[];
   signal?: AbortSignal;
 };
 
@@ -223,6 +217,7 @@ const evaluateMetricResource = ({
   environment,
   id,
   projectRoot,
+  secrets: caseSecrets = [],
   signal,
 }: EvaluateMetricResourceOptions): Effect.Effect<MetricRun, Error> =>
   Effect.gen(function* () {
@@ -248,6 +243,7 @@ const evaluateMetricResource = ({
           exec: {
             commandTransport: createEnvironmentMetricTransport(environment),
             env: variables,
+            secrets: [...caseSecrets, ...secrets],
             timeoutMs: definition.timeout_ms,
           },
           signal,
@@ -272,7 +268,15 @@ const evaluateMetricResource = ({
               const evaluation = yield* evaluateOne(
                 { name: id, type: 'exec', command: [...definition.argv] },
                 context,
-                { exec: { cwd: directory.path, env, timeoutMs: definition.timeout_ms }, signal },
+                {
+                  exec: {
+                    cwd: directory.path,
+                    env,
+                    secrets: [...caseSecrets, ...secrets],
+                    timeoutMs: definition.timeout_ms,
+                  },
+                  signal,
+                },
               );
 
               return { evaluation, secrets };
@@ -546,11 +550,11 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
                 rubric: definition.rubric,
                 threshold: threshold ?? definition.threshold,
               },
-              // The cache key comes from this copy, so it does not depend on a bound value either.
-              redactJudgeContext(context, boundSecrets),
+              context,
               {
                 cache: judgeCacheFor([...agentSecrets, ...credentials]),
                 judgeClient: judgeClientFor(),
+                redactPrompt: (value) => redactSecretJson(value, boundSecrets),
                 signal,
               },
             );
@@ -563,6 +567,7 @@ const createEvalMetricEvaluator = (projectRoot: string, cacheStore: CacheStore) 
               environment,
               id: metric.id,
               projectRoot,
+              secrets: agentSecrets,
               signal,
             });
           }

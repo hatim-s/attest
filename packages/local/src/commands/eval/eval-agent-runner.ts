@@ -10,11 +10,9 @@ import {
   isAgentErrorResponse,
   type AgentRequest,
   type EvalRun,
-  type TurnWriterInput,
 } from '@attest/contracts';
 import type { CacheStore } from '@attest/core';
 import type { invokeVercelSandboxAgent } from '@attest/executor';
-import { redactTransportText } from '@attest/executor/invoke';
 import {
   EvalCaseStageError,
   type CaseExecution,
@@ -29,7 +27,6 @@ import { LocalError } from '../../errors/index.js';
 import {
   redactAgentRequest,
   redactInvocation,
-  redactSecretText,
   sensitiveFieldValues,
 } from '../agent/adapter/evidence-redaction.js';
 import { caseExecutionFrom, createEvalAgentInvocation } from './eval-agent-invocation.js';
@@ -73,23 +70,6 @@ const appendLifecycleFailure = (
     metrics: [...result.metrics],
   };
 };
-
-/** Copies a turn writer's input for a model, whose prompt goes to a provider. */
-const redactWriterInput = (
-  input: TurnWriterInput,
-  secrets: readonly string[],
-): TurnWriterInput => ({
-  instructions: redactTransportText(input.instructions, secrets),
-  turns: input.turns.map((turn) => ({
-    ...turn,
-    input: redactSecretText(turn.input, secrets),
-    output: redactSecretText(turn.output, secrets),
-  })),
-  corrections: input.corrections.map((correction) => ({
-    ...correction,
-    instruction: redactTransportText(correction.instruction, secrets),
-  })),
-});
 
 /** Builds the engine runner that reuses per-run transports and evaluates current metrics per completed case. */
 const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
@@ -282,7 +262,8 @@ const createEvalCaseRunner = Effect.fn('createEvalCaseRunner')(function* (
                     writer,
                     request: { run_id: runId, case_id: payload.case_id },
                     turnId,
-                    input: 'model' in writer ? redactWriterInput(input, [...boundSecrets]) : input,
+                    input,
+                    boundSecrets: [...boundSecrets],
                     timeoutMs: payload.attempt_timeout_ms,
                     signal,
                     secrets,

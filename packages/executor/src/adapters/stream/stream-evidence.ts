@@ -6,7 +6,7 @@ import {
   DEFAULT_IDLE_MS,
   DEFAULT_TOTAL_EVIDENCE_BYTES,
 } from '../../internal/agent-defaults.js';
-import { redactEventEvidence, redactTransportText } from '../http/redaction.js';
+import { redactEventEvidence, redactTransportText } from '../../internal/redaction.js';
 import type { StreamAgentResource } from './stream-adapter.js';
 
 /** Resolved stream limits; each bounds one way a peer could grow memory or stall forever. */

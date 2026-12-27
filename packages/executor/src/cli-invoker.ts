@@ -16,7 +16,8 @@ import { join } from 'node:path';
 
 import { AgentInvocationError, abortedError } from './errors.js';
 import { DEFAULT_TERMINATION_GRACE_MS } from './internal/agent-defaults.js';
-import { BoundedTail } from './internal/bounded-tail.js';
+import { BoundedTail } from './internal/bounded-text.js';
+import { decodeHead, type CutText } from './internal/cut-text.js';
 import { startTimer } from './internal/elapsed.js';
 import { createFailedAttempt } from './internal/failed-attempt.js';
 import {
@@ -54,7 +55,7 @@ type InvocationCapture = {
   terminal: Deferred.Deferred<TerminalEvent>;
   firstStdout: Deferred.Deferred<void>;
   readRawExcerpt: (forceTruncated?: boolean) => RawExcerpt;
-  readStderrExcerpt: () => string | undefined;
+  readStderrExcerpt: () => CutText | undefined;
   readStdout: () => string;
 };
 
@@ -73,12 +74,10 @@ const createStdoutExcerpt = (
   payloadHash: Hash,
   forceTruncated: boolean,
 ): RawExcerpt => {
-  const evidence = Buffer.concat(evidenceChunks, evidenceByteCount).toString('utf8');
-
-  const truncated =
-    forceTruncated ||
-    payloadByteCount > evidenceByteCount ||
-    evidence.length > RAW_EXCERPT_CHARACTERS;
+  const bytes = Buffer.concat(evidenceChunks, evidenceByteCount);
+  const cut = forceTruncated || payloadByteCount > evidenceByteCount;
+  const evidence = cut ? decodeHead(bytes) : bytes.toString('utf8');
+  const truncated = cut || evidence.length > RAW_EXCERPT_CHARACTERS;
 
   const rawExcerpt = createRawExcerpt(evidence);
 
@@ -177,7 +176,7 @@ const captureInvocation = (child: ChildProcess, options: CaptureOptions): Invoca
     readStdout: () => Buffer.concat(stdoutChunks, stdoutBytes).toString('utf8'),
     readRawExcerpt: (forceTruncated = false) =>
       createStdoutExcerpt(evidenceChunks, stdoutBytes, evidenceBytes, payloadHash, forceTruncated),
-    readStderrExcerpt: () => stderrTail.text(),
+    readStderrExcerpt: () => stderrTail.read(),
   };
 };
 
@@ -253,7 +252,7 @@ const resolveCliEnvironment = Effect.fn('cli.resolveEnvironment')(function* (
 });
 
 const describeProcessExit = (
-  stderrExcerpt: string | undefined,
+  stderrExcerpt: CutText | undefined,
   unreapedProcessIds: readonly number[],
   exitCode: number | undefined,
 ): InvocationDiagnostics => {

@@ -13,6 +13,7 @@ import { loadJsonSchemaCompiler } from './internal/json-schema-check.js';
 import type { JudgeClient } from './judge/judge-client.js';
 import type { JudgeCache } from './judge/judge-cache.js';
 import { evaluateJudgeMetric } from './judge/judge-metric.js';
+import type { RedactPromptValue } from './judge/redact-prompt.js';
 import {
   evaluatedMetric,
   metricError,
@@ -27,6 +28,8 @@ type EvaluateMetricsOptions = {
   judgeClient?: JudgeClient;
   judgeTimeoutMs?: number;
   cache?: JudgeCache;
+  /** Removes values from a judge prompt that its provider must not get. */
+  redactPrompt?: RedactPromptValue;
   signal?: AbortSignal;
 };
 
@@ -83,6 +86,7 @@ const evaluateMetric = (
       cache: options.cache,
       timeoutMs: options.judgeTimeoutMs,
       signal: options.signal,
+      redact: options.redactPrompt,
     });
   });
 

@@ -8,6 +8,7 @@ import { realpath } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 
 import type { AgentResource, Argv } from '@attest/contracts';
+import { boundSecretValues } from '@attest/executor/invoke';
 
 import { LocalError } from '../../../errors/index.js';
 import { isProjectPath } from '../../../project/project-path.js';
@@ -49,13 +50,13 @@ const addRedactedRequestValues = (
   const redactedHeaders = new Set(agent.redaction?.headers?.map((name) => name.toLowerCase()));
 
   for (const [name, value] of Object.entries(resolved.headers)) {
-    if (redactedHeaders.has(name.toLowerCase())) resolved.secrets.push(value);
+    if (redactedHeaders.has(name.toLowerCase())) resolved.secrets.push(...boundSecretValues(value));
   }
 
   for (const name of agent.redaction?.query ?? []) {
     const value = resolved.query[name];
 
-    if (value !== undefined) resolved.secrets.push(value);
+    if (value !== undefined) resolved.secrets.push(...boundSecretValues(value));
   }
 };
 
@@ -78,7 +79,7 @@ const redactedArgvValues = Effect.fn('redactedArgvValues')(function* (
       );
     }
 
-    values.push(value);
+    values.push(...boundSecretValues(value));
   }
 
   return values;

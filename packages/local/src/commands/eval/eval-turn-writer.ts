@@ -12,12 +12,15 @@ import {
 import type { StoredStoryTurn } from '@attest/core';
 import {
   AgentInvocationError,
+  redactSecretJson,
   redactTransportText,
+  toStoredDiagnostics,
   type InvocationResult,
 } from '@attest/executor/invoke';
-import { writeModelTurn } from '@attest/runtime';
+import { writeModelTurn, type CaseExecution } from '@attest/runtime';
 
 import { redactInvocation } from '../agent/adapter/evidence-redaction.js';
+import { providerCredentials } from '../agent/adapter/provider-credentials.js';
 import { recoverOrdinary } from '../agent/adapter/lifecycle-cause.js';
 import { resolveNativeAgent } from '../agent/adapter/resolve-native-agent.js';
 import type { createEvalAgentInvocation } from './eval-agent-invocation.js';
@@ -30,7 +33,7 @@ type WriterResult = {
   secrets: readonly string[];
 } & (
   | { output: JsonValue }
-  | { error: AgentInvocationError; evidence: Pick<InvocationResult, 'attempts' | 'diagnostics'> }
+  | { error: AgentInvocationError; evidence: Pick<CaseExecution, 'attempts' | 'diagnostics'> }
 );
 
 type WriterOptions = {
@@ -40,6 +43,8 @@ type WriterOptions = {
   input: TurnWriterInput;
   timeoutMs: number;
   signal: AbortSignal;
+  /** Values bound to the case's agents. A model writer's provider must not get them. */
+  boundSecrets: readonly string[];
   secrets: readonly string[];
   sandboxArtifactSegment: string;
   workerDirectory?: string;
@@ -52,11 +57,7 @@ type WriterOptions = {
 const resolveWriterSecrets = (writer: WriterOptions['writer'] | undefined, projectRoot: string) => {
   if (writer === undefined) return Effect.succeed<readonly string[]>([]);
 
-  if ('model' in writer) {
-    const keys = [process.env.ANTHROPIC_API_KEY, process.env.OPENAI_API_KEY];
-
-    return Effect.succeed<readonly string[]>(keys.flatMap((key) => key || []));
-  }
+  if ('model' in writer) return Effect.succeed<readonly string[]>(providerCredentials());
 
   return recoverOrdinary(
     Effect.map(
@@ -100,7 +101,7 @@ const generateTurn = Effect.fn('generateTurn')(function* (
     return {
       generated: evidence('failed'),
       secrets,
-      evidence: { attempts, diagnostics },
+      evidence: { attempts, diagnostics: toStoredDiagnostics(diagnostics) },
       error: new AgentInvocationError(
         code,
         redactTransportText(
@@ -114,7 +115,13 @@ const generateTurn = Effect.fn('generateTurn')(function* (
   let output: JsonValue;
 
   if ('model' in writer) {
-    const result = yield* Effect.result(writeModelTurn(writer.model, input, { signal, timeoutMs }));
+    const result = yield* Effect.result(
+      writeModelTurn(writer.model, input, {
+        redact: (value) => redactSecretJson(value, options.boundSecrets),
+        signal,
+        timeoutMs,
+      }),
+    );
 
     if (Result.isFailure(result)) return failure(result.failure.code, result.failure.message);
     output = result.success.output;

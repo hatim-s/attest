@@ -19,11 +19,7 @@ export {
   type ProcessCleanup,
 } from './internal/process-tree.js';
 
-export {
-  invokeMappedHttpAgent,
-  redactTransportText,
-  type HttpAgentResource,
-} from './adapters/http/index.js';
+export { invokeMappedHttpAgent, type HttpAgentResource } from './adapters/http/index.js';
 
 export {
   ProcessCleanupError,
@@ -44,6 +40,8 @@ export {
   type CallbackAgentResource,
   type CompletionReceiver,
 } from './adapters/callback/index.js';
+
+export { redactTransportText } from './internal/redaction.js';
 
 export { enforceArtifactLimits } from './internal/artifact-limits.js';
 

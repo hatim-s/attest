@@ -32,6 +32,8 @@ type ExecMetricOptions = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   outputCapBytes?: number;
+  /** Values to hide in the stderr of a failed command. */
+  secrets?: readonly string[];
   signal?: AbortSignal;
   timeoutMs?: number;
 };

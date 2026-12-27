@@ -20,11 +20,11 @@ import {
   type MetricResource,
 } from '@attest/contracts';
 import { type CacheStore } from '@attest/core';
-import { type CaseExecution, type ResolvedEvalCase } from '@attest/runtime';
+import { writeModelTurn, type CaseExecution, type ResolvedEvalCase } from '@attest/runtime';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import * as Schema from 'effect/Schema';
 
-import { REDACTED } from '../../../internal/redaction.js';
+import { REDACTED, redactSecretJson } from '@attest/executor/invoke';
 import { openTestStore as openStore, run as executeB2 } from '../../../store/_tests_/b1-fixture.js';
 import { createEvalCaseRunner } from '../eval-agent-runner.js';
 import { createEvalMetricEvaluator } from '../eval-metric-runner.js';
@@ -420,6 +420,82 @@ test('a value bound to the agent reaches local metrics but not the judge provide
   } finally {
     await store.close();
   }
+});
+
+test.each(['user', 'model', 'system', 'score'])(
+  'a judge verdict stays cached when a bound value is the ordinary word %s',
+  async (bound) => {
+    const provider = await startJudgeProvider();
+    vi.stubEnv('SCORING_AGENT_KEY', bound);
+    const root = await createRoot('unused');
+    await writeFile(join(root, 'leaky.mjs'), LEAKY_AGENT);
+    const store = await openStore(join(root, 'runs.db'));
+    const resolvedCase = leakyCase(tokenCase([JUDGE_METRIC]));
+
+    const judgeOnce = async (runId: string) => {
+      const runner = await acquireNative(
+        createEvalCaseRunner(root, store.cache, await readRun(resolvedCase)),
+      );
+
+      const { metrics } = await runNative(
+        runner.executeCase(runId, resolvedCase, new AbortController().signal, { workerIndex: 0 }),
+      );
+
+      return metrics[0];
+    };
+
+    try {
+      expect(await judgeOnce('first')).toMatchObject({
+        pass: true,
+        judgeIo: { cache: 'miss' },
+      });
+      expect(await judgeOnce('second')).toMatchObject({ pass: true, judgeIo: { cache: 'hit' } });
+      expect(provider.requests).toHaveLength(1);
+      expect(provider.requests[0]).toContain('key is [REDACTED]');
+    } finally {
+      await store.close();
+    }
+  },
+);
+
+test('a cached verdict that no longer fits its contract costs one more call', async () => {
+  const provider = await startJudgeProvider();
+  const root = await createRoot('ok');
+  const resolvedCase = tokenCase([JUDGE_METRIC]);
+  const run = await readRun(resolvedCase);
+  const damaged: CacheStore = { ...emptyCache, get: () => Effect.succeed({ '[REDACTED]': 1 }) };
+  const runner = await acquireNative(createEvalCaseRunner(root, damaged, run));
+
+  const { metrics } = await runNative(
+    runner.executeCase('run', resolvedCase, new AbortController().signal, { workerIndex: 0 }),
+  );
+
+  expect(metrics).toMatchObject([{ pass: true, judgeIo: { cache: 'miss' } }]);
+  expect(provider.requests).toHaveLength(1);
+});
+
+test('a turn writer prompt hides a bound value in a field redaction has no name for', async () => {
+  const bound = 'sk-fake-bound-7777';
+  const provider = await startJudgeProvider(() => JSON.stringify({ input: 'and then?' }));
+
+  // Fields that a later version adds, as they would arrive from the runner.
+  const input = {
+    instructions: 'Ask a follow-up.',
+    turns: [{ turn_id: 'first', input: 'hi', output: 'hello', added_later: bound }],
+    corrections: [],
+    memory: { note: bound },
+  };
+
+  await runNative(
+    writeModelTurn('openai/gpt-5', input, {
+      redact: (value) => redactSecretJson(value, [bound]),
+    }).pipe(Effect.orDie),
+  );
+
+  expect(provider.requests).toHaveLength(1);
+  expect(provider.requests[0]).toContain('added_later');
+  expect(provider.requests[0]).toContain('memory');
+  expect(provider.requests[0]).not.toContain(bound);
 });
 
 test('a provider key that the provider repeats in an error is hidden', async () => {

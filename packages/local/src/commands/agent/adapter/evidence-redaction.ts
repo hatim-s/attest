@@ -1,6 +1,7 @@
 import {
   isJsonArray,
   isJsonObject,
+  isNumber,
   isString,
   type AgentErrorResponse,
   type AgentRequest,
@@ -14,12 +15,17 @@ import {
 import type { StoredAttempt, StoredMetricEvaluation } from '@attest/core';
 import {
   AgentInvocationError,
+  REDACTED,
+  redactCutText,
+  redactName,
+  redactNames,
+  redactNumber,
   redactTransportText,
+  toStoredDiagnostics,
   type InvocationResult,
 } from '@attest/executor/invoke';
-import type { MetricContext } from '@attest/runtime';
 
-import { REDACTED, isSensitiveFieldName } from '../../../internal/redaction.js';
+import { isSensitiveFieldName } from '../../../internal/redaction.js';
 
 type Draft<T> = { -readonly [Field in keyof T]: T[Field] };
 
@@ -64,38 +70,12 @@ const EVENT_FIELDS = new Set(['name', 'time', 'attributes']);
 
 const STATUS_FIELDS = new Set(['code', 'message']);
 
-/** Redacts a name an agent chose, keeping it readable when it only contains a very short secret. */
-const redactName = (name: string, secrets: readonly string[]): string =>
-  redactTransportText(name, secrets, { name: true });
-
-/**
- * Redacts names that must stay distinct, such as object keys and span ids. Two names that redact
- * to the same text get a counter, so neither entry overwrites the other.
- */
-const redactNames = (
-  names: readonly string[],
-  secrets: readonly string[],
-): ReadonlyMap<string, string> => {
-  const redacted = new Map(names.map((name) => [name, redactName(name, secrets)]));
-  // Unchanged names keep their text, so a counter must never pick one of them.
-  const taken = new Set(names.filter((name) => redacted.get(name) === name));
-
-  for (const [name, text] of redacted) {
-    if (text === name) continue;
-    let unique = text;
-
-    for (let count = 2; taken.has(unique); count += 1) unique = `${text} (${count})`;
-    taken.add(unique);
-    redacted.set(name, unique);
-  }
-
-  return redacted;
-};
-
 /** Redacts JSON payload values and sensitive named fields without claiming their original type. */
 // BOUNDARY: Agent extensions and probe output are untrusted; recursively sanitize them to finite JSON values and redact secrets before reporting.
 const redactProbeValue = (value: unknown, secrets: readonly string[]): JsonValue => {
-  if (value === null || typeof value === 'boolean' || typeof value === 'number') return value;
+  if (value === null || typeof value === 'boolean') return value;
+
+  if (typeof value === 'number') return redactNumber(value, secrets);
 
   if (typeof value === 'string') return redactTransportText(value, secrets);
 
@@ -153,7 +133,9 @@ const redactAttributes = (
         ? REDACTED
         : isString(value)
           ? redactTransportText(value, secrets)
-          : value,
+          : isNumber(value)
+            ? redactNumber(value, secrets)
+            : value,
     ]),
   );
 };
@@ -299,7 +281,7 @@ const redactInvocationDiagnostics = (
   const redacted: InvocationResult['diagnostics'] = {};
 
   if (diagnostics.stderrExcerpt !== undefined)
-    redacted.stderrExcerpt = redactTransportText(diagnostics.stderrExcerpt, secrets);
+    redacted.stderrExcerpt = redactCutText(diagnostics.stderrExcerpt, secrets);
 
   if (diagnostics.sandboxError !== undefined)
     redacted.sandboxError = redactTransportText(diagnostics.sandboxError, secrets);
@@ -320,7 +302,7 @@ const redactInvocationDiagnostics = (
   if (diagnostics.remoteJobId !== undefined)
     redacted.remoteJobId = isString(diagnostics.remoteJobId)
       ? redactName(diagnostics.remoteJobId, secrets)
-      : diagnostics.remoteJobId;
+      : redactNumber(diagnostics.remoteJobId, secrets);
 
   if (diagnostics.unreapedProcessIds !== undefined)
     redacted.unreapedProcessIds = [...diagnostics.unreapedProcessIds];
@@ -341,7 +323,8 @@ const redactWarnings = (
 
 const redactRawExcerpt = (excerpt: RawExcerpt, secrets: readonly string[]): RawExcerpt => {
   const redacted: Draft<RawExcerpt> = {
-    text: redactTransportText(excerpt.text, secrets, { cutEnd: excerpt.truncated }),
+    text: redactCutText({ text: excerpt.text, cut: excerpt.truncated ? 'end' : undefined }, secrets)
+      .text,
     truncated: excerpt.truncated,
   };
 
@@ -443,15 +426,10 @@ const redactInvocation = (
   return { ...terminal, attempts };
 };
 
-/** Converts an invocation attempt into its durable, schema-safe redacted projection. */
-const redactStoredAttempt = (
-  attempt: InvocationResult['attempts'][number],
-  secrets: readonly string[],
-): StoredAttempt => {
-  const redacted = redactAttempt(attempt, secrets);
-
+/** Converts a redacted attempt into its durable, schema-safe projection. */
+const toStoredAttempt = (redacted: InvocationResult['attempts'][number]): StoredAttempt => {
   const common: Draft<StoredAttemptCommon> = {
-    diagnostics: redacted.diagnostics,
+    diagnostics: toStoredDiagnostics(redacted.diagnostics),
     durationMs: redacted.durationMs,
     warnings: redacted.warnings,
   };
@@ -466,60 +444,6 @@ const redactStoredAttempt = (
         errorCode: redacted.error.code,
         errorMessage: redacted.error.message,
       };
-};
-
-/**
- * Replaces secret values in JSON text and keys but keeps fields that only have a sensitive name.
- * A model must still see `{ "token": "ok" }` to judge it; it never needs a bound credential.
- */
-const redactSecretText = (value: JsonValue, secrets: readonly string[]): JsonValue => {
-  if (isString(value)) return redactTransportText(value, secrets);
-
-  if (isJsonArray(value)) return value.map((item) => redactSecretText(item, secrets));
-
-  if (!isJsonObject(value)) return value;
-  const names = redactNames(Object.keys(value), secrets);
-
-  return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [
-      names.get(key) ?? REDACTED,
-      redactSecretText(item, secrets),
-    ]),
-  );
-};
-
-/** Copies a metric context for a judge, whose prompt goes to a model provider. */
-const redactJudgeContext = (context: MetricContext, secrets: readonly string[]): MetricContext => {
-  const caseDefinition: Draft<MetricContext['caseDefinition']> = {
-    ...context.caseDefinition,
-    input: redactSecretText(context.caseDefinition.input, secrets),
-  };
-
-  if (caseDefinition.expected !== undefined)
-    caseDefinition.expected = redactSecretText(caseDefinition.expected, secrets);
-
-  const { execution } = context;
-  const trace = execution.trace === null ? null : redactTrace(execution.trace, secrets);
-
-  if (execution.outcome !== 'completed')
-    return { caseDefinition, execution: { ...execution, trace } };
-
-  return {
-    caseDefinition,
-    execution: {
-      ...execution,
-      output: redactSecretText(execution.output, secrets),
-      story: execution.story && {
-        ...execution.story,
-        turns: execution.story.turns.map((turn) => ({
-          ...turn,
-          input: redactSecretText(turn.input, secrets),
-          output: redactSecretText(turn.output, secrets),
-        })),
-      },
-      trace,
-    },
-  };
 };
 
 /** Lists every string and number below one JSON value. */
@@ -548,6 +472,28 @@ const sensitiveFieldValues = (value: JsonValue): string[] => {
 };
 
 /**
+ * Redacts the text in a judge record and keeps the record's own field names. A bound value such as
+ * `score` or `user` matches one of them, and a renamed field no longer fits the cached record. What
+ * the provider answered has names of its own, so it is redacted like any other payload.
+ */
+const redactJudgeRecord = (record: JsonValue, secrets: readonly string[]): JsonValue => {
+  if (isString(record)) return redactTransportText(record, secrets);
+
+  if (isJsonArray(record)) return record.map((entry) => redactJudgeRecord(entry, secrets));
+
+  if (!isJsonObject(record)) return record;
+
+  return Object.fromEntries(
+    Object.entries(record).map(([field, value]) => [
+      field,
+      field === 'rawResponse'
+        ? redactProbeValue(value, secrets)
+        : redactJudgeRecord(value, secrets),
+    ]),
+  );
+};
+
+/**
  * Redacts metric evidence while preserving identities and discriminants used by persistence.
  * Metrics score unredacted output and can echo it, so sensitive field names are redacted even
  * when no secret values are configured.
@@ -564,7 +510,7 @@ const redactMetricEvaluation = (
     details:
       evaluation.details === undefined ? undefined : redactProbeValue(evaluation.details, secrets),
     judgeIo:
-      evaluation.judgeIo === undefined ? undefined : redactProbeValue(evaluation.judgeIo, secrets),
+      evaluation.judgeIo === undefined ? undefined : redactJudgeRecord(evaluation.judgeIo, secrets),
   };
 
   if (evaluation.status === 'error') {
@@ -585,13 +531,11 @@ export {
   redactAgentRequest,
   redactAgentResponse,
   redactInvocation,
-  redactInvocationDiagnostics,
-  redactJudgeContext,
+  redactJudgeRecord,
   redactMetricEvaluation,
   redactProbeValue,
-  redactSecretText,
-  redactStoredAttempt,
   redactTrace,
   redactWarnings,
   sensitiveFieldValues,
+  toStoredAttempt,
 };

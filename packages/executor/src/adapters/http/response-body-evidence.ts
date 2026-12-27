@@ -1,15 +1,16 @@
 import { createHash } from 'node:crypto';
 import type { RawExcerpt } from '@attest/contracts';
+import { decodeHead } from '../../internal/cut-text.js';
 import { appendEvidencePrefix, createRawExcerpt } from '../../internal/raw-excerpt.js';
-import { redactTransportText } from './redaction.js';
+import { redactCutText } from '../../internal/redaction.js';
 
 /** Collects bytes up to the cap and retains excerpt evidence from the chunk that crosses it. */
 const createResponseBodyCollector = (capBytes: number, secrets: readonly string[]) => {
   const chunks: Uint8Array[] = [];
   let bytes = 0;
 
-  const excerpt = (text: string, cutEnd = false): RawExcerpt =>
-    createRawExcerpt(redactTransportText(text, secrets, { cutEnd }));
+  const excerpt = (text: string, cut?: 'end'): RawExcerpt =>
+    createRawExcerpt(redactCutText({ text, cut }, secrets).text);
 
   /** Returns truncated evidence once the response crosses its cap. */
   const append = (chunk: Uint8Array): RawExcerpt | undefined => {
@@ -29,7 +30,7 @@ const createResponseBodyCollector = (capBytes: number, secrets: readonly string[
       prefixBytes = appendEvidencePrefix(prefix, prefixBytes, chunk);
 
       return {
-        ...excerpt(Buffer.concat(prefix, prefixBytes).toString('utf8'), true),
+        ...excerpt(decodeHead(Buffer.concat(prefix, prefixBytes)), 'end'),
         truncated: true,
         sha256: hash.update(chunk).digest('hex'),
       };

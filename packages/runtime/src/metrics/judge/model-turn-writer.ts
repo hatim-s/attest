@@ -4,6 +4,7 @@ import type { InvocationErrorCode, TurnWriterInput } from '@attest/contracts';
 import { canonicalStringify } from '@attest/core';
 import { AttestMetricError } from '../errors.js';
 import type { JudgeCallOptions } from './judge-client.js';
+import { redactPromptDocument, type RedactPromptValue } from './redact-prompt.js';
 import { callStructuredModel } from './internal/structured-model.js';
 
 const responseSchema = Schema.Struct({ input: Schema.String });
@@ -17,12 +18,16 @@ const WRITER_SYSTEM_PROMPT = [
 ].join('\n\n');
 
 /** Calls the configured model once per generated turn, without consulting the judge cache. */
-const writeModelTurn = (model: string, input: TurnWriterInput, callOptions: JudgeCallOptions) =>
+const writeModelTurn = (
+  model: string,
+  input: TurnWriterInput,
+  { redact, ...callOptions }: JudgeCallOptions & { redact?: RedactPromptValue },
+) =>
   callStructuredModel({
     prompt: {
       model,
       system: WRITER_SYSTEM_PROMPT,
-      user: canonicalStringify(input),
+      user: canonicalStringify(redactPromptDocument(input, redact)),
     },
     responseSchema,
     callOptions,

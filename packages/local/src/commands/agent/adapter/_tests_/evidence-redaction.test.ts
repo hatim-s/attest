@@ -86,7 +86,7 @@ describe('redactAgentRequest', () => {
         warnings: [warning],
       },
       diagnostics: {
-        stderrExcerpt: 'secret-value',
+        stderrExcerpt: { text: 'secret-value', cut: undefined },
         httpStatus: 200,
         remoteJobId: 'ok',
         sandboxError: 'secret-value',
@@ -112,7 +112,7 @@ describe('redactAgentRequest', () => {
 
     expect(redacted.status).toBe('ok');
     expect(redacted.diagnostics).toEqual({
-      stderrExcerpt: '[REDACTED]',
+      stderrExcerpt: { text: '[REDACTED]', cut: undefined },
       httpStatus: 200,
       remoteJobId: '[REDACTED]',
       sandboxError: '[REDACTED]',
@@ -340,6 +340,64 @@ describe('names an agent chooses', () => {
     expect(redacted.spans[0]?.attributes).toEqual({ '[REDACTED]': 1, '[REDACTED] (2)': 2 });
     expect(redacted.spans[1]?.parent_span_id).toBe(redacted.spans[0]?.span_id);
     expect(JSON.stringify(redacted)).not.toContain('fake');
+  });
+});
+
+describe('numbers', () => {
+  it('hides a number that spells a bound value of 8 or more characters', () => {
+    const pin = 12345678;
+    const time = '2026-09-19T10:00:00.000Z';
+
+    const attempt: InvocationResult['attempts'][number] = {
+      status: 'ok',
+      raw: { pin, near: 123456789, short: 4711 },
+      report: {
+        ok: true,
+        value: {
+          protocol: AGENT_PROTOCOL,
+          output: [pin],
+          trace: {
+            schema: TRACE_SCHEMA_ID,
+            trace_id: 't',
+            spans: [
+              {
+                span_id: 's',
+                parent_span_id: null,
+                name: 's',
+                kind: 'tool',
+                start_time: time,
+                end_time: time,
+                status: { code: 'ok' },
+                attributes: { seen: pin, count: 4711 },
+              },
+            ],
+          },
+        },
+        warnings: [],
+      },
+      diagnostics: { remoteJobId: pin },
+      durationMs: pin,
+      warnings: [],
+    };
+
+    const { attempts } = redactInvocation({ ...attempt, attempts: [attempt] }, [
+      '12345678',
+      '4711',
+    ]);
+
+    expect(attempts).toMatchObject([
+      {
+        raw: { pin: '[REDACTED]', near: 123456789, short: 4711 },
+        report: {
+          value: {
+            output: ['[REDACTED]'],
+            trace: { spans: [{ attributes: { seen: '[REDACTED]', count: 4711 } }] },
+          },
+        },
+        diagnostics: { remoteJobId: '[REDACTED]' },
+        durationMs: pin,
+      },
+    ]);
   });
 });
 

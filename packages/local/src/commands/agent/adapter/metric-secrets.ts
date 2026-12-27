@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, resolve } from 'node:path';
 import type { SecretReference } from '@attest/contracts';
+import { boundSecretValues } from '@attest/executor/invoke';
 import { LocalError } from '../../../errors/index.js';
 import { anchoredCall, openAnchored } from '../../../internal/open-anchored.js';
 import { isLiteralTemplateValue } from '../../../internal/template-value.js';
@@ -126,7 +127,7 @@ const resolveProcessEnvironment = (
 
       const value = yield* readSecretReference(authored, projectRoot);
       variables[name] = value;
-      secrets.push(value);
+      secrets.push(...boundSecretValues(value));
     }
 
     return { env: { ...createBaseEnvironment(), ...variables }, variables, secrets };
@@ -160,8 +161,9 @@ const resolveHttpSecrets = (
             continue;
           }
 
-          resolved[name] = yield* readSecretReference(value, projectRoot);
-          secrets.push(resolved[name]);
+          const secret = yield* readSecretReference(value, projectRoot);
+          resolved[name] = secret;
+          secrets.push(...boundSecretValues(secret));
         }
 
         return resolved;
@@ -174,21 +176,4 @@ const resolveHttpSecrets = (
     return { headers, query, secrets };
   });
 
-/** Variables the Anthropic and OpenAI SDKs read a credential from when a judge calls a provider. */
-const PROVIDER_CREDENTIAL_VARIABLES = [
-  'ANTHROPIC_API_KEY',
-  'ANTHROPIC_AUTH_TOKEN',
-  'OPENAI_API_KEY',
-  'OPENAI_ADMIN_KEY',
-] as const;
-
-/** Lists the provider credentials that are set. A provider error can repeat the key it rejected. */
-const providerCredentials = (): string[] =>
-  PROVIDER_CREDENTIAL_VARIABLES.flatMap((name) => process.env[name] || []);
-
-export {
-  createBaseEnvironment,
-  providerCredentials,
-  resolveHttpSecrets,
-  resolveProcessEnvironment,
-};
+export { createBaseEnvironment, resolveHttpSecrets, resolveProcessEnvironment };

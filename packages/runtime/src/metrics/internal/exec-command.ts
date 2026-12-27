@@ -9,8 +9,9 @@ import type { CommandMetricDefinition } from '../metric-definitions.js';
 import { abortReasonOf, composeAbortSignal } from './abort-signal.js';
 import {
   abortedMetricError,
-  appendStderr,
+  createStderrHead,
   definedEnvironment,
+  stderrDetails,
   type MetricTransportOptions,
   type MetricTransportOutcome,
 } from './metric-transport.js';
@@ -43,7 +44,7 @@ const runCommand = (
 
       const chunks: Buffer[] = [];
       let bytes = 0;
-      let stderr = '';
+      const stderr = createStderrHead();
       let closed = false;
 
       const abort = () => {
@@ -76,7 +77,7 @@ const runCommand = (
       };
 
       const onStderr = (chunk: Buffer) => {
-        stderr = appendStderr(stderr, chunk);
+        stderr.append(chunk);
       };
 
       const onClose = (code: number | null) => {
@@ -91,7 +92,7 @@ const runCommand = (
                   error: {
                     code: 'exec_nonzero_exit',
                     message: `Metric command exited with code ${code ?? 'unknown'}.`,
-                    details: stderr.length === 0 ? undefined : { stderr },
+                    details: stderrDetails(stderr, options.secrets),
                   },
                 },
           ),

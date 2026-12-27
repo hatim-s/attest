@@ -1,6 +1,6 @@
 import type * as Effect from 'effect/Effect';
 import type { MetricRequest } from '@attest/contracts';
-import { STDERR_CUT_END } from '@attest/executor/invoke';
+import { BoundedHead, markCut, redactCutText } from '@attest/executor/invoke';
 
 import type { MetricErrorInfo } from '../metric-evaluation.js';
 import type { CommandMetricDefinition } from '../metric-definitions.js';
@@ -11,6 +11,8 @@ type MetricTransportOptions = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   outputCapBytes: number;
+  /** Values to hide in stderr. Only its reader knows where the cap cut it. */
+  secrets?: readonly string[];
   signal?: AbortSignal;
   timeoutMs: number;
 };
@@ -30,18 +32,17 @@ type CommandMetricTransport = (
 
 const MAXIMUM_STDERR_BYTES = 4 * 1024;
 
-/**
- * Appends only the remaining stderr capacity so a single chunk cannot bypass the cap. The first
- * dropped byte adds the shared cut marker, which redaction needs to find a half-kept secret.
- */
-const appendStderr = (value: string, chunk: Buffer): string => {
-  const remainingBytes = MAXIMUM_STDERR_BYTES - Buffer.byteLength(value);
+/** Collects the first stderr bytes of a metric command. */
+const createStderrHead = (): BoundedHead => new BoundedHead(MAXIMUM_STDERR_BYTES);
 
-  // Only the marker makes a value longer than the cap, so a marked value never grows again.
-  if (remainingBytes < 0 || chunk.length === 0) return value;
-  const kept = `${value}${chunk.subarray(0, remainingBytes).toString()}`;
+/** Builds the stderr evidence of a failed command, or undefined when it wrote none. */
+const stderrDetails = (
+  head: BoundedHead,
+  secrets: readonly string[] = [],
+): { stderr: string } | undefined => {
+  const stderr = head.read();
 
-  return chunk.length > remainingBytes ? `${kept}${STDERR_CUT_END}` : kept;
+  return stderr === undefined ? undefined : { stderr: markCut(redactCutText(stderr, secrets)) };
 };
 
 /** Drops unset variables because spawners and case environments take a plain string record. */
@@ -58,8 +59,9 @@ const abortedMetricError = (reason: AbortReason, timeoutMs: number): MetricError
 
 export {
   abortedMetricError,
-  appendStderr,
+  createStderrHead,
   definedEnvironment,
+  stderrDetails,
   type MetricTransportOptions,
   type MetricTransportOutcome,
   type CommandMetricTransport,

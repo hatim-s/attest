@@ -14,7 +14,8 @@ import {
   listDescendantProcesses,
   type ProcessIdentity,
 } from '../../internal/process-tree.js';
-import { STDERR_CUT_END } from '../../internal/stderr-cut.js';
+import { BoundedHead } from '../../internal/bounded-text.js';
+import type { CutText } from '../../internal/cut-text.js';
 
 type ManagedChildOptions = {
   argv: readonly [string, ...string[]];
@@ -29,9 +30,7 @@ type ProcessExit = { code: number | null; signal: NodeJS.Signals | null };
 class ManagedChild {
   private readonly child: ChildProcessWithoutNullStreams;
   readonly exit = Deferred.makeUnsafe<ProcessExit>();
-  private readonly stderrChunks: Buffer[] = [];
-  private stderrBytes = 0;
-  private stderrTruncated = false;
+  private readonly stderrHead: BoundedHead;
   private descendants: ProcessIdentity[] = [];
   private observationsAvailable = true;
 
@@ -39,17 +38,8 @@ class ManagedChild {
     this.child = child;
     // A late EPIPE after an interrupted drain wait must not escape as an uncaught event.
     child.stdin.on('error', () => undefined);
-    this.child.stderr.on('data', (chunk: Buffer) => {
-      const remaining = Math.max(0, stderrCapBytes - this.stderrBytes);
-
-      if (remaining > 0) {
-        const retained = chunk.subarray(0, remaining);
-        this.stderrChunks.push(retained);
-        this.stderrBytes += retained.byteLength;
-      }
-
-      if (chunk.byteLength > remaining) this.stderrTruncated = true;
-    });
+    this.stderrHead = new BoundedHead(stderrCapBytes);
+    this.child.stderr.on('data', (chunk: Buffer) => this.stderrHead.append(chunk));
     child.once('close', (code, signal) =>
       Deferred.doneUnsafe(this.exit, Effect.succeed({ code, signal })),
     );
@@ -206,12 +196,9 @@ class ManagedChild {
     this.descendants = [...retained.values()];
   });
 
-  /** Returns bounded stderr text; callers redact runtime secrets before persistence. */
-  stderrExcerpt(): string | undefined {
-    if (this.stderrBytes === 0) return undefined;
-    const suffix = this.stderrTruncated ? STDERR_CUT_END : '';
-
-    return `${Buffer.concat(this.stderrChunks, this.stderrBytes).toString('utf8')}${suffix}`;
+  /** Returns the first stderr text; callers redact runtime secrets before persistence. */
+  stderrExcerpt(): CutText | undefined {
+    return this.stderrHead.read();
   }
 
   /** Applies TERM/grace/KILL to the owned group and verifies known descendants. */

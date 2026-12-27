@@ -16,13 +16,12 @@ import {
 import { AgentInvocationError, abortedError } from '../../errors.js';
 import { startTimer } from '../../internal/elapsed.js';
 import { createFailedAttempt } from '../../internal/failed-attempt.js';
-import { parseJson } from '../../internal/json-value.js';
 import { extractRemoteError } from '../../internal/remote-error.js';
 import { retryBackoffDelay } from '../../internal/retry-backoff.js';
 import type { InvocationAttempt } from '../../types.js';
 import type { HttpClientPolicy, HttpJsonResponse, HttpJsonTransport } from './http-client.js';
 import type { MaterializedHttpRequest } from './request-template.js';
-import { redactTransportText } from './redaction.js';
+import { redactSecretJson, redactTransportText } from '../../internal/redaction.js';
 import { parseRetryAfter } from './retry-after.js';
 import type { HttpAgentResource } from './mapped-http-adapter.js';
 
@@ -44,10 +43,6 @@ type ExchangeContext = {
 };
 
 const REMOTE_ERROR_FALLBACK = 'The mapped HTTP agent reported an error.';
-
-/** Redacts secret representations from extracted JSON before it becomes persisted evidence. */
-const redactExtractedJson = (value: JsonValue, secrets: readonly string[]): JsonValue =>
-  parseJson(redactTransportText(JSON.stringify(value), secrets));
 
 /** Extracts an optional provider correlation id without accepting structured secret-bearing data. */
 const extractRemoteJobId = (
@@ -95,7 +90,7 @@ const extractAgentResponse = (
       };
     }
 
-    if (trace !== undefined) response.trace = redactExtractedJson(trace, secrets);
+    if (trace !== undefined) response.trace = redactSecretJson(trace, secrets);
 
     return response;
   }
@@ -111,7 +106,7 @@ const extractAgentResponse = (
 
   const response: AgentResponseCandidate = { protocol: AGENT_PROTOCOL, output: result };
 
-  if (trace !== undefined) response.trace = redactExtractedJson(trace, secrets);
+  if (trace !== undefined) response.trace = redactSecretJson(trace, secrets);
 
   return response;
 };

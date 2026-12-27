@@ -13,9 +13,22 @@ export {
   type ProcessCleanup,
 } from './internal/process-tree.js';
 
-export { redactTransportText } from './adapters/http/redaction.js';
+export {
+  REDACTED,
+  boundSecretValues,
+  redactCutText,
+  redactName,
+  redactNames,
+  redactNumber,
+  redactSecretJson,
+  redactTransportText,
+} from './internal/redaction.js';
 
-export { STDERR_CUT_END } from './internal/stderr-cut.js';
+export { BoundedHead } from './internal/bounded-text.js';
+
+export { markCut } from './internal/cut-text.js';
+
+export { toStoredDiagnostics } from './internal/stored-diagnostics.js';
 
 export { CallbackCleanupError } from './adapters/callback/callback-cleanup-error.js';
 

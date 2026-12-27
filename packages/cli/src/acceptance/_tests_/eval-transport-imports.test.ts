@@ -44,11 +44,10 @@ process.on('exit', () =>
 const EXECUTOR_DIST = /\/(?:packages|@attest)\/executor\/dist\//u;
 
 /**
- * Cleanup error classes and redaction that the CLI path classifies with. They import no
- * transport, so loading them does not load an adapter.
+ * Cleanup error classes that the CLI path classifies with. They import no transport, so loading
+ * them does not load an adapter.
  */
 const LIGHT_ADAPTER_MODULES = new Set([
-  'adapters/http/redaction.js',
   'adapters/callback/callback-cleanup-error.js',
   'adapters/process/process-cleanup.js',
   'adapters/sandbox/sandbox-attempt-cleanup-error.js',

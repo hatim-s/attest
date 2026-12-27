@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { expect, it, vi } from 'vitest';
 import { valueFromExit } from '../../../../internal/effect-exit.js';
-import { REDACTED } from '../../../../internal/redaction.js';
+import { REDACTED } from '@attest/executor/invoke';
 import { evaluateMetricResource } from '../../../eval/eval-metric-runner.js';
 import { resolveProcessEnvironment } from '../metric-secrets.js';
 import { MetricCleanupDiagnostics, MetricCleanupError, withRelease } from '../metric-operation.js';

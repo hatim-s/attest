@@ -46,7 +46,7 @@ import {
   requestWithRetries,
   setIdempotencyHeader,
 } from '../http/mapped-http-execution.js';
-import { redactTransportText } from '../http/redaction.js';
+import { redactTransportText } from '../../internal/redaction.js';
 import {
   assertStaticUrlAuthority,
   materializeHttpRequest,

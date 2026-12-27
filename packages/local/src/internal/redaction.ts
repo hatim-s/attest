@@ -1,6 +1,3 @@
-/** Replaces every redacted value in evidence, previews, and shown resources. */
-const REDACTED = '[REDACTED]';
-
 const SENSITIVE_FIELD_NAME =
   /(?:^|[-_])(?:authorization|cookie|credentials?|passwd|password|secret|token|api[-_]?key)(?:$|[-_])/iu;
 
@@ -58,4 +55,4 @@ const isSensitiveFieldName = (name: string): boolean => {
 const isImportCredentialName = (name: string): boolean =>
   isSensitiveFieldName(name) || IMPORT_CREDENTIAL_NAME.test(canonicalFieldName(name));
 
-export { REDACTED, isImportCredentialName, isSensitiveFieldName };
+export { isImportCredentialName, isSensitiveFieldName };

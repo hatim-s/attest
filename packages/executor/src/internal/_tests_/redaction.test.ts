@@ -1,8 +1,16 @@
 import { isJsonObject } from '@attest/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { parseJson } from '../../../internal/json-value.js';
-import { redactEventEvidence, redactTransportText } from '../redaction.js';
+import { parseJson } from '../json-value.js';
+import { BoundedHead, BoundedTail } from '../bounded-text.js';
+import { markCut } from '../cut-text.js';
+import {
+  boundSecretValues,
+  redactCutText,
+  redactEventEvidence,
+  redactSecretJson,
+  redactTransportText,
+} from '../redaction.js';
 
 describe('transport event redaction', () => {
   it('redacts lowercase percent escapes without changing literal credential casing', () => {
@@ -42,20 +50,60 @@ describe('transport event redaction', () => {
   });
 
   it.each([
-    ['the token after an auth scheme', 'Bearer hk-fake-AAAA1111', 'hk-fake-AAAA1111'],
     ['a file value without its final newline', 'ff-fake-EEEE5555\n', 'ff-fake-EEEE5555'],
     ['one line of a file', 'first-fake-line\r\nsecond-fake-line\n', 'second-fake-line'],
-    ['a token on one line of a file', 'x\nBearer hk-fake-AAAA1111\n', 'hk-fake-AAAA1111'],
   ])('hides %s', (_name, secret, repeated) => {
     expect(redactTransportText(`token ${repeated} accepted`, [secret])).toBe(
       'token [REDACTED] accepted',
     );
   });
 
-  it('hides a derived part from 8 characters and the whole value at any length', () => {
-    expect(redactTransportText('is 1234567 ok', ['Bearer 1234567'])).toBe('is 1234567 ok');
-    expect(redactTransportText('is 12345678 ok', ['Bearer 12345678'])).toBe('is [REDACTED] ok');
-    expect(redactTransportText('pin 4711 ok', ['4711'])).toBe('pin [REDACTED] ok');
+  it('splits a bound value only after a known scheme name', () => {
+    const token = 'hk-fake-AAAA1111';
+
+    for (const scheme of ['Bearer', 'basic', 'Token', 'ApiKey', 'Digest'])
+      expect(boundSecretValues(`${scheme} ${token}`)).toEqual([`${scheme} ${token}`, token]);
+
+    expect(boundSecretValues(`x\nBearer ${token}\n`)).toContain(token);
+    expect(boundSecretValues('Bearer 1234567')).toEqual(['Bearer 1234567']);
+    expect(boundSecretValues('refund processed')).toEqual(['refund processed']);
+    // A value that redaction hides for its field name only is never split at all.
+    expect(redactTransportText('Your refund was processed.', ['refund processed'])).toBe(
+      'Your refund was processed.',
+    );
+  });
+
+  it('hides a value below 8 characters only as a whole word, without its encodings', () => {
+    expect(redactTransportText('Refunds take 31 days, not 1 day', ['1'])).toBe(
+      'Refunds take 31 days, not [REDACTED] day',
+    );
+    expect(redactTransportText('debugging in debug mode', ['debug'])).toBe(
+      'debugging in [REDACTED] mode',
+    );
+    expect(redactTransportText('pin_4711 4711é "4711"', ['4711\n'])).toBe(
+      'pin_4711 4711é "[REDACTED]"',
+    );
+    expect(redactTransportText(JSON.stringify('a\n4711\tb'), ['4711'])).toBe(
+      String.raw`"a\n[REDACTED]\tb"`,
+    );
+    const encoded = Buffer.from('4711').toString('hex');
+    expect(redactTransportText(encoded, ['4711'])).toBe(encoded);
+    expect(redactTransportText('x12345678x', ['12345678'])).toBe('x[REDACTED]x');
+  });
+
+  it('never matches inside a marker and hides overlapping secrets completely', () => {
+    expect(redactTransportText('fake-secret-1 E D', ['fake-secret-1', 'E', 'D'])).toBe(
+      '[REDACTED] [REDACTED] [REDACTED]',
+    );
+    expect(redactTransportText('xabcdefgh12345678', ['xabcdefg', 'abcdefgh12345678'])).toBe(
+      '[REDACTED]',
+    );
+  });
+
+  it('hides a JSON number that spells a bound value', () => {
+    expect(
+      redactSecretJson({ pin: 12345678, near: 123456789, short: 4711 }, ['12345678', '4711']),
+    ).toEqual({ pin: '[REDACTED]', near: 123456789, short: 4711 });
   });
 
   it.each([0, 1, 2, 3, 4, 5])('hides a secret inside base64 at byte offset %i', (offset) => {
@@ -79,22 +127,54 @@ describe('transport event redaction', () => {
 
   it('hides a bearer token whose whole header value was base64 encoded', () => {
     const header = Buffer.from('Authorization: Bearer hk-fake-AAAA1111').toString('base64');
-    const redacted = redactTransportText(header, ['Bearer hk-fake-AAAA1111']);
+    const redacted = redactTransportText(header, boundSecretValues('Bearer hk-fake-AAAA1111'));
     expect(Buffer.from(redacted, 'base64').toString('latin1')).not.toContain('fake');
   });
 
-  it('drops the part of a secret that a stderr cut left at the edge', () => {
+  it('drops the part of a secret that a cut left at the edge', () => {
     const secrets = ['tt-fake-0123456789ABCDEFGHIJ'];
-    expect(redactTransportText('[stderr truncated]\n89ABCDEFGHIJ yyyy', secrets)).toBe(
-      '[stderr truncated]\n yyyy',
-    );
-    expect(redactTransportText('yyyy tt-fake-0123\n[stderr truncated]', secrets)).toBe(
-      'yyyy \n[stderr truncated]',
-    );
-    expect(redactTransportText('yyyy tt-fake-0123', secrets, { cutEnd: true })).toBe('yyyy ');
-    expect(redactTransportText('89ABCDEFGHIJ yyyy tt-fake-0123', secrets)).toBe(
-      '89ABCDEFGHIJ yyyy tt-fake-0123',
-    );
+    const text = '89ABCDEFGHIJ yyyy tt-fake-0123';
+    expect(redactCutText({ text, cut: 'start' }, secrets).text).toBe(' yyyy tt-fake-0123');
+    expect(redactCutText({ text, cut: 'end' }, secrets).text).toBe('89ABCDEFGHIJ yyyy ');
+    expect(redactCutText({ text, cut: undefined }, secrets).text).toBe(text);
+  });
+
+  it('hides a whole secret at a cut edge that also begins or continues another one', () => {
+    const cut = 'end';
+    expect(
+      redactCutText({ text: 'x fake-pass-1-lon', cut }, ['fake-pass-1', 'fake-pass-1-long']).text,
+    ).toBe('x ');
+    expect(
+      redactCutText({ text: 'x fake-SECRET-AB', cut }, ['fake-SECRET-AB', 'ABcdefgh']).text,
+    ).toBe('x [REDACTED]');
+  });
+
+  it('leaves no part of a secret when the cut splits one of its characters', () => {
+    const secret = 'päßwörd-FAKE-ü-0123456789';
+    const written = Buffer.from(`log ${secret} end`);
+    const splitCharacter = Buffer.byteLength('log päßwörd-FAKE-') + 1;
+    const head = new BoundedHead(splitCharacter);
+
+    for (const byte of written) head.append(Uint8Array.of(byte));
+    const read = head.read();
+
+    if (read === undefined) throw new Error('Expected retained text.');
+    expect(markCut(redactCutText(read, [secret]))).toBe('log \n[stderr truncated]');
+
+    const tail = new BoundedTail(19 + Buffer.byteLength('-0123456789 end') + 1);
+    tail.append(written);
+    const newest = tail.read();
+
+    if (newest === undefined) throw new Error('Expected retained text.');
+    expect(markCut(redactCutText(newest, [secret]))).toBe('[stderr truncated]\n end');
+  });
+
+  it('counts received bytes, so invalid ones neither hide a cut nor fake one', () => {
+    const head = new BoundedHead(4096);
+    head.append(Buffer.alloc(4000, 0xff));
+    expect(head.read()).toEqual({ text: '\uFFFD'.repeat(4000), cut: undefined });
+    head.append(Buffer.alloc(200, 0xff));
+    expect(head.read()).toEqual({ text: '\uFFFD'.repeat(4096), cut: 'end' });
   });
 
   it('redacts object and array properties', () => {

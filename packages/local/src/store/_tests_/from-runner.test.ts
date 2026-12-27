@@ -87,7 +87,7 @@ describe('toStoredCaseExecution', () => {
         {
           status: 'ok',
           raw: { protocol: AGENT_PROTOCOL, output: { answer: 'hello' } },
-          diagnostics: { stderrExcerpt: 'retried' },
+          diagnostics: { stderrExcerpt: { text: 'retried', cut: 'end' } },
           durationMs: 8,
           rawExcerpt: { text: '{"output":{"answer":"hello"}}', truncated: false },
           warnings: [],

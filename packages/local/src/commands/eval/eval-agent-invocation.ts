@@ -8,6 +8,7 @@ import { parseWithSchemaSync, type AgentResource, type AgentRequest } from '@att
 import {
   CliCleanupError,
   isSandboxAttemptCleanupError,
+  toStoredDiagnostics,
   type InvocationResult,
 } from '@attest/executor/invoke';
 import type { invokeVercelSandboxAgent } from '@attest/executor';
@@ -61,7 +62,7 @@ const caseExecutionFrom = Effect.fn('caseExecutionFrom')(function* (
   const common = {
     ...base,
     attempts: invocation.attempts,
-    diagnostics: invocation.diagnostics,
+    diagnostics: toStoredDiagnostics(invocation.diagnostics),
     warnings: invocation.warnings,
   };
 
