@@ -1,326 +1,246 @@
-# Tests and datasets
+# Write tests
 
-## Copy-paste example
+A test names one agent, its cases and the metrics that grade them. A case has an `input` and, for most
+checks, the `expected` answer for that input. You need a [connected agent](./agents.md) first.
 
-Create a test with one direct JSONL case and a metric that compares the output with `expected`:
+## Add a test from a file
 
-```sh
-printf '%s\n' '{"id":"refund-basic","input":"refund policy","expected":"refund policy"}' > cases.jsonl
-attest test add smoke --agent support --cases ./cases.jsonl --check output-equals --output json
-attest test case list smoke --output json
-```
-
-## Prerequisites
-
-- Run inside an Attest project.
-- The example expects an existing agent `support`.
-- Use UTF-8 CSV, JSON, or JSONL input. Stdin imports must include `--format` when the format cannot
-  be inferred from a filename.
-
-## Expected files
-
-`test add` writes the test file and a direct-case import updates it. A dataset import also writes the
-dataset's data and metadata files and updates the manifest. See
-[File layout](../reference/file-layout.md) for the paths. Authoring does not create
-`.attest/runs.db`.
-
-## Expected stdout
-
-Each command prints one [`attest.cli-result`](../reference/schemas.md#attestcli-result). An
-import's `result` holds read, inserted, updated, and skipped row counts, plus each dedupe decision.
-An import of more than 100 rows into a test adds the `direct_case_count_high` warning. The check
-counts that one import's rows, not the test's total, and the command still succeeds. A CSV import
-without `--map` that leaves columns out adds `columns_ignored` with their names.
-
-## Cleanup
+Write one JSON object per line. Each case carries its own `expected`:
 
 ```sh
-attest test remove smoke --yes --output json
-rm -f cases.jsonl
+cat > cases.jsonl <<'EOF'
+{"id":"refund","input":"How long does a refund take?","expected":"5 days"}
+{"id":"shipping","input":"Where do you ship?","expected":"Europe","tags":["smoke"]}
+EOF
+attest test add faq --agent text-bot --cases cases.jsonl --check output-contains
+attest test case list faq
 ```
 
-## Resource model
+`--check output-contains` passes a case when the output contains its `expected` value. `--check
+output-equals` needs an exact match. Both add the metric if the project does not have it. For any other
+way to grade, [write a metric](./metrics.md) and attach it with `--metric <id>`.
 
-A test names exactly one agent, zero or more metrics, direct cases, and dataset attachments. A
-dataset is a reusable project resource; attaching it does not copy rows into the test. Attachment
-tags filter a dataset to rows containing every configured tag.
+The import is all or nothing. One bad row, and Attest changes nothing.
+
+## Fields of a case
+
+| Field              | Required | Meaning                                                                                    |
+| ------------------ | -------- | ------------------------------------------------------------------------------------------ |
+| `input`            | yes      | Any JSON value. The agent receives it.                                                     |
+| `expected`         | no       | Any JSON value. Metrics compare with it. The agent never receives it.                      |
+| `id`               | no       | Lower-case letters, digits and `-`. Without it, Attest makes a stable id from the content. |
+| `params`           | no       | An object passed to native agents and executable metrics.                                  |
+| `tags`             | no       | A list of words to select cases with `--tag`.                                              |
+| `folder`           | no       | A path such as `billing/refunds` to select cases with `--folder`.                          |
+| `metric_overrides` | no       | `[{ "metric_id": "x", "enabled": false }]`, or a `threshold` for this case.                |
+| `story`            | no       | More [turns](#stories) of a conversation.                                                  |
+
+Add one case without a file:
 
 ```sh
-attest test add smoke --agent support --metric exact --output json
-attest test case add smoke ping --input '"ping"' --expected '"pong"' --tag fast
-attest test dataset add smoke regression --name "Regression set"
-attest test dataset attach smoke shared --tag billing
+attest test case add faq hours --input 'When are you open?' --expected '9 to 5' \
+  --tag smoke --folder contact --params '{"locale":"en"}'
 ```
 
-`--input` and `--expected` take JSON. Text that is not JSON and does not start with `{`, `[` or `"` is
-read as plain text, so `--input hello` and `--input '"hello"'` are the same. The result then has the
-warning `value_read_as_text`. `--input 42` stays a number.
+`--input`, `--expected` and `--params` take JSON. For the first two, text that is not JSON is read as
+plain text, with the warning `value_read_as_text`. `--input 42` is a number.
 
-`test add --cases <file>` imports the cases in the same transaction, so a bad row leaves no
-half-made test behind. It takes the same `--format`, `--map`, `--parse-json` and
-`--records-pointer` flags as `test case import`. `--check output-equals` or
-`--check output-contains` attaches the metric with that id and adds it when the project has none.
-If a metric with that id makes a different comparison, the command fails and changes nothing. It
-also fails when no case has an `expected` value, and warns when only some lack one. In a
-`test.add` request these are `case_import: { source, options }` and `check`.
+## Import CSV and other shapes
 
-Case ids may be explicit. When omitted, Attest derives a stable id from logical case content; the
-fingerprint excludes dataset identity, so moving a case between a direct test and a dataset or
-renaming a dataset does not change the generated id.
-
-## Edit a test
-
-Use `test edit` to change a test's agent, name, attached metrics, or turn writer. It
-keeps direct cases, dataset attachments, and settings you leave out. Repeat
-`--add-metric` or `--remove-metric` for multiple metrics. The command rejects
-duplicate additions, missing attachments, unknown ids, and requests with no edit fields. Reassigning a test to its current agent succeeds without changing the project.
+A CSV with a column named `input` needs no mapping. The columns `id`, `expected`, `folder` and `tags`
+are used too, and `tags` holds `a,b` or `a;b`. For other names, map every column you want:
 
 ```sh
-attest test edit smoke --agent support-v2 --name "Support smoke" \
-  --add-metric accuracy --remove-metric old-check --dry-run
+cat > faq.csv <<'EOF'
+question,answer
+Do you ship to Spain?,Europe
+Can I get a refund?,5 days
+EOF
+attest test case import faq faq.csv --map input=question --map expected=answer
 ```
 
-Use `--if-project-hash` to guard against intervening edits. To send a
-`test.edit` request with `--from-json`, use `test_id` and the fields you want to
-change, such as `agent_id`, `name`, `add_metrics`, or `remove_metrics`.
-You can also set individual fields under `defaults` and `pass_gate` in JSON.
-A metric with a case override must stay attached while the override exists.
+`--map <case field>=<source>` can fill a nested field, such as `input.question=prompt`. The source is a
+column name in CSV, and a [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) such as `/prompt` in
+JSON and JSONL.
+
+| Option                                  | Use                                                                                                              |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `--format csv`, `json` or `jsonl`       | Needed when the file name does not show the format, and for `-` (stdin).                                         |
+| `--records-pointer /data/rows`          | Where the array of records is, in a JSON file.                                                                   |
+| `--parse-json <column>`                 | A CSV column that holds JSON. Repeatable.                                                                        |
+| `--key <source>`                        | Make the case id from this field.                                                                                |
+| `--on-conflict error`, `skip`, `update` | What to do with a case that exists. `error` is the default and changes nothing. `update` needs an id or `--key`. |
+| `--dedupe id`, `key` or `content`       | Keep the first of several equal rows in this file. Without it, a duplicate is an error.                          |
+| `--dry-run`                             | Show what would change.                                                                                          |
+
+An import never deletes a case that the file leaves out. When an import fails, read every entry of
+`error.details.diagnostics`. Each names a line and a field, and does not repeat your data.
+
+In a terminal, `attest test case import` asks for missing values and proposes a mapping. It shows the
+change before it writes.
+
+## Share cases with a dataset
+
+A dataset is a set of cases that several tests can use. Use one when a test has more than about 100
+cases, or when two tests need the same cases.
+
+```sh
+attest test add nightly --agent text-bot --metric output-contains
+attest test dataset import nightly cases.jsonl --as regression
+attest test add release --agent text-bot --metric output-contains
+attest test dataset attach release regression --tag smoke
+```
+
+`--tag` attaches only the cases that have every named tag. A case id can appear only once in a test, so
+importing a dataset fails when the test already has a direct case with one of its ids.
+
+Import again with `--on-conflict update` to
+change a dataset. When other tests use it, Attest lists them first. `attest test dataset add
+<test-id> <dataset-id>` creates an empty one.
+
+## Change a test
+
+```sh
+attest metric add output-equals --preset output-equals
+attest test edit faq --name 'Customer questions' --add-metric output-equals
+attest test edit faq --remove-metric output-equals
+```
+
+`test edit` changes the agent (`--agent`), the name, the metrics or the turn writer, and keeps the
+cases. It accepts several `--add-metric` and `--remove-metric` flags.
 
 ## Set a pass gate
 
-Use `--min-pass-rate 85%` or `--min-pass-rate 0.85` to set the required fraction
-of passing cases. Use `--max-failures 2` to limit cases that did not pass. You
-can set both limits with `test add` or `test edit`. Clear them with
-`test edit smoke --clear-pass-gate` or `pass_gate: null` in a JSON edit request.
+A test passes when every selected case passes. A pass gate allows some failures:
 
-See [how eval results report pass gates](./eval-runs.md#pass-gates).
+```sh
+attest test edit faq --min-pass-rate 85% --max-failures 2
+attest test edit faq --clear-pass-gate
+```
 
-Attest warns when a test cannot grade a case. Attach a metric before running
-the test. For a story, at least one of the turns in the run must have a metric.
+`test add` takes the first two flags as well. With both limits, a run must satisfy both. A case that
+could not be graded still ends the run with exit 4, whatever the gate says.
+
+## Set limits for one test
+
+The test file `attest/tests/<id>.json` can override the project's settings:
+
+```json
+{ "defaults": { "timeout_ms": 120000, "concurrency": 2, "eval_timeout_ms": 600000 } }
+```
+
+`timeout_ms` limits one call to the agent. `eval_timeout_ms` limits the whole run. After you edit a
+file, run `attest project sync --yes`.
 
 ## Stories
 
-A story runs and grades several turns as one case. The case's `input` is turn zero, with id
-`first`. Put at least one follow-up in `story.turns`. Each follow-up has a unique nonblank
-`id` and either a JSON `input` or a nonblank `generate` instruction. A turn can supply its own
-`expected` and `metric_overrides`. Direct cases and dataset rows have the same shape.
+A story is a case with several turns. The case's `input` is the first turn, with the id `first`. Each
+follow-up has an `id`, and either an `input` or a `generate` instruction that a turn writer follows.
+Attest grades every turn.
 
-### Run a two-turn story
-
-In a scratch directory, save the agent below. It answers the refund request and reads the
-current turn id and any repair instructions. The assertion compares each answer with that
-turn's expected value.
+A native agent gets the earlier turns in `story.history`. This one uses them to answer:
 
 ```sh
-cat > agent.mjs <<'JS'
+cat > story-agent.mjs <<'EOF'
 import { readFileSync } from 'node:fs';
+
 const { protocol, input, story } = JSON.parse(readFileSync(0, 'utf8'));
-const output = {
-  first: 'What happened?',
-  reason: 'Refund approved.',
-  deadline: 'two weeks',
-  repair: typeof input === 'string' && input.includes('Give the refund deadline in days.')
-    ? '30 days'
-    : 'unknown',
-  final: 'two weeks',
-}[story.turn_id];
+const reasonGiven = story.history.some((turn) => turn.output === 'What happened?');
+const output = reasonGiven ? `Refund approved for: ${input}` : 'What happened?';
+
 console.log(JSON.stringify({ protocol, output }));
-JS
-attest project init .
-attest agent add support --argv-json '["node","./agent.mjs"]'
-attest metric add exact --assert-json '{"equals":{"path":"$.output","value_from":"$.expected"}}'
-attest test add refunds --agent support --metric exact
-attest test case add refunds basic --input '"I want a refund."' \
-  --expected '"What happened?"' \
-  --turn '{"id":"reason","input":{"reason":"broken"},"expected":"Refund approved."}'
-attest eval run refunds --case basic --output jsonl
+EOF
+attest agent add story-agent --argv-json '["node","story-agent.mjs"]'
+attest metric add story-check --preset output-equals
+attest test add refunds --agent story-agent --metric story-check
+attest test case add refunds broken-item --input 'I want a refund.' --expected 'What happened?' \
+  --turn '{"id":"reason","input":"broken","expected":"Refund approved for: broken"}'
+attest eval run refunds
+attest show case broken-item
 ```
 
-### Generate a turn and ask for a correction
-
-The test chooses one writer. To use an agent resource, pass `--turn-writer-agent <id>` to
-`test add` or `test edit`. To use a model, pass `--turn-writer-model <provider/model>`.
-The model provider must be `anthropic` or `openai`. The matching JSON command request field
-is `turn_writer`, with either `{ "agent_id": "customer" }` or
-`{ "model": "openai/gpt-4o-mini" }`. Place it inside `test` for `test.add` and alongside
-`test_id` for `test.edit`.
-
-This example uses a script writer and an executable metric that asks the agent to correct a
-wrong refund deadline. The final turn disables the corrections metric for that turn only. The
-exact metric still runs.
-
-```sh
-cat > writer.mjs <<'JS'
-import { readFileSync } from 'node:fs';
-const { protocol, input } = JSON.parse(readFileSync(0, 'utf8'));
-const output = [input.instructions, ...input.corrections.map(({ instruction }) => instruction)].join(' ');
-console.log(JSON.stringify({ protocol, output }));
-JS
-cat > corrections.mjs <<'JS'
-import { readFileSync } from 'node:fs';
-const { case: row, output } = JSON.parse(readFileSync(0, 'utf8'));
-const corrections = row.story.turn_id === 'deadline' && output !== row.expected
-  ? [{ id: 'eta', instruction: 'Give the refund deadline in days.' }]
-  : [];
-console.log(JSON.stringify({ score: 1, pass: true, corrections }));
-JS
-attest agent add customer --argv-json '["node","./writer.mjs"]'
-attest metric add corrections --preset command --argv-json '["node","./corrections.mjs"]' --yes
-attest test add refunds-with-writer --agent support --metric exact --metric corrections
-attest test edit refunds-with-writer --turn-writer-agent customer
-attest test case add refunds-with-writer follow-up --input '"I want a refund."' \
-  --expected '"What happened?"' \
-  --turn '{"id":"deadline","generate":"How long will the refund take?","expected":"30 days"}' \
-  --turn '{"id":"repair","input":"Please check that again.","expected":"30 days"}' \
-  --turn '{"id":"final","input":"Confirm the deadline.","expected":"30 days","metric_overrides":[{"metric_id":"corrections","enabled":false}]}'
-attest project validate
-attest eval run refunds-with-writer --case follow-up --output jsonl > run.jsonl || test "$?" -eq 1
-attest show case follow-up --output json
-```
-
-Only the preceding turn's corrections carry forward. Attest takes the first instruction per id,
-in metric order. A string turn gets corrections appended to its input. Other authored JSON turns
-get them in `story.corrections` with the input intact. A generated turn sends corrections only to
-the writer, then passes the writer's output to the tested agent. Attest delivers
-messages as written and redacts the stored evidence. Graders see the current expectation and
-the earlier inputs and outputs. The agent and writer see the history of actual messages.
-
-The story above fails on `deadline` and `final`, so the run exits 1 even though `repair` passes.
-A writer, agent, hook, or required metric error stops its story and the run exits 4. Other cases
-continue. Use `--first-turn-only` to grade just `first`.
-
-`show case` reports the stored input, output or error, expectation, and metrics for each turn. It
-says where each turn's corrections went, and at which turn the story stopped and why.
-Older runs without a stored definition display a warning. The JSONL event
-`case_completed.data.turn_receipts` and `show run --output json` list verdicts and receipt paths.
-Attest writes each receipt before dispatching the next turn. The database keeps full evidence
-under `diagnostics.storyTurns`.
-
-## Interactive import
-
-The import wizard follows the [prompt rules](./index.md#prompts-and-non-interactive-runs). It reads
-the source once, detects its format, and validates every row. For a CSV without `--map` and without
-an `input` column, it proposes a mapping from these headers. Case does not matter:
-
-| Case field | CSV headers it recognizes, in priority order     |
-| ---------- | ------------------------------------------------ |
-| `id`       | `id`, `external_id`, `case_id`                   |
-| `input`    | `input`, `prompt`, `question`                    |
-| `expected` | `expected`, `ideal`, `answer`, `expected_output` |
-| `folder`   | `folder`                                         |
-| `tags`     | `tags`                                           |
-
-Without prompts, the error suggests the same mapping as `--map` flags. Accepting the proposal does not write. Attest prints a semantic dry run, then asks
-`Apply this import? [y/N]`. The write is bound to that preview's project hash. `--yes` skips the
-confirmation but does not infer missing mappings.
-
-## Non-interactive and JSON flows
-
-Without prompts, supply every required value:
-
-```sh
-attest test case import smoke ./cases.csv \
-  --format csv \
-  --map id=external_id \
-  --map input.question=prompt \
-  --map expected=answer \
-  --key external_id \
-  --on-conflict update \
-  --output json
-```
-
-For an agent-authored request, use one strict `attest.command-request` document:
+In a file, the same case is one line:
 
 ```json
 {
-  "schema": "attest.command-request",
-  "command": "test.dataset.import",
-  "test_id": "smoke",
-  "source": "./cases.jsonl",
-  "dataset_id": "regression",
-  "import": {
-    "format": "jsonl",
-    "mapping": [{ "destination": "input", "source": "/prompt" }],
-    "on_conflict": "error"
+  "id": "broken-item",
+  "input": "I want a refund.",
+  "expected": "What happened?",
+  "story": {
+    "turns": [{ "id": "reason", "input": "broken", "expected": "Refund approved for: broken" }]
   }
 }
 ```
 
-```sh
-attest test dataset import --from-json ./dataset-import.json --output json
-```
+A turn may have its own `metric_overrides`. `attest eval run --first-turn-only` grades only the first
+turn of each story.
 
-`--from-json -` reads the request from stdin, so stdin cannot also be the tabular source. Put
-`dry_run`, `yes`, and `if_project_hash` in the request itself.
+### Let a writer play the user
 
-## CSV, JSON, and JSONL mapping
-
-| Format | Default records               | Mapping source syntax | Notes                                                                                                          |
-| ------ | ----------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------- |
-| CSV    | Header row plus data rows     | Exact header name     | An `input` column needs no mapping. RFC 4180 quoting, escaped quotes, CRLF, and quoted newlines are supported. |
-| JSON   | Top-level array               | RFC 6901 JSON Pointer | `--records-pointer` may select a nested array.                                                                 |
-| JSONL  | One object per non-empty line | RFC 6901 JSON Pointer | Diagnostics retain physical line numbers.                                                                      |
-
-Destinations are canonical case fields or nested fields such as `input.question`. Use repeated
-`--map destination=source`. Use repeated `--parse-json <source>` when a CSV column holds
-JSON. JSON and JSONL values already have their types, so the flag fails for those sources. Unsafe prototype-mutating destinations and overlapping parent
-and child destinations are rejected.
-
-Without mappings, JSON and JSONL objects are treated as canonical case candidates. A CSV with a
-column named exactly `input` maps `id`, `input`, `expected`, `folder` and `tags` by name. The first
-`--map` turns that off, so map every column you want. An empty `id`, `folder` or `tags` cell leaves
-the field out, and a `tags` cell lists tags as `a,b` or `a;b`. A source without records fails, in
-every format. Every row is
-validated before any write. Malformed JSONL, invalid rows, missing mappings, and collisions are
-aggregated in stable source order; diagnostics contain locations and repair hints but not source
-values.
-
-## Identity, dedupe, and existing cases
-
-`--key <source>` derives identity from a source field. `--dedupe id|key|content` explicitly keeps
-the first within-import duplicate for that basis and reports the decision. Without `--dedupe`, a
-duplicate is an error.
-
-`--on-conflict` says what happens to a case that already exists. `error` is the default and writes
-nothing, `skip` keeps the existing case, and `update` replaces it. `update` needs a mapped id or
-`--key`, because Attest must know which case each record is. No choice deletes a case that the
-source leaves out.
-
-To import into a dataset that exists, pass `--on-conflict update`. When other tests share the dataset, Attest
-previews every affected test, and `yes: true` skips only the final confirmation. If a generated or
-explicit id collides with a direct case or an attached dataset case, the whole import fails and
-nothing is written.
-
-## Repair an import
-
-| Failure identity    | Typical diagnostic                                                 | Repair                                                                                           |
-| ------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `cli_missing_input` | No safe CSV mapping or a required id/source is absent              | Add explicit `--map`, `--as`, test id, and source values.                                        |
-| `cli_usage`         | Invalid format, mapping syntax, JSON pointer, UTF-8, or size limit | Read every `error.details.diagnostics` entry, repair the source/options, then rerun `--dry-run`. |
-| `project_invalid`   | Duplicate/colliding cases, invalid case shape, or broken reference | Resolve all reported locations; no partial rows were written.                                    |
-| `project_changed`   | Project hash changed after preview                                 | Reload the project, rebuild the request, preview again, and retry with the new hash.             |
-| `project_locked`    | Another mutation owns the writer lock                              | Wait for the owner; never remove a live lock.                                                    |
-
-For CSV, verify exact header spelling. For JSON/JSONL, verify pointers begin with `/` and escape `~`
-as `~0` and `/` as `~1`. A failed import is zero-write; do not attempt to repair generated files by
-hand before reading the full aggregate diagnostic list.
-
-## Dataset and case lifecycle
+A turn with `generate` holds an instruction. A turn writer turns it into the next message. The writer is
+an agent, which receives `{ "instructions", "history", "corrections" }` as its input. Each entry of
+`history` has `turn_id`, `input` and `output`. This writer reads the agent's last answer:
 
 ```sh
-attest test case show smoke refund-basic --output json
-attest test case rename smoke refund-basic refund-renamed --yes --output json
-attest test case remove smoke refund-renamed --yes --output json
+cat > writer.mjs <<'EOF'
+import { readFileSync } from 'node:fs';
 
-attest test dataset import smoke ./cases.jsonl --as regression --output json
-attest test dataset detach smoke regression --output json
-attest test dataset rename regression regression-renamed --yes --output json
-attest test dataset remove regression-renamed --yes --output json
+const { protocol, input } = JSON.parse(readFileSync(0, 'utf8'));
+const { instructions, history, corrections } = input;
+const lastAnswer = history.at(-1).output;
+const output = [
+  `You asked "${lastAnswer}"`,
+  instructions,
+  ...corrections.map((correction) => correction.instruction),
+].join(' ');
+
+console.log(JSON.stringify({ protocol, output }));
+EOF
+attest agent add customer --argv-json '["node","writer.mjs"]'
+attest metric add mentions-screen --preset output-contains --value '"screen"'
+attest test add written-refunds --agent story-agent --metric mentions-screen \
+  --turn-writer-agent customer
+attest test case add written-refunds cracked --input 'I want a refund.' \
+  --turn '{"id":"reason","generate":"Say that the screen is cracked."}'
+attest eval run written-refunds || true
+attest show case cracked
 ```
 
-`test dataset remove` fails while any test is attached and returns the detach commands to run.
+The first turn fails, because its answer does not mention the screen. The written turn passes, and
+`show case` prints the message the writer produced.
 
-## Agent-readable contract
+A model can write the turns instead: `--turn-writer-model anthropic/<model>` or `openai/<model>`. It
+needs the key of that provider, like a [judge](./metrics.md#grade-with-a-model).
 
-Treat an import as all-or-nothing and read every entry in `error.details.diagnostics` before
-retrying. The general steps are in [Errors](../reference/errors.md#repair-steps-for-agents).
+### Carry corrections into the next turn
+
+An [executable metric](./metrics.md#grade-with-your-own-code) can return `corrections`, a list of
+`{ "id", "instruction" }`. Attest gives them to the next turn only:
+
+- A text `input` gets the instructions added at the end.
+- Any other JSON `input` stays as it is, and the agent finds them in `story.corrections`.
+- A `generate` turn gives them to the writer, not to the agent.
+
+Two metrics may return the same `id`. Attest then keeps the one from the first metric. Return a correction
+again on every turn until the agent has followed it.
+
+An error in the agent, the writer, a hook or a metric ends that story, and the run exits 4. Other cases
+continue.
+
+## Rename, detach and remove
+
+```sh
+attest test case show faq refund
+attest test case rename faq refund refund-time
+attest test case remove faq hours --yes
+attest test rename faq questions
+attest test dataset detach release regression
+attest test dataset rename regression shared-faq
+attest test remove release --yes
+```
+
+Removing a test or a case asks for confirmation. In a script, `--yes` gives it.
+`attest test dataset remove <dataset-id>` works only when no test uses the dataset. Otherwise the error
+lists the detach commands to run.
+
+Next: [choose metrics](./metrics.md), or [run the test](./eval-runs.md).
