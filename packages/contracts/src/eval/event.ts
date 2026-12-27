@@ -58,7 +58,7 @@ const evalRunStartedEventSchema = evalEventVariant(
     selection: Schema.optional(caseSelectionSummarySchema),
     total_cases: nonnegativeIntegerSchema,
     concurrency: positiveIntegerSchema,
-    timeout_ms: positiveIntegerSchema,
+    timeout_ms: Schema.optional(positiveIntegerSchema),
   }),
 );
 

@@ -1156,9 +1156,16 @@
               "type": "string"
             },
             "timeout_ms": {
-              "exclusiveMinimum": 0,
-              "maximum": 9007199254740991,
-              "type": "integer"
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "type": "integer"
+                },
+                {
+                  "not": {}
+                }
+              ]
             },
             "watch": {
               "type": "boolean"
@@ -1166,7 +1173,6 @@
           },
           "required": [
             "concurrency",
-            "timeout_ms",
             "output",
             "watch"
           ],

@@ -240,7 +240,11 @@ describe('executeResolvedEvalPlan', () => {
         exit_code: 4,
         result: {
           ok: false,
-          error: { code: 'run_failed', message: 'Eval run deadline exceeded.' },
+          error: {
+            code: 'run_failed',
+            message:
+              'The run reached its 1ms limit with 0 of 1 cases done. Pass a longer --timeout, or remove defaults.eval_timeout_ms from the project or test.',
+          },
         },
       },
     });
@@ -526,7 +530,12 @@ describe('executeResolvedEvalPlan', () => {
     );
   });
   it.each([
-    { ending: 'timed out', cancel: false, message: 'Eval run deadline exceeded.' },
+    {
+      ending: 'timed out',
+      cancel: false,
+      message:
+        'The run reached its 1ms limit with 0 of 2 cases done. Pass a longer --timeout, or remove defaults.eval_timeout_ms from the project or test.',
+    },
     { ending: 'cancelled', cancel: true, message: 'Eval run was cancelled.' },
   ])(
     'reports every case of a $ending run in JUnit and puts a failed write after that error',

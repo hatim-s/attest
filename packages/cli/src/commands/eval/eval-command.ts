@@ -246,7 +246,7 @@ const registerEvalCommands = (context: CommandContext): void => {
       'reproduce sample membership for an unchanged population; requires --sample',
     )
     .option('--concurrency <n>', 'override project and test concurrency')
-    .option('--timeout <duration>', 'cap the complete eval run, such as 60s or 2m')
+    .option('--timeout <duration>', 'set a whole-run limit, such as 60s or 2m (no built-in limit)')
     .option('--baseline <run-id>', 'include a persisted diff against a prior run')
     .option('--junit <path>', 'write JUnit XML atomically')
     .option('--upload', 'upload the finished run to Attest Cloud')

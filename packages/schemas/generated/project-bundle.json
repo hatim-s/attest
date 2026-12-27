@@ -2789,6 +2789,18 @@
                     }
                   ]
                 },
+                "eval_timeout_ms": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    },
+                    {
+                      "not": {}
+                    }
+                  ]
+                },
                 "output_cap_bytes": {
                   "anyOf": [
                     {

@@ -92,6 +92,7 @@ const retryPolicySchema = Schema.Struct({
 
 /** Names runner defaults that a project or test may override. */
 const executionDefaultsSchema = Schema.Struct({
+  eval_timeout_ms: Schema.optional(durationMillisecondsSchema),
   concurrency: Schema.optional(positiveIntegerSchema),
   timeout_ms: Schema.optional(durationMillisecondsSchema),
   output_cap_bytes: Schema.optional(positiveIntegerSchema),

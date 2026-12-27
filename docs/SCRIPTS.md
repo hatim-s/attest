@@ -80,7 +80,7 @@ Stdout is one JSON object with min, median and raw samples for each measure, plu
 Stderr has a short table. `concurrency` in the report is the value the CLI resolved, read from the
 `run_started` event, and `concurrency_source` is `default` or `flag`. The CLI default is 4
 (`DEFAULT_EVAL_CONCURRENCY` in `packages/core/src/eval/eval-resolver.ts`). Timed runs pass
-`--timeout 30m` because the CLI caps a whole run at 60s by default. Project setup is not timed.
+`--timeout 30m` to bound the benchmark. Project setup is not timed.
 
 Every CLI call runs with `ATTEST_HOME` set inside the temp dir, so the benchmark never writes to
 your project registry. The script deletes its temp dir when it finishes, fails, or receives

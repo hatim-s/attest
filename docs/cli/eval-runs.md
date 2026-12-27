@@ -118,6 +118,13 @@ tag. The resolver freezes selected tests and cases, resource hashes, project has
 order, effective concurrency/timeout/output, and optional Git metadata before execution.
 Detecting a dirty work tree needs Git 2.17 or later. With an older Git, the run records it as not dirty.
 
+A run has no built-in deadline. Pass `--timeout` to set one, or set
+`defaults.eval_timeout_ms` in the project manifest or a test. The command-line
+limit takes precedence. Otherwise, each selected test uses its own limit or
+inherits the project limit, and the shortest applicable limit governs the run.
+Completed cases remain in the run store if the deadline expires. Agent attempt
+timeouts still apply. In a test, `defaults.timeout_ms` controls the attempt.
+
 ### Run only the first turn of each story
 
 ```sh

@@ -136,13 +136,16 @@ const executeOwned = <Payload, BaselineDiff>(
         return exit;
       });
 
+    const timeoutMs = run.effective_command.resolved.timeout_ms;
+
     let data: Extract<EvalEvent, { event: 'run_started' }>['data'] = {
       run_id: run.run_id,
       snapshot_hash: run.snapshot_hash,
       total_cases: plan.cases.length,
       concurrency: run.effective_command.resolved.concurrency,
-      timeout_ms: run.effective_command.resolved.timeout_ms,
     };
+
+    if (timeoutMs !== undefined) data = { ...data, timeout_ms: timeoutMs };
 
     if (run.snapshot.selection) data = { ...data, selection: run.snapshot.selection };
 
@@ -190,16 +193,19 @@ const executeOwned = <Payload, BaselineDiff>(
           Effect.gen(function* () {
             // The Effect clock supports delays beyond the native timer limit. The scope stops the
             // deadline before runner cleanup even if admission or scheduling fails.
-            yield* Effect.forkScoped(
-              Effect.sleep(run.effective_command.resolved.timeout_ms).pipe(
-                Effect.andThen(
-                  Effect.sync(() =>
-                    deadline.abort(new EvalEngineError({ reason: 'deadline_exceeded' })),
+            if (timeoutMs !== undefined) {
+              yield* Effect.forkScoped(
+                Effect.sleep(timeoutMs).pipe(
+                  Effect.andThen(
+                    Effect.sync(() =>
+                      deadline.abort(new EvalEngineError({ reason: 'deadline_exceeded' })),
+                    ),
                   ),
                 ),
-              ),
-              { startImmediately: true, uninterruptible: false },
-            );
+                { startImmediately: true, uninterruptible: false },
+              );
+            }
+
             yield* Effect.suspend(() => runner.beforeRun?.(run.run_id, signal) ?? Effect.void);
 
             const state = yield* executeCases(
@@ -330,7 +336,12 @@ const executeOwned = <Payload, BaselineDiff>(
       terminalFailure,
     };
 
-    let finalResult = terminalResultFor(facts, { status, timedOut, stepFailures });
+    let finalResult = terminalResultFor(facts, {
+      status,
+      expiredLimitMs: timedOut ? timeoutMs : undefined,
+      stepFailures,
+      finishedCases: normalized.filter((c) => c.outcome !== 'cancelled').length,
+    });
 
     const terminal = () =>
       Effect.gen(function* () {

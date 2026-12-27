@@ -114,7 +114,7 @@ const evalRunEffectiveCommandSchema = Schema.Struct({
   request: evalRunRequestSchema,
   resolved: Schema.Struct({
     concurrency: positiveIntegerSchema,
-    timeout_ms: durationMillisecondsSchema,
+    timeout_ms: Schema.optional(durationMillisecondsSchema),
     output: evalOutputModeSchema,
     watch: Schema.Boolean,
     execution: Schema.optional(evalExecutionConfigSchema),

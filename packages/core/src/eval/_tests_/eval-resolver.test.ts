@@ -388,8 +388,22 @@ describe('eval resolver', () => {
     const builtIns = resolveEvalRun(project, request(), options);
     expect(builtIns.effectiveCommand.resolved).toMatchObject({
       concurrency: 4,
-      timeout_ms: 60_000,
     });
+    expect(builtIns.effectiveCommand.resolved).not.toHaveProperty('timeout_ms');
+    expect(builtIns.cases[0]?.attempt_timeout_ms).toBe(30_000);
+
+    const withTestLimit = refreshHashes({
+      ...project,
+      tests: project.tests.map((test) =>
+        test.id === 'alpha'
+          ? { ...test, defaults: { ...test.defaults, eval_timeout_ms: 8_000 } }
+          : test,
+      ),
+    });
+
+    const limited = resolveEvalRun(withTestLimit, request(), options);
+    expect(limited.effectiveCommand.resolved.timeout_ms).toBe(8_000);
+    expect(limited.cases[0]?.attempt_timeout_ms).toBe(30_000);
   });
 
   it('keeps generated execution ids stable when a case moves into a dataset', () => {

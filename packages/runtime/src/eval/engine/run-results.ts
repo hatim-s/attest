@@ -92,7 +92,25 @@ const completedResult = ({ run, summary, failingCases }: RunResultFacts): EvalFi
       };
 };
 
-type RunOutcome = { status: EvalRunStatus; timedOut: boolean; stepFailures: readonly string[] };
+type RunOutcome = {
+  status: EvalRunStatus;
+  expiredLimitMs?: number;
+  stepFailures: readonly string[];
+  finishedCases: number;
+};
+
+/** Reports the elapsed limit and how to change the option that supplied it. */
+const deadlineMessage = (run: Readonly<EvalRun>, limit: number, finishedCases: number): string => {
+  const { request } = run.effective_command;
+  const duration = limit % 1_000 === 0 ? `${limit / 1_000}s` : `${limit}ms`;
+
+  const guidance =
+    request.timeout_ms === undefined
+      ? 'Pass a longer --timeout, or remove defaults.eval_timeout_ms from the project or test.'
+      : 'Pass a longer --timeout, or leave it out.';
+
+  return `The run reached its ${duration} limit with ${finishedCases} of ${run.snapshot.selected_cases.length} cases done. ${guidance}`;
+};
 
 /**
  * Says what failed from counts and fixed step text, so no raw error message reaches the output. The
@@ -100,15 +118,16 @@ type RunOutcome = { status: EvalRunStatus; timedOut: boolean; stepFailures: read
  */
 const failureMessage = (
   { error_cases, total_cases }: EvalRunSummary,
-  { status, timedOut, stepFailures }: RunOutcome,
+  { status, expiredLimitMs, stepFailures, finishedCases }: RunOutcome,
+  run: Readonly<EvalRun>,
 ): string => {
   const errored = error_cases === 0 ? [] : [`${error_cases} of ${total_cases} cases errored.`];
 
   const own =
     status === 'cancelled'
       ? ['Eval run was cancelled.']
-      : timedOut
-        ? ['Eval run deadline exceeded.']
+      : expiredLimitMs !== undefined
+        ? [deadlineMessage(run, expiredLimitMs, finishedCases)]
         : errored;
 
   return [...own, ...new Set(stepFailures)].join(' ') || 'Eval run failed.';
@@ -125,7 +144,7 @@ const terminalResultFor = (facts: RunResultFacts, outcome: RunOutcome): EvalFina
 
   return terminalFailure(
     status === 'cancelled' ? 'cancelled' : 'run_failed',
-    failureMessage(summary, outcome),
+    failureMessage(summary, outcome, run),
     details,
   );
 };
