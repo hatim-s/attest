@@ -406,6 +406,37 @@ describe('agent transport contract', () => {
     expect(parseWithSchema(agentResourceSchema, { ...agent, transport }).ok).toBe(true);
   });
 
+  it.each([{ kind: 'native_cli' }, { kind: 'mapped_cli', stdout: 'text' }])(
+    'accepts a fresh cwd for $kind and rejects it with a sandbox',
+    (foreground) => {
+      const transport = {
+        ...foreground,
+        lifecycle: 'per_case',
+        argv: ['node', 'agent.mjs'],
+        cwd: { fresh: true },
+      };
+
+      expect(parseWithSchema(agentResourceSchema, { ...agent, transport }).ok).toBe(true);
+
+      const sandbox = { kind: 'vercel', files: [] };
+
+      const result = parseWithSchema(agentResourceSchema, {
+        ...agent,
+        transport: { ...transport, sandbox },
+      });
+
+      expect(result.ok).toBe(false);
+
+      if (result.ok) return;
+      expect(result.error.issues).toContainEqual(
+        expect.objectContaining({
+          path: ['transport', 'cwd'],
+          message: 'A sandbox already starts in its own workspace.',
+        }),
+      );
+    },
+  );
+
   it('accepts a Vercel sandbox without uploads', () => {
     const transport = {
       kind: 'native_cli',

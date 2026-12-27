@@ -20,7 +20,6 @@ import {appendFileSync, readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const request = JSON.parse(readFileSync(0, 'utf8'));`;
 
-// Each invocation starts in a fresh directory. Only the wire protocol carries state forward.
 const agent = `${readRequest}
 const {protocol, input, story, run_id, case_id} = request;
 assert.deepEqual(Object.keys(request).sort(), ['case_id','input','protocol','run_id','story']);

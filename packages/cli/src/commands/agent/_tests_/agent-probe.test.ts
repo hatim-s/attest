@@ -169,7 +169,16 @@ it('shows native stdout or stderr failures and treats absent commands as nonretr
     ['missing-command', ['attest-command-absent']],
     ['permission-denied', [nonExecutable]],
   ] as const) {
-    const added = await runJson(root, ['agent', 'add', id, '--argv-json', JSON.stringify(argv)]);
+    const flags = id === 'stderr' ? ['--fresh-cwd'] : [];
+
+    const added = await runJson(root, [
+      'agent',
+      'add',
+      id,
+      '--argv-json',
+      JSON.stringify(argv),
+      ...flags,
+    ]);
 
     expect(added.exitCode).toBe(0);
   }
@@ -199,6 +208,9 @@ it('shows native stdout or stderr failures and treats absent commands as nonretr
   expect(stderr.errors.join('\n')).toContain('explained failure');
   expect(stderr.errors.join('\n')).toContain('The agent ran in a fresh temporary directory.');
   expect(stderr.errors.join('\n')).toContain('--cwd .');
+
+  const defaultCwd = await runCommand(root, ['agent', 'test', 'missing-command']);
+  expect(defaultCwd.errors.join('\n')).toContain('The agent ran in the project root.');
 
   for (const id of ['missing-script', 'missing-command']) {
     const missing = await runJson(root, ['agent', 'test', id]);

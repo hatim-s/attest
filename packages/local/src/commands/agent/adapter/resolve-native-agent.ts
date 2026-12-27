@@ -7,7 +7,7 @@ import * as Effect from 'effect/Effect';
 import { realpath } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 
-import type { AgentResource, Argv } from '@attest/contracts';
+import { isString, type AgentResource, type Argv } from '@attest/contracts';
 import { boundSecretValues } from '@attest/executor/invoke';
 
 import { LocalError } from '../../../errors/index.js';
@@ -99,6 +99,8 @@ const resolveProcessAgent = Effect.fn('resolveProcessAgent')(function* (
 ): Effect.fn.Return<ResolvedNativeAgent, Error> {
   const { env, variables, secrets } = yield* resolveProcessEnvironment(transport.env, projectRoot);
 
+  const authoredPath = isString(transport.cwd) ? transport.cwd : undefined;
+
   if (
     (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') &&
     transport.sandbox !== undefined
@@ -106,7 +108,7 @@ const resolveProcessAgent = Effect.fn('resolveProcessAgent')(function* (
     return {
       argv: transport.argv,
       mapping: transport.kind === 'mapped_cli' ? transport : undefined,
-      cwd: transport.cwd,
+      cwd: authoredPath,
       env: variables,
       kind: 'vercel_sandbox',
       sandbox: transport.sandbox,
@@ -114,10 +116,11 @@ const resolveProcessAgent = Effect.fn('resolveProcessAgent')(function* (
     };
   }
 
-  const cwd = yield* resolveProcessCwd(projectRoot, transport.cwd);
-
   if (transport.kind === 'native_cli' || transport.kind === 'mapped_cli') {
-    const authoredCwd = transport.cwd === undefined ? undefined : cwd;
+    const authoredCwd =
+      authoredPath === undefined ? undefined : yield* resolveProcessCwd(projectRoot, authoredPath);
+
+    const cwd = transport.cwd === undefined ? projectRoot : authoredCwd;
 
     const { argv, missingScript } = yield* inspectNativeCommand(
       transport.argv,
@@ -133,12 +136,13 @@ const resolveProcessAgent = Effect.fn('resolveProcessAgent')(function* (
       target: {
         type: 'cli',
         command: argv,
-        cwd: authoredCwd,
+        cwd,
         mapping: transport.kind === 'mapped_cli' ? transport : undefined,
       },
     };
   }
 
+  const cwd = yield* resolveProcessCwd(projectRoot, transport.cwd);
   const authoredArgv = transport.kind === 'background_cli' ? transport.start_argv : transport.argv;
   const argv = resolveProcessArgv(authoredArgv, cwd);
   const processSecrets = [...secrets, ...(yield* redactedArgvValues(agent, argv))];

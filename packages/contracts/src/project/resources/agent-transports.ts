@@ -145,15 +145,26 @@ const vercelSandboxSchema = Schema.Struct({
 const foregroundProcessFields = {
   lifecycle: Schema.Literal('per_case'),
   argv: argvSchema,
-  cwd: Schema.optional(relativePathSchema),
+  cwd: Schema.optional(
+    Schema.Union([relativePathSchema, Schema.Struct({ fresh: Schema.Literal(true) })]),
+  ),
   env: Schema.optional(processEnvironmentSchema),
   sandbox: Schema.optional(vercelSandboxSchema),
 };
+
+/** Rejects a fresh local directory when a sandbox supplies the workspace. */
+const checkForegroundCwd = Schema.makeFilter(
+  (transport: Schema.Struct<typeof foregroundProcessFields>['Type']) =>
+    transport.cwd !== undefined && !isString(transport.cwd) && transport.sandbox !== undefined
+      ? { path: ['cwd'], issue: 'A sandbox already starts in its own workspace.' }
+      : undefined,
+);
 
 const nativeForegroundTransportSchema = Schema.Struct({
   kind: Schema.Literal('native_cli'),
   ...foregroundProcessFields,
 }).check(
+  checkForegroundCwd,
   Schema.makeFilter((transport) =>
     transport.argv.some(mapsInput)
       ? {
@@ -187,6 +198,7 @@ const mappedCliTransportSchema = Schema.Union([
     ),
   }),
 ]).check(
+  checkForegroundCwd,
   Schema.makeFilter((transport) => {
     const unsupported = unsupportedInputPlaceholder([...transport.argv, transport.stdin ?? null]);
 

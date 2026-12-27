@@ -176,8 +176,9 @@ const registerAgentAddCommand = (agent: Command, context: CommandContext): void 
     )
     .option(
       '--cwd <path>',
-      'project-relative process directory. Native CLI defaults to a fresh temporary directory. Use --cwd . for the project root. Eval worker directories take precedence.',
+      'project-relative process directory. Defaults to the project root. Eval worker directories take precedence for foreground agents.',
     )
+    .option('--fresh-cwd', 'start each attempt in a new empty folder')
     .option('--readiness-http <url>', 'background HTTP readiness endpoint')
     .option('--readiness-tcp <host:port>', 'background TCP readiness endpoint')
     .option('--readiness-stderr <regex>', 'background stderr readiness regex')

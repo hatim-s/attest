@@ -8,11 +8,12 @@ import {
   parseWithSchemaSync,
   AGENT_PROTOCOL,
   isJsonObject,
+  isString,
   cliHelpSchema,
   type AgentResource,
   type JsonValue,
 } from '@attest/contracts';
-import { loadProject } from '@attest/local/project';
+import { applyProjectMutation, loadProject } from '@attest/local/project';
 import { openStore, withStoreScope } from '@attest/local/store';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -23,6 +24,7 @@ import {
   runJson,
   snapshotTree,
 } from '../../../_tests_/support/cli-test-support.js';
+import { projectResources } from '../../../_tests_/support/project-fixture.js';
 import type { CliInteraction } from '../../shared/cli-interaction.js';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/native-agent.cjs', import.meta.url));
@@ -215,7 +217,7 @@ describe('agent commands', () => {
     expect(loaded.agents[0]?.capabilities).toBeUndefined();
   });
 
-  it('runs bare project script arguments with isolated defaults and honors an explicit cwd', async () => {
+  it('starts in the project root from any subfolder and honors an explicit cwd', async () => {
     const root = await realpath(await createEmptyProject());
     const workspace = join(root, 'support');
     await mkdir(workspace);
@@ -234,20 +236,18 @@ describe('agent commands', () => {
 
     await writeFile(join(workspace, 'bot.cjs'), script);
 
-    const isolated = await runCommand(root, [
+    const added = await runCommand(root, [
       'agent',
       'add',
-      'isolated',
+      'default-cwd',
       '--argv-json',
       JSON.stringify([process.execPath, 'support/bot.cjs']),
     ]);
 
-    expect(isolated.exitCode).toBe(0);
-    expect(isolated.output.join(' ')).toContain(
-      'Note: Script paths such as ./agent.mjs resolve from the project root.',
-    );
-    expect(isolated.output.join(' ')).not.toContain('Warning:');
-    expect(isolated.output.join(' ')).toContain('--cwd .');
+    expect(added.exitCode).toBe(0);
+    expect(added.output.join(' ')).toContain('The agent starts in the project folder.');
+    expect(added.output.join(' ')).toContain('--fresh-cwd');
+    expect(added.output.join(' ')).not.toContain('Warning:');
 
     const configured = await runCommand(root, [
       'agent',
@@ -262,12 +262,13 @@ describe('agent commands', () => {
     expect(configured.exitCode).toBe(0);
     expect(configured.output.join(' ')).not.toContain('Note:');
 
-    const defaultProbe = await runJson(root, ['agent', 'test', 'isolated']);
-    expect(defaultProbe.exitCode).toBe(0);
-    expect(defaultProbe.document).toMatchObject({
-      result: { response: { output: { policy: null } } },
-    });
-    expect(JSON.stringify(defaultProbe.document)).not.toContain(root);
+    for (const callerCwd of [root, workspace]) {
+      const probe = await runJson(callerCwd, ['agent', 'test', 'default-cwd']);
+      expect(probe.exitCode).toBe(0);
+      expect(probe.document).toMatchObject({
+        result: { response: { output: { cwd: root, policy: null } } },
+      });
+    }
 
     const cwdProbe = await runJson(root, ['agent', 'test', 'configured']);
     expect(cwdProbe.exitCode).toBe(0);
@@ -304,6 +305,129 @@ describe('agent commands', () => {
       ),
     );
   }, 45_000);
+
+  it('starts each fresh invocation in an empty folder and removes it afterwards', async () => {
+    const root = await realpath(await createEmptyProject());
+
+    const script = `
+      const fs = require('node:fs');
+      process.stdin.resume();
+      console.log(JSON.stringify({
+        protocol: 'attest.agent-invocation',
+        output: {
+          cwd: process.cwd(),
+          entries: fs.readdirSync('.'),
+          home: fs.realpathSync(process.env.HOME),
+          tmp: fs.realpathSync(process.env.TMPDIR)
+        }
+      }));
+      fs.writeFileSync('marker', 'created by this attempt');
+    `;
+
+    await writeFile(join(root, 'bot.cjs'), script);
+
+    const added = await runCommand(root, [
+      'agent',
+      'add',
+      'fresh',
+      '--fresh-cwd',
+      '--argv-json',
+      JSON.stringify([process.execPath, 'bot.cjs']),
+    ]);
+
+    expect(added.exitCode).toBe(0);
+    expect(added.output.join(' ')).not.toContain('Note:');
+
+    const shown = await runJson(root, ['show', 'agent', 'fresh']);
+    expect(shown.document).toMatchObject({
+      result: { resource: { transport: { cwd: { fresh: true } } } },
+    });
+
+    const directories = new Set<string>();
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const probe = await runJson(root, ['agent', 'test', 'fresh']);
+      expect(probe.exitCode).toBe(0);
+      const result = probe.document.ok ? probe.document.result : undefined;
+      const response = isJsonObject(result) ? result.response : undefined;
+      const output = isJsonObject(response) ? response.output : undefined;
+
+      if (!isJsonObject(output) || !isString(output.cwd)) throw new Error('Missing agent cwd');
+
+      expect(output.entries).toEqual([]);
+      expect(output.cwd).not.toContain(root);
+      expect(directories.has(output.cwd)).toBe(false);
+      directories.add(output.cwd);
+      expect(output.home).toBe(join(output.cwd, '..', 'home'));
+      expect(output.tmp).toBe(join(output.cwd, '..', 'tmp'));
+      await expect(access(join(output.cwd, '..'))).rejects.toMatchObject({ code: 'ENOENT' });
+    }
+  });
+
+  it('runs the default agent cwd in the eval worker and resolves a bare script name', async () => {
+    const root = await realpath(await createFixtureProject());
+    const worker = join(root, 'workers', '0');
+    await writeFile(
+      join(root, 'bot.cjs'),
+      `
+      process.stdin.resume();
+      if (process.cwd() !== ${JSON.stringify(worker)}) process.exit(1);
+      console.log(JSON.stringify({ protocol: 'attest.agent-invocation', output: 'expected' }));
+    `,
+    );
+
+    const added = await runJson(root, [
+      'agent',
+      'add',
+      'support',
+      '--replace',
+      '--argv-json',
+      JSON.stringify([process.execPath, 'bot.cjs']),
+    ]);
+
+    expect(added.exitCode).toBe(0);
+
+    const loaded = await Effect.runPromiseExit(loadProject({ project: root })).then(valueFromExit);
+
+    const candidate = {
+      ...projectResources(loaded),
+      project: {
+        ...loaded.project,
+        defaults: {
+          ...loaded.project.defaults,
+          eval: { workers: { count: 1, directory: 'workers/{worker_index}' } },
+        },
+      },
+    };
+
+    await Effect.runPromiseExit(
+      applyProjectMutation({
+        candidate,
+        expectedProjectHash: loaded.projectHash,
+        projectRoot: root,
+      }),
+    ).then(valueFromExit);
+
+    const run = await runJson(root, ['eval', 'run', 'refund']);
+    expect(run.exitCode).toBe(0);
+    expect(run.document).toMatchObject({ result: { verdict: 'pass' } });
+  });
+
+  it.each(
+    [
+      ['--argv-json', echoArgv, '--cwd', '.'],
+      ['--argv-json', echoArgv, '--sandbox-json', '{"kind":"vercel","files":[]}'],
+      ['--jsonl-command', 'node bridge.mjs'],
+      ['--background-command', 'node server.mjs'],
+      ['--native-http', 'https://example.com/invoke'],
+    ].map((flags) => ({ flags })),
+  )('rejects --fresh-cwd with $flags', async ({ flags }) => {
+    const root = await createEmptyProject();
+    const result = await runJson(root, ['agent', 'add', 'invalid', '--fresh-cwd', ...flags]);
+
+    expect(result.exitCode).toBe(2);
+    expect(result.document).toMatchObject({ error: { code: 'cli_usage', path: '--fresh-cwd' } });
+  });
 
   it('builds the callback guide resource from flags', async () => {
     const root = await createEmptyProject();
@@ -1018,6 +1142,7 @@ describe('agent commands', () => {
       'stream-url',
       'websocket-url',
       'callback-trigger-url',
+      'fresh-cwd',
     ]);
     expect(add.get('native-http')?.conflicts).toContain('sandbox-json');
     expect(add.get('websocket-url')?.conflicts).toEqual(

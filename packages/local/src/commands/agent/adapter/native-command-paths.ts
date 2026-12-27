@@ -39,7 +39,7 @@ const executableExists = async (command: string, path: string): Promise<boolean>
 const inspectNativeCommand = Effect.fn('agent.inspectNativeCommand')(function* (
   [executable, ...args]: Argv,
   projectRoot: string,
-  cwd?: string,
+  authoredCwd?: string,
 ) {
   const resolveArgument = Effect.fn('agent.resolveNativeArgument')(function* (argument: string) {
     if (argument.includes('{{')) return argument;
@@ -48,7 +48,7 @@ const inspectNativeCommand = Effect.fn('agent.inspectNativeCommand')(function* (
       return resolve(projectRoot, argument);
 
     if (
-      cwd !== undefined ||
+      authoredCwd !== undefined ||
       isAbsolute(argument) ||
       argument.startsWith('-') ||
       (!argument.includes('/') && extname(argument) === '')
@@ -71,7 +71,7 @@ const inspectNativeCommand = Effect.fn('agent.inspectNativeCommand')(function* (
     !first.startsWith('-') &&
     !first.includes('{{')
   ) {
-    const path = resolve(cwd ?? projectRoot, first);
+    const path = resolve(authoredCwd ?? projectRoot, first);
 
     if (!(yield* Effect.promise(() => isFile(path)))) missingScript = path;
   }

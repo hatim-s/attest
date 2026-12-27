@@ -5,6 +5,7 @@ import { finishWithRelease } from '../../../internal/lifecycle-cause.js';
 import {
   AGENT_PROTOCOL,
   isJsonObject,
+  isString,
   type AgentRequest,
   type AgentResponse,
   type ContractWarning,
@@ -112,9 +113,12 @@ const probeFailureHint = (transport: AgentResource['transport'], code: string): 
     transport.sandbox === undefined &&
     ['spawn_failed', 'nonzero_exit', 'timeout'].includes(code)
   ) {
-    return transport.cwd === undefined
-      ? 'The agent ran in a fresh temporary directory. If it reads project files, set --cwd . when adding the agent.'
-      : `The agent's working directory was project directory ${JSON.stringify(transport.cwd)}.`;
+    if (transport.cwd === undefined) return 'The agent ran in the project root.';
+
+    if (!isString(transport.cwd))
+      return 'The agent ran in a fresh temporary directory. If it reads project files, use --cwd . when adding the agent.';
+
+    return `The agent's working directory was project directory ${JSON.stringify(transport.cwd)}.`;
   }
 
   return 'Repair the agent mapping or transport and retry `attest agent test`.';
