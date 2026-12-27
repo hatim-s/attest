@@ -157,7 +157,12 @@ describe('createTanstackJudgeClient', () => {
     ).rejects.toMatchObject({
       code: 'judge_provider_error',
       details: {
-        attempts: [{ rawResponse: 'error:provider unavailable', error: 'provider unavailable' }],
+        attempts: [
+          {
+            rawResponse: 'error:provider unavailable',
+            error: 'The model provider call failed. provider unavailable',
+          },
+        ],
       },
     });
   });

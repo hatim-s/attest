@@ -293,13 +293,18 @@ describe('runMetricMutationCommand', () => {
         headerEnv: ['Authorization=ATTEST_METRIC_SOURCE_SECRET'],
         scorePointer: '/verdict/score',
         passPointer: '/verdict/pass',
+        correctionsPointer: '/verdict/repairs',
       }),
     ).then((exit) => valueFromExit(exit));
 
     expect(http.definition).toMatchObject({
       kind: 'http',
       request: { headers: { Authorization: { from_env: 'ATTEST_METRIC_SOURCE_SECRET' } } },
-      extraction: { score_pointer: '/verdict/score', pass_pointer: '/verdict/pass' },
+      extraction: {
+        score_pointer: '/verdict/score',
+        pass_pointer: '/verdict/pass',
+        corrections_pointer: '/verdict/repairs',
+      },
     });
   });
 });
