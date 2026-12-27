@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { CaseVerdict } from '@attest/core/records';
+import { VERDICT_WORDS } from '../marks/verdict-words.js';
 import { arrowIndex } from '../charts/compact/chart-keyboard.js';
 import './meters.css';
 
@@ -10,11 +11,14 @@ type CaseStripRecord = { id: string; label: string } & (
 type CaseStripProps = {
   records: readonly CaseStripRecord[];
   label: string;
-  /** How many records exist when `records` holds only the first of them. */
+  /** How many cases exist when `records` holds only the first of them. */
   total?: number;
 };
 
 const EXACT_STRIP_LIMIT = 40;
+
+/** The key names only the marks on the strip, each beside the mark itself. */
+const KEY_ORDER = ['pass', 'fail', 'error', 'skipped', 'not-run'] as const;
 
 /** One tab stop explores actual case records; unrecorded cases never fabricate trace links. */
 function CaseStrip({ records, label, total = records.length }: CaseStripProps) {
@@ -53,8 +57,8 @@ function CaseStrip({ records, label, total = records.length }: CaseStripProps) {
         const props = {
           className: `attest-meter-mark ${record.verdict}`,
           tabIndex: activeId === record.id ? 0 : -1,
-          'aria-label': `${record.label}: ${record.verdict}${record.verdict === 'not-run' ? ', no recorded result' : ''}`,
-          title: `${record.label}: ${record.verdict}`,
+          'aria-label': `${record.label}: ${VERDICT_WORDS[record.verdict]}${record.verdict === 'not-run' ? ', no recorded result' : ''}`,
+          title: `${record.label}: ${VERDICT_WORDS[record.verdict]}`,
           onFocus: () => setFocusedId(record.id),
           onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
             if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -92,15 +96,24 @@ function CaseStrip({ records, label, total = records.length }: CaseStripProps) {
       })}
       {records.length > 0 && (
         <span className="attest-strip-key">
-          Solid: passed. Orange: failed. Orange outline: error. Striped: skipped. Dotted: no result.
+          {KEY_ORDER.flatMap((mark) =>
+            visible.some((record) => record.verdict === mark)
+              ? [
+                  <span key={mark}>
+                    <i className={`attest-meter-mark ${mark}`} aria-hidden="true" />
+                    {VERDICT_WORDS[mark]}
+                  </span>,
+                ]
+              : [],
+          )}
+          {total > EXACT_STRIP_LIMIT && (
+            <span>
+              First {visible.length} of {total} cases
+            </span>
+          )}
         </span>
       )}
       {records.length === 0 && <span>No records</span>}
-      {total > EXACT_STRIP_LIMIT && (
-        <span>
-          Showing {visible.length} of {total}
-        </span>
-      )}
     </span>
   );
 }
