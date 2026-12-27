@@ -1,4 +1,9 @@
-import { ulidSchema, positiveIntegerSchema, nonnegativeIntegerSchema } from '../schema/scalars.js';
+import {
+  ulidSchema,
+  evalConcurrencySchema,
+  positiveIntegerSchema,
+  nonnegativeIntegerSchema,
+} from '../schema/scalars.js';
 import * as Schema from 'effect/Schema';
 
 import { canonicalJson } from '../internal/canonical-json.js';
@@ -100,7 +105,7 @@ const retryPolicySchema = Schema.Struct({
 /** Names runner defaults that a project or test may override. */
 const executionDefaultsSchema = Schema.Struct({
   eval_timeout_ms: Schema.optional(durationMillisecondsSchema),
-  concurrency: Schema.optional(positiveIntegerSchema),
+  concurrency: Schema.optional(evalConcurrencySchema),
   timeout_ms: Schema.optional(durationMillisecondsSchema),
   output_cap_bytes: Schema.optional(positiveIntegerSchema),
   retries: Schema.optional(nonnegativeIntegerSchema),

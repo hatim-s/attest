@@ -1,4 +1,4 @@
-import { positiveIntegerSchema } from '../schema/scalars.js';
+import { evalConcurrencySchema, positiveIntegerSchema } from '../schema/scalars.js';
 import * as Schema from 'effect/Schema';
 
 import { evalExecutionConfigSchema } from './eval-execution.js';
@@ -49,7 +49,7 @@ const datasetManifestEntrySchema = Schema.Struct({
 });
 
 const projectDefaultsSchema = Schema.Struct({
-  concurrency: Schema.optional(positiveIntegerSchema),
+  concurrency: Schema.optional(evalConcurrencySchema),
   output_cap_bytes: Schema.optional(positiveIntegerSchema),
   eval_timeout_ms: Schema.optional(durationMillisecondsSchema),
   eval: Schema.optional(evalExecutionConfigSchema),

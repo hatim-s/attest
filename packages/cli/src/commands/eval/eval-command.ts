@@ -3,6 +3,7 @@ import * as Cause from 'effect/Cause';
 import * as Exit from 'effect/Exit';
 import {
   COMMAND_REQUEST_SCHEMA_ID,
+  MAX_EVAL_CONCURRENCY,
   evalCancelRequestSchema,
   evalOutputModeSchema,
   type EvalEvent,
@@ -39,7 +40,6 @@ import {
   createEvalRunRequest,
   parseEvalCancelRequest,
   parseEvalRunRequest,
-  MAX_CLI_CONCURRENCY,
   readEvalRequestDocument,
   type EvalCancelRequestFields,
   type EvalRunRequestFields,
@@ -121,6 +121,7 @@ const executeEvalRun = (
           });
 
     const writeProgress = context.io.progress;
+
     const showingProgress =
       request.output === 'jsonl' || (request.output === 'human' && request.watch === true);
 
@@ -281,7 +282,7 @@ const registerEvalCommands = (context: CommandContext): void => {
     )
     .option(
       '--concurrency <n>',
-      `override project and test concurrency (maximum ${MAX_CLI_CONCURRENCY})`,
+      `override project and test concurrency (maximum ${MAX_EVAL_CONCURRENCY})`,
     )
     .option('--timeout <duration>', 'set a whole-run limit, such as 60s or 2m (no built-in limit)')
     .option('--baseline <run-id>', 'include a persisted diff against a prior run')

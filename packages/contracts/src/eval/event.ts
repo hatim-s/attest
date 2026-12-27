@@ -1,5 +1,6 @@
 import { testPassGateSchema } from '../project/resources/test.js';
 import {
+  evalConcurrencySchema,
   positiveIntegerSchema,
   nonnegativeIntegerSchema,
   timestampSchema,
@@ -72,7 +73,7 @@ const evalRunStartedEventSchema = evalEventVariant(
     snapshot_hash: sha256Schema,
     selection: Schema.optional(caseSelectionSummarySchema),
     total_cases: nonnegativeIntegerSchema,
-    concurrency: positiveIntegerSchema,
+    concurrency: evalConcurrencySchema,
     timeout_ms: Schema.optional(positiveIntegerSchema),
   }),
 );

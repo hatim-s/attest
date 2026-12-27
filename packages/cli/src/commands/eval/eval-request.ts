@@ -21,8 +21,6 @@ import { assertNoRequestOverlap } from '../shared/command-request.js';
 import { localAgent, localEval } from '../shared/local-modules.js';
 import { ask, type PromptContext } from '../shared/required-input.js';
 
-const MAX_CLI_CONCURRENCY = 256;
-
 type EvalRunRequestFields = Partial<Pick<EvalRunRequest, 'tags' | 'folders' | 'output'>> & {
   agent?: EvalRunRequest['agent_id'];
   all?: Extract<EvalRunRequest, { all: true }>['all'];
@@ -75,14 +73,6 @@ const parseEvalRunRequest = Effect.fn('parseEvalRunRequest')(function* (
         hint: 'Run `attest help eval run --output json` and repair every diagnostic.',
         details: { diagnostics: issueDiagnostics(parsed.error.issues) },
       },
-    );
-  }
-
-  if ((parsed.value.concurrency ?? 0) > MAX_CLI_CONCURRENCY) {
-    return yield* new AttestCliError(
-      'cli_usage',
-      `The CLI run concurrency limit is ${MAX_CLI_CONCURRENCY}.`,
-      { path: '/concurrency' },
     );
   }
 
@@ -283,7 +273,6 @@ const createEvalCancelRequest = Effect.fn('createEvalCancelRequest')(function* (
 });
 
 export {
-  MAX_CLI_CONCURRENCY,
   createEvalCancelRequest,
   createEvalRunRequest,
   issueDiagnostics,

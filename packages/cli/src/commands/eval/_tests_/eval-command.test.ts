@@ -400,7 +400,7 @@ describe('eval errors and no-write preflight', () => {
     {
       argv: ['eval', 'run', 'refund', '--concurrency', '100000', '--output', 'json'],
       code: 'cli_usage',
-      message: 'The CLI run concurrency limit is 256.',
+      message: 'The eval run request does not match its schema.',
     },
   ])('emits stable $code for $message', async ({ argv, code, message }) => {
     const harness = await parse(argv);
