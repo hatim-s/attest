@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import { parseWithSchema, evalEventStreamSchema, evalRunSchema } from '@attest/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { deferred } from '../../_tests_/support/deferred.js';
+import { createEventCollector } from '../engine/event-collector.js';
 import { executeResolvedEvalPlan } from '../engine/execute-eval.js';
 import type { EvalCaseRunner } from '../types.js';
 import {
@@ -324,11 +325,24 @@ describe('executeResolvedEvalPlan', () => {
         ok: false,
         error: {
           code: 'run_failed',
-          message: 'Eval run encountered an invocation, metric, persistence, or artifact error.',
+          message: '1 of 1 cases errored.',
+          details: {
+            status: 'failed',
+            summary: { total_cases: 1, error_cases: 1 },
+            failing_cases: [
+              {
+                case_id: 'case-zero',
+                verdict: 'error',
+                reason:
+                  'invalid_envelope: The case runner failed. The stored case has its message.',
+              },
+            ],
+            omitted_failing_cases: 0,
+          },
         },
       },
     });
-    expect(JSON.stringify(result.final_result)).not.toContain('secret');
+    expect(JSON.stringify(result.events)).not.toContain('secret');
   });
   it.each([
     ['evaluated metric failure', failingMetric(), 'completed', 1, 1, 0],
@@ -356,6 +370,77 @@ describe('executeResolvedEvalPlan', () => {
       });
     },
   );
+  it('says why each case did not pass, in configured order, in events and the final result', async () => {
+    const result = await Effect.runPromise(
+      executeResolvedEvalPlan(
+        createPlan(['passes', 'fails', 'fails-later']),
+        {
+          executeCase: (_runId, resolvedCase) =>
+            Effect.sleep(resolvedCase.case_id === 'fails' ? 20 : 0).pipe(
+              Effect.as(
+                completedExecution(resolvedCase, [
+                  resolvedCase.case_id === 'passes' ? passingMetric() : failingMetric(),
+                ]),
+              ),
+            ),
+        },
+        createPersistence().adapter,
+        { now: createClock() },
+      ),
+    );
+
+    const reasons = result.events.flatMap((event) =>
+      event.event === 'case_completed' ? [[event.data.case_id, event.data.reason]] : [],
+    );
+
+    expect(reasons).toEqual([
+      ['passes', undefined],
+      ['fails-later', 'correct: expected mismatch'],
+      ['fails', 'correct: expected mismatch'],
+    ]);
+    expect(result.final_result).toMatchObject({
+      exit_code: 1,
+      result: {
+        result: {
+          failing_cases: [
+            { case_id: 'fails', verdict: 'fail', reason: 'correct: expected mismatch' },
+            { case_id: 'fails-later' },
+          ],
+          omitted_failing_cases: 0,
+        },
+      },
+    });
+    expect(parseWithSchema(evalEventStreamSchema, result.events).ok).toBe(true);
+  });
+  it('keeps the reason of a case whose story turns do not fit the event', async () => {
+    const collector = createEventCollector(createClock(), undefined);
+
+    await Effect.runPromise(
+      collector.emit({
+        event: 'case_completed',
+        data: {
+          run_id: RUN_ID,
+          test_id: 'test-one',
+          case_id: 'case-zero',
+          configured_index: 0,
+          completion_index: 0,
+          outcome: 'completed',
+          verdict: 'fail',
+          reason: 'correct: expected mismatch',
+          story_turns: Array.from({ length: 200 }, (_, turn_index) => ({
+            turn_id: `turn-${turn_index}`,
+            turn_index,
+            verdict: 'fail',
+            path: `artifacts/${'x'.repeat(100)}`,
+          })),
+        },
+      }),
+    );
+
+    expect(collector.events).toMatchObject([
+      { data: { reason: 'correct: expected mismatch', story_turns: undefined } },
+    ]);
+  });
   it('returns the baseline diff and atomically publishes deterministic JUnit payload bytes', async () => {
     const diff = { summary: { regressions: 0 } };
     const diffRuns = vi.fn(() => Effect.succeed(diff));

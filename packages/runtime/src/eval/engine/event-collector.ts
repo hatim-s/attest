@@ -44,16 +44,14 @@ const createEventCollector = (
         time: now(),
       };
 
-      // Very long stories can exceed the stream limit. The full index remains in show run.
-      if (
-        completeEvent.event === 'case_completed' &&
-        completeEvent.data.story_turns !== undefined &&
-        Buffer.byteLength(JSON.stringify(completeEvent), 'utf8') > MAXIMUM_EVENT_BYTES
-      ) {
-        completeEvent = {
-          ...completeEvent,
-          data: { ...completeEvent.data, story_turns: undefined },
-        };
+      // Very long stories can exceed the stream limit. The full index remains in show run. The
+      // reason goes last, because it is short and says what the reader needs most.
+      for (const field of ['story_turns', 'reason'] as const) {
+        if (
+          completeEvent.event === 'case_completed' &&
+          Buffer.byteLength(JSON.stringify(completeEvent), 'utf8') > MAXIMUM_EVENT_BYTES
+        )
+          completeEvent = { ...completeEvent, data: { ...completeEvent.data, [field]: undefined } };
       }
 
       if (Buffer.byteLength(JSON.stringify(completeEvent), 'utf8') > MAXIMUM_EVENT_BYTES)

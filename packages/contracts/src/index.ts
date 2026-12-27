@@ -260,9 +260,18 @@ export { evalCancelRequestSchema, evalCancelResultSchema } from './eval/cancel.j
 
 export type { EvalCancelRequest, EvalCancelResult } from './eval/cancel.js';
 
-export { evalEventSchema, evalFinalResultDataSchema } from './eval/event.js';
+export {
+  evalEventSchema,
+  evalFinalResultDataSchema,
+  evalRunFailureDetailsSchema,
+} from './eval/event.js';
 
-export type { EvalEvent, EvalFinalResultData, EvalRunSummary } from './eval/event.js';
+export type {
+  EvalEvent,
+  EvalFinalResultData,
+  EvalRunFailureDetails,
+  EvalRunSummary,
+} from './eval/event.js';
 
 export {
   CASE_REASON_LIMIT,

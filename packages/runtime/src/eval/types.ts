@@ -7,9 +7,11 @@ import type {
   EvalEvent,
   EvalFinalResultData,
   EvalRun,
+  EvalRunFailureDetails,
   EvalRunSelectedCase,
   EvalRunSummary,
   InvocationDiagnostics,
+  InvocationErrorCode,
   JsonValue,
   TestCase,
   Trace,
@@ -82,12 +84,19 @@ type NormalizedEvalCaseResult = {
   started_at: string;
   duration_ms: number;
   metric_results: readonly StoredMetricEvaluation[];
+  /** Says in one line why the case did not pass; absent when it did. */
+  reason?: string;
 };
 
-/** Captures a catastrophic per-case adapter rejection without inventing runner evidence. */
+/**
+ * Captures a catastrophic per-case adapter rejection without inventing runner evidence. The code is
+ * the one the store persists, so a live reason reads like a stored one.
+ */
 type EvalCaseInfrastructureFailure = {
-  code: 'eval_case_runner_failed';
+  code: Extract<InvocationErrorCode, 'cancelled' | 'invalid_envelope'>;
   message: string;
+  /** What events and results may print. A foreign error's own text stays in `message`. */
+  public_message: string;
 };
 
 /** Retains raw runner evidence for store binding alongside the normalized result projection. */
@@ -206,10 +215,14 @@ type EvalArtifactWriter = {
 
 type EvalTerminalErrorCode = 'cancelled' | 'run_failed';
 
-/** Builds a terminal eval failure from the caller's canonical public error catalog. */
+/**
+ * Builds a terminal eval failure from the caller's canonical public error catalog. A failure before
+ * the run was created has no details.
+ */
 type EvalTerminalFailureFactory = (
   code: EvalTerminalErrorCode,
   message: string,
+  details?: EvalRunFailureDetails,
 ) => EvalFinalResultData;
 
 /** Builds one case's environment; resolving `undefined` runs that case without one. */

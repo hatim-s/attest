@@ -231,6 +231,18 @@
               ],
               "type": "string"
             },
+            "reason": {
+              "anyOf": [
+                {
+                  "maxLength": 300,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "not": {}
+                }
+              ]
+            },
             "run_id": {
               "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
               "type": "string"
@@ -763,6 +775,42 @@
                             }
                           ]
                         },
+                        "failing_cases": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "case_id": {
+                                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                "type": "string"
+                              },
+                              "reason": {
+                                "maxLength": 300,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "test_id": {
+                                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+                                "type": "string"
+                              },
+                              "verdict": {
+                                "enum": [
+                                  "fail",
+                                  "error"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "test_id",
+                              "case_id",
+                              "verdict",
+                              "reason"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 20,
+                          "type": "array"
+                        },
                         "junit_path": {
                           "anyOf": [
                             {
@@ -773,6 +821,11 @@
                               "not": {}
                             }
                           ]
+                        },
+                        "omitted_failing_cases": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
                         },
                         "run_id": {
                           "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$",
@@ -904,6 +957,8 @@
                         "snapshot_hash",
                         "status",
                         "summary",
+                        "failing_cases",
+                        "omitted_failing_cases",
                         "verdict"
                       ],
                       "type": "object"
