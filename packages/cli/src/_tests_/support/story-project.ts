@@ -41,6 +41,7 @@ assert.equal(input.turns.length, 2);
 assert.equal(input.turns[0].turn_id, 'first');
 assert.equal(JSON.stringify(input).includes('private-'), false);
 assert.deepEqual(input.corrections, case_id === 'writer-correction' ? [{id:'size',instruction:'Restore size'}] : []);
+if (case_id === 'writer-broken') console.error('customer model is offline');
 const result = case_id === 'writer-broken'
   ? { error: { message: 'Scripted writer outage' } }
   : { output: input.instructions + (input.corrections.length ? ' Restore size' : '') };

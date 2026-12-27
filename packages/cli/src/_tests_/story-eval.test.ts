@@ -214,6 +214,7 @@ it('stores a writer error on its turn while a concurrent story passes', async ()
       code: 'invalid_envelope',
       message: 'Turn writer customer failed for turn keep: Scripted writer outage',
     },
+    execution: { diagnostics: { stderrExcerpt: 'customer model is offline\n' } },
   });
 });
 
