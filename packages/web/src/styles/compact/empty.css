@@ -26,6 +26,14 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.attest-compact .attest-empty a {
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+.attest-compact .attest-empty a:hover {
+  text-decoration-color: currentcolor;
+}
 .attest-compact .attest-empty-action {
   cursor: pointer;
   font: inherit;

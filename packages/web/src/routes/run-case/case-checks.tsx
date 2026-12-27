@@ -33,12 +33,13 @@ const CheckRow = ({ metric }: { metric: StoredMetricEvaluation }) => {
       : [
           {
             title: `${metric.metricName} error message`,
-            value: reasons.some((reason) => quotesMessage(reason, metric.error.message))
-              ? ''
-              : metric.error.message,
+            value: metric.error.message,
           },
           { title: `${metric.metricName} stderr`, value: metricStderr(metric) ?? '' },
-        ].filter(({ value }) => value.trim() !== '');
+        ].filter(
+          ({ value }) =>
+            value.trim() !== '' && !reasons.some((reason) => quotesMessage(reason, value)),
+        );
 
   return (
     <li data-pass={passed(metric)}>
