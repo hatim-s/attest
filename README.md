@@ -21,8 +21,8 @@ tasdiq --version
 
 The last line prints the version. `tasdiq` now works in every folder and every new shell.
 
-To pin the version in a project or in CI, run `npm install -D @tasdiq/cli` there and use `npx tasdiq` in
-place of `tasdiq`. The package is `@tasdiq/cli`. The npm name `tasdiq` is not ours, so do not install it.
+To pin the version in a project, run `npm install -D @tasdiq/cli` there and use `npx tasdiq` in place of
+`tasdiq`. For CI, see [Run in CI](docs/cli/ci.md). The package is `@tasdiq/cli`. The npm name `tasdiq` is not ours, so do not install it.
 
 To build from source, see [CONTRIBUTING.md](CONTRIBUTING.md#use-your-build-outside-the-checkout).
 

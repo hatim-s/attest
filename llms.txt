@@ -12,7 +12,7 @@ The shortest path from nothing to a graded run:
     tasdiq test add faq --agent bot --cases cases.jsonl --check output-contains
     tasdiq eval run faq
 
-`cases.jsonl` has one `{"id":"...","input":"...","expected":"..."}` per line.
+`bot.mjs` is your agent: it reads the question from `process.argv[2]` and prints the answer. `cases.jsonl` has one `{"id":"...","input":"...","expected":"..."}` per line. docs/quickstart.md has both files.
 
 ## The path, in order
 
