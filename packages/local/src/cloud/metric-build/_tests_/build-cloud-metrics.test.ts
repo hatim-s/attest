@@ -706,7 +706,7 @@ for argument; do case "$argument" in --outdir=*) output="\${argument#--outdir=}/
     expect(failure.code).toBe('metric_infrastructure_failed');
     expect(failure.message).toContain('Bun 1.9.7 bundles CommonJS packages in a way');
     expect(failure.hint).toContain('npm install -g @tasdiq/cli@latest');
-    expect(failure.hint).toContain('npm install -g bun@1.4.0');
+    expect(failure.hint).toContain('npm install -g bun@1.4.5');
   });
 
   it.each([

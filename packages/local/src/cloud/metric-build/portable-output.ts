@@ -31,8 +31,12 @@ const withPortablePaths = (code: string, modules: ReadonlyMap<string, BundledMod
     return path === undefined ? comment : `// ${path}`;
   });
 
-/** The part of Bun's `__toESM` helper that picks the default import of a CommonJS package. */
-const BUNDLED_DEFAULT = 'isNodeMode || !mod || !mod.__esModule ?';
+/**
+ * The part of Bun's `__toESM` helper that picks the default import of a CommonJS package. Bun 1.4.1
+ * added the last condition.
+ */
+const bundledDefault =
+  /\bisNodeMode \|\| !mod \|\| !mod\.__esModule(?: \|\| !__hasOwnProp\.call\(mod, "default"\))? \?/u;
 
 const RUNTIME_DEFAULT = '!mod || !mod.__esModule || !("default" in mod) ?';
 
@@ -43,7 +47,7 @@ const RUNTIME_DEFAULT = '!mod || !mod.__esModule || !("default" in mod) ?';
  * cloud. Returns nothing when this version of Bun writes the helper in another way.
  */
 const withRuntimeDefaults = (code: string): string | undefined => {
-  if (code.includes(BUNDLED_DEFAULT)) return code.replace(BUNDLED_DEFAULT, RUNTIME_DEFAULT);
+  if (bundledDefault.test(code)) return code.replace(bundledDefault, RUNTIME_DEFAULT);
 
   return /\b__toESM\(/u.test(code) ? undefined : code;
 };

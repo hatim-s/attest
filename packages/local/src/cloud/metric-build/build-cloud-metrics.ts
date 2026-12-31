@@ -92,7 +92,7 @@ const buildMetric = Effect.fn('buildMetric')(function* (
       'metric_infrastructure_failed',
       `Bun ${bun.version} bundles CommonJS packages in a way that this version of Tasdiq does not know, so a metric could score differently in the cloud.`,
       {
-        hint: 'Update Tasdiq with `npm install -g @tasdiq/cli@latest` and push again. If that does not help, install the Bun version that Tasdiq is tested with: `npm install -g bun@1.4.0`.',
+        hint: 'Update Tasdiq with `npm install -g @tasdiq/cli@latest` and push again. If that does not help, install the Bun version that Tasdiq is tested with: `npm install -g bun@1.4.5`.',
         retryable: false,
       },
     );
