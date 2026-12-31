@@ -150,9 +150,9 @@ const describeBuildFailure = (root: string, script: string, stderr: string): Met
 };
 
 /**
- * Bundles one metric script with tree shaking. Nothing from this machine can reach the output
- * except the files that the metafile lists: the process gets no environment, macros and `.env`
- * loading are off, and the user's Bun configuration, which can define constants, is not read.
+ * Bundles one metric script with tree shaking. The process gets no environment, macros and `.env`
+ * loading are off, and it does not read `bunfig.toml`, which can define constants. It still reads
+ * `tsconfig.json`, as `bun file.ts` does. The code can hold paths of this machine, so callers check it.
  */
 const runBunBuild = Effect.fn('runBunBuild')(function* (options: {
   executable: string;

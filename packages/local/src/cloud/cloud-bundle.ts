@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import { readFile } from 'node:fs/promises';
 import {
   parseWithSchema,
+  PORTABLE_MAX_FILE_BYTES,
   PORTABLE_MAX_FILES,
   PORTABLE_MAX_TOTAL_FILE_BYTES,
   portableProjectBundleSchema,
@@ -12,7 +13,12 @@ import { EvalResolutionError, needsMetricBuild, resolvePortableProject } from '@
 import { LocalError } from '../errors/index.js';
 import { schemaIssueDiagnostics } from '../internal/schema-issue-diagnostics.js';
 import type { LoadedProject } from '../project/project-loader/index.js';
-import { buildCloudMetrics, describeSize, type MetricBuild } from './metric-build/index.js';
+import {
+  buildCloudMetrics,
+  describeSize,
+  formatBytes,
+  type MetricBuild,
+} from './metric-build/index.js';
 import { resolveSafeProjectPath } from '../project/transaction/project-path.js';
 
 /** Lists only authored resources and explicitly referenced custom metric entrypoints. */
@@ -99,8 +105,21 @@ const createCloudBundle = Effect.fn('createCloudBundle')(function* (project: Loa
     authoredPaths.filter((path) => path.endsWith('.ts') && needsMetricBuild(contents.get(path)!)),
   );
 
-  for (const path of builds.flatMap(({ projectFiles }) => projectFiles)) {
-    if (!contents.has(path)) contents.set(path, yield* readBundleFile(project.root, path));
+  for (const { script, projectFiles } of builds) {
+    for (const path of projectFiles) {
+      const text = contents.get(path) ?? (yield* readBundleFile(project.root, path));
+      const bytes = Buffer.byteLength(text, 'utf8');
+
+      // Bun can take little from a large data file, but the whole file is uploaded.
+      if (bytes > PORTABLE_MAX_FILE_BYTES)
+        return yield* new LocalError(
+          'project_invalid',
+          `Metric script ${script} imports ${path}, which is ${formatBytes(bytes)}. An uploaded file can have ${formatBytes(PORTABLE_MAX_FILE_BYTES)}.`,
+          { file: path, hint: 'Split the file, or keep only what the metric uses.' },
+        );
+
+      contents.set(path, text);
+    }
   }
 
   if (builds.length > 0 && contents.size > PORTABLE_MAX_FILES)

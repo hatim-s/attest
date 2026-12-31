@@ -157,7 +157,7 @@ describe('secrets', () => {
     const { code } = await buildScript(
       `import './empty.ts';
        console.log(process.env.METRIC_TOKEN, process.env.DOTENV_TOKEN, process.env.NODE_ENV);
-       console.log(typeof FROM_OPTIONS, typeof FROM_BUNFIG);`,
+       console.log(FROM_OPTIONS, FROM_BUNFIG);`,
       {
         'tasdiq/metrics/code/empty.ts': 'export {};',
         '.env': `DOTENV_TOKEN=${secret}`,
@@ -167,6 +167,7 @@ describe('secrets', () => {
     );
 
     expect(code).toContain('process.env.METRIC_TOKEN, process.env.DOTENV_TOKEN');
+    expect(code).toContain('console.log(FROM_OPTIONS, FROM_BUNFIG)');
     expect(code).not.toContain(secret);
   });
 
@@ -197,6 +198,16 @@ describe('secrets', () => {
     ['a linked .env', "'./linked.txt'", 'the hidden file .env'],
     ['the .env of its own package', "'bot/.env' with { type: 'text' }", 'the hidden file .env'],
     ['a hidden package file', "'reader/.env' with { type: 'text' }", 'node_modules/reader/.env'],
+    [
+      'a hidden folder in a package',
+      "'reader/.aws/credentials' with { type: 'text' }",
+      'node_modules/reader/.aws/credentials',
+    ],
+    [
+      'a tool cache next to the packages',
+      "'../../../../node_modules/.cache/token.json'",
+      'the hidden file',
+    ],
     ['a project file elsewhere', "'../../../src/config.json'", 'src/config.json, which is outside'],
     ['a file outside the project', "'../../../../secret.json'", 'outside the project'],
     [
@@ -220,6 +231,8 @@ describe('secrets', () => {
       'other/node_modules/x/a.json': `"${secret}"`,
       ...packageFiles('reader', ''),
       'node_modules/reader/.env': secret,
+      'node_modules/reader/.aws/credentials': secret,
+      'node_modules/.cache/token.json': `"${secret}"`,
     });
 
     await symlink('../../../.env', join(parent, 'bot/tasdiq/metrics/code/linked.txt'));
@@ -284,12 +297,41 @@ describe('the same output everywhere', () => {
     expect(code).not.toContain(flat);
   });
 
-  it('fails when a path of this machine is still in the build', async () => {
-    await expect(
-      buildScript("import './other.ts'; console.log(require.resolve('./other.ts'));", {
-        'tasdiq/metrics/code/other.ts': 'export {};',
-      }),
-    ).rejects.toThrow('The build contains the path /');
+  it('finds a package whose entry is only another package that it installed for itself', async () => {
+    const store = await createFolder({
+      'outer/node_modules/outer/package.json': JSON.stringify({ name: 'outer', main: 'index.js' }),
+      'outer/node_modules/outer/index.js': "module.exports = require('inner');",
+      'inner/node_modules/inner/package.json': JSON.stringify({ name: 'inner', main: 'index.js' }),
+      'inner/node_modules/inner/index.js': "module.exports = 'inner-value';",
+    });
+
+    const root = await createFolder({ [SCRIPT]: "import v from 'outer'; console.log(v);" });
+    await mkdir(join(root, 'node_modules'));
+    await symlink(join(store, 'outer/node_modules/outer'), join(root, 'node_modules/outer'));
+    await symlink(join(store, 'inner/node_modules/inner'), join(store, 'outer/node_modules/inner'));
+
+    const { code } = await build(root);
+
+    expect(code).toContain('// node_modules/inner/index.js');
+    expect(code).not.toContain(store);
+  });
+
+  it('fails when code names a folder of this machine, and says whose code it is', async () => {
+    const root = await createFolder({ [SCRIPT]: "import v from 'pathy'; console.log(v);" });
+    const store = await createFolder();
+    const pathy = join(store, 'node_modules/pathy');
+
+    await writeFiles(store, packageFiles('pathy', `module.exports = '${pathy}/data.json';`));
+    await mkdir(join(root, 'node_modules'));
+    await symlink(pathy, join(root, 'node_modules/pathy'));
+
+    await expect(build(root)).rejects.toThrow(
+      `Package pathy puts the path ${pathy} into the build`,
+    );
+
+    await writeFiles(root, { [SCRIPT]: `import './a.ts'; console.log('${root}/a.json');` });
+    await writeFiles(root, { 'tasdiq/metrics/code/a.ts': 'export {};' });
+    await expect(build(root)).rejects.toThrow(`score.ts puts the path ${root} into the build`);
   });
 });
 
@@ -309,6 +351,18 @@ describe('metrics that cannot run in the cloud', () => {
       'imports node:vm',
     ],
     [
+      'a file that it loads at run time',
+      "import { createRequire } from 'node:module'; export default createRequire(import.meta.url)('./package.json');",
+      { type: 'module' },
+      'loads ./package.json at run time',
+    ],
+    [
+      'require.resolve',
+      "module.exports = require.resolve('./package.json');",
+      {},
+      'uses require.resolve()',
+    ],
+    [
       'a dynamic import',
       "export default await import('node:os');",
       { type: 'module' },
@@ -323,13 +377,43 @@ describe('metrics that cannot run in the cloud', () => {
     ).rejects.toThrow(`Package unsupported ${message}`);
   });
 
+  it.each([
+    "import { createRequire } from 'node:module'; export default createRequire(import.meta.url)('node:vm');",
+    "import { createRequire as make } from 'module'; const load = make(import.meta.url); export default load('node:vm');",
+    'import * as module from "node:module"; export default module.createRequire(import.meta.url)(`node:vm`);',
+    "const load = require; export default load('node:vm');",
+    "export default import.meta.require('node:vm');",
+  ])('names the package that hides a built-in with %s', async (source) => {
+    await expect(
+      buildScript(
+        "import value from 'hiding'; console.log(value);",
+        packageFiles('hiding', source, { type: 'module' }),
+      ),
+    ).rejects.toThrow('Package hiding imports node:vm');
+  });
+
+  it('names the right package when several load modules themselves', async () => {
+    const loading = (name: string) =>
+      `import { createRequire } from 'node:module'; const load = createRequire(import.meta.url); export const value = load('${name}');`;
+
+    await expect(
+      buildScript(
+        "import { value as a } from 'aaa'; import { value as b } from 'bbb'; console.log(a, b);",
+        {
+          ...packageFiles('aaa', loading('fs'), { type: 'module' }),
+          ...packageFiles('bbb', loading('vm'), { type: 'module' }),
+        },
+      ),
+    ).rejects.toThrow('Package bbb imports vm');
+  });
+
   it('allows built-ins that the cloud has, unused imports and missing optional packages', async () => {
     const { code } = await buildScript("import { size } from 'supported'; console.log(size);", {
       ...packageFiles('supported', "export { size } from './size.cjs'; export * from './web.js';", {
         type: 'module',
       }),
       'node_modules/supported/size.cjs':
-        "const { inspect } = require('util'); try { require('not-installed'); } catch {} exports.size = inspect(1);",
+        "const { inspect } = require('util'); try { require('not-installed'); } catch {} import('not-installed').catch(() => {}); const load = require; exports.locale = (name) => load('./locale/' + name); exports.size = inspect(1);",
       'node_modules/supported/web.js':
         "import { get } from 'node:http'; export const load = () => get('http://localhost');",
     });
@@ -376,8 +460,32 @@ describe('metrics that cannot run in the cloud', () => {
         ...packageFiles('tables', `module.exports = '${'x'.repeat(1_200_000)}';`),
       }),
     ).rejects.toThrow(
-      /score\.ts cannot be bundled\. The build is 1\.1 MiB, most of it from tables/u,
+      /score\.ts cannot be bundled\. The build is 1\.15 MiB, most of it from tables/u,
     );
+  });
+
+  it.each([
+    [
+      '#lib/a.ts',
+      { 'package.json': { name: 'bot', imports: { '#lib/*': './tasdiq/metrics/code/lib/*' } } },
+    ],
+    [
+      '@lib/a.ts',
+      {
+        'tsconfig.json': {
+          compilerOptions: { paths: { '@lib/*': ['./tasdiq/metrics/code/lib/*'] } },
+        },
+      },
+    ],
+  ])('refuses the alias %s, which pull could not restore', async (alias, settings) => {
+    await expect(
+      buildScript(`import { a } from '${alias}'; console.log(a);`, {
+        'tasdiq/metrics/code/lib/a.ts': 'export const a = 1;',
+        ...Object.fromEntries(
+          Object.entries(settings).map(([path, value]) => [path, JSON.stringify(value)]),
+        ),
+      }),
+    ).rejects.toThrow(`It imports tasdiq/metrics/code/lib/a.ts as ${alias}`);
   });
 
   it('refuses a project file that Bun would leave out of the upload', async () => {

@@ -164,6 +164,19 @@ describe('pushing metrics that have a build', () => {
     expect(cloud.revisions[2]!.metric_builds).not.toEqual(cloud.revisions[1]!.metric_builds);
   });
 
+  it('names the metric that imports a file over the size limit', async () => {
+    const { cloud, root } = await linkedProject({
+      ...metricFiles,
+      [HELPER]:
+        "import { word } from './weights.json'; export const weigh = (n: number) => n * word;",
+      [DATA]: JSON.stringify({ word: 3, unused: 'x'.repeat(1_100_000) }),
+    });
+
+    await expect(cloud.push(root, true)).rejects.toThrow(
+      `Metric script ${SCRIPT} imports ${DATA}, which is 1.05 MiB. An uploaded file can have 1 MiB.`,
+    );
+  });
+
   it('names the metric that takes the project over the file limit', async () => {
     const names = Array.from({ length: 100 }, (_, index) => `part${index}`);
 

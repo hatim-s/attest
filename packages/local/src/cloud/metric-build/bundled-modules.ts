@@ -9,6 +9,9 @@ import { isProjectPath } from '../../project/project-path.js';
 import type { BunMetafile } from './bun-build.js';
 import { MetricBuildError } from './metric-build-error.js';
 
+/** The only project folder whose files a metric can import and push can upload. */
+const CODE_FOLDER = 'tasdiq/metrics/code/';
+
 const packageManifestSchema = stripStruct({ name: Schema.optional(Schema.String) });
 
 /** A package that a metric imports by name. `root` is its real folder, which may be a shared store. */
@@ -36,64 +39,39 @@ const packageNameInPath = (path: string): string | undefined =>
 const isLinkedPackage = ({ root }: InstalledPackage): boolean =>
   packageNameInPath(`${root}/`) === undefined;
 
-/**
- * Finds the package that holds `target` the way an import from `importer` finds it, through the
- * `node_modules` folders above. The link decides, not the real path, because package managers keep
- * packages in shared stores and workspaces keep them in source folders.
- */
-const findPackage = Effect.fn('findPackage')(function* (
-  projectRoot: string,
-  { importer, name, target }: { importer: string; name: string; target: string },
-) {
-  let folder = importer;
-
-  while (folder !== dirname(folder)) {
-    folder = dirname(folder);
-
-    const link = join(folder, 'node_modules', name);
-
-    const root = yield* anchoredCall('realpath', link, () => realpath(link)).pipe(
-      Effect.catch((error) =>
-        error.code === 'ENOENT' || error.code === 'ENOTDIR'
-          ? Effect.succeed(undefined)
-          : Effect.fail(error),
-      ),
-    );
-
-    // Workspaces also link the project itself. Its files are the project's own, not a package's.
-    if (root !== undefined && isProjectPath(root, target) && !isProjectPath(root, projectRoot))
-      return { name, root };
-  }
-
-  return undefined;
-});
+/** Reports whether a file is the package's own rather than that of a package nested in it. */
+const isInPackage = ({ root }: InstalledPackage, target: string): boolean =>
+  isProjectPath(root, target) && !relative(root, target).includes('node_modules/');
 
 const refuseHiddenFile = (script: string, path: string): MetricBuildError =>
   new MetricBuildError(script, `It imports the hidden file ${path}.`, {
-    hint: 'Hidden files such as .env often hold secrets, so they are never uploaded.',
+    hint: 'Hidden files and folders such as .env often hold secrets, so they are never uploaded.',
   });
 
 /** Explains why a file that belongs to no package cannot be part of the build. */
 const refuseProjectFile = (script: string, path: string): MetricBuildError => {
+  if (packageNameInPath(path) !== undefined)
+    return new MetricBuildError(
+      script,
+      `It imports ${path.slice(path.lastIndexOf('node_modules/'))} from a package outside the project.`,
+      { hint: 'Install the package in the project and import it by name.' },
+    );
+
   if (/(?:^|\/)\.(?!\.?\/)/u.test(path)) return refuseHiddenFile(script, path);
 
-  if (path.startsWith('tasdiq/metrics/code/'))
+  if (path.startsWith(CODE_FOLDER))
     return new MetricBuildError(script, `It imports ${path}, which cannot be uploaded.`, {
       hint: 'Imported files must end in .ts, .js, .mjs, .json or .txt. Their names can hold letters, digits, - and _.',
     });
 
   return new MetricBuildError(
     script,
-    `It imports ${path}, which is outside tasdiq/metrics/code/${path.startsWith('../') ? ' and outside the project' : ''}.`,
+    `It imports ${path}, which is outside ${CODE_FOLDER}${path.startsWith('../') ? ' and outside the project' : ''}.`,
     {
-      hint: `Move ${basename(path)} to tasdiq/metrics/code/ and import it from there. Push uploads only that folder's files, and pull restores them.`,
+      hint: `Move ${basename(path)} to ${CODE_FOLDER} and import it from there. Push uploads only that folder's files, and pull restores them.`,
     },
   );
 };
-
-/** Reports whether a file is the package's own rather than that of a package nested in it. */
-const isInPackage = ({ root }: InstalledPackage, target: string): boolean =>
-  isProjectPath(root, target) && !relative(root, target).includes('node_modules/');
 
 /** Reads the name of the package around a file, for a package in a source folder. */
 const readPackageName = Effect.fn('readPackageName')(function* (file: string) {
@@ -116,6 +94,75 @@ const readPackageName = Effect.fn('readPackageName')(function* (file: string) {
 });
 
 /**
+ * Finds packages the way an import does, through the `node_modules` folders above a file. The link
+ * decides, not the real path, because package managers keep packages in shared stores and
+ * workspaces keep them in source folders. Remembers every package that it finds.
+ */
+const createPackageFinder = (projectRoot: string) => {
+  const found = new Map<string, InstalledPackage>();
+
+  /** Returns the package that an import of `name` from `folder` reaches. */
+  const importPackage = Effect.fn('importPackage')(function* (folder: string, name: string) {
+    for (let from = folder; ; from = dirname(from)) {
+      const link = join(from, 'node_modules', name);
+
+      const root = yield* anchoredCall('realpath', link, () => realpath(link)).pipe(
+        Effect.catch((error) =>
+          error.code === 'ENOENT' || error.code === 'ENOTDIR'
+            ? Effect.succeed(undefined)
+            : Effect.fail(error),
+        ),
+      );
+
+      // Workspaces also link the project itself. Its files are the project's own, not a package's.
+      if (root !== undefined && !isProjectPath(root, projectRoot)) {
+        const known = found.get(root) ?? { name, root };
+        found.set(root, known);
+
+        return known;
+      }
+
+      if (from === dirname(from)) return undefined;
+    }
+  });
+
+  /**
+   * Returns the package that owns a file. Bun leaves out a file that only passes on an import, so
+   * the importer may be unknown, or may name one package and get a file of another. A file then
+   * still has to belong to a package that one of the packages found so far can import.
+   */
+  const findOwner = Effect.fn('findOwner')(function* (
+    key: string,
+    importer?: { folder: string; specifier: string },
+  ) {
+    // A package can link to this folder too, but push uploads what is in it as the project's own.
+    if (isMetricImportPath(key) && !key.includes('node_modules/')) return undefined;
+
+    const target = resolve(projectRoot, key);
+    const named = importer === undefined ? undefined : packageNameOf(importer.specifier);
+
+    if (importer !== undefined && named !== undefined) yield* importPackage(importer.folder, named);
+
+    const known = [...found.values()].find((candidate) => isInPackage(candidate, target));
+
+    if (known !== undefined) return known;
+    const name = packageNameInPath(key) ?? (yield* readPackageName(target));
+
+    if (name === undefined) return undefined;
+
+    for (const folder of [importer?.folder ?? projectRoot, projectRoot, ...found.keys()]) {
+      const owner = yield* importPackage(folder, name);
+
+      if (owner !== undefined && isInPackage(owner, target)) return owner;
+    }
+
+    return undefined;
+  });
+
+  return findOwner;
+};
+
+/**
  * Names every file in a build, following imports from the metric script. Each file must be the
  * project's own metric code or belong to a package imported by name. Anything else fails, because
  * the build would upload a file that nobody chose to upload.
@@ -125,38 +172,47 @@ const resolveBundledModules = Effect.fn('resolveBundledModules')(function* (
   script: string,
   inputs: BunMetafile['inputs'],
 ) {
-  const modules = new Map<string, BundledModule>();
-  const packages = new Map<string, InstalledPackage>();
-  const queue: string[] = [];
+  const findOwner = createPackageFinder(root);
+  const modules = new Map<string, BundledModule>([[script, { path: script }]]);
 
-  /** Adds a file that belongs to `owner`, or to the project when it has none. */
-  const add = (key: string, owner: InstalledPackage | undefined): MetricBuildError | undefined => {
-    if (owner === undefined && !isMetricImportPath(key)) return refuseProjectFile(script, key);
+  /** Returns the entry for a file, or the reason why it cannot be in the build. */
+  const nameModule = (key: string, owner: InstalledPackage | undefined, specifier: string) => {
+    if (owner !== undefined) {
+      const path = `node_modules/${owner.name}/${relative(owner.root, resolve(root, key))}`;
 
-    // Bun leaves out project files that only pass on imports when they have no side effects.
-    // Without them the uploaded project would miss a file.
-    if (owner === undefined && inputs[key] === undefined)
+      return /\/\./u.test(path) ? refuseHiddenFile(script, path) : { path, package: owner };
+    }
+
+    if (!isMetricImportPath(key)) return refuseProjectFile(script, key);
+
+    // An alias lives in a package.json or tsconfig.json that is not uploaded. An absolute path is
+    // wrong on every other machine.
+    if (specifier !== '' && !specifier.startsWith('.'))
+      return new MetricBuildError(script, `It imports ${key} as ${specifier}.`, {
+        hint: 'Import the file by its relative path. The settings that define an alias are not uploaded, so the metric would not work after a pull.',
+      });
+
+    if (inputs[key] === undefined)
       return new MetricBuildError(script, `Bun skips ${key}, so it would not be uploaded.`, {
         hint: 'The package.json above it sets "sideEffects": false. Import from the file that has the code, or remove that setting.',
       });
 
-    const path =
-      owner === undefined
-        ? key
-        : `node_modules/${owner.name}/${relative(owner.root, resolve(root, key))}`;
-
-    if (basename(path).startsWith('.')) return refuseHiddenFile(script, path);
-
-    if (owner !== undefined) packages.set(owner.root, owner);
-    modules.set(key, { path, package: owner });
-    queue.push(key);
-
-    return undefined;
+    return { path: key };
   };
 
-  /** Follows the imports of every file in the queue. */
-  const followImports = Effect.fn('followImports')(function* () {
-    for (let importerKey = queue.shift(); importerKey !== undefined; importerKey = queue.shift()) {
+  // Maps and sets visit entries added while they are iterated, so this walks the import graph, and
+  // then the files that no listed import leads to.
+  for (const start of [script, ...Object.keys(inputs)]) {
+    if (!modules.has(start)) {
+      const module = nameModule(start, yield* findOwner(start), '');
+
+      if (module instanceof MetricBuildError) return yield* module;
+      modules.set(start, module);
+    }
+
+    const reached = new Set([start]);
+
+    for (const importerKey of reached) {
       const importer = modules.get(importerKey)!;
 
       for (const { path: key, original = '', external } of inputs[importerKey]?.imports ?? []) {
@@ -164,51 +220,22 @@ const resolveBundledModules = Effect.fn('resolveBundledModules')(function* (
         if (external === true || key.startsWith('bun:') || modules.has(key)) continue;
 
         // The text of a `data:` import is already part of the file that has it.
-        if (key.startsWith('dataurl:')) {
-          modules.set(key, importer);
-          continue;
-        }
+        const module = key.startsWith('dataurl:')
+          ? importer
+          : nameModule(
+              key,
+              yield* findOwner(key, {
+                folder: dirname(resolve(root, importerKey)),
+                specifier: original,
+              }),
+              importer.package === undefined ? original : '',
+            );
 
-        const target = resolve(root, key);
-
-        let owner =
-          importer.package !== undefined && isInPackage(importer.package, target)
-            ? importer.package
-            : undefined;
-
-        for (const name of [packageNameOf(original), packageNameInPath(key)]) {
-          if (owner !== undefined || name === undefined) continue;
-          owner = yield* findPackage(root, { importer: resolve(root, importerKey), name, target });
-        }
-
-        const refusal = add(key, owner);
-
-        if (refusal !== undefined) return yield* refusal;
+        if (module instanceof MetricBuildError) return yield* module;
+        modules.set(key, module);
+        reached.add(key);
       }
     }
-  });
-
-  modules.set(script, { path: script });
-  queue.push(script);
-  yield* followImports();
-
-  // Bun also leaves out package files that only pass on imports, and with them the way to the files
-  // behind them. Those must still belong to a package that the files found so far can import.
-  for (const key of Object.keys(inputs)) {
-    if (modules.has(key)) continue;
-    const target = resolve(root, key);
-    let owner = [...packages.values()].find((candidate) => isInPackage(candidate, target));
-    const name = packageNameInPath(key) ?? (yield* readPackageName(target));
-
-    for (const folder of [root, ...packages.keys()]) {
-      if (owner !== undefined || name === undefined) break;
-      owner = yield* findPackage(root, { importer: join(folder, 'package.json'), name, target });
-    }
-
-    const refusal = add(key, owner);
-
-    if (refusal !== undefined) return yield* refusal;
-    yield* followImports();
   }
 
   return modules;

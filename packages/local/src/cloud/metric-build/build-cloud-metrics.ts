@@ -1,14 +1,13 @@
 import * as Effect from 'effect/Effect';
 import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename } from 'node:path';
 import { PORTABLE_MAX_FILE_BYTES } from '@tasdiq/contracts';
 import { anchoredCall } from '../../internal/open-anchored.js';
 import { findBun, runBunBuild, type BunBuild } from './bun-build.js';
 import { isLinkedPackage, resolveBundledModules, type BundledModule } from './bundled-modules.js';
 import { MetricBuildError } from './metric-build-error.js';
-import { findFolderPath, withPortablePaths } from './portable-output.js';
-import { cloudBuiltins, findUnsupportedImports } from './unsupported-imports.js';
+import { withPortablePaths } from './portable-output.js';
+import { refuseUnportableBuild } from './unportable-build.js';
 
 type MetricBuild = {
   /** The metric's script, which the build replaces when the metric runs in the cloud. */
@@ -25,11 +24,11 @@ type MetricBuild = {
   parts: { name: string; bytes: number }[];
 };
 
-/** Formats a size for a message, such as `24 KiB` or `1.9 MiB`. */
+/** Formats a size for a message, such as `24 KiB`. Rounds up, so a size over a limit looks over it. */
 const formatBytes = (bytes: number): string =>
   bytes < 1024 ** 2
     ? `${Math.ceil(bytes / 1024)} KiB`
-    : `${Number((bytes / 1024 ** 2).toFixed(1))} MiB`;
+    : `${Math.ceil((bytes / 1024 ** 2) * 100) / 100} MiB`;
 
 /** Describes the size of a build and its largest parts. */
 const describeSize = ({ bytes, parts }: MetricBuild): string =>
@@ -43,83 +42,6 @@ const describeContents = ({ bytes, projectFiles, linkedFiles, packages }: Metric
   const files = `${formatBytes(bytes)} from ${[...projectFiles, ...linkedFiles].join(', ')}`;
 
   return packages.length === 0 ? files : `${files}, and packages ${packages.join(', ')}`;
-};
-
-const ONE_FILE_HINT =
-  'The cloud runs a metric as one JavaScript file. Use a package that is written in JavaScript only.';
-
-/** Starts a sentence about a file: a package by its name, and the project's own file by its path. */
-const nameUser = (module: BundledModule | undefined): string =>
-  module?.package === undefined ? (module?.path ?? 'The build') : `Package ${module.package.name}`;
-
-/** Refuses a file that Bun could only copy next to the JavaScript, such as a native addon. */
-const refuseAsset = (
-  script: string,
-  asset: string,
-  modules: ReadonlyMap<string, BundledModule>,
-): MetricBuildError => {
-  // Bun names a copied file `<name>-<hash>.<extension>`.
-  const original = asset.replace(/-[a-z\d]{8}(?=\.[^.]*$)/u, '');
-  const module = [...modules.values()].find(({ path }) => basename(path) === original);
-  const user = module?.package === undefined ? 'It' : nameUser(module);
-  const path = module?.path ?? asset;
-
-  return new MetricBuildError(
-    script,
-    asset.endsWith('.node')
-      ? `${user} needs the native addon ${path}.`
-      : `${user} needs ${path}, which cannot be part of a JavaScript file.`,
-    { hint: ONE_FILE_HINT },
-  );
-};
-
-/** Fails when the build still needs a module that the cloud runtime does not have. */
-const refuseUnsupportedImports = (
-  script: string,
-  build: BunBuild,
-  modules: ReadonlyMap<string, BundledModule>,
-): MetricBuildError | undefined => {
-  const reasons = findUnsupportedImports(build).map(({ importer, specifier, form }) => {
-    const user = nameUser(modules.get(importer));
-
-    return form === undefined
-      ? `${user} imports ${specifier}, which the cloud runtime does not have.`
-      : `${user} uses ${form} for ${specifier}, and the cloud runtime supports only static imports.`;
-  });
-
-  if (reasons.length === 0) return undefined;
-
-  return new MetricBuildError(script, reasons[0]!, {
-    details: { diagnostics: [...new Set(reasons)].map((message) => ({ message })) },
-    hint: `A cloud metric can import these built-in modules: ${[...cloudBuiltins].join(', ')}.`,
-  });
-};
-
-/** Packages whose only purpose is to load a compiled addon at run time, which Bun cannot see. */
-const addonLoaders = new Set([
-  '@mapbox/node-pre-gyp',
-  'bindings',
-  'node-gyp-build',
-  'node-gyp-build-optional-packages',
-]);
-
-/** Returns the package that loads a compiled addon through one of the usual loader packages. */
-const findAddonPackage = (
-  { inputs }: BunBuild,
-  modules: ReadonlyMap<string, BundledModule>,
-): string | undefined => {
-  for (const [importer, { imports }] of Object.entries(inputs)) {
-    const user = modules.get(importer)?.package?.name;
-
-    for (const { path } of imports) {
-      const imported = modules.get(path)?.package?.name;
-
-      if (imported !== undefined && imported !== user && addonLoaders.has(imported))
-        return user ?? imported;
-    }
-  }
-
-  return undefined;
 };
 
 /** Adds up what each package and project file contributes, largest first. */
@@ -141,6 +63,8 @@ const measureParts = (
     .sort((left, right) => right.bytes - left.bytes);
 };
 
+const uniqueSorted = (values: readonly string[]): string[] => [...new Set(values)].sort();
+
 /** Folders of this machine whose names must not reach an upload. */
 const localFolders = Effect.fn('localFolders')(function* (root: string) {
   const home = homedir();
@@ -161,48 +85,31 @@ const buildMetric = Effect.fn('buildMetric')(function* (
   const build = yield* runBunBuild({ executable, root, script });
   // Ownership comes first, so a file from outside the project is reported before what is in it.
   const modules = yield* resolveBundledModules(root, script, build.inputs);
-  const [asset] = build.assets;
+  const refusal = refuseUnportableBuild(script, build, modules, folders);
 
-  if (asset !== undefined) return yield* refuseAsset(script, asset, modules);
-  const addon = findAddonPackage(build, modules);
-
-  if (addon !== undefined)
-    return yield* new MetricBuildError(script, `Package ${addon} loads a native addon.`, {
-      hint: ONE_FILE_HINT,
-    });
-
-  const unsupported = refuseUnsupportedImports(script, build, modules);
-
-  if (unsupported !== undefined) return yield* unsupported;
+  if (refusal !== undefined) return yield* refusal;
   const code = withPortablePaths(build.code, modules);
-  const folder = findFolderPath(code, folders);
-
-  if (folder !== undefined)
-    return yield* new MetricBuildError(script, `The build contains the path ${folder}.`, {
-      hint: 'Remove absolute paths and require.resolve() from the metric. A folder of this machine does not exist in the cloud.',
-    });
-
   const files = [...modules.values()];
 
   const metricBuild: MetricBuild = {
     script,
     code,
     bytes: Buffer.byteLength(code, 'utf8'),
-    projectFiles: files.flatMap((file) => (file.package === undefined ? [file.path] : [])).sort(),
-    linkedFiles: files
-      .flatMap((file) =>
+    projectFiles: uniqueSorted(
+      files.flatMap((file) => (file.package === undefined ? [file.path] : [])),
+    ),
+    linkedFiles: uniqueSorted(
+      files.flatMap((file) =>
         file.package !== undefined && isLinkedPackage(file.package) ? [file.path] : [],
-      )
-      .sort(),
-    packages: [
-      ...new Set(
-        [...modules].flatMap(([key, file]) =>
-          file.package !== undefined && (build.bytesInOutput.get(key) ?? 0) > 0
-            ? [file.package.name]
-            : [],
-        ),
       ),
-    ].sort(),
+    ),
+    packages: uniqueSorted(
+      [...modules].flatMap(([key, file]) =>
+        file.package !== undefined && (build.bytesInOutput.get(key) ?? 0) > 0
+          ? [file.package.name]
+          : [],
+      ),
+    ),
     parts: measureParts(build, modules),
   };
 
@@ -218,7 +125,7 @@ const buildMetric = Effect.fn('buildMetric')(function* (
 
 /**
  * Bundles each metric script with its helpers and packages into one JavaScript file. The same
- * project, packages and Bun version give the same bytes on every machine.
+ * files, packages, `tsconfig.json` and Bun version give the same bytes on every machine.
  */
 const buildCloudMetrics = Effect.fn('buildCloudMetrics')(function* (
   root: string,
@@ -233,4 +140,4 @@ const buildCloudMetrics = Effect.fn('buildCloudMetrics')(function* (
   );
 });
 
-export { buildCloudMetrics, describeContents, describeSize, type MetricBuild };
+export { buildCloudMetrics, describeContents, describeSize, formatBytes, type MetricBuild };
