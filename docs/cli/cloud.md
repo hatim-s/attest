@@ -72,16 +72,62 @@ tasdiq cloud pull --revision REVISION_ID
 `push` uploads the manifest, the files it names and the code of custom metrics as a new revision. It does not
 read `.env`, `.tasdiq` or any other file. Tasdiq rejects credentials in the request fields it knows, but it
 cannot find every secret in text or code. Read your cases, request templates and metric code first, and then
-pass `--confirm-no-secrets`. You need the flag only when files changed. A push must fit in 5 MiB, and files
-must be UTF-8 text.
-
-A custom metric that runs in the cloud must be one TypeScript or Python file in `tasdiq/metrics/code/`. Its
-command must be `bun`, `python3` or `python` and that path, with no other arguments. It cannot import your
-own modules or installed packages.
+pass `--confirm-no-secrets`. You need the flag only when files or metric builds changed. A push must fit in
+5 MiB, and files must be UTF-8 text.
 
 `pull` downloads the current revision, or the one you name. If you changed a file since the last sync and it
 differs from the revision, `pull` stops, names the files and changes nothing. It has no option to overwrite them. On the first pull, a local file that
 differs also counts as a conflict.
+
+## Custom metrics in the cloud
+
+A custom metric that runs in the cloud is a TypeScript or Python script in `tasdiq/metrics/code/`. Its command
+must be `bun`, `python3` or `python` and that path, with no other arguments.
+
+A Python script must be one file. It can import only part of the standard library.
+
+A TypeScript script can import `node:` modules, your own files and installed packages:
+
+```ts
+import { readFileSync } from 'node:fs';
+import { words } from 'lodash-es';
+import { normalize } from './lib/normalize.ts';
+import rubric from './lib/rubric.json';
+```
+
+If a script imports more than `node:` modules and `bun`, `push` bundles it into one JavaScript file on your
+machine. That needs [Bun](https://bun.com) 1.4 or newer. Install your packages first. Code that the metric does
+not use is left out, so import the functions you need instead of a whole library.
+
+### Which files go in
+
+- Your own files must be in `tasdiq/metrics/code/`. `push` uploads the ones a metric imports, and `pull`
+  restores them. They can be `.ts`, `.js`, `.mjs`, `.json` or `.txt`, with letters, digits, `-` and `_` in
+  their names.
+- Packages must be installed for the project. A package that your workspace links from another folder works
+  too. `push` uploads the code that the metric uses, but not the package itself, so install packages again
+  after `pull`.
+- `push` refuses every other file, and every hidden file such as `.env`.
+
+Without `--confirm-no-secrets`, `push` stops and lists the files and packages in each build that changed. With
+it, the result has the same list in `metric_builds`. An updated package changes the build, so `push` asks again
+even if you changed no file of your own.
+
+The build does not contain values from your environment or from `.env` files. It does not use `bunfig.toml`, and
+it does not run Bun macros. The same files, packages and Bun version give the same build on every machine.
+
+### What does not work
+
+`push` stops, and names the package, when a build needs one of these:
+
+- A native addon, such as `sharp` or `better-sqlite3`.
+- A built-in module that the cloud does not have. It has `assert`, `buffer`, `bun`, `console`, `crypto`,
+  `events`, `fs`, `module`, `os`, `path`, `process`, `string_decoder`, `timers`, `url` and `util`.
+- An `import()` or `require()` whose module is known only at run time, or an `import()` of a built-in module.
+- More than 1 MiB of code for one metric. The error names the largest parts.
+
+`push` cannot see that a package reads its own files at run time, such as a `.wasm` file. Those files are not in
+the cloud, so the metric fails when it runs.
 
 ## Run in the cloud
 
