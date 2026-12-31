@@ -11,79 +11,144 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+type Archive = { name: string; version: string; path: string; integrity: string };
+
 const root = fileURLToPath(new URL('../', import.meta.url));
 
-type Archive = { name: string; path: string; integrity: string };
+/** npm can take minutes to serve a version that it has accepted. */
+const VISIBLE_LIMIT_MS = 300_000;
 
-/** Validates the complete archive set and its recorded checksums before publication. */
-const readArchives = async (): Promise<{ version: string; archives: Archive[] }> => {
-  const { version } = parseManifest(
-    await readFile(join(root, 'packages/cli/package.json'), 'utf8'),
-  );
+const VISIBLE_POLL_MS = 3_000;
 
-  distTagFor(version);
-  const files = (await readdir(releaseDirectory)).filter((file) => file.endsWith('.tgz'));
-  const expected = releasePackageNames.map((name) => `tasdiq-${name}-${version}.tgz`);
+const REBUILD_HINT = 'Run bun run release:check to rebuild the archives.';
 
-  if (files.length !== expected.length || expected.some((file) => !files.includes(file))) {
-    throw new Error('Release directory must contain exactly the ten expected archives.');
+const LOGIN_HINT =
+  'To add a login without replacing the current one, run npm login --userconfig <file> and then export NPM_CONFIG_USERCONFIG=<file>.';
+
+/** Refuses archives that were not built from the clean commit that is checked out. */
+const assertPackedFromCheckout = async (): Promise<void> => {
+  const commit = sourceCommit();
+
+  if (commit.endsWith('-dirty')) {
+    throw new Error('Git worktree must be clean before publishing. Commit or remove the changes.');
   }
 
-  const lines = (await readFile(join(releaseDirectory, 'SHA256SUMS'), 'utf8')).trim().split('\n');
-  const checksums = new Map<string, string>();
+  let packedCommit: string;
 
-  for (const line of lines) {
-    const match = /^([a-f0-9]{64})  ([^/]+\.tgz)$/.exec(line);
-
-    if (!match || checksums.has(match[2]!)) throw new Error(`Invalid checksum line: ${line}`);
-    checksums.set(match[2]!, match[1]!);
+  try {
+    packedCommit = (await readFile(join(releaseDirectory, commitFile), 'utf8')).trim();
+  } catch (error) {
+    throw new Error(`No packed release in ${releaseDirectory}. ${REBUILD_HINT}`, { cause: error });
   }
 
-  if (checksums.size !== expected.length || expected.some((file) => !checksums.has(file))) {
-    throw new Error('SHA256SUMS must list exactly the ten expected archives.');
-  }
-
-  const archives: Archive[] = [];
-
-  for (const [index, file] of expected.entries()) {
-    const path = join(releaseDirectory, file);
-    const contents = await readFile(path);
-
-    if (createHash('sha256').update(contents).digest('hex') !== checksums.get(file)) {
-      throw new Error(`Checksum mismatch for ${file}.`);
-    }
-
-    const manifest = parseManifest(
-      execFileSync('tar', ['-xOzf', path, 'package/package.json'], { encoding: 'utf8' }),
+  if (packedCommit !== commit) {
+    throw new Error(
+      `The archives were built from ${packedCommit}, but the checkout is at ${commit}. ${REBUILD_HINT}`,
     );
-
-    const name = `@tasdiq/${releasePackageNames[index]}`;
-
-    if (manifest.name !== name || manifest.version !== version) {
-      throw new Error(
-        `Expected ${name}@${version} in ${file}, found ${manifest.name}@${manifest.version}.`,
-      );
-    }
-
-    archives.push({
-      name,
-      path,
-      integrity: `sha512-${createHash('sha512').update(contents).digest('base64')}`,
-    });
   }
-
-  return { version, archives };
 };
 
-/** Reads a published integrity, treating only npm's explicit E404 as absence. */
-const registryIntegrity = (
-  directory: string,
-  name: string,
-  version: string,
-): string | undefined => {
+/** Reads SHA256SUMS as a map from archive file name to checksum. */
+const readChecksums = async (): Promise<Map<string, string>> => {
+  const lines = (await readFile(join(releaseDirectory, 'SHA256SUMS'), 'utf8')).trim().split('\n');
+
+  return new Map(
+    lines.map((line) => {
+      const [checksum = '', file = ''] = line.split('  ');
+
+      return [file, checksum];
+    }),
+  );
+};
+
+/** Returns the ten archives in publish order after checking their set, checksums and manifests. */
+const readArchives = async (version: string): Promise<Archive[]> => {
+  const expected = releasePackageNames.map((name) => ({
+    name: `@tasdiq/${name}`,
+    file: `tasdiq-${name}-${version}.tgz`,
+  }));
+
+  const checksums = await readChecksums();
+  const wanted = expected.map(({ file }) => file).sort();
+  const packed = (await readdir(releaseDirectory)).filter((file) => file.endsWith('.tgz')).sort();
+
+  for (const [source, found] of [
+    ['dist/release', packed],
+    ['SHA256SUMS', [...checksums.keys()].sort()],
+  ] as const) {
+    if (found.join() !== wanted.join()) {
+      throw new Error(
+        `Expected ${wanted.join(', ')} in ${source}, found ${found.join(', ')}. ${REBUILD_HINT}`,
+      );
+    }
+  }
+
+  return Promise.all(
+    expected.map(async ({ name, file }) => {
+      const path = join(releaseDirectory, file);
+      const contents = await readFile(path);
+
+      if (createHash('sha256').update(contents).digest('hex') !== checksums.get(file)) {
+        throw new Error(`${file} does not match SHA256SUMS. ${REBUILD_HINT}`);
+      }
+
+      const manifest = parseManifest(
+        execFileSync('tar', ['-xOzf', path, 'package/package.json'], { encoding: 'utf8' }),
+      );
+
+      if (manifest.name !== name || manifest.version !== version) {
+        throw new Error(
+          `Expected ${name}@${version} in ${file}, found ${manifest.name}@${manifest.version}. ${REBUILD_HINT}`,
+        );
+      }
+
+      return {
+        name,
+        version,
+        path,
+        integrity: `sha512-${createHash('sha512').update(contents).digest('base64')}`,
+      };
+    }),
+  );
+};
+
+/** Refuses to continue unless npm is logged in as the account the caller named. */
+const assertAccount = (directory: string, user: string): void => {
+  const result = spawnSync('npm', ['whoami'], { cwd: directory, encoding: 'utf8' });
+
+  if (result.error) throw result.error;
+
+  if (result.status !== 0) {
+    throw new Error(`npm whoami failed: ${result.stderr.trim()}\n${LOGIN_HINT}`);
+  }
+
+  const account = result.stdout.trim();
+
+  if (account !== user) {
+    throw new Error(`npm is logged in as ${account}, not ${user}. ${LOGIN_HINT}`);
+  }
+};
+
+/** Recognizes npm's JSON answer for a package or version that does not exist. */
+const isNotFound = (output: string): boolean => {
+  try {
+    const response = parseJson(output);
+
+    if (!isRecord(response) || response.error === undefined) return false;
+
+    return isRecord(response.error) && response.error.code === 'E404';
+  } catch {
+    // Output that is not JSON says nothing about the package, so it must not count as missing.
+    return false;
+  }
+};
+
+/** Reports whether npm has this exact archive, and fails if it has other contents or no answer. */
+const isPublished = (directory: string, { name, version, integrity }: Archive): boolean => {
   const result = spawnSync(
     'npm',
     ['view', `${name}@${version}`, 'dist.integrity', '--json', '--prefer-online'],
@@ -93,127 +158,98 @@ const registryIntegrity = (
   if (result.error) throw result.error;
 
   if (result.status !== 0) {
-    try {
-      const response = parseJson(result.stdout);
-
-      if (
-        isRecord(response) &&
-        response.error !== undefined &&
-        isRecord(response.error) &&
-        response.error.code === 'E404'
-      )
-        return undefined;
-    } catch {
-      // A non-JSON error is not evidence that the package is missing.
-    }
-
+    if (isNotFound(result.stdout)) return false;
     throw new Error(`npm view ${name}@${version} failed: ${result.stderr || result.stdout}`);
   }
 
-  const integrity = parseJson(result.stdout);
+  const published = parseJson(result.stdout);
 
-  if (!isString(integrity) || !integrity)
-    throw new Error(`Missing integrity for ${name}@${version}.`);
+  if (!isString(published) || !published) {
+    throw new Error(`npm returned no integrity for ${name}@${version}.`);
+  }
 
-  return integrity;
+  if (published !== integrity) {
+    throw new Error(
+      `npm already has ${name}@${version} with other contents, and a version cannot be replaced. Publish the original archives, or release a new version of all packages.`,
+    );
+  }
+
+  return true;
 };
 
-/** Checks all release inputs, then publishes or resumes in dependency order. */
+/** Publishes one archive and waits until npm serves it, because later packages depend on it. */
+const publishArchive = async (directory: string, archive: Archive, tag: string): Promise<void> => {
+  const { name, version, path } = archive;
+  console.log(`Publishing ${name}@${version} with tag ${tag}.`);
+
+  // npm may ask for two-factor confirmation, so it needs this terminal.
+  const result = spawnSync('npm', ['publish', path, '--access', 'public', '--tag', tag], {
+    cwd: directory,
+    stdio: 'inherit',
+  });
+
+  if (result.error || result.status !== 0) {
+    throw new Error(
+      `npm publish failed for ${name}. If npm says that the scope was not found, create the organisation tasdiq on npmjs.com with this account. Run the command again to continue from here.`,
+      { cause: result.error },
+    );
+  }
+
+  const deadline = Date.now() + VISIBLE_LIMIT_MS;
+
+  while (!isPublished(directory, archive)) {
+    if (Date.now() > deadline) {
+      throw new Error(
+        `npm accepted ${name}@${version} but does not serve it yet. Run the command again to continue from here.`,
+      );
+    }
+
+    await sleep(VISIBLE_POLL_MS);
+  }
+};
+
+/** Checks every release input, then publishes the archives that npm does not have yet. */
 const publishRelease = async (): Promise<void> => {
   const { values } = parseArgs({
     options: { user: { type: 'string' }, confirm: { type: 'boolean' } },
     strict: true,
   });
 
-  if (!values.user) throw new Error('--user is required.');
+  if (!values.user) throw new Error('Pass --user <npm user>, the account that owns the packages.');
 
-  const commit = sourceCommit();
+  await assertPackedFromCheckout();
 
-  if (commit.endsWith('-dirty')) {
-    throw new Error('Git worktree must be clean before publishing.');
-  }
+  const { version } = parseManifest(
+    await readFile(join(root, 'packages/cli/package.json'), 'utf8'),
+  );
 
-  const packedCommit = (await readFile(join(releaseDirectory, commitFile), 'utf8')).trim();
-
-  if (packedCommit !== commit) {
-    throw new Error(
-      `The archives were built from ${packedCommit}, but the checkout is at ${commit}. Run bun run release:check to rebuild them.`,
-    );
-  }
-
-  const { version, archives } = await readArchives();
   const tag = distTagFor(version);
+  const archives = await readArchives(version);
+
+  // The root manifest requires Bun, so npm refuses to run inside the repository.
   const directory = await mkdtemp(join(tmpdir(), 'tasdiq-publish-'));
 
   try {
-    const user = execFileSync('npm', ['whoami'], { cwd: directory, encoding: 'utf8' }).trim();
+    assertAccount(directory, values.user);
 
-    if (user !== values.user) {
-      throw new Error(
-        `npm account is ${user}, expected ${values.user}. For a second login without replacing the first, run npm login --userconfig <file> and then set NPM_CONFIG_USERCONFIG=<file>.`,
-      );
-    }
-
-    for (const [index, archive] of archives.entries()) {
-      const existing = registryIntegrity(directory, archive.name, version);
-
-      if (existing !== undefined) {
-        if (existing !== archive.integrity)
-          throw new Error(`Integrity mismatch for ${archive.name}@${version}.`);
+    for (const archive of archives) {
+      if (isPublished(directory, archive)) {
         console.log(`${archive.name}@${version} is already published.`);
-        continue;
-      }
-
-      if (!values.confirm) {
+      } else if (values.confirm) {
+        await publishArchive(directory, archive, tag);
+      } else {
         console.log(`Would publish ${archive.name}@${version} with tag ${tag}.`);
-        continue;
       }
-
-      console.log(`Publishing ${archive.name}@${version} with tag ${tag}.`);
-
-      const result = spawnSync(
-        'npm',
-        ['publish', archive.path, '--access', 'public', '--tag', tag],
-        { cwd: directory, stdio: 'inherit' },
-      );
-
-      if (result.error || result.status !== 0) {
-        const scopeHint =
-          index === 0
-            ? ' The tasdiq organisation must exist on npm and be owned by that user.'
-            : '';
-
-        throw new Error(`npm publish failed for ${archive.name}.${scopeHint}`, {
-          cause: result.error,
-        });
-      }
-
-      const deadline = Date.now() + 300_000;
-      let published = false;
-
-      while (Date.now() < deadline) {
-        const visible = registryIntegrity(directory, archive.name, version);
-
-        if (visible !== undefined) {
-          if (visible !== archive.integrity)
-            throw new Error(`Integrity mismatch for ${archive.name}@${version}.`);
-          published = true;
-          break;
-        }
-
-        await new Promise((resolve) => setTimeout(resolve, 3000));
-      }
-
-      if (!published)
-        throw new Error(
-          `Timed out waiting for ${archive.name}@${version}. Rerunning the command continues from there.`,
-        );
     }
-
-    console.log('Next: bun run release:verify');
   } finally {
     await rm(directory, { force: true, recursive: true });
   }
+
+  console.log(
+    values.confirm
+      ? 'All packages are on npm. Next: bun run release:verify'
+      : 'Dry run: nothing was published. Add --confirm to publish.',
+  );
 };
 
 await publishRelease();

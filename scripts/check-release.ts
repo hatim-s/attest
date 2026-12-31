@@ -230,7 +230,16 @@ const checkPublicPackages = async (directory: string): Promise<void> => {
   });
 };
 
-/** Checks both clean CLI installs before adding the standalone public packages for SDK checks. */
+/** Uses the given registry, or serves the packed archives on loopback when there is none. */
+const openRegistry = async (
+  url: string | undefined,
+): Promise<{ url: string; close: () => Promise<void> }> =>
+  url === undefined ? startReleaseRegistry(releaseDirectory) : { url, close: async () => {} };
+
+/**
+ * Checks both clean CLI installs before adding the standalone public packages for SDK checks.
+ * Installs the archives in dist/release, or the published packages when --registry names a registry.
+ */
 const checkRelease = async (): Promise<void> => {
   const directory = await mkdtemp(join(tmpdir(), 'tasdiq-consumer-'));
 
@@ -249,8 +258,7 @@ const checkRelease = async (): Promise<void> => {
     );
 
     const { values } = parseArgs({ options: { registry: { type: 'string' } }, strict: true });
-    const registry = values.registry ? undefined : await startReleaseRegistry(releaseDirectory);
-    const registryUrl = values.registry ?? registry!.url;
+    const registry = await openRegistry(values.registry);
     const tag = distTagFor(version);
     const specifier = (name: string): string => (tag === 'latest' ? name : `${name}@${tag}`);
 
@@ -259,14 +267,14 @@ const checkRelease = async (): Promise<void> => {
         const project = join(directory, manager);
         await mkdir(project);
         await writeFile(join(project, 'package.json'), '{"private":true,"type":"module"}\n');
-        await install(manager, project, registryUrl, [specifier('@tasdiq/cli')]);
+        await install(manager, project, registry.url, [specifier('@tasdiq/cli')]);
 
         if (manager === 'npm') await checkQuickstart(project);
         await checkCli(project, version);
       }
 
       const npmProject = join(directory, 'npm');
-      await install('npm', npmProject, registryUrl, [
+      await install('npm', npmProject, registry.url, [
         specifier('@tasdiq/client'),
         specifier('@tasdiq/contracts'),
         specifier('@tasdiq/schemas'),
@@ -280,14 +288,14 @@ const checkRelease = async (): Promise<void> => {
       const effect3Project = join(directory, 'npm-effect3');
       await mkdir(effect3Project);
       await writeFile(join(effect3Project, 'package.json'), '{"private":true,"type":"module"}\n');
-      await install('npm', effect3Project, registryUrl, [specifier('@tasdiq/cli'), 'effect@3']);
+      await install('npm', effect3Project, registry.url, [specifier('@tasdiq/cli'), 'effect@3']);
       await checkCli(effect3Project, version);
 
       console.log(
         `Release ${version} passed npm and pnpm installation, evaluation, reports, SQLite, dashboard and public API checks.`,
       );
     } finally {
-      await registry?.close();
+      await registry.close();
     }
   } finally {
     await rm(directory, { force: true, recursive: true });

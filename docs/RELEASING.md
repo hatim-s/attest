@@ -24,14 +24,15 @@ bun run release:check
 `release:check` builds the packages and writes ten archives and `SHA256SUMS` to `dist/release/`. It serves them
 from a temporary registry on loopback, installs them with npm and pnpm in separate projects, and runs the
 quickstart, an evaluation, a report and the public APIs from the installed packages. It also rejects
-dependency install scripts, and tests the CLI next to Effect 3. The archives stay in `dist/release/`.
+dependency install scripts, and tests the CLI next to Effect 3. The archives stay in `dist/release/`, next to a
+file `COMMIT` with the source commit. `release:publish` compares that commit with your checkout.
 
 `release:pack` only builds and packs. Each archive gets the license and the notice, contains no source or
 tests, and names its sibling packages by exact version. `@tasdiq/cli` also contains `llms.txt` and the user
 guides from `docs/`, so correct the docs before you pack.
 
-CI runs `release:check` on macOS and Linux and keeps the archives as `release-packages-macos-latest` and
-`release-packages-ubuntu-latest`.
+CI runs `release:check` on macOS and Linux and keeps the archives for testers as
+`release-packages-macos-latest` and `release-packages-ubuntu-latest`.
 
 ### Supported Node.js versions
 
