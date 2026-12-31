@@ -1,6 +1,5 @@
 export {
   buildCloudMetrics,
-  describeContents,
   describeSize,
   formatBytes,
   type MetricBuild,

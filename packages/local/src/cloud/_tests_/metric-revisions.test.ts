@@ -170,12 +170,8 @@ describe('pushing metrics that have a build', () => {
     await expect(cloud.push(root)).rejects.toMatchObject({
       ...confirmationError,
       details: {
-        diagnostics: [
-          {
-            source: SCRIPT,
-            message: `1 KiB from ${HELPER}, ${DATA}, ${SCRIPT}, and packages counter`,
-          },
-        ],
+        changed_files: ['tasdiq.project.json', HELPER, DATA, SCRIPT, 'tasdiq/metrics/score.json'],
+        metric_builds: [{ script: SCRIPT, files: [HELPER, DATA, SCRIPT], packages: ['counter'] }],
       },
     });
     await cloud.push(root, true);
@@ -186,6 +182,17 @@ describe('pushing metrics that have a build', () => {
 
     await cloud.push(root, true);
     expect(cloud.revisions[2]!.metric_builds).not.toEqual(cloud.revisions[1]!.metric_builds);
+  });
+
+  it('names a changed helper when the build stays the same', async () => {
+    const { cloud, root } = await linkedProject();
+    await cloud.push(root, true);
+    await writeFiles(root, { [HELPER]: `${metricFiles[HELPER]} // only a comment` });
+
+    await expect(cloud.push(root)).rejects.toMatchObject({
+      ...confirmationError,
+      details: { changed_files: [HELPER], removed_files: [], metric_builds: [] },
+    });
   });
 
   it('names the metric that imports a file over the size limit', async () => {

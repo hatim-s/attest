@@ -40,13 +40,6 @@ const describeSize = ({ bytes, parts }: MetricBuild): string =>
     .map((part) => `${part.name} (${formatBytes(part.bytes)})`)
     .join(', ')}`;
 
-/** Lists the files and packages in a build, so the user can check them before an upload. */
-const describeContents = ({ bytes, projectFiles, linkedFiles, packages }: MetricBuild): string => {
-  const files = `${formatBytes(bytes)} from ${[...projectFiles, ...linkedFiles].join(', ')}`;
-
-  return packages.length === 0 ? files : `${files}, and packages ${packages.join(', ')}`;
-};
-
 /** Adds up what each package and project file contributes, largest first. */
 const measureParts = (
   { bytesInOutput }: BunBuild,
@@ -149,4 +142,4 @@ const buildCloudMetrics = Effect.fn('buildCloudMetrics')(function* (
   );
 });
 
-export { buildCloudMetrics, describeContents, describeSize, formatBytes, type MetricBuild };
+export { buildCloudMetrics, describeSize, formatBytes, type MetricBuild };

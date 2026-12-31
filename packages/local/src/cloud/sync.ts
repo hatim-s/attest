@@ -23,7 +23,7 @@ import {
   type CloudLink,
   type CloudProjectOptions,
 } from './link.js';
-import { describeContents } from './metric-build/index.js';
+import type { MetricBuild } from './metric-build/index.js';
 import { revisionResponseSchema, revisionBundleSchema } from './protocol.js';
 
 const byteHash = (contents: string): string => createHash('sha256').update(contents).digest('hex');
@@ -49,37 +49,43 @@ const synchronizedLink = (
   build_hashes: builds === undefined ? undefined : contentHashes(builds),
 });
 
-/** Asks to confirm a push that has something new, and names what goes into each changed build. */
+/** The parts of a build that a user has to know about before an upload. */
+const summarizeBuild = ({ script, bytes, projectFiles, linkedFiles, packages }: MetricBuild) => ({
+  script,
+  bytes,
+  files: [...projectFiles, ...linkedFiles],
+  packages,
+});
+
+/**
+ * Asks to confirm a push that has something new. The details name everything new: each changed
+ * file, because it is uploaded in full even when a build uses little of it, and what is in each
+ * changed build.
+ */
 const missingConfirmation = (
   link: CloudLink,
   { bundle, builds }: Effect.Success<ReturnType<typeof createCloudBundle>>,
 ): LocalError | undefined => {
   const fileHashes = contentHashes(bundle.files);
+  const changedFiles = changedPaths(fileHashes, link.file_hashes);
+  const removedFiles = Object.keys(link.file_hashes).filter((path) => !(path in fileHashes));
   const changedBuilds = changedPaths(contentHashes(bundle.metric_builds), link.build_hashes);
 
-  const isUnchanged =
-    changedBuilds.length === 0 &&
-    changedPaths(fileHashes, link.file_hashes).length === 0 &&
-    changedPaths(link.file_hashes, fileHashes).length === 0;
-
-  if (isUnchanged) return undefined;
+  if (changedFiles.length + removedFiles.length + changedBuilds.length === 0) return undefined;
 
   return new LocalError(
     'cli_usage',
-    changedBuilds.length === 0
-      ? 'Cloud push requires confirmation that changed authored files contain no secrets.'
-      : 'Cloud push requires confirmation that changed files and metric builds contain no secrets.',
+    'Cloud push requires confirmation that what it uploads contains no secrets.',
     {
       path: '--confirm-no-secrets',
-      details:
-        changedBuilds.length === 0
-          ? undefined
-          : {
-              diagnostics: builds
-                .filter(({ script }) => changedBuilds.includes(script))
-                .map((build) => ({ source: build.script, message: describeContents(build) })),
-            },
-      hint: 'Read the resource files, case data and metric code first, then pass --confirm-no-secrets.',
+      details: {
+        changed_files: changedFiles,
+        removed_files: removedFiles,
+        metric_builds: builds
+          .filter(({ script }) => changedBuilds.includes(script))
+          .map(summarizeBuild),
+      },
+      hint: 'Read the files above first, then pass --confirm-no-secrets.',
     },
   );
 };
@@ -137,12 +143,7 @@ const pushCloudProject = Effect.fn('pushCloudProject')(function* (
           project_id: projectId,
           revision_id: response.revision.id,
           file_count: Object.keys(bundle.files).length,
-          metric_builds: builds.map(({ script, bytes, projectFiles, linkedFiles, packages }) => ({
-            script,
-            bytes,
-            files: [...projectFiles, ...linkedFiles],
-            packages,
-          })),
+          metric_builds: builds.map(summarizeBuild),
         };
       }),
     () => ({ committed: true }),
