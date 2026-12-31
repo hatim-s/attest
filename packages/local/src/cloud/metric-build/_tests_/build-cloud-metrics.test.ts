@@ -146,6 +146,76 @@ describe('what a metric can import', () => {
   });
 });
 
+describe('the same verdict as bun file.ts', () => {
+  const compiled = "Object.defineProperty(exports, '__esModule', { value: true });";
+
+  it.each([
+    [
+      'the entry that a package has for Bun',
+      {
+        ...packageFiles('graded', '', {
+          type: 'module',
+          exports: { development: './0.js', bun: './1.js', node: './2.js', default: './3.js' },
+        }),
+        ...Object.fromEntries(
+          [0, 1, 2, 3].map((n) => [`node_modules/graded/${n}.js`, `export default ${n};`]),
+        ),
+      },
+      '1',
+    ],
+    [
+      'no entry that a package has for development',
+      {
+        ...packageFiles('graded', '', {
+          type: 'module',
+          exports: { development: './0.js', production: './1.js', default: './2.js' },
+        }),
+        ...Object.fromEntries(
+          [0, 1, 2].map((n) => [`node_modules/graded/${n}.js`, `export default ${n};`]),
+        ),
+      },
+      '2',
+    ],
+    [
+      'the default export of a compiled CommonJS package',
+      packageFiles('graded', `${compiled} exports.default = 1; exports.other = 2;`),
+      '1',
+    ],
+    [
+      'the default export of a compiled function',
+      packageFiles(
+        'graded',
+        `module.exports = () => 0; ${compiled.replace('exports', 'module.exports')} module.exports.default = 1;`,
+      ),
+      '1',
+    ],
+    [
+      'a whole compiled package that has no default export',
+      packageFiles('graded', `${compiled} exports.other = 2;`),
+      '{"other":2}',
+    ],
+    [
+      'a whole CommonJS package',
+      packageFiles('graded', 'module.exports = { default: 0 };'),
+      '{"default":0}',
+    ],
+  ])('uses %s', async (_name, files, expected) => {
+    const root = await createFolder({
+      [SCRIPT]: "import value from 'graded'; console.log(JSON.stringify(value));",
+      ...files,
+    });
+
+    await writeFiles(root, { 'built.js': (await build(root)).code });
+
+    const [local, built] = [SCRIPT, 'built.js'].map((path) =>
+      execFileSync('bun', [path], { cwd: root, encoding: 'utf8' }).trim(),
+    );
+
+    expect(local).toBe(expected);
+    expect(built).toBe(local);
+  });
+});
+
 describe('secrets', () => {
   const secret = 'never-upload-this';
 
