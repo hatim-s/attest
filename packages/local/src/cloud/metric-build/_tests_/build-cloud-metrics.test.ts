@@ -1,0 +1,411 @@
+import * as Effect from 'effect/Effect';
+import { execFileSync } from 'node:child_process';
+import { chmod, cp, mkdir, rename, symlink } from 'node:fs/promises';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { valueFromExit } from '../../../internal/effect-exit.js';
+import {
+  createFolder,
+  failureOf,
+  removeProjects,
+  SCRIPT,
+  writeFiles,
+} from '../../_tests_/support/metric-project.js';
+import { buildCloudMetrics, type MetricBuild } from '../index.js';
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await removeProjects();
+});
+
+const build = async (root: string): Promise<MetricBuild> => {
+  const [result] = valueFromExit(await Effect.runPromiseExit(buildCloudMetrics(root, [SCRIPT])));
+
+  return result!;
+};
+
+/** Builds a project that has the given script and files. */
+const buildScript = async (source: string, files: Record<string, string> = {}) =>
+  build(await createFolder({ [SCRIPT]: source, ...files }));
+
+/** The files of a package whose entry point has this source. */
+const packageFiles = (name: string, source: string, manifest = {}) => ({
+  [`node_modules/${name}/package.json`]: JSON.stringify({
+    name,
+    version: '1.0.0',
+    main: 'index.js',
+    ...manifest,
+  }),
+  [`node_modules/${name}/index.js`]: source,
+});
+
+describe('what a metric can import', () => {
+  it('bundles helpers, data and packages into code that gives the same result', async () => {
+    const root = await createFolder({
+      [SCRIPT]: `
+        import { readFileSync } from 'node:fs';
+        import { inspect } from 'bun';
+        import { words } from 'text-tools';
+        import {
+          weigh, // the project's own helper
+        } from './lib/weigh.ts';
+        console.log(inspect(weigh(words(readFileSync(0, 'utf8')))));
+      `,
+      'tasdiq/metrics/code/lib/weigh.ts': `
+        import weights from './weights.json';
+        import rubric from './rubric.txt';
+        export const weigh = (words: string[]) => words.length * weights.word + rubric.length;
+        export const unusedHelper = () => 'unused-helper-code';
+      `,
+      'tasdiq/metrics/code/lib/weights.json': '{ "word": 2 }',
+      'tasdiq/metrics/code/lib/rubric.txt': 'be kind',
+      ...packageFiles(
+        'text-tools',
+        "export const words = (text) => text.split(' '); export const other = () => 'unused-package-code';",
+        { type: 'module' },
+      ),
+    });
+
+    const result = await build(root);
+    await writeFiles(root, { 'built.js': result.code });
+
+    const run = (path: string) =>
+      execFileSync('bun', [path], { cwd: root, encoding: 'utf8', input: 'one two three' });
+
+    expect(run('built.js')).toBe(run(SCRIPT));
+    expect(result.code).not.toMatch(/unused-(?:helper|package)-code/u);
+    expect(result).toMatchObject({
+      projectFiles: [
+        'tasdiq/metrics/code/lib/rubric.txt',
+        'tasdiq/metrics/code/lib/weigh.ts',
+        'tasdiq/metrics/code/lib/weights.json',
+        SCRIPT,
+      ],
+      linkedFiles: [],
+      packages: ['text-tools'],
+    });
+  });
+
+  it.each([
+    ['ts', 'export default 5 as number;'],
+    ['js', 'export default 5;'],
+    ['mjs', 'export default 5;'],
+    ['json', '5'],
+    ['txt', '5'],
+  ])('loads a .%s file without configuration', async (extension, contents) => {
+    const file = `tasdiq/metrics/code/value.${extension}`;
+
+    const root = await createFolder({
+      [SCRIPT]: `import value from './value.${extension}'; console.log(Number(value));`,
+      [file]: contents,
+    });
+
+    const result = await build(root);
+    await writeFiles(root, { 'built.js': result.code });
+
+    expect(execFileSync('bun', ['built.js'], { cwd: root, encoding: 'utf8' })).toBe('5\n');
+    expect(result.projectFiles).toContain(file);
+  });
+
+  it('includes a workspace package and lists its files', async () => {
+    const workspace = await createFolder({
+      [`apps/bot/${SCRIPT}`]: "import { shared } from '@acme/shared'; console.log(shared);",
+      'packages/shared/package.json': JSON.stringify({ name: '@acme/shared', main: 'index.ts' }),
+      'packages/shared/index.ts': "export { shared } from './value.ts';",
+      'packages/shared/value.ts': "export const shared = 'shared-value';",
+    });
+
+    await mkdir(join(workspace, 'node_modules/@acme'), { recursive: true });
+    await symlink('../../packages/shared', join(workspace, 'node_modules/@acme/shared'));
+
+    const result = await build(join(workspace, 'apps/bot'));
+
+    expect(result.code).toContain('shared-value');
+    expect(result).toMatchObject({
+      projectFiles: [SCRIPT],
+      linkedFiles: ['node_modules/@acme/shared/index.ts', 'node_modules/@acme/shared/value.ts'],
+      packages: ['@acme/shared'],
+    });
+  });
+
+  it('follows a package through files that only pass on imports', async () => {
+    const result = await buildScript("import { value } from 'outer'; console.log(value);", {
+      ...packageFiles('outer', "export * from './middle.js';", {
+        type: 'module',
+        sideEffects: false,
+      }),
+      'node_modules/outer/middle.js': "export * from 'inner';",
+      ...packageFiles('inner', "export const value = 'inner-value';", {
+        type: 'module',
+        sideEffects: false,
+      }),
+    });
+
+    expect(result.code).toContain('inner-value');
+    expect(result.packages).toEqual(['inner']);
+  });
+});
+
+describe('secrets', () => {
+  const secret = 'never-upload-this';
+
+  it('leaves environment values, .env files and Bun configuration out of the build', async () => {
+    vi.stubEnv('METRIC_TOKEN', secret);
+    vi.stubEnv('NODE_ENV', secret);
+    vi.stubEnv('BUN_OPTIONS', `--define=FROM_OPTIONS:"${secret}" --env=inline`);
+
+    const { code } = await buildScript(
+      `import './empty.ts';
+       console.log(process.env.METRIC_TOKEN, process.env.DOTENV_TOKEN, process.env.NODE_ENV);
+       console.log(typeof FROM_OPTIONS, typeof FROM_BUNFIG);`,
+      {
+        'tasdiq/metrics/code/empty.ts': 'export {};',
+        '.env': `DOTENV_TOKEN=${secret}`,
+        '.env.local': `METRIC_TOKEN=${secret}`,
+        'bunfig.toml': `[define]\nFROM_BUNFIG = '"${secret}"'\n`,
+      },
+    );
+
+    expect(code).toContain('process.env.METRIC_TOKEN, process.env.DOTENV_TOKEN');
+    expect(code).not.toContain(secret);
+  });
+
+  it('does not run macros', async () => {
+    const macro = `export const read = () => '${secret}';`;
+
+    await expect(
+      buildScript(
+        "import { read } from './macro.ts' with { type: 'macro' }; console.log(read());",
+        {
+          'tasdiq/metrics/code/macro.ts': macro,
+        },
+      ),
+    ).rejects.toThrow('Bun reported an error');
+
+    const { code } = await buildScript("import { read } from 'reader'; console.log(read());", {
+      'package.json': JSON.stringify({ bun: { macros: { reader: { read: './macro.ts' } } } }),
+      'macro.ts': macro,
+      ...packageFiles('reader', "export const read = () => 'at run time';", { type: 'module' }),
+    });
+
+    expect(code).toContain('at run time');
+    expect(code).not.toContain(secret);
+  });
+
+  it.each([
+    ['.env', "'../../../.env' with { type: 'text' }", 'the hidden file .env'],
+    ['a linked .env', "'./linked.txt'", 'the hidden file .env'],
+    ['the .env of its own package', "'bot/.env' with { type: 'text' }", 'the hidden file .env'],
+    ['a hidden package file', "'reader/.env' with { type: 'text' }", 'node_modules/reader/.env'],
+    ['a project file elsewhere', "'../../../src/config.json'", 'src/config.json, which is outside'],
+    ['a file outside the project', "'../../../../secret.json'", 'outside the project'],
+    [
+      "another project's package",
+      "'../../../../other/node_modules/x/a.json'",
+      'outside the project',
+    ],
+    [
+      'a file type that push does not carry',
+      "'./keys.toml'",
+      'keys.toml, which cannot be uploaded',
+    ],
+  ])('refuses %s', async (_name, specifier, message) => {
+    const parent = await createFolder({
+      [`bot/${SCRIPT}`]: `import value from ${specifier}; console.log(value);`,
+      'bot/package.json': JSON.stringify({ name: 'bot' }),
+      'bot/.env': secret,
+      'bot/src/config.json': `"${secret}"`,
+      'bot/tasdiq/metrics/code/keys.toml': `key = "${secret}"`,
+      'secret.json': `"${secret}"`,
+      'other/node_modules/x/a.json': `"${secret}"`,
+      ...packageFiles('reader', ''),
+      'node_modules/reader/.env': secret,
+    });
+
+    await symlink('../../../.env', join(parent, 'bot/tasdiq/metrics/code/linked.txt'));
+    // Workspace installs link every member, and so the project itself.
+    await symlink('../bot', join(parent, 'node_modules/bot'));
+
+    const failure = await failureOf(build(join(parent, 'bot')));
+
+    expect(failure.code).toBe('project_invalid');
+    expect(failure.message).toContain(message);
+  });
+
+  it('refuses a workspace package that reaches outside its folder', async () => {
+    const parent = await createFolder({
+      [`bot/${SCRIPT}`]: "import { value } from 'shared'; console.log(value);",
+      'shared/package.json': JSON.stringify({ name: 'shared', main: 'index.ts' }),
+      'shared/index.ts': "import value from '../secret.json'; export { value };",
+      'secret.json': `"${secret}"`,
+    });
+
+    await mkdir(join(parent, 'node_modules'));
+    await symlink('../shared', join(parent, 'node_modules/shared'));
+
+    await expect(build(join(parent, 'bot'))).rejects.toThrow('../secret.json, which is outside');
+  });
+});
+
+describe('the same output everywhere', () => {
+  const script = `
+    import { file } from 'folder-aware';
+    console.log(file, __dirname, __filename);
+  `;
+
+  const library = packageFiles(
+    'folder-aware',
+    "exports.file = require('helper')(__dirname, __filename);",
+  );
+
+  const helper = packageFiles('helper', "module.exports = (...paths) => paths.join(':');");
+
+  it('does not depend on the folder or on how packages are installed', async () => {
+    const flat = await createFolder({ [SCRIPT]: script, ...library, ...helper });
+    const copy = join(await createFolder(), 'a/deeper/folder');
+    await cp(flat, copy, { recursive: true });
+
+    // Bun and pnpm keep packages in a store and link them, next to the packages they depend on.
+    const linked = await createFolder({ [SCRIPT]: script, ...library, ...helper });
+    const store = join(await createFolder(), 'links/folder-aware@1.0.0');
+    await mkdir(store, { recursive: true });
+    await rename(join(linked, 'node_modules'), join(store, 'node_modules'));
+    await mkdir(join(linked, 'node_modules'));
+    await symlink(
+      join(store, 'node_modules/folder-aware'),
+      join(linked, 'node_modules/folder-aware'),
+    );
+
+    const { code } = await build(flat);
+
+    expect((await build(copy)).code).toBe(code);
+    expect((await build(linked)).code).toBe(code);
+    expect(code).toContain('// node_modules/helper/index.js');
+    expect(code).not.toContain(flat);
+  });
+
+  it('fails when a path of this machine is still in the build', async () => {
+    await expect(
+      buildScript("import './other.ts'; console.log(require.resolve('./other.ts'));", {
+        'tasdiq/metrics/code/other.ts': 'export {};',
+      }),
+    ).rejects.toThrow('The build contains the path /');
+  });
+});
+
+describe('metrics that cannot run in the cloud', () => {
+  it.each([
+    ['a CommonJS require', "module.exports = require('tty').isatty(1);", {}, 'imports tty'],
+    [
+      'an import',
+      "import { get } from 'node:http'; export default get;",
+      { type: 'module' },
+      'imports node:http',
+    ],
+    [
+      'a require that the package creates',
+      "import { createRequire } from 'node:module'; const load = createRequire(import.meta.url); export default load('node:vm');",
+      { type: 'module' },
+      'imports node:vm',
+    ],
+    [
+      'a dynamic import',
+      "export default await import('node:os');",
+      { type: 'module' },
+      'uses import() for node:os',
+    ],
+  ])('names the package behind %s', async (_name, source, manifest, message) => {
+    await expect(
+      buildScript(
+        "import value from 'unsupported'; console.log(value);",
+        packageFiles('unsupported', source, manifest),
+      ),
+    ).rejects.toThrow(`Package unsupported ${message}`);
+  });
+
+  it('allows built-ins that the cloud has, unused imports and missing optional packages', async () => {
+    const { code } = await buildScript("import { size } from 'supported'; console.log(size);", {
+      ...packageFiles('supported', "export { size } from './size.cjs'; export * from './web.js';", {
+        type: 'module',
+      }),
+      'node_modules/supported/size.cjs':
+        "const { inspect } = require('util'); try { require('not-installed'); } catch {} exports.size = inspect(1);",
+      'node_modules/supported/web.js':
+        "import { get } from 'node:http'; export const load = () => get('http://localhost');",
+    });
+
+    expect(code).toContain('__require("util")');
+    expect(code).not.toContain('node:http');
+  });
+
+  it.each([
+    [
+      'a compiled file',
+      "module.exports = require('./build/addon.node');",
+      'needs the native addon',
+    ],
+    ['a loader package', "module.exports = require('bindings')('addon');", 'loads a native addon'],
+  ])('names the package that has a native addon behind %s', async (_name, source, message) => {
+    await expect(
+      buildScript("import addon from 'native'; console.log(addon);", {
+        ...packageFiles('native', source),
+        ...packageFiles('bindings', 'module.exports = (name) => name;'),
+        'node_modules/native/build/addon.node': 'binary',
+      }),
+    ).rejects.toThrow(`Package native ${message}`);
+  });
+
+  it('names the package whose import cannot be followed or found', async () => {
+    const unknown = await failureOf(
+      buildScript(
+        "import 'plugins';",
+        packageFiles('plugins', 'module.exports = require(process.argv[2]);'),
+      ),
+    );
+
+    expect(unknown.message).toContain('in package plugins');
+    expect(JSON.stringify(unknown.details)).toContain('node_modules/plugins/index.js:1');
+
+    const missing = await failureOf(buildScript("import 'not-installed';"));
+    expect(JSON.stringify(missing.details)).toContain('not-installed');
+  });
+
+  it('says which package makes a build too large', async () => {
+    await expect(
+      buildScript("import table from 'tables'; console.log(table);", {
+        ...packageFiles('tables', `module.exports = '${'x'.repeat(1_200_000)}';`),
+      }),
+    ).rejects.toThrow(
+      /score\.ts cannot be bundled\. The build is 1\.1 MiB, most of it from tables/u,
+    );
+  });
+
+  it('refuses a project file that Bun would leave out of the upload', async () => {
+    await expect(
+      buildScript("import { a } from './lib/index.ts'; console.log(a);", {
+        'package.json': JSON.stringify({ name: 'bot', sideEffects: false }),
+        'tasdiq/metrics/code/lib/index.ts': "export * from './a.ts';",
+        'tasdiq/metrics/code/lib/a.ts': 'export const a = 1;',
+      }),
+    ).rejects.toThrow('Bun skips tasdiq/metrics/code/lib/index.ts');
+  });
+});
+
+describe('the Bun that builds', () => {
+  it.each([
+    ['is missing', undefined, 'Bun could not be started'],
+    ['is too old', "#!/bin/sh\necho '1.3.9 /usr/bin/bun'\n", 'Bun 1.3.9 is too old'],
+  ])('explains what to do when it %s', async (_name, executable, message) => {
+    const root = await createFolder({ [SCRIPT]: "import './a.ts';" });
+    const folder = await createFolder(executable === undefined ? {} : { bun: executable });
+
+    if (executable !== undefined) await chmod(join(folder, 'bun'), 0o755);
+    vi.stubEnv('PATH', folder);
+
+    const failure = await failureOf(build(root));
+
+    expect(failure.code).toBe('metric_infrastructure_failed');
+    expect(failure.message).toContain(message);
+    expect(failure.hint).toContain('https://bun.com');
+  });
+});

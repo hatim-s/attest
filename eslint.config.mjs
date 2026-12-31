@@ -415,6 +415,7 @@ const effectRoots = [
     files: [
       'packages/local/src/_tests_/support/project-transaction.ts',
       'packages/local/src/cloud/_tests_/sync.test.ts',
+      'packages/local/src/cloud/metric-build/_tests_/build-cloud-metrics.test.ts',
       'packages/local/src/commands/project/_tests_/load-command-project.test.ts',
       'packages/local/src/project/transaction/_tests_/journal-boundary.test.ts',
       'packages/local/src/project/transaction/_tests_/project-lock.test.ts',
