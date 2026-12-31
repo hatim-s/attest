@@ -157,5 +157,6 @@ new key.
 `status` shows the progress, and `result` shows the summary of a finished run. `events` returns the stored
 events and a `next_cursor`. Pass that to `--after` to read only what is new.
 
-The inputs, outputs, traces and artifacts of a cloud run are deleted five days after it finishes. The summary
-stays. This does not apply to runs you uploaded.
+The inputs, outputs, traces and artifacts of a cloud run are deleted 30 days after it finishes. For a run you
+uploaded, they are deleted 30 days after the upload. The events of a cloud run are deleted after seven days. The
+summary, the list of cases and comparisons with other runs stay.
