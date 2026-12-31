@@ -30,12 +30,13 @@ const pythonModules = new Set([
 const runtimeModule = /^(?:node:[a-zA-Z0-9_/]+|bun)$/u;
 
 /**
- * Static imports and re-exports. The first pattern reads one line loosely. The second also reads a
- * brace list that spans lines, which may hold comments.
+ * Static imports and re-exports. The first pattern reads one line loosely. The second follows the
+ * syntax across lines, with a brace list that may hold comments. Hosts run these on uploaded text,
+ * so each match attempt looks at a bounded or unambiguous stretch.
  */
 const staticImports = [
-  /\b(?:import|export)\s+(?:[^;\n]*?\s+from\s*)?["']([^"']+)["']/gu,
-  /\b(?:import|export)\b\s*(?:type\b\s*)?(?:[\w$*,\s]*(?:\{[^}]*\}\s*)?from\s*)?["']([^"']+)["']/gu,
+  /\b(?:import|export)\s(?:[^;\n]{0,1000}?\sfrom\s*)?["']([^"'\n]+)["']/gu,
+  /\b(?:import|export)\b\s*(?:type\s+)?(?:(?:[\w$]+(?:\s*,)?\s*)?(?:\*\s*(?:as\s+[\w$]+\s*)?|\{[^{}]*\}\s*)?from\s*)?["']([^"'\n]+)["']/gu,
 ];
 
 /**

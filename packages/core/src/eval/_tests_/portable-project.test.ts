@@ -278,10 +278,13 @@ describe('portable metric builds', () => {
     ["import { a } from './a.ts';", true],
     ["import {\n  a, // don't skip\n  b,\n} from './a.ts';", true],
     ["import{a}from'package';", true],
+    ["import a,\n  * as b\nfrom 'package';", true],
+    ["import type {\n  A,\n} from './a.ts';", true],
     ["export * from 'package';", true],
     ["const a = require('node:fs');", true],
     ["await import('./a.ts');", true],
     ["import { readFileSync } from 'node:fs';\nimport {\n  file,\n} from 'bun';", false],
+    ['/**\n * We import the scores\n * from "the dataset".\n */', false],
     ["export const label = 'package';\nconst from = 'package';", false],
   ])('reads from %j whether a build is needed', (source, expected) => {
     expect(needsMetricBuild(source)).toBe(expected);
