@@ -104,6 +104,7 @@ tasdiq web
 ## What you have now
 
 ```text
+bot.mjs                            the bot that the tests start
 tasdiq.project.json                the project and a hash of each file below
 tasdiq/agents/bot.json             how to call the bot
 tasdiq/metrics/output-contains.json  the check
@@ -111,7 +112,8 @@ tasdiq/tests/faq.json              the test and its two cases
 .tasdiq/runs.db                    the runs, ignored by git
 ```
 
-In a real project, commit the first four. To clean up this one, run
+In a real project, commit everything except `.tasdiq/`. The files in `tasdiq/` only say how to start your agent,
+so whoever runs the tests also needs its code and packages. To clean up this project, run
 `tasdiq project unregister "$TASDIQ_DEMO"` and delete the folder.
 
 ## For scripts and coding agents

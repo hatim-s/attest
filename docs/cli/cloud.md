@@ -76,8 +76,21 @@ pass `--confirm-no-secrets`. You need the flag only when files or metric builds 
 5 MiB, and files must be UTF-8 text.
 
 `pull` downloads the current revision, or the one you name. If you changed a file since the last sync and it
-differs from the revision, `pull` stops, names the files and changes nothing. It has no option to overwrite them. On the first pull, a local file that
-differs also counts as a conflict.
+differs from the revision, `pull` stops, names the files and changes nothing. It has no option to overwrite
+them. Move your copy away or undo your change, and then pull again.
+
+### Pull into a new folder
+
+`pull` needs the project's manifest before it can start, and `tasdiq init` would create a different one:
+
+1. Copy `tasdiq.project.json` into the folder, from your repository or from the machine that pushed. Take the
+   version that belongs to the revision you want.
+2. Run `tasdiq cloud link PROJECT_ID`.
+3. Run `tasdiq cloud pull`, with `--revision` for an older revision.
+4. Install the packages that your metrics import, and add your agent. A revision holds neither.
+
+A file that is already in the folder and differs from the revision counts as a conflict. If `pull` names
+`tasdiq.project.json`, the manifest belongs to another revision.
 
 ## Custom metrics in the cloud
 
@@ -96,35 +109,50 @@ import rubric from './lib/rubric.json';
 ```
 
 If a script imports more than `node:` modules and `bun`, `push` bundles it into one JavaScript file on your
-machine. That needs [Bun](https://bun.com) 1.4 or newer. Install your packages first. Code that the metric does
-not use is left out, so import the functions you need instead of a whole library.
+machine. That needs [Bun](https://bun.com) 1.4 or newer. Install your packages first. The bundle leaves out code
+that the metric does not use, so import the functions you need instead of a whole library.
+
+Your own files are different. `push` also uploads each file that the metric imports, in full, with its comments
+and unused code. Do not keep anything in them that you would not upload.
 
 ### Which files go in
 
 - Your own files must be in `tasdiq/metrics/code/`. `push` uploads the ones a metric imports, and `pull`
   restores them. They can be `.ts`, `.js`, `.mjs`, `.json` or `.txt`, with letters, digits, `-` and `_` in
-  their names. Import them by a relative path. An alias from `package.json` or `tsconfig.json` does not work,
-  because `push` does not upload those files.
+  their names. Import them by their real relative path. A symbolic link, or an alias from `package.json` or
+  `tsconfig.json`, does not work, because `push` does not upload those.
 - Packages must be installed for the project. A package that your workspace links from another folder works
-  too. `push` uploads the code that the metric uses, but not the package itself, so install packages again
+  too, unless that folder is hidden. `push` uploads the code that the metric uses, but not the package itself, so install packages again
   after `pull`.
 - `push` refuses every other file, and everything in a hidden file or folder such as `.env`.
 
-Without `--confirm-no-secrets`, `push` stops and lists the files and packages in each build that changed. With
-it, the result has the same list in `metric_builds`. An updated package changes the build, so `push` asks again
-even if you changed no file of your own.
+Without `--confirm-no-secrets`, `push` stops and lists every file that is new or changed, and the files and
+packages in each build that changed. For a linked package, it shows where the files really are. An updated
+package changes the build, so `push` asks again even if you changed no file of your own. The result of a push
+lists all builds in `metric_builds`.
 
 The build does not contain values from your environment or from `.env` files. It does not use `bunfig.toml`, and
 it does not run Bun macros. The same files, packages, `tsconfig.json` and Bun version give the same build on
 every machine.
 
+### Same result as on your machine
+
+A build uses the code that `bun` uses when it runs your script, including the `bun` entry of a package that has
+one. Two things can still differ:
+
+- When two files have a function or class with the same name, Bun renames one of them, for example to
+  `ScoreError2`. Do not grade by `constructor.name` or a function's `name`.
+- Older CommonJS packages run in strict mode. One that creates global variables by accident stops with an error.
+
 ### What does not work
 
-`push` stops, and names the package, when a build needs one of these:
+`push` stops, and names the package or file, when a TypeScript metric needs one of these:
 
 - A native addon, such as `sharp` or `better-sqlite3`.
 - A built-in module that the cloud does not have. It has `assert`, `buffer`, `bun`, `console`, `crypto`,
   `events`, `fs`, `module`, `os`, `path`, `process`, `string_decoder`, `timers`, `url` and `util`.
+- A part of `Bun` that the cloud does not have. It has `argv`, `env`, `file`, `inspect`, `main`, `nanoseconds`,
+  `revision`, `sleep`, `sleepSync`, `stderr`, `stdin`, `stdout`, `version` and `write`.
 - An `import()` or `require()` whose module is known only at run time, or an `import()` of a built-in module.
 - More than 1 MiB of code for one metric. The error names the largest parts.
 
