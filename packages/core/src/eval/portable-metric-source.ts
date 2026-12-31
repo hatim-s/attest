@@ -30,24 +30,48 @@ const pythonModules = new Set([
 const runtimeModule = /^(?:node:[a-zA-Z0-9_/]+|bun)$/u;
 
 /**
- * Static imports and re-exports. The first pattern reads one line loosely. The second follows the
- * syntax across lines, with a brace list that may hold comments. Hosts run these on uploaded text,
- * so each match attempt looks at a bounded or unambiguous stretch.
+ * Reports whether a TypeScript source names only runtime built-ins, going by its text. Hosts apply
+ * this to stored revisions, so a source that passes must keep passing. The bound on a line keeps the
+ * check fast on text that was made to slow it down.
  */
-const staticImports = [
-  /\b(?:import|export)\s(?:[^;\n]{0,1000}?\sfrom\s*)?["']([^"'\n]+)["']/gu,
-  /\b(?:import|export)\b\s*(?:type\s+)?(?:(?:[\w$]+(?:\s*,)?\s*)?(?:\*\s*(?:as\s+[\w$]+\s*)?|\{[^{}]*\}\s*)?from\s*)?["']([^"'\n]+)["']/gu,
-];
+const isSelfContained = (source: string): boolean =>
+  !/\b(?:import|require)\s*\(/u.test(source) &&
+  [
+    ...source.matchAll(/\b(?:import|export)\s(?:[^;\n]{0,1000}?\sfrom\s*)?["']([^"'\n]+)["']/gu),
+  ].every(([, specifier]) => runtimeModule.test(specifier!));
+
+const commentPattern = String.raw`\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)`;
+
+const stringPattern = String.raw`"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'`;
+
+const gap = String.raw`(?:\s|${commentPattern})*`;
+
+const importedNames = String.raw`\{(?:[^{}/"']|${stringPattern}|${commentPattern})*\}`;
 
 /**
- * Reports whether a TypeScript metric uses more than the runtime built-ins, so it must be bundled
- * before it runs from a single file. Reads text rather than syntax: a match inside a comment or a
- * string costs a build that changes nothing.
+ * Matches one comment, template, string or static import. The first three come first, so an import
+ * inside them is passed over. Only an import captures its specifier.
+ */
+const sourceToken = new RegExp(
+  [
+    commentPattern,
+    '`(?:\\\\[\\s\\S]|[^`\\\\])*(?:`|$)',
+    stringPattern,
+    String.raw`\b(?:import|export)\b${gap}(?:type\b${gap})?` +
+      String.raw`(?:(?:[\w$]+${gap}(?:,${gap})?)?(?:\*${gap}(?:as\b${gap}[\w$]+${gap})?|${importedNames}${gap})?from\b${gap})?` +
+      `(${stringPattern})`,
+  ].join('|'),
+  'gu',
+);
+
+/**
+ * Reports whether a TypeScript metric imports more than the runtime built-ins, so that it must be
+ * bundled. This also finds an import list that spans lines, which `isSelfContained` does not see.
  */
 const needsMetricBuild = (source: string): boolean =>
-  /\b(?:import|require)\s*\(/u.test(source) ||
-  staticImports.some((pattern) =>
-    [...source.matchAll(pattern)].some(([, specifier]) => !runtimeModule.test(specifier!)),
+  !isSelfContained(source) ||
+  [...source.matchAll(sourceToken)].some(
+    ([, specifier]) => specifier !== undefined && !runtimeModule.test(specifier.slice(1, -1)),
   );
 
 /**
@@ -71,7 +95,7 @@ const validatePortableMetricSource = (path: string, source: string): void => {
   };
 
   if (isTypeScript) {
-    if (needsMetricBuild(source) || /\b(?:eval|Function)\s*\(/u.test(source)) reject();
+    if (!isSelfContained(source) || /\b(?:eval|Function)\s*\(/u.test(source)) reject();
 
     return;
   }
