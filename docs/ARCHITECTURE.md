@@ -136,7 +136,8 @@ link stores a hash of each build, so an updated package needs a new confirmation
 A build must score like `bun file.ts`. Bun's bundler resolves packages differently by default, so local passes
 `--conditions=bun` and `NODE_ENV=production`, which turns off the `development` condition. It also changes one
 expression in Bun's `__toESM` helper, because the bundler has no option for the default import that Bun's runtime
-uses for compiled CommonJS packages. Push fails if a future Bun writes that helper in another way. The module and
+uses for compiled CommonJS packages. Push fails if a future Bun writes that helper in another way. The
+`bun versions` workflow runs the metric build tests on the oldest and the newest Bun each week. The module and
 `Bun` member lists in `unsupported-code.ts` follow the cloud runtime, and apply to scripts without a build too.
 
 Core owns pure `resolveEvalRun`, dataset expansion, metric overrides, and canonical project
