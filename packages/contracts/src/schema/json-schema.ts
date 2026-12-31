@@ -96,7 +96,7 @@ const CONTRACT_JSON_SCHEMAS = new Map<string, ContractJsonSchemaDefinition>([
       schema: portableProjectBundleSchema,
       invariants: {
         ...runtimeOnly(
-          `files contain no NUL and use at most 1 MiB per file and 5 MiB total decoded UTF-8 bytes; portable URLs exclude credentials, HTTP request URLs exclude query strings, credential fields and process environments use environment references; project resource references, duplicate identities, and manifest parity follow projectResourcesSchema; ${agentResourceRules}; ${assertionRules}; source file parity and hashes require resolvePortableProject`,
+          `files and metric_builds contain no NUL and use at most 1 MiB per entry and 5 MiB total decoded UTF-8 bytes; each metric_builds key names a TypeScript metric script in files; portable URLs exclude credentials, HTTP request URLs exclude query strings, credential fields and process environments use environment references; project resource references, duplicate identities, and manifest parity follow projectResourcesSchema; ${agentResourceRules}; ${assertionRules}; source file parity and hashes require resolvePortableProject`,
         ),
         // Encoding erases the aggregate refinement when child schemas transform values.
         allOf: [{ properties: { files: { maxProperties: PORTABLE_MAX_FILES } } }],
