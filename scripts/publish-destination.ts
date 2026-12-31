@@ -47,15 +47,29 @@ const resolveDestination = (directory: string, requested: string | undefined): s
 
     if (value !== undefined && normalize(value) !== NPM_REGISTRY)
       throw new Error(
-        `npm is set to use ${value} for ${name}, but a release goes to ${NPM_REGISTRY}. Remove that setting, or pass --registry ${value} to rehearse with a registry on this machine.`,
+        `npm is set to use ${value} for ${name}, but a release goes to ${NPM_REGISTRY}. Remove that setting${isLoopback(value) ? `, or pass --registry ${value} to rehearse` : ''}.`,
       );
   }
 
   return NPM_REGISTRY;
 };
 
-/** Sends an npm command to one registry, whatever npm's settings say about the scope. */
-const registryFlags = (destination: string): string[] =>
-  registrySettings.map((name) => `--${name}=${destination}`);
+/** Where a release runs npm, and the one registry that every npm command uses. */
+type Target = { directory: string; registry: string };
 
-export { NPM_REGISTRY, registryFlags, resolveDestination };
+/**
+ * Runs an npm command for a release. This is the only place that does, so that each command goes to
+ * the same registry, whatever npm's settings say about the scope.
+ */
+const runNpm = (
+  { directory, registry }: Target,
+  arguments_: readonly string[],
+  stdio: 'inherit' | 'pipe' = 'pipe',
+) =>
+  spawnSync('npm', [...arguments_, ...registrySettings.map((name) => `--${name}=${registry}`)], {
+    cwd: directory,
+    encoding: 'utf8',
+    stdio,
+  });
+
+export { NPM_REGISTRY, resolveDestination, runNpm, type Target };

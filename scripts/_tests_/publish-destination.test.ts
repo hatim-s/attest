@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NPM_REGISTRY, registryFlags, resolveDestination } from '../publish-destination.js';
+import { NPM_REGISTRY, resolveDestination } from '../publish-destination.js';
 
 let directory: string;
 
@@ -70,7 +70,7 @@ describe('where a release goes', () => {
       expect(() => resolveDestination(directory, requested)).toThrow('A release goes to');
   });
 
-  it('sends every npm command to that one registry', async () => {
+  it('sends every npm command of a release to that one registry', async () => {
     const [general, scoped, intended] = [
       await startRegistry(),
       await startRegistry(),
@@ -84,10 +84,18 @@ describe('where a release goes', () => {
     ]);
     await writeFile(join(directory, 'package.json'), '{"name":"@tasdiq/test","version":"1.0.0"}');
 
-    for (const command of [['whoami'], ['view', '@tasdiq/test'], ['publish']]) {
-      const npm = spawn('npm', [...command, ...registryFlags(intended.url)], { cwd: directory });
-      await once(npm, 'close');
-    }
+    // `runNpm` waits for npm, so it needs a process of its own while this one answers.
+    const module = JSON.stringify(new URL('../publish-destination.ts', import.meta.url).pathname);
+    const target = JSON.stringify({ directory, registry: intended.url });
+
+    const release = spawn('bun', [
+      '--eval',
+      `import { runNpm } from ${module};
+       for (const command of ['whoami', 'view @tasdiq/test', 'publish'])
+         runNpm(${target}, command.split(' '));`,
+    ]);
+
+    await once(release, 'close');
 
     expect([general.requests, scoped.requests]).toEqual([[], []]);
     expect(intended.requests).toContain('GET /-/whoami');

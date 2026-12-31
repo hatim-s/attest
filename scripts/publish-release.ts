@@ -1,4 +1,4 @@
-import { NPM_REGISTRY, registryFlags, resolveDestination } from './publish-destination.js';
+import { NPM_REGISTRY, resolveDestination, runNpm, type Target } from './publish-destination.js';
 import { isRecord, isString, parseJson, parseManifest } from './release-json.js';
 import {
   commitFile,
@@ -7,7 +7,7 @@ import {
   releasePackageNames,
   sourceCommit,
 } from './release-packages.js';
-import { spawnSync, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -15,9 +15,6 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-
-/** Where the npm commands run, and the one registry that all of them use. */
-type Target = { directory: string; registry: string };
 
 type Archive = { name: string; version: string; path: string; integrity: string };
 
@@ -121,11 +118,9 @@ const readArchives = async (version: string): Promise<Archive[]> => {
 };
 
 /** Refuses to continue unless the registry knows this login as the account the caller named. */
-const assertAccount = ({ directory, registry }: Target, user: string): void => {
-  const result = spawnSync('npm', ['whoami', ...registryFlags(registry)], {
-    cwd: directory,
-    encoding: 'utf8',
-  });
+const assertAccount = (target: Target, user: string): void => {
+  const { registry } = target;
+  const result = runNpm(target, ['whoami']);
 
   if (result.error) throw result.error;
 
@@ -155,22 +150,14 @@ const isNotFound = (output: string): boolean => {
 };
 
 /** Reports whether npm has this exact archive, and fails if it has other contents or no answer. */
-const isPublished = (
-  { directory, registry }: Target,
-  { name, version, integrity }: Archive,
-): boolean => {
-  const result = spawnSync(
-    'npm',
-    [
-      'view',
-      `${name}@${version}`,
-      'dist.integrity',
-      '--json',
-      '--prefer-online',
-      ...registryFlags(registry),
-    ],
-    { cwd: directory, encoding: 'utf8' },
-  );
+const isPublished = (target: Target, { name, version, integrity }: Archive): boolean => {
+  const result = runNpm(target, [
+    'view',
+    `${name}@${version}`,
+    'dist.integrity',
+    '--json',
+    '--prefer-online',
+  ]);
 
   if (result.error) throw result.error;
 
@@ -205,10 +192,10 @@ const publishArchive = async (target: Target, archive: Archive, tag: string): Pr
   const tagArguments = tag === 'latest' ? [] : ['--tag', tag];
 
   // npm may ask for two-factor confirmation, so it needs this terminal.
-  const result = spawnSync(
-    'npm',
-    ['publish', path, '--access', 'public', ...tagArguments, ...registryFlags(target.registry)],
-    { cwd: target.directory, stdio: 'inherit' },
+  const result = runNpm(
+    target,
+    ['publish', path, '--access', 'public', ...tagArguments],
+    'inherit',
   );
 
   if (result.error || result.status !== 0) {
