@@ -137,6 +137,30 @@ describe('pushing metrics that have a build', () => {
   });
 
   it.each([
+    ["import net from 'node:net';", 'It imports node:net, which the cloud runtime does not have.'],
+    ["console.log(Bun.hash('a'));", 'It uses Bun.hash, which the cloud runtime does not have.'],
+    [
+      "import { createRequire } from 'node:module'; createRequire(import.meta.url)('./a.ts');",
+      'It loads ./a.ts at run time, when its files are not there.',
+    ],
+  ])('refuses the single-file metric %s', async (source, reason) => {
+    const { cloud, root } = await linkedProject({ [SCRIPT]: source });
+
+    await expect(cloud.push(root, true)).rejects.toThrow(reason);
+  });
+
+  it('reads no text as code in a single-file metric', async () => {
+    const { cloud, root } = await linkedProject({
+      [SCRIPT]: `import type { Socket } from 'node:net'; import { type Server } from 'node:http';
+        const help = 'import net from "node:net"'; // Bun.hash(help)
+        console.log(help, Bun.version, \`Bun.serve({})\`);`,
+    });
+
+    await cloud.push(root, true);
+    expect(cloud.revisions[0]).not.toHaveProperty('metric_builds');
+  });
+
+  it.each([
     ['a helper', HELPER, 'export const weigh = (n: number) => n;'],
     ['an imported data file', DATA, '{ "word": 4 }'],
     ['an installed package', PACKAGE_FILE, 'export const count = () => 7;'],

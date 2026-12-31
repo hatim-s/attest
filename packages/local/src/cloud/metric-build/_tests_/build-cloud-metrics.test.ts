@@ -501,6 +501,34 @@ describe('metrics that cannot run in the cloud', () => {
     ).rejects.toThrow('Package hiding imports node:vm');
   });
 
+  it.each([
+    ["import { hash } from 'bun'; export default hash;", 'Bun.hash'],
+    ["export default Bun.password.hash('a');", 'Bun.password'],
+    ['export default new Bun.CryptoHasher(`md5`);', 'Bun.CryptoHasher'],
+  ])('names the package that needs a missing part of Bun in %s', async (source, member) => {
+    await expect(
+      buildScript("import value from 'bunny'; console.log(value);", {
+        ...packageFiles('bunny', '', { type: 'module', exports: { bun: './bun.js' } }),
+        'node_modules/bunny/bun.js': source,
+      }),
+    ).rejects.toThrow(`Package bunny uses ${member}, which the cloud runtime does not have`);
+  });
+
+  it('reads no text as code, and allows a part of Bun that the code looks for first', async () => {
+    const { code } = await buildScript("import value from 'careful'; console.log(value);", {
+      ...packageFiles(
+        'careful',
+        `const help = "require('node:net')"; const usage = \`Bun.hash(1), require("node:vm")\`;
+         // import 'node:http'; Bun.serve({})
+         const width = typeof Bun.stringWidth === 'function' ? Bun.stringWidth('a') : 1;
+         export default [help, usage, width, /require('tty')/.source, Bun.version.length > 0];`,
+        { type: 'module' },
+      ),
+    });
+
+    expect(code).toContain("require('node:net')");
+  });
+
   it('names the right package when several load modules themselves', async () => {
     const loading = (name: string) =>
       `import { createRequire } from 'node:module'; const load = createRequire(import.meta.url); export const value = load('${name}');`;
@@ -569,7 +597,7 @@ describe('metrics that cannot run in the cloud', () => {
         ...packageFiles('tables', `module.exports = '${'x'.repeat(1_200_000)}';`),
       }),
     ).rejects.toThrow(
-      /score\.ts cannot be bundled\. The build is 1\.15 MiB, most of it from tables/u,
+      /score\.ts cannot be pushed\. The build is 1\.15 MiB, most of it from tables/u,
     );
   });
 

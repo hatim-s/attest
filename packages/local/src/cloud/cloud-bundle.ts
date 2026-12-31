@@ -17,6 +17,7 @@ import {
   buildCloudMetrics,
   describeSize,
   formatBytes,
+  refuseUnportableScript,
   type MetricBuild,
 } from './metric-build/index.js';
 import { resolveSafeProjectPath } from '../project/transaction/project-path.js';
@@ -100,10 +101,23 @@ const createCloudBundle = Effect.fn('createCloudBundle')(function* (project: Loa
 
   for (const path of authoredPaths) contents.set(path, yield* readBundleFile(project.root, path));
 
-  const builds = yield* buildCloudMetrics(
-    project.root,
-    authoredPaths.filter((path) => path.endsWith('.ts') && needsMetricBuild(contents.get(path)!)),
-  );
+  const bundledScripts: string[] = [];
+
+  for (const path of authoredPaths) {
+    if (!path.endsWith('.ts')) continue;
+    const source = contents.get(path)!;
+
+    if (needsMetricBuild(source)) {
+      bundledScripts.push(path);
+      continue;
+    }
+
+    const refusal = refuseUnportableScript(path, source);
+
+    if (refusal !== undefined) return yield* refusal;
+  }
+
+  const builds = yield* buildCloudMetrics(project.root, bundledScripts);
 
   for (const { script, projectFiles } of builds) {
     for (const path of projectFiles) {
