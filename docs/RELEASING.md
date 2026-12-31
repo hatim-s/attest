@@ -88,7 +88,8 @@ commands in the repository.
    ```
 
    It stops if the worktree is dirty, if the archives were built from another commit, if an archive does not
-   match `SHA256SUMS`, or if npm is logged in as someone else.
+   match `SHA256SUMS`, if npm is logged in as someone else, or if npm's `registry` or `@tasdiq:registry` setting
+   names another registry. It prints the destination.
 
 5. Publish. npm may ask for two-factor confirmation for each package:
 
@@ -98,6 +99,13 @@ commands in the repository.
 
    If it stops partway, run the same command again with the same archives. It skips each version that npm
    already has with the same contents. A published version number cannot be used again.
+
+   To rehearse this step, run a registry on your machine and name it. The script accepts only a loopback
+   address here, and sends the login check, the version checks and the packages to it:
+
+   ```sh
+   bun run release:publish --user <local user> --registry http://127.0.0.1:4873/ --confirm
+   ```
 
 6. Run the install checks against npm:
 
