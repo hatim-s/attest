@@ -7,7 +7,7 @@ run them, and compare the runs.
 
 Read these in order. After the first four you have a graded run of your own agent.
 
-1. [Install](../README.md#install) builds Tasdiq from source.
+1. [Install](../README.md#install) gives you the `tasdiq` command from npm.
 2. [Quickstart](./quickstart.md) takes you from an empty folder to a failure, a fix and a comparison.
 3. [Connect your agent](./cli/agents.md) has one working example for each kind of agent.
 4. [Write tests](./cli/tests-and-datasets.md) covers cases, files, datasets and multi-turn stories.

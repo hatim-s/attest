@@ -5,7 +5,7 @@ Tasdiq is a local CLI for testing AI agents against datasets and metrics. It rec
 Requires Node.js 22.15 through 22.x or Node.js 23.4 or newer. In a new project, install the alpha package.
 
 ```sh
-npm install -D @tasdiq/cli@alpha
+npm install -D @tasdiq/cli
 ```
 
 ## Quickstart

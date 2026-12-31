@@ -12,10 +12,10 @@ The runner's API uses [Effect](https://effect.website).
 
 ## Example
 
-The packages are not on npm yet. Run `bun run release:pack` in the source checkout. Then, in your project:
+In your project, install the client and the Effect version it uses:
 
 ```sh
-npm install /path/to/tasdiq/dist/release/tasdiq-{client,contracts}-*.tgz
+npm install @tasdiq/client
 npm install effect@4.1.2
 ```
 

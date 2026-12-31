@@ -4,17 +4,11 @@
 [native envelope](../cli/agents.md#the-native-envelope) itself. `@tasdiq/cli` can also run inside your own
 program. If you only want to test a Node function, [`runAgent`](./native.md#use-a-node-function) is shorter.
 
-The packages are not on npm yet. In the source checkout, build them:
+In your project, install both:
 
 ```sh
-bun run release:pack
-```
-
-Then, in your project, install all archives with the path of your checkout. They go together, because each
-package needs the others in the same version:
-
-```sh
-npm install -D /path/to/tasdiq/dist/release/tasdiq-*.tgz
+npm install -D @tasdiq/cli
+npm install @tasdiq/contracts
 ```
 
 `npx tasdiq` then runs the installed command. The packages are ES modules and need Node.js 22.15 through
