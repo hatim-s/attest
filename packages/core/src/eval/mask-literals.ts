@@ -26,12 +26,11 @@ const startsExpression = (codeBefore: string): boolean => {
   if (/[\w$]/u.test(last))
     return wordsBeforeExpression.has(/[\w$]+$/u.exec(before.slice(-12))?.[0] ?? '');
 
-  // `n++ / 2`, and `n! / 2` in TypeScript. In `a = !/b/` nothing that ends a value is before the `!`.
-  if (
-    /(?:\+\+|--)$/u.test(before) ||
-    /(?<!\b(?:return|typeof|case|void))[\w$)\]]!$/u.test(before.slice(-12))
-  )
-    return false;
+  // `n++ / 2`, and `n! / 2` in TypeScript. In `return !/a/` and `b = !/a/` no value is before the `!`.
+  if (/(?:\+\+|--|[)\]]!)$/u.test(before)) return false;
+  const asserted = /([\w$]+)!$/u.exec(before.slice(-12))?.[1];
+
+  if (asserted !== undefined && !wordsBeforeExpression.has(asserted)) return false;
 
   return !/[)\]"'`]/u.test(last);
 };

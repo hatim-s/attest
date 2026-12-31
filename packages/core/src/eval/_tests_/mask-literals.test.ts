@@ -13,6 +13,7 @@ describe('masking what is not code', () => {
     ['`${ { a: { b: 1 } } } c` + d', '`${ { a: { b: 1 } } } ` + d'],
     ["a = /[/'\"`]/u.test(b) ? 'c' : d", "a = / /u.test(b) ? ' ' : d"],
     ["return /'/u, a / b / c, 'd'", "return / /u, a / b / c, ' '"],
+    ["return!/'/.test(a) || a[0]! / 2 + 'b'", "return!/ /.test(a) || a[0]! / 2 + ' '"],
     ["n! / 2 + 'a'", "n! / 2 + ' '"],
     ["i++ / 2 + 'a' / i--  / 2", "i++ / 2 + ' ' / i-- / 2"],
     ["if (!/'/u.test(a)) b = !/'/u", 'if (!/ /u.test(a)) b = !/ /u'],
