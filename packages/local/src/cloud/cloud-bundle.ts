@@ -65,19 +65,23 @@ const readBundleFile = Effect.fn('readBundleFile')(function* (root: string, path
   return contents;
 });
 
-/** Explains which metric takes a revision over a limit that its files share. */
-const refuseLargeBundle = (reason: string, builds: readonly MetricBuild[]): LocalError =>
-  new LocalError('project_invalid', reason, {
-    details: {
-      diagnostics: [...builds]
-        .sort((left, right) => right.bytes - left.bytes)
-        .map((build) => ({
-          source: build.script,
-          message: `bundles ${build.projectFiles.length} project files into ${describeSize(build)}`,
-        })),
-    },
-    hint: 'Import only the functions you need, use a smaller package, or reduce dataset and metric source size.',
+/** Refuses a revision that is over a limit, and names the metric builds that take part in it. */
+const refuseLargeBundle = (reason: string, builds: readonly MetricBuild[]): LocalError => {
+  const diagnostics = [...builds]
+    .sort((left, right) => right.bytes - left.bytes)
+    .map((build) => ({
+      source: build.script,
+      message: `bundles ${build.projectFiles.length} project files into ${describeSize(build)}`,
+    }));
+
+  return new LocalError('project_invalid', reason, {
+    details: diagnostics.length === 0 ? undefined : { diagnostics },
+    hint:
+      diagnostics.length === 0
+        ? 'Reduce authored dataset or metric source size before pushing.'
+        : 'Import only the functions you need, use a smaller package, or reduce dataset and metric source size.',
   });
+};
 
 /**
  * Reads a portable snapshot without traversing the project tree or resolving secret values.

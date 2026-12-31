@@ -49,8 +49,8 @@ const synchronizedLink = (
   build_hashes: builds === undefined ? undefined : contentHashes(builds),
 });
 
-/** Asks for confirmation, and names what goes into each new or changed build. */
-const requireConfirmation = (
+/** Asks to confirm a push that has something new, and names what goes into each changed build. */
+const missingConfirmation = (
   link: CloudLink,
   { bundle, builds }: Effect.Success<ReturnType<typeof createCloudBundle>>,
 ): LocalError | undefined => {
@@ -105,7 +105,7 @@ const pushCloudProject = Effect.fn('pushCloudProject')(function* (
         const { bundle, builds } = created;
 
         const confirmation =
-          options.acknowledgeNoSecrets === true ? undefined : requireConfirmation(link, created);
+          options.acknowledgeNoSecrets === true ? undefined : missingConfirmation(link, created);
 
         if (confirmation !== undefined) return yield* confirmation;
 
