@@ -43,6 +43,35 @@ const isLinkedPackage = ({ root }: InstalledPackage): boolean =>
 const isInPackage = ({ root }: InstalledPackage, target: string): boolean =>
   isProjectPath(root, target) && !relative(root, target).includes('node_modules/');
 
+/**
+ * Reports whether a package's real folder is hidden, going by its path from the project. A project
+ * can itself be in a hidden folder, so the absolute path says nothing. Package managers keep their
+ * stores in hidden folders, but only below `node_modules` or outside the project.
+ */
+const isHiddenPackage = (projectRoot: string, { root }: InstalledPackage): boolean => {
+  const path = relative(projectRoot, root);
+  const [beforeStore = ''] = path.split(/(?:^|\/)node_modules\//u);
+  const isInStore = packageNameInPath(`${path}/`) !== undefined && path.startsWith('../');
+
+  return !isInStore && /(?:^|\/)\.(?!\.?(?:\/|$))/u.test(beforeStore);
+};
+
+/**
+ * Reports whether a specifier names a project file where the file really is. Bun adds an extension,
+ * finds an `index` file, and reads `.js` as `.ts`. Any other difference means that a link or a
+ * `package.json` led to the file, and push uploads neither.
+ */
+const namesRealPath = (importerKey: string, specifier: string, key: string): boolean => {
+  const named = join(dirname(importerKey), specifier);
+  const withoutExtension = key.replace(/\.[^./]+$/u, '');
+
+  return (
+    named === key ||
+    [named, named.replace(/\.m?js$/u, '')].includes(withoutExtension) ||
+    named.replace(/\/$/u, '') === withoutExtension.replace(/(?:^|\/)index$/u, '')
+  );
+};
+
 const refuseHiddenFile = (script: string, path: string): MetricBuildError =>
   new MetricBuildError(script, `It imports the hidden file ${path}.`, {
     hint: 'Hidden files and folders such as .env often hold secrets, so they are never uploaded.',
@@ -176,21 +205,16 @@ const resolveBundledModules = Effect.fn('resolveBundledModules')(function* (
   const modules = new Map<string, BundledModule>([[script, { path: script }]]);
 
   /** Returns the entry for a file, or the reason why it cannot be in the build. */
-  const nameModule = (key: string, owner: InstalledPackage | undefined, specifier: string) => {
+  const nameModule = (key: string, owner: InstalledPackage | undefined) => {
     if (owner !== undefined) {
       const path = `node_modules/${owner.name}/${relative(owner.root, resolve(root, key))}`;
+
+      if (isHiddenPackage(root, owner)) return refuseHiddenFile(script, `${key} as ${path}`);
 
       return /\/\./u.test(path) ? refuseHiddenFile(script, path) : { path, package: owner };
     }
 
     if (!isMetricImportPath(key)) return refuseProjectFile(script, key);
-
-    // An alias lives in a package.json or tsconfig.json that is not uploaded. An absolute path is
-    // wrong on every other machine.
-    if (specifier !== '' && !specifier.startsWith('.'))
-      return new MetricBuildError(script, `It imports ${key} as ${specifier}.`, {
-        hint: 'Import the file by its relative path. The settings that define an alias are not uploaded, so the metric would not work after a pull.',
-      });
 
     if (inputs[key] === undefined)
       return new MetricBuildError(script, `Bun skips ${key}, so it would not be uploaded.`, {
@@ -200,11 +224,20 @@ const resolveBundledModules = Effect.fn('resolveBundledModules')(function* (
     return { path: key };
   };
 
+  /** Refuses an import of a project file that would not find the file after a pull. */
+  const refuseImport = (importerKey: string, key: string, specifier: string) => {
+    if (specifier.startsWith('.') && namesRealPath(importerKey, specifier, key)) return undefined;
+
+    return new MetricBuildError(script, `${importerKey} imports ${key} as ${specifier}.`, {
+      hint: 'Import the file by the relative path that it really has. Push does not upload links, or the settings that define an alias, so the metric would not work after a pull.',
+    });
+  };
+
   // Maps and sets visit entries added while they are iterated, so this walks the import graph, and
   // then the files that no listed import leads to.
   for (const start of [script, ...Object.keys(inputs)]) {
     if (!modules.has(start)) {
-      const module = nameModule(start, yield* findOwner(start), '');
+      const module = nameModule(start, yield* findOwner(start));
 
       if (module instanceof MetricBuildError) return yield* module;
       modules.set(start, module);
@@ -215,25 +248,36 @@ const resolveBundledModules = Effect.fn('resolveBundledModules')(function* (
     for (const importerKey of reached) {
       const importer = modules.get(importerKey)!;
 
-      for (const { path: key, original = '', external } of inputs[importerKey]?.imports ?? []) {
+      for (const { path: key, original, external } of inputs[importerKey]?.imports ?? []) {
         // `bun:wrap` holds Bun's own helper functions.
-        if (external === true || key.startsWith('bun:') || modules.has(key)) continue;
+        if (external === true || key.startsWith('bun:')) continue;
 
-        // The text of a `data:` import is already part of the file that has it.
-        const module = key.startsWith('dataurl:')
-          ? importer
-          : nameModule(
-              key,
-              yield* findOwner(key, {
-                folder: dirname(resolve(root, importerKey)),
-                specifier: original,
-              }),
-              importer.package === undefined ? original : '',
-            );
+        if (!modules.has(key)) {
+          // The text of a `data:` import is already part of the file that has it.
+          const module = key.startsWith('dataurl:')
+            ? importer
+            : nameModule(
+                key,
+                yield* findOwner(key, {
+                  folder: dirname(resolve(root, importerKey)),
+                  specifier: original ?? '',
+                }),
+              );
 
-        if (module instanceof MetricBuildError) return yield* module;
-        modules.set(key, module);
-        reached.add(key);
+          if (module instanceof MetricBuildError) return yield* module;
+          modules.set(key, module);
+          reached.add(key);
+        }
+
+        // The same file can be imported in several ways, and each one must work after a pull.
+        if (importer.package !== undefined || modules.get(key)!.package !== undefined) continue;
+
+        const refusal =
+          original === undefined || key.startsWith('dataurl:')
+            ? undefined
+            : refuseImport(importerKey, key, original);
+
+        if (refusal !== undefined) return yield* refusal;
       }
     }
   }

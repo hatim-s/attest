@@ -123,7 +123,7 @@ describe('what a metric can import', () => {
     expect(result.code).toContain('shared-value');
     expect(result).toMatchObject({
       projectFiles: [SCRIPT],
-      linkedFiles: ['node_modules/@acme/shared/index.ts', 'node_modules/@acme/shared/value.ts'],
+      linkedFiles: ['../../packages/shared/index.ts', '../../packages/shared/value.ts'],
       packages: ['@acme/shared'],
     });
   });
@@ -314,6 +314,45 @@ describe('secrets', () => {
     expect(failure.code).toBe('project_invalid');
     expect(failure.message).toContain(message);
   });
+
+  it.each([
+    ['.tasdiq/shared', '.tasdiq/shared/index.js as node_modules/measure/index.js'],
+    ['../.private/shared', '../.private/shared/index.js as node_modules/measure/index.js'],
+    ['.tasdiq/node_modules/measure', '.tasdiq/node_modules/measure/index.js as'],
+  ])('refuses a package that is linked from the hidden folder %s', async (folder, message) => {
+    // The project is in a hidden folder too, as a worktree can be. That must not matter.
+    const parent = await createFolder({
+      [`.worktrees/bot/${SCRIPT}`]: "import value from 'measure'; console.log(value);",
+    });
+
+    const root = join(parent, '.worktrees/bot');
+
+    await writeFiles(join(root, folder), {
+      'package.json': JSON.stringify({ name: 'measure', main: 'index.js' }),
+      'index.js': `module.exports = '${secret}';`,
+    });
+    await mkdir(join(root, 'node_modules'));
+    await symlink(join('..', folder), join(root, 'node_modules/measure'));
+
+    await expect(build(root)).rejects.toThrow(`It imports the hidden file ${message}`);
+  });
+
+  it.each(['shared', '../shared', 'node_modules/.pnpm/measure@1/node_modules/measure'])(
+    'allows a package linked from %s when the project is in a hidden folder',
+    async (folder) => {
+      const parent = await createFolder({
+        [`.worktrees/bot/${SCRIPT}`]: "import value from 'measure'; console.log(value);",
+      });
+
+      const root = join(parent, '.worktrees/bot');
+      const files = { 'package.json': '{ "name": "measure" }', 'index.js': 'module.exports = 1;' };
+      await writeFiles(join(root, folder), files);
+      await mkdir(join(root, 'node_modules'), { recursive: true });
+      await symlink(join(root, folder), join(root, 'node_modules/measure'));
+
+      expect((await build(root)).packages).toEqual(['measure']);
+    },
+  );
 
   it('refuses a workspace package that reaches outside its folder', async () => {
     const parent = await createFolder({
@@ -555,7 +594,49 @@ describe('metrics that cannot run in the cloud', () => {
           Object.entries(settings).map(([path, value]) => [path, JSON.stringify(value)]),
         ),
       }),
-    ).rejects.toThrow(`It imports tasdiq/metrics/code/lib/a.ts as ${alias}`);
+    ).rejects.toThrow(`imports tasdiq/metrics/code/lib/a.ts as ${alias}`);
+  });
+
+  it('refuses a second import of a file that only a link or an alias leads to', async () => {
+    const files = {
+      'package.json': JSON.stringify({
+        name: 'bot',
+        imports: { '#a': './tasdiq/metrics/code/a.ts' },
+      }),
+      'tasdiq/metrics/code/a.ts': 'export const a = 1;',
+    };
+
+    await expect(
+      buildScript(
+        "import { a } from './a.ts'; import { a as b } from '#a'; console.log(a, b);",
+        files,
+      ),
+    ).rejects.toThrow('score.ts imports tasdiq/metrics/code/a.ts as #a');
+
+    const root = await createFolder({
+      ...files,
+      [SCRIPT]:
+        "import { a } from './a.ts'; import { a as b } from './link.ts'; console.log(a, b);",
+    });
+
+    await symlink('a.ts', join(root, 'tasdiq/metrics/code/link.ts'));
+    await expect(build(root)).rejects.toThrow('imports tasdiq/metrics/code/a.ts as ./link.ts');
+  });
+
+  it('finds a file by every relative name that works after a pull', async () => {
+    const result = await buildScript(
+      ['./a.ts', './a', './a.js', './lib', './lib/', './lib/index', './lib/../a.ts', './d.json']
+        .map((path, index) => `import v${index} from '${path}'; console.log(v${index});`)
+        .join('\n'),
+      {
+        'tasdiq/metrics/code/a.ts': 'export default 1;',
+        'tasdiq/metrics/code/lib/index.ts': "export { default } from '..';",
+        'tasdiq/metrics/code/index.ts': 'export default 2;',
+        'tasdiq/metrics/code/d.json': '{}',
+      },
+    );
+
+    expect(result.projectFiles).toHaveLength(5);
   });
 
   it('refuses a project file that Bun would leave out of the upload', async () => {

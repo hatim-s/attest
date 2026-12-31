@@ -16,7 +16,10 @@ type MetricBuild = {
   bytes: number;
   /** The project's own files in the build, which are uploaded too so that pull can restore them. */
   projectFiles: string[];
-  /** Files of packages that are linked from a source folder, so nobody published them. */
+  /**
+   * Files of packages that are linked from a source folder, so nobody published them. These are
+   * their real paths from the project, so that the user can find and read them.
+   */
   linkedFiles: string[];
   /** Packages that add code to the build. */
   packages: string[];
@@ -105,8 +108,8 @@ const buildMetric = Effect.fn('buildMetric')(function* (
       files.flatMap((file) => (file.package === undefined ? [file.path] : [])),
     ),
     linkedFiles: uniqueSorted(
-      files.flatMap((file) =>
-        file.package !== undefined && isLinkedPackage(file.package) ? [file.path] : [],
+      [...modules].flatMap(([key, file]) =>
+        file.package !== undefined && isLinkedPackage(file.package) ? [key] : [],
       ),
     ),
     packages: uniqueSorted(
