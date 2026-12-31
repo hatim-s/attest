@@ -55,6 +55,9 @@ type BunBuild = {
   assets: string[];
 };
 
+/** The Bun on this machine that runs and bundles metrics. */
+type InstalledBun = { executable: string; version: string };
+
 type BunRun = { stdout: string; stderr: string; errorCode?: string | number; timedOut: boolean };
 
 /** Runs one Bun process to completion. A failure to start or a nonzero exit is part of the result. */
@@ -117,7 +120,7 @@ const findBun = Effect.fn('findBun')(function* (root: string) {
       { hint, retryable: false },
     );
 
-  return executable;
+  return { executable, version: version! };
 });
 
 /** Turns Bun's error output into a failure that names the files and packages at fault. */
@@ -239,4 +242,4 @@ const runBunBuild = Effect.fn('runBunBuild')(function* (options: {
   );
 });
 
-export { findBun, runBunBuild, type BunBuild, type BunMetafile };
+export { findBun, runBunBuild, type BunBuild, type BunMetafile, type InstalledBun };

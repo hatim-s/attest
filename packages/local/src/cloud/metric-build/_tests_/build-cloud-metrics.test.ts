@@ -146,6 +146,8 @@ describe('what a metric can import', () => {
   });
 });
 
+// These run the script and its finished build with the installed Bun. A new Bun version that bundles
+// in another way than it runs fails here first.
 describe('the same verdict as bun file.ts', () => {
   const compiled = "Object.defineProperty(exports, '__esModule', { value: true });";
 
@@ -679,6 +681,34 @@ describe('metrics that cannot run in the cloud', () => {
 });
 
 describe('the Bun that builds', () => {
+  it('stops and says what to do when a newer Bun picks default imports in another way', async () => {
+    const bun = execFileSync('bun', ['--print', 'process.execPath'], { encoding: 'utf8' }).trim();
+
+    // Stands in for a later version: it runs the real Bun and then changes the helper in the output.
+    const folder = await createFolder({
+      bun: `#!/bin/sh
+case "$*" in *--print*) echo "1.9.7 $0"; exit;; esac
+'${bun}' "$@" || exit
+for argument; do case "$argument" in --outdir=*) output="\${argument#--outdir=}/metric.js";; esac; done
+/usr/bin/sed 's/isNodeMode/nodeMode/g' "$output" > "$output.new" && /bin/mv "$output.new" "$output"
+`,
+    });
+
+    await chmod(join(folder, 'bun'), 0o755);
+    vi.stubEnv('PATH', folder);
+
+    const failure = await failureOf(
+      buildScript("import value from 'plain'; console.log(value);", {
+        ...packageFiles('plain', 'module.exports = 1;'),
+      }),
+    );
+
+    expect(failure.code).toBe('metric_infrastructure_failed');
+    expect(failure.message).toContain('Bun 1.9.7 bundles CommonJS packages in a way');
+    expect(failure.hint).toContain('npm install -g @tasdiq/cli@latest');
+    expect(failure.hint).toContain('npm install -g bun@1.4.0');
+  });
+
   it.each([
     ['is missing', undefined, 'Bun could not be started'],
     ['is too old', "#!/bin/sh\necho '1.3.9 /usr/bin/bun'\n", 'Bun 1.3.9 is too old'],

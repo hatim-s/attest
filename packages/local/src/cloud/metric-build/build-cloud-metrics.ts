@@ -2,8 +2,9 @@ import * as Effect from 'effect/Effect';
 import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { PORTABLE_MAX_FILE_BYTES } from '@tasdiq/contracts';
+import { LocalError } from '../../errors/index.js';
 import { anchoredCall } from '../../internal/open-anchored.js';
-import { findBun, runBunBuild, type BunBuild } from './bun-build.js';
+import { findBun, runBunBuild, type BunBuild, type InstalledBun } from './bun-build.js';
 import { isLinkedPackage, resolveBundledModules, type BundledModule } from './bundled-modules.js';
 import { MetricBuildError } from './metric-build-error.js';
 import { withPortablePaths, withRuntimeDefaults } from './portable-output.js';
@@ -75,10 +76,10 @@ const localFolders = Effect.fn('localFolders')(function* (root: string) {
 
 /** Bundles one script and checks that the result can run in the cloud and holds nothing local. */
 const buildMetric = Effect.fn('buildMetric')(function* (
-  { executable, root, folders }: { executable: string; root: string; folders: readonly string[] },
+  { bun, root, folders }: { bun: InstalledBun; root: string; folders: readonly string[] },
   script: string,
 ) {
-  const build = yield* runBunBuild({ executable, root, script });
+  const build = yield* runBunBuild({ executable: bun.executable, root, script });
   // Ownership comes first, so a file from outside the project is reported before what is in it.
   const modules = yield* resolveBundledModules(root, script, build.inputs);
   const refusal = refuseUnportableBuild(script, build, modules, folders);
@@ -87,9 +88,14 @@ const buildMetric = Effect.fn('buildMetric')(function* (
   const code = withRuntimeDefaults(withPortablePaths(build.code, modules));
 
   if (code === undefined)
-    return yield* new MetricBuildError(script, 'This version of Bun bundles in an unknown way.', {
-      hint: 'Use Bun 1.4, or a newer version of Tasdiq.',
-    });
+    return yield* new LocalError(
+      'metric_infrastructure_failed',
+      `Bun ${bun.version} bundles CommonJS packages in a way that this version of Tasdiq does not know, so a metric could score differently in the cloud.`,
+      {
+        hint: 'Update Tasdiq with `npm install -g @tasdiq/cli@latest` and push again. If that does not help, install the Bun version that Tasdiq is tested with: `npm install -g bun@1.4.0`.',
+        retryable: false,
+      },
+    );
 
   const files = [...modules.values()];
 
@@ -134,12 +140,10 @@ const buildCloudMetrics = Effect.fn('buildCloudMetrics')(function* (
   scripts: readonly string[],
 ) {
   if (scripts.length === 0) return [];
-  const executable = yield* findBun(root);
+  const bun = yield* findBun(root);
   const folders = yield* localFolders(root);
 
-  return yield* Effect.forEach(scripts, (script) =>
-    buildMetric({ executable, root, folders }, script),
-  );
+  return yield* Effect.forEach(scripts, (script) => buildMetric({ bun, root, folders }, script));
 });
 
 export { buildCloudMetrics, describeSize, formatBytes, type MetricBuild };
