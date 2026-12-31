@@ -152,7 +152,9 @@ Bun's bundler still differs from its runtime in a few ways:
 - `import.meta.dir` and `__dirname` name the folder of the metric script, also inside a helper. A helper that
   compares `import.meta.url` with `process.argv[1]` therefore runs as if it were the script. Use
   `import.meta.main`, which works.
-- A linked package that uses path aliases from its own `tsconfig.json` is built with all options of that file.
+- When a metric uses a linked package, the options of the nearest `tsconfig.json` apply to each file, as in most
+  other bundlers. `bun` itself takes them only from the project folder. This matters for decorators and for class
+  fields without a value.
 
 If a metric depends on one of these, compare a cloud run with a local one before you trust it.
 
