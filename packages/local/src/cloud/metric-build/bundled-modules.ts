@@ -46,9 +46,12 @@ const isLinkedPackage = ({ root }: InstalledPackage): boolean =>
 const isInPackage = ({ root }: InstalledPackage, target: string): boolean =>
   isProjectPath(root, target) && !relative(root, target).includes('node_modules/');
 
-/** The hidden folders where Bun, npm, pnpm and Yarn keep installed packages, or a versioned entry. */
+/**
+ * The hidden folders where package and version managers keep installed packages, or an entry of a
+ * store, which has the version in its name.
+ */
 const packageStore =
-  /(?:^|\/)\.(?:bun|pnpm|pnpm-store|store)\/|\/pnpm\/store\/|@\d[^/]*\/node_modules\//u;
+  /(?:^|\/)\.(?:asdf|bun|cache|deno|npm-global|nvm|pnpm|pnpm-store|store|volta)\/|\/pnpm\/store\/|@\d[^/]*\/node_modules\//u;
 
 /**
  * Reports whether a package's real folder is hidden, going by its path from the project. A project
@@ -56,9 +59,8 @@ const packageStore =
  */
 const isHiddenPackage = (projectRoot: string, { root }: InstalledPackage): boolean => {
   const path = relative(projectRoot, root);
-  const [beforePackages = ''] = path.split(/(?:^|\/)node_modules\//u);
 
-  return /(?:^|\/)\.(?!\.?(?:\/|$))/u.test(beforePackages) && !packageStore.test(path);
+  return /(?:^|\/)\.(?!\.?(?:\/|$))/u.test(path) && !packageStore.test(path);
 };
 
 /**

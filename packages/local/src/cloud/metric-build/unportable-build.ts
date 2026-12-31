@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 import type { BunBuild } from './bun-build.js';
 import type { BundledModule } from './bundled-modules.js';
 import { MetricBuildError } from './metric-build-error.js';
-import { findFolderPath, splitByModule, withPortablePaths } from './portable-output.js';
+import { findFolderPath, readModuleCode, withPortablePaths } from './portable-output.js';
 import {
   cloudBuiltins,
   findUnsupportedInModule,
@@ -48,14 +48,18 @@ const refuseLocalCode = (
   modules: ReadonlyMap<string, BundledModule>,
   folders: readonly string[],
 ): MetricBuildError | undefined => {
-  const { parts } = splitByModule(code, new Set(modules.keys()));
+  const parts = readModuleCode(code, new Set(modules.keys()));
   const reasons: string[] = [];
 
   for (const [key, { imports }] of Object.entries(inputs)) {
     if ((bytesInOutput.get(key) ?? 0) === 0) continue;
 
     // The whole build stands in for a file whose comment is missing.
-    for (const reason of findUnsupportedInModule(imports, parts.get(key) ?? code))
+    for (const reason of findUnsupportedInModule({
+      imports,
+      text: parts.get(key) ?? code,
+      isPackage: modules.get(key)?.package !== undefined,
+    }))
       reasons.push(`${nameUser(modules.get(key))} ${reason}.`);
   }
 

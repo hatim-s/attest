@@ -151,6 +151,12 @@ describe('what a metric can import', () => {
 describe('the same verdict as bun file.ts', () => {
   const compiled = "Object.defineProperty(exports, '__esModule', { value: true });";
 
+  /** What esbuild and tsup put at the top of a CommonJS file. */
+  const prebundled = `
+    var __create = Object.create; var __defProp = Object.defineProperty;
+    var __copyProps = (to, from) => { for (const key of Object.getOwnPropertyNames(from)) if (!(key in to)) __defProp(to, key, { get: () => from[key], enumerable: true }); return to; };
+    var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(Object.getPrototypeOf(mod)) : {}, __copyProps(isNodeMode || !mod || !mod.__esModule ? __defProp(target, 'default', { value: mod, enumerable: true }) : target, mod));`;
+
   it.each([
     [
       'the entry that a package has for Bun',
@@ -241,6 +247,31 @@ describe('the same verdict as bun file.ts', () => {
       },
       '1',
     ],
+    [
+      'the calls of a helper that another bundler put into a CommonJS package',
+      {
+        ...packageFiles(
+          'graded',
+          `${prebundled} module.exports = [
+          typeof __toESM(require('compiled'), 1).default, typeof __toESM(require('compiled')).default,
+          typeof __toESM(require('whole'), 1).default, typeof __toESM(require('whole')).default];
+          module.exports.plain = require('./plain.js');`,
+        ),
+        'node_modules/graded/plain.js': 'module.exports = 1;',
+        ...packageFiles('compiled', `${compiled} exports.default = 1;`),
+        ...packageFiles('whole', '', { type: 'module', exports: './index.cjs' }),
+        'node_modules/whole/index.cjs': `${compiled} exports.default = 1;`,
+      },
+      '["object","number","object","number"]',
+    ],
+    [
+      'the default export of a compiled file whose name is not ASCII',
+      {
+        ...packageFiles('graded', '', { main: 'índice.js' }),
+        'node_modules/graded/índice.js': `${compiled} exports.default = 1;`,
+      },
+      '1',
+    ],
   ])('uses %s', async (_name, files, expected) => {
     const root = await createFolder({
       [SCRIPT]: "import value from 'graded'; console.log(JSON.stringify(value));",
@@ -266,6 +297,7 @@ describe('the same compiler options as bun file.ts', () => {
 
   it.each([
     ['uses the tsconfig.json of the project', 'bot/tsconfig.json', '1 1'],
+    ['uses the jsconfig.json of the project', 'bot/jsconfig.json', '1 1'],
     ['ignores the one above the project', 'tsconfig.json', 'undefined undefined'],
     [
       'ignores one next to the metric',
@@ -284,6 +316,29 @@ describe('the same compiler options as bun file.ts', () => {
 
     for (const file of [SCRIPT, 'built.js'])
       expect(execFileSync('bun', [file], { cwd: root, encoding: 'utf8' })).toBe(`${expected}\n`);
+  });
+
+  it('does not lead an alias of a linked package to a file of the project', async () => {
+    const paths = (target: string) =>
+      `{ "compilerOptions": { "paths": { "@/*": ["${target}/*"] } } }`;
+
+    const parent = await createFolder({
+      [`bot/${SCRIPT}`]: "import { score } from 'shared'; console.log(score);",
+      'bot/tsconfig.json': paths('./tasdiq/metrics/code'),
+      'bot/tasdiq/metrics/code/utils.ts': 'export const score = 0;',
+      'shared/package.json': '{ "name": "shared", "main": "src/index.ts" }',
+      'shared/tsconfig.json': paths('./src'),
+      'shared/src/index.ts': "export { score } from '@/utils.ts';",
+      'shared/src/utils.ts': 'export const score = 1;',
+    });
+
+    const root = join(parent, 'bot');
+    await mkdir(join(root, 'node_modules'));
+    await symlink('../../shared', join(root, 'node_modules/shared'));
+    await writeFiles(root, { 'built.js': (await build(root)).code });
+
+    for (const file of [SCRIPT, 'built.js'])
+      expect(execFileSync('bun', [file], { cwd: root, encoding: 'utf8' })).toBe('1\n');
   });
 
   it('still finds what a linked package imports through its own alias', async () => {
@@ -406,6 +461,7 @@ describe('secrets', () => {
     ['../.private/shared', '../.private/shared/index.js as node_modules/measure/index.js'],
     ['.tasdiq/node_modules/measure', '.tasdiq/node_modules/measure/index.js as'],
     ['../.private/node_modules/measure', '../.private/node_modules/measure/index.js as'],
+    ['node_modules/.private/measure', 'node_modules/.private/measure/index.js as'],
   ])('refuses a package that is linked from the hidden folder %s', async (folder, message) => {
     // The project is in a hidden folder too, as a worktree can be. That must not matter.
     const parent = await createFolder({
@@ -418,7 +474,7 @@ describe('secrets', () => {
       'package.json': JSON.stringify({ name: 'measure', main: 'index.js' }),
       'index.js': `module.exports = '${secret}';`,
     });
-    await mkdir(join(root, 'node_modules'));
+    await mkdir(join(root, 'node_modules'), { recursive: true });
     await symlink(join('..', folder), join(root, 'node_modules/measure'));
 
     await expect(build(root)).rejects.toThrow(`It imports the hidden file ${message}`);
@@ -632,6 +688,42 @@ describe('metrics that cannot run in the cloud', () => {
     });
 
     expect(code).toContain("require('node:net')");
+  });
+
+  it('names a UMD package that loads its own files through a parameter', async () => {
+    const umd = (body: string) =>
+      `(function (factory) { if (typeof module === 'object') module.exports = factory(require); })(function (require) { ${body} });`;
+
+    await expect(
+      buildScript("import value from 'umd'; console.log(value);", {
+        ...packageFiles('umd', umd("return require('./part');")),
+        'node_modules/umd/part.js': 'module.exports = 1;',
+      }),
+    ).rejects.toThrow('Package umd loads ./part at run time');
+
+    // A package that another tool bundled has its own `require`, which works.
+    const { code } = await buildScript("import value from 'browserified'; console.log(value);", {
+      ...packageFiles(
+        'browserified',
+        "module.exports = (function (files) { return (function run(name) { const file = { exports: {} }; files[name](run, file); return file.exports; })('./a'); })({ './a': function (require, module) { module.exports = require('./b'); }, './b': function (require, module) { module.exports = 1; } });",
+      ),
+    });
+
+    expect(code).toContain('("./b")');
+  });
+
+  it('refuses a load in the metric itself that would silently take its fallback', async () => {
+    await expect(
+      buildScript(
+        `import './other.ts'; import { createRequire } from 'node:module';
+         const load = createRequire(import.meta.url); let score = 0;
+         try { score = load('./weights.json').word; } catch {} console.log(score);`,
+        {
+          'tasdiq/metrics/code/other.ts': 'export {};',
+          'tasdiq/metrics/code/weights.json': '{ "word": 3 }',
+        },
+      ),
+    ).rejects.toThrow('score.ts loads ./weights.json at run time');
   });
 
   it('names the right package when several load modules themselves', async () => {

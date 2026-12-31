@@ -23,7 +23,11 @@ const takenNames = (list: string): string[] =>
   list.split(',').flatMap((entry) => {
     const [name = '', next] = entry.trim().split(/[\s:=]+/u);
 
-    return name === '' || (name === 'type' && next !== undefined && next !== 'as') ? [] : [name];
+    return name === '' ||
+      name.startsWith('...') ||
+      (name === 'type' && next !== undefined && next !== 'as')
+      ? []
+      : [name];
   });
 
 /** Lists the names that code gives to the whole `Bun` object, such as `b` in `const b = Bun`. */
@@ -81,8 +85,8 @@ const findMissingBunMembers = (code: MaskedCode): string[] => {
     for (const { 1: name, 2: next } of mask.matchAll(
       new RegExp(String.raw`${object}\s*\??\.\s*([\w$]+)\s*(.?)`, 'gu'),
     )) {
-      // In TypeScript, a name such as `Bun.BunFile` that nothing calls is a type.
-      const isType = /^[A-Z]/u.test(name!) && !['(', '.', '`'].includes(next!);
+      // In TypeScript, `Bun.BunFile` and `Bun.Serve.Options` are types, because nothing calls them.
+      const isType = /^[A-Z]/u.test(name!) && !['(', '`'].includes(next!);
 
       const member = String.raw`(?:${alternatives(objects)})\s*\??\.\s*${alternatives([name!])}(?![\w$])`;
 

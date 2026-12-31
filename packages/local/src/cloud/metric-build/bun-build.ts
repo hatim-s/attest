@@ -153,18 +153,17 @@ const describeBuildFailure = (root: string, script: string, stderr: string): Met
   });
 };
 
-/**
- * Bundles one metric script with tree shaking. The process gets no environment, macros and `.env`
- * loading are off, and it does not read `bunfig.toml`, which can define constants. It reads the
- * project's `tsconfig.json`, as `bun file.ts` does. The code can hold paths of this machine, so callers check it.
- */
-const runBunBuild = Effect.fn('runBunBuild')(function* (options: {
-  executable: string;
-  root: string;
-  script: string;
-}) {
-  const { executable, root, script } = options;
+type BuildOptions = { executable: string; root: string; script: string };
 
+/**
+ * Runs `bun build` once with tree shaking. The process gets no environment, macros and `.env` loading
+ * are off, and it does not read `bunfig.toml`, which can define constants. The code can hold paths of
+ * this machine, so callers check it.
+ */
+const buildOnce = Effect.fn('buildOnce')(function* (
+  { executable, root, script }: BuildOptions,
+  extraArguments: readonly string[],
+) {
   const directory = yield* anchoredCall('mkdtemp', 'cloud/build', () =>
     mkdtemp(join(tmpdir(), 'tasdiq-metric-build-')),
   );
@@ -174,46 +173,35 @@ const runBunBuild = Effect.fn('runBunBuild')(function* (options: {
 
   return yield* withOperationCleanup(
     Effect.gen(function* () {
-      const build = (tsconfig: string[]) =>
-        runBun(
-          executable,
-          [
-            NO_CONFIG,
-            'build',
-            script,
-            '--target=node',
-            '--format=esm',
-            // `bun file.ts` prefers a package's `bun` entry, and a build must run the same code.
-            '--conditions=bun',
-            // Bun refuses its own module for the node target, but the cloud runtime has it.
-            '--external',
-            'bun',
-            '--no-env-file',
-            '--env=disable',
-            '--no-macros',
-            '--reject-unresolved',
-            // Bun writes the absolute path of this machine otherwise. The cloud runs a script from `/`.
-            `--define=__dirname:${JSON.stringify(`/${dirname(script)}`)}`,
-            `--define=__filename:${JSON.stringify(`/${script}`)}`,
-            `--outdir=${directory}`,
-            `--entry-naming=${OUTPUT_FILE}`,
-            `--metafile=${metafilePath}`,
-            ...tsconfig,
-          ],
-          // Without this, Bun prefers a package's `development` entry, which `bun file.ts` does not.
-          // The value itself does not reach the output.
-          { cwd: root, env: { NODE_ENV: 'production' } },
-        );
-
-      // `bun file.ts` takes its compiler options from the project's own tsconfig.json only, and a build
-      // would use the nearest one for each file. A linked package can need its own for path aliases,
-      // which this hides, so a build that fails gets a second try without it.
-      const first = yield* build([
-        `--tsconfig-override=${existsSync(join(root, 'tsconfig.json')) ? join(root, 'tsconfig.json') : '/dev/null'}`,
-      ]);
-
-      const { stderr, errorCode, timedOut } =
-        first.errorCode === undefined || first.timedOut ? first : yield* build([]);
+      const { stderr, errorCode, timedOut } = yield* runBun(
+        executable,
+        [
+          NO_CONFIG,
+          'build',
+          script,
+          '--target=node',
+          '--format=esm',
+          // `bun file.ts` prefers a package's `bun` entry, and a build must run the same code.
+          '--conditions=bun',
+          // Bun refuses its own module for the node target, but the cloud runtime has it.
+          '--external',
+          'bun',
+          '--no-env-file',
+          '--env=disable',
+          '--no-macros',
+          '--reject-unresolved',
+          // Bun writes the absolute path of this machine otherwise. The cloud runs a script from `/`.
+          `--define=__dirname:${JSON.stringify(`/${dirname(script)}`)}`,
+          `--define=__filename:${JSON.stringify(`/${script}`)}`,
+          `--outdir=${directory}`,
+          `--entry-naming=${OUTPUT_FILE}`,
+          `--metafile=${metafilePath}`,
+          ...extraArguments,
+        ],
+        // Without this, Bun prefers a package's `development` entry, which `bun file.ts` does not.
+        // The value itself does not reach the output.
+        { cwd: root, env: { NODE_ENV: 'production' } },
+      );
 
       if (timedOut)
         return yield* new MetricBuildError(
@@ -253,6 +241,51 @@ const runBunBuild = Effect.fn('runBunBuild')(function* (options: {
     anchoredCall('rm', 'cloud/build', () => rm(directory, { recursive: true, force: true })),
     'metric_infrastructure_failed',
   );
+});
+
+/** Reports whether two builds of a script found the same file for each import. */
+const findSameFiles = (left: BunMetafile['inputs'], right: BunMetafile['inputs']): boolean =>
+  Object.entries(left).every(([importer, { imports }]) => {
+    const others = new Map(
+      right[importer]?.imports.map(({ kind, path, original }) => [
+        `${kind} ${original ?? path}`,
+        path,
+      ]),
+    );
+
+    return imports.every(({ kind, path, original }) => {
+      const other = others.get(`${kind} ${original ?? path}`);
+
+      return other === undefined || other === path;
+    });
+  });
+
+/** Returns the settings that `bun file.ts` takes compiler options from when it runs in the project. */
+const findCompilerSettings = (root: string): string =>
+  ['tsconfig.json', 'jsconfig.json']
+    .map((name) => join(root, name))
+    .find((path) => existsSync(path)) ?? '/dev/null';
+
+/**
+ * Bundles one metric script as `bun file.ts` would run it. The runtime uses the nearest
+ * `tsconfig.json` of each file to find imports, but takes compiler options from the project's own
+ * only. Bun's bundler uses one file for both. So this builds in both ways, and keeps the build with
+ * the project's options unless it found other files, such as for an alias of a linked package.
+ */
+const runBunBuild = Effect.fn('runBunBuild')(function* (options: BuildOptions) {
+  const [nearest, project] = yield* Effect.all(
+    [
+      buildOnce(options, []),
+      Effect.result(
+        buildOnce(options, [`--tsconfig-override=${findCompilerSettings(options.root)}`]),
+      ),
+    ],
+    { concurrency: 2 },
+  );
+
+  return project._tag === 'Success' && findSameFiles(nearest.inputs, project.success.inputs)
+    ? project.success
+    : nearest;
 });
 
 export { findBun, runBunBuild, type BunBuild, type BunMetafile, type InstalledBun };

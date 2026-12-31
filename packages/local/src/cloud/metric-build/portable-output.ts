@@ -3,25 +3,37 @@ import type { BundledModule } from './bundled-modules.js';
 /** Matches the comment that Bun puts above the code of each file. */
 const modulePathComment = /^\/\/ (.+)$/gmu;
 
+/** One stretch of a build that comes from one file, including the comment that names the file. */
+type Segment = { key: string; text: string };
+
 type SplitBuild = {
   /** Bun's own helper functions, which come before the first comment. */
   helpers: string;
-  /** The code of each file. Bun can split a file into several parts, which are joined here. */
-  parts: Map<string, string>;
+  /** The rest in order. Bun can split a file into several segments. */
+  segments: Segment[];
 };
 
 /** Splits a build into Bun's helpers and the code of each file, by the comment above each part. */
 const splitByModule = (code: string, keys: ReadonlySet<string>): SplitBuild => {
-  const parts = new Map<string, string>();
-
   const comments = [...code.matchAll(modulePathComment)].filter(([, key]) => keys.has(key!));
 
-  for (const [index, { 0: comment, 1: key, index: start }] of comments.entries()) {
-    const part = code.slice(start + comment.length, comments[index + 1]?.index);
-    parts.set(key!, (parts.get(key!) ?? '') + part);
-  }
+  return {
+    helpers: code.slice(0, comments[0]?.index),
+    segments: comments.map(({ 1: key, index }, position) => ({
+      key: key!,
+      text: code.slice(index, comments[position + 1]?.index),
+    })),
+  };
+};
 
-  return { helpers: code.slice(0, comments[0]?.index), parts };
+/** Joins the code of each file, without the comments that name it. */
+const readModuleCode = (code: string, keys: ReadonlySet<string>): Map<string, string> => {
+  const modules = new Map<string, string>();
+
+  for (const { key, text } of splitByModule(code, keys).segments)
+    modules.set(key, (modules.get(key) ?? '') + text.slice(text.indexOf('\n')));
+
+  return modules;
 };
 
 /**
@@ -56,4 +68,4 @@ const findFolderPath = (code: string, folders: Iterable<string>): string | undef
   return undefined;
 };
 
-export { findFolderPath, splitByModule, withPortablePaths };
+export { findFolderPath, readModuleCode, splitByModule, withPortablePaths };

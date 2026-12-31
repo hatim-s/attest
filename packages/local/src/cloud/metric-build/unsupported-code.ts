@@ -43,9 +43,12 @@ const isCloudBuiltin = (specifier: string): boolean =>
 
 /**
  * Lists what code loads through a `require` that Bun does not follow, because the code makes it with
- * `createRequire` or passes Bun's own to a variable.
+ * `createRequire`, or passes Bun's own to a variable or a function.
+ *
+ * A package that loads something in a `try` block is made to work without it. In the user's own metric
+ * the same code would silently take the fallback in the cloud, so there it counts.
  */
-const findHiddenRequires = (code: MaskedCode): string[] => {
+const findHiddenRequires = (code: MaskedCode, isPackage: boolean): string[] => {
   const { mask } = code;
   const creators = new Set(['createRequire']);
 
@@ -68,20 +71,25 @@ const findHiddenRequires = (code: MaskedCode): string[] => {
       ? created
       : String.raw`${created}|(?<![\w$.])(?:${alternatives(variables)})`;
 
+  // A UMD package hands Bun's `require` to its factory, which then asks for files of the package.
+  const isHandedOver = /[(,]\s*__require\s*[,)]/u.test(mask);
+
   return [
-    // Nothing puts these files in the cloud, so any name counts, unless the code handles a failure.
+    // Nothing puts these files in the cloud, so any name counts.
     ...stringArguments(code, loaders).filter(
-      ({ index, value }) => isBuiltin(value) || !isInTry(code, index),
+      ({ index, value }) => isBuiltin(value) || !isPackage || !isInTry(code, index),
     ),
     // Other functions can have such a name, so only the name of a built-in counts. A call of
     // `process.getBuiltinModule` does not count, because packages use it to ask what is there.
-    ...stringArguments(code, 'require').filter(({ value }) => isBuiltin(value)),
+    ...stringArguments(code, String.raw`require\d*`).filter(
+      ({ value }) => isBuiltin(value) || (isHandedOver && /^\.{1,2}\//u.test(value)),
+    ),
   ].map(({ value }) => value);
 };
 
 /** Lists what the cloud runtime lacks, whether or not Bun bundled the code. */
-const findMissingFeatures = (code: MaskedCode): string[] => [
-  ...findHiddenRequires(code).flatMap((specifier) => {
+const findMissingFeatures = (code: MaskedCode, isPackage: boolean): string[] => [
+  ...findHiddenRequires(code, isPackage).flatMap((specifier) => {
     if (isCloudBuiltin(specifier)) return [];
 
     return isBuiltin(specifier)
@@ -137,8 +145,10 @@ const explainImport = ({ path: specifier, kind, external }: FileImport): string 
     : `imports ${specifier}, which Bun does not bundle`;
 };
 
+type ModuleCode = { imports: readonly FileImport[]; text: string; isPackage: boolean };
+
 /** Lists why the code of one bundled file cannot run in the cloud. */
-const findUnsupportedInModule = (imports: readonly FileImport[], text: string): string[] => {
+const findUnsupportedInModule = ({ imports, text, isPackage }: ModuleCode): string[] => {
   const code = maskCode(text);
 
   return [
@@ -146,7 +156,7 @@ const findUnsupportedInModule = (imports: readonly FileImport[], text: string): 
       ...imports.flatMap((imported) =>
         isLeft(imported, code) ? (explainImport(imported) ?? []) : [],
       ),
-      ...findMissingFeatures(code),
+      ...findMissingFeatures(code, isPackage),
     ]),
   ];
 };
@@ -159,7 +169,7 @@ const findUnsupportedInScript = (source: string): string[] => [
         ? []
         : [`imports ${specifier}, which the cloud runtime does not have`],
     ),
-    ...findMissingFeatures(maskCode(source)),
+    ...findMissingFeatures(maskCode(source), false),
   ]),
 ];
 
