@@ -87,7 +87,8 @@ them. Move your copy away or undo your change, and then pull again.
    version that belongs to the revision you want.
 2. Run `tasdiq cloud link PROJECT_ID`.
 3. Run `tasdiq cloud pull`, with `--revision` for an older revision.
-4. Install the packages that your metrics import, and add your agent. A revision holds neither.
+4. Install the packages that your metrics import, and add your agent and your `tsconfig.json`. A revision holds
+   none of them.
 
 A file that is already in the folder and differs from the revision counts as a conflict. If `pull` names
 `tasdiq.project.json`, the manifest belongs to another revision.
@@ -121,9 +122,9 @@ and unused code. Do not keep anything in them that you would not upload.
   restores them. They can be `.ts`, `.js`, `.mjs`, `.json` or `.txt`, with letters, digits, `-` and `_` in
   their names. Import them by their real relative path. A symbolic link, or an alias from `package.json` or
   `tsconfig.json`, does not work, because `push` does not upload those.
-- Packages must be installed for the project. A package that your workspace links from another folder works
-  too, unless that folder is hidden. `push` uploads the code that the metric uses, but not the package itself, so install packages again
-  after `pull`.
+- Packages must be installed for the project, and imported by their own name instead of an alias. A package that
+  your workspace links from another folder works too, unless that folder is hidden. `push` uploads the code that
+  the metric uses, but not the package itself, so install packages again after `pull`.
 - `push` refuses every other file, and everything in a hidden file or folder such as `.env`.
 
 Without `--confirm-no-secrets`, `push` stops and lists every file that is new or changed, and the files and
@@ -137,12 +138,20 @@ every machine.
 
 ### Same result as on your machine
 
-A build uses the code that `bun` uses when it runs your script, including the `bun` entry of a package that has
-one. Two things can still differ:
+A build uses the code and the `tsconfig.json` that `bun` uses when it runs your script from the project folder.
+Bun's bundler still differs from its runtime in a few ways:
 
 - When two files have a function or class with the same name, Bun renames one of them, for example to
   `ScoreError2`. Do not grade by `constructor.name` or a function's `name`.
-- Older CommonJS packages run in strict mode. One that creates global variables by accident stops with an error.
+- Bun leaves out code that a package marks as free of side effects, also when that is wrong. An import that only
+  changes something global, such as `import 'some-polyfill'`, can disappear.
+- Bun can load a CommonJS package later than on your machine. Do not rely on a file that must run before another
+  import.
+- Older CommonJS packages run in strict mode, where `this` can be `undefined` and an accidental global variable is
+  an error.
+- `import.meta.dir` and `__dirname` name the folder of the metric script, also inside a helper.
+
+If a metric depends on one of these, compare a cloud run with a local one before you trust it.
 
 ### What does not work
 
@@ -159,8 +168,9 @@ one. Two things can still differ:
 This also applies to a call that your metric never reaches. For example, `papaparse` can read Node streams, so
 `push` refuses it even if you only parse text.
 
-`push` cannot see that a package reads its own files at run time, such as a `.wasm` file. Those files are not in
-the cloud, so the metric fails when it runs.
+`push` cannot see that a metric or a package reads a file at run time, for example with `readFileSync` or
+`Bun.file`. That file is not in the cloud, so the metric fails when it runs. Import your data instead. A package
+that reads its own `.wasm` file does not work.
 
 ## Run in the cloud
 

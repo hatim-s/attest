@@ -133,12 +133,13 @@ a project file must name its real relative path, because pull restores no links 
 refuses output that still has the project root, the home folder or the folder of a bundled package. The project
 link stores a hash of each build, so an updated package needs a new confirmation.
 
-A build must score like `bun file.ts`. Bun's bundler resolves packages differently by default, so local passes
-`--conditions=bun` and `NODE_ENV=production`, which turns off the `development` condition. It also changes one
-expression in Bun's `__toESM` helper, because the bundler has no option for the default import that Bun's runtime
-uses for compiled CommonJS packages. Push fails if a future Bun writes that helper in another way. The
-`bun versions` workflow runs the metric build tests on the oldest and the newest Bun each week. The module and
-`Bun` member lists in `unsupported-code.ts` follow the cloud runtime, and apply to scripts without a build too.
+A build must score like `bun file.ts`. Bun's bundler has other defaults than its runtime, so local passes
+`--conditions=bun`, `NODE_ENV=production`, which turns off the `development` condition, and the project's own
+`tsconfig.json`. Bun has no option for the default import of a compiled CommonJS file. The runtime takes `default`
+unless the file's nearest `package.json` has `"type": "module"`, so `runtime-defaults.ts` applies that rule to the
+calls of Bun's `__toESM` helper. Push fails if a future Bun writes the helper in another way. The `bun versions`
+workflow runs the metric build tests on the oldest and the newest Bun each week. The lists in
+`unsupported-code.ts` and `bun-members.ts` follow the cloud runtime, and apply to scripts without a build too.
 
 Core owns pure `resolveEvalRun`, dataset expansion, metric overrides, and canonical project
 hashing. Local supplies loaded resources and maps domain errors into its application errors.
