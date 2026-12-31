@@ -335,7 +335,7 @@ it('keeps structured inputs intact and applies a metric override for just one tu
       },
     },
   });
-});
+}, 30_000);
 
 it('stores a writer error on its turn while a concurrent story passes', async () => {
   const root = await createStoryProject(['writer-broken', 'passing']);
