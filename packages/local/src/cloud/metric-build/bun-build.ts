@@ -266,26 +266,33 @@ const findCompilerSettings = (root: string): string =>
     .map((name) => join(root, name))
     .find((path) => existsSync(path)) ?? '/dev/null';
 
+/** Bundles one metric script, with the nearest `tsconfig.json` of each file. */
+const runBunBuild = (options: BuildOptions) => buildOnce(options, []);
+
 /**
- * Bundles one metric script as `bun file.ts` would run it. The runtime uses the nearest
- * `tsconfig.json` of each file to find imports, but takes compiler options from the project's own
- * only. Bun's bundler uses one file for both. So this builds in both ways, and keeps the build with
- * the project's options unless it found other files, such as for an alias of a linked package.
+ * Bundles a script again with the compiler options that `bun file.ts` uses. The runtime takes those
+ * from the project's own `tsconfig.json` only, but still finds imports through the nearest one of each
+ * file. Bun's bundler uses one file for both. So this returns nothing when the project's file leads an
+ * import elsewhere.
  */
-const runBunBuild = Effect.fn('runBunBuild')(function* (options: BuildOptions) {
-  const [nearest, project] = yield* Effect.all(
-    [
-      buildOnce(options, []),
-      Effect.result(
-        buildOnce(options, [`--tsconfig-override=${findCompilerSettings(options.root)}`]),
-      ),
-    ],
-    { concurrency: 2 },
+const rebuildWithProjectOptions = Effect.fn('rebuildWithProjectOptions')(function* (
+  options: BuildOptions,
+  build: BunBuild,
+) {
+  const rebuilt = yield* Effect.result(
+    buildOnce(options, [`--tsconfig-override=${findCompilerSettings(options.root)}`]),
   );
 
-  return project._tag === 'Success' && findSameFiles(nearest.inputs, project.success.inputs)
-    ? project.success
-    : nearest;
+  return rebuilt._tag === 'Success' && findSameFiles(build.inputs, rebuilt.success.inputs)
+    ? rebuilt.success
+    : undefined;
 });
 
-export { findBun, runBunBuild, type BunBuild, type BunMetafile, type InstalledBun };
+export {
+  findBun,
+  rebuildWithProjectOptions,
+  runBunBuild,
+  type BunBuild,
+  type BunMetafile,
+  type InstalledBun,
+};

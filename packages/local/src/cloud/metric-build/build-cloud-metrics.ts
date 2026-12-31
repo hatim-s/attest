@@ -5,7 +5,13 @@ import { resolve } from 'node:path';
 import { PORTABLE_MAX_FILE_BYTES } from '@tasdiq/contracts';
 import { LocalError } from '../../errors/index.js';
 import { anchoredCall } from '../../internal/open-anchored.js';
-import { findBun, runBunBuild, type BunBuild, type InstalledBun } from './bun-build.js';
+import {
+  findBun,
+  rebuildWithProjectOptions,
+  runBunBuild,
+  type BunBuild,
+  type InstalledBun,
+} from './bun-build.js';
 import {
   isLinkedPackage,
   readNearestManifest,
@@ -86,9 +92,22 @@ const buildMetric = Effect.fn('buildMetric')(function* (
   { bun, root, folders }: { bun: InstalledBun; root: string; folders: readonly string[] },
   script: string,
 ) {
-  const build = yield* runBunBuild({ executable: bun.executable, root, script });
+  const options = { executable: bun.executable, root, script };
+  let build = yield* runBunBuild(options);
   // Ownership comes first, so a file from outside the project is reported before what is in it.
-  const modules = yield* resolveBundledModules(root, script, build.inputs);
+  let modules = yield* resolveBundledModules(root, script, build.inputs);
+
+  // A linked package can have path aliases of its own. The project's options would replace them, and
+  // Bun's report does not always show that an alias then led to another file.
+  if (![...modules.values()].some((file) => file.package && isLinkedPackage(file.package))) {
+    const rebuilt = yield* rebuildWithProjectOptions(options, build);
+
+    if (rebuilt !== undefined) {
+      build = rebuilt;
+      modules = yield* resolveBundledModules(root, script, build.inputs);
+    }
+  }
+
   const refusal = refuseUnportableBuild(script, build, modules, folders);
 
   if (refusal !== undefined) return yield* refusal;

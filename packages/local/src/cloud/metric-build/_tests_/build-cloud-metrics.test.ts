@@ -248,21 +248,15 @@ describe('the same verdict as bun file.ts', () => {
       '1',
     ],
     [
-      'the calls of a helper that another bundler put into a CommonJS package',
+      'the default export that a CommonJS package gets through import()',
       {
         ...packageFiles(
           'graded',
-          `${prebundled} module.exports = [
-          typeof __toESM(require('compiled'), 1).default, typeof __toESM(require('compiled')).default,
-          typeof __toESM(require('whole'), 1).default, typeof __toESM(require('whole')).default];
-          module.exports.plain = require('./plain.js');`,
+          "module.exports = { then: (done) => import('compiled').then((m) => done(m.default)) };",
         ),
-        'node_modules/graded/plain.js': 'module.exports = 1;',
         ...packageFiles('compiled', `${compiled} exports.default = 1;`),
-        ...packageFiles('whole', '', { type: 'module', exports: './index.cjs' }),
-        'node_modules/whole/index.cjs': `${compiled} exports.default = 1;`,
       },
-      '["object","number","object","number"]',
+      '1',
     ],
     [
       'the default export of a compiled file whose name is not ASCII',
@@ -274,7 +268,7 @@ describe('the same verdict as bun file.ts', () => {
     ],
   ])('uses %s', async (_name, files, expected) => {
     const root = await createFolder({
-      [SCRIPT]: "import value from 'graded'; console.log(JSON.stringify(value));",
+      [SCRIPT]: "import value from 'graded'; console.log(JSON.stringify(await value));",
       ...files,
     });
 
@@ -286,6 +280,36 @@ describe('the same verdict as bun file.ts', () => {
 
     expect(local).toBe(expected);
     expect(built).toBe(local);
+  });
+
+  it.each([
+    ['declares itself', prebundled, ''],
+    ['keeps in another file', "const chunk = require('./chunk.js');", 'chunk.'],
+    ['takes out of another file', "const { __toESM } = require('./chunk.js');", ''],
+    ['gets as a parameter', undefined, ''],
+  ])('leaves the calls of a helper that a CommonJS package %s', async (_name, start, prefix) => {
+    const calls = `[
+      typeof ${prefix}__toESM(require('compiled'), 1).default, typeof ${prefix}__toESM(require('compiled')).default,
+      typeof ${prefix}__toESM(require('whole'), 1).default, typeof ${prefix}__toESM(require('whole')).default]`;
+
+    const { code } = await buildScript("import value from 'graded'; console.log(value);", {
+      ...packageFiles(
+        'graded',
+        start === undefined
+          ? `module.exports = ((__toESM) => ${calls})(require('./chunk.js').__toESM);`
+          : `${start} module.exports = ${calls};`,
+      ),
+      'node_modules/graded/chunk.js': `${prebundled} exports.__toESM = __toESM;`,
+      ...packageFiles('compiled', `${compiled} exports.default = 1;`),
+      ...packageFiles('whole', '', { type: 'module', exports: './index.cjs' }),
+      'node_modules/whole/index.cjs': `${compiled} exports.default = 1;`,
+    });
+
+    const root = await createFolder({ 'built.js': code });
+
+    expect(
+      execFileSync('bun', ['built.js'], { cwd: root, encoding: 'utf8' }).match(/object|number/gu),
+    ).toEqual(['object', 'number', 'object', 'number']);
   });
 });
 
@@ -330,6 +354,28 @@ describe('the same compiler options as bun file.ts', () => {
       'shared/tsconfig.json': paths('./src'),
       'shared/src/index.ts': "export { score } from '@/utils.ts';",
       'shared/src/utils.ts': 'export const score = 1;',
+    });
+
+    const root = join(parent, 'bot');
+    await mkdir(join(root, 'node_modules'));
+    await symlink('../../shared', join(root, 'node_modules/shared'));
+    await writeFiles(root, { 'built.js': (await build(root)).code });
+
+    for (const file of [SCRIPT, 'built.js'])
+      expect(execFileSync('bun', [file], { cwd: root, encoding: 'utf8' })).toBe('1\n');
+  });
+
+  it('does not take an enum from the project for a linked package', async () => {
+    const paths = '{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }';
+
+    const parent = await createFolder({
+      [`bot/${SCRIPT}`]: "import { Level } from 'shared'; console.log(Level.High);",
+      'bot/tsconfig.json': paths,
+      'bot/src/level.ts': 'export enum Level { High = 0 }',
+      'shared/package.json': '{ "name": "shared", "main": "src/index.ts", "sideEffects": false }',
+      'shared/tsconfig.json': paths,
+      'shared/src/index.ts': "export { Level } from '@/level.ts';",
+      'shared/src/level.ts': 'export enum Level { High = 1 }',
     });
 
     const root = join(parent, 'bot');
@@ -705,25 +751,45 @@ describe('metrics that cannot run in the cloud', () => {
     const { code } = await buildScript("import value from 'browserified'; console.log(value);", {
       ...packageFiles(
         'browserified',
-        "module.exports = (function (files) { return (function run(name) { const file = { exports: {} }; files[name](run, file); return file.exports; })('./a'); })({ './a': function (require, module) { module.exports = require('./b'); }, './b': function (require, module) { module.exports = 1; } });",
+        "module.exports = (function (files) { return (function run(name) { const file = { exports: {} }; files[name](run, file); return file.exports; })('./a'); })({ stream: function (require, module) {}, './a': function (require, module) { require('stream'); module.exports = require('./b'); }, './b': function (require, module) { module.exports = 1; } });",
       ),
     });
 
     expect(code).toContain('("./b")');
   });
 
-  it('refuses a load in the metric itself that would silently take its fallback', async () => {
+  it('refuses a guarded load of a file, or in code of the user, that would silently fall back', async () => {
+    const guarded = (name: string) =>
+      `import { createRequire } from 'node:module'; const load = createRequire(import.meta.url);
+       export let score = 0; try { score = load('${name}').word; } catch {}`;
+
+    const files = {
+      [`bot/${SCRIPT}`]: "import { score } from 'loader'; console.log(score);",
+      'loader/package.json': '{ "name": "loader", "main": "index.ts", "type": "module" }',
+      'loader/weights.json': '{ "word": 3 }',
+    };
+
+    const linked = async (name: string) => {
+      const parent = await createFolder({ ...files, 'loader/index.ts': guarded(name) });
+      await mkdir(join(parent, 'bot/node_modules'));
+      await symlink('../../loader', join(parent, 'bot/node_modules/loader'));
+
+      return build(join(parent, 'bot'));
+    };
+
+    await expect(linked('./weights.json')).rejects.toThrow('Package loader loads ./weights.json');
+    await expect(linked('some-package')).rejects.toThrow('Package loader loads some-package');
     await expect(
-      buildScript(
-        `import './other.ts'; import { createRequire } from 'node:module';
-         const load = createRequire(import.meta.url); let score = 0;
-         try { score = load('./weights.json').word; } catch {} console.log(score);`,
-        {
-          'tasdiq/metrics/code/other.ts': 'export {};',
-          'tasdiq/metrics/code/weights.json': '{ "word": 3 }',
-        },
-      ),
-    ).rejects.toThrow('score.ts loads ./weights.json at run time');
+      buildScript("import { score } from 'loader'; console.log(score);", {
+        ...packageFiles('loader', guarded('./weights.json'), { type: 'module' }),
+        'node_modules/loader/weights.json': '{ "word": 3 }',
+      }),
+    ).rejects.toThrow('Package loader loads ./weights.json');
+    await expect(
+      buildScript(`import './other.ts'; ${guarded('./weights.json')} console.log(score);`, {
+        'tasdiq/metrics/code/other.ts': 'export {};',
+      }),
+    ).rejects.toThrow('score.ts loads ./weights.json');
   });
 
   it('names the right package when several load modules themselves', async () => {

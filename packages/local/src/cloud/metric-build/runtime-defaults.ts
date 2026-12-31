@@ -1,3 +1,4 @@
+import { maskLiterals } from '@tasdiq/core';
 import { readModuleCode, splitByModule } from './portable-output.js';
 
 /** The condition in Bun's `__toESM` helper. Bun 1.4.0 lacks the last part, and 1.4.1 added it. */
@@ -10,8 +11,14 @@ const COMPLETE_CONDITION =
 /** The names can have letters outside ASCII, because Bun takes them from the file name. */
 const commonJsWrapper = /\bvar (require_[^\s=]+) = __commonJS\(/gu;
 
-/** Finds a helper that another bundler put into a package. Bun does not always rename it. */
-const ownHelper = /(?<![\w$.])__toESM\s*=(?!=)|\bfunction\s+__toESM\b/u;
+/**
+ * Finds a file that has a `__toESM` of its own, from esbuild or tsdown: it assigns, declares or takes
+ * the name. In every other file the name can only be Bun's, because Bun renames what would clash at
+ * the top level, and a CommonJS file is a closed function.
+ */
+const ownHelper = /(?<![\w$.])__toESM(?!\s*\()|\bfunction\s+__toESM\b/u;
+
+const helperCall = String.raw`(?<![\w$.])__toESM\((require_[^\s()]+)\(\)`;
 
 /** Lists the files that Bun wrapped as CommonJS. */
 const listCommonJsFiles = (code: string, keys: ReadonlySet<string>): string[] =>
@@ -27,8 +34,8 @@ const listCommonJsFiles = (code: string, keys: ReadonlySet<string>): string[] =>
  *
  * Bun calls `__toESM(require_file(), 1)` to use the whole file and leaves out the 1 to use its
  * `default`. This sets the 1 for each file by the runtime's rule. It changes only Bun's own helper and
- * calls, and skips a file that has a helper of the same name. Returns nothing when this version of Bun
- * writes them in another way.
+ * calls, because packages that esbuild or tsdown bundled call a helper of the same name. Returns
+ * nothing when this version of Bun writes them in another way.
  */
 const withRuntimeDefaults = (
   code: string,
@@ -45,30 +52,32 @@ const withRuntimeDefaults = (
   const filesWithOwnHelper = new Set<string>();
 
   for (const [key, text] of readModuleCode(code, keys)) {
-    if (ownHelper.test(text)) filesWithOwnHelper.add(key);
+    if (ownHelper.test(maskLiterals(text))) filesWithOwnHelper.add(key);
 
     if (filesInModulePackages.has(key))
       for (const [, name] of text.matchAll(commonJsWrapper)) wholeFiles.add(name!);
   }
 
-  const edited = segments.map(({ key, text }) =>
-    filesWithOwnHelper.has(key)
-      ? { text, isKnown: true }
-      : {
-          text: text.replace(
-            /(?<![\w$])__toESM\((require_[^\s()]+)\(\)(?:, 1)?\)/gu,
-            (_call, name: string) => `__toESM(${name}()${wholeFiles.has(name) ? ', 1' : ''})`,
-          ),
-          isKnown: !/(?<![\w$])__toESM\(require_[^\s()]+\(\),(?! 1\))/u.test(text),
-        },
-  );
+  const edited: string[] = [];
 
-  if (edited.some(({ isKnown }) => !isKnown)) return undefined;
+  for (const { key, text } of segments) {
+    if (filesWithOwnHelper.has(key)) {
+      edited.push(text);
+      continue;
+    }
 
-  return [
-    helpers.replace(defaultCondition, COMPLETE_CONDITION),
-    ...edited.map(({ text }) => text),
-  ].join('');
+    // A second argument that is not 1 means that this Bun has other modes than the ones known here.
+    if (new RegExp(String.raw`${helperCall},(?! 1\))`, 'u').test(text)) return undefined;
+
+    edited.push(
+      text.replace(
+        new RegExp(String.raw`${helperCall}(?:, 1)?\)`, 'gu'),
+        (_call, name: string) => `__toESM(${name}()${wholeFiles.has(name) ? ', 1' : ''})`,
+      ),
+    );
+  }
+
+  return [helpers.replace(defaultCondition, COMPLETE_CONDITION), ...edited].join('');
 };
 
 export { listCommonJsFiles, withRuntimeDefaults };

@@ -41,4 +41,12 @@ const isInTry = ({ mask }: MaskedCode, index: number): boolean => {
   return false;
 };
 
-export { alternatives, isInTry, maskCode, stringArguments, stringsAfter, type MaskedCode };
+export {
+  alternatives,
+  isInTry,
+  maskCode,
+  stringArguments,
+  stringsAfter,
+  type FoundString,
+  type MaskedCode,
+};

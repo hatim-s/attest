@@ -8,6 +8,7 @@ import {
   maskCode,
   stringArguments,
   stringsAfter,
+  type FoundString,
   type MaskedCode,
 } from './masked-code.js';
 
@@ -45,10 +46,11 @@ const isCloudBuiltin = (specifier: string): boolean =>
  * Lists what code loads through a `require` that Bun does not follow, because the code makes it with
  * `createRequire`, or passes Bun's own to a variable or a function.
  *
- * A package that loads something in a `try` block is made to work without it. In the user's own metric
- * the same code would silently take the fallback in the cloud, so there it counts.
+ * An installed package that asks for another package in a `try` block is made to work without it. A
+ * file is different, because it is there locally. So is code of the user's own, which would silently
+ * take its fallback in the cloud.
  */
-const findHiddenRequires = (code: MaskedCode, isPackage: boolean): string[] => {
+const findHiddenRequires = (code: MaskedCode, isInstalled: boolean): string[] => {
   const { mask } = code;
   const creators = new Set(['createRequire']);
 
@@ -71,25 +73,29 @@ const findHiddenRequires = (code: MaskedCode, isPackage: boolean): string[] => {
       ? created
       : String.raw`${created}|(?<![\w$.])(?:${alternatives(variables)})`;
 
-  // A UMD package hands Bun's `require` to its factory, which then asks for files of the package.
+  // A UMD package hands Bun's `require` to its factory, which then asks for files of the package. A
+  // `require` that nothing handed over belongs to the package, as in a browserify bundle.
   const isHandedOver = /[(,]\s*__require\s*[,)]/u.test(mask);
+
+  const isOptional = ({ index, value }: FoundString): boolean =>
+    isInstalled && !isBuiltin(value) && !/^[./]/u.test(value) && isInTry(code, index);
 
   return [
     // Nothing puts these files in the cloud, so any name counts.
-    ...stringArguments(code, loaders).filter(
-      ({ index, value }) => isBuiltin(value) || !isPackage || !isInTry(code, index),
+    ...stringArguments(code, loaders).filter((found) => !isOptional(found)),
+    // A call of `process.getBuiltinModule` does not count, because packages use it to ask what is there.
+    ...stringArguments(code, String.raw`(?:__|import\.meta\.)require`).filter(({ value }) =>
+      isBuiltin(value),
     ),
-    // Other functions can have such a name, so only the name of a built-in counts. A call of
-    // `process.getBuiltinModule` does not count, because packages use it to ask what is there.
-    ...stringArguments(code, String.raw`require\d*`).filter(
-      ({ value }) => isBuiltin(value) || (isHandedOver && /^\.{1,2}\//u.test(value)),
+    ...(isHandedOver ? stringArguments(code, String.raw`(?<![\w$.])require\d*`) : []).filter(
+      ({ value }) => isBuiltin(value) || /^\.{1,2}\//u.test(value),
     ),
   ].map(({ value }) => value);
 };
 
 /** Lists what the cloud runtime lacks, whether or not Bun bundled the code. */
-const findMissingFeatures = (code: MaskedCode, isPackage: boolean): string[] => [
-  ...findHiddenRequires(code, isPackage).flatMap((specifier) => {
+const findMissingFeatures = (code: MaskedCode, isInstalled: boolean): string[] => [
+  ...findHiddenRequires(code, isInstalled).flatMap((specifier) => {
     if (isCloudBuiltin(specifier)) return [];
 
     return isBuiltin(specifier)
@@ -145,10 +151,15 @@ const explainImport = ({ path: specifier, kind, external }: FileImport): string 
     : `imports ${specifier}, which Bun does not bundle`;
 };
 
-type ModuleCode = { imports: readonly FileImport[]; text: string; isPackage: boolean };
+type ModuleCode = {
+  imports: readonly FileImport[];
+  text: string;
+  /** The code comes from an installed package, not from the project or a linked source folder. */
+  isInstalled: boolean;
+};
 
 /** Lists why the code of one bundled file cannot run in the cloud. */
-const findUnsupportedInModule = ({ imports, text, isPackage }: ModuleCode): string[] => {
+const findUnsupportedInModule = ({ imports, text, isInstalled }: ModuleCode): string[] => {
   const code = maskCode(text);
 
   return [
@@ -156,7 +167,7 @@ const findUnsupportedInModule = ({ imports, text, isPackage }: ModuleCode): stri
       ...imports.flatMap((imported) =>
         isLeft(imported, code) ? (explainImport(imported) ?? []) : [],
       ),
-      ...findMissingFeatures(code, isPackage),
+      ...findMissingFeatures(code, isInstalled),
     ]),
   ];
 };
