@@ -13,6 +13,9 @@ describe('masking what is not code', () => {
     ['`${ { a: { b: 1 } } } c` + d', '`${ { a: { b: 1 } } } ` + d'],
     ["a = /[/'\"`]/u.test(b) ? 'c' : d", "a = / /u.test(b) ? ' ' : d"],
     ["return /'/u, a / b / c, 'd'", "return / /u, a / b / c, ' '"],
+    ["n! / 2 + 'a'", "n! / 2 + ' '"],
+    ["i++ / 2 + 'a' / i--  / 2", "i++ / 2 + ' ' / i-- / 2"],
+    ["if (!/'/u.test(a)) b = !/'/u", 'if (!/ /u.test(a)) b = !/ /u'],
     ["(a) / b + 'c' / d", "(a) / b + ' ' / d"],
   ])('masks %j', (source, expected) => {
     expect(visible(source)).toBe(expected);
