@@ -192,7 +192,7 @@ describe('cloud revision synchronization', () => {
     );
 
     const project = await Effect.runPromiseExit(loadProject({ project: root })).then(valueFromExit);
-    const bundle = await Effect.runPromiseExit(createCloudBundle(project)).then(valueFromExit);
+    const { bundle } = await Effect.runPromiseExit(createCloudBundle(project)).then(valueFromExit);
     expect(bundle.files[script]).toBe(contents);
   });
 

@@ -13,6 +13,7 @@ const cloud = {
       project_id: 'project',
       revision_id: 'rev',
       file_count: 0,
+      metric_builds: [],
     }),
   ),
   run: vi.fn<typeof CloudAdapter.runCloud>().mockReturnValue(

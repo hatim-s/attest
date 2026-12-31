@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { createHash } from 'node:crypto';
-import { PORTABLE_MAX_UPLOAD_BYTES, tryOwned } from '@tasdiq/contracts';
+import { PORTABLE_MAX_UPLOAD_BYTES, tryOwned, type PortableProjectBundle } from '@tasdiq/contracts';
 import { EvalResolutionError, resolvePortableProject } from '@tasdiq/core';
 import { LocalError } from '../errors/index.js';
 import { discoverProject } from '../project/discover-project.js';
@@ -15,21 +15,79 @@ import {
   type TransactionFileChange,
 } from '../project/transaction/transaction-journal.js';
 import { runPreparedTransaction } from '../project/transaction/transactional-writer.js';
-import { createCloudBundle } from './cloud-bundle.js';
+import { createCloudBundle, refuseLargeBundle } from './cloud-bundle.js';
 import {
   resolveCloudProjectAtRoot,
   writeCloudLink,
   serializeCloudLink,
+  type CloudLink,
   type CloudProjectOptions,
 } from './link.js';
+import { describeContents } from './metric-build/index.js';
 import { revisionResponseSchema, revisionBundleSchema } from './protocol.js';
 
 const byteHash = (contents: string): string => createHash('sha256').update(contents).digest('hex');
 
-const fileHashes = (files: Record<string, string>): Record<string, string> =>
+const contentHashes = (files: Record<string, string> = {}): Record<string, string> =>
   Object.fromEntries(Object.entries(files).map(([path, contents]) => [path, byteHash(contents)]));
 
-/** Uploads an immutable revision after explicit acknowledgement that its authored files contain no secrets. */
+/** Lists the entries whose hash is new or different. */
+const changedPaths = (
+  hashes: Record<string, string>,
+  synchronized: Record<string, string> = {},
+): string[] => Object.keys(hashes).filter((path) => hashes[path] !== synchronized[path]);
+
+/** Records what a revision holds, so the next push or pull can tell what changed since. */
+const synchronizedLink = (
+  link: CloudLink,
+  revisionId: string,
+  { files, metric_builds: builds }: PortableProjectBundle,
+): CloudLink => ({
+  ...link,
+  revision_id: revisionId,
+  file_hashes: contentHashes(files),
+  build_hashes: builds === undefined ? undefined : contentHashes(builds),
+});
+
+/** Asks for confirmation, and names what goes into each new or changed build. */
+const requireConfirmation = (
+  link: CloudLink,
+  { bundle, builds }: Effect.Success<ReturnType<typeof createCloudBundle>>,
+): LocalError | undefined => {
+  const fileHashes = contentHashes(bundle.files);
+  const changedBuilds = changedPaths(contentHashes(bundle.metric_builds), link.build_hashes);
+
+  const isUnchanged =
+    changedBuilds.length === 0 &&
+    changedPaths(fileHashes, link.file_hashes).length === 0 &&
+    changedPaths(link.file_hashes, fileHashes).length === 0;
+
+  if (isUnchanged) return undefined;
+
+  return new LocalError(
+    'cli_usage',
+    changedBuilds.length === 0
+      ? 'Cloud push requires confirmation that changed authored files contain no secrets.'
+      : 'Cloud push requires confirmation that changed files and metric builds contain no secrets.',
+    {
+      path: '--confirm-no-secrets',
+      details:
+        changedBuilds.length === 0
+          ? undefined
+          : {
+              diagnostics: builds
+                .filter(({ script }) => changedBuilds.includes(script))
+                .map((build) => ({ source: build.script, message: describeContents(build) })),
+            },
+      hint: 'Read the resource files, case data and metric code first, then pass --confirm-no-secrets.',
+    },
+  );
+};
+
+/**
+ * Uploads an immutable revision after explicit acknowledgement that its authored files and metric
+ * builds contain no secrets.
+ */
 const pushCloudProject = Effect.fn('pushCloudProject')(function* (
   options: CloudProjectOptions & {
     acknowledgeNoSecrets?: boolean;
@@ -43,33 +101,20 @@ const pushCloudProject = Effect.fn('pushCloudProject')(function* (
       Effect.gen(function* () {
         yield* recoverProjectTransactions(root, lock);
         const { link, projectId } = yield* resolveCloudProjectAtRoot(root, options.client);
-        const bundle = yield* createCloudBundle(yield* loadProject({ project: root }));
-        const hashes = fileHashes(bundle.files);
+        const created = yield* createCloudBundle(yield* loadProject({ project: root }));
+        const { bundle, builds } = created;
 
-        const unchanged =
-          JSON.stringify(Object.entries(hashes).sort()) ===
-          JSON.stringify(Object.entries(link.file_hashes).sort());
+        const confirmation =
+          options.acknowledgeNoSecrets === true ? undefined : requireConfirmation(link, created);
 
-        if (options.acknowledgeNoSecrets !== true && !unchanged) {
-          return yield* new LocalError(
-            'cli_usage',
-            'Cloud push requires confirmation that changed authored files contain no secrets.',
-            {
-              path: '--confirm-no-secrets',
-              hint: 'Read the resource files, case data and metric code first, then pass --confirm-no-secrets.',
-            },
-          );
-        }
+        if (confirmation !== undefined) return yield* confirmation;
 
         const payload = { bundle, parent_revision_id: link.revision_id ?? null };
 
         if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > PORTABLE_MAX_UPLOAD_BYTES) {
-          return yield* new LocalError(
-            'project_invalid',
+          return yield* refuseLargeBundle(
             `Cloud revision exceeds the ${PORTABLE_MAX_UPLOAD_BYTES / (1024 * 1024)} MiB upload limit.`,
-            {
-              hint: 'Reduce authored dataset or metric source size before pushing.',
-            },
+            builds,
           );
         }
 
@@ -86,16 +131,18 @@ const pushCloudProject = Effect.fn('pushCloudProject')(function* (
           );
         }
 
-        yield* writeCloudLink(root, {
-          ...link,
-          revision_id: response.revision.id,
-          file_hashes: hashes,
-        });
+        yield* writeCloudLink(root, synchronizedLink(link, response.revision.id, bundle));
 
         return {
           project_id: projectId,
           revision_id: response.revision.id,
           file_count: Object.keys(bundle.files).length,
+          metric_builds: builds.map(({ script, bytes, projectFiles, linkedFiles, packages }) => ({
+            script,
+            bytes,
+            files: [...projectFiles, ...linkedFiles],
+            packages,
+          })),
         };
       }),
     () => ({ committed: true }),
@@ -185,11 +232,9 @@ const pullCloudProject = Effect.fn('pullCloudProject')(function* (
         const prepared = yield* prepareTransaction(root, changes, {
           completion: {
             path: CLOUD_LINK_PATH,
-            contents: serializeCloudLink({
-              ...link,
-              revision_id: response.revision.id,
-              file_hashes: fileHashes(response.bundle.files),
-            }),
+            contents: serializeCloudLink(
+              synchronizedLink(link, response.revision.id, response.bundle),
+            ),
           },
         });
 

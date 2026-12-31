@@ -1,11 +1,18 @@
 import { anchoredCall } from '../internal/open-anchored.js';
 import * as Effect from 'effect/Effect';
 import { readFile } from 'node:fs/promises';
-import { parseWithSchema, portableProjectBundleSchema, tryOwned } from '@tasdiq/contracts';
-import { EvalResolutionError, resolvePortableProject } from '@tasdiq/core';
+import {
+  parseWithSchema,
+  PORTABLE_MAX_FILES,
+  PORTABLE_MAX_TOTAL_FILE_BYTES,
+  portableProjectBundleSchema,
+  tryOwned,
+} from '@tasdiq/contracts';
+import { EvalResolutionError, needsMetricBuild, resolvePortableProject } from '@tasdiq/core';
 import { LocalError } from '../errors/index.js';
 import { schemaIssueDiagnostics } from '../internal/schema-issue-diagnostics.js';
 import type { LoadedProject } from '../project/project-loader/index.js';
+import { buildCloudMetrics, describeSize, type MetricBuild } from './metric-build/index.js';
 import { resolveSafeProjectPath } from '../project/transaction/project-path.js';
 
 /** Lists only authored resources and explicitly referenced custom metric entrypoints. */
@@ -37,33 +44,81 @@ const projectFilePaths = Effect.fn('projectFilePaths')(function* (project: Loade
   return [...paths].sort();
 });
 
-/** Reads a portable snapshot without traversing the project tree or resolving secret values. */
-const createCloudBundle = Effect.fn('createCloudBundle')(function* (project: LoadedProject) {
-  const files: Record<string, string> = {};
+/** Reads one authored file that the revision will hold. */
+const readBundleFile = Effect.fn('readBundleFile')(function* (root: string, path: string) {
+  const destination = yield* resolveSafeProjectPath(root, path);
+  const bytes = yield* anchoredCall('readFile', destination, () => readFile(destination));
 
-  for (const path of yield* projectFilePaths(project)) {
-    const destination = yield* resolveSafeProjectPath(project.root, path);
-    const bytes = yield* anchoredCall('readFile', destination, () => readFile(destination));
-
-    const contents = yield* Effect.try({
-      // Preserve a leading byte-order mark so the bundle's hash matches the on-disk file.
-      try: () => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
-      catch: () =>
-        new LocalError('project_invalid', 'Cloud revisions support UTF-8 text files only.', {
-          file: path,
-        }),
+  const unsupported = () =>
+    new LocalError('project_invalid', 'Cloud revisions support UTF-8 text files only.', {
+      file: path,
     });
 
-    if (contents.includes('\0')) {
-      return yield* new LocalError(
-        'project_invalid',
-        'Cloud revisions support UTF-8 text files only.',
-        { file: path },
-      );
-    }
+  const contents = yield* Effect.try({
+    // Preserve a leading byte-order mark so the bundle's hash matches the on-disk file.
+    try: () => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes),
+    catch: unsupported,
+  });
 
-    files[path] = contents;
+  if (contents.includes('\0')) return yield* unsupported();
+
+  return contents;
+});
+
+/** Explains which metric takes a revision over a limit that its files share. */
+const refuseLargeBundle = (reason: string, builds: readonly MetricBuild[]): LocalError =>
+  new LocalError('project_invalid', reason, {
+    details: {
+      diagnostics: [...builds]
+        .sort((left, right) => right.bytes - left.bytes)
+        .map((build) => ({
+          source: build.script,
+          message: `bundles ${build.projectFiles.length} project files into ${describeSize(build)}`,
+        })),
+    },
+    hint: 'Import only the functions you need, use a smaller package, or reduce dataset and metric source size.',
+  });
+
+/**
+ * Reads a portable snapshot without traversing the project tree or resolving secret values.
+ * TypeScript metrics that import a helper or a package are bundled, and the project files in those
+ * builds join the snapshot.
+ */
+const createCloudBundle = Effect.fn('createCloudBundle')(function* (project: LoadedProject) {
+  const contents = new Map<string, string>();
+  const authoredPaths = yield* projectFilePaths(project);
+
+  for (const path of authoredPaths) contents.set(path, yield* readBundleFile(project.root, path));
+
+  const builds = yield* buildCloudMetrics(
+    project.root,
+    authoredPaths.filter((path) => path.endsWith('.ts') && needsMetricBuild(contents.get(path)!)),
+  );
+
+  for (const path of builds.flatMap(({ projectFiles }) => projectFiles)) {
+    if (!contents.has(path)) contents.set(path, yield* readBundleFile(project.root, path));
   }
+
+  if (builds.length > 0 && contents.size > PORTABLE_MAX_FILES)
+    return yield* refuseLargeBundle(
+      `The project uploads ${contents.size} files. A cloud revision can hold ${PORTABLE_MAX_FILES}.`,
+      builds,
+    );
+
+  const files = Object.fromEntries(
+    [...contents.keys()].sort().map((path) => [path, contents.get(path)!]),
+  );
+
+  const totalBytes = [...contents.values(), ...builds.map(({ code }) => code)].reduce(
+    (total, text) => total + Buffer.byteLength(text, 'utf8'),
+    0,
+  );
+
+  if (builds.length > 0 && totalBytes > PORTABLE_MAX_TOTAL_FILE_BYTES)
+    return yield* refuseLargeBundle(
+      `The project's files and metric builds are larger than the ${PORTABLE_MAX_TOTAL_FILE_BYTES / 1024 ** 2} MiB that a cloud revision can hold.`,
+      builds,
+    );
 
   const { agents, datasets, metrics, tests } = project;
 
@@ -71,6 +126,10 @@ const createCloudBundle = Effect.fn('createCloudBundle')(function* (project: Loa
     schema: 'tasdiq.project-bundle.v1',
     resources: { agents, datasets, metrics, tests, project: project.project },
     files,
+    metric_builds:
+      builds.length === 0
+        ? undefined
+        : Object.fromEntries(builds.map(({ script, code }) => [script, code])),
   });
 
   if (!parsed.ok) {
@@ -86,7 +145,7 @@ const createCloudBundle = Effect.fn('createCloudBundle')(function* (project: Loa
 
   yield* tryOwned(EvalResolutionError, () => resolvePortableProject(parsed.value));
 
-  return parsed.value;
+  return { bundle: parsed.value, builds };
 });
 
-export { createCloudBundle };
+export { createCloudBundle, refuseLargeBundle };
