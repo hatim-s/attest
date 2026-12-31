@@ -96,12 +96,12 @@ const parseManifest = (source: string): Manifest => {
   return manifest;
 };
 
-/** Validates npm pack's archive list before checking the published file set. */
+/** Validates npm pack's archives, which npm 12 keys by package name and older versions list. */
 const parsePackedArchives = (source: string): PackedArchive[] => {
-  const values = parseJson(source);
-  assert(Array.isArray(values), 'Expected npm pack archive list.');
+  const output = parseJson(source);
+  assert(Array.isArray(output) || isRecord(output), 'Expected npm pack archives.');
 
-  return values.map((value) => {
+  return Object.values(output).map((value) => {
     assert(isRecord(value) && isString(value.filename) && Array.isArray(value.files));
 
     const files = value.files.map((file) => {

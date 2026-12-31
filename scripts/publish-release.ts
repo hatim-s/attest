@@ -47,7 +47,7 @@ const assertPackedFromCheckout = async (): Promise<void> => {
 
   if (packedCommit !== commit) {
     throw new Error(
-      `The archives were built from ${packedCommit}, but the checkout is at ${commit}. ${REBUILD_HINT}`,
+      `The archives were built from ${packedCommit}, but the checkout is at ${commit}. If some packages are already on npm, check out ${packedCommit} to continue. Otherwise: ${REBUILD_HINT}`,
     );
   }
 };
@@ -162,9 +162,11 @@ const isPublished = (directory: string, { name, version, integrity }: Archive): 
     throw new Error(`npm view ${name}@${version} failed: ${result.stderr || result.stdout}`);
   }
 
-  const published = parseJson(result.stdout);
+  // npm 12 wraps the value in an array. Older versions print it alone.
+  const output = parseJson(result.stdout);
+  const published = Array.isArray(output) ? output[0] : output;
 
-  if (!isString(published) || !published) {
+  if (published === undefined || !isString(published) || !published) {
     throw new Error(`npm returned no integrity for ${name}@${version}.`);
   }
 
@@ -182,8 +184,11 @@ const publishArchive = async (directory: string, archive: Archive, tag: string):
   const { name, version, path } = archive;
   console.log(`Publishing ${name}@${version} with tag ${tag}.`);
 
+  // Without --tag, npm uses latest but refuses to move it back to an older version.
+  const tagArguments = tag === 'latest' ? [] : ['--tag', tag];
+
   // npm may ask for two-factor confirmation, so it needs this terminal.
-  const result = spawnSync('npm', ['publish', path, '--access', 'public', '--tag', tag], {
+  const result = spawnSync('npm', ['publish', path, '--access', 'public', ...tagArguments], {
     cwd: directory,
     stdio: 'inherit',
   });

@@ -77,6 +77,7 @@ commands in the repository.
 3. In the repository, check out the reviewed commit with a clean worktree and build the archives:
 
    ```sh
+   bun install --frozen-lockfile
    bun run release:check
    ```
 
@@ -104,6 +105,8 @@ commands in the repository.
    bun run release:verify
    ```
 
+   If it cannot find a version, npm may not serve it everywhere yet. Wait a few minutes and run it again.
+
 ## After publishing
 
 When `release:verify` passes, tag the commit you published and create the GitHub release from its
@@ -118,13 +121,17 @@ gh release create v0.1.0 --verify-tag --title v0.1.0 --notes-file /tmp/tasdiq-no
 
 ## Later releases
 
-1. Set the new version in all ten packages and run `bun install` to update the lockfile.
+1. Set the new version in all ten packages and in their entries in `bun.lock`. `bun install` does not change
+   those entries.
 2. Add an entry to `CHANGELOG.md`. Say what a user has to change.
 3. Update the version in the install step of [the CI guide](cli/ci.md#github-actions).
 4. Merge, then repeat the steps above from "Prepare a candidate".
 
 To test a version with users before it becomes the default, release `x.y.z-alpha.n` first. They install it with
 `npm install -g @tasdiq/cli@alpha`. `latest` stays on the version before it.
+
+pnpm 11 and newer avoid versions published within the last day. A pnpm user who names no version gets a new
+release about a day later.
 
 ### If the scope changes
 

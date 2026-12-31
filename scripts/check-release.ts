@@ -75,7 +75,12 @@ const install = async (
   await execFileAsync(
     manager,
     [...flags, '--ignore-scripts', '--registry', registry, '-D', ...dependencies],
-    { cwd: directory, timeout: HANG_LIMIT_MS },
+    {
+      cwd: directory,
+      // An empty npm config proves that the packages install without the publisher's login.
+      env: { ...process.env, NPM_CONFIG_USERCONFIG: join(directory, 'empty-npmrc') },
+      timeout: HANG_LIMIT_MS,
+    },
   );
   const elapsed = (performance.now() - started) / 1000;
   const count = await checkInstallScripts(directory);
@@ -267,7 +272,9 @@ const checkRelease = async (): Promise<void> => {
         const project = join(directory, manager);
         await mkdir(project);
         await writeFile(join(project, 'package.json'), '{"private":true,"type":"module"}\n');
-        await install(manager, project, registry.url, [specifier('@tasdiq/cli')]);
+        // By default pnpm avoids versions published within the last day, so name this one.
+        const cli = manager === 'pnpm' ? `@tasdiq/cli@${version}` : specifier('@tasdiq/cli');
+        await install(manager, project, registry.url, [cli]);
 
         if (manager === 'npm') await checkQuickstart(project);
         await checkCli(project, version);
