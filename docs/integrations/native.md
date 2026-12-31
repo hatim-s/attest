@@ -6,17 +6,10 @@ or an API you cannot change, see [connect your agent](../cli/agents.md).
 
 ## Use a Node function
 
-`@tasdiq/client` handles the envelope for you. It is not on npm yet, so install it from the source
-checkout. In the checkout, build the packages:
+`@tasdiq/client` handles the envelope for you. Install it in your project:
 
 ```sh
-bun run release:pack
-```
-
-Then, in your project, install the two archives with the path of your checkout:
-
-```sh
-npm install /path/to/tasdiq/dist/release/tasdiq-{client,contracts}-*.tgz
+npm install @tasdiq/client
 ```
 
 `agent.mjs`:

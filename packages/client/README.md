@@ -7,7 +7,7 @@ Install the client in your agent project. It brings Effect 4.1.2 for its runner 
 protocols.
 
 ```sh
-npm install @tasdiq/client@alpha
+npm install @tasdiq/client
 ```
 
 The examples below import Effect directly. In a new runner project, run

@@ -15,8 +15,19 @@ Build before running the CLI or package tests. Workspace imports resolve to comp
 the dashboard in the CLI; a TypeScript-only build of `packages/cli` does not rebuild
 that dashboard.
 
-To use the built CLI outside the checkout, follow the [README](README.md#install) and the
-[quickstart](docs/quickstart.md).
+### Use your build outside the checkout
+
+From the repository root, define `tasdiq` as a shell function:
+
+```bash
+TASDIQ_CLI="$PWD/packages/cli/dist/cli.js"
+tasdiq() { node "$TASDIQ_CLI" "$@"; }
+tasdiq --version
+```
+
+It works from any folder, and in this terminal it replaces a `tasdiq` installed from npm. A new shell does
+not have it. There, define both lines again with the full path in `TASDIQ_CLI`, or run
+`node /path/to/checkout/packages/cli/dist/cli.js`. Then follow the [quickstart](docs/quickstart.md).
 
 ## Find the owning package
 

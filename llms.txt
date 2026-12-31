@@ -2,7 +2,7 @@
 
 > Tasdiq is a command-line tool that tests AI agents. You connect an agent, give it cases with expected answers, run them, read why a case failed, and compare runs. Runs stay on the local machine.
 
-Not on npm yet. Do not run `npm install tasdiq`: that package is another project. Build from source as README.md says. Then `tasdiq` is a shell function around `node <checkout>/packages/cli/dist/cli.js`. Define it again in every new shell, or call that file directly.
+Install with `npm install -g @tasdiq/cli`. It needs Node.js 22.15 through 22.x, or 23.4 and newer. `tasdiq` then works in every folder and every new shell. To pin the version in a project, run `npm install -D @tasdiq/cli` and call `npx tasdiq` there. Do not run `npm install tasdiq`, and do not run `npx tasdiq` without that local install: the npm name `tasdiq` is not ours.
 
 The shortest path from nothing to a graded run:
 
@@ -12,11 +12,11 @@ The shortest path from nothing to a graded run:
     tasdiq test add faq --agent bot --cases cases.jsonl --check output-contains
     tasdiq eval run faq
 
-`cases.jsonl` has one `{"id":"...","input":"...","expected":"..."}` per line.
+`bot.mjs` is your agent: it reads the question from `process.argv[2]` and prints the answer. `cases.jsonl` has one `{"id":"...","input":"...","expected":"..."}` per line. docs/quickstart.md has both files.
 
 ## The path, in order
 
-- README.md: install from source
+- README.md: install from npm
 - docs/quickstart.md: a complete first run with a small bot. Fail, fix, compare. Paste it in order.
 - docs/cli/agents.md: connect your agent. Start with the table "What do you have?": a text command, a JSON command, an HTTP endpoint, a stream, a cURL command, a Node function or a coding agent CLI. Also the native envelope, the folder a command runs in, `--fresh-cwd`, `--env`, secrets, and the agent file with timeouts, retries and limits.
 - docs/cli/tests-and-datasets.md: write cases. JSONL, JSON and CSV import, `expected` per case, shared datasets, pass gates, and stories with several turns and `history`.

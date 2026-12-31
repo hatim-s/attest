@@ -12,23 +12,19 @@ Linux. Windows is not supported yet.
 
 ## Install
 
-Tasdiq is not on npm yet, so build it from source. You need git, Node.js 22.15 through 22.x or
-23.4 and newer, and [Bun](https://bun.sh) 1.4.
+You need Node.js 22.15 through 22.x, or 23.4 and newer.
 
 ```bash
-git clone https://github.com/hatim-s/attest.git tasdiq
-cd tasdiq
-bun install --frozen-lockfile
-bun run build
-TASDIQ_CLI="$PWD/packages/cli/dist/cli.js"
-tasdiq() { node "$TASDIQ_CLI" "$@"; }
+npm install -g @tasdiq/cli
 tasdiq --version
 ```
 
-The last line prints the version. `tasdiq` is now a shell function in this terminal, and it works
-from any folder. A new shell does not have it. There, define both lines again with the full path in
-`TASDIQ_CLI`, or run `node /path/to/tasdiq/packages/cli/dist/cli.js` directly. This also applies to
-coding agents that start a new shell for every command.
+The last line prints the version. `tasdiq` now works in every folder and every new shell.
+
+To pin the version in a project, run `npm install -D @tasdiq/cli` there and use `npx tasdiq` in place of
+`tasdiq`. For CI, see [Run in CI](docs/cli/ci.md). The package is `@tasdiq/cli`. The npm name `tasdiq` is not ours, so do not install it.
+
+To build from source, see [CONTRIBUTING.md](CONTRIBUTING.md#use-your-build-outside-the-checkout).
 
 ## First run
 

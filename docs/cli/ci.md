@@ -22,26 +22,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: hatim-s/attest
-          ref: main
-          path: tasdiq-source
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.x
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Build Tasdiq
-        working-directory: tasdiq-source
-        run: |
-          bun install --frozen-lockfile
-          bun run build
-          mkdir -p "$RUNNER_TEMP/bin"
-          printf '#!/bin/sh\nexec node "%s/packages/cli/dist/cli.js" "$@"\n' "$PWD" > "$RUNNER_TEMP/bin/tasdiq"
-          chmod +x "$RUNNER_TEMP/bin/tasdiq"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Install Tasdiq
+        run: npm install -g @tasdiq/cli@0.1.0
       - name: Check the project
         run: tasdiq project validate
       - name: Run the evaluation
@@ -68,7 +53,8 @@ jobs:
 
 Before you use it:
 
-- Replace `ref: main` with a commit SHA, so that the job always builds the same version of Tasdiq.
+- Keep an exact version in the install step, so that every job runs the same Tasdiq. Use the version that
+  `tasdiq --version` prints on your machine.
 - Install what your agent needs, for example with `npm ci`, before the evaluation.
 - List under `env` every variable that your agents and metrics read. Delete `ANTHROPIC_API_KEY` if none
   does. GitHub does not give secrets to pull requests from forks.

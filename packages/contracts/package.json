@@ -1,6 +1,6 @@
 {
   "name": "@tasdiq/contracts",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -34,8 +34,7 @@
     "url": "https://github.com/hatim-s/attest/issues"
   },
   "publishConfig": {
-    "access": "public",
-    "tag": "alpha"
+    "access": "public"
   },
   "engines": {
     "node": "^22.15.0 || >=23.4.0",

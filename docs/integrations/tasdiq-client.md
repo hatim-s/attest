@@ -12,10 +12,10 @@ The runner's API uses [Effect](https://effect.website).
 
 ## Example
 
-The packages are not on npm yet. Run `bun run release:pack` in the source checkout. Then, in your project:
+In your project, install the client and the Effect version it uses:
 
 ```sh
-npm install /path/to/tasdiq/dist/release/tasdiq-{client,contracts}-*.tgz
+npm install @tasdiq/client
 npm install effect@4.1.2
 ```
 
@@ -96,7 +96,8 @@ tasdiq agent import ./pi-agent.json --type json --as pi
 tasdiq agent test pi --input 'Write hello.txt'
 ```
 
-`packages/client/examples/` has this runner and a Pi extension.
+The repository has [this runner](https://github.com/hatim-s/attest/blob/main/packages/client/examples/pi-runner.ts) and a
+[Pi extension](https://github.com/hatim-s/attest/blob/main/packages/client/examples/pi-extension-tasdiq-hook.ts).
 
 You need:
 
@@ -305,7 +306,7 @@ not times Pi reported. A trace keeps at most 1,000 spans and counts the rest in
 
 ## Post the completion from inside Pi
 
-`packages/client/examples/pi-extension-tasdiq-hook.ts` is a Pi extension that posts the
+[pi-extension-tasdiq-hook.ts](https://github.com/hatim-s/attest/blob/main/packages/client/examples/pi-extension-tasdiq-hook.ts) is a Pi extension that posts the
 completion itself on `agent_settled`, reading `TASDIQ_CALLBACK_URL`, `TASDIQ_CALLBACK_TOKEN`,
 `TASDIQ_RUN_ID` and `TASDIQ_CASE_ID`. Use it when your own process starts Pi. It reports the
 final text or error only; the runner is the way to get artifacts and a trace.

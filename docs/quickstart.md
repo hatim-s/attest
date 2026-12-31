@@ -3,8 +3,11 @@
 You connect a small bot, run two cases, see one fail, fix the bot and compare the runs. It takes
 about five minutes and needs no API key and no network.
 
-First [install Tasdiq](../README.md#install). Then use the same terminal and paste the blocks in
-order.
+First install Tasdiq with `npm install -g @tasdiq/cli`. The [install section](../README.md#install) lists
+the Node.js versions it needs. Then paste the blocks in order, in one terminal.
+
+The quickstart works in a temporary folder, so it needs the global install. A version that you
+installed in one project does not work there.
 
 ## 1. Create a bot and two cases
 
