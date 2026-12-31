@@ -110,6 +110,7 @@ Arbitrary dataset text and source code are user content; these checks do not det
 secrets in arbitrary strings. A metric script without a build must be self-contained: TypeScript accepts node-prefixed
 built-ins and bun; Python accepts the documented safe standard-library subset in
 `portable-metric-source.ts`. These checks are a convenience preflight. They do not prove dependency closure and are not a security boundary. Sandbox isolation and runtime import errors remain authoritative. Hosts must return actionable metric errors for missing dependencies.
+Hosts apply these checks to stored revisions, so they must keep accepting what they accept today.
 Cloud capability validation must reject unsupported execution hooks before accepting a run.
 
 `metric_builds` holds bundled JavaScript for the TypeScript scripts that import helpers or packages, keyed by
@@ -125,10 +126,11 @@ Local creates builds in `cloud/metric-build/` during push, with the `bun build` 
 has no bundler dependency. Bun's metafile, not the output text, says which files are in a build. Each one must
 be the project's metric code or lie in a package that a `node_modules` folder makes importable by name; the link
 decides, because package managers keep packages in shared stores and workspaces keep them in source folders. A
-link to a folder that contains the project does not count as a package. Bun gets an empty environment, no
+link to a folder that contains the project does not count as a package, and hidden files and folders are refused
+in packages too. Bun gets an empty environment, no
 `bunfig.toml` and no macros. Local then rewrites the path comments, which differ between package managers, and
-refuses output that still has the project root or the home folder. The project link stores a hash of each build,
-so an updated package needs a new confirmation.
+refuses output that still has the project root, the home folder or the folder of a bundled package. The project
+link stores a hash of each build, so an updated package needs a new confirmation.
 
 Core owns pure `resolveEvalRun`, dataset expansion, metric overrides, and canonical project
 hashing. Local supplies loaded resources and maps domain errors into its application errors.

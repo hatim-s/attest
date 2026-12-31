@@ -103,18 +103,20 @@ not use is left out, so import the functions you need instead of a whole library
 
 - Your own files must be in `tasdiq/metrics/code/`. `push` uploads the ones a metric imports, and `pull`
   restores them. They can be `.ts`, `.js`, `.mjs`, `.json` or `.txt`, with letters, digits, `-` and `_` in
-  their names.
+  their names. Import them by a relative path. An alias from `package.json` or `tsconfig.json` does not work,
+  because `push` does not upload those files.
 - Packages must be installed for the project. A package that your workspace links from another folder works
   too. `push` uploads the code that the metric uses, but not the package itself, so install packages again
   after `pull`.
-- `push` refuses every other file, and every hidden file such as `.env`.
+- `push` refuses every other file, and everything in a hidden file or folder such as `.env`.
 
 Without `--confirm-no-secrets`, `push` stops and lists the files and packages in each build that changed. With
 it, the result has the same list in `metric_builds`. An updated package changes the build, so `push` asks again
 even if you changed no file of your own.
 
 The build does not contain values from your environment or from `.env` files. It does not use `bunfig.toml`, and
-it does not run Bun macros. The same files, packages and Bun version give the same build on every machine.
+it does not run Bun macros. The same files, packages, `tsconfig.json` and Bun version give the same build on
+every machine.
 
 ### What does not work
 
@@ -125,6 +127,9 @@ it does not run Bun macros. The same files, packages and Bun version give the sa
   `events`, `fs`, `module`, `os`, `path`, `process`, `string_decoder`, `timers`, `url` and `util`.
 - An `import()` or `require()` whose module is known only at run time, or an `import()` of a built-in module.
 - More than 1 MiB of code for one metric. The error names the largest parts.
+
+This also applies to a call that your metric never reaches. For example, `papaparse` can read Node streams, so
+`push` refuses it even if you only parse text.
 
 `push` cannot see that a package reads its own files at run time, such as a `.wasm` file. Those files are not in
 the cloud, so the metric fails when it runs.
