@@ -26,30 +26,51 @@ const pythonModules = new Set([
   'unicodedata',
 ]);
 
-/** Provides a convenience dependency preflight; runtime isolation remains the security boundary. */
+/** Modules that a TypeScript metric can import without a build. */
+const runtimeModule = /^(?:node:[a-zA-Z0-9_/]+|bun)$/u;
+
+/**
+ * Static imports and re-exports. The first pattern reads one line loosely. The second also reads a
+ * brace list that spans lines, which may hold comments.
+ */
+const staticImports = [
+  /\b(?:import|export)\s+(?:[^;\n]*?\s+from\s*)?["']([^"']+)["']/gu,
+  /\b(?:import|export)\b\s*(?:type\b\s*)?(?:[\w$*,\s]*(?:\{[^}]*\}\s*)?from\s*)?["']([^"']+)["']/gu,
+];
+
+/**
+ * Reports whether a TypeScript metric uses more than the runtime built-ins, so it must be bundled
+ * before it runs from a single file. Reads text rather than syntax: a match inside a comment or a
+ * string costs a build that changes nothing.
+ */
+const needsMetricBuild = (source: string): boolean =>
+  /\b(?:import|require)\s*\(/u.test(source) ||
+  staticImports.some((pattern) =>
+    [...source.matchAll(pattern)].some(([, specifier]) => !runtimeModule.test(specifier!)),
+  );
+
+/**
+ * Checks a metric source that runs as it was written. Bundled TypeScript does not pass through here.
+ * This is an early error for the author. Runtime isolation remains the security boundary.
+ */
 const validatePortableMetricSource = (path: string, source: string): void => {
+  const isTypeScript = path.endsWith('.ts');
+
   const reject = (): never => {
     throw new EvalResolutionError(
       'project_invalid',
       `Metric source ${path} must be self-contained and use only supported runtime built-ins.`,
       {
         details: { file: path },
-        hint: 'Inline project helpers. Cloud alpha does not install package dependencies or upload relative imports.',
+        hint: isTypeScript
+          ? 'Remove eval and Function. If the metric imports a helper or a package, push it again with `tasdiq cloud push`, which bundles it.'
+          : 'Inline project helpers. Python metrics can import only the supported standard library modules.',
       },
     );
   };
 
-  if (path.endsWith('.ts')) {
-    // Dynamic imports cannot establish a closed dependency list before submission.
-    if (/\b(?:import\s*\(|require\s*\(|eval\s*\(|Function\s*\()/u.test(source)) reject();
-
-    const declarations = source.matchAll(
-      /\b(?:import|export)\s+(?:[^;\n]*?\s+from\s*)?["']([^"']+)["']/gu,
-    );
-
-    for (const match of declarations) {
-      if (!/^(?:node:[a-zA-Z0-9_/]+|bun)$/u.test(match[1]!)) reject();
-    }
+  if (isTypeScript) {
+    if (needsMetricBuild(source) || /\b(?:eval|Function)\s*\(/u.test(source)) reject();
 
     return;
   }
@@ -68,4 +89,4 @@ const validatePortableMetricSource = (path: string, source: string): void => {
   }
 };
 
-export { validatePortableMetricSource };
+export { needsMetricBuild, validatePortableMetricSource };

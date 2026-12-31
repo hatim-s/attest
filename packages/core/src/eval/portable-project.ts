@@ -12,6 +12,14 @@ import { canonicalStringify, contentHash } from '../internal/canonical-json.js';
 import { hashCanonicalJsonLines, hashProjectManifest } from './canonical-project.js';
 import { EvalResolutionError, type ResolutionProject } from './resolution-project.js';
 
+const metricScriptPath = /^tasdiq\/metrics\/code\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(?:ts|py)$/u;
+
+const metricImportPath =
+  /^tasdiq\/metrics\/code\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(?:ts|js|mjs|json|txt)$/u;
+
+/** Reports whether a bundled metric can import this project file, so the bundle can carry it. */
+const isMetricImportPath = (path: string): boolean => metricImportPath.test(path);
+
 /** Validates source/resource parity and computes the same snapshot hashes as the local loader. */
 // BOUNDARY: Uploaded portable project bundles are schema checked and their authored files and resource hashes are verified.
 const resolvePortableProject = (input: PortableProjectBundle): ResolutionProject => {
@@ -28,7 +36,7 @@ const resolvePortableProject = (input: PortableProjectBundle): ResolutionProject
     });
   }
 
-  const { resources, files } = parsed.value;
+  const { resources, files, metric_builds: builds = {} } = parsed.value;
   const allowedFiles = new Set(['tasdiq.project.json']);
 
   // BOUNDARY: Authored bundle files are decoded and compared to their resolved resource data and expected content hash.
@@ -120,15 +128,34 @@ const resolvePortableProject = (input: PortableProjectBundle): ResolutionProject
     ),
   };
 
-  for (const path of Object.keys(files)) {
-    if (/\.(?:ts|py)$/u.test(path)) validatePortableMetricSource(path, files[path]!);
+  const scripts = new Set(
+    resources.metrics.map(({ definition }) =>
+      definition.kind === 'exec' ? definition.argv[1] : undefined,
+    ),
+  );
 
-    if (
-      !allowedFiles.has(path) &&
-      !/^tasdiq\/metrics\/code\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(?:ts|py)$/u.test(path)
-    ) {
-      throw new EvalResolutionError('project_invalid', `Unreferenced bundle file ${path}.`);
+  for (const path of Object.keys(builds)) {
+    if (!path.endsWith('.ts') || !scripts.has(path) || files[path] === undefined) {
+      throw new EvalResolutionError(
+        'project_invalid',
+        `Metric build ${path} does not belong to a TypeScript metric script in the bundle.`,
+      );
     }
+  }
+
+  const hasBuilds = Object.keys(builds).length > 0;
+
+  for (const path of Object.keys(files)) {
+    // A build replaces its script. Other TypeScript beside a build is a helper that is already in it.
+    const isBundled =
+      path.endsWith('.ts') && (builds[path] !== undefined || (hasBuilds && !scripts.has(path)));
+
+    if (/\.(?:ts|py)$/u.test(path) && !isBundled) validatePortableMetricSource(path, files[path]!);
+
+    const isMetricCode = metricScriptPath.test(path) || (hasBuilds && isMetricImportPath(path));
+
+    if (!allowedFiles.has(path) && !isMetricCode)
+      throw new EvalResolutionError('project_invalid', `Unreferenced bundle file ${path}.`);
   }
 
   return {
@@ -141,4 +168,4 @@ const resolvePortableProject = (input: PortableProjectBundle): ResolutionProject
   };
 };
 
-export { resolvePortableProject };
+export { isMetricImportPath, resolvePortableProject };

@@ -9,11 +9,19 @@ import {
   type PortableProjectBundle,
 } from '@tasdiq/contracts';
 import { contentHash } from '../../internal/canonical-json.js';
+import { needsMetricBuild } from '../portable-metric-source.js';
 import { resolvePortableProject } from '../portable-project.js';
 import { resolveEvalRun } from '../eval-resolver.js';
 
+const assertionMetric: MetricResource = {
+  schema: METRIC_RESOURCE_SCHEMA_ID,
+  id: 'present',
+  name: 'Present',
+  definition: { kind: 'assertion', assertions: [{ exists: { path: '$.output' } }] },
+};
+
 /** Builds a canonical HTTP project with the same authored hashes used by the local loader. */
-const bundle = (): PortableProjectBundle => {
+const bundle = (metric = assertionMetric): PortableProjectBundle => {
   const agent = {
     schema: AGENT_RESOURCE_SCHEMA_ID,
     id: 'agent',
@@ -25,13 +33,6 @@ const bundle = (): PortableProjectBundle => {
       request: { url: 'https://example.com/run', method: 'POST' as const },
       extraction: { result_pointer: '/result' },
     },
-  };
-
-  const metric: MetricResource = {
-    schema: METRIC_RESOURCE_SCHEMA_ID,
-    id: 'present',
-    name: 'Present',
-    definition: { kind: 'assertion', assertions: [{ exists: { path: '$.output' } }] },
   };
 
   const test = {
@@ -227,5 +228,62 @@ describe('portable metric dependencies', () => {
     let input = bundle();
     input = { ...input, files: { ...input.files, [`tasdiq/metrics/code/${name}`]: source } };
     expect(() => resolvePortableProject(input)).not.toThrow();
+  });
+});
+
+describe('portable metric builds', () => {
+  const script = 'tasdiq/metrics/code/score.ts';
+
+  const withBuild = (
+    files: Record<string, string>,
+    metricBuilds: Record<string, string>,
+  ): PortableProjectBundle => {
+    const input = bundle({
+      ...assertionMetric,
+      definition: { kind: 'exec', argv: ['bun', script] },
+    });
+
+    return { ...input, files: { ...input.files, ...files }, metric_builds: metricBuilds };
+  };
+
+  const sources = {
+    [script]: "import { score } from './lib/score.ts';",
+    'tasdiq/metrics/code/lib/score.ts': "import weights from './weights.json';",
+    'tasdiq/metrics/code/lib/weights.json': '{}',
+  };
+
+  it('accepts a script with its build, its helpers and their data', () => {
+    expect(() => resolvePortableProject(withBuild(sources, { [script]: 'run();' }))).not.toThrow();
+  });
+
+  it('checks the script and its files as before when the build is missing', () => {
+    expect(() => resolvePortableProject(withBuild(sources, {}))).toThrow('self-contained');
+    expect(() =>
+      resolvePortableProject(
+        withBuild({ [script]: '', 'tasdiq/metrics/code/lib/weights.json': '{}' }, {}),
+      ),
+    ).toThrow('Unreferenced bundle file');
+  });
+
+  it.each(['tasdiq/metrics/code/lib/score.ts', 'tasdiq/metrics/code/missing.ts'])(
+    'rejects a build for %s, which no metric runs',
+    (path) => {
+      expect(() =>
+        resolvePortableProject(withBuild(sources, { [script]: 'run();', [path]: 'run();' })),
+      ).toThrow('does not belong to a TypeScript metric script');
+    },
+  );
+
+  it.each([
+    ["import { a } from './a.ts';", true],
+    ["import {\n  a, // don't skip\n  b,\n} from './a.ts';", true],
+    ["import{a}from'package';", true],
+    ["export * from 'package';", true],
+    ["const a = require('node:fs');", true],
+    ["await import('./a.ts');", true],
+    ["import { readFileSync } from 'node:fs';\nimport {\n  file,\n} from 'bun';", false],
+    ["export const label = 'package';\nconst from = 'package';", false],
+  ])('reads from %j whether a build is needed', (source, expected) => {
+    expect(needsMetricBuild(source)).toBe(expected);
   });
 });
