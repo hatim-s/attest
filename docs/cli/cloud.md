@@ -87,8 +87,8 @@ them. Move your copy away or undo your change, and then pull again.
    version that belongs to the revision you want.
 2. Run `tasdiq cloud link PROJECT_ID`.
 3. Run `tasdiq cloud pull`, with `--revision` for an older revision.
-4. Install the packages that your metrics import, and add your agent and your `tsconfig.json`. A revision holds
-   none of them.
+4. Add your agent, your `package.json` and your `tsconfig.json`, and install the packages that your metrics
+   import. A revision holds none of them.
 
 A file that is already in the folder and differs from the revision counts as a conflict. If `pull` names
 `tasdiq.project.json`, the manifest belongs to another revision.
@@ -149,7 +149,10 @@ Bun's bundler still differs from its runtime in a few ways:
   import.
 - Older CommonJS packages run in strict mode, where `this` can be `undefined` and an accidental global variable is
   an error.
-- `import.meta.dir` and `__dirname` name the folder of the metric script, also inside a helper.
+- `import.meta.dir` and `__dirname` name the folder of the metric script, also inside a helper. A helper that
+  compares `import.meta.url` with `process.argv[1]` therefore runs as if it were the script. Use
+  `import.meta.main`, which works.
+- A linked package that uses path aliases from its own `tsconfig.json` is built with all options of that file.
 
 If a metric depends on one of these, compare a cloud run with a local one before you trust it.
 
