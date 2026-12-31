@@ -16,7 +16,7 @@ const commonJsWrapper = /\bvar (require_[^\s=]+) = __commonJS\(/gu;
  * the name. In every other file the name can only be Bun's, because Bun renames what would clash at
  * the top level, and a CommonJS file is a closed function.
  */
-const ownHelper = /(?<![\w$.])__toESM(?!\s*\()|\bfunction\s+__toESM\b/u;
+const ownHelper = /(?<![\w$.])__toESM(?![\w$]|\s*\()|\bfunction\s+__toESM(?![\w$])/u;
 
 const helperCall = String.raw`(?<![\w$.])__toESM\((require_[^\s()]+)\(\)`;
 

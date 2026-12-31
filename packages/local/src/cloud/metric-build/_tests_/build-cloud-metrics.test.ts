@@ -259,6 +259,20 @@ describe('the same verdict as bun file.ts', () => {
       '1',
     ],
     [
+      'the default export that a package with its own helper gets through import()',
+      {
+        ...packageFiles(
+          'graded',
+          `${prebundled} __toESM(require('compiled'), 1);
+           module.exports = { then: (done) => import('whole').then((m) => done(typeof m.default)) };`,
+        ),
+        ...packageFiles('compiled', `${compiled} exports.default = 1;`),
+        ...packageFiles('whole', '', { type: 'module', exports: './index.cjs' }),
+        'node_modules/whole/index.cjs': `${compiled} exports.default = 1;`,
+      },
+      '"object"',
+    ],
+    [
       'the default export of a compiled file whose name is not ASCII',
       {
         ...packageFiles('graded', '', { main: 'índice.js' }),
