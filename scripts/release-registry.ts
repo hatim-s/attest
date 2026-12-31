@@ -6,8 +6,9 @@ import { readFile, readdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { isString, parseManifest } from './release-json.js';
+import { distTagFor } from './release-packages.js';
 
-/** Serves the current alpha archives on loopback and reads other packages from npm. */
+/** Serves the current release archives on loopback and reads other packages from npm. */
 const startReleaseRegistry = async (releaseDirectory: string) => {
   const archives = new Map<string, { metadata: string; contents: Buffer }>();
 
@@ -85,7 +86,7 @@ const startReleaseRegistry = async (releaseDirectory: string) => {
 
       const metadata = JSON.stringify({
         name,
-        'dist-tags': { alpha: version },
+        'dist-tags': { [distTagFor(version)]: version },
         time: { created: published, modified: published, [version]: published },
         versions: { [version]: { ...manifest, dist } },
       });

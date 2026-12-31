@@ -1,3 +1,10 @@
+import {
+  commitFile,
+  distTagFor,
+  releaseDirectory,
+  releasePackageNames,
+  sourceCommit,
+} from './release-packages.js';
 import { isString, parseManifest, parsePackedArchives } from './release-json.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -7,21 +14,6 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-
-const releaseDirectory = resolve(root, 'dist/release');
-
-const packageNames = [
-  'contracts',
-  'core',
-  'api',
-  'executor',
-  'client',
-  'runtime',
-  'web',
-  'local',
-  'cli',
-  'schemas',
-];
 
 const cliDocs = [
   'index.md',
@@ -63,7 +55,7 @@ const assertCurrentBuild = async (source: string): Promise<void> => {
 /** Packs only built artifacts, rewriting workspace references to the exact release version. */
 const packRelease = async (): Promise<void> => {
   const manifests = await Promise.all(
-    packageNames.map(async (name) => {
+    releasePackageNames.map(async (name) => {
       const manifest = parseManifest(
         await readFile(resolve(root, 'packages', name, 'package.json'), 'utf8'),
       );
@@ -74,9 +66,8 @@ const packRelease = async (): Promise<void> => {
 
   const versions = new Set(manifests.map(({ manifest }) => manifest.version));
 
-  if (versions.size !== 1 || !/^\d+\.\d+\.\d+-alpha\.\d+$/.test(manifests[0]!.manifest.version)) {
-    throw new Error('All release packages must use the same x.y.z-alpha.n version.');
-  }
+  if (versions.size !== 1) throw new Error('All release packages must use the same version.');
+  distTagFor(manifests[0]!.manifest.version);
 
   const byName = new Map(manifests.map(({ manifest }) => [manifest.name, manifest]));
   const staging = await mkdtemp(join(tmpdir(), 'tasdiq-pack-'));
@@ -185,6 +176,8 @@ const packRelease = async (): Promise<void> => {
     }
 
     await writeFile(join(releaseDirectory, 'SHA256SUMS'), `${checksums.sort().join('\n')}\n`);
+    // Two builds of one version have the same file names, so publishing needs their origin.
+    await writeFile(join(releaseDirectory, commitFile), `${sourceCommit()}\n`);
   } finally {
     await rm(staging, { recursive: true, force: true });
   }

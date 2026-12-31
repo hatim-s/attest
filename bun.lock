@@ -27,7 +27,7 @@
     },
     "packages/api": {
       "name": "@tasdiq/api",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0",
       "dependencies": {
         "@tasdiq/contracts": "workspace:*",
         "@tasdiq/core": "workspace:*",
@@ -43,7 +43,7 @@
     },
     "packages/cli": {
       "name": "@tasdiq/cli",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0",
       "bin": {
         "tasdiq": "./dist/cli.js",
       },
@@ -61,7 +61,7 @@
     },
     "packages/client": {
       "name": "@tasdiq/client",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0",
       "dependencies": {
         "@tasdiq/contracts": "workspace:*",
         "effect": "4.1.2",
@@ -72,7 +72,7 @@
     },
     "packages/contracts": {
       "name": "@tasdiq/contracts",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0",
       "devDependencies": {
         "ajv": "^8",
         "ajv-formats": "^3",
@@ -84,7 +84,7 @@
     },
     "packages/core": {
       "name": "@tasdiq/core",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0",
       "dependencies": {
         "@tasdiq/contracts": "workspace:*",
       },
@@ -98,7 +98,7 @@
     },
     "packages/executor": {
       "name": "@tasdiq/executor",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0",
       "dependencies": {
         "@tasdiq/contracts": "workspace:*",
         "@types/async-retry": "1.4.9",
@@ -120,7 +120,7 @@
     },
     "packages/local": {
       "name": "@tasdiq/local",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0",
       "dependencies": {
         "@hono/node-server": "^2.1.0",
         "@tasdiq/api": "workspace:*",
@@ -143,7 +143,7 @@
     },
     "packages/runtime": {
       "name": "@tasdiq/runtime",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0",
       "dependencies": {
         "@tanstack/ai": "0.43.0",
         "@tanstack/ai-anthropic": "0.16.4",
@@ -164,7 +164,7 @@
     },
     "packages/schemas": {
       "name": "@tasdiq/schemas",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0",
       "devDependencies": {
         "@tasdiq/contracts": "workspace:*",
       },
@@ -179,7 +179,7 @@
     },
     "packages/web": {
       "name": "@tasdiq/web",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0",
       "devDependencies": {
         "@fontsource-variable/besley": "^6.0.0",
         "@fontsource-variable/bodoni-moda": "^6.0.0",
