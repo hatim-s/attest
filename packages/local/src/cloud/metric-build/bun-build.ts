@@ -178,6 +178,8 @@ const runBunBuild = Effect.fn('runBunBuild')(function* (options: {
           script,
           '--target=node',
           '--format=esm',
+          // `bun file.ts` prefers a package's `bun` entry, and a build must run the same code.
+          '--conditions=bun',
           // Bun refuses its own module for the node target, but the cloud runtime has it.
           '--external',
           'bun',
@@ -192,7 +194,9 @@ const runBunBuild = Effect.fn('runBunBuild')(function* (options: {
           `--entry-naming=${OUTPUT_FILE}`,
           `--metafile=${metafilePath}`,
         ],
-        { cwd: root, env: {} },
+        // Without this, Bun prefers a package's `development` entry, which `bun file.ts` does not.
+        // The value itself does not reach the output.
+        { cwd: root, env: { NODE_ENV: 'production' } },
       );
 
       if (timedOut)

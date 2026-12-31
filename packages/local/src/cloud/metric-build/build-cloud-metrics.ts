@@ -6,7 +6,7 @@ import { anchoredCall } from '../../internal/open-anchored.js';
 import { findBun, runBunBuild, type BunBuild } from './bun-build.js';
 import { isLinkedPackage, resolveBundledModules, type BundledModule } from './bundled-modules.js';
 import { MetricBuildError } from './metric-build-error.js';
-import { withPortablePaths } from './portable-output.js';
+import { withPortablePaths, withRuntimeDefaults } from './portable-output.js';
 import { refuseUnportableBuild } from './unportable-build.js';
 
 type MetricBuild = {
@@ -88,7 +88,13 @@ const buildMetric = Effect.fn('buildMetric')(function* (
   const refusal = refuseUnportableBuild(script, build, modules, folders);
 
   if (refusal !== undefined) return yield* refusal;
-  const code = withPortablePaths(build.code, modules);
+  const code = withRuntimeDefaults(withPortablePaths(build.code, modules));
+
+  if (code === undefined)
+    return yield* new MetricBuildError(script, 'This version of Bun bundles in an unknown way.', {
+      hint: 'Use Bun 1.4, or a newer version of Tasdiq.',
+    });
+
   const files = [...modules.values()];
 
   const metricBuild: MetricBuild = {

@@ -1,3 +1,4 @@
+import { maskLiterals } from './mask-literals.js';
 import { EvalResolutionError } from './resolution-project.js';
 
 const pythonModules = new Set([
@@ -40,39 +41,36 @@ const isSelfContained = (source: string): boolean =>
     ...source.matchAll(/\b(?:import|export)\s(?:[^;\n]{0,1000}?\sfrom\s*)?["']([^"'\n]+)["']/gu),
   ].every(([, specifier]) => runtimeModule.test(specifier!));
 
-const commentPattern = String.raw`\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)`;
+/** Matches static imports and re-exports in masked code, also when the list of names spans lines. */
+const staticImport =
+  /(?<![\w$.])(?:import|export)\b\s*(type\b\s*)?(?:(?:[\w$]+\s*(?:,\s*)?)?(?:\*\s*(?:as\b\s*[\w$]+\s*)?|\{([^{}]*)\}\s*)?from\b\s*)?(["'])( *)\3/dgu;
 
-const stringPattern = String.raw`"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'`;
+type StaticImport = {
+  specifier: string;
+  /** TypeScript removes the import, so it loads nothing. */
+  isTypeOnly: boolean;
+};
 
-const gap = String.raw`(?:\s|${commentPattern})*`;
-
-const importedNames = String.raw`\{(?:[^{}/"']|${stringPattern}|${commentPattern})*\}`;
-
-/**
- * Matches one comment, template, string or static import. The first three come first, so an import
- * inside them is passed over. Only an import captures its specifier.
- */
-const sourceToken = new RegExp(
-  [
-    commentPattern,
-    '`(?:\\\\[\\s\\S]|[^`\\\\])*(?:`|$)',
-    stringPattern,
-    String.raw`\b(?:import|export)\b${gap}(?:type\b${gap})?` +
-      String.raw`(?:(?:[\w$]+${gap}(?:,${gap})?)?(?:\*${gap}(?:as\b${gap}[\w$]+${gap})?|${importedNames}${gap})?from\b${gap})?` +
-      `(${stringPattern})`,
-  ].join('|'),
-  'gu',
-);
+/** Lists the static imports and re-exports of a TypeScript source, without running or parsing it. */
+const listStaticImports = (source: string): StaticImport[] =>
+  [...maskLiterals(source).matchAll(staticImport)].map(({ 1: type, 2: names, indices }) => ({
+    specifier: source.slice(...indices![4]!),
+    isTypeOnly:
+      type !== undefined ||
+      (names !== undefined &&
+        names.trim() !== '' &&
+        names.split(',').every((name) => name.trim() === '' || /^\s*type\s+[\w$]/u.test(name))),
+  }));
 
 /**
  * Reports whether a TypeScript metric imports more than the runtime built-ins, so that it must be
- * bundled. This also finds an import list that spans lines, which `isSelfContained` does not see.
+ * bundled. This also finds imports that `isSelfContained` does not see, such as a list of names that
+ * spans lines or a comment before a bracket.
  */
 const needsMetricBuild = (source: string): boolean =>
   !isSelfContained(source) ||
-  [...source.matchAll(sourceToken)].some(
-    ([, specifier]) => specifier !== undefined && !runtimeModule.test(specifier.slice(1, -1)),
-  );
+  /(?<![\w$.])(?:import|require)\s*\(/u.test(maskLiterals(source)) ||
+  listStaticImports(source).some(({ specifier }) => !runtimeModule.test(specifier));
 
 /**
  * Checks a metric source that runs as it was written. Bundled TypeScript does not pass through here.
@@ -114,4 +112,4 @@ const validatePortableMetricSource = (path: string, source: string): void => {
   }
 };
 
-export { needsMetricBuild, validatePortableMetricSource };
+export { listStaticImports, needsMetricBuild, validatePortableMetricSource };

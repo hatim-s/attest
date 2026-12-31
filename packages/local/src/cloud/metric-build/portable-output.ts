@@ -31,6 +31,23 @@ const withPortablePaths = (code: string, modules: ReadonlyMap<string, BundledMod
     return path === undefined ? comment : `// ${path}`;
   });
 
+/** The part of Bun's `__toESM` helper that picks the default import of a CommonJS package. */
+const BUNDLED_DEFAULT = 'isNodeMode || !mod || !mod.__esModule ?';
+
+const RUNTIME_DEFAULT = '!mod || !mod.__esModule || !("default" in mod) ?';
+
+/**
+ * Gives `import x from` a CommonJS package the value that `bun file.ts` gives it. A compiled package
+ * marks its exports with `__esModule`, and Bun then uses its `default`. Bun's bundler always takes
+ * the whole module instead and has no option for it, so a metric could score differently in the
+ * cloud. Returns nothing when this version of Bun writes the helper in another way.
+ */
+const withRuntimeDefaults = (code: string): string | undefined => {
+  if (code.includes(BUNDLED_DEFAULT)) return code.replace(BUNDLED_DEFAULT, RUNTIME_DEFAULT);
+
+  return /\b__toESM\(/u.test(code) ? undefined : code;
+};
+
 /** Returns the first of these folders whose absolute path is in the code. */
 const findFolderPath = (code: string, folders: Iterable<string>): string | undefined => {
   for (const folder of folders) {
@@ -52,4 +69,4 @@ const findFolderPath = (code: string, folders: Iterable<string>): string | undef
   return undefined;
 };
 
-export { findFolderPath, splitByModule, withPortablePaths };
+export { findFolderPath, splitByModule, withPortablePaths, withRuntimeDefaults };
