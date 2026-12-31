@@ -105,7 +105,8 @@ const confirmationError = { code: 'cli_usage', path: '--confirm-no-secrets' };
 
 afterEach(removeProjects);
 
-describe('pushing metrics that have a build', () => {
+// Each push starts Bun, which takes longer when other suites run at the same time.
+describe('pushing metrics that have a build', { timeout: 30_000 }, () => {
   it('uploads the build with the project files in it and reports both', async () => {
     const { cloud, root } = await linkedProject();
     const pushed = await cloud.push(root, true);
@@ -195,6 +196,29 @@ describe('pushing metrics that have a build', () => {
     });
   });
 
+  it('bundles an import that follows a division after a non-null assertion', async () => {
+    const { cloud, root } = await linkedProject({
+      ...metricFiles,
+      [SCRIPT]:
+        'const half = (n?: number) => n! / 2 + `\\n%`;\nimport {\n  weigh,\n} from "./lib/weigh.ts";\nconsole.log(half(weigh(2)));',
+    });
+
+    await cloud.push(root, true);
+    expect(Object.keys(cloud.revisions[0]!.files)).toContain(HELPER);
+  });
+
+  it('refuses folders that differ only in case', async () => {
+    const { cloud, root } = await linkedProject({
+      [SCRIPT]: "import './Lib/a.ts'; import './lib/b.ts';",
+      'tasdiq/metrics/code/Lib/a.ts': 'console.log(1);',
+      'tasdiq/metrics/code/lib/b.ts': 'console.log(2);',
+      // Both names lead to one folder on macOS.
+      'tasdiq/metrics/code/lib/a.ts': 'console.log(1);',
+    });
+
+    await expect(cloud.push(root, true)).rejects.toThrow('differ only in upper and lower case');
+  });
+
   it('names the metric that imports a file over the size limit', async () => {
     const { cloud, root } = await linkedProject({
       ...metricFiles,
@@ -225,7 +249,7 @@ describe('pushing metrics that have a build', () => {
   });
 });
 
-describe('pulling metrics that have a build', () => {
+describe('pulling metrics that have a build', { timeout: 30_000 }, () => {
   it('restores a project that works and pushes as unchanged from another folder', async () => {
     const { cloud, root } = await linkedProject();
     await cloud.push(root, true);

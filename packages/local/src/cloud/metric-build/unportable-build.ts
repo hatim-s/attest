@@ -48,7 +48,7 @@ const refuseLocalCode = (
   modules: ReadonlyMap<string, BundledModule>,
   folders: readonly string[],
 ): MetricBuildError | undefined => {
-  const parts = splitByModule(code, new Set(modules.keys()));
+  const { parts } = splitByModule(code, new Set(modules.keys()));
   const reasons: string[] = [];
 
   for (const [key, { imports }] of Object.entries(inputs)) {

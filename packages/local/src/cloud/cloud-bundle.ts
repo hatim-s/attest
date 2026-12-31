@@ -72,6 +72,25 @@ const readBundleFile = Effect.fn('readBundleFile')(function* (root: string, path
   return contents;
 });
 
+/** Finds two files or folders whose paths differ only in case, which macOS cannot keep apart. */
+const findCaseCollision = (paths: readonly string[]): [string, string] | undefined => {
+  const spellings = new Map<string, string>();
+
+  for (const path of paths) {
+    const segments = path.split('/');
+
+    for (const length of segments.keys()) {
+      const ancestor = segments.slice(0, length + 1).join('/');
+      const known = spellings.get(ancestor.toLowerCase());
+
+      if (known !== undefined && known !== ancestor) return [known, ancestor];
+      spellings.set(ancestor.toLowerCase(), ancestor);
+    }
+  }
+
+  return undefined;
+};
+
 /** Refuses a revision that is over a limit, and names the metric builds that take part in it. */
 const refuseLargeBundle = (reason: string, builds: readonly MetricBuild[]): LocalError => {
   const diagnostics = [...builds]
@@ -135,6 +154,15 @@ const createCloudBundle = Effect.fn('createCloudBundle')(function* (project: Loa
       contents.set(path, text);
     }
   }
+
+  const collision = findCaseCollision([...contents.keys()]);
+
+  if (collision !== undefined)
+    return yield* new LocalError(
+      'project_invalid',
+      `${collision.join(' and ')} differ only in upper and lower case, so some computers cannot hold both.`,
+      { hint: 'Use one spelling in every import, or rename one of them.' },
+    );
 
   if (builds.length > 0 && contents.size > PORTABLE_MAX_FILES)
     return yield* refuseLargeBundle(

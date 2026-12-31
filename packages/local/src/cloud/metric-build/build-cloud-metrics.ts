@@ -1,13 +1,20 @@
 import * as Effect from 'effect/Effect';
 import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
+import { resolve } from 'node:path';
 import { PORTABLE_MAX_FILE_BYTES } from '@tasdiq/contracts';
 import { LocalError } from '../../errors/index.js';
 import { anchoredCall } from '../../internal/open-anchored.js';
 import { findBun, runBunBuild, type BunBuild, type InstalledBun } from './bun-build.js';
-import { isLinkedPackage, resolveBundledModules, type BundledModule } from './bundled-modules.js';
+import {
+  isLinkedPackage,
+  readNearestManifest,
+  resolveBundledModules,
+  type BundledModule,
+} from './bundled-modules.js';
 import { MetricBuildError } from './metric-build-error.js';
-import { withPortablePaths, withRuntimeDefaults } from './portable-output.js';
+import { withPortablePaths } from './portable-output.js';
+import { listCommonJsFiles, withRuntimeDefaults } from './runtime-defaults.js';
 import { refuseUnportableBuild } from './unportable-build.js';
 
 type MetricBuild = {
@@ -22,7 +29,7 @@ type MetricBuild = {
    * their real paths from the project, so that the user can find and read them.
    */
   linkedFiles: string[];
-  /** Packages that add code to the build. */
+  /** Packages that Bun read. Its own report can miss one that adds only a value, such as an enum. */
   packages: string[];
   /** What takes up the build, largest first. */
   parts: { name: string; bytes: number }[];
@@ -85,9 +92,17 @@ const buildMetric = Effect.fn('buildMetric')(function* (
   const refusal = refuseUnportableBuild(script, build, modules, folders);
 
   if (refusal !== undefined) return yield* refusal;
-  const code = withRuntimeDefaults(withPortablePaths(build.code, modules));
+  const keys = new Set(modules.keys());
+  const filesInModulePackages = new Set<string>();
 
-  if (code === undefined)
+  for (const key of listCommonJsFiles(build.code, keys)) {
+    if ((yield* readNearestManifest(resolve(root, key))).type === 'module')
+      filesInModulePackages.add(key);
+  }
+
+  const bundled = withRuntimeDefaults(build.code, keys, filesInModulePackages);
+
+  if (bundled === undefined)
     return yield* new LocalError(
       'metric_infrastructure_failed',
       `Bun ${bun.version} bundles CommonJS packages in a way that this version of Tasdiq does not know, so a metric could score differently in the cloud.`,
@@ -97,6 +112,7 @@ const buildMetric = Effect.fn('buildMetric')(function* (
       },
     );
 
+  const code = withPortablePaths(bundled, modules);
   const files = [...modules.values()];
 
   const metricBuild: MetricBuild = {
@@ -112,11 +128,7 @@ const buildMetric = Effect.fn('buildMetric')(function* (
       ),
     ),
     packages: uniqueSorted(
-      [...modules].flatMap(([key, file]) =>
-        file.package !== undefined && (build.bytesInOutput.get(key) ?? 0) > 0
-          ? [file.package.name]
-          : [],
-      ),
+      files.flatMap((file) => (file.package === undefined ? [] : [file.package.name])),
     ),
     parts: measureParts(build, modules),
   };

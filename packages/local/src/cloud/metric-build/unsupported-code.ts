@@ -1,6 +1,15 @@
 import { isBuiltin } from 'node:module';
-import { listStaticImports, maskLiterals } from '@tasdiq/core';
+import { listStaticImports } from '@tasdiq/core';
 import type { BunMetafile } from './bun-build.js';
+import { findMissingBunMembers } from './bun-members.js';
+import {
+  alternatives,
+  isInTry,
+  maskCode,
+  stringArguments,
+  stringsAfter,
+  type MaskedCode,
+} from './masked-code.js';
 
 /** Built-in modules of the cloud's metric runtime, without their `node:` prefix. */
 const cloudBuiltins = new Set([
@@ -27,57 +36,16 @@ const cloudBuiltins = new Set([
   'util/types',
 ]);
 
-/** Members of `Bun` in the cloud's metric runtime. */
-const cloudBunMembers = new Set([
-  'argv',
-  'env',
-  'file',
-  'inspect',
-  'main',
-  'nanoseconds',
-  'revision',
-  'sleep',
-  'sleepSync',
-  'stderr',
-  'stdin',
-  'stdout',
-  'version',
-  'write',
-]);
-
-/** Source text, and the same text with everything blanked that is not code. */
-type Code = { text: string; mask: string };
-
 type FileImport = BunMetafile['inputs'][string]['imports'][number];
-
-const readCode = (text: string): Code => ({ text, mask: maskLiterals(text) });
 
 const isCloudBuiltin = (specifier: string): boolean =>
   cloudBuiltins.has(specifier.replace(/^node:/u, ''));
-
-const alternatives = (names: Iterable<string>): string =>
-  [...names].map((name) => name.replaceAll('$', String.raw`\$`)).join('|');
-
-/** Lists the strings that directly follow a pattern in code, such as the name after `from`. */
-const stringsAfter = ({ text, mask }: Code, pattern: string, closing = ''): string[] =>
-  [
-    ...mask.matchAll(
-      new RegExp(
-        String.raw`(?:${pattern})\s*(?<quote>["'\x60])(?<text> *)\k<quote>${closing}`,
-        'dgu',
-      ),
-    ),
-  ].map(({ indices }) => text.slice(...indices!.groups!.text!));
-
-/** Lists the names in calls such as `load('name')` that have no other argument. */
-const stringArguments = (code: Code, callee: string): string[] =>
-  stringsAfter(code, String.raw`(?:${callee})\s*\(`, String.raw`\s*,?\s*\)`);
 
 /**
  * Lists what code loads through a `require` that Bun does not follow, because the code makes it with
  * `createRequire` or passes Bun's own to a variable.
  */
-const findHiddenRequires = (code: Code): string[] => {
+const findHiddenRequires = (code: MaskedCode): string[] => {
   const { mask } = code;
   const creators = new Set(['createRequire']);
 
@@ -101,45 +69,18 @@ const findHiddenRequires = (code: Code): string[] => {
       : String.raw`${created}|(?<![\w$.])(?:${alternatives(variables)})`;
 
   return [
-    // Nothing puts these files in the cloud, so any name counts.
-    ...stringArguments(code, loaders),
+    // Nothing puts these files in the cloud, so any name counts, unless the code handles a failure.
+    ...stringArguments(code, loaders).filter(
+      ({ index, value }) => isBuiltin(value) || !isInTry(code, index),
+    ),
     // Other functions can have such a name, so only the name of a built-in counts. A call of
     // `process.getBuiltinModule` does not count, because packages use it to ask what is there.
-    ...stringArguments(code, 'require').filter((specifier) => isBuiltin(specifier)),
-  ];
-};
-
-/**
- * Lists the members of `Bun` that code calls although the cloud does not have them. Code that first
- * looks whether a member exists has another way, so that member does not count.
- */
-const findMissingBunMembers = ({ text, mask }: Code): string[] => {
-  const used = [...mask.matchAll(/(?<![\w$.])(?:globalThis\.)?Bun\.([\w$]+)\s*[(.`]/gu)].map(
-    ([, name]) => name!,
-  );
-
-  const imported = [...mask.matchAll(/\bimport\s*\{([^{}]*)\}\s*from\s*(["'])( {3})\2/dgu)].flatMap(
-    ({ 1: names, indices }) =>
-      text.slice(...indices![3]!) === 'bun'
-        ? names!.split(',').map((name) => name.trim().split(/\s+/u))
-        : [],
-  );
-
-  return [
-    ...used.filter((name) => {
-      const member = String.raw`\bBun\.${alternatives([name])}(?![\w$])`;
-
-      return !new RegExp(
-        String.raw`typeof\s+(?:globalThis\.)?${member}|${member}\s*(?:\?|&&|\|\||[!=]==?|\))`,
-        'u',
-      ).test(mask);
-    }),
-    ...imported.flatMap(([name = '']) => (name === '' || name === 'type' ? [] : [name])),
-  ].filter((name) => !cloudBunMembers.has(name));
+    ...stringArguments(code, 'require').filter(({ value }) => isBuiltin(value)),
+  ].map(({ value }) => value);
 };
 
 /** Lists what the cloud runtime lacks, whether or not Bun bundled the code. */
-const findMissingFeatures = (code: Code): string[] => [
+const findMissingFeatures = (code: MaskedCode): string[] => [
   ...findHiddenRequires(code).flatMap((specifier) => {
     if (isCloudBuiltin(specifier)) return [];
 
@@ -164,8 +105,11 @@ const importForms = new Map([
  * Reports whether an import that Bun listed is still in the code. Bun also lists the imports that
  * tree shaking removed, and a missing optional package that it replaced with an error.
  */
-const isLeft = ({ path, kind, external }: FileImport, code: Code): boolean => {
-  const names = stringsAfter(code, importForms.get(kind) ?? [...importForms.values()].join('|'));
+const isLeft = ({ path, kind, external }: FileImport, code: MaskedCode): boolean => {
+  const names = stringsAfter(
+    code,
+    importForms.get(kind) ?? [...importForms.values()].join('|'),
+  ).map(({ value }) => value);
 
   // Bun writes the absolute path of a file that `require.resolve` found.
   return kind === 'require-resolve' && external !== true ? names.length > 0 : names.includes(path);
@@ -179,8 +123,9 @@ const explainImport = ({ path: specifier, kind, external }: FileImport): string 
 
   if (kind === 'dynamic-import') {
     // Bun accepts a missing package only when the code handles its absence, as it does locally.
-    if (!isBuiltin(specifier) && /^[@\w]/u.test(specifier) && !specifier.includes(':'))
-      return undefined;
+    const isPackage = /^[@\w]/u.test(specifier) && !specifier.includes(':');
+
+    if (isPackage && !isBuiltin(specifier) && !isCloudBuiltin(specifier)) return undefined;
 
     return `uses import() for ${specifier}, which works only for modules that Bun can bundle`;
   }
@@ -194,7 +139,7 @@ const explainImport = ({ path: specifier, kind, external }: FileImport): string 
 
 /** Lists why the code of one bundled file cannot run in the cloud. */
 const findUnsupportedInModule = (imports: readonly FileImport[], text: string): string[] => {
-  const code = readCode(text);
+  const code = maskCode(text);
 
   return [
     ...new Set([
@@ -214,7 +159,7 @@ const findUnsupportedInScript = (source: string): string[] => [
         ? []
         : [`imports ${specifier}, which the cloud runtime does not have`],
     ),
-    ...findMissingFeatures(readCode(source)),
+    ...findMissingFeatures(maskCode(source)),
   ]),
 ];
 

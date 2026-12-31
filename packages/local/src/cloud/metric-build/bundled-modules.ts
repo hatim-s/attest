@@ -12,7 +12,10 @@ import { MetricBuildError } from './metric-build-error.js';
 /** The only project folder whose files a metric can import and push can upload. */
 const CODE_FOLDER = 'tasdiq/metrics/code/';
 
-const packageManifestSchema = stripStruct({ name: Schema.optional(Schema.String) });
+const packageManifestSchema = stripStruct({
+  name: Schema.optional(Schema.String),
+  type: Schema.optional(Schema.String),
+});
 
 /** A package that a metric imports by name. `root` is its real folder, which may be a shared store. */
 type InstalledPackage = { name: string; root: string };
@@ -43,17 +46,19 @@ const isLinkedPackage = ({ root }: InstalledPackage): boolean =>
 const isInPackage = ({ root }: InstalledPackage, target: string): boolean =>
   isProjectPath(root, target) && !relative(root, target).includes('node_modules/');
 
+/** The hidden folders where Bun, npm, pnpm and Yarn keep installed packages, or a versioned entry. */
+const packageStore =
+  /(?:^|\/)\.(?:bun|pnpm|pnpm-store|store)\/|\/pnpm\/store\/|@\d[^/]*\/node_modules\//u;
+
 /**
  * Reports whether a package's real folder is hidden, going by its path from the project. A project
- * can itself be in a hidden folder, so the absolute path says nothing. Package managers keep their
- * stores in hidden folders, but only below `node_modules` or outside the project.
+ * can itself be in a hidden folder, so the absolute path says nothing.
  */
 const isHiddenPackage = (projectRoot: string, { root }: InstalledPackage): boolean => {
   const path = relative(projectRoot, root);
-  const [beforeStore = ''] = path.split(/(?:^|\/)node_modules\//u);
-  const isInStore = packageNameInPath(`${path}/`) !== undefined && path.startsWith('../');
+  const [beforePackages = ''] = path.split(/(?:^|\/)node_modules\//u);
 
-  return !isInStore && /(?:^|\/)\.(?!\.?(?:\/|$))/u.test(beforeStore);
+  return /(?:^|\/)\.(?!\.?(?:\/|$))/u.test(beforePackages) && !packageStore.test(path);
 };
 
 /**
@@ -102,24 +107,24 @@ const refuseProjectFile = (script: string, path: string): MetricBuildError => {
   );
 };
 
-/** Reads the name of the package around a file, for a package in a source folder. */
-const readPackageName = Effect.fn('readPackageName')(function* (file: string) {
-  for (let folder = dirname(file); folder !== dirname(folder); folder = dirname(folder)) {
+/** Reads the `package.json` that applies to a file, which is the nearest one above it. */
+const readNearestManifest = Effect.fn('readNearestManifest')(function* (file: string) {
+  for (let folder = dirname(file); ; folder = dirname(folder)) {
     const manifest = join(folder, 'package.json');
 
     const text = yield* anchoredCall('readFile', manifest, () => readFile(manifest, 'utf8')).pipe(
       Effect.orElseSucceed(() => undefined),
     );
 
-    if (text === undefined) continue;
+    if (text !== undefined) {
+      // BOUNDARY: Only two fields are read from another package's manifest, through its schema.
+      return yield* Effect.try(() =>
+        parseWithSchemaSync(packageManifestSchema, JSON.parse(text)),
+      ).pipe(Effect.orElseSucceed(() => ({ name: undefined, type: undefined })));
+    }
 
-    // BOUNDARY: Only the name is read from another package's manifest, through its schema.
-    return yield* Effect.try(
-      () => parseWithSchemaSync(packageManifestSchema, JSON.parse(text)).name,
-    ).pipe(Effect.orElseSucceed(() => undefined));
+    if (folder === dirname(folder)) return { name: undefined, type: undefined };
   }
-
-  return undefined;
 });
 
 /**
@@ -175,7 +180,7 @@ const createPackageFinder = (projectRoot: string) => {
     const known = [...found.values()].find((candidate) => isInPackage(candidate, target));
 
     if (known !== undefined) return known;
-    const name = packageNameInPath(key) ?? (yield* readPackageName(target));
+    const name = packageNameInPath(key) ?? (yield* readNearestManifest(target)).name;
 
     if (name === undefined) return undefined;
 
@@ -188,7 +193,7 @@ const createPackageFinder = (projectRoot: string) => {
     return undefined;
   });
 
-  return findOwner;
+  return { findOwner, importPackage };
 };
 
 /**
@@ -201,7 +206,7 @@ const resolveBundledModules = Effect.fn('resolveBundledModules')(function* (
   script: string,
   inputs: BunMetafile['inputs'],
 ) {
-  const findOwner = createPackageFinder(root);
+  const { findOwner, importPackage } = createPackageFinder(root);
   const modules = new Map<string, BundledModule>([[script, { path: script }]]);
 
   /** Returns the entry for a file, or the reason why it cannot be in the build. */
@@ -223,6 +228,20 @@ const resolveBundledModules = Effect.fn('resolveBundledModules')(function* (
 
     return { path: key };
   };
+
+  /** Refuses a package that only an alias leads to, because its settings are not uploaded. */
+  const refuseAlias = Effect.fn('refuseAlias')(function* (importerKey: string, specifier: string) {
+    const name = packageNameOf(specifier);
+
+    if (specifier.startsWith('.') || specifier === '') return undefined;
+
+    if (name !== undefined && (yield* importPackage(dirname(resolve(root, importerKey)), name)))
+      return undefined;
+
+    return new MetricBuildError(script, `${importerKey} imports the alias ${specifier}.`, {
+      hint: 'Import the package by its own name. The settings that define an alias are not uploaded, so the metric would not work after a pull.',
+    });
+  });
 
   /** Refuses an import of a project file that would not find the file after a pull. */
   const refuseImport = (importerKey: string, key: string, specifier: string) => {
@@ -270,12 +289,13 @@ const resolveBundledModules = Effect.fn('resolveBundledModules')(function* (
         }
 
         // The same file can be imported in several ways, and each one must work after a pull.
-        if (importer.package !== undefined || modules.get(key)!.package !== undefined) continue;
+        if (importer.package !== undefined || original === undefined || key.startsWith('dataurl:'))
+          continue;
 
         const refusal =
-          original === undefined || key.startsWith('dataurl:')
-            ? undefined
-            : refuseImport(importerKey, key, original);
+          modules.get(key)!.package === undefined
+            ? refuseImport(importerKey, key, original)
+            : yield* refuseAlias(importerKey, original);
 
         if (refusal !== undefined) return yield* refusal;
       }
@@ -285,4 +305,10 @@ const resolveBundledModules = Effect.fn('resolveBundledModules')(function* (
   return modules;
 });
 
-export { isLinkedPackage, packageNameInPath, resolveBundledModules, type BundledModule };
+export {
+  isLinkedPackage,
+  packageNameInPath,
+  readNearestManifest,
+  resolveBundledModules,
+  type BundledModule,
+};

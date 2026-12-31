@@ -142,7 +142,7 @@ describe('what a metric can import', () => {
     });
 
     expect(result.code).toContain('inner-value');
-    expect(result.packages).toEqual(['inner']);
+    expect(result.packages).toEqual(['inner', 'outer']);
   });
 });
 
@@ -201,6 +201,46 @@ describe('the same verdict as bun file.ts', () => {
       packageFiles('graded', 'module.exports = { default: 0 };'),
       '{"default":0}',
     ],
+    [
+      'a whole compiled file in a package of ES modules',
+      {
+        ...packageFiles('graded', '', { type: 'module', exports: './index.cjs' }),
+        'node_modules/graded/index.cjs': `${compiled} exports.default = 1;`,
+      },
+      '{"default":1}',
+    ],
+    [
+      'the default export of a compiled file that a nested package.json marks as CommonJS',
+      {
+        ...packageFiles('graded', '', { type: 'module', exports: './cjs/index.js' }),
+        'node_modules/graded/cjs/package.json': '{ "type": "commonjs" }',
+        'node_modules/graded/cjs/index.js': `${compiled} exports.default = 1;`,
+      },
+      '1',
+    ],
+    [
+      'the default export of a compiled package in a project of ES modules',
+      {
+        'package.json': '{ "name": "bot", "type": "module" }',
+        ...packageFiles('graded', `${compiled} exports.default = 1;`),
+      },
+      '1',
+    ],
+    [
+      'the helper that another bundler put into a package',
+      {
+        ...packageFiles(
+          'graded',
+          `var __defProp = Object.defineProperty;
+           var __toESM = (mod, isNodeMode, target) => (target = {}, isNodeMode || !mod || !mod.__esModule ? __defProp(target, 'default', { value: mod, enumerable: true }) : target);
+           var library = { __esModule: true, default: 0, whole: 1 };
+           export default __toESM(library, 1).default.whole;
+           export const text = '__toESM(';`,
+          { type: 'module' },
+        ),
+      },
+      '1',
+    ],
   ])('uses %s', async (_name, files, expected) => {
     const root = await createFolder({
       [SCRIPT]: "import value from 'graded'; console.log(JSON.stringify(value));",
@@ -215,6 +255,50 @@ describe('the same verdict as bun file.ts', () => {
 
     expect(local).toBe(expected);
     expect(built).toBe(local);
+  });
+});
+
+describe('the same compiler options as bun file.ts', () => {
+  const field =
+    'class A { x = 1 } class B extends A { x; } export const x = String((new B() as any).x);';
+
+  const settings = '{ "compilerOptions": { "useDefineForClassFields": false } }';
+
+  it.each([
+    ['uses the tsconfig.json of the project', 'bot/tsconfig.json', '1 1'],
+    ['ignores the one above the project', 'tsconfig.json', 'undefined undefined'],
+    [
+      'ignores one next to the metric',
+      'bot/tasdiq/metrics/code/tsconfig.json',
+      'undefined undefined',
+    ],
+  ])('%s', async (_name, path, expected) => {
+    const parent = await createFolder({
+      [`bot/${SCRIPT}`]: `${field} import { x as y } from './lib/b.ts'; console.log(x, y);`,
+      'bot/tasdiq/metrics/code/lib/b.ts': field,
+      [path]: settings,
+    });
+
+    const root = join(parent, 'bot');
+    await writeFiles(root, { 'built.js': (await build(root)).code });
+
+    for (const file of [SCRIPT, 'built.js'])
+      expect(execFileSync('bun', [file], { cwd: root, encoding: 'utf8' })).toBe(`${expected}\n`);
+  });
+
+  it('still finds what a linked package imports through its own alias', async () => {
+    const parent = await createFolder({
+      [`bot/${SCRIPT}`]: "import { value } from 'shared'; console.log(value);",
+      'shared/package.json': '{ "name": "shared", "main": "src/index.ts" }',
+      'shared/tsconfig.json': '{ "compilerOptions": { "paths": { "~/*": ["./src/*"] } } }',
+      'shared/src/index.ts': "export { value } from '~/value.ts';",
+      'shared/src/value.ts': "export const value = 'through-alias';",
+    });
+
+    await mkdir(join(parent, 'bot/node_modules'));
+    await symlink('../../shared', join(parent, 'bot/node_modules/shared'));
+
+    expect((await build(join(parent, 'bot'))).code).toContain('through-alias');
   });
 });
 
@@ -321,6 +405,7 @@ describe('secrets', () => {
     ['.tasdiq/shared', '.tasdiq/shared/index.js as node_modules/measure/index.js'],
     ['../.private/shared', '../.private/shared/index.js as node_modules/measure/index.js'],
     ['.tasdiq/node_modules/measure', '.tasdiq/node_modules/measure/index.js as'],
+    ['../.private/node_modules/measure', '../.private/node_modules/measure/index.js as'],
   ])('refuses a package that is linked from the hidden folder %s', async (folder, message) => {
     // The project is in a hidden folder too, as a worktree can be. That must not matter.
     const parent = await createFolder({
@@ -339,22 +424,26 @@ describe('secrets', () => {
     await expect(build(root)).rejects.toThrow(`It imports the hidden file ${message}`);
   });
 
-  it.each(['shared', '../shared', 'node_modules/.pnpm/measure@1/node_modules/measure'])(
-    'allows a package linked from %s when the project is in a hidden folder',
-    async (folder) => {
-      const parent = await createFolder({
-        [`.worktrees/bot/${SCRIPT}`]: "import value from 'measure'; console.log(value);",
-      });
+  it.each([
+    'shared',
+    '../shared',
+    'node_modules/.pnpm/measure@1/node_modules/measure',
+    // Bun's shared store, for a project in the home folder and for one below it.
+    '.bun/install/cache/links/measure@1.0.0-abc/node_modules/measure',
+    '../.bun/install/cache/links/measure@1.0.0-abc/node_modules/measure',
+  ])('allows a package linked from %s when the project is in a hidden folder', async (folder) => {
+    const parent = await createFolder({
+      [`.worktrees/bot/${SCRIPT}`]: "import value from 'measure'; console.log(value);",
+    });
 
-      const root = join(parent, '.worktrees/bot');
-      const files = { 'package.json': '{ "name": "measure" }', 'index.js': 'module.exports = 1;' };
-      await writeFiles(join(root, folder), files);
-      await mkdir(join(root, 'node_modules'), { recursive: true });
-      await symlink(join(root, folder), join(root, 'node_modules/measure'));
+    const root = join(parent, '.worktrees/bot');
+    const files = { 'package.json': '{ "name": "measure" }', 'index.js': 'module.exports = 1;' };
+    await writeFiles(join(root, folder), files);
+    await mkdir(join(root, 'node_modules'), { recursive: true });
+    await symlink(join(root, folder), join(root, 'node_modules/measure'));
 
-      expect((await build(root)).packages).toEqual(['measure']);
-    },
-  );
+    expect((await build(root)).packages).toEqual(['measure']);
+  });
 
   it('refuses a workspace package that reaches outside its folder', async () => {
     const parent = await createFolder({
@@ -462,6 +551,12 @@ describe('metrics that cannot run in the cloud', () => {
       'imports node:vm',
     ],
     [
+      'a dynamic import of bun',
+      "export default await import('bun');",
+      { type: 'module' },
+      'uses import() for bun',
+    ],
+    [
       'a file that it loads at run time',
       "import { createRequire } from 'node:module'; export default createRequire(import.meta.url)('./package.json');",
       { type: 'module' },
@@ -505,6 +600,12 @@ describe('metrics that cannot run in the cloud', () => {
 
   it.each([
     ["import { hash } from 'bun'; export default hash;", 'Bun.hash'],
+    ["import * as bun from 'bun'; export default bun.hash('a');", 'Bun.hash'],
+    ["import bun from 'bun'; export default bun.hash('a');", 'Bun.hash'],
+    ['const { version, hash: digest } = Bun; export default digest(version);', 'Bun.hash'],
+    ["const bun = Bun; export default bun.hash('a');", 'Bun.hash'],
+    ["export default Bun['hash']('a');", 'Bun.hash'],
+    ["export default ['a'].map(Bun.hash);", 'Bun.hash'],
     ["export default Bun.password.hash('a');", 'Bun.password'],
     ['export default new Bun.CryptoHasher(`md5`);', 'Bun.CryptoHasher'],
   ])('names the package that needs a missing part of Bun in %s', async (source, member) => {
@@ -522,8 +623,10 @@ describe('metrics that cannot run in the cloud', () => {
         'careful',
         `const help = "require('node:net')"; const usage = \`Bun.hash(1), require("node:vm")\`;
          // import 'node:http'; Bun.serve({})
+         let parser; try { const load = require; parser = load('not-bundled'); } catch { parser = 1; }
+         const local = { Bun: { hash: 1 } }; const digest = Bun.hash ? Bun.hash('a') : local.Bun.hash;
          const width = typeof Bun.stringWidth === 'function' ? Bun.stringWidth('a') : 1;
-         export default [help, usage, width, /require('tty')/.source, Bun.version.length > 0];`,
+         export default [parser, digest, help, usage, width, /require('tty')/.source, Bun.version.length > 0];`,
         { type: 'module' },
       ),
     });
@@ -625,6 +728,41 @@ describe('metrics that cannot run in the cloud', () => {
         ),
       }),
     ).rejects.toThrow(`imports tasdiq/metrics/code/lib/a.ts as ${alias}`);
+  });
+
+  it.each([
+    ['#nice', { 'package.json': { name: 'bot', imports: { '#nice': 'real' } } }],
+    [
+      'nice',
+      {
+        'tsconfig.json': { compilerOptions: { paths: { nice: ['./node_modules/real/index.js'] } } },
+      },
+    ],
+  ])(
+    'refuses the alias %s for a package, which pull could not restore',
+    async (alias, settings) => {
+      await expect(
+        buildScript(`import value from '${alias}'; console.log(value);`, {
+          ...packageFiles('real', 'module.exports = 1;'),
+          ...Object.fromEntries(
+            Object.entries(settings).map(([path, value]) => [path, JSON.stringify(value)]),
+          ),
+        }),
+      ).rejects.toThrow(`score.ts imports the alias ${alias}.`);
+    },
+  );
+
+  it('names a package that adds only the value of an enum', async () => {
+    const { code, packages } = await buildScript(
+      "import { Level } from 'levels'; console.log(Level.High);",
+      {
+        ...packageFiles('levels', '', { type: 'module', main: 'index.ts' }),
+        'node_modules/levels/index.ts': "export enum Level { High = 'enum-text' }",
+      },
+    );
+
+    expect(code).toContain('enum-text');
+    expect(packages).toEqual(['levels']);
   });
 
   it('refuses a second import of a file that only a link or an alias leads to', async () => {

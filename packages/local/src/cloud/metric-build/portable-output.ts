@@ -3,11 +3,15 @@ import type { BundledModule } from './bundled-modules.js';
 /** Matches the comment that Bun puts above the code of each file. */
 const modulePathComment = /^\/\/ (.+)$/gmu;
 
-/**
- * Splits a build into the code of each file, by the comments that Bun puts above it. A file can have
- * several parts. Bun's own helper functions come before the first comment and are left out.
- */
-const splitByModule = (code: string, keys: ReadonlySet<string>): Map<string, string> => {
+type SplitBuild = {
+  /** Bun's own helper functions, which come before the first comment. */
+  helpers: string;
+  /** The code of each file. Bun can split a file into several parts, which are joined here. */
+  parts: Map<string, string>;
+};
+
+/** Splits a build into Bun's helpers and the code of each file, by the comment above each part. */
+const splitByModule = (code: string, keys: ReadonlySet<string>): SplitBuild => {
   const parts = new Map<string, string>();
 
   const comments = [...code.matchAll(modulePathComment)].filter(([, key]) => keys.has(key!));
@@ -17,7 +21,7 @@ const splitByModule = (code: string, keys: ReadonlySet<string>): Map<string, str
     parts.set(key!, (parts.get(key!) ?? '') + part);
   }
 
-  return parts;
+  return { helpers: code.slice(0, comments[0]?.index), parts };
 };
 
 /**
@@ -30,27 +34,6 @@ const withPortablePaths = (code: string, modules: ReadonlyMap<string, BundledMod
 
     return path === undefined ? comment : `// ${path}`;
   });
-
-/**
- * The part of Bun's `__toESM` helper that picks the default import of a CommonJS package. Bun 1.4.1
- * added the last condition.
- */
-const bundledDefault =
-  /\bisNodeMode \|\| !mod \|\| !mod\.__esModule(?: \|\| !__hasOwnProp\.call\(mod, "default"\))? \?/u;
-
-const RUNTIME_DEFAULT = '!mod || !mod.__esModule || !("default" in mod) ?';
-
-/**
- * Gives `import x from` a CommonJS package the value that `bun file.ts` gives it. A compiled package
- * marks its exports with `__esModule`, and Bun then uses its `default`. Bun's bundler always takes
- * the whole module instead and has no option for it, so a metric could score differently in the
- * cloud. Returns nothing when this version of Bun writes the helper in another way.
- */
-const withRuntimeDefaults = (code: string): string | undefined => {
-  if (bundledDefault.test(code)) return code.replace(bundledDefault, RUNTIME_DEFAULT);
-
-  return /\b__toESM\(/u.test(code) ? undefined : code;
-};
 
 /** Returns the first of these folders whose absolute path is in the code. */
 const findFolderPath = (code: string, folders: Iterable<string>): string | undefined => {
@@ -73,4 +56,4 @@ const findFolderPath = (code: string, folders: Iterable<string>): string | undef
   return undefined;
 };
 
-export { findFolderPath, splitByModule, withPortablePaths, withRuntimeDefaults };
+export { findFolderPath, splitByModule, withPortablePaths };
