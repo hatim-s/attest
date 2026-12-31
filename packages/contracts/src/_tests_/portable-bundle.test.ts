@@ -476,6 +476,27 @@ describe('portable bundle limits and credentials', () => {
     expect(compileGeneratedSchema('project-bundle.json')(candidate)).toBe(true);
   });
 
+  it('counts metric builds toward the byte limits but not the file count', () => {
+    const parse = (files: Record<string, string>, metricBuilds: Record<string, string>) =>
+      parseWithSchema(portableProjectBundleSchema, {
+        ...emptyBundle,
+        files,
+        metric_builds: metricBuilds,
+      });
+
+    expect(parse(filesOf(100, ''), filesOf(1, 'run()')).ok).toBe(true);
+
+    const oversized = parse({}, filesOf(1, 'a'.repeat(1_048_577)));
+    const total = parse(filesOf(3, 'a'.repeat(900_000)), filesOf(3, 'a'.repeat(900_000)));
+
+    expect(oversized.ok || oversized.error.issues).toContainEqual(
+      expect.objectContaining({ path: ['metric_builds', 'tasdiq/metrics/code/file-0.ts'] }),
+    );
+    expect(total.ok || total.error.issues).toContainEqual(
+      expect.objectContaining({ message: 'bundle files must total at most 5 MiB' }),
+    );
+  });
+
   it('leaves serialized escaping limits to the upload request owner', () => {
     expect(
       parseWithSchema(portableProjectBundleSchema, {

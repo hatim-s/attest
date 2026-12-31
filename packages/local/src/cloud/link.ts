@@ -16,15 +16,23 @@ import { withProjectLock } from '../project/transaction/project-lock.js';
 import type { CloudClient } from './client.js';
 import { linkedProjectSchema } from './protocol.js';
 
+const hashesSchema = Schema.Record(
+  Schema.String,
+  Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+);
+
 const cloudLinkSchema = Schema.Struct({
   schema: Schema.Literal('tasdiq.cloud-link.v1'),
   base_url: Schema.String.check(Schema.makeFilter((value) => URL.canParse(value))),
   project_id: Schema.String.check(Schema.isMinLength(1)),
   revision_id: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
-  file_hashes: Schema.Record(
-    Schema.String,
-    Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
-  ),
+  /** Hashes of the authored files. Pull may overwrite a file that still has its hash. */
+  file_hashes: hashesSchema,
+  /**
+   * Hashes of the metric builds, by script. They change with a package too, so push knows that it
+   * uploads something new when no authored file changed. Absent when no metric has a build.
+   */
+  build_hashes: Schema.optional(hashesSchema),
 });
 
 type CloudLink = typeof cloudLinkSchema.Type;

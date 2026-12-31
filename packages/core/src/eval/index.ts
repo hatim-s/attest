@@ -12,7 +12,9 @@ export {
   type ProjectContentHashes,
 } from './resolution-project.js';
 
-export { resolvePortableProject } from './portable-project.js';
+export { isMetricImportPath, resolvePortableProject } from './portable-project.js';
+
+export { needsMetricBuild } from './portable-metric-source.js';
 
 export {
   datasetMetadataForHash,

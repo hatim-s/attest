@@ -256,10 +256,13 @@ const registerCloudCommands = ({
     );
   command(
     'push',
-    'Upload an immutable revision. Project definitions and datasets persist until deleted.',
+    'Upload an immutable revision, and bundle the metrics that import helpers or packages. Project definitions and datasets persist until deleted.',
     { example: 'tasdiq cloud push --confirm-no-secrets' },
   )
-    .option('--confirm-no-secrets', 'confirm that the project files contain no secrets')
+    .option(
+      '--confirm-no-secrets',
+      'confirm that the project files and metric builds contain no secrets',
+    )
     .action(
       action('push', (options: PushOptions) =>
         Effect.flatMap(projectContext(options), (context) =>

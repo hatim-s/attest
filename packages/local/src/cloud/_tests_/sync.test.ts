@@ -33,7 +33,8 @@ import {
 
 import { publishPreparedTransaction } from '../../project/transaction/transactional-writer.js';
 import { readCloudLink, serializeCloudLink, writeCloudLink, type CloudLink } from '../link.js';
-import { createCloudBundle, planPullChanges, pushCloudProject, pullCloudProject } from '../sync.js';
+import { createCloudBundle } from '../cloud-bundle.js';
+import { planPullChanges, pushCloudProject, pullCloudProject } from '../sync.js';
 
 const directories: string[] = [];
 
@@ -191,7 +192,7 @@ describe('cloud revision synchronization', () => {
     );
 
     const project = await Effect.runPromiseExit(loadProject({ project: root })).then(valueFromExit);
-    const bundle = await Effect.runPromiseExit(createCloudBundle(project)).then(valueFromExit);
+    const { bundle } = await Effect.runPromiseExit(createCloudBundle(project)).then(valueFromExit);
     expect(bundle.files[script]).toBe(contents);
   });
 

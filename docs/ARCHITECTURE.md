@@ -107,10 +107,30 @@ persists a revision. Paths are limited to the canonical `tasdiq.project.json` an
 extra source files belong under `tasdiq/metrics/code/`. Bundles allow at most 100 files, 1 MiB per
 file and 5 MiB total. Credential-bearing HTTP fields require environment secret references.
 Arbitrary dataset text and source code are user content; these checks do not detect embedded
-secrets in arbitrary strings. Static source checks reject direct third-party and relative imports. TypeScript accepts node-prefixed
+secrets in arbitrary strings. A metric script without a build must be self-contained: TypeScript accepts node-prefixed
 built-ins and bun; Python accepts the documented safe standard-library subset in
 `portable-metric-source.ts`. These checks are a convenience preflight. They do not prove dependency closure and are not a security boundary. Sandbox isolation and runtime import errors remain authoritative. Hosts must return actionable metric errors for missing dependencies.
+Hosts apply these checks to stored revisions, so they must keep accepting what they accept today.
 Cloud capability validation must reject unsupported execution hooks before accepting a run.
+
+`metric_builds` holds bundled JavaScript for the TypeScript scripts that import helpers or packages, keyed by
+the script's path in `files`. A host runs `metric_builds[path] ?? files[path]`, and must not transpile a build
+as TypeScript. A build is ES module JavaScript and can call `createRequire` from `node:module` for built-ins.
+The field is absent when no script needs a build, so those bundles keep their content hash. Builds count toward
+the 1 MiB and 5 MiB limits, not toward the 100 files. A bundle with builds can also carry the `.ts`, `.js`,
+`.mjs`, `.json` and `.txt` files that they import from `tasdiq/metrics/code/`, so that pull restores them.
+Core checks which script a build belongs to. It does not check the text of a build, because library code
+legitimately has words such as `Function(` and `require(`.
+
+Local creates builds in `cloud/metric-build/` during push, with the `bun build` of the installed Bun. The CLI
+has no bundler dependency. Bun's metafile, not the output text, says which files are in a build. Each one must
+be the project's metric code or lie in a package that a `node_modules` folder makes importable by name; the link
+decides, because package managers keep packages in shared stores and workspaces keep them in source folders. A
+link to a folder that contains the project does not count as a package, and hidden files and folders are refused
+in packages too. Bun gets an empty environment, no
+`bunfig.toml` and no macros. Local then rewrites the path comments, which differ between package managers, and
+refuses output that still has the project root, the home folder or the folder of a bundled package. The project
+link stores a hash of each build, so an updated package needs a new confirmation.
 
 Core owns pure `resolveEvalRun`, dataset expansion, metric overrides, and canonical project
 hashing. Local supplies loaded resources and maps domain errors into its application errors.
