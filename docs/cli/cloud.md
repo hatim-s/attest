@@ -168,8 +168,8 @@ If a metric depends on one of these, compare a cloud run with a local one before
 - A part of `Bun` that the cloud does not have. It has `argv`, `env`, `file`, `inspect`, `main`, `nanoseconds`,
   `revision`, `sleep`, `sleepSync`, `stderr`, `stdin`, `stdout`, `version` and `write`.
 - An `import()` or `require()` whose module is known only at run time, or an `import()` of a built-in module.
-- A package that another package loads in a way that Bun cannot follow. `js-yaml` 3, and so `gray-matter`, loads
-  `esprima` like that. Use `js-yaml` 4 or `yaml`.
+- A package or file that is loaded in a way that Bun cannot follow, also inside `try`. `js-yaml` 3, and so
+  `gray-matter`, loads `esprima` like that. Use `js-yaml` 4 or `yaml`.
 - More than 1 MiB of code for one metric. The error names the largest parts.
 
 This also applies to a call that your metric never reaches. For example, `papaparse` can read Node streams, so
