@@ -772,38 +772,87 @@ describe('metrics that cannot run in the cloud', () => {
     expect(code).toContain('("./b")');
   });
 
-  it('refuses a guarded load of a file, or in code of the user, that would silently fall back', async () => {
+  describe('a load that the code guards with try', () => {
     const guarded = (name: string) =>
       `import { createRequire } from 'node:module'; const load = createRequire(import.meta.url);
        export let score = 0; try { score = load('${name}').word; } catch {}`;
 
-    const files = {
-      [`bot/${SCRIPT}`]: "import { score } from 'loader'; console.log(score);",
-      'loader/package.json': '{ "name": "loader", "main": "index.ts", "type": "module" }',
-      'loader/weights.json': '{ "word": 3 }',
+    const script = "import { score } from 'loader'; console.log(score);";
+
+    /** Builds a metric whose package is installed, or linked from a folder next to the project. */
+    const buildLoader = async (name: string, isLinked: boolean) => {
+      const folder = isLinked ? 'loader' : 'bot/node_modules/loader';
+
+      const parent = await createFolder({
+        [`bot/${SCRIPT}`]: script,
+        [`${folder}/package.json`]: JSON.stringify({
+          name: 'loader',
+          type: 'module',
+          exports: { '.': './index.js', './weights.json': './weights.json' },
+          imports: { '#weights': './weights.json' },
+        }),
+        [`${folder}/index.js`]: guarded(name),
+        [`${folder}/weights.json`]: '{ "word": 3 }',
+        // Found from the installed package and from the linked one.
+        'node_modules/weights/package.json': '{ "name": "weights", "main": "index.json" }',
+        'node_modules/weights/index.json': '{ "word": 3 }',
+      });
+
+      if (isLinked) {
+        await mkdir(join(parent, 'bot/node_modules'));
+        await symlink('../../loader', join(parent, 'bot/node_modules/loader'));
+      }
+
+      return { root: join(parent, 'bot'), result: build(join(parent, 'bot')) };
     };
 
-    const linked = async (name: string) => {
-      const parent = await createFolder({ ...files, 'loader/index.ts': guarded(name) });
-      await mkdir(join(parent, 'bot/node_modules'));
-      await symlink('../../loader', join(parent, 'bot/node_modules/loader'));
+    it.each(
+      ['weights', './weights.json', '#weights', 'loader/weights.json', 'bun:sqlite'].flatMap(
+        (name) => [[name, 'installed', false] as const, [name, 'linked', true] as const],
+      ),
+    )('refuses %s in an %s package, because it is there', async (name, _kind, isLinked) => {
+      const { result } = await buildLoader(name, isLinked);
 
-      return build(join(parent, 'bot'));
-    };
+      await expect(result).rejects.toThrow(`Package loader loads ${name} at run time`);
+    });
 
-    await expect(linked('./weights.json')).rejects.toThrow('Package loader loads ./weights.json');
-    await expect(linked('some-package')).rejects.toThrow('Package loader loads some-package');
-    await expect(
-      buildScript("import { score } from 'loader'; console.log(score);", {
-        ...packageFiles('loader', guarded('./weights.json'), { type: 'module' }),
-        'node_modules/loader/weights.json': '{ "word": 3 }',
-      }),
-    ).rejects.toThrow('Package loader loads ./weights.json');
-    await expect(
-      buildScript(`import './other.ts'; ${guarded('./weights.json')} console.log(score);`, {
+    it.each([
+      ['installed', false],
+      ['linked', true],
+    ])('allows a missing package in an %s package, as on this machine', async (_kind, isLinked) => {
+      const { root, result } = await buildLoader('not-installed', isLinked);
+      await writeFiles(root, { 'built.js': (await result).code });
+
+      for (const file of [SCRIPT, 'built.js'])
+        expect(execFileSync('bun', [file], { cwd: root, encoding: 'utf8' })).toBe('0\n');
+    });
+
+    it('treats the metric itself the same way', async () => {
+      const files = {
         'tasdiq/metrics/code/other.ts': 'export {};',
+        ...packageFiles('weights', 'module.exports = { word: 3 };'),
+      };
+
+      await expect(
+        buildScript(`import './other.ts'; ${guarded('weights')} console.log(score);`, files),
+      ).rejects.toThrow('score.ts loads weights at run time');
+      await expect(
+        buildScript(`import './other.ts'; ${guarded('not-installed')} console.log(score);`, files),
+      ).resolves.toMatchObject({ script: SCRIPT });
+    });
+  });
+
+  it('names the package in which esbuild wrapped a missing built-in', async () => {
+    await expect(
+      buildScript("import value from 'wrapped'; console.log(value);", {
+        ...packageFiles(
+          'wrapped',
+          `var __require = /* @__PURE__ */ ((x) => typeof require !== 'undefined' ? require : x)(function (x) { throw Error(x); });
+           var value = 0; try { value = __require('zlib').constants ? 1 : 0; } catch {} export default value;`,
+          { type: 'module' },
+        ),
       }),
-    ).rejects.toThrow('score.ts loads ./weights.json');
+    ).rejects.toThrow('Package wrapped imports zlib');
   });
 
   it('names the right package when several load modules themselves', async () => {

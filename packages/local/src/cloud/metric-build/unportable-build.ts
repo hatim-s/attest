@@ -1,6 +1,6 @@
-import { basename } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import type { BunBuild } from './bun-build.js';
-import { isLinkedPackage, type BundledModule } from './bundled-modules.js';
+import { canFindPackage, packageNameOf, type BundledModule } from './bundled-modules.js';
 import { MetricBuildError } from './metric-build-error.js';
 import { findFolderPath, readModuleCode, withPortablePaths } from './portable-output.js';
 import {
@@ -13,6 +13,9 @@ const ONE_FILE_HINT =
   'The cloud runs a metric as one JavaScript file. Use a package that is written in JavaScript only.';
 
 const BUILTINS_HINT = `A cloud metric can import these built-in modules: ${[...cloudBuiltins].join(', ')}.`;
+
+/** The project, and every folder of this machine whose name must not reach an upload. */
+type LocalPaths = { root: string; folders: readonly string[] };
 
 /** Starts a sentence about a file: a package by its name, and the project's own file by its path. */
 const nameUser = (module: BundledModule | undefined): string =>
@@ -46,20 +49,22 @@ const refuseLocalCode = (
   script: string,
   { code, inputs, bytesInOutput }: BunBuild,
   modules: ReadonlyMap<string, BundledModule>,
-  folders: readonly string[],
+  { root, folders }: LocalPaths,
 ): MetricBuildError | undefined => {
   const parts = readModuleCode(code, new Set(modules.keys()));
   const reasons: string[] = [];
 
   for (const [key, { imports }] of Object.entries(inputs)) {
     if ((bytesInOutput.get(key) ?? 0) === 0) continue;
-    const owner = modules.get(key)?.package;
 
     // The whole build stands in for a file whose comment is missing.
     for (const reason of findUnsupportedInModule({
       imports,
       text: parts.get(key) ?? code,
-      isInstalled: owner !== undefined && !isLinkedPackage(owner),
+      // A package can also import itself by name.
+      canFind: (specifier) =>
+        packageNameOf(specifier) === modules.get(key)?.package?.name ||
+        canFindPackage(resolve(root, key), specifier),
     }))
       reasons.push(`${nameUser(modules.get(key))} ${reason}.`);
   }
@@ -124,15 +129,21 @@ const refuseUnportableBuild = (
   script: string,
   build: BunBuild,
   modules: ReadonlyMap<string, BundledModule>,
-  folders: readonly string[],
+  paths: LocalPaths,
 ): MetricBuildError | undefined =>
   refuseAsset(script, build, modules) ??
   refuseAddonLoader(script, build, modules) ??
-  refuseLocalCode(script, build, modules, folders);
+  refuseLocalCode(script, build, modules, paths);
 
 /** Returns the first reason why a script that needs no build cannot run in the cloud. */
-const refuseUnportableScript = (script: string, source: string): MetricBuildError | undefined => {
-  const reasons = findUnsupportedInScript(source).map((reason) => `It ${reason}.`);
+const refuseUnportableScript = (
+  root: string,
+  script: string,
+  source: string,
+): MetricBuildError | undefined => {
+  const reasons = findUnsupportedInScript(source, (specifier) =>
+    canFindPackage(join(root, script), specifier),
+  ).map((reason) => `It ${reason}.`);
 
   if (reasons.length === 0) return undefined;
 

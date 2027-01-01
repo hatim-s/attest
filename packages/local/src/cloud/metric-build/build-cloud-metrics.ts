@@ -108,7 +108,7 @@ const buildMetric = Effect.fn('buildMetric')(function* (
     }
   }
 
-  const refusal = refuseUnportableBuild(script, build, modules, folders);
+  const refusal = refuseUnportableBuild(script, build, modules, { root, folders });
 
   if (refusal !== undefined) return yield* refusal;
   const keys = new Set(modules.keys());
