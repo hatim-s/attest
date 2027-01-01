@@ -27,26 +27,4 @@ const stringsAfter = ({ text, mask }: MaskedCode, pattern: string, closing = '')
 const stringArguments = (code: MaskedCode, callee: string): FoundString[] =>
   stringsAfter(code, String.raw`(?:${callee})\s*\(`, String.raw`\s*,?\s*\)`);
 
-/** Reports whether code at an index is inside a `try` block, so a failure there is handled. */
-const isInTry = ({ mask }: MaskedCode, index: number): boolean => {
-  let closed = 0;
-
-  for (let at = index; at >= 0; at--) {
-    if (mask[at] === '}') closed++;
-    else if (mask[at] === '{' && closed > 0) closed--;
-    else if (mask[at] === '{' && /\btry\s*$/u.test(mask.slice(Math.max(0, at - 8), at)))
-      return true;
-  }
-
-  return false;
-};
-
-export {
-  alternatives,
-  isInTry,
-  maskCode,
-  stringArguments,
-  stringsAfter,
-  type FoundString,
-  type MaskedCode,
-};
+export { alternatives, maskCode, stringArguments, stringsAfter, type MaskedCode };

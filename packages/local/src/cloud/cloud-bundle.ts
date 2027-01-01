@@ -131,7 +131,7 @@ const createCloudBundle = Effect.fn('createCloudBundle')(function* (project: Loa
       continue;
     }
 
-    const refusal = refuseUnportableScript(project.root, path, source);
+    const refusal = refuseUnportableScript(path, source);
 
     if (refusal !== undefined) return yield* refusal;
   }

@@ -1,6 +1,5 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { existsSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseWithSchemaSync, stripStruct } from '@tasdiq/contracts';
@@ -38,19 +37,6 @@ const packageNameOf = (specifier: string): string | undefined =>
 /** Returns the innermost package folder named in a path, such as `ajv` in `node_modules/ajv/x.js`. */
 const packageNameInPath = (path: string): string | undefined =>
   /.*(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)\//u.exec(path)?.[1];
-
-/** Reports whether an import of a package from a file finds it in a `node_modules` folder above. */
-const canFindPackage = (file: string, specifier: string): boolean => {
-  const name = packageNameOf(specifier);
-
-  if (name === undefined) return false;
-
-  for (let folder = dirname(file); ; folder = dirname(folder)) {
-    if (existsSync(join(folder, 'node_modules', name))) return true;
-
-    if (folder === dirname(folder)) return false;
-  }
-};
 
 /** Reports whether a package is linked from a source folder instead of installed. */
 const isLinkedPackage = ({ root }: InstalledPackage): boolean =>
@@ -322,10 +308,8 @@ const resolveBundledModules = Effect.fn('resolveBundledModules')(function* (
 });
 
 export {
-  canFindPackage,
   isLinkedPackage,
   packageNameInPath,
-  packageNameOf,
   readNearestManifest,
   resolveBundledModules,
   type BundledModule,

@@ -4,11 +4,9 @@ import type { BunMetafile } from './bun-build.js';
 import { findMissingBunMembers } from './bun-members.js';
 import {
   alternatives,
-  isInTry,
   maskCode,
   stringArguments,
   stringsAfter,
-  type FoundString,
   type MaskedCode,
 } from './masked-code.js';
 
@@ -37,9 +35,6 @@ const cloudBuiltins = new Set([
   'util/types',
 ]);
 
-/** Reports whether an import of this name from the file finds a package on this machine. */
-type FindPackage = (specifier: string) => boolean;
-
 type FileImport = BunMetafile['inputs'][string]['imports'][number];
 
 const isCloudBuiltin = (specifier: string): boolean =>
@@ -49,11 +44,10 @@ const isCloudBuiltin = (specifier: string): boolean =>
  * Lists what code loads through a `require` that Bun does not follow, because the code makes it with
  * `createRequire`, or passes Bun's own to a variable or a function.
  *
- * A load in a `try` block does not count when the package is missing on this machine too, because the
- * code then takes the same way here and in the cloud. If the package is there, only the cloud would
- * take the fallback, without a sign that the score is another one.
+ * A load in a `try` block counts too. What it asks for can be there on this machine, and then only the
+ * cloud would take the fallback, without a sign that the score is another one.
  */
-const findHiddenRequires = (code: MaskedCode, canFind: FindPackage): string[] => {
+const findHiddenRequires = (code: MaskedCode): string[] => {
   const { mask } = code;
   const creators = new Set(['createRequire']);
 
@@ -80,18 +74,12 @@ const findHiddenRequires = (code: MaskedCode, canFind: FindPackage): string[] =>
   // `require` that nothing handed over belongs to the package, as in a browserify bundle.
   const isHandedOver = /[(,]\s*__require\s*[,)]/u.test(mask);
 
-  const isMissingHereToo = ({ index, value }: FoundString): boolean =>
-    /^(?:@[\w-]|[\w-])[^:]*$/u.test(value) &&
-    !isBuiltin(value) &&
-    isInTry(code, index) &&
-    !canFind(value);
-
   return [
     // Nothing puts these files in the cloud, so any name counts.
-    ...stringArguments(code, loaders).filter((found) => !isMissingHereToo(found)),
+    ...stringArguments(code, loaders),
     // A call of `process.getBuiltinModule` does not count, because packages use it to ask what is there.
     // Bun adds a number to the `__require` that esbuild put into a package.
-    ...stringArguments(code, String.raw`(?:__require\d*|import\.meta\.require)`).filter(
+    ...stringArguments(code, String.raw`(?<![\w$.])(?:__require\d*|import\.meta\.require)`).filter(
       ({ value }) => isBuiltin(value),
     ),
     ...(isHandedOver ? stringArguments(code, String.raw`(?<![\w$.])require\d*`) : []).filter(
@@ -101,8 +89,8 @@ const findHiddenRequires = (code: MaskedCode, canFind: FindPackage): string[] =>
 };
 
 /** Lists what the cloud runtime lacks, whether or not Bun bundled the code. */
-const findMissingFeatures = (code: MaskedCode, canFind: FindPackage): string[] => [
-  ...findHiddenRequires(code, canFind).flatMap((specifier) => {
+const findMissingFeatures = (code: MaskedCode): string[] => [
+  ...findHiddenRequires(code).flatMap((specifier) => {
     if (isCloudBuiltin(specifier)) return [];
 
     return isBuiltin(specifier)
@@ -158,14 +146,8 @@ const explainImport = ({ path: specifier, kind, external }: FileImport): string 
     : `imports ${specifier}, which Bun does not bundle`;
 };
 
-type ModuleCode = {
-  imports: readonly FileImport[];
-  text: string;
-  canFind: FindPackage;
-};
-
 /** Lists why the code of one bundled file cannot run in the cloud. */
-const findUnsupportedInModule = ({ imports, text, canFind }: ModuleCode): string[] => {
+const findUnsupportedInModule = (imports: readonly FileImport[], text: string): string[] => {
   const code = maskCode(text);
 
   return [
@@ -173,20 +155,20 @@ const findUnsupportedInModule = ({ imports, text, canFind }: ModuleCode): string
       ...imports.flatMap((imported) =>
         isLeft(imported, code) ? (explainImport(imported) ?? []) : [],
       ),
-      ...findMissingFeatures(code, canFind),
+      ...findMissingFeatures(code),
     ]),
   ];
 };
 
 /** Lists why a metric script that runs as it is written cannot run in the cloud. */
-const findUnsupportedInScript = (source: string, canFind: FindPackage): string[] => [
+const findUnsupportedInScript = (source: string): string[] => [
   ...new Set([
     ...listStaticImports(source).flatMap(({ specifier, isTypeOnly }) =>
       isTypeOnly || isCloudBuiltin(specifier)
         ? []
         : [`imports ${specifier}, which the cloud runtime does not have`],
     ),
-    ...findMissingFeatures(maskCode(source), canFind),
+    ...findMissingFeatures(maskCode(source)),
   ]),
 ];
 
