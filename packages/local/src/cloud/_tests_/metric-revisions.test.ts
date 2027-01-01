@@ -154,6 +154,7 @@ describe('pushing metrics that have a build', { timeout: 30_000 }, () => {
     const { cloud, root } = await linkedProject({
       [SCRIPT]: `import type { Socket } from 'node:net'; import { type Server } from 'node:http';
         const help = 'import net from "node:net"'; // Bun.hash(help)
+        interface Rule { require: string[] } const rule: Rule = { require: [] }; console.log(rule.require);
         const { version, ...rest } = Bun; let options: Bun.Serve.Options; console.log(version, rest);
         console.log(help, Bun.version, \`Bun.serve({})\`);`,
     });

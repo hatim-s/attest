@@ -41,14 +41,17 @@ type FileImport = BunMetafile['inputs'][string]['imports'][number];
 const isCloudBuiltin = (specifier: string): boolean =>
   cloudBuiltins.has(specifier.replace(/^node:/u, ''));
 
+/** Stands for a name that the code puts together at run time. */
+const COMPUTED_NAME = 'a name that it computes';
+
 /**
- * Lists what the code of an installed package loads through a `require` that Bun does not follow, because the code makes it with
+ * Lists what JavaScript loads through a `require` that Bun does not follow, because the code makes it with
  * `createRequire`, or passes Bun's own to a variable or a function.
  *
  * A load in a `try` block counts too. What it asks for can be there on this machine, and then only the
  * cloud would take the fallback, without a sign that the score is another one.
  */
-const findHiddenRequires = (code: MaskedCode): string[] => {
+const findHiddenRequires = (code: MaskedCode, isInstalled: boolean): string[] => {
   const { mask } = code;
   const creators = new Set(['createRequire']);
 
@@ -56,20 +59,28 @@ const findHiddenRequires = (code: MaskedCode): string[] => {
 
   const created = String.raw`(?<![\w$])(?:${alternatives(creators)})\s*\([^()]*\)`;
 
-  // The look-behind keeps the search linear on long words.
-  const variables = [
-    ...mask.matchAll(
-      new RegExp(
-        String.raw`(?<![\w$])([\w$]+)\s*=\s*(?:(?:[\w$]+\.)?${created}|(?:__|import\.meta\.)?require)\s*(?:[;,\n]|$)`,
-        'gu',
+  /** Lists the variables that a pattern is assigned to. The look-behind keeps long words fast. */
+  const assigned = (value: string): string[] =>
+    [
+      ...mask.matchAll(
+        new RegExp(String.raw`(?<![\w$])([\w$]+)\s*=\s*(?:${value})\s*(?:[;,\n]|$)`, 'gu'),
       ),
-    ),
-  ].map(([, name]) => name!);
+    ].map(([, name]) => name!);
 
-  const loaders =
-    variables.length === 0
-      ? created
-      : String.raw`${created}|${freeName}(?:${alternatives(variables)})`;
+  const callees = (names: readonly string[]): string[] =>
+    names.length === 0 ? [] : [String.raw`${freeName}(?:${alternatives(names)})`];
+
+  const made = [created, ...callees(assigned(String.raw`(?:[\w$]+\.)?${created}`))].join('|');
+  const renamed = callees(assigned(String.raw`(?:__|import\.meta\.)?require`));
+  const loaded = stringArguments(code, [made, ...renamed].join('|'));
+
+  // Code from a package is often made to work without what it asks for by a computed name. In a file
+  // of the user's own, that would only hide the difference.
+  const calls = isInstalled
+    ? []
+    : [...mask.matchAll(new RegExp(String.raw`(?:${made})\s*\(`, 'gu'))];
+
+  const computed = calls.length > stringArguments(code, made).length ? [COMPUTED_NAME] : [];
 
   // A UMD package hands Bun's `require` to its factory, which then asks for files of the package. A
   // `require` that nothing handed over belongs to the package, as in a browserify bundle.
@@ -77,7 +88,7 @@ const findHiddenRequires = (code: MaskedCode): string[] => {
 
   return [
     // Nothing puts these files in the cloud, so any name counts.
-    ...stringArguments(code, loaders),
+    ...loaded,
     // A call of `process.getBuiltinModule` does not count, because packages use it to ask what is there.
     // Bun adds a number to the `__require` that esbuild put into a package.
     ...stringArguments(code, String.raw`${freeName}(?:__require\d*|import\.meta\.require)`).filter(
@@ -86,16 +97,21 @@ const findHiddenRequires = (code: MaskedCode): string[] => {
     ...(isHandedOver ? stringArguments(code, String.raw`${freeName}require\d*`) : []).filter(
       ({ value }) => isBuiltin(value) || /^\.{1,2}\//u.test(value),
     ),
-  ].map(({ value }) => value);
+  ]
+    .map(({ value }) => value)
+    .concat(computed);
 };
 
-/** Ways to load something that Bun does not follow. Bun itself writes `__require.main` in some versions. */
+/**
+ * Ways to load something that Bun does not follow. Bun writes its own `require` as `__require`, so a key,
+ * a field or a variable that is called `require` does not match.
+ */
 const freeRequires: readonly (readonly [RegExp, string])[] = [
   [/\bcreateRequire\b/u, 'createRequire()'],
   [/\bimport\.meta\.require\b/u, 'import.meta.require()'],
   [
     new RegExp(
-      String.raw`(?<!typeof\s+)${freeName}(?:__)?require(?![\w$]|\s*\(|\.(?:main|module|resolve)\b)`,
+      String.raw`(?<!typeof\s+)${freeName}__require(?![\w$]|\s*\(|\.(?:main|module|resolve)\b)`,
       'u',
     ),
     'require as a value',
@@ -103,9 +119,9 @@ const freeRequires: readonly (readonly [RegExp, string])[] = [
 ];
 
 /**
- * Lists the ways to load something that Bun does not follow in code that the user can change. What
- * they load can be there on this machine and is not there in the cloud, and a `try` block would hide
- * that. There are too many ways to write such a load to check what each one asks for.
+ * Lists the ways to load something that Bun does not follow in TypeScript, which people write and can
+ * change. What they load can be there on this machine and is not there in the cloud, and a `try` block
+ * would hide that. There are too many ways to write such a load to check what each one asks for.
  */
 const findFreeRequires = ({ mask }: MaskedCode): string[] =>
   freeRequires.flatMap(([pattern, name]) =>
@@ -114,16 +130,21 @@ const findFreeRequires = ({ mask }: MaskedCode): string[] =>
       : [],
   );
 
-/** Lists what the cloud runtime lacks, whether or not Bun bundled the code. */
-const findMissingFeatures = (code: MaskedCode, isInstalled: boolean): string[] => [
-  ...(isInstalled ? findHiddenRequires(code) : []).flatMap((specifier) => {
-    if (isCloudBuiltin(specifier)) return [];
+/** Where a file comes from, which decides how strictly its loads are checked. */
+type CodeOrigin = 'typescript' | 'javascript' | 'installed';
 
-    return isBuiltin(specifier)
-      ? [`imports ${specifier}, which the cloud runtime does not have`]
-      : [`loads ${specifier} at run time, when its files are not there`];
-  }),
-  ...(isInstalled ? [] : findFreeRequires(code)),
+/** Lists what the cloud runtime lacks, whether or not Bun bundled the code. */
+const findMissingFeatures = (code: MaskedCode, origin: CodeOrigin): string[] => [
+  ...(origin === 'typescript' ? [] : findHiddenRequires(code, origin === 'installed')).flatMap(
+    (specifier) => {
+      if (isCloudBuiltin(specifier)) return [];
+
+      return isBuiltin(specifier)
+        ? [`imports ${specifier}, which the cloud runtime does not have`]
+        : [`loads ${specifier} at run time, when its files are not there`];
+    },
+  ),
+  ...(origin === 'typescript' ? findFreeRequires(code) : []),
   ...findMissingBunMembers(code).map(
     (name) => `uses Bun.${name}, which the cloud runtime does not have`,
   ),
@@ -177,7 +198,7 @@ const explainImport = ({ path: specifier, kind, external }: FileImport): string 
 const findUnsupportedInModule = (
   imports: readonly FileImport[],
   text: string,
-  isInstalled: boolean,
+  origin: CodeOrigin,
 ): string[] => {
   const code = maskCode(text);
 
@@ -186,7 +207,7 @@ const findUnsupportedInModule = (
       ...imports.flatMap((imported) =>
         isLeft(imported, code) ? (explainImport(imported) ?? []) : [],
       ),
-      ...findMissingFeatures(code, isInstalled),
+      ...findMissingFeatures(code, origin),
     ]),
   ];
 };
@@ -199,7 +220,7 @@ const findUnsupportedInScript = (source: string): string[] => [
         ? []
         : [`imports ${specifier}, which the cloud runtime does not have`],
     ),
-    ...findMissingFeatures(maskCode(source), false),
+    ...findMissingFeatures(maskCode(source), 'typescript'),
   ]),
 ];
 

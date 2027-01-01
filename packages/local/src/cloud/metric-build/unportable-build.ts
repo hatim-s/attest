@@ -41,6 +41,16 @@ const refuseAsset = (
   );
 };
 
+/**
+ * Says how strictly to check what a file loads. People write TypeScript, but JavaScript in a project
+ * or a linked package can come from a tool, such as esbuild, and then has a `require` that works.
+ */
+const originOf = (key: string, module: BundledModule | undefined) => {
+  if (module?.package !== undefined && !isLinkedPackage(module.package)) return 'installed';
+
+  return /\.[cm]?tsx?$/u.test(key) ? 'typescript' : 'javascript';
+};
+
 /** Refuses code that still loads a module the cloud does not have, or that names a local folder. */
 const refuseLocalCode = (
   script: string,
@@ -53,13 +63,12 @@ const refuseLocalCode = (
 
   for (const [key, { imports }] of Object.entries(inputs)) {
     if ((bytesInOutput.get(key) ?? 0) === 0) continue;
-    const owner = modules.get(key)?.package;
 
     // The whole build stands in for a file whose comment is missing.
     for (const reason of findUnsupportedInModule(
       imports,
       parts.get(key) ?? code,
-      owner !== undefined && !isLinkedPackage(owner),
+      originOf(key, modules.get(key)),
     ))
       reasons.push(`${nameUser(modules.get(key))} ${reason}.`);
   }

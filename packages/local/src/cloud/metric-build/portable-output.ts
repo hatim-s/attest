@@ -1,7 +1,7 @@
 import type { BundledModule } from './bundled-modules.js';
 
-/** Matches the comment that Bun puts above the code of each file. */
-const modulePathComment = /^\/\/ (.+)$/gmu;
+/** Matches the comment that Bun puts above the code of each file. It has two forms, for ASCII and others. */
+const modulePathComment = /^(?:\/\/ (.+)|\/\* (.+) \*\/)$/gmu;
 
 /** One stretch of a build that comes from one file, including the comment that names the file. */
 type Segment = { key: string; text: string };
@@ -15,12 +15,16 @@ type SplitBuild = {
 
 /** Splits a build into Bun's helpers and the code of each file, by the comment above each part. */
 const splitByModule = (code: string, keys: ReadonlySet<string>): SplitBuild => {
-  const comments = [...code.matchAll(modulePathComment)].filter(([, key]) => keys.has(key!));
+  const comments = [...code.matchAll(modulePathComment)].flatMap(({ index, 1: line, 2: block }) => {
+    const key = (line ?? block)!;
+
+    return keys.has(key) ? [{ index, key }] : [];
+  });
 
   return {
     helpers: code.slice(0, comments[0]?.index),
-    segments: comments.map(({ 1: key, index }, position) => ({
-      key: key!,
+    segments: comments.map(({ key, index }, position) => ({
+      key,
       text: code.slice(index, comments[position + 1]?.index),
     })),
   };
@@ -41,8 +45,8 @@ const readModuleCode = (code: string, keys: ReadonlySet<string>): Map<string, st
  * depends on the package manager, and can hold the name of the user's home folder.
  */
 const withPortablePaths = (code: string, modules: ReadonlyMap<string, BundledModule>): string =>
-  code.replace(modulePathComment, (comment, key: string) => {
-    const path = modules.get(key)?.path;
+  code.replace(modulePathComment, (comment, line?: string, block?: string) => {
+    const path = modules.get((line ?? block)!)?.path;
 
     return path === undefined ? comment : `// ${path}`;
   });

@@ -632,6 +632,31 @@ describe('the same output everywhere', () => {
     expect(code).not.toContain(store);
   });
 
+  it('gives the same output when a folder on the way has a name that is not ASCII', async () => {
+    const files = {
+      'store/outer@1.0.0/node_modules/outer/package.json': '{ "main": "index.js" }',
+      'store/outer@1.0.0/node_modules/outer/index.js': "module.exports = require('path').sep;",
+      [`bot/${SCRIPT}`]: "import value from 'outer'; console.log(value);",
+    };
+
+    const codes = await Promise.all(
+      ['josé', 'jose'].map(async (user) => {
+        const home = join(await createFolder(), user);
+        await writeFiles(home, files);
+        await mkdir(join(home, 'bot/node_modules'));
+        await symlink(
+          join(home, 'store/outer@1.0.0/node_modules/outer'),
+          join(home, 'bot/node_modules/outer'),
+        );
+
+        return (await build(join(home, 'bot'))).code;
+      }),
+    );
+
+    expect(codes[0]).toBe(codes[1]);
+    expect(codes[0]).toContain('// node_modules/outer/index.js');
+  });
+
   it('fails when code names a folder of this machine, and says whose code it is', async () => {
     const root = await createFolder({ [SCRIPT]: "import v from 'pathy'; console.log(v);" });
     const store = await createFolder();
@@ -806,20 +831,81 @@ describe('metrics that cannot run in the cloud', () => {
     ],
     ['import.meta.require()', 'export const load = (name) => import.meta.require(name);'],
     ['require as a value', 'export const load = require;'],
-  ])('refuses %s in code of the user, whatever it loads', async (way, source) => {
+  ])('refuses %s in TypeScript of the user, whatever it loads', async (way, source) => {
     const parent = await createFolder({
       [`linked/${SCRIPT}`]: "import { load } from 'loader'; console.log(load);",
-      'loader/package.json': '{ "type": "module", "main": "index.js" }',
-      'loader/index.js': source,
-      [`own/${SCRIPT}`]: "import { load } from './loader.js'; console.log(load);",
-      'own/tasdiq/metrics/code/loader.js': source,
+      'loader/package.json': '{ "type": "module", "main": "index.ts" }',
+      'loader/index.ts': source,
+      [`own/${SCRIPT}`]: "import { load } from './loader.ts'; console.log(load);",
+      'own/tasdiq/metrics/code/loader.ts': source,
     });
 
     await mkdir(join(parent, 'linked/node_modules'));
     await symlink('../../loader', join(parent, 'linked/node_modules/loader'));
 
     await expect(build(join(parent, 'linked'))).rejects.toThrow(`Package loader uses ${way}`);
-    await expect(build(join(parent, 'own'))).rejects.toThrow(`code/loader.js uses ${way}`);
+    await expect(build(join(parent, 'own'))).rejects.toThrow(`code/loader.ts uses ${way}`);
+  });
+
+  it('allows the name require for other things than loading', async () => {
+    const { code } = await buildScript(
+      `import settings from './settings.json';
+       const rule = { require: ['refund'] }; const { require: must } = rule;
+       class Rule { require = 2; }
+       const check = (require: string[]) => require.length;
+       console.log(settings.require, rule.require, must, new Rule().require, check(['a']));`,
+      { 'tasdiq/metrics/code/settings.json': '{ "require": ["x"] }' },
+    );
+
+    expect(code).toContain('refund');
+  });
+
+  it('allows what esbuild, tsdown and browserify write into JavaScript of the user', async () => {
+    const tools = {
+      'esbuild.js': `var __require = /* @__PURE__ */ ((x) => typeof require !== 'undefined' ? require : typeof Proxy !== 'undefined' ? new Proxy(x, { get: (a, b) => (typeof require !== 'undefined' ? require : a)[b] }) : x)(function (x) { throw Error(x); });
+        export const a = __require('path').sep;`,
+      'tsdown.js': `import { createRequire } from 'node:module';
+        var __require = /* @__PURE__ */ createRequire(import.meta.url);
+        export const b = __require('path').sep;`,
+      'browserify.js':
+        "export const c = (function (files) { return (function run(name) { const file = { exports: {} }; files[name](run, file); return file.exports; })('./a'); })({ './a': function (require, module) { module.exports = require('./b'); }, './b': function (require, module) { module.exports = 1; } });",
+    };
+
+    const use = (from: string) =>
+      `import { a } from '${from}/esbuild.js'; import { b } from '${from}/tsdown.js'; import { c } from '${from}/browserify.js'; console.log(a, b, c);`;
+
+    const parent = await createFolder({
+      [`own/${SCRIPT}`]: use('.'),
+      [`linked/${SCRIPT}`]: use('tools'),
+      'tools/package.json': '{ "name": "tools", "type": "module" }',
+      ...Object.fromEntries(
+        Object.entries(tools).flatMap(([name, source]) => [
+          [`own/tasdiq/metrics/code/${name}`, source],
+          [`tools/${name}`, source],
+        ]),
+      ),
+    });
+
+    await mkdir(join(parent, 'linked/node_modules'));
+    await symlink('../../tools', join(parent, 'linked/node_modules/tools'));
+
+    for (const project of ['own', 'linked']) {
+      const root = join(parent, project);
+      await writeFiles(root, { 'built.js': (await build(root)).code });
+
+      for (const file of [SCRIPT, 'built.js'])
+        expect(execFileSync('bun', [file], { cwd: root, encoding: 'utf8' })).toBe('/ / 1\n');
+    }
+  });
+
+  it('refuses a name that JavaScript of the user computes', async () => {
+    await expect(
+      buildScript("import { score } from './load.js'; console.log(score);", {
+        'tasdiq/metrics/code/load.js': `import { createRequire } from 'node:module';
+          const load = createRequire(import.meta.url); const language = process.argv[2];
+          export let score = 0; try { score = load('./' + language + '.json').word; } catch {}`,
+      }),
+    ).rejects.toThrow('code/load.js loads a name that it computes at run time');
   });
 
   it('names the package in which esbuild wrapped a missing built-in', async () => {
