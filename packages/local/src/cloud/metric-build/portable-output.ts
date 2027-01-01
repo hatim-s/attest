@@ -1,7 +1,10 @@
 import type { BundledModule } from './bundled-modules.js';
 
-/** Matches the comment that Bun puts above the code of each file. It has two forms, for ASCII and others. */
-const modulePathComment = /^(?:\/\/ (.+)|\/\* (.+) \*\/)$/gmu;
+/**
+ * Matches the comment that Bun puts above the code of each file. The second form is only for a path that
+ * is not ASCII, so the same line with another path is text of someone's file.
+ */
+const modulePathComment = /^(?:\/\/ (.+)|\/\* (.*[^\p{ASCII}].*) \*\/)$/gmu;
 
 /** One stretch of a build that comes from one file, including the comment that names the file. */
 type Segment = { key: string; text: string };
@@ -46,9 +49,10 @@ const readModuleCode = (code: string, keys: ReadonlySet<string>): Map<string, st
  */
 const withPortablePaths = (code: string, modules: ReadonlyMap<string, BundledModule>): string =>
   code.replace(modulePathComment, (comment, line?: string, block?: string) => {
-    const path = modules.get((line ?? block)!)?.path;
+    const key = (line ?? block)!;
+    const path = modules.get(key)?.path;
 
-    return path === undefined ? comment : `// ${path}`;
+    return path === undefined || path === key ? comment : `// ${path}`;
   });
 
 /** Returns the first of these folders whose absolute path is in the code. */

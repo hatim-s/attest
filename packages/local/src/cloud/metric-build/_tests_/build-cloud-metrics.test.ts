@@ -632,6 +632,27 @@ describe('the same output everywhere', () => {
     expect(code).not.toContain(store);
   });
 
+  it('leaves text alone that looks like a comment of Bun', async () => {
+    const text = (path: string) => ['', `/* ${path} */`, `// ${path}`, ''].join('\n');
+
+    const root = await createFolder({
+      [SCRIPT]: `import { a } from './a.ts'; import b from 'outer'; import text from './text.txt';
+        const own = \`${text('tasdiq/metrics/code/a.ts')}${text('node_modules/outer/index.js')}\`;
+        console.log(a, b, own, text);`,
+      'tasdiq/metrics/code/a.ts': 'export const a = 1;',
+      'tasdiq/metrics/code/text.txt': text('tasdiq/metrics/code/a.ts'),
+      ...packageFiles('outer', 'module.exports = 2;'),
+    });
+
+    await writeFiles(root, { 'built.js': (await build(root)).code });
+
+    const [local, built] = [SCRIPT, 'built.js'].map((path) =>
+      execFileSync('bun', [path], { cwd: root, encoding: 'utf8' }),
+    );
+
+    expect(built).toBe(local);
+  });
+
   it('gives the same output when a folder on the way has a name that is not ASCII', async () => {
     const files = {
       'store/outer@1.0.0/node_modules/outer/package.json': '{ "main": "index.js" }',
@@ -896,6 +917,30 @@ describe('metrics that cannot run in the cloud', () => {
       for (const file of [SCRIPT, 'built.js'])
         expect(execFileSync('bun', [file], { cwd: root, encoding: 'utf8' })).toBe('/ / 1\n');
     }
+  });
+
+  it.each([
+    "globalThis.require = load; data = globalThis.require('node:zlib');",
+    "const tools = { require: load }; data = tools.require('node:zlib');",
+    "data = ((_require) => _require('node:zlib'))(load);",
+    `data = new Function('require', "return require('node:zlib')")(load);`,
+  ])('refuses a built-in that JavaScript of the user gets with %s', async (statement) => {
+    await expect(
+      buildScript("import { score } from './load.js'; console.log(score);", {
+        'tasdiq/metrics/code/load.js': `import { createRequire } from 'node:module';
+          const load = createRequire(import.meta.url); let data;
+          try { ${statement} } catch {} export const score = data ? 1 : 0;`,
+      }),
+    ).rejects.toThrow('code/load.js imports node:zlib');
+  });
+
+  it('allows a short name that a minifier uses for a loader and for other things', async () => {
+    const { code } = await buildScript("import { a, b } from './min.js'; console.log(a, b);", {
+      'tasdiq/metrics/code/min.js':
+        "import{createRequire as t}from'node:module';var e=t(import.meta.url);const n=e('path').sep;const r=(e)=>e(1);export const a=n,b=r((e)=>e+1);",
+    });
+
+    expect(code).toContain('path');
   });
 
   it('refuses a name that JavaScript of the user computes', async () => {

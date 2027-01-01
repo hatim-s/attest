@@ -70,17 +70,21 @@ const findHiddenRequires = (code: MaskedCode, isInstalled: boolean): string[] =>
   const callees = (names: readonly string[]): string[] =>
     names.length === 0 ? [] : [String.raw`${freeName}(?:${alternatives(names)})`];
 
-  const made = [created, ...callees(assigned(String.raw`(?:[\w$]+\.)?${created}`))].join('|');
+  const makers = assigned(String.raw`(?:[\w$]+\.)?${created}`);
+  const made = [created, ...callees(makers)].join('|');
   const renamed = callees(assigned(String.raw`(?:__|import\.meta\.)?require`));
   const loaded = stringArguments(code, [made, ...renamed].join('|'));
 
   // Code from a package is often made to work without what it asks for by a computed name. In a file
-  // of the user's own, that would only hide the difference.
+  // of the user's own, that would only hide the difference. A minifier uses one short name for many
+  // things, so only longer names count.
+  const named = [created, ...callees(makers.filter((name) => name.length > 2))].join('|');
+
   const calls = isInstalled
     ? []
-    : [...mask.matchAll(new RegExp(String.raw`(?:${made})\s*\(`, 'gu'))];
+    : [...mask.matchAll(new RegExp(String.raw`(?:${named})\s*\(`, 'gu'))];
 
-  const computed = calls.length > stringArguments(code, made).length ? [COMPUTED_NAME] : [];
+  const computed = calls.length > stringArguments(code, named).length ? [COMPUTED_NAME] : [];
 
   // A UMD package hands Bun's `require` to its factory, which then asks for files of the package. A
   // `require` that nothing handed over belongs to the package, as in a browserify bundle.
@@ -133,17 +137,32 @@ const findFreeRequires = ({ mask }: MaskedCode): string[] =>
 /** Where a file comes from, which decides how strictly its loads are checked. */
 type CodeOrigin = 'typescript' | 'javascript' | 'installed';
 
+/**
+ * Lists the built-ins that code of the user asks for through anything whose name ends in `require`, such
+ * as `tools.require('zlib')`. In a file that runs text as code, the text counts too.
+ */
+const findNamedBuiltins = (code: MaskedCode): string[] => {
+  const inText = /\b(?:eval|Function)\s*\(/u.test(code.mask)
+    ? [...code.text.matchAll(/require\(\s*(["'`])([^"'`\n]+)\1\s*\)/gu)].map(([, , name]) => name!)
+    : [];
+
+  return [...stringArguments(code, 'require').map(({ value }) => value), ...inText].filter((name) =>
+    isBuiltin(name),
+  );
+};
+
 /** Lists what the cloud runtime lacks, whether or not Bun bundled the code. */
 const findMissingFeatures = (code: MaskedCode, origin: CodeOrigin): string[] => [
-  ...(origin === 'typescript' ? [] : findHiddenRequires(code, origin === 'installed')).flatMap(
-    (specifier) => {
-      if (isCloudBuiltin(specifier)) return [];
+  ...[
+    ...(origin === 'typescript' ? [] : findHiddenRequires(code, origin === 'installed')),
+    ...(origin === 'installed' ? [] : findNamedBuiltins(code)),
+  ].flatMap((specifier) => {
+    if (isCloudBuiltin(specifier)) return [];
 
-      return isBuiltin(specifier)
-        ? [`imports ${specifier}, which the cloud runtime does not have`]
-        : [`loads ${specifier} at run time, when its files are not there`];
-    },
-  ),
+    return isBuiltin(specifier)
+      ? [`imports ${specifier}, which the cloud runtime does not have`]
+      : [`loads ${specifier} at run time, when its files are not there`];
+  }),
   ...(origin === 'typescript' ? findFreeRequires(code) : []),
   ...findMissingBunMembers(code).map(
     (name) => `uses Bun.${name}, which the cloud runtime does not have`,
