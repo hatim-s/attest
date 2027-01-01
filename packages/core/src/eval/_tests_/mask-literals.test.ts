@@ -21,6 +21,7 @@ describe('masking what is not code', () => {
       "if (f(a)) /`/u.test(b); while (c)/'/u.exec('d')",
       "if (f(a)) / /u.test(b); while (c)/ /u.exec(' ')",
     ],
+    ["Symbol.for(a) / 2 + 'b'", "Symbol.for(a) / 2 + ' '"],
     ["(a) / b + 'c' / d", "(a) / b + ' ' / d"],
   ])('masks %j', (source, expected) => {
     expect(visible(source)).toBe(expected);

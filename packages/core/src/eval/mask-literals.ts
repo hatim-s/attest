@@ -130,7 +130,7 @@ const maskLiterals = (source: string): string => {
         templates[templates.length - 1] = depth + (character === '{' ? 1 : -1);
 
       if (character === '(')
-        conditions.push(/\b(?:if|while|with|for(?:\s+await)?)\s*$/u.test(readBefore()));
+        conditions.push(/(?<![\w$.])(?:if|while|with|for(?:\s+await)?)\s*$/u.test(readBefore()));
       else if (character === ')') isAfterCondition = conditions.pop() ?? false;
       at++;
     }
