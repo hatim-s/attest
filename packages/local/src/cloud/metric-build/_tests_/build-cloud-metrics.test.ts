@@ -772,39 +772,54 @@ describe('metrics that cannot run in the cloud', () => {
   });
 
   it.each([
-    'weights',
-    'not-installed',
-    './weights.json',
-    '#weights',
-    'loader/weights.json',
-    'bun:sqlite',
-  ])('refuses a load of %s that would silently take its fallback in the cloud', async (name) => {
-    const guarded = `import { createRequire } from 'node:module';
-        const load = createRequire(import.meta.url);
-        export let score = 0; try { score = load('${name}').word; } catch {}`;
+    "load('weights')",
+    "load('not-installed')",
+    "load('./weights.json')",
+    "load('bun:sqlite')",
+    'load(`./${language}.json`)',
+    "{ ...load('weights') }",
+  ])(
+    'refuses %s in a package, which would silently take its fallback in the cloud',
+    async (call) => {
+      await expect(
+        buildScript("import { score } from 'loader'; console.log(score);", {
+          ...packageFiles(
+            'loader',
+            `import { createRequire } from 'node:module'; const load = createRequire(import.meta.url);
+           const language = process.argv[2]; let data; try { data = ${call}; } catch {}
+           export const score = data?.word ?? 0;`,
+            { type: 'module' },
+          ),
+        }),
+      ).rejects.toThrow('Package loader loads ');
+    },
+  );
 
+  it.each([
+    [
+      'createRequire()',
+      "import { createRequire } from 'node:module'; export const load = createRequire(import.meta.url);",
+    ],
+    [
+      'createRequire()',
+      "import * as m from 'module'; export const load = [m.createRequire('/')][0];",
+    ],
+    ['import.meta.require()', 'export const load = (name) => import.meta.require(name);'],
+    ['require as a value', 'export const load = require;'],
+  ])('refuses %s in code of the user, whatever it loads', async (way, source) => {
     const parent = await createFolder({
-      [`installed/${SCRIPT}`]: "import { score } from 'loader'; console.log(score);",
-      'installed/node_modules/loader/package.json': '{ "type": "module", "main": "index.js" }',
-      'installed/node_modules/loader/index.js': guarded,
-      [`linked/${SCRIPT}`]: "import { score } from 'loader'; console.log(score);",
+      [`linked/${SCRIPT}`]: "import { load } from 'loader'; console.log(load);",
       'loader/package.json': '{ "type": "module", "main": "index.js" }',
-      'loader/index.js': guarded,
-      [`own/${SCRIPT}`]: `import './other.ts'; ${guarded} console.log(score);`,
-      'own/tasdiq/metrics/code/other.ts': 'export {};',
+      'loader/index.js': source,
+      [`own/${SCRIPT}`]: "import { load } from './loader.js'; console.log(load);",
+      'own/tasdiq/metrics/code/loader.js': source,
     });
 
     await mkdir(join(parent, 'linked/node_modules'));
     await symlink('../../loader', join(parent, 'linked/node_modules/loader'));
 
-    for (const [project, user] of [
-      ['installed', 'Package loader'],
-      ['linked', 'Package loader'],
-      ['own', SCRIPT],
-    ] as const)
-      await expect(build(join(parent, project))).rejects.toThrow(
-        `${user} loads ${name} at run time`,
-      );
+    await expect(build(join(parent, 'linked'))).rejects.toThrow(`Package loader uses ${way}`);
+    await expect(build(join(parent, 'own'))).rejects.toThrow(`code/loader.js uses ${way}`);
   });
 
   it('names the package in which esbuild wrapped a missing built-in', async () => {

@@ -142,7 +142,7 @@ describe('pushing metrics that have a build', { timeout: 30_000 }, () => {
     ["console.log(Bun.hash('a'));", 'It uses Bun.hash, which the cloud runtime does not have.'],
     [
       "import { createRequire } from 'node:module'; createRequire(import.meta.url)('./a.ts');",
-      'It loads ./a.ts at run time, when its files are not there.',
+      'It uses createRequire(), and Bun cannot follow what that loads. Use import instead.',
     ],
   ])('refuses the single-file metric %s', async (source, reason) => {
     const { cloud, root } = await linkedProject({ [SCRIPT]: source });

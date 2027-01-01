@@ -1,4 +1,10 @@
-import { alternatives, stringArguments, stringsAfter, type MaskedCode } from './masked-code.js';
+import {
+  alternatives,
+  freeName,
+  stringArguments,
+  stringsAfter,
+  type MaskedCode,
+} from './masked-code.js';
 
 /** Members of `Bun` in the cloud's metric runtime. */
 const cloudBunMembers = new Set([
@@ -71,7 +77,7 @@ const findMissingBunMembers = (code: MaskedCode): string[] => {
   const objects = findBunObjects(code);
 
   if (objects.length > 0) {
-    const object = String.raw`(?<![\w$.])(?:globalThis\.)?(?:${alternatives(objects)})`;
+    const object = String.raw`${freeName}(?:globalThis\.)?(?:${alternatives(objects)})`;
 
     for (const { 1: list } of mask.matchAll(
       new RegExp(String.raw`\{([^{}]*)\}\s*=\s*${object}\s*(?:[;,\n)]|$)`, 'gu'),

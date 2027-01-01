@@ -1,4 +1,5 @@
 import { maskLiterals } from '@tasdiq/core';
+import { freeName } from './masked-code.js';
 import { readModuleCode, splitByModule } from './portable-output.js';
 
 /** The condition in Bun's `__toESM` helper. Bun 1.4.0 lacks the last part, and 1.4.1 added it. */
@@ -18,7 +19,7 @@ const commonJsWrapper = /\bvar (require_[^\s=]+) = __commonJS\(/gu;
  */
 const ownHelper = /(?<![\w$.])__toESM(?![\w$]|\s*\()|\bfunction\s+__toESM(?![\w$])/u;
 
-const helperCall = String.raw`(?<![\w$.])__toESM\((require_[^\s()]+)\(\)`;
+const helperCall = String.raw`${freeName}__toESM\((require_[^\s()]+)\(\)`;
 
 /** Lists the files that Bun wrapped as CommonJS. */
 const listCommonJsFiles = (code: string, keys: ReadonlySet<string>): string[] =>

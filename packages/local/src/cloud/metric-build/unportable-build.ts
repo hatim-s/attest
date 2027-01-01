@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import type { BunBuild } from './bun-build.js';
-import type { BundledModule } from './bundled-modules.js';
+import { isLinkedPackage, type BundledModule } from './bundled-modules.js';
 import { MetricBuildError } from './metric-build-error.js';
 import { findFolderPath, readModuleCode, withPortablePaths } from './portable-output.js';
 import {
@@ -53,9 +53,14 @@ const refuseLocalCode = (
 
   for (const [key, { imports }] of Object.entries(inputs)) {
     if ((bytesInOutput.get(key) ?? 0) === 0) continue;
+    const owner = modules.get(key)?.package;
 
     // The whole build stands in for a file whose comment is missing.
-    for (const reason of findUnsupportedInModule(imports, parts.get(key) ?? code))
+    for (const reason of findUnsupportedInModule(
+      imports,
+      parts.get(key) ?? code,
+      owner !== undefined && !isLinkedPackage(owner),
+    ))
       reasons.push(`${nameUser(modules.get(key))} ${reason}.`);
   }
 
