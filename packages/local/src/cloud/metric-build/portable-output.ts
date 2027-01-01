@@ -1,23 +1,46 @@
 import type { BundledModule } from './bundled-modules.js';
 
-/** Matches the comment that Bun puts above the code of each file. */
-const modulePathComment = /^\/\/ (.+)$/gmu;
-
 /**
- * Splits a build into the code of each file, by the comments that Bun puts above it. A file can have
- * several parts. Bun's own helper functions come before the first comment and are left out.
+ * Matches the comment that Bun puts above the code of each file. The second form is only for a path that
+ * is not ASCII, so the same line with another path is text of someone's file.
  */
-const splitByModule = (code: string, keys: ReadonlySet<string>): Map<string, string> => {
-  const parts = new Map<string, string>();
+const modulePathComment = /^(?:\/\/ (.+)|\/\* (.*[^\p{ASCII}].*) \*\/)$/gmu;
 
-  const comments = [...code.matchAll(modulePathComment)].filter(([, key]) => keys.has(key!));
+/** One stretch of a build that comes from one file, including the comment that names the file. */
+type Segment = { key: string; text: string };
 
-  for (const [index, { 0: comment, 1: key, index: start }] of comments.entries()) {
-    const part = code.slice(start + comment.length, comments[index + 1]?.index);
-    parts.set(key!, (parts.get(key!) ?? '') + part);
-  }
+type SplitBuild = {
+  /** Bun's own helper functions, which come before the first comment. */
+  helpers: string;
+  /** The rest in order. Bun can split a file into several segments. */
+  segments: Segment[];
+};
 
-  return parts;
+/** Splits a build into Bun's helpers and the code of each file, by the comment above each part. */
+const splitByModule = (code: string, keys: ReadonlySet<string>): SplitBuild => {
+  const comments = [...code.matchAll(modulePathComment)].flatMap(({ index, 1: line, 2: block }) => {
+    const key = (line ?? block)!;
+
+    return keys.has(key) ? [{ index, key }] : [];
+  });
+
+  return {
+    helpers: code.slice(0, comments[0]?.index),
+    segments: comments.map(({ key, index }, position) => ({
+      key,
+      text: code.slice(index, comments[position + 1]?.index),
+    })),
+  };
+};
+
+/** Joins the code of each file, without the comments that name it. */
+const readModuleCode = (code: string, keys: ReadonlySet<string>): Map<string, string> => {
+  const modules = new Map<string, string>();
+
+  for (const { key, text } of splitByModule(code, keys).segments)
+    modules.set(key, (modules.get(key) ?? '') + text.slice(text.indexOf('\n')));
+
+  return modules;
 };
 
 /**
@@ -25,10 +48,11 @@ const splitByModule = (code: string, keys: ReadonlySet<string>): Map<string, str
  * depends on the package manager, and can hold the name of the user's home folder.
  */
 const withPortablePaths = (code: string, modules: ReadonlyMap<string, BundledModule>): string =>
-  code.replace(modulePathComment, (comment, key: string) => {
+  code.replace(modulePathComment, (comment, line?: string, block?: string) => {
+    const key = (line ?? block)!;
     const path = modules.get(key)?.path;
 
-    return path === undefined ? comment : `// ${path}`;
+    return path === undefined || path === key ? comment : `// ${path}`;
   });
 
 /** Returns the first of these folders whose absolute path is in the code. */
@@ -52,4 +76,4 @@ const findFolderPath = (code: string, folders: Iterable<string>): string | undef
   return undefined;
 };
 
-export { findFolderPath, splitByModule, withPortablePaths };
+export { findFolderPath, readModuleCode, splitByModule, withPortablePaths };

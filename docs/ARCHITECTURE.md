@@ -126,11 +126,20 @@ Local creates builds in `cloud/metric-build/` during push, with the `bun build` 
 has no bundler dependency. Bun's metafile, not the output text, says which files are in a build. Each one must
 be the project's metric code or lie in a package that a `node_modules` folder makes importable by name; the link
 decides, because package managers keep packages in shared stores and workspaces keep them in source folders. A
-link to a folder that contains the project does not count as a package, and hidden files and folders are refused
-in packages too. Bun gets an empty environment, no
+link to a folder that contains the project does not count as a package. Hidden files and folders are refused in
+packages too, and so is a package linked from a hidden folder, going by its path from the project. Every import of
+a project file must name its real relative path, because pull restores no links or aliases. Bun gets an empty environment, no
 `bunfig.toml` and no macros. Local then rewrites the path comments, which differ between package managers, and
 refuses output that still has the project root, the home folder or the folder of a bundled package. The project
 link stores a hash of each build, so an updated package needs a new confirmation.
+
+A build must score like `bun file.ts`. Bun's bundler has other defaults than its runtime, so local passes
+`--conditions=bun`, `NODE_ENV=production`, which turns off the `development` condition, and the project's own
+`tsconfig.json`. Bun has no option for the default import of a compiled CommonJS file. The runtime takes `default`
+unless the file's nearest `package.json` has `"type": "module"`, so `runtime-defaults.ts` applies that rule to the
+calls of Bun's `__toESM` helper. Push fails if a future Bun writes the helper in another way. The `bun versions`
+workflow runs the metric build tests on the oldest and the newest Bun each week. The lists in
+`unsupported-code.ts` and `bun-members.ts` follow the cloud runtime, and apply to scripts without a build too.
 
 Core owns pure `resolveEvalRun`, dataset expansion, metric overrides, and canonical project
 hashing. Local supplies loaded resources and maps domain errors into its application errors.

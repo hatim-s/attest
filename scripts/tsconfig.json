@@ -18,6 +18,7 @@
   "include": [
     "*.ts",
     "fixtures/*.ts",
+    "_tests_/*.ts",
     "../packages/web/scripts/*.ts",
     "../packages/web/vite.config.ts"
   ]

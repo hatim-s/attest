@@ -105,7 +105,8 @@ const confirmationError = { code: 'cli_usage', path: '--confirm-no-secrets' };
 
 afterEach(removeProjects);
 
-describe('pushing metrics that have a build', () => {
+// Each push starts Bun, which takes longer when other suites run at the same time.
+describe('pushing metrics that have a build', { timeout: 30_000 }, () => {
   it('uploads the build with the project files in it and reports both', async () => {
     const { cloud, root } = await linkedProject();
     const pushed = await cloud.push(root, true);
@@ -137,6 +138,32 @@ describe('pushing metrics that have a build', () => {
   });
 
   it.each([
+    ["import net from 'node:net';", 'It imports node:net, which the cloud runtime does not have.'],
+    ["console.log(Bun.hash('a'));", 'It uses Bun.hash, which the cloud runtime does not have.'],
+    [
+      "import { createRequire } from 'node:module'; createRequire(import.meta.url)('./a.ts');",
+      'It uses createRequire(), and Bun cannot follow what that loads. Use import instead.',
+    ],
+  ])('refuses the single-file metric %s', async (source, reason) => {
+    const { cloud, root } = await linkedProject({ [SCRIPT]: source });
+
+    await expect(cloud.push(root, true)).rejects.toThrow(reason);
+  });
+
+  it('reads no text as code in a single-file metric', async () => {
+    const { cloud, root } = await linkedProject({
+      [SCRIPT]: `import type { Socket } from 'node:net'; import { type Server } from 'node:http';
+        const help = 'import net from "node:net"'; // Bun.hash(help)
+        interface Rule { require: string[] } const rule: Rule = { require: [] }; console.log(rule.require);
+        const { version, ...rest } = Bun; let options: Bun.Serve.Options; console.log(version, rest);
+        console.log(help, Bun.version, \`Bun.serve({})\`);`,
+    });
+
+    await cloud.push(root, true);
+    expect(cloud.revisions[0]).not.toHaveProperty('metric_builds');
+  });
+
+  it.each([
     ['a helper', HELPER, 'export const weigh = (n: number) => n;'],
     ['an imported data file', DATA, '{ "word": 4 }'],
     ['an installed package', PACKAGE_FILE, 'export const count = () => 7;'],
@@ -146,12 +173,8 @@ describe('pushing metrics that have a build', () => {
     await expect(cloud.push(root)).rejects.toMatchObject({
       ...confirmationError,
       details: {
-        diagnostics: [
-          {
-            source: SCRIPT,
-            message: `1 KiB from ${HELPER}, ${DATA}, ${SCRIPT}, and packages counter`,
-          },
-        ],
+        changed_files: ['tasdiq.project.json', HELPER, DATA, SCRIPT, 'tasdiq/metrics/score.json'],
+        metric_builds: [{ script: SCRIPT, files: [HELPER, DATA, SCRIPT], packages: ['counter'] }],
       },
     });
     await cloud.push(root, true);
@@ -162,6 +185,40 @@ describe('pushing metrics that have a build', () => {
 
     await cloud.push(root, true);
     expect(cloud.revisions[2]!.metric_builds).not.toEqual(cloud.revisions[1]!.metric_builds);
+  });
+
+  it('names a changed helper when the build stays the same', async () => {
+    const { cloud, root } = await linkedProject();
+    await cloud.push(root, true);
+    await writeFiles(root, { [HELPER]: `${metricFiles[HELPER]} // only a comment` });
+
+    await expect(cloud.push(root)).rejects.toMatchObject({
+      ...confirmationError,
+      details: { changed_files: [HELPER], removed_files: [], metric_builds: [] },
+    });
+  });
+
+  it('bundles an import that follows a division after a non-null assertion', async () => {
+    const { cloud, root } = await linkedProject({
+      ...metricFiles,
+      [SCRIPT]:
+        'const half = (n?: number) => n! / 2 + `\\n%`;\nimport {\n  weigh,\n} from "./lib/weigh.ts";\nconsole.log(half(weigh(2)));',
+    });
+
+    await cloud.push(root, true);
+    expect(Object.keys(cloud.revisions[0]!.files)).toContain(HELPER);
+  });
+
+  it('refuses folders that differ only in case', async () => {
+    const { cloud, root } = await linkedProject({
+      [SCRIPT]: "import './Lib/a.ts'; import './lib/b.ts';",
+      'tasdiq/metrics/code/Lib/a.ts': 'console.log(1);',
+      'tasdiq/metrics/code/lib/b.ts': 'console.log(2);',
+      // Both names lead to one folder on macOS.
+      'tasdiq/metrics/code/lib/a.ts': 'console.log(1);',
+    });
+
+    await expect(cloud.push(root, true)).rejects.toThrow('differ only in upper and lower case');
   });
 
   it('names the metric that imports a file over the size limit', async () => {
@@ -194,7 +251,7 @@ describe('pushing metrics that have a build', () => {
   });
 });
 
-describe('pulling metrics that have a build', () => {
+describe('pulling metrics that have a build', { timeout: 30_000 }, () => {
   it('restores a project that works and pushes as unchanged from another folder', async () => {
     const { cloud, root } = await linkedProject();
     await cloud.push(root, true);

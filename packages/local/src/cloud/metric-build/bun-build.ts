@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -54,6 +55,9 @@ type BunBuild = {
   /** Files that Bun wrote beside the JavaScript, such as a native addon. */
   assets: string[];
 };
+
+/** The Bun on this machine that runs and bundles metrics. */
+type InstalledBun = { executable: string; version: string };
 
 type BunRun = { stdout: string; stderr: string; errorCode?: string | number; timedOut: boolean };
 
@@ -117,7 +121,7 @@ const findBun = Effect.fn('findBun')(function* (root: string) {
       { hint, retryable: false },
     );
 
-  return executable;
+  return { executable, version: version! };
 });
 
 /** Turns Bun's error output into a failure that names the files and packages at fault. */
@@ -149,18 +153,17 @@ const describeBuildFailure = (root: string, script: string, stderr: string): Met
   });
 };
 
-/**
- * Bundles one metric script with tree shaking. The process gets no environment, macros and `.env`
- * loading are off, and it does not read `bunfig.toml`, which can define constants. It still reads
- * `tsconfig.json`, as `bun file.ts` does. The code can hold paths of this machine, so callers check it.
- */
-const runBunBuild = Effect.fn('runBunBuild')(function* (options: {
-  executable: string;
-  root: string;
-  script: string;
-}) {
-  const { executable, root, script } = options;
+type BuildOptions = { executable: string; root: string; script: string };
 
+/**
+ * Runs `bun build` once with tree shaking. The process gets no environment, macros and `.env` loading
+ * are off, and it does not read `bunfig.toml`, which can define constants. The code can hold paths of
+ * this machine, so callers check it.
+ */
+const buildOnce = Effect.fn('buildOnce')(function* (
+  { executable, root, script }: BuildOptions,
+  extraArguments: readonly string[],
+) {
   const directory = yield* anchoredCall('mkdtemp', 'cloud/build', () =>
     mkdtemp(join(tmpdir(), 'tasdiq-metric-build-')),
   );
@@ -178,6 +181,8 @@ const runBunBuild = Effect.fn('runBunBuild')(function* (options: {
           script,
           '--target=node',
           '--format=esm',
+          // `bun file.ts` prefers a package's `bun` entry, and a build must run the same code.
+          '--conditions=bun',
           // Bun refuses its own module for the node target, but the cloud runtime has it.
           '--external',
           'bun',
@@ -191,8 +196,11 @@ const runBunBuild = Effect.fn('runBunBuild')(function* (options: {
           `--outdir=${directory}`,
           `--entry-naming=${OUTPUT_FILE}`,
           `--metafile=${metafilePath}`,
+          ...extraArguments,
         ],
-        { cwd: root, env: {} },
+        // Without this, Bun prefers a package's `development` entry, which `bun file.ts` does not.
+        // The value itself does not reach the output.
+        { cwd: root, env: { NODE_ENV: 'production' } },
       );
 
       if (timedOut)
@@ -235,4 +243,56 @@ const runBunBuild = Effect.fn('runBunBuild')(function* (options: {
   );
 });
 
-export { findBun, runBunBuild, type BunBuild, type BunMetafile };
+/** Reports whether two builds of a script found the same file for each import. */
+const findSameFiles = (left: BunMetafile['inputs'], right: BunMetafile['inputs']): boolean =>
+  Object.entries(left).every(([importer, { imports }]) => {
+    const others = new Map(
+      right[importer]?.imports.map(({ kind, path, original }) => [
+        `${kind} ${original ?? path}`,
+        path,
+      ]),
+    );
+
+    return imports.every(({ kind, path, original }) => {
+      const other = others.get(`${kind} ${original ?? path}`);
+
+      return other === undefined || other === path;
+    });
+  });
+
+/** Returns the settings that `bun file.ts` takes compiler options from when it runs in the project. */
+const findCompilerSettings = (root: string): string =>
+  ['tsconfig.json', 'jsconfig.json']
+    .map((name) => join(root, name))
+    .find((path) => existsSync(path)) ?? '/dev/null';
+
+/** Bundles one metric script, with the nearest `tsconfig.json` of each file. */
+const runBunBuild = (options: BuildOptions) => buildOnce(options, []);
+
+/**
+ * Bundles a script again with the compiler options that `bun file.ts` uses. The runtime takes those
+ * from the project's own `tsconfig.json` only, but still finds imports through the nearest one of each
+ * file. Bun's bundler uses one file for both. So this returns nothing when the project's file leads an
+ * import elsewhere.
+ */
+const rebuildWithProjectOptions = Effect.fn('rebuildWithProjectOptions')(function* (
+  options: BuildOptions,
+  build: BunBuild,
+) {
+  const rebuilt = yield* Effect.result(
+    buildOnce(options, [`--tsconfig-override=${findCompilerSettings(options.root)}`]),
+  );
+
+  return rebuilt._tag === 'Success' && findSameFiles(build.inputs, rebuilt.success.inputs)
+    ? rebuilt.success
+    : undefined;
+});
+
+export {
+  findBun,
+  rebuildWithProjectOptions,
+  runBunBuild,
+  type BunBuild,
+  type BunMetafile,
+  type InstalledBun,
+};

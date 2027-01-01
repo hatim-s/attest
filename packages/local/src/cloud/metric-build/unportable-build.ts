@@ -1,12 +1,18 @@
 import { basename } from 'node:path';
 import type { BunBuild } from './bun-build.js';
-import type { BundledModule } from './bundled-modules.js';
+import { isLinkedPackage, type BundledModule } from './bundled-modules.js';
 import { MetricBuildError } from './metric-build-error.js';
-import { findFolderPath, splitByModule, withPortablePaths } from './portable-output.js';
-import { cloudBuiltins, findUnsupportedImports } from './unsupported-imports.js';
+import { findFolderPath, readModuleCode, withPortablePaths } from './portable-output.js';
+import {
+  cloudBuiltins,
+  findUnsupportedInModule,
+  findUnsupportedInScript,
+} from './unsupported-code.js';
 
 const ONE_FILE_HINT =
   'The cloud runs a metric as one JavaScript file. Use a package that is written in JavaScript only.';
+
+const BUILTINS_HINT = `A cloud metric can import these built-in modules: ${[...cloudBuiltins].join(', ')}.`;
 
 /** Starts a sentence about a file: a package by its name, and the project's own file by its path. */
 const nameUser = (module: BundledModule | undefined): string =>
@@ -35,6 +41,16 @@ const refuseAsset = (
   );
 };
 
+/**
+ * Says how strictly to check what a file loads. People write TypeScript, but JavaScript in a project
+ * or a linked package can come from a tool, such as esbuild, and then has a `require` that works.
+ */
+const originOf = (key: string, module: BundledModule | undefined) => {
+  if (module?.package !== undefined && !isLinkedPackage(module.package)) return 'installed';
+
+  return /\.[cm]?tsx?$/u.test(key) ? 'typescript' : 'javascript';
+};
+
 /** Refuses code that still loads a module the cloud does not have, or that names a local folder. */
 const refuseLocalCode = (
   script: string,
@@ -42,21 +58,25 @@ const refuseLocalCode = (
   modules: ReadonlyMap<string, BundledModule>,
   folders: readonly string[],
 ): MetricBuildError | undefined => {
-  const parts = splitByModule(code, new Set(modules.keys()));
+  const parts = readModuleCode(code, new Set(modules.keys()));
   const reasons: string[] = [];
 
   for (const [key, { imports }] of Object.entries(inputs)) {
     if ((bytesInOutput.get(key) ?? 0) === 0) continue;
 
     // The whole build stands in for a file whose comment is missing.
-    for (const reason of findUnsupportedImports(imports, parts.get(key) ?? code))
+    for (const reason of findUnsupportedInModule(
+      imports,
+      parts.get(key) ?? code,
+      originOf(key, modules.get(key)),
+    ))
       reasons.push(`${nameUser(modules.get(key))} ${reason}.`);
   }
 
   if (reasons.length > 0)
     return new MetricBuildError(script, reasons[0]!, {
       details: { diagnostics: reasons.map((message) => ({ message })) },
-      hint: `A cloud metric can import these built-in modules: ${[...cloudBuiltins].join(', ')}.`,
+      hint: BUILTINS_HINT,
     });
 
   const packageFolders = [...modules.values()].flatMap((module) => module.package?.root ?? []);
@@ -119,4 +139,16 @@ const refuseUnportableBuild = (
   refuseAddonLoader(script, build, modules) ??
   refuseLocalCode(script, build, modules, folders);
 
-export { refuseUnportableBuild };
+/** Returns the first reason why a script that needs no build cannot run in the cloud. */
+const refuseUnportableScript = (script: string, source: string): MetricBuildError | undefined => {
+  const reasons = findUnsupportedInScript(source).map((reason) => `It ${reason}.`);
+
+  if (reasons.length === 0) return undefined;
+
+  return new MetricBuildError(script, reasons[0]!, {
+    details: { diagnostics: reasons.map((message) => ({ message })) },
+    hint: `${BUILTINS_HINT} Use \`import type\` for a type.`,
+  });
+};
+
+export { refuseUnportableBuild, refuseUnportableScript };

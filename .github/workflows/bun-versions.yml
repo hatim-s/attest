@@ -1,0 +1,32 @@
+name: bun versions
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+# A cloud metric is bundled by the Bun on the user's machine, and a new version can bundle in another
+# way than it runs. CI tests one version. This is scheduled, so a new Bun does not block other work.
+jobs:
+  metric-builds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        bun: ['1.4.0', latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bun install --frozen-lockfile
+      - run: bunx turbo run build --filter=@tasdiq/local
+      - run: npm install --prefix "$RUNNER_TEMP/bun" bun@${{ matrix.bun }}
+      - run: |
+          export PATH="$RUNNER_TEMP/bun/node_modules/.bin:$PATH"
+          bun --version
+          bun run --cwd packages/local test src/cloud/metric-build

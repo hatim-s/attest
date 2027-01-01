@@ -1,3 +1,4 @@
+import { NPM_REGISTRY, resolveDestination, runNpm, type Target } from './publish-destination.js';
 import { isRecord, isString, parseJson, parseManifest } from './release-json.js';
 import {
   commitFile,
@@ -6,7 +7,7 @@ import {
   releasePackageNames,
   sourceCommit,
 } from './release-packages.js';
-import { spawnSync, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -116,20 +117,21 @@ const readArchives = async (version: string): Promise<Archive[]> => {
   );
 };
 
-/** Refuses to continue unless npm is logged in as the account the caller named. */
-const assertAccount = (directory: string, user: string): void => {
-  const result = spawnSync('npm', ['whoami'], { cwd: directory, encoding: 'utf8' });
+/** Refuses to continue unless the registry knows this login as the account the caller named. */
+const assertAccount = (target: Target, user: string): void => {
+  const { registry } = target;
+  const result = runNpm(target, ['whoami']);
 
   if (result.error) throw result.error;
 
   if (result.status !== 0) {
-    throw new Error(`npm whoami failed: ${result.stderr.trim()}\n${LOGIN_HINT}`);
+    throw new Error(`npm whoami failed on ${registry}: ${result.stderr.trim()}\n${LOGIN_HINT}`);
   }
 
   const account = result.stdout.trim();
 
   if (account !== user) {
-    throw new Error(`npm is logged in as ${account}, not ${user}. ${LOGIN_HINT}`);
+    throw new Error(`npm is logged in to ${registry} as ${account}, not ${user}. ${LOGIN_HINT}`);
   }
 };
 
@@ -148,12 +150,14 @@ const isNotFound = (output: string): boolean => {
 };
 
 /** Reports whether npm has this exact archive, and fails if it has other contents or no answer. */
-const isPublished = (directory: string, { name, version, integrity }: Archive): boolean => {
-  const result = spawnSync(
-    'npm',
-    ['view', `${name}@${version}`, 'dist.integrity', '--json', '--prefer-online'],
-    { cwd: directory, encoding: 'utf8' },
-  );
+const isPublished = (target: Target, { name, version, integrity }: Archive): boolean => {
+  const result = runNpm(target, [
+    'view',
+    `${name}@${version}`,
+    'dist.integrity',
+    '--json',
+    '--prefer-online',
+  ]);
 
   if (result.error) throw result.error;
 
@@ -180,18 +184,19 @@ const isPublished = (directory: string, { name, version, integrity }: Archive): 
 };
 
 /** Publishes one archive and waits until npm serves it, because later packages depend on it. */
-const publishArchive = async (directory: string, archive: Archive, tag: string): Promise<void> => {
+const publishArchive = async (target: Target, archive: Archive, tag: string): Promise<void> => {
   const { name, version, path } = archive;
-  console.log(`Publishing ${name}@${version} with tag ${tag}.`);
+  console.log(`Publishing ${name}@${version} with tag ${tag} to ${target.registry}.`);
 
   // Without --tag, npm uses latest but refuses to move it back to an older version.
   const tagArguments = tag === 'latest' ? [] : ['--tag', tag];
 
   // npm may ask for two-factor confirmation, so it needs this terminal.
-  const result = spawnSync('npm', ['publish', path, '--access', 'public', ...tagArguments], {
-    cwd: directory,
-    stdio: 'inherit',
-  });
+  const result = runNpm(
+    target,
+    ['publish', path, '--access', 'public', ...tagArguments],
+    'inherit',
+  );
 
   if (result.error || result.status !== 0) {
     throw new Error(
@@ -202,7 +207,7 @@ const publishArchive = async (directory: string, archive: Archive, tag: string):
 
   const deadline = Date.now() + VISIBLE_LIMIT_MS;
 
-  while (!isPublished(directory, archive)) {
+  while (!isPublished(target, archive)) {
     if (Date.now() > deadline) {
       throw new Error(
         `npm accepted ${name}@${version} but does not serve it yet. Run the command again to continue from here.`,
@@ -216,7 +221,11 @@ const publishArchive = async (directory: string, archive: Archive, tag: string):
 /** Checks every release input, then publishes the archives that npm does not have yet. */
 const publishRelease = async (): Promise<void> => {
   const { values } = parseArgs({
-    options: { user: { type: 'string' }, confirm: { type: 'boolean' } },
+    options: {
+      user: { type: 'string' },
+      confirm: { type: 'boolean' },
+      registry: { type: 'string' },
+    },
     strict: true,
   });
 
@@ -233,15 +242,19 @@ const publishRelease = async (): Promise<void> => {
 
   // The root manifest requires Bun, so npm refuses to run inside the repository.
   const directory = await mkdtemp(join(tmpdir(), 'tasdiq-publish-'));
+  let registry = NPM_REGISTRY;
 
   try {
-    assertAccount(directory, values.user);
+    registry = resolveDestination(directory, values.registry);
+    const target = { directory, registry };
+    assertAccount(target, values.user);
+    console.log(`Destination: ${target.registry}`);
 
     for (const archive of archives) {
-      if (isPublished(directory, archive)) {
+      if (isPublished(target, archive)) {
         console.log(`${archive.name}@${version} is already published.`);
       } else if (values.confirm) {
-        await publishArchive(directory, archive, tag);
+        await publishArchive(target, archive, tag);
       } else {
         console.log(`Would publish ${archive.name}@${version} with tag ${tag}.`);
       }
@@ -250,11 +263,10 @@ const publishRelease = async (): Promise<void> => {
     await rm(directory, { force: true, recursive: true });
   }
 
-  console.log(
-    values.confirm
-      ? 'All packages are on npm. Next: bun run release:verify'
-      : 'Dry run: nothing was published. Add --confirm to publish.',
-  );
+  if (!values.confirm) console.log('Dry run: nothing was published. Add --confirm to publish.');
+  else if (registry === NPM_REGISTRY)
+    console.log('All packages are on npm. Next: bun run release:verify');
+  else console.log(`Rehearsal: all packages are on ${registry}, and nothing went to npm.`);
 };
 
 await publishRelease();

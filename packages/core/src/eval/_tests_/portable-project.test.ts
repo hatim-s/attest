@@ -283,9 +283,13 @@ describe('portable metric builds', () => {
     ["export * from 'package';", true],
     ["const a = require('node:fs');", true],
     ["await import('./a.ts');", true],
+    ["const a = require /* typed */ ('./a.ts');", true],
+    ["await import // later\n ('./a.ts');", true],
+    ["const quote = /['`]/u;\nimport {\n  a,\n} from './a.ts';", true],
     ["import { readFileSync } from 'node:fs';\nimport {\n  file,\n} from 'bun';", false],
     ["output.includes('import') || output.includes('export') || 'export' + 'x'", false],
     ["const example = `\nimport {\n  a,\n} from './a.ts';\n`;", false],
+    ["const text = 'require /* */ (2)'; // import /* */ ('./a.ts')", false],
     ['/**\n * import {\n *   a,\n * } from "./a.ts"\n */', false],
   ])('reads from %j whether a build is needed', (source, expected) => {
     expect(needsMetricBuild(source)).toBe(expected);

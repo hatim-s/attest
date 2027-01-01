@@ -1,12 +1,26 @@
 import * as Effect from 'effect/Effect';
 import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
+import { resolve } from 'node:path';
 import { PORTABLE_MAX_FILE_BYTES } from '@tasdiq/contracts';
+import { LocalError } from '../../errors/index.js';
 import { anchoredCall } from '../../internal/open-anchored.js';
-import { findBun, runBunBuild, type BunBuild } from './bun-build.js';
-import { isLinkedPackage, resolveBundledModules, type BundledModule } from './bundled-modules.js';
+import {
+  findBun,
+  rebuildWithProjectOptions,
+  runBunBuild,
+  type BunBuild,
+  type InstalledBun,
+} from './bun-build.js';
+import {
+  isLinkedPackage,
+  readNearestManifest,
+  resolveBundledModules,
+  type BundledModule,
+} from './bundled-modules.js';
 import { MetricBuildError } from './metric-build-error.js';
 import { withPortablePaths } from './portable-output.js';
+import { listCommonJsFiles, withRuntimeDefaults } from './runtime-defaults.js';
 import { refuseUnportableBuild } from './unportable-build.js';
 
 type MetricBuild = {
@@ -16,9 +30,12 @@ type MetricBuild = {
   bytes: number;
   /** The project's own files in the build, which are uploaded too so that pull can restore them. */
   projectFiles: string[];
-  /** Files of packages that are linked from a source folder, so nobody published them. */
+  /**
+   * Files of packages that are linked from a source folder, so nobody published them. These are
+   * their real paths from the project, so that the user can find and read them.
+   */
   linkedFiles: string[];
-  /** Packages that add code to the build. */
+  /** Packages that Bun read. Its own report can miss one that adds only a value, such as an enum. */
   packages: string[];
   /** What takes up the build, largest first. */
   parts: { name: string; bytes: number }[];
@@ -36,13 +53,6 @@ const describeSize = ({ bytes, parts }: MetricBuild): string =>
     .slice(0, 3)
     .map((part) => `${part.name} (${formatBytes(part.bytes)})`)
     .join(', ')}`;
-
-/** Lists the files and packages in a build, so the user can check them before an upload. */
-const describeContents = ({ bytes, projectFiles, linkedFiles, packages }: MetricBuild): string => {
-  const files = `${formatBytes(bytes)} from ${[...projectFiles, ...linkedFiles].join(', ')}`;
-
-  return packages.length === 0 ? files : `${files}, and packages ${packages.join(', ')}`;
-};
 
 /** Adds up what each package and project file contributes, largest first. */
 const measureParts = (
@@ -79,16 +89,49 @@ const localFolders = Effect.fn('localFolders')(function* (root: string) {
 
 /** Bundles one script and checks that the result can run in the cloud and holds nothing local. */
 const buildMetric = Effect.fn('buildMetric')(function* (
-  { executable, root, folders }: { executable: string; root: string; folders: readonly string[] },
+  { bun, root, folders }: { bun: InstalledBun; root: string; folders: readonly string[] },
   script: string,
 ) {
-  const build = yield* runBunBuild({ executable, root, script });
+  const options = { executable: bun.executable, root, script };
+  let build = yield* runBunBuild(options);
   // Ownership comes first, so a file from outside the project is reported before what is in it.
-  const modules = yield* resolveBundledModules(root, script, build.inputs);
+  let modules = yield* resolveBundledModules(root, script, build.inputs);
+
+  // A linked package can have path aliases of its own. The project's options would replace them, and
+  // Bun's report does not always show that an alias then led to another file.
+  if (![...modules.values()].some((file) => file.package && isLinkedPackage(file.package))) {
+    const rebuilt = yield* rebuildWithProjectOptions(options, build);
+
+    if (rebuilt !== undefined) {
+      build = rebuilt;
+      modules = yield* resolveBundledModules(root, script, build.inputs);
+    }
+  }
+
   const refusal = refuseUnportableBuild(script, build, modules, folders);
 
   if (refusal !== undefined) return yield* refusal;
-  const code = withPortablePaths(build.code, modules);
+  const keys = new Set(modules.keys());
+  const filesInModulePackages = new Set<string>();
+
+  for (const key of listCommonJsFiles(build.code, keys)) {
+    if ((yield* readNearestManifest(resolve(root, key))).type === 'module')
+      filesInModulePackages.add(key);
+  }
+
+  const bundled = withRuntimeDefaults(build.code, keys, filesInModulePackages);
+
+  if (bundled === undefined)
+    return yield* new LocalError(
+      'metric_infrastructure_failed',
+      `Bun ${bun.version} bundles CommonJS packages in a way that this version of Tasdiq does not know, so a metric could score differently in the cloud.`,
+      {
+        hint: 'Update Tasdiq with `npm install -g @tasdiq/cli@latest` and push again. If that does not help, install the Bun version that Tasdiq is tested with: `npm install -g bun@1.4.5`.',
+        retryable: false,
+      },
+    );
+
+  const code = withPortablePaths(bundled, modules);
   const files = [...modules.values()];
 
   const metricBuild: MetricBuild = {
@@ -99,16 +142,12 @@ const buildMetric = Effect.fn('buildMetric')(function* (
       files.flatMap((file) => (file.package === undefined ? [file.path] : [])),
     ),
     linkedFiles: uniqueSorted(
-      files.flatMap((file) =>
-        file.package !== undefined && isLinkedPackage(file.package) ? [file.path] : [],
+      [...modules].flatMap(([key, file]) =>
+        file.package !== undefined && isLinkedPackage(file.package) ? [key] : [],
       ),
     ),
     packages: uniqueSorted(
-      [...modules].flatMap(([key, file]) =>
-        file.package !== undefined && (build.bytesInOutput.get(key) ?? 0) > 0
-          ? [file.package.name]
-          : [],
-      ),
+      files.flatMap((file) => (file.package === undefined ? [] : [file.package.name])),
     ),
     parts: measureParts(build, modules),
   };
@@ -132,12 +171,10 @@ const buildCloudMetrics = Effect.fn('buildCloudMetrics')(function* (
   scripts: readonly string[],
 ) {
   if (scripts.length === 0) return [];
-  const executable = yield* findBun(root);
+  const bun = yield* findBun(root);
   const folders = yield* localFolders(root);
 
-  return yield* Effect.forEach(scripts, (script) =>
-    buildMetric({ executable, root, folders }, script),
-  );
+  return yield* Effect.forEach(scripts, (script) => buildMetric({ bun, root, folders }, script));
 });
 
-export { buildCloudMetrics, describeContents, describeSize, formatBytes, type MetricBuild };
+export { buildCloudMetrics, describeSize, formatBytes, type MetricBuild };

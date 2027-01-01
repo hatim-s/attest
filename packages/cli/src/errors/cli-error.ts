@@ -20,6 +20,7 @@ import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 
 import { getCliErrorDefinition, type CliErrorCode } from './error-catalog.js';
+import { renderFileLists } from './render-file-lists.js';
 import {
   toTerminalBlock,
   toTerminalLine,
@@ -263,7 +264,7 @@ const renderCliError = (error: CliError): string => {
   // Most messages already name their file.
   if (about.ok && !error.message.includes(about.value.file))
     lines.push(`File: ${toTerminalLine(about.value.file)}`);
-  lines.push(...renderDiagnosticLines(error));
+  lines.push(...renderDiagnosticLines(error), ...renderFileLists(error.details));
 
   if (error.hint !== undefined) lines.push(`Hint: ${toTerminalBlock(error.hint)}`);
 

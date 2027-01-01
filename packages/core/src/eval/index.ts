@@ -14,7 +14,9 @@ export {
 
 export { isMetricImportPath, resolvePortableProject } from './portable-project.js';
 
-export { needsMetricBuild } from './portable-metric-source.js';
+export { listStaticImports, needsMetricBuild } from './portable-metric-source.js';
+
+export { maskLiterals } from './mask-literals.js';
 
 export {
   datasetMetadataForHash,

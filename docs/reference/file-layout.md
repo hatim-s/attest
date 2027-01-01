@@ -42,6 +42,9 @@ Tasdiq creates a file or folder when it first needs it.
 | `tasdiq/datasets/<id>.jsonl`     | The cases of a dataset, one per line.                                                      |
 | `tasdiq/datasets/<id>.meta.json` | The dataset's name, case count, and where its cases were imported from.                    |
 
+Also commit the code that these files start: your agent, and the scripts of your metrics with the files they
+import. The manifest does not list that code.
+
 The names are fixed. After you edit one of these files, run
 [`tasdiq project sync`](../cli/index.md#edit-files-by-hand).
 
