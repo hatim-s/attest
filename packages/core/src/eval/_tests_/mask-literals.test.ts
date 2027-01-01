@@ -17,6 +17,10 @@ describe('masking what is not code', () => {
     ["n! / 2 + 'a'", "n! / 2 + ' '"],
     ["i++ / 2 + 'a' / i--  / 2", "i++ / 2 + ' ' / i-- / 2"],
     ["if (!/'/u.test(a)) b = !/'/u", 'if (!/ /u.test(a)) b = !/ /u'],
+    [
+      "if (f(a)) /`/u.test(b); while (c)/'/u.exec('d')",
+      "if (f(a)) / /u.test(b); while (c)/ /u.exec(' ')",
+    ],
     ["(a) / b + 'c' / d", "(a) / b + ' ' / d"],
   ])('masks %j', (source, expected) => {
     expect(visible(source)).toBe(expected);

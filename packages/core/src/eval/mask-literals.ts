@@ -17,11 +17,11 @@ const wordsBeforeExpression = new Set([
 ]);
 
 /** Reports whether a slash after this code starts a regular expression. */
-const startsExpression = (codeBefore: string): boolean => {
+const startsExpression = (codeBefore: string, isAfterCondition: boolean): boolean => {
   const before = codeBefore.trimEnd();
   const last = before.at(-1);
 
-  if (last === undefined) return true;
+  if (last === undefined || (last === ')' && isAfterCondition)) return true;
 
   if (/[\w$]/u.test(last))
     return wordsBeforeExpression.has(/[\w$]+$/u.exec(before.slice(-12))?.[0] ?? '');
@@ -67,8 +67,17 @@ const maskLiterals = (source: string): string => {
   const parts: string[] = [];
   /** For each open `${`, the number of braces that are open inside it. */
   const templates: number[] = [];
+  /** For each open parenthesis, whether it holds the condition of an `if` or a loop. */
+  const conditions: boolean[] = [];
+  let isAfterCondition = false;
   let copied = 0;
   let at = 0;
+
+  /** The last code before this index. The last two parts are code and a blank. */
+  const readBefore = (): string =>
+    [parts.at(-2), parts.at(-1), source.slice(Math.max(copied, at - 200), at)]
+      .map((part) => part?.slice(-200) ?? '')
+      .join('');
 
   /** Copies the code before `start`, and blanks what lies between `start` and `end`. */
   const blank = (start: number, end: number): void => {
@@ -109,15 +118,7 @@ const maskLiterals = (source: string): string => {
       at = Math.min(end + 1, source.length);
     } else if (character === '`') {
       blankTemplate(at + 1);
-    } else if (
-      character === '/' &&
-      // The last two parts are code and a blank. Their ends are enough to find the word before.
-      startsExpression(
-        [parts.at(-2), parts.at(-1), source.slice(Math.max(copied, at - 200), at)]
-          .map((part) => part?.slice(-200) ?? '')
-          .join(''),
-      )
-    ) {
+    } else if (character === '/' && startsExpression(readBefore(), isAfterCondition)) {
       const end = skipExpression(source, at + 1);
       blank(at + 1, end);
       at = Math.min(end + 1, source.length);
@@ -127,6 +128,10 @@ const maskLiterals = (source: string): string => {
     } else {
       if (depth !== undefined && (character === '{' || character === '}'))
         templates[templates.length - 1] = depth + (character === '{' ? 1 : -1);
+
+      if (character === '(')
+        conditions.push(/\b(?:if|while|with|for(?:\s+await)?)\s*$/u.test(readBefore()));
+      else if (character === ')') isAfterCondition = conditions.pop() ?? false;
       at++;
     }
   }
