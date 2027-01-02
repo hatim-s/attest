@@ -109,7 +109,8 @@ const registerProjectCommands = (context: CommandContext): void => {
       const result = yield* runProjectSyncCommand({
         request,
         project: options.project,
-        prompt: localPrompt(prompt),
+        // Without a question to ask, an unconfirmed sync fails and names --yes.
+        prompt: prompt.interactive ? localPrompt(prompt) : undefined,
         workingDirectory: context.workingDirectory,
       });
 

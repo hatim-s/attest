@@ -71,6 +71,43 @@ describe('project commands', () => {
     expect(await readFile(join(root, 'tasdiq/agents/support.json'), 'utf8')).toBe(edited);
   });
 
+  it('asks before a sync only on a terminal, and otherwise says that --yes is missing', async () => {
+    const root = await createFixtureProject();
+    const manifest = join(root, 'tasdiq.project.json');
+    const before = await readFile(manifest, 'utf8');
+    await writeFile(
+      join(root, 'tasdiq/agents/support.json'),
+      JSON.stringify({ ...fixtureAgent, name: 'Edited outside Tasdiq' }),
+    );
+    const questions: string[] = [];
+
+    const terminal = {
+      ci: false,
+      inputIsTTY: true,
+      outputIsTTY: true,
+      prompt: (question: string) => {
+        questions.push(question);
+
+        return Promise.resolve('n');
+      },
+    };
+
+    for (const [argv, interaction] of [
+      [['project', 'sync'], { ...terminal, inputIsTTY: false }],
+      [['project', 'sync', '--non-interactive'], terminal],
+      [['project', 'sync', '--output', 'json'], terminal],
+    ] as const) {
+      const run = await runCommand(root, argv, { interaction });
+      expect(run.exitCode).toBe(2);
+      expect([...run.output, ...run.errors].join('\n')).toContain('cli_missing_input');
+    }
+
+    expect(questions).toEqual([]);
+    await runCommand(root, ['project', 'sync'], { interaction: terminal });
+    expect(questions).toEqual([expect.stringContaining('Accept these authored changes?')]);
+    expect(await readFile(manifest, 'utf8')).toBe(before);
+  });
+
   it('binds sync to the reviewed authored hash and diagnoses a missing dataset half', async () => {
     const root = await createFixtureProject();
     const before = await runJson(root, ['project', 'show']);
